@@ -3,7 +3,7 @@ requires: the comparison plan, the optimization diff and its run receipts
 produces: supported gains, void comparisons and remaining work in `scratch/plan.md`
 action_style: procedural
 ---
-Judge training and evaluation speedups against unchanged behavior.
+Review the evidence for throughput and playing strength.
 
 1. Read the receipts directly, not a summary. Baseline and candidate must
    share `TrainingRun.host` (a GPU label alone hides 1.6–1.8x host
@@ -20,15 +20,15 @@ Judge training and evaluation speedups against unchanged behavior.
    digests or unexplained divergence leave equivalence unproved; narrowed
    choices, lost observations, changed skipping or a broken checkpoint
    contract void the speedup.
-4. If precision, policy lag, batch composition or sampling changed, faster
-   updates don't show equal learning: name the learning runs needed and leave
-   adoption for a person to decide. Never alter frozen worlds, observation
-   versions or recipes to pass a comparison, and keep baseline adoption a
-   reviewed change. Don't edit code here.
+4. When adoption turns on playing strength, look for paired training seeds.
+   On the same held-out deals, compare the two arms head-to-head and each
+   against the same heuristic, swapping seats. Show equal-update and
+   equal-wall-time results side by side. Identify missing evidence and
+   leave the trade-off to the reviewer. Keep frozen worlds, observation
+   versions and recipes fixed. Don't edit code here.
 
 When deciding whether to continue:
 
 - **Iterate** with the next bottleneck when a profile shows a credible gain.
 - **Advance** when none remains, noting what was ruled out; one model size
-  doesn't extrapolate to the ladder. Unavailable hardware is a named check,
-  never a rental or invented result.
+  doesn't extrapolate to the ladder. Identify any deferred hardware checks.

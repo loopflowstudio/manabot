@@ -124,3 +124,157 @@ fn foundations_5e_sure_strike() {
         0,
     );
 }
+
+#[test]
+fn cr_601_3a_void_winnower_allows_odd_x_rolling_thunder() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{can_cast, top_spell},
+        play::{cast_card, choose_mode, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::game_object::{PlayerId, Target},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Void Winnower", "Rolling Thunder", "Runeclaw Bear"]);
+    let thunder = move_to_hand(&mut s, "Rolling Thunder");
+    let bear = move_to_hand(&mut s, "Runeclaw Bear");
+    let mut controller = s.clone();
+    controller.force_permanent_on_battlefield(0, "Void Winnower");
+    controller.set_player_mana_pool(0, "1G");
+    controller.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&controller, bear));
+
+    s.force_permanent_on_battlefield(1, "Void Winnower");
+    s.set_player_mana_pool(0, "RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, thunder));
+    s.set_player_mana_pool(0, "4RRG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, thunder));
+    assert!(!can_cast(&s, bear));
+    cast_card(&mut s, thunder);
+    let values: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(values, [1, 3, 5]);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // A single target takes all three damage.
+    if crate::support::inspect::has_action(&s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }))
+    {
+        choose_mode(&mut s, 3);
+    }
+    if crate::support::inspect::has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).x, 3);
+    crate::support::play::settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn source_relative_cast_prohibition_filters_announced_x() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::card_of,
+        play::cast_card,
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::Actor,
+            card::StaticAbility,
+            mana::Color,
+            permanent::EntryChoice,
+            predicate::{CardPredicate, SourceRelation},
+        },
+    };
+
+    for (color, permitted) in [(Color::White, &[1][..]), (Color::Red, &[0, 1][..])] {
+        let mut s = five_color_unfunded_setup(&["Void Winnower", "Rolling Thunder"]);
+        let thunder = move_to_hand(&mut s, "Rolling Thunder");
+        let source = s.force_permanent_on_battlefield(1, "Void Winnower");
+        let object = card_of(&s, source);
+        s.game_mut().state.permanents[source]
+            .as_mut()
+            .unwrap()
+            .chosen = Some(std::sync::Arc::new(EntryChoice::Color(color)));
+        s.game_mut().state[object].statics = vec![StaticAbility::CantCast {
+            who: Actor::Opponent,
+            spells: CardPredicate {
+                even_mana_value: true,
+                ..Default::default()
+            }
+            .and_not(CardPredicate::default().with_source(SourceRelation::ChosenColor)),
+        }];
+        s.set_player_mana_pool(0, "1RR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, thunder);
+        let values: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(values, permitted);
+    }
+}
+
+#[test]
+fn void_winnower_keeps_only_even_mana_value_opposing_creatures_from_blocking() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::flow::turn::StepKind;
+
+    use managym::{
+        experience::{PermanentRestriction, RestrictionView},
+        state::game_object::PlayerId,
+    };
+
+    for controller in [0, 1] {
+        let mut s = crate::support::game::five_color_setup(&[
+            "Void Winnower",
+            "Runeclaw Bear",
+            "Llanowar Elves",
+            "Hill Giant",
+        ]);
+        s.force_permanent_on_battlefield(controller, "Void Winnower");
+        let attacker = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+        let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, attacker);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, attacker);
+        let blocks = crate::walk_block_declaration(&mut s);
+        let offered = |creature| {
+            blocks
+                .iter()
+                .any(|(blocker, targets)| *blocker == creature && targets.contains(&attacker))
+        };
+        assert_eq!(offered(bear), controller == 1);
+        assert!(offered(elves));
+        let bear_id = s.game().state.permanents[bear].as_ref().unwrap().id.0;
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let details = s.game().permanent_details(viewer);
+            let expected = (controller == 0).then_some(RestrictionView {
+                kind: PermanentRestriction::CantBlock,
+                source: Some("Void Winnower".into()),
+            });
+            assert_eq!(
+                details[&bear_id].restrictions.as_slice(),
+                expected.as_slice()
+            );
+        }
+    }
+}

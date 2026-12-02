@@ -64,6 +64,26 @@ describe('effective battlefield state', () => {
     ]));
   });
 
+  it('claims Printed only when it knows: a shared Beast face leaves trample unsourced', () => {
+    // Three Beast Token definitions disagree on keywords, so the shared face has none.
+    const shared = { ...face, keywords: null };
+    const sparse = creature({ name: 'Beast Token', keywords: ['trample'] });
+    const [unknown] = board(sparse);
+    expect(badgesOf(sparse, shared).find(b => b.label === 'Trample')).toEqual(unknown);
+    expect([badgeReading(unknown), unknown.granted, unknown.printed]).toEqual(['Trample', false, false]);
+    const detailed = creature({ name: 'Beast Token', keywords: ['trample'], keyword_grants: { trample: { source: "Garruk's Uprising" } } });
+    expect(board(detailed).map(b => [badgeReading(b), b.printed])).toEqual([["Trample · Garruk's Uprising", false]]);
+    const intrinsic = badgesOf(sparse, { ...face, keywords: ['trample'] }).find(b => b.label === 'Trample');
+    expect([badgeReading(intrinsic!), intrinsic!.printed]).toEqual(['Trample', true]);
+    expect(board({ ...sparse, keyword_grants: {} })[0].printed).toBe(true);
+  });
+
+  it('names the permanent imposing a blocker restriction', () => {
+    const bear = creature({ name: 'Runeclaw Bear',
+      restrictions: [{ kind: 'cant_block', source: 'Void Winnower' }] });
+    expect(board(bear).map(badgeReading)).toEqual(["Can't block · Void Winnower"]);
+  });
+
   it('names a keyword counter as the source of its keyword, on one chip', () => {
     const mai = creature({ counters: { double_strike: 1 }, keywords: ['double_strike'], keyword_grants: { double_strike: { counter: true } },
       keyword_abilities: [{ label: 'Prowess' }] });

@@ -103,7 +103,7 @@ fn falkenrath_forebear_returns_by_sacrificing_two_distinct_blood_tokens() {
     );
     select_card(&mut s, other);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Blood").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Blood Token").is_empty());
     let forebear = permanent_of(&s, forebear).expect("Forebear returned");
     assert!(!s.game().state.permanents[forebear].as_ref().unwrap().tapped);
 }
@@ -159,7 +159,7 @@ fn falkenrath_forebear_never_sacrifices_the_blood_that_pays_its_mana() {
     settle(&mut paying);
     assert!(permanent_of(&paying, forebear).is_some());
     assert!(
-        paying.battlefield_permanents_named(0, "Blood").is_empty(),
+        paying.battlefield_permanents_named(0, "Blood Token").is_empty(),
         "two sacrificed for the cost, the third for its mana"
     );
 }
@@ -175,7 +175,7 @@ fn falkenrath_forebear_creates_blood_on_combat_damage_to_a_player() {
     attack_with(&mut s, forebear);
     s.advance_to_step(StepKind::CombatDamage);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Blood").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Blood Token").len(), 1);
     s.assert_life(1, 17);
 }
 
@@ -189,17 +189,17 @@ fn restless_bloodseeker_bleeds_after_life_gain_and_transforms_for_two_blood() {
     let mut quiet = s.clone();
     quiet.advance_to_step(StepKind::End);
     settle(&mut quiet);
-    assert!(quiet.battlefield_permanents_named(0, "Blood").is_empty());
+    assert!(quiet.battlefield_permanents_named(0, "Blood Token").is_empty());
 
     // A Food's life gain makes the end step create Blood.
     s.game_mut().create_token("token.food", PlayerId(0));
-    activate_named(&mut s, "Food", 0);
+    activate_named(&mut s, "Food Token", 0);
     settle(&mut s);
     s.assert_life(0, 23);
     let mut fed = s.clone();
     fed.advance_to_step(StepKind::End);
     settle(&mut fed);
-    assert_eq!(fed.battlefield_permanents_named(0, "Blood").len(), 1);
+    assert_eq!(fed.battlefield_permanents_named(0, "Blood Token").len(), 1);
 
     blood(&mut s, 0);
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -212,7 +212,7 @@ fn restless_bloodseeker_bleeds_after_life_gain_and_transforms_for_two_blood() {
         choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     }
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Blood").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Blood Token").is_empty());
     let reveler = crate::support::inspect::permanent_named(&s, "Bloodsoaked Reveler");
     let view = s.game().characteristics(reveler);
     assert_eq!((view.power, view.toughness), (3, 3));
@@ -830,7 +830,7 @@ fn circle_of_confinement_ignores_other_names_and_non_vampires() {
 }
 
 fn blood_count(s: &Scenario, player: usize) -> usize {
-    s.battlefield_permanents_named(player, "Blood").len()
+    s.battlefield_permanents_named(player, "Blood Token").len()
 }
 
 #[test]
@@ -908,17 +908,17 @@ fn edgar_markovs_coffin_makes_vampires_and_transforms_on_the_third_counter() {
         let counters = crate::support::inspect::counters_of(&s, coffin, CounterKind::Bloodline);
         assert_eq!(counters, upkeep);
         assert_eq!(
-            s.battlefield_permanents_named(0, "Vampire").len(),
+            s.battlefield_permanents_named(0, "Vampire Token").len(),
             upkeep as usize
         );
     }
-    let token = s.battlefield_permanents_named(0, "Vampire")[0];
+    let token = s.battlefield_permanents_named(0, "Vampire Token")[0];
     let view = s.game().characteristics(token);
     assert_eq!(view.pt(), (1, 1));
     assert!(view.keywords.has(managym::state::card::Keyword::Lifelink));
 
     next_upkeep(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Vampire").len(), 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Vampire Token").len(), 3);
     assert_eq!(
         s.game().characteristics(coffin).name,
         "Edgar, Charmed Groom"
@@ -1013,7 +1013,7 @@ fn gluttonous_guest_gains_per_blood_and_blood_hypnotist_once_a_turn() {
     s.force_permanent_on_battlefield(0, "Blood Hypnotist");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    let first = crate::support::inspect::permanent_named(&s, "Blood");
+    let first = crate::support::inspect::permanent_named(&s, "Blood Token");
     let second = blood(&mut s, 0);
     settle(&mut s);
 
@@ -1038,7 +1038,7 @@ fn sanguine_statuette_may_become_a_hasty_vampire_when_blood_is_sacrificed() {
     let mut s = five_color_setup(&["Sanguine Statuette", "Llanowar Elves"]);
     crate::support::play::enter_and_settle(&mut s, "Sanguine Statuette");
     let statuette = crate::support::inspect::permanent_named(&s, "Sanguine Statuette");
-    let token = crate::support::inspect::permanent_named(&s, "Blood");
+    let token = crate::support::inspect::permanent_named(&s, "Blood Token");
     sacrifice_blood(&mut s, token);
     crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
 
@@ -1388,22 +1388,22 @@ fn rutstein_mills(top: &str) -> Scenario {
 #[test]
 fn old_rutstein_makes_a_token_for_each_kind_of_milled_card() {
     let land = rutstein_mills("Forest");
-    assert_eq!(land.battlefield_permanents_named(0, "Treasure").len(), 1);
-    assert_eq!(land.battlefield_permanents_named(0, "Insect").len(), 0);
+    assert_eq!(land.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert_eq!(land.battlefield_permanents_named(0, "Insect Token").len(), 0);
     assert_eq!(blood_count(&land, 0), 0);
 
     let creature = rutstein_mills("Llanowar Elves");
-    let insects = creature.battlefield_permanents_named(0, "Insect");
+    let insects = creature.battlefield_permanents_named(0, "Insect Token");
     assert_eq!(insects.len(), 1);
     assert_eq!(creature.game().characteristics(insects[0]).pt(), (1, 1));
     assert_eq!(
-        creature.battlefield_permanents_named(0, "Treasure").len(),
+        creature.battlefield_permanents_named(0, "Treasure Token").len(),
         0
     );
 
     let spell = rutstein_mills("Lightning Bolt");
     assert_eq!(blood_count(&spell, 0), 1);
-    assert_eq!(spell.battlefield_permanents_named(0, "Insect").len(), 0);
+    assert_eq!(spell.battlefield_permanents_named(0, "Insect Token").len(), 0);
 }
 
 #[test]

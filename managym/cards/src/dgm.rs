@@ -11,7 +11,7 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![unflinching_courage(), mazes_end()]
+    vec![unflinching_courage(), mazes_end(), melek_izzet_paragon()]
 }
 
 fn mazes_end() -> CardDefinition {
@@ -77,6 +77,46 @@ fn unflinching_courage() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
             mana_cost: Some(ManaCost::parse("{1}{G}{W}")),
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn melek_izzet_paragon() -> CardDefinition {
+    use managym_state::{
+        ability::{Ability, Actor, TriggerCondition},
+        zone::ZoneType,
+    };
+
+    let text_box = "Play with the top card of your library revealed.\nYou may cast instant and sorcery spells from the top of your library.\nWhenever you cast an instant or sorcery spell from your library, copy it. You may choose new targets for the copy.";
+    CardDefinition {
+        key: "dgm.melek_izzet_paragon",
+        scryfall_id: "3e892d86-f443-4846-8049-40ec6b8c22b4",
+        printed: PrintedCharacteristics {
+            name: "Melek, Izzet Paragon".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Weird".into(), "Wizard".into()],
+            power: Some(2),
+            toughness: Some(4),
+            statics: vec![
+                StaticAbility::RevealLibraryTop,
+                StaticAbility::CastFromLibraryTop(CardPredicate::instant_or_sorcery()),
+            ],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::FromZone {
+                    zone: ZoneType::Library,
+                    condition: Box::new(TriggerCondition::casts(
+                        Actor::You,
+                        CardPredicate::instant_or_sorcery(),
+                    )),
+                },
+                intervening_if: None,
+                effects: vec![Effect::CopyTriggeringObject],
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

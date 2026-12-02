@@ -1,0 +1,8 @@
+[package]
+name = "managym-cards-tla"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+managym-state = { path = "../../../state" }

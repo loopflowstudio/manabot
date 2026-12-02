@@ -22,6 +22,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         goldvein_pick(),
         youthful_valkyrie(),
         snakeskin_veil(),
+        dwarven_reinforcements(),
     ]
 }
 
@@ -307,6 +308,24 @@ fn axgard_cavalry() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dwarven_reinforcements() -> CardDefinition {
+    CardDefinition {
+        key: "khm.dwarven_reinforcements",
+        scryfall_id: "40bcc7cb-65dd-4bc6-8606-a162fa6c65f7",
+        printed: PrintedCharacteristics {
+            name: "Dwarven Reinforcements".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+
+            statics: vec![StaticAbility::Foretell(ManaCost::parse("{1}{R}"))],
+            spell_effects: vec![Effect::create_tokens("token.dwarf_berserker", 2)],
+            text_box: "Create two 2/1 red Dwarf Berserker creature tokens.\nForetell {1}{R} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)".into(),
             ..Default::default()
         },
         ..Default::default()

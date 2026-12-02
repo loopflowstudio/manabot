@@ -14,7 +14,7 @@ use managym_state::{
     effect::{EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction},
     permanent::CounterKind,
-    predicate::CardPredicate,
+    predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
 
@@ -144,7 +144,7 @@ fn undying_malice() -> CardDefinition {
 fn blood_token() -> CardPredicate {
     CardPredicate {
         subtype: Some("Blood".into()),
-        token: Some(true),
+        token: true,
         ..Default::default()
     }
 }
@@ -627,10 +627,7 @@ fn circle_of_confinement() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::casts(
                         Actor::Opponent,
-                        CardPredicate {
-                            exiled_with_source_name: true,
-                            ..vampire()
-                        },
+                        vampire().with_source(SourceRelation::ExiledWithSourceName),
                     ),
                     intervening_if: None,
                     effects: vec![Effect::gain_life(2)],
@@ -1067,10 +1064,9 @@ fn voldaren_bloodcaster() -> CardDefinition {
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::another_you_control(CardPredicate {
-                            token: Some(false),
-                            ..CardPredicate::creature()
-                        }),
+                        subject: TriggerSubject::another_you_control(
+                            CardPredicate::creature().and_not(CardPredicate::token()),
+                        ),
                     },
                     intervening_if: None,
                     effects: vec![create_blood()],
@@ -1393,10 +1389,7 @@ fn vampires_vengeance() -> CardDefinition {
                     2,
                     ObjectSelector::each(
                         Scope::Battlefield,
-                        CardPredicate {
-                            not_subtypes: vec!["Vampire".into()],
-                            ..CardPredicate::creature()
-                        },
+                        CardPredicate::creature().and_not(vampire()),
                     ),
                 ),
                 create_blood(),
@@ -1554,10 +1547,8 @@ fn rutstein_mill() -> Vec<Effect> {
         milled(CardPredicate::card_type(CardType::Land), "token.treasure"),
         milled(CardPredicate::creature(), "token.insect_1_1_g"),
         milled(
-            CardPredicate {
-                not_card_types: vec![CardType::Creature, CardType::Land],
-                ..Default::default()
-            },
+            CardPredicate::excluding(CardPredicate::creature())
+                .and_not(CardPredicate::card_type(CardType::Land)),
             "token.blood",
         ),
     ]

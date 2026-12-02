@@ -41,7 +41,7 @@ def _event(event: str, unsupported: str = "", wins: int = 7) -> list[dict[str, s
             "deck_Plains": "20" if n <= 3 else "19",
             "deck_Avatar Enthusiasts": "1" if n <= 3 else "2",
             "sideboard_Island": "1",
-            "sideboard_Ally": str(int(unsupported == "sideboard")),
+            "sideboard_Ally Token": str(int(unsupported == "sideboard")),
             "deck_Not A Card": str(int(unsupported == "main")),
         }
         for n in range(1, wins + 1)
@@ -67,7 +67,7 @@ def test_trophies_freeze_final_build_and_whole_deck_admission(tmp_path: Path) ->
         "lea.plains",
         "lea.island",
     }
-    assert "1 Ally" in corpus.trophies[1].decklist.source
+    assert "1 Ally Token" in corpus.trophies[1].decklist.source
     assert {issue.code for issue in corpus.trophies[1].decklist.issues} == {
         "unsupported"
     }
@@ -177,3 +177,29 @@ def test_full_source_checks_later_results_and_selects_final_winning_build(
     first = build_corpus(path, source, target=1)
     assert first.selection == "first-observed-trophies-v1"
     assert [t.event_id for t in first.trophies] == ["extra-win"]
+
+
+def test_build_corpus_accepts_fdn_expansion(tmp_path: Path) -> None:
+    rows = [
+        {
+            "expansion": "FDN",
+            "event_type": "PremierDraft",
+            "draft_id": "fdn-a",
+            "draft_time": "2024-11-18",
+            "game_time": f"2024-11-19 00:0{n}:00",
+            "build_index": "0",
+            "match_number": str(n),
+            "game_number": "1",
+            "won": "True",
+            "deck_Plains": "17",
+            "deck_Llanowar Elves": "4",
+            "sideboard_Island": "1",
+        }
+        for n in range(1, 8)
+    ]
+    path, source = _source(tmp_path, rows)
+    corpus = build_corpus(path, source, target=None, expansion="FDN")
+    assert len(corpus.eligible) == 1
+    assert corpus.eligible[0].deck is not None
+    assert corpus.eligible[0].deck.main == {"Plains": 17, "Llanowar Elves": 4}
+    assert corpus.eligible[0].deck.sideboard == {"Island": 1}

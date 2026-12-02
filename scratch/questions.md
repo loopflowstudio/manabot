@@ -32,3 +32,12 @@ Concept-review choices (realign, decision pass 1), each reversible:
   first-witness distinct-target completeness check.
 - State-trigger timing within one resolution, announced-X target bounds and
   damage-trigger role binding are deferred (plan, Deferred findings).
+
+Sync choices:
+
+- Kept main's Academy fixture scenarios and replayed their recorded commands
+  against the merged engine to refresh the derived fields.
+- Circle's linked name check composes through `SourceRelation`. The two-Circle
+  regression stays in Pass 7.
+- Granted state triggers use main's inline program and separate intervening-if
+  condition. Inherited grants carry their slot index through placement.

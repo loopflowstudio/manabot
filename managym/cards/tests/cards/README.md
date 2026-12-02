@@ -1,23 +1,93 @@
 # Card tests
 
-Directed behavior tests for individual cards, in the `managym-cards` crate
-beside the sets. This folder mirrors `managym/cards/src/`: `tla.rs` holds
-tests about cards filed in `src/tla.rs`, `lea.rs` those in `src/lea.rs`, and
-so on. The test binary is `tests/cards.rs`; run it from `managym/` with
-`cargo test -p managym-cards --test cards` (or `... --test cards tla::` for
-one set).
+A card's behavior tests live in the file named for its first printing.
+For example, `tests/cards/lea.rs` exercises cards defined in `src/lea.rs`.
+Run Cargo from `managym/` so workspace-local Cargo configuration applies.
+Type-check the catalog and run the card's test.
+
+```sh
+cargo check -p managym-cards
+CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
+```
+
+After a card edit in a warm target, the check recompiles its set crate
+and the catalog. The directed test also rebuilds the thin `managym` crate
+and the selected test binary. Untouched sets, tokens, engine and test support
+stay fresh locally and can hit a warm shared cache in a new worktree.
+[Card rebuild measurements](../../../../docs/benchmarks/card-rebuild.md)
+
+## Test roots
+
+The test target takes its name from the crate that compiles the set file.
+For example, `sets/h_l/src/lib.rs` mounts `src/lea.rs`, so Cargo's `h_l`
+target mounts `tests/cards/lea.rs` and runs it with `--test h_l`.
+
+| `--test` root | Mounts (`managym/cards/tests/cards/`) |
+|---|---|
+| `fdn`, `fin`, `fra`, `hob`, `sos`, `tdm`, `tla`, `tle` | That set's test file (`<set>.rs`) |
+| `a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z` | Tests for the sets compiled by the matching bucket crate |
+| `catalog` | `definitions.rs` and `scryfall.rs` |
+| `observability` | `observability.rs` (exhaustive effect witness) |
+
+To run all tests for one set, pass its test root. For a shared root, also
+filter by set:
+
+```sh
+CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test tla
+CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::
+```
+
+With nextest: `CARGO_BUILD_JOBS=2 cargo nextest run --test-threads 2 -p managym-cards --test h_l -E 'test(lea::)'`.
+
+Run one Cargo build at a time. For a change across several sets, pass all
+affected roots together so Cargo builds shared dependencies once.
+
+```sh
+CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fra --test h_l --test catalog
+```
+
+Run directed filters in `rules_tests`, `conformance_tests` or `scenario_tests`
+only when the edit also touched `managym/state/` or `managym/src/`; leave the
+full debug workspace suite to CI.
+
+Register a new set file as described in the opening comment in
+`managym/cards/src/lib.rs`. When you add `managym/cards/tests/cards/<set>.rs`,
+mount it unconditionally at the top level of Cargo's `<name>` test target
+with `#[path = "cards/<set>.rs"] mod <set>;`, adjusting the path relative
+to the target's source. Keep helpers in the behavior modules or shared test
+support. The usual source is `managym/cards/tests/<name>.rs`. An explicit
+`[[test]]` can move that source while keeping the target name.
+
+From the repository root, run the catalog guard with
+`uv run --no-project python scripts/card_tests.py`. It checks set
+registration, file mounts and runnable tests in Cargo's active targets.
+The catalog's `definitions.rs` and `scryfall.rs` and the observability
+witness `observability.rs` each require a file and their owning target.
+The observability target must include the runnable
+`observability::every_effect_variant_reaches_the_learning_tokens` test.
+Local verification and CI require that test to pass in their nextest JUnit reports.
 
 - File a test with the set of the card it is about, even when its scenario uses
   cards from other sets (basics, removal, filler creatures).
 - Engine rules that are not about one card — injected abilities, fixture cards
   such as Crossroads of Destiny, token mechanics — stay in the engine's
   `managym/tests/rules/`.
+- Single-card tests referenced by the
+  [Comprehensive Rules example ledger](../../../README.md#comprehensive-rules-example-ledger)
+  (`cards::<set>::<fn>` in `managym/tests/fixtures/cr_examples.jsonl`) live in
+  their card's set file; update the ledger if you rename or un-ignore one so
+  `cr_examples_ledger` stays green.
 - A set file is flat and in the card order of its set file's `cards()`. A
   setup used by one card's tests sits just before them; tests that exercise a
   mechanic across many cards follow at the end.
-- Scenario helpers shared with the rules tests live in the engine's
-  `managym/tests/support/`, mounted here by path: `game.rs` builds a game,
-  `play.rs` drives it and `inspect.rs` reads it.
+- Scenario helpers shared with the rules tests live in the
+  `managym-test-support` crate (`managym/tests/support/`): `game.rs` builds a
+  game, `play.rs` drives it, `inspect.rs` reads it and `cards.rs` holds shared
+  card-test helpers. It depends on `managym-engine` rather than `managym-cards`,
+  so card edits never recompile it.
+- Direct fixture moves can queue triggers at an existing priority decision.
+  Step through trigger placement before calling `settle`, which also returns
+  when the stack and suspended decisions are already empty.
 
 Tests and coverage never qualify or gate a card. A card is supported when its
 set file defines it (see `managym/src/world.rs`); a missing test is a gap to
@@ -44,10 +114,10 @@ suspended frames and last-known characteristics. The exact admission rules
 are in the [engine guide](../../../../docs/engine.md#program-token-vocabulary).
 
 Changes to an effect or runtime projection require the debug Rust suite and
-the exhaustive effect witness. Run the witness from the repository root.
+the exhaustive effect witness. Run the witness from `managym/`.
 
 ```sh
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 -p managym-cards --test cards -E 'test(observability::every_effect_variant_reaches_the_learning_tokens)'
+CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test observability -E 'test(observability::every_effect_variant_reaches_the_learning_tokens)'
 ```
 
 Add each new variant to `effect_witnesses` and its exhaustive variant map in

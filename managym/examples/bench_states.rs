@@ -16,6 +16,7 @@ use managym::{
         vector_env::VectorEnv,
     },
     allocator, benchmark_layers, benchmark_payments,
+    cards::content_pack::default_content_pack,
     flow::{event::GameEvent, turn::StepKind},
     state::{
         game_object::PlayerId,
@@ -34,6 +35,8 @@ const STATES: &[(&str, &str)] = &[
     ("paid-filter", "Forest + Prophetic Prism; nested unpayable payment"),
     ("counted-tap", "Forest, Supportive Parents, Compassionate Healer; counted tap scans stop once a single use is funded. Residual rollout replanning spans changing tapped resources and saved callers; sharing answers across steps needs a separate cache/invalidation design"),
     ("waterbend-x", "Forest, Katara, Bender's Waterskin, Herbalist; one payment per X"),
+    ("kuruk-waterbend", "Avatar Kuruk, Islands and Swamps, then Gran-Gran, Ty Lee and Spirits as space permits. Ty Lee keeps an opposing Gray Ogre tapped. N untapped sources at priority, N+1 after playing a Swamp. Exhaust costs Waterbend {20}"),
+    ("kuruk-waterbend-ozai", "Same sources as kuruk-waterbend, with opposing Ozai, the Phoenix King, whose abilities depend on unspent mana. Defaults 4,6,8"),
     ("duplicate-creatures", "Gray Ogre on both sides; attack, block and damage checkpoints"),
     ("herald-healthy", "Same battlefield as herald-statics, with both seats at starting life"),
     ("herald-statics", "One Herald of Eternal Dawn per seat among a growing cycle of static abilities; protection checks during combat"),
@@ -100,6 +103,7 @@ const LAYERS: &[&str] = &[
     "actions",
     "step:cast",
     "step:activate",
+    "step:land",
     "step:attack",
     "step:block",
     "step:damage",
@@ -322,6 +326,28 @@ fn recipe(name: &str, size: usize) -> Recipe {
                     }
                 }
             }
+        }
+        "kuruk-waterbend" | "kuruk-waterbend-ozai" => {
+            let seat = &mut seats[0];
+            seat.add("The Legend of Kuruk", 1);
+            seat.cycle(&["Island", "Swamp"], size / 2);
+            let other_creatures = size.div_ceil(2) - 1;
+            let named = ["Gran-Gran", "Ty Lee, Chi Blocker"];
+            for name in named.iter().take(other_creatures) {
+                seat.add(name, 1);
+            }
+            seat.cycle(
+                &["token.spirit"],
+                other_creatures.saturating_sub(named.len()),
+            );
+            // A castable instant keeps priority with this seat after the land drop.
+            seat.hand.extend(["Swamp".into(), "Unsummon".into()]);
+            let opponent = if name == "kuruk-waterbend-ozai" {
+                "Ozai, the Phoenix King"
+            } else {
+                "Gray Ogre"
+            };
+            seats[1].add(opponent, 1);
         }
         "storm-copies" => {
             for seat in &mut seats {
@@ -1109,6 +1135,9 @@ fn build(recipe: &Recipe) -> Env {
             }
         }
     }
+    if recipe.state.starts_with("kuruk-waterbend") {
+        benchmark_payments::prepare_kuruk(env.fixture_game_mut());
+    }
     env.scenario_refresh().unwrap();
     env
 }
@@ -1126,6 +1155,7 @@ fn nth_action(env: &mut Env, kind: &str, nth: usize) -> Option<usize> {
     let offered = actions(env);
     let matching = offered.iter().enumerate().filter(|(_, a)| match kind {
         "cast" => matches!(a, Action::CastSpell { .. }),
+        "land" => matches!(a, Action::PlayLand { .. }),
         "activate" => matches!(
             a,
             Action::ActivateAbility { .. } | Action::ActivateCardAbility { .. }
@@ -1377,7 +1407,7 @@ fn before_resolution(mut env: Env, after_first: bool) -> Env {
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let mut result = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
-        "bloom-tender-coupled" => return result,
+        "kuruk-waterbend" | "kuruk-waterbend-ozai" | "bloom-tender-coupled" => return result,
         "fiend-artisan-search" => {
             let mut x_choice = follow(root, &[("activate", 0)]);
             assert_eq!(x_choice.action_space_kind(), Some(ActionSpaceKind::Modal));
@@ -1508,12 +1538,15 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             let trigger = before_resolution(follow(&spell, &[("resolve", 0)]), false);
             let mut resolved = follow(&trigger, &[("resolve", 0)]);
             let game = resolved.fixture_game_mut();
+            let rabbit = default_content_pack()
+                .token_id("token.rabbit")
+                .expect("Hare Apparent's Rabbit token is registered");
             let rabbits = game
                 .state
                 .permanents
                 .iter()
                 .flatten()
-                .filter(|p| game.state[p.object].name == "Rabbit")
+                .filter(|p| game.state[p.object].definition_id == rabbit)
                 .count();
             assert_eq!(rabbits, recipe.size);
             result.push(("resolution".into(), trigger));
@@ -1931,6 +1964,7 @@ fn run(
         }
         if (layer == "step:damage" && checkpoint != "damage")
             || (layer == "step:resolve" && checkpoint != "resolution")
+            || (layer == "step:land" && !recipe.state.starts_with("kuruk-waterbend"))
         {
             continue;
         }
@@ -2190,6 +2224,7 @@ fn main() {
         let sizes = match (name, &sizes) {
             (_, Some(given)) => given.clone(),
             ("lathril-elves", None) => vec![10, 11, 12],
+            ("kuruk-waterbend-ozai", None) => vec![4, 6, 8],
             ("restricted-filter" | "distinct-restrictions" | "mixed-pools", None) => vec![2, 3, 4],
             (_, None) => vec![4, 8, 16],
         };
@@ -2233,6 +2268,35 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kuruk_land_drop_offers_exhaust_at_twenty_sources() {
+        for (name, size) in [
+            ("kuruk-waterbend", 18),
+            ("kuruk-waterbend", 19),
+            ("kuruk-waterbend", 25),
+            ("kuruk-waterbend-ozai", 18),
+            ("kuruk-waterbend-ozai", 19),
+        ] {
+            let mut before = build(&recipe(name, size));
+            let mut after = follow(&before, &[("land", 0)]);
+            for (env, sources) in [(&mut before, size), (&mut after, size + 1)] {
+                let game = env.fixture_game_mut();
+                let target = game.state.zones.battlefield_objects(PlayerId(1))[0];
+                let target = game.state.permanent_of(target).unwrap();
+                assert!(game.state.permanents[target].as_ref().unwrap().tapped);
+                assert!(game.doesnt_untap(target));
+                assert_eq!(env.current_agent_index(), Some(0));
+                assert_eq!(env.action_space_kind(), Some(ActionSpaceKind::Priority));
+                let exhaust = actions(env).into_iter().any(|action| {
+                    matches!(action, Action::ActivateAbility { permanent, .. }
+                        if env.fixture_game_mut().characteristics(permanent).name == "Avatar Kuruk")
+                });
+                assert_eq!(exhaust, sources >= 20, "{name} with {sources} sources");
+            }
+        }
+    }
+
     #[test]
     fn history_positions_reach_the_measured_choices() {
         for (name, kind, count) in [

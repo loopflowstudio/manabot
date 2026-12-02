@@ -416,7 +416,7 @@ fn fang_token_copy_leaves_the_library_order_intact() {
     assert_eq!(library(&s, 0), before);
     assert!(s.game().permanent_object(token).is_none());
     assert!(s.game().permanent_object(original).is_some());
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 }
 
 const VANILLE: &str = "Vanille, Cheerful l'Cie";
@@ -561,7 +561,7 @@ fn ragnarok_departure_waits_for_its_owner_before_creating_the_clue() {
     bottom_with_lost_days(&mut s, spell, permanent);
     assert_eq!(s.game().permanent_object(permanent), Some(object));
     assert_eq!(library(&s, 0), vec![library_cards[0]]);
-    assert!(s.battlefield_permanents_named(0, "Clue").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
     assert_eq!(s.action_space().player, Some(owner));
     for (first, mut env, cmd) in restored_meld_orders(&s) {
         use managym::search_state::witness;
@@ -578,7 +578,7 @@ fn ragnarok_departure_waits_for_its_owner_before_creating_the_clue() {
         assert!(s.game().state.events.iter().eq(&history));
         assert_eq!(library(&s, 0), ordered);
         assert_eq!(witness(s.game()), witness(fork));
-        assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
         for expected in [unrelated, cards[first], cards[1 - first]] {
             assert_eq!(s.game().state.card_of(library_top(&s, 0)), Some(expected));
             s.game_mut().draw_cards(owner, 1);
@@ -731,7 +731,7 @@ fn ragnarok_token_copy_departs_without_ordering_or_moving_either_card() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert_eq!(library(&s, 0), before);
     assert_eq!(s.battlefield_permanents_named(0, RAGNAROK), vec![original]);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 }
 
 #[test]

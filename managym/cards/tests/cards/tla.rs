@@ -1298,7 +1298,7 @@ fn canyon_crawler_has_deathtouch_and_makes_food_on_entering() {
     let crawler = s.battlefield_permanents_named(0, "Canyon Crawler")[0];
     assert!(keywords(&s, crawler).has(Keyword::Deathtouch));
     assert_eq!(s.game().characteristics(crawler).pt(), (6, 6));
-    let food = s.battlefield_permanents_named(0, "Food");
+    let food = s.battlefield_permanents_named(0, "Food Token");
     assert_eq!(food.len(), 1);
     let food_card = s.game().state.permanents[food[0]].as_ref().unwrap().object;
     assert!(s.game().state[food_card].types.is_artifact());
@@ -1515,7 +1515,7 @@ fn fire_nation_attacks_makes_firebending_soldiers_and_flashes_back_once() {
     s.set_player_mana_pool(0, "4R");
     let spell = cast(&mut s, "Fire Nation Attacks");
     settle(&mut s);
-    let soldiers = s.battlefield_permanents_named(0, "Soldier");
+    let soldiers = s.battlefield_permanents_named(0, "Soldier Token");
     assert_eq!(soldiers.len(), 2);
     assert_eq!(s.game().characteristics(soldiers[0]).pt(), (2, 2));
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
@@ -1535,7 +1535,7 @@ fn fire_nation_attacks_makes_firebending_soldiers_and_flashes_back_once() {
     cast_card(&mut s, spell);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Soldier").len(), 4);
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 4);
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
 }
 
@@ -1545,7 +1545,7 @@ fn fire_nation_attacks_soldiers_add_red_when_attacking() {
     let mut s = five_color_setup(&["Fire Nation Attacks"]);
     cast(&mut s, "Fire Nation Attacks");
     settle(&mut s);
-    let soldiers = s.battlefield_permanents_named(0, "Soldier");
+    let soldiers = s.battlefield_permanents_named(0, "Soldier Token");
     for soldier in &soldiers {
         clear_summoning_sickness(&mut s, *soldier);
     }
@@ -2059,7 +2059,7 @@ fn jasmine_dragon_tea_shop_taps_for_colorless_or_an_ally_token() {
     s.set_player_mana_pool(0, "5");
     activate(&mut s, shop, 1);
     settle(&mut s);
-    let tokens = s.battlefield_permanents_named(0, "Ally");
+    let tokens = s.battlefield_permanents_named(0, "Ally Token");
     assert_eq!(tokens.len(), 1);
     assert_eq!(s.game().characteristics(tokens[0]).pt(), (1, 1));
     assert!(s.game().state.permanents[shop].as_ref().unwrap().tapped);
@@ -2091,7 +2091,7 @@ fn lost_days_owner_puts_it_second_from_top_or_on_the_bottom_and_caster_gets_a_cl
         let expected = if second { library.len() - 2 } else { 0 };
         let ogre_card = now(&s, ogre_card);
         assert_eq!(library[expected], ogre_card);
-        assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     }
 }
 
@@ -2986,8 +2986,8 @@ fn boomerang_and_zuko_use_resolution_time_control_after_target_announcement() {
             assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
             assert_eq!(s.zone_size(1, ZoneType::Hand), 1); // owner's hand, controller draws
         } else {
-            assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
-            assert!(s.battlefield_permanents_named(1, "Clue").is_empty());
+            assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+            assert!(s.battlefield_permanents_named(1, "Clue Token").is_empty());
         }
     }
 }
@@ -3284,7 +3284,7 @@ fn cunning_maneuver_buffs_and_investigates_but_all_invalid_targets_stop_it() {
         }
         settle(&mut s);
         assert_eq!(
-            s.battlefield_permanents_named(0, "Clue").len(),
+            s.battlefield_permanents_named(0, "Clue Token").len(),
             usize::from(!remove)
         );
         if !remove {
@@ -3309,7 +3309,7 @@ fn farm_animals_can_decline_target_and_still_pay_sacrifice() {
     assert!(s
         .battlefield_permanents_named(0, "Curious Farm Animals")
         .is_empty());
-    assert_eq!(s.battlefield_permanents_named(0, "Food").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
 }
 
 #[test]
@@ -3332,7 +3332,7 @@ fn farm_animals_destroy_an_artifact_without_targeting_a_creature() {
     play_and_settle(&mut s, "Curious Farm Animals");
     play_and_settle(&mut s, "Callous Inspector");
     s.game_mut().create_token("token.food", PlayerId(0));
-    let food = permanent_named(&s, "Food");
+    let food = permanent_named(&s, "Food Token");
     let animal = permanent_named(&s, "Curious Farm Animals");
     let creature = permanent_named(&s, "Callous Inspector");
     activate_first(&mut s, animal);
@@ -3347,9 +3347,9 @@ fn farm_animals_destroy_an_artifact_without_targeting_a_creature() {
     assert!(s
         .battlefield_permanents_named(0, "Curious Farm Animals")
         .is_empty());
-    assert_eq!(s.battlefield_permanents_named(0, "Food").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Food").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
     assert_eq!(s.game().state.players[0].life, 23);
 }
 
@@ -3445,7 +3445,7 @@ fn treasure_completes_an_announced_cost_without_a_priority_window() {
     let public = s.game().decision_context(PlayerId(1)).unwrap();
     assert_eq!(public.actor, 0);
     assert!(public.source.0.is_none() && public.targets.is_empty());
-    let treasure = permanent_named(&s, "Treasure");
+    let treasure = permanent_named(&s, "Treasure Token");
     activate_first(&mut s, treasure);
     assert_eq!(s.action_space().actions.len(), 1);
     let context = s.game().decision_context(PlayerId(0)).unwrap();
@@ -3460,7 +3460,9 @@ fn treasure_completes_an_announced_cost_without_a_priority_window() {
     assert_choice_contract(&s);
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
     assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
-    assert!(s.battlefield_permanents_named(0, "Treasure").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
 }
 
 #[test]
@@ -3469,7 +3471,7 @@ fn deadly_precision_sacrifices_artifact_before_destroying_a_different_creature()
     let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let victim_card = s.game().state.permanents[victim].as_ref().unwrap().object;
     s.game_mut().create_token("token.clue", PlayerId(0));
-    let clue = permanent_named(&s, "Clue");
+    let clue = permanent_named(&s, "Clue Token");
     let clue_card = s.game().state.permanents[clue].as_ref().unwrap().object;
     s.set_player_mana_pool(0, "B");
     cast(&mut s, "Deadly Precision");
@@ -3558,8 +3560,8 @@ fn disciple_rechecks_power_and_its_effect_expires() {
 #[test]
 fn dragon_and_soldier_tokens_firebend_their_printed_amount() {
     for (key, name, amount) in [
-        ("token.dragon", "Dragon", 4),
-        ("token.soldier", "Soldier", 1),
+        ("token.dragon", "Dragon Token", 4),
+        ("token.soldier", "Soldier Token", 1),
     ] {
         let mut s = five_color_setup(&[]);
         s.game_mut().create_token(key, PlayerId(0));
@@ -4303,7 +4305,7 @@ fn treasure_is_available_when_announcing_a_kicker_cost() {
         &mut s,
         |a| matches!(a,Action::ChooseTarget {target:Target::Permanent(id),..} if *id==victim),
     );
-    let treasure = permanent_named(&s, "Treasure");
+    let treasure = permanent_named(&s, "Treasure Token");
     activate_first(&mut s, treasure);
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
     settle(&mut s);
@@ -4392,7 +4394,7 @@ fn fortune_teller_clue_sacrifices_to_draw_and_ceases_to_exist() {
     cast_and_resolve(&mut s);
     resolve_until_priority(&mut s);
 
-    let clues = s.battlefield_permanents_named(0, "Clue");
+    let clues = s.battlefield_permanents_named(0, "Clue Token");
     assert_eq!(clues.len(), 1, "Clue token should be created");
     let clue_card = permanent(&s, clues[0]).object;
     assert!(s.game().state[clue_card].kind() == ObjectKind::Token);
@@ -4403,7 +4405,7 @@ fn fortune_teller_clue_sacrifices_to_draw_and_ceases_to_exist() {
     s.assert_action_available(ActionType::PriorityActivateAbility);
     assert!(s.take_action_by_type(ActionType::PriorityActivateAbility));
     // The sacrifice is paid on activation: the Clue is already gone.
-    assert!(s.battlefield_permanents_named(0, "Clue").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
     s.pass_priority();
     s.pass_priority();
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 1);
@@ -4422,7 +4424,7 @@ fn gather_creates_per_plains_and_scry_can_reverse_top_cards_privately() {
     cast(&mut s, "Gather the White Lotus");
     spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::Scry);
-    assert_eq!(s.battlefield_permanents_named(0, "Ally").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 2);
     assert_eq!(s.action_space().actions.len(), 4);
     let other = Observation::for_player(s.game(), PlayerId(1));
     assert!(other
@@ -5198,8 +5200,8 @@ fn realm_of_koh_creates_a_spirit() {
     activate(&mut s, realm, 0);
     settle(&mut s);
     assert!(tapped(&s, realm));
-    assert_eq!(s.battlefield_permanents_named(0, "Spirit").len(), 1);
-    assert!(s.battlefield_permanents_named(1, "Spirit").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Spirit Token").is_empty());
 }
 
 fn observed_keywords(s: &Scenario, id: PermanentId) -> KeywordData {
@@ -5257,7 +5259,7 @@ fn air_nomad_legacy_makes_a_clue_and_pumps_your_fliers() {
     s.set_player_mana_pool(0, "WU");
     cast(&mut s, "Air Nomad Legacy");
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     assert_eq!(s.game().characteristics(drake).pt(), (3, 3));
     assert_eq!(s.game().characteristics(granted).pt(), (3, 3));
     assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
@@ -5912,7 +5914,7 @@ fn fire_nation_warship_crews_until_end_of_turn_and_leaves_a_clue() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ship_card), Some(ZoneType::Graveyard));
     let clue = battlefield_token(&s, 0);
-    assert_eq!(s.game().state[card_of(&s, clue)].name, "Clue");
+    assert_eq!(s.game().state[card_of(&s, clue)].name, "Clue Token");
 }
 
 #[test]
@@ -6393,11 +6395,11 @@ fn the_mechanist_makes_clues_and_flies_them_until_end_of_turn() {
     s.set_player_mana_pool(0, "1U");
     cast(&mut s, "Abandon Attachments");
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     s.set_player_mana_pool(0, "G");
     cast(&mut s, "Llanowar Elves");
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 
     let clue = battlefield_token(&s, 0);
     activate(&mut s, mechanist, 0);
@@ -6610,7 +6612,7 @@ fn day_of_black_sun_strips_and_destroys_creatures_with_mana_value_x_or_less() {
     );
     assert!(s.game().state.permanents[drake].is_some(), "mana value 3");
     assert_eq!(s.game().state.players[1].life, 20, "no dies trigger");
-    assert!(s.battlefield_permanents_named(0, "Ally").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Ally Token").is_empty());
     assert!(!s.game().characteristics(drake).abilities_lost);
 }
 
@@ -6624,7 +6626,7 @@ fn katara_waterbends_x_to_set_your_creatures_base_pt() {
     cast(&mut s, "Katara, Water Tribe's Hope");
     settle(&mut s);
     let katara = s.battlefield_permanents_named(0, "Katara, Water Tribe's Hope")[0];
-    let ally = s.battlefield_permanents_named(0, "Ally")[0];
+    let ally = s.battlefield_permanents_named(0, "Ally Token")[0];
 
     s.set_player_mana_pool(0, "1");
     activate(&mut s, katara, 0);
@@ -7591,7 +7593,7 @@ fn united_front_announces_x_and_counts_it_on_resolution() {
     assert_eq!(spell.x, 3);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     settle(&mut s);
-    let allies = s.battlefield_permanents_named(0, "Ally");
+    let allies = s.battlefield_permanents_named(0, "Ally Token");
     assert_eq!(allies.len(), 3);
     for ally in allies {
         assert_eq!(counters(&s, ally), 1);
@@ -7750,7 +7752,7 @@ fn invasion_reinforcements_flash_cast_on_opponents_turn() {
             .len(),
         1
     );
-    assert_eq!(s.battlefield_permanents_named(0, "Ally").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 1);
 }
 
 #[test]
@@ -8150,7 +8152,7 @@ fn joo_dee_declined_surveil_keeps_the_card_and_a_token_copies_itself() {
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     assert_eq!(library_top(&s, 0), top);
-    let clue = card_of(&s, permanent_named(&s, "Clue"));
+    let clue = card_of(&s, permanent_named(&s, "Clue Token"));
     assert!(
         offered_cards(&s).contains(&clue),
         "an artifact may be sacrificed"
@@ -8260,7 +8262,7 @@ fn june_sacrifices_another_creature_only_on_its_controllers_turn() {
         .all(|a| !matches!(a,Action::SelectCard {object,..} if *object==june)));
     select_card(&mut s, fodder);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 2);
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
     s.pass_priority();
     assert!(!s
@@ -8319,7 +8321,7 @@ fn kyoshi_warriors_etb_creates_ally_token_via_stack() {
     assert_eq!(s.game().state.stack_objects.len(), 1);
     s.pass_priority();
 
-    let tokens = s.battlefield_permanents_named(0, "Ally");
+    let tokens = s.battlefield_permanents_named(0, "Ally Token");
     assert_eq!(tokens.len(), 1, "one Ally token should have been created");
     let token = permanent(&s, tokens[0]);
     let token_card = &s.game().state[token.object];
@@ -8465,7 +8467,7 @@ fn hybrid_draw_payoffs_use_draw_count_and_trigger_on_the_second_draw_only() {
         settle(&mut s);
         assert_eq!(counters(&s, fox), if draw >= 2 { 1 } else { 0 });
         assert_eq!(
-            s.battlefield_permanents_named(0, "Spirit").len(),
+            s.battlefield_permanents_named(0, "Spirit Token").len(),
             if draw >= 2 { 1 } else { 0 }
         );
         assert_eq!(
@@ -8482,7 +8484,7 @@ fn messenger_hawk_accepts_either_hybrid_color_and_investigates_on_entry() {
         s.set_player_mana_pool(0, pool);
         cast(&mut s, "Messenger Hawk");
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
         assert_eq!(
             s.game()
                 .characteristics(permanent_named(&s, "Messenger Hawk"))
@@ -8646,7 +8648,7 @@ fn origin_destroys_artifacts_or_protects_with_counter_and_indestructible() {
         "Eyetwitch",
     ]);
     s.game_mut().create_token("token.clue", PlayerId(1));
-    let clue = s.battlefield_permanents_named(1, "Clue")[0];
+    let clue = s.battlefield_permanents_named(1, "Clue Token")[0];
     cast(&mut s, "Origin of Metalbending");
     choose_mode(&mut s, 0);
     assert!(s.choose_target(Target::Permanent(clue)));
@@ -8835,11 +8837,11 @@ fn airships(s: &Scenario) -> Vec<PermanentId> {
 /// Sacrifice a fresh Clue for player 0 (its "{2}, Sacrifice: draw").
 fn sacrifice_a_clue(s: &mut Scenario) {
     s.game_mut().create_token("token.clue", PlayerId(0));
-    let clue = permanent_named(s, "Clue");
+    let clue = permanent_named(s, "Clue Token");
     s.set_player_mana_pool(0, "2");
     activate(s, clue, 0);
     settle(s);
-    assert!(s.battlefield_permanents_named(0, "Clue").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
 }
 
 #[test]
@@ -8852,7 +8854,7 @@ fn phoenix_fleet_airship_copies_itself_at_your_end_step_only_after_a_sacrifice()
     // The opponent's sacrifice and end step do not count.
     s.advance_to_active_step(1, StepKind::Main);
     s.game_mut().create_token("token.clue", PlayerId(1));
-    let clue = s.battlefield_permanents_named(1, "Clue")[0];
+    let clue = s.battlefield_permanents_named(1, "Clue Token")[0];
     s.set_player_mana_pool(1, "2");
     activate(&mut s, clue, 0);
     settle(&mut s);
@@ -9418,8 +9420,8 @@ fn spirit_tokens_cannot_block_or_be_blocked_by_nonspirits() {
         let mut s = five_color_setup(&["Gnarled Professor"]);
         s.game_mut().create_token("token.spirit", PlayerId(0));
         s.game_mut().create_token("token.spirit", PlayerId(1));
-        let spirit = s.battlefield_permanents_named(0, "Spirit")[0];
-        let defender = s.battlefield_permanents_named(1, "Spirit")[0];
+        let spirit = s.battlefield_permanents_named(0, "Spirit Token")[0];
+        let defender = s.battlefield_permanents_named(1, "Spirit Token")[0];
         let ordinary = s.force_permanent_on_battlefield(0, "Gnarled Professor");
         let other = s.force_permanent_on_battlefield(1, "Gnarled Professor");
         for id in [spirit, ordinary] {
@@ -9515,7 +9517,7 @@ fn suki_power_tracks_creature_count_and_attack_makes_a_token() {
     s.pass_priority();
     s.pass_priority(); // attack trigger resolves: tapped-and-attacking token
 
-    let allies = s.battlefield_permanents_named(0, "Ally");
+    let allies = s.battlefield_permanents_named(0, "Ally Token");
     assert_eq!(allies.len(), 1);
     let token = allies[0];
     assert!(permanent(&s, token).tapped);
@@ -9526,6 +9528,52 @@ fn suki_power_tracks_creature_count_and_attack_makes_a_token() {
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     // Suki (3) + token (1) both attacked unblocked.
     s.assert_life(1, 16);
+}
+
+/// Before a token created attacking enters, its defender is unchosen (CR
+/// 508.4); the pending creation still says it will attack. Two Doubling
+/// Seasons make the controller order replacements, so the sentence is shown.
+#[test]
+fn suki_pending_token_reads_attacking_before_its_defender_is_chosen() {
+    let mut s = five_color_setup(&["Suki, Kyoshi Warrior", "Doubling Season"]);
+    let suki = s.force_permanent_on_battlefield(0, "Suki, Kyoshi Warrior");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    clear_summoning_sickness(&mut s, suki);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, suki);
+    let mut lines = Vec::new();
+    for _ in 0..40 {
+        let context = s.game().decision_context(PlayerId(0));
+        lines.extend(
+            context
+                .into_iter()
+                .flat_map(|context| context.pending)
+                .filter(|line| line.starts_with("Pending: create")),
+        );
+        let settled = s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty();
+        if settled {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    assert_eq!(
+        lines.first().map(String::as_str),
+        Some("Pending: create 1 tapped Ally token attacking."),
+        "{lines:?}"
+    );
+    let allies = s.battlefield_permanents_named(0, "Ally Token");
+    assert_eq!(allies.len(), 4);
+    assert!(allies
+        .iter()
+        .all(|ally| permanent(&s, *ally).tapped && permanent(&s, *ally).attacking));
 }
 
 #[test]
@@ -9664,14 +9712,14 @@ fn tolls_limits_triggers_while_mayhem_sees_opponent_sacrifices() {
     let mut s = five_color_setup(&["Tolls of War", "Mayhem Devil"]);
     play_and_settle(&mut s, "Tolls of War");
     play_and_settle(&mut s, "Mayhem Devil");
-    let clue = permanent_named(&s, "Clue");
+    let clue = permanent_named(&s, "Clue Token");
     activate_first(&mut s, clue);
     spend_colorless(&mut s);
     settle_targeting_opponent(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Ally").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 1);
     assert_eq!(s.game().state.players[1].life, 19);
     s.game_mut().create_token("token.clue", PlayerId(1));
-    let opponent_clue = s.battlefield_permanents_named(1, "Clue")[0];
+    let opponent_clue = s.battlefield_permanents_named(1, "Clue Token")[0];
     // Give the other player priority through the ordinary pass.
     s.game_mut().scenario_refresh_priority().unwrap();
     s.pass_priority();
@@ -9679,29 +9727,29 @@ fn tolls_limits_triggers_while_mayhem_sees_opponent_sacrifices() {
     spend_colorless(&mut s);
     settle_targeting_opponent(&mut s);
     assert_eq!(s.game().state.players[1].life, 18);
-    assert_eq!(s.battlefield_permanents_named(0, "Ally").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 1);
 }
 
 #[test]
 fn tolls_fires_once_in_a_turn_and_resets_on_the_next_turn() {
     let mut s = five_color_setup(&["Tolls of War"]);
     play_and_settle(&mut s, "Tolls of War");
-    let first = permanent_named(&s, "Clue");
+    let first = permanent_named(&s, "Clue Token");
     activate_first(&mut s, first);
     settle(&mut s);
     s.game_mut().create_token("token.clue", PlayerId(0));
-    let second = permanent_named(&s, "Clue");
+    let second = permanent_named(&s, "Clue Token");
     activate_first(&mut s, second);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Ally").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 1);
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
     s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
     s.set_player_mana_pool(0, "2");
     s.game_mut().create_token("token.clue", PlayerId(0));
-    let third = permanent_named(&s, "Clue");
+    let third = permanent_named(&s, "Clue Token");
     activate_first(&mut s, third);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Ally").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 2);
 }
 
 #[test]
@@ -9728,7 +9776,7 @@ fn treetop_creates_one_white_ally_and_can_attack_immediately() {
     cast(&mut s, "Treetop Freedom Fighters");
     settle(&mut s);
     let fighter = permanent_named(&s, "Treetop Freedom Fighters");
-    let allies = s.battlefield_permanents_named(0, "Ally");
+    let allies = s.battlefield_permanents_named(0, "Ally Token");
     assert_eq!(allies.len(), 1);
     assert_eq!(s.game().characteristics(allies[0]).pt(), (1, 1));
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -9770,7 +9818,7 @@ fn true_ancestry_returns_only_a_current_permanent_card_and_can_decline() {
                 ZoneType::Graveyard
             })
         );
-        assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     }
 }
 
@@ -9788,7 +9836,7 @@ fn ancestry_does_not_follow_a_graveyard_target_into_a_new_incarnation() {
     settle(&mut s);
     assert_eq!(zone_of(&s, land), Some(ZoneType::Graveyard));
     assert!(
-        s.battlefield_permanents_named(0, "Clue").is_empty(),
+        s.battlefield_permanents_named(0, "Clue Token").is_empty(),
         "all targets illegal: the entire spell fails to resolve"
     );
 }
@@ -9842,7 +9890,7 @@ fn merchant_search_returns_the_exact_source_even_on_failure_to_find() {
     for search in [false, true] {
         let mut s = five_color_setup(&["Unlucky Cabbage Merchant"]);
         let merchant = play_and_settle(&mut s, "Unlucky Cabbage Merchant");
-        let food = permanent_named(&s, "Food");
+        let food = permanent_named(&s, "Food Token");
         s.set_player_mana_pool(0, "2");
         activate_first(&mut s, food);
         pass_until(&mut s, ActionSpaceKind::Modal);
@@ -9888,7 +9936,7 @@ fn merchant_returns_to_its_owners_bottom_while_its_controller_shuffles() {
         .unwrap()
         .controller = PlayerId(0);
     s.game_mut().create_token("token.food", PlayerId(0));
-    let food = permanent_named(&s, "Food");
+    let food = permanent_named(&s, "Food Token");
     s.set_player_mana_pool(0, "2");
     activate_first(&mut s, food);
     pass_until(&mut s, ActionSpaceKind::Modal);
@@ -9914,7 +9962,7 @@ fn merchant_successful_search_is_optional_and_returns_source_before_shuffle() {
     settle(&mut s);
     let merchant = permanent_named(&s, "Unlucky Cabbage Merchant");
     let merchant_card = s.game().state.permanents[merchant].as_ref().unwrap().object;
-    let food = permanent_named(&s, "Food");
+    let food = permanent_named(&s, "Food Token");
     s.set_player_mana_pool(0, "2");
     activate(&mut s, food, 0);
     pass_until(&mut s, ActionSpaceKind::Modal);
@@ -9929,7 +9977,7 @@ fn merchant_successful_search_is_optional_and_returns_source_before_shuffle() {
     let land = permanent_of(&s, forest).unwrap();
     assert!(tapped(&s, land));
     assert_eq!(s.life(0), 23);
-    assert!(s.battlefield_permanents_named(0, "Food").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
 }
 
 #[test]
@@ -10670,7 +10718,7 @@ fn committed_optional_payment_resumes_after_two_nested_mana_decisions() {
         .iter()
         .any(|a| matches!(a, Action::Decline { .. })));
     activate_named(&mut s, "Prophetic Prism", 0);
-    activate_named(&mut s, "Treasure", 0);
+    activate_named(&mut s, "Treasure Token", 0);
     assert_eq!(
         s.game().state.stack_objects.len(),
         1,
@@ -11052,6 +11100,82 @@ fn yue_casts_a_noncreature_spell_from_hand_for_free() {
 }
 
 #[test]
+fn cr_401_5_yue_cast_keeps_the_next_top_hidden_through_sacrifice() {
+    use managym::{
+        decision::{Command, ObjectCandidateAddress},
+        flow::event::GameEvent,
+    };
+
+    let mut s = five_color_setup(&[
+        "Yue, the Moon Spirit",
+        "Melek, Izzet Paragon",
+        "Altar's Reap",
+        "Darksteel Colossus",
+    ]);
+    let yue = s.force_permanent_on_battlefield(0, "Yue, the Moon Spirit");
+    clear_summoning_sickness(&mut s, yue);
+    s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
+    let colossus = s.force_permanent_on_battlefield(0, "Darksteel Colossus");
+    let colossus = card_of(&s, colossus);
+    let reap = move_to_hand(&mut s, "Altar's Reap");
+    s.set_player_mana_pool(0, "5");
+    activate(&mut s, yue, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::SelectCard { object, .. } if *object == reap))
+        .unwrap();
+    let invalid = Command {
+        command_id: "wrong-cast-object".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[index].id.0,
+        answers: Vec::new(),
+        object_preconditions: vec![ObjectCandidateAddress {
+            decision_fingerprint: frame.fingerprint,
+            offer_id: frame.offers[index].id.0,
+            role: 0,
+            candidate_id: u32::MAX,
+        }],
+    };
+    let before = managym::search_state::witness(s.game());
+    assert!(s.game_mut().execute_semantic_command(&invalid).is_err());
+    assert_eq!(managym::search_state::witness(s.game()), before);
+    assert_eq!(
+        s.game().semantic_decision_frame().unwrap().revision,
+        frame.revision
+    );
+
+    let select_reap =
+        |a: &Action| matches!(a, Action::SelectCard { object, .. } if *object == reap);
+    crate::support::play::command(&mut s, select_reap);
+    s.game_mut().drain_events();
+    let select_colossus =
+        |a: &Action| matches!(a, Action::SelectCard { object, .. } if *object == colossus);
+    crate::support::play::command(&mut s, select_colossus);
+
+    let reap = stack_spell_card(&s, "Altar's Reap");
+    let top = library_top(&s, 0);
+    let definition = s.game().state[top].definition_id;
+    let events = s.game_mut().drain_events();
+    let cast = events
+        .iter()
+        .position(
+            |event| matches!(event, GameEvent::SpellCast { object_id, .. } if *object_id == reap),
+        )
+        .unwrap();
+    let revealed = events.iter().position(
+        |event| matches!(event, GameEvent::CardRevealed { owner: PlayerId(0), definition: card } if *card == definition),
+    ).unwrap();
+    assert!(cast < revealed, "{events:?}");
+}
+
+#[test]
 fn yue_offers_spew_flame_from_hand() {
     let mut s = five_color_setup(&[
         "Yue, the Moon Spirit",
@@ -11287,8 +11411,8 @@ fn zuko_exiles_and_gives_clue_to_the_targets_current_controller() {
     assert!(s.choose_target(Target::Permanent(victim)));
     settle(&mut s);
     assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
-    assert_eq!(s.battlefield_permanents_named(1, "Clue").len(), 1);
-    assert!(s.battlefield_permanents_named(0, "Clue").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Clue Token").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
 }
 
 #[test]
@@ -11379,12 +11503,12 @@ fn corrected_card_characteristics_match_oracle() {
 fn required_fixed_token_templates_have_the_printed_sizes_and_keyword_effects() {
     let mut s = five_color_setup(&["Abandon Attachments"]);
     for (key, name, power, toughness, flying) in [
-        ("token.ally", "Ally", 1, 1, false),
-        ("token.spirit", "Spirit", 1, 1, false),
-        ("token.dragon", "Dragon", 4, 4, true),
-        ("token.monk", "Monk", 1, 1, false),
-        ("token.soldier", "Soldier", 2, 2, false),
-        ("token.bear", "Bear", 4, 4, false),
+        ("token.ally", "Ally Token", 1, 1, false),
+        ("token.spirit", "Spirit Token", 1, 1, false),
+        ("token.dragon", "Dragon Token", 4, 4, true),
+        ("token.monk", "Monk Token", 1, 1, false),
+        ("token.soldier", "Soldier Token", 2, 2, false),
+        ("token.bear", "Bear Token", 4, 4, false),
         ("token.ballistic_boulder", "Ballistic Boulder", 2, 1, true),
     ] {
         s.game_mut().create_token(key, PlayerId(0));
@@ -11396,7 +11520,7 @@ fn required_fixed_token_templates_have_the_printed_sizes_and_keyword_effects() {
         );
         assert_eq!(keywords(&s, token).has(Keyword::Flying), flying, "{name}");
     }
-    let monk = permanent_named(&s, "Monk");
+    let monk = permanent_named(&s, "Monk Token");
     cast(&mut s, "Abandon Attachments");
     settle(&mut s);
     assert_eq!(s.game().characteristics(monk).pt(), (2, 2));
@@ -11494,7 +11618,7 @@ fn artifact_enchantment_removal_covers_both_types_and_excludes_lands() {
                 s.force_permanent_on_battlefield(1, "Tolls of War")
             } else {
                 s.game_mut().create_token("token.clue", PlayerId(1));
-                s.battlefield_permanents_named(1, "Clue")[0]
+                s.battlefield_permanents_named(1, "Clue Token")[0]
             };
             let land = s.force_permanent_on_battlefield(1, "Forest");
             let target_card = s.game().state.permanents[target].as_ref().unwrap().object;
@@ -11522,7 +11646,7 @@ fn artifact_enchantment_removal_covers_both_types_and_excludes_lands() {
                 );
             }
             if removal == "Zuko's Exile" {
-                assert_eq!(s.battlefield_permanents_named(1, "Clue").len(), 1);
+                assert_eq!(s.battlefield_permanents_named(1, "Clue Token").len(), 1);
             }
             if removal == "Curious Farm Animals" {
                 assert_eq!(s.life(0), 23);
@@ -11699,7 +11823,7 @@ fn azula_on_the_hunt_firebends_two_then_loses_life_for_a_clue_on_attack() {
     attack_and_settle(&mut s, &[azula], None);
     assert_eq!(combat_red(&s), 2);
     assert_eq!(s.game().state.players[0].life, 19, "life loss, not damage");
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 }
 
 #[test]
@@ -11746,7 +11870,7 @@ fn sun_warriors_firebend_for_each_creature_and_make_allies() {
     s.set_player_mana_pool(0, "5");
     activate(&mut s, warriors, 0);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Ally").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 1);
     attack_and_settle(&mut s, &[warriors], None);
     assert_eq!(combat_red(&s), 3, "Sun Warriors, Gray Ogre and the Ally");
 }
@@ -11864,9 +11988,9 @@ fn crescent_island_temple_makes_a_prowess_monk_per_shrine_then_one_per_later_shr
     let mut s = five_color_setup(&["Crescent Island Temple", "The Spirit Oasis"]);
     s.force_permanent_on_battlefield(0, "The Spirit Oasis");
     play_and_settle(&mut s, "Crescent Island Temple");
-    assert_eq!(s.battlefield_permanents_named(0, "Monk").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Monk Token").len(), 2);
     play_and_settle(&mut s, "The Spirit Oasis");
-    assert_eq!(s.battlefield_permanents_named(0, "Monk").len(), 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Monk Token").len(), 3);
 }
 
 #[test]
@@ -12018,7 +12142,7 @@ fn sokka_lateral_strategist_draws_only_when_attacking_with_another_creature() {
 fn the_earth_king_makes_a_bear_and_ramps_once_per_large_attacker() {
     let mut s = five_color_setup(&["The Earth King", "Craw Wurm"]);
     play_and_settle(&mut s, "The Earth King");
-    let bear = s.battlefield_permanents_named(0, "Bear")[0];
+    let bear = s.battlefield_permanents_named(0, "Bear Token")[0];
     assert_eq!(s.game().characteristics(bear).pt(), (4, 4));
     let king = permanent_named(&s, "The Earth King");
     let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
@@ -12123,13 +12247,13 @@ fn bumi_bash_deals_land_count_damage_or_destroys_a_land_creature_or_nonbasic_lan
 fn fire_nation_raider_makes_a_clue_only_after_you_attacked() {
     let mut s = five_color_setup(&["Fire Nation Raider", "Gray Ogre"]);
     enter_and_settle(&mut s, "Fire Nation Raider");
-    assert!(s.battlefield_permanents_named(0, "Clue").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
 
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     attack_and_settle(&mut s, &[ogre], None);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     enter_and_settle(&mut s, "Fire Nation Raider");
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 }
 
 /// The end-step trigger exists only after a raid; it targets another
@@ -12178,7 +12302,7 @@ fn cruel_administrator_enters_with_a_counter_after_a_raid_and_makes_soldiers() {
     assert_eq!(counters(&s, first), 0);
 
     attack_and_settle(&mut s, &[first], None);
-    let soldiers = s.battlefield_permanents_named(0, "Soldier");
+    let soldiers = s.battlefield_permanents_named(0, "Soldier Token");
     assert_eq!(soldiers.len(), 1);
     assert!(
         !permanent(&s, soldiers[0]).attacking,
@@ -12205,7 +12329,7 @@ fn sold_out_exiles_and_makes_a_clue_only_for_a_creature_dealt_damage_this_turn()
     assert!(s.choose_target(Target::Permanent(undamaged)));
     settle(&mut s);
     assert_eq!(zone_of(&s, undamaged_card), Some(ZoneType::Exile));
-    assert!(s.battlefield_permanents_named(0, "Clue").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
 
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
@@ -12219,7 +12343,7 @@ fn sold_out_exiles_and_makes_a_clue_only_for_a_creature_dealt_damage_this_turn()
     assert!(s.choose_target(Target::Permanent(wurm)));
     settle(&mut s);
     assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Exile));
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 }
 
 /// The flag is turn history, not marked damage: it lasts until cleanup.
@@ -12243,12 +12367,12 @@ fn obsessive_pursuit_drains_you_for_clues_on_entry_and_upkeep() {
     let mut s = five_color_setup(&["Obsessive Pursuit"]);
     enter_and_settle(&mut s, "Obsessive Pursuit");
     assert_eq!(s.game().state.players[0].life, 19);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     s.advance_to_active_step(1, StepKind::Main);
     assert_eq!(s.game().state.players[0].life, 19, "your upkeep only");
     s.advance_to_active_step(0, StepKind::Draw);
     assert_eq!(s.game().state.players[0].life, 18);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 2);
 }
 
 /// X counts this turn's sacrifices as the attack trigger resolves; three or
@@ -12429,12 +12553,12 @@ fn appa_airbends_any_number_and_makes_an_ally_for_casts_from_exile() {
     s.set_player_mana_pool(0, "2");
     cast_card(&mut s, ogre_cards[0]);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Ally").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 1);
     s.set_player_mana_pool(0, "2R");
     cast(&mut s, "Gray Ogre");
     settle(&mut s);
     assert_eq!(
-        s.battlefield_permanents_named(0, "Ally").len(),
+        s.battlefield_permanents_named(0, "Ally Token").len(),
         1,
         "from hand"
     );
@@ -13127,7 +13251,7 @@ fn suki_courageous_rescuer_makes_an_ally_once_when_another_permanent_leaves_on_y
     move_card(&mut s, ogre, ZoneType::Graveyard);
     resolve_until_priority(&mut s);
     assert!(
-        s.battlefield_permanents_named(0, "Ally").is_empty(),
+        s.battlefield_permanents_named(0, "Ally Token").is_empty(),
         "their turn"
     );
 
@@ -13138,10 +13262,22 @@ fn suki_courageous_rescuer_makes_an_ally_once_when_another_permanent_leaves_on_y
         resolve_until_priority(&mut s);
     }
     assert_eq!(
-        s.battlefield_permanents_named(0, "Ally").len(),
+        s.battlefield_permanents_named(0, "Ally Token").len(),
         1,
         "once each turn"
     );
+}
+
+fn offered_modes(s: &Scenario) -> Vec<usize> {
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Momo's mode is chosen as its leave trigger is put on the stack; the
@@ -13155,24 +13291,14 @@ fn momo_chooses_its_mode_when_the_leave_trigger_is_put_on_the_stack() {
     move_card(&mut s, momo, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
     pass_until(&mut s, ActionSpaceKind::Modal);
-    let modes = |s: &Scenario| -> Vec<usize> {
-        s.action_space()
-            .actions
-            .iter()
-            .filter_map(|a| match a {
-                Action::ChooseMode { mode, .. } => Some(*mode),
-                _ => None,
-            })
-            .collect()
-    };
-    assert_eq!(modes(&s), vec![0, 2], "no creature for the counter");
+    assert_eq!(offered_modes(&s), vec![0, 2], "no creature for the counter");
     assert!(
         s.game().state.stack_objects.is_empty(),
         "not yet on the stack"
     );
     choose_mode(&mut s, 0);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Food").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
 
     let mut s = five_color_setup(&["Momo, Playful Pet", "Gray Ogre"]);
     let momo = s.force_permanent_on_battlefield(0, "Momo, Playful Pet");
@@ -13181,7 +13307,7 @@ fn momo_chooses_its_mode_when_the_leave_trigger_is_put_on_the_stack() {
     move_card(&mut s, momo, ZoneType::Hand);
     s.game_mut().scenario_refresh_priority().unwrap();
     pass_until(&mut s, ActionSpaceKind::Modal);
-    assert_eq!(modes(&s), vec![0, 1, 2]);
+    assert_eq!(offered_modes(&s), vec![0, 1, 2]);
     choose_mode(&mut s, 1);
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(ogre)));
@@ -13402,7 +13528,7 @@ fn sokka_tenacious_tactician_gives_allies_menace_and_prowess_and_makes_allies() 
     let sokka = s.force_permanent_on_battlefield(0, "Sokka, Tenacious Tactician");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.game_mut().create_token("token.ally", PlayerId(0));
-    let ally = s.battlefield_permanents_named(0, "Ally")[0];
+    let ally = s.battlefield_permanents_named(0, "Ally Token")[0];
     assert!(keywords(&s, sokka).has(Keyword::Menace));
     assert!(
         s.game().characteristics(ally).keywords.has(Keyword::Menace),
@@ -13423,12 +13549,12 @@ fn sokka_tenacious_tactician_gives_allies_menace_and_prowess_and_makes_allies() 
         "granted prowess"
     );
     assert_eq!(s.game().characteristics(ogre).pt(), (4, 4), "Yip Yip! only");
-    assert_eq!(s.battlefield_permanents_named(0, "Ally").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 2);
 
     cast(&mut s, "Gray Ogre");
     settle(&mut s);
     assert_eq!(
-        s.battlefield_permanents_named(0, "Ally").len(),
+        s.battlefield_permanents_named(0, "Ally Token").len(),
         2,
         "a creature spell"
     );
@@ -13446,7 +13572,7 @@ fn katara_the_fearless_makes_ally_triggers_trigger_an_additional_time() {
     let katara = s.force_permanent_on_battlefield(0, "Katara, the Fearless");
     let sokka = s.force_permanent_on_battlefield(0, "Sokka, Tenacious Tactician");
     s.game_mut().create_token("token.monk", PlayerId(0));
-    let monk = s.battlefield_permanents_named(0, "Monk")[0];
+    let monk = s.battlefield_permanents_named(0, "Monk Token")[0];
     cast(&mut s, "Yip Yip!");
     assert!(s.choose_target(Target::Permanent(katara)));
     settle(&mut s);
@@ -13460,7 +13586,7 @@ fn katara_the_fearless_makes_ally_triggers_trigger_an_additional_time() {
         (7, 7),
         "Yip Yip! and granted prowess twice"
     );
-    assert_eq!(s.battlefield_permanents_named(0, "Ally").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 2);
     assert_eq!(
         s.game().characteristics(monk).pt(),
         (2, 2),
@@ -13482,13 +13608,13 @@ fn raven_eagle_exiles_graveyard_cards_clues_creatures_and_drains_on_your_second_
     assert!(s.choose_target(Target::GraveyardCard(ogre_object)));
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 
     let eagle = permanent_named(&s, "Raven Eagle");
     attack_and_settle(&mut s, &[eagle], Some(Target::GraveyardCard(strike_object)));
     assert_eq!(zone_of(&s, strike), Some(ZoneType::Exile));
     assert_eq!(
-        s.battlefield_permanents_named(0, "Clue").len(),
+        s.battlefield_permanents_named(0, "Clue Token").len(),
         1,
         "not a creature card"
     );
@@ -13530,7 +13656,7 @@ fn raven_eagle_without_a_chosen_target_leaves_itself_alone() {
         }
         s.assert_zone_size(0, ZoneType::Exile, 0);
         s.assert_zone_size(1, ZoneType::Exile, 0);
-        assert!(s.battlefield_permanents_named(0, "Clue").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
     }
 }
 
@@ -14029,7 +14155,7 @@ fn jet_s_brainwashing_stops_a_blocker_and_kicked_steals_it_for_the_turn() {
     settle(&mut s);
     assert!(s.game().cant_block(ogre));
     assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 
     let mut s = five_color_setup(&["Jet's Brainwashing", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -14057,7 +14183,7 @@ fn jet_s_brainwashing_stops_a_blocker_and_kicked_steals_it_for_the_turn() {
 fn iroh_tea_master_gives_a_permanent_away_for_a_grown_ally() {
     let mut s = five_color_setup(&["Iroh, Tea Master", "Gray Ogre"]);
     play_and_settle(&mut s, "Iroh, Tea Master");
-    let food = s.battlefield_permanents_named(0, "Food")[0];
+    let food = s.battlefield_permanents_named(0, "Food Token")[0];
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     target_opponent(&mut s);
@@ -14067,7 +14193,7 @@ fn iroh_tea_master_gives_a_permanent_away_for_a_grown_ally() {
     assert!(s.take_action_by_type(ActionType::PayCost));
     resolve_until_priority(&mut s);
     assert_eq!(permanent(&s, food).controller, PlayerId(1));
-    let ally = s.battlefield_permanents_named(0, "Ally")[0];
+    let ally = s.battlefield_permanents_named(0, "Ally Token")[0];
     assert_eq!(counters(&s, ally), 1);
     assert_eq!(s.game().characteristics(ally).pt(), (2, 2));
 }
@@ -14086,17 +14212,7 @@ fn zuko_conflicted_takes_each_mode_once_then_switches_sides() {
         |s| s.action_space().kind == ActionSpaceKind::Modal,
         "Zuko's modes".into(),
     );
-    let modes = |s: &Scenario| {
-        s.action_space()
-            .actions
-            .iter()
-            .filter_map(|a| match a {
-                Action::ChooseMode { mode, .. } => Some(*mode),
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(modes(&s), vec![0, 1, 2, 3]);
+    assert_eq!(offered_modes(&s), vec![0, 1, 2, 3]);
     choose_mode(&mut s, 1);
     resolve_until_priority(&mut s);
     assert_eq!(counters(&s, zuko), 1);
@@ -14108,7 +14224,11 @@ fn zuko_conflicted_takes_each_mode_once_then_switches_sides() {
         |s| s.action_space().kind == ActionSpaceKind::Modal,
         "Zuko's modes".into(),
     );
-    assert_eq!(modes(&s), vec![0, 2, 3], "the counter mode was chosen");
+    assert_eq!(
+        offered_modes(&s),
+        vec![0, 2, 3],
+        "the counter mode was chosen"
+    );
     choose_mode(&mut s, 3);
     resolve_until_priority(&mut s);
     let moved = permanent_of(&s, zuko_card).expect("returned");
@@ -14289,7 +14409,7 @@ fn firebender_ascension_counts_attack_triggers_and_copies_them_at_four() {
     let mut s = five_color_setup(&["Firebender Ascension"]);
     enter_and_settle(&mut s, "Firebender Ascension");
     let ascension = permanent_named(&s, "Firebender Ascension");
-    let soldier = s.battlefield_permanents_named(0, "Soldier")[0];
+    let soldier = s.battlefield_permanents_named(0, "Soldier Token")[0];
     set_counters(&mut s, ascension, CounterKind::Quest, 3);
     clear_summoning_sickness(&mut s, soldier);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -14590,7 +14710,7 @@ fn leaves_from_the_vine_reads_one_chapter_per_lore_counter_then_is_sacrificed() 
     let library_before = s.zone_size(0, ZoneType::Library);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), library_before - 3);
-    assert_eq!(s.battlefield_permanents_named(0, "Food").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
 
     next_main_phase(&mut s);
     assert_eq!(counters_of(&s, saga, CounterKind::Lore), 2);
@@ -14727,7 +14847,7 @@ fn the_cave_of_two_lovers_is_sacrificed_only_after_its_final_chapter_resolves() 
     resolve_top(&mut s);
     settle(&mut s);
     assert_eq!(
-        s.battlefield_permanents_named(0, "Ally").len(),
+        s.battlefield_permanents_named(0, "Ally Token").len(),
         2,
         "I: two Allies"
     );
@@ -14816,7 +14936,7 @@ fn avatar_kuruk_makes_spirits_and_takes_an_extra_turn() {
     s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
     cast(&mut s, "Gray Ogre");
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Spirit").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 1);
 
     s.set_player_mana_pool(0, "20");
     activate(&mut s, kuruk, 0);
@@ -14940,7 +15060,7 @@ fn the_legend_of_roku_lets_its_exiled_cards_be_played_through_your_next_turn() {
     s.set_player_mana_pool(0, "8");
     activate(&mut s, roku, 0);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Dragon").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Dragon Token").len(), 1);
 }
 
 /// Bender's Waterskin untaps in its controller's opponent's untap step too.
@@ -15667,17 +15787,7 @@ fn koh_the_face_stealer_takes_the_abilities_of_the_last_chosen_card() {
 #[test]
 fn koh_the_face_stealer_has_the_chosen_cards_triggered_abilities() {
     let mut s = five_color_setup(&["Koh, the Face Stealer", "Fire Lord Azula"]);
-    let azula = s.force_permanent_on_battlefield(1, "Fire Lord Azula");
-    let koh_card = cast(&mut s, "Koh, the Face Stealer");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    assert!(s.choose_target(Target::Permanent(azula)));
-    settle(&mut s);
-    let koh = permanent_of(&s, koh_card).unwrap();
-    activate(&mut s, koh, 0);
-    pass_until(&mut s, ActionSpaceKind::Modal);
-    choose_mode(&mut s, 0);
-    settle(&mut s);
+    let koh = koh_inherits(&mut s, "Fire Lord Azula");
     clear_summoning_sickness(&mut s, koh);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, koh);
@@ -15691,6 +15801,165 @@ fn koh_the_face_stealer_has_the_chosen_cards_triggered_abilities() {
         2,
         "Azula's firebending 2, from Koh"
     );
+}
+
+fn assert_koh_stacked_mode(s: &Scenario, mode: usize) {
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let obs = Observation::for_player(s.game(), viewer);
+        let row = obs.stack_objects.last().expect("Koh's trigger");
+        assert_eq!(row.chosen_mode, Some(mode));
+        let text = row.description.as_deref().unwrap();
+        assert!(text.contains("Koh, the Face Stealer"), "{text}");
+        assert!(
+            text.contains(&format!("chosen mode {}", mode + 1)),
+            "{text}"
+        );
+        assert_eq!(
+            obs.continuation.iter().find(|f| f.kind == 3).unwrap().mode,
+            Some(mode)
+        );
+    }
+}
+
+#[test]
+fn koh_the_face_stealer_resolves_inherited_modal_triggers() {
+    let mut s = five_color_setup(&[
+        "Koh, the Face Stealer",
+        "Appa, Loyal Sky Bison",
+        "Gray Ogre",
+    ]);
+    let koh = koh_inherits(&mut s, "Appa, Loyal Sky Bison");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    attack_until_decision(&mut s, &[koh]);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(s.game().state.stack_objects.is_empty());
+
+    let mut flying = s.clone();
+    choose_mode(&mut flying, 0);
+    assert_eq!(flying.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(flying.choose_target(Target::Permanent(ogre)));
+    assert_koh_stacked_mode(&flying, 0);
+    settle(&mut flying);
+    assert!(flying
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::Flying));
+    assert_eq!(zone_of(&flying, ogre_card), Some(ZoneType::Battlefield));
+
+    choose_mode(&mut s, 1);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(ogre)]);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_koh_stacked_mode(&s, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn koh_the_face_stealer_chooses_momos_mode_after_leaving() {
+    let mut s = five_color_setup(&["Koh, the Face Stealer", "Momo, Playful Pet", "Gray Ogre"]);
+    let koh = koh_inherits(&mut s, "Momo, Playful Pet");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let koh_card = card_of(&s, koh);
+    move_card(&mut s, koh_card, ZoneType::Hand);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(ogre)]);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_koh_stacked_mode(&s, 1);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+}
+
+#[test]
+fn koh_the_face_stealer_remembers_zukos_chosen_modes_across_turns() {
+    let mut s = five_color_setup(&["Koh, the Face Stealer", "Zuko, Conflicted"]);
+    let koh = koh_inherits(&mut s, "Zuko, Conflicted");
+    let starting_life = s.life(0);
+    for (expected, mode) in [(&[0, 1, 2, 3][..], 1), (&[0, 2, 3][..], 0)] {
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        assert_eq!(offered_modes(&s), expected);
+        choose_mode(&mut s, mode);
+        assert_koh_stacked_mode(&s, mode);
+        settle(&mut s);
+        assert_eq!(counters(&s, koh), 1);
+    }
+    s.assert_life(0, starting_life - 4);
+}
+
+#[test]
+fn koh_the_face_stealer_places_fire_nation_engineers_raid_target() {
+    let mut s = five_color_setup(&[
+        "Koh, the Face Stealer",
+        "Fire Nation Engineer",
+        "Gray Ogre",
+        "War Balloon",
+    ]);
+    let koh = koh_inherits(&mut s, "Fire Nation Engineer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let balloon = s.force_permanent_on_battlefield(0, "War Balloon");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mut quiet = s.clone();
+    quiet.advance_to_active_step(0, StepKind::End);
+    assert_eq!(quiet.action_space().kind, ActionSpaceKind::Priority);
+    assert!(quiet.game().state.stack_objects.is_empty());
+
+    attack_and_settle(&mut s, &[ogre], None);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    let targets = offered_targets(&s);
+    assert_eq!(targets.len(), 2);
+    assert!(targets.contains(&Target::Permanent(ogre)));
+    assert!(targets.contains(&Target::Permanent(balloon)));
+    assert!(!targets.contains(&Target::Permanent(koh)), "another");
+    assert!(!targets.contains(&Target::Permanent(theirs)), "you control");
+    assert!(s.choose_target(Target::Permanent(balloon)));
+    settle(&mut s);
+    assert_eq!(counters(&s, balloon), 1);
+    assert_eq!(counters(&s, ogre), 0);
+}
+
+#[test]
+fn koh_the_face_stealer_keeps_wardens_intervening_if_with_its_modes() {
+    let mut s = five_color_setup(&["Koh, the Face Stealer", "Wardens of the Cycle", "Gray Ogre"]);
+    koh_inherits(&mut s, "Wardens of the Cycle");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mut quiet = s.clone();
+    quiet.advance_to_active_step(0, StepKind::End);
+    assert_eq!(quiet.action_space().kind, ActionSpaceKind::Priority);
+    assert!(quiet.game().state.stack_objects.is_empty());
+
+    let ogre_card = card_of(&s, ogre);
+    move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    assert_koh_stacked_mode(&s, 0);
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let text = obs.stack_objects[0].description.as_deref().unwrap();
+    assert!(text.contains("if a creature died this turn"), "{text}");
+
+    // Morbid cannot stop holding during a real turn. Clear the fixture's
+    // death history on one fork to exercise the inherited resolution check.
+    let mut condition_fails = s.clone();
+    for seat in &mut condition_fails.game_mut().state.turn.history {
+        seat.creatures_died = 0;
+    }
+    let life = s.life(0);
+    settle(&mut s);
+    settle(&mut condition_fails);
+    s.assert_life(0, life + 2);
+    condition_fails.assert_life(0, life);
 }
 
 // ---------------------------------------------------------------------------
@@ -15832,7 +16101,7 @@ fn fire_lord_azula_copies_a_permanent_spell_into_a_token() {
             .len(),
         2
     );
-    assert_eq!(s.battlefield_permanents_named(0, "Ally").len(), 4);
+    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 4);
 }
 
 /// Earthbend 0 with an empty hand: the 0/0 land dies and still returns
@@ -17163,7 +17432,7 @@ fn doubled_battle_fan_tokens_offer_either_attachment_without_an_implicit_choice(
     spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let fan = permanent_of(&s, fan_card).unwrap();
-    let allies = s.battlefield_permanents_named(0, "Ally");
+    let allies = s.battlefield_permanents_named(0, "Ally Token");
     assert_eq!(allies.len(), 2);
     assert_eq!(permanent(&s, fan).attached_to, None);
     let root = s.game().clone();
