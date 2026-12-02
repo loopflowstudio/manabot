@@ -251,8 +251,8 @@ Every `self_play` and `fresh_iteration` run writes its complete resolved
 configuration (every active model, observation, learning and loop field,
 including defaults) to `out/config.json`, full settings for each attempt to
 `out/attempts/<start_update>.json`, and content-addressed companions for
-sampled rosters (`out/inputs/decks-<digest>.json`) or local-only policies
-(`out/inputs/policy-<sha256>.safetensors`)
+sampled rosters (`out/inputs/decks-<digest>.json`) and policies without a
+verified Etude locator (`out/inputs/policy-<sha256>.safetensors`)
 ([run record](training.md#run-record)). Recipe declaration configs
 (`SelfPlayRecipe`, `RunSettings`) keep their Etude representation so existing
 runs continue to match Etude's resume checks. The resolved settings expand

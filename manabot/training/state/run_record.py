@@ -7,12 +7,16 @@ before the records that name them.
 
 from __future__ import annotations
 
+from hashlib import sha256
 import json
 from pathlib import Path
-from shutil import copyfileobj
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
+from etude.errors import EtudeError
 from etude.identity import run_address
+from etude.run import RunFiles
+from etude.spec import Input
+from etude.storage import run_directory
 from pydantic import BaseModel
 from pydantic_core import to_jsonable_python
 
@@ -51,6 +55,7 @@ class DeckReference(TypedDict):
 
 class PolicyReference(ParentCheckpoint):
     experiment: str | None
+    artifact: NotRequired[dict[str, object]]
     path: NotRequired[str]
 
 
@@ -74,8 +79,25 @@ class RunInputs(TypedDict):
     snapshot: SnapshotRequirements
 
 
-def learner_digest(settings: SelfPlay) -> str:
+class PolicyChecksums(TypedDict):
+    pretrained: str | None
+    teacher: str | None
+
+
+def policy_checksums(settings: SelfPlay) -> PolicyChecksums:
+    pretrained = file_sha256(settings.pretrained) if settings.pretrained else None
+    teacher = pretrained
+    if settings.teacher != settings.pretrained:
+        teacher = file_sha256(settings.teacher) if settings.teacher else None
+    return PolicyChecksums(pretrained=pretrained, teacher=teacher)
+
+
+def learner_digest(
+    settings: SelfPlay, *, policies: PolicyChecksums | None = None
+) -> str:
     """Identity of the learner settings, independent of execution and recording."""
+    if policies is None:
+        policies = policy_checksums(settings)
     return canonical_sha256(
         settings.model_dump(
             mode="json",
@@ -87,8 +109,11 @@ def learner_digest(settings: SelfPlay) -> str:
                 "collection_rows",
                 "bootstrap_rows",
                 "learner_rows",
+                "pretrained",
+                "teacher",
             },
         )
+        | policies
     )
 
 
@@ -115,29 +140,82 @@ def retain_decks(out: Path, source: UniformDecks, digest: str) -> DeckReference:
     )
 
 
+def policy_path(update: int, weights: Literal["raw", "ema"]) -> str:
+    return f"policies/{update:08d}-{weights}.safetensors"
+
+
+def stored_policy(
+    reference: PolicyReference, weights: object, size: int
+) -> Input | None:
+    """Verify the producer's retained output before using it as an Etude input."""
+    experiment, run, update = (
+        reference["experiment"],
+        reference["run"],
+        reference["update"],
+    )
+    if run is None or not isinstance(update, int) or weights not in ("raw", "ema"):
+        return None
+    if experiment is None:
+        experiment, separator, _ = run.partition("/")
+        if not separator:
+            return None
+    try:
+        _, root = run_directory(None, experiment, run)
+        owner = RunFiles(root).run_file()
+        if (
+            owner is None
+            or owner.experiment != experiment
+            or owner.id != run_address(run, experiment)
+        ):
+            return None
+        key = "out/" + policy_path(update, "raw" if weights == "raw" else "ema")
+        stored = root / key
+        if stored.stat().st_size != size or file_sha256(stored) != reference["sha256"]:
+            return None
+        return Input(
+            name="policy",
+            run=owner.id,
+            key=key,
+            uri=stored.resolve().as_uri(),
+            sha256=reference["sha256"],
+            size_bytes=size,
+        )
+    except (EtudeError, OSError, ValueError):
+        return None
+
+
 def policy_reference(
-    path: Path | None, backend: SelfPlayBackend, *, out: Path | None = None
+    path: Path | None, digest: str | None, backend: SelfPlayBackend, *, out: Path
 ) -> PolicyReference | None:
-    """Identify a policy and, for a run record, retain local-only bytes."""
+    """Locate the verified artifact or retain a content-addressed copy."""
     if path is None:
         return None
+    assert digest is not None
     record = backend.metadata(path)
     provenance = record.get("source") or {}
+    milestone = record.get("bc") or {}
     reference = PolicyReference(
         run=provenance.get("etude_run"),
         experiment=provenance.get("etude_experiment"),
-        update=(record.get("bc") or {}).get("update"),
-        sha256=file_sha256(path),
+        update=milestone.get("update"),
+        sha256=digest,
     )
-    run = reference["run"]
-    addressable = run and (reference["experiment"] or "/" in run)
-    if out is not None and (not addressable or reference["update"] is None):
-        relative = f"inputs/policy-{reference['sha256']}.safetensors"
-        target = out / relative
-        if not target.exists():
-            with path.open("rb") as source, atomic_output(target) as output:
-                copyfileobj(source, output)
-        reference["path"] = relative
+    artifact = stored_policy(reference, milestone.get("weights"), path.stat().st_size)
+    if artifact is not None:
+        reference["artifact"] = artifact.model_dump(mode="json", exclude_none=True)
+        return reference
+
+    relative = f"inputs/policy-{digest}.safetensors"
+    target = out / relative
+    if not target.exists() or file_sha256(target) != digest:
+        with path.open("rb") as source, atomic_output(target) as output:
+            checksum = sha256()
+            while chunk := source.read(1024 * 1024):
+                checksum.update(chunk)
+                output.write(chunk)
+            if checksum.hexdigest() != digest:
+                raise ValueError(f"policy changed while retaining {path}")
+    reference["path"] = relative
     return reference
 
 
@@ -217,10 +295,20 @@ def write_run_record(
     if settings.deck_source is not None:
         assert collector.decks_digest is not None
         decks = retain_decks(run.out, settings.deck_source, collector.decks_digest)
+    policies = policy_checksums(settings)
+    pretrained = policy_reference(
+        settings.pretrained, policies["pretrained"], backend, out=run.out
+    )
     inputs = RunInputs(
         decks=decks,
-        pretrained=policy_reference(settings.pretrained, backend, out=run.out),
-        teacher=policy_reference(settings.teacher, backend, out=run.out),
+        pretrained=pretrained,
+        teacher=(
+            pretrained
+            if policies["teacher"] == policies["pretrained"]
+            else policy_reference(
+                settings.teacher, policies["teacher"], backend, out=run.out
+            )
+        ),
         snapshot=snapshot if snapshot is not None else SnapshotRequirements(),
     )
     learning = settings.learning
@@ -237,7 +325,7 @@ def write_run_record(
         "kind": kind,
         "recipe": recipe,
         "etude_run": etude_run,
-        "learner_digest": learner_digest(settings),
+        "learner_digest": learner_digest(settings, policies=policies),
         "horizon": horizon,
         "inputs": inputs,
     }

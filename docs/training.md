@@ -232,7 +232,9 @@ refused resume or root-replay failure leaves earlier files untouched.
   `started_at_update` is `0` for a fresh run and the restored update for a run
   first writing its config after resume or continuation. A same-run resume
   retains the initial file. A continued child writes its own file after
-  validating its restored roots. `fresh_iteration` records `etude_run: null`.
+  validating its restored roots. `fresh_iteration` records `etude_run: null`,
+  runs the configured belief trainers' update, and exports their checkpoints
+  alongside the policy.
   A child starting from a parent's save also records `continuation` with the
   Etude parent identity, clock and value, the parent's run address, and `save`,
   the exact directory relative to the parent's `out`. The parent owns the save,
@@ -267,11 +269,17 @@ refused resume or root-replay failure leaves earlier files untouched.
     settings = config["settings"] | {"deck_source": decks}
     ```
 
-  - **Pretrained and teacher policies** record the Etude experiment, run,
-    update, and byte SHA-256. If the checkpoint lacks an Etude address or update,
-    the record names its copy at `out/inputs/policy-<sha256>.safetensors`.
-    Use the resolved policy file for `settings.pretrained` or `settings.teacher`
-    when recreating the setup.
+  - **Pretrained and teacher policies** record the byte SHA-256 and the
+    producer experiment, run and update when present. If the producer's
+    output is on the local Etude track and its checksum matches, `artifact`
+    carries an Etude `Input` with the exact raw or EMA file's run address and
+    key relative to that run's folder. A launched run's file can be fetched with
+    `etude fetch RUN NAME`, using the key without its `out/` prefix. Otherwise,
+    `path` names the retained copy at `out/inputs/policy-<sha256>.safetensors`,
+    relative to the consuming run's `out`. Verify the SHA-256 and use that
+    file for `settings.pretrained` or `settings.teacher` when recreating the
+    setup. The policy checksums also enter `learner_digest`, so staging the
+    same inputs under different filenames preserves learner identity.
   - **Caller-supplied snapshot components** appear under `inputs.snapshot` by
     role. Supply the listed vector or factory, bank, scorer, and capture
     predicate when recreating an attempt. Each entry names its Python producer.

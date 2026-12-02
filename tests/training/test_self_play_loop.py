@@ -3,12 +3,14 @@
 import hashlib
 import json
 from pathlib import Path
-from shutil import copytree
+from shutil import copyfile, copytree
 from typing import Literal
 from unittest.mock import Mock, call
 
 from etude.errors import EtudeError
 from etude.records import Continuation
+from etude.spec import Input
+from etude.storage import Artifact, place_artifact
 from etude.train.read import read
 from etude.train.tracking import Stopped, track
 import numpy as np
@@ -21,6 +23,10 @@ from manabot.backends.torch.checkpoint import load_checkpoint, load_metadata
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import NumericalError
+from manabot.belief.deck_hypothesis import (
+    DeckBeliefTraining,
+    read_deck_hypothesizer_metadata,
+)
 from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
@@ -591,6 +597,131 @@ def test_fresh_iteration_retains_local_policy_once_for_both_roles(
     assert companion == out / ref["path"]
     assert companion.name == f"policy-{digest}.safetensors"
     assert file_sha256(companion) == digest
+
+
+def test_run_record_fetches_the_exact_raw_and_ema_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    track_dir = tmp_path / "track"
+    monkeypatch.setenv("ETUDE_TRACK_DIR", str(track_dir))
+    monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "etude"))
+    monkeypatch.setenv("ETUDE_EXPERIMENT", "test")
+    monkeypatch.setenv("ETUDE_RUN", "producer")
+    monkeypatch.setenv("ETUDE_SEED", str(SEED))
+    settings = _settings(DampedPolicyLearning(gradient="damped_policy")).model_copy(
+        update={"batch_closure": "exact-quota", "transitions": 4}
+    )
+    with track(clocks=CLOCKS, strict=True) as run:
+        ema = self_play(settings, run, updates=1)
+        producer = run.address
+    raw = ema.with_name("00000001-raw.safetensors")
+    assert ema.name == "00000001-ema.safetensors"
+
+    staging = tmp_path / "staged"
+    staging.mkdir()
+    monkeypatch.setenv("ETUDE_INPUTS_DIR", str(staging))
+    copyfile(ema, staging / "start")
+    copyfile(raw, staging / "teacher")
+    monkeypatch.setenv("ETUDE_RUN", "consumer")
+    with track(clocks=CLOCKS, strict=True) as run:
+        warm = settings.model_copy(
+            update={
+                "pretrained": run.input("start"),
+                "teacher": run.input("teacher"),
+                "learning": settings.learning.model_copy(
+                    update={"kickstart": Kickstart(policy_weight=0.1, fade_updates=1)}
+                ),
+            }
+        )
+        self_play(warm, run, updates=1)
+        out = run.out
+
+    config = json.loads((out / "config.json").read_bytes())
+    attempt = json.loads((out / "attempts/0.json").read_bytes())
+    assert attempt["inputs"] == config["inputs"]
+    for role, policy in (("pretrained", ema), ("teacher", raw)):
+        ref = config["inputs"][role]
+        assert (ref["experiment"], ref["run"], ref["update"]) == ("test", "producer", 1)
+        assert ref["sha256"] == file_sha256(policy)
+        assert "path" not in ref
+        artifact = Input.model_validate(ref["artifact"])
+        assert (artifact.run, artifact.key) == (producer, f"out/policies/{policy.name}")
+        assert artifact.uri is not None
+        placed = place_artifact(
+            Artifact(
+                location=artifact.uri,
+                sha256=artifact.sha256,
+                size_bytes=artifact.size_bytes,
+            ),
+            tmp_path / f"restaged-{role}",
+        )
+        assert file_sha256(placed) == ref["sha256"]
+    assert (
+        config["inputs"]["teacher"]["sha256"]
+        != config["inputs"]["pretrained"]["sha256"]
+    )
+    restaged = warm.model_copy(
+        update={
+            "pretrained": tmp_path / "restaged-pretrained",
+            "teacher": tmp_path / "restaged-teacher",
+        }
+    )
+    assert config["learner_digest"] == learner_digest(restaged)
+    assert (
+        learner_digest(restaged.model_copy(update={"teacher": ema}))
+        != config["learner_digest"]
+    )
+    assert not (out / "inputs").exists()
+
+    # The same run, key and size cannot identify different bytes.
+    content = raw.read_bytes()
+    different = tmp_path / "different.safetensors"
+    different.write_bytes(content[:-1] + bytes([content[-1] ^ 1]))
+    different.replace(raw)
+    fresh_out = tmp_path / "fresh"
+    loop.fresh_iteration(restaged, backend=resolve("torch"), seed=SEED, out=fresh_out)
+    retained = json.loads((fresh_out / "config.json").read_bytes())["inputs"]["teacher"]
+    assert "artifact" not in retained
+    assert file_sha256(fresh_out / retained["path"]) == retained["sha256"]
+
+
+def test_fresh_iteration_trains_and_publishes_deck_belief(tmp_path: Path) -> None:
+    source = UniformDecks(
+        decks=(
+            Deck({"Forest": 18, "Badgermole Cub": 22}),
+            Deck({"Mountain": 18, "Combustion Technique": 22}),
+        ),
+        decklists="closed",
+    )
+    belief = DeckBeliefTraining(
+        sem_dim=8,
+        card_dim=16,
+        hidden_dim=32,
+        context_dim=16,
+        warmup_games=1,
+        steps_per_update=1,
+        batch_size=4,
+        prefixes_per_row=1,
+        roots_per_seat=2,
+    )
+    settings = SelfPlay(
+        deck_source=source,
+        model=ModelConfig(hidden_dim=16, num_attention_heads=2, world=WORLD_SETUP),
+        learning=Learning(horizon=1, epochs=1, minibatches=1),
+        streams=2,
+        transitions=16,
+        games_per_stream=1,
+        run_settings=RunSettings(record_games=1.0, combat_probe_every=0),
+        deck_belief=belief,
+    )
+    out = tmp_path / "fresh"
+    result = loop.fresh_iteration(
+        settings, backend=resolve("torch"), seed=SEED, out=out
+    )
+    assert result.metrics["deck_belief/steps"] == 1
+    checkpoint = read_deck_hypothesizer_metadata(out / "beliefs/00000001.safetensors")
+    assert checkpoint.seen_games == result.metrics["deck_belief/games_ingested"] > 0
+    assert checkpoint.fit_metrics["steps"] == 1.0
 
 
 @pytest.mark.parametrize("field", ["focus_film", "stream_norm"])

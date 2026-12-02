@@ -9,4 +9,5 @@
 - Keep a local companion when old checkpoint metadata supplies only a bare run name without its experiment. That name cannot identify the source from a different experiment's output.
 - (realign, post-implementation review) Each attempt file carries the full resolved settings, not a diff or override list. Policies use the Etude input artifact locator when it resolves to the admitted bytes, else a checksum companion. Caller-supplied snapshot inputs are recorded as requirements + provenance only.
 - With implicit `track()` clocks, log the initial coordinates once to declare the axes without moving the step. Keep `reward` beside `settings` so the latter can still be read as `SelfPlay`.
+- Etude 0.5.1 workers expose input paths without their launch descriptors. Use the producer's exact raw or EMA key and an `Input` record when the local Etude track can verify its bytes. Use a companion when the source is elsewhere or cannot be verified.
 - Docs cite the interim l4_depth_stabilizers receipt (12d3f9acb); the brief's +9.4/56.3% figures have no receipt in the repo.

@@ -201,10 +201,11 @@ it.
   admitted attempt per run address, after root validation),
   `out/attempts/<start_update>.json` (full settings and input references for
   each admitted attempt, with earlier attempts of that run at that update in
-  `prior_attempts`), and content-addressed
-  `out/inputs/` companions for sampled rosters (`decks-<digest>.json`) or local-only policies
-  (`policy-<sha256>.safetensors`). Resume compares `Counts.learning` and
-  refuses changed learning settings or record-less old saves.
+  `prior_attempts`), and content-addressed `out/inputs/` companions for sampled
+  rosters (`decks-<digest>.json`) and policies without a verified Etude locator
+  (`policy-<sha256>.safetensors`). Learner identity uses policy byte checksums.
+  Resume compares `Counts.learning` and refuses changed learning settings
+  or record-less old saves.
 - **Promote proven wins to defaults:** Turn proven training and architecture
   wins on by default at the deepest config layer
   (`ModelConfig.attention_qk_norm=True` when `attention_on=True`,
@@ -998,7 +999,8 @@ rejects a mismatch with `experiment_differs_from_launch` before the first update
 changing the launch label does not rename the recipe's tracking label.
 
 For a training warm start, `run.input("start")` inside `with track(...) as run`
-returns the delivered `Path` directly (Etude 0.4.3).
+returns the staged `Path` directly. Verify the producer's exact raw or EMA
+output on the local Etude track before recording an Etude `Input` locator.
 
 Etude preserves a checkpoint's source suffix. Worker tests wait for a registered
 checkpoint through the SDK, rather than assuming the file ends in `.pt`.

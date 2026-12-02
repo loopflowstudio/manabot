@@ -118,6 +118,7 @@ from manabot.training.state.game_errors import (
 from manabot.training.state.incidents import save_incident
 from manabot.training.state.run_record import (
     learner_digest,
+    policy_path,
     snapshot_requirements,
     write_run_record,
 )
@@ -735,23 +736,26 @@ def write_policy(
     return path
 
 
-def write_policies(
+def write_milestone(
     settings: SelfPlay,
     run: RunLocation,
     learner: SelfPlayLearner,
     ema: BackendPolicy | None,
     counts: Counts,
     backend: SelfPlayBackend,
+    *,
+    deck_belief: Any | None = None,
+    hand_belief: Any | None = None,
 ) -> Path:
-    """Write both immutable milestones and return the one selected for evaluation."""
-    directory = run.out / "policies"
-    directory.mkdir(parents=True, exist_ok=True)
+    """Write the policies and belief checkpoints, returning the evaluation policy."""
+    raw = run.out / policy_path(counts.updates, "raw")
+    raw.parent.mkdir(parents=True, exist_ok=True)
     name = f"{counts.updates:08d}"
     path = write_policy(
         learner.agent,
         settings,
         counts,
-        directory / f"{name}-raw.safetensors",
+        raw,
         "raw",
         seed=run.seed,
         backend=backend,
@@ -761,13 +765,19 @@ def write_policies(
             ema,
             settings,
             counts,
-            directory / f"{name}-ema.safetensors",
+            run.out / policy_path(counts.updates, "ema"),
             "ema",
             seed=run.seed,
             backend=backend,
         )
         if settings.checkpoint_weights == "ema":
             path = ema_path
+    if deck_belief is not None:
+        belief_path = run.out / "beliefs" / f"{name}.safetensors"
+        backend.deck_hypothesis_fit.publish_checkpoint(deck_belief, belief_path)
+    if hand_belief is not None:
+        hand_path = run.out / "hands" / f"{name}.safetensors"
+        backend.hand_prediction_fit.publish_checkpoint(hand_belief, hand_path)
     return path
 
 
@@ -783,21 +793,18 @@ def publish(
     hand_belief: Any | None = None,
 ) -> Path:
     backend = backend or default_backend()
-    path = write_policies(settings, run, learner, ema, counts, backend)
-    if deck_belief is not None:
-        belief_path = run.out / "beliefs" / f"{counts.updates:08d}.safetensors"
-        backend.deck_hypothesis_fit.publish_checkpoint(deck_belief, belief_path)
-    if hand_belief is not None:
-        publish_hands(run, counts, backend, hand_belief)
+    path = write_milestone(
+        settings,
+        run,
+        learner,
+        ema,
+        counts,
+        backend,
+        deck_belief=deck_belief,
+        hand_belief=hand_belief,
+    )
     run.checkpoint(path, updates=counts.updates, **clocks(counts))
     return path
-
-
-def publish_hands(
-    run: RunLocation, counts: Counts, backend: SelfPlayBackend, trainer: Any
-) -> None:
-    path = run.out / "hands" / f"{counts.updates:08d}.safetensors"
-    backend.hand_prediction_fit.publish_checkpoint(trainer, path)
 
 
 # ---------------------------------------------------------------------------
@@ -1216,6 +1223,16 @@ def resume_training(
     return counts, restored
 
 
+def deck_trainer(
+    settings: SelfPlay, backend: SelfPlayBackend, *, seed: int
+) -> Any | None:
+    if settings.deck_belief is None:
+        return None
+    return backend.deck_hypothesis_fit.create_deck_hypothesis_trainer(
+        settings.deck_belief, seed=seed, device=settings.device
+    )
+
+
 def hand_trainer(
     settings: SelfPlay, learner: SelfPlayLearner, backend: SelfPlayBackend, *, seed: int
 ) -> Any | None:
@@ -1256,15 +1273,7 @@ def self_play(
         raise ValueError("updates must be positive")
     with device_settings(settings, backend=backend):
         learner, ema = create(settings, seed=run.seed, backend=backend)
-        belief_trainer = (
-            backend.deck_hypothesis_fit.create_deck_hypothesis_trainer(
-                settings.deck_belief,
-                seed=run.seed,
-                device=settings.device,
-            )
-            if settings.deck_belief is not None
-            else None
-        )
+        belief_trainer = deck_trainer(settings, backend, seed=run.seed)
         hands = hand_trainer(settings, learner, backend, seed=run.seed)
         teacher = (
             teacher_policy(settings, ObservationSpace(settings.observation), backend)
@@ -1457,6 +1466,7 @@ def fresh_iteration(
     counts = Counts()
     with device_settings(settings, backend=backend):
         learner, ema = create(settings, seed=seed, backend=backend)
+        belief_trainer = deck_trainer(settings, backend, seed=seed)
         hands = hand_trainer(settings, learner, backend, seed=seed)
         teacher = (
             teacher_policy(settings, ObservationSpace(settings.observation), backend)
@@ -1484,10 +1494,18 @@ def fresh_iteration(
                 rng,
                 out=out,
                 backend=backend,
+                deck_belief=belief_trainer,
                 **({"teacher": teacher} if teacher is not None else {}),
                 **({"hand_belief": hands} if hands is not None else {}),
             )
-        checkpoint = write_policies(settings, run, learner, ema, counts, backend)
-        if hands is not None:
-            publish_hands(run, counts, backend, hands)
+        checkpoint = write_milestone(
+            settings,
+            run,
+            learner,
+            ema,
+            counts,
+            backend,
+            deck_belief=belief_trainer,
+            hand_belief=hands,
+        )
     return FreshIteration(learner.agent, ema, counts, row, checkpoint)
