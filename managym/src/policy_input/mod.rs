@@ -10,7 +10,6 @@ mod slabs;
 pub(crate) use projection::{Options, Projection, ProjectionConfig};
 
 pub(crate) use admission::{Admission, RecordVocabulary};
-#[cfg(feature = "python")]
 pub(crate) use slabs::FloatSlab;
 
 use crate::agent::observation_layout::{ArrayLayout, Storage};

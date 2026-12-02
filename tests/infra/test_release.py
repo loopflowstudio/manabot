@@ -51,9 +51,13 @@ def test_release_projects_preserve_native_paths_and_runtime_data(
     engine_config = tomllib.loads((engine / "pyproject.toml").read_text())
     assert engine_config["tool"]["maturin"]["module-name"] == "managym._managym"
     assert engine_config["tool"]["maturin"]["python-source"] == "."
+    native_manifest = engine / engine_config["tool"]["maturin"]["manifest-path"]
+    assert (
+        tomllib.loads(native_manifest.read_text())["lib"]["path"] == "src/extension.rs"
+    )
     for name in (
         "Cargo.toml",
-        "extension.rs",
+        "src/extension.rs",
         "src/Cargo.toml",
         "src/lib.rs",
         "src/bin/semantic_conformance.rs",
@@ -166,6 +170,7 @@ def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
                 if project == "managym":
                     archive.writestr("managym/_managym.cpython.so", b"native fixture")
                     archive.writestr("managym/Cargo.lock", "# lockfile fixture\n")
+                    archive.writestr("managym/src/extension.rs", "// fixture\n")
                     archive.writestr(
                         "managym/src/flow/mana/tests/manual_payment.rs", "// fixture\n"
                     )
@@ -189,6 +194,7 @@ def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
                     contents.append(("academy/__init__.py", ""))
                 contents.extend(
                     [
+                        ("managym/src/extension.rs", "// fixture\n"),
                         (
                             "managym/src/flow/mana/tests/manual_payment.rs",
                             "// fixture\n",
@@ -231,6 +237,7 @@ def test_engine_artifacts_reject_the_top_level_academy_shim(
     ("path", "error"),
     [
         ("managym/Cargo.lock", "provenance lockfile"),
+        ("managym/src/extension.rs", "missing engine sources"),
         ("managym/src/flow/mana/tests/manual_payment.rs", "missing engine sources"),
     ],
 )
