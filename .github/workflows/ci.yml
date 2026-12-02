@@ -82,6 +82,11 @@ jobs:
         with:
           tool: nextest
 
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+
       # nextest runs every test of every binary in parallel and reports each
       # failure as it happens; the `ci` profile (managym/.config/nextest.toml)
       # kills any single test after 5 minutes. The suite has no doctests.
@@ -90,6 +95,9 @@ jobs:
         run: |
           cargo nextest run --profile ci
           cargo test --locked --features benchmark --test content_pack_clone_allocations --example bench_footprint
+
+      - name: Check card test ownership
+        run: uv run --no-project python scripts/card_tests.py --junit managym/target/nextest/ci/junit.xml
 
       - name: Upload Rust test timings
         if: always()

@@ -25,8 +25,13 @@ from time import perf_counter
 import tomllib
 from typing import TypedDict
 
+if __package__:
+    from . import card_tests
+else:
+    import card_tests
+
 MANIFEST = "managym/Cargo.toml"
-CARDS = "managym-cards"
+CARDS = card_tests.CARD_PACKAGE
 STATE_SOURCE = "managym/state/src/card.rs"
 FLOW_SOURCE = "managym/src/flow/game.rs"
 AGENT_SOURCE = "managym/src/agent/observation_encoder.rs"
@@ -57,7 +62,7 @@ NON_INCREMENTAL = [
     "--config",
     "profile.test.package.managym.incremental=false",
 ]
-MOUNT = re.compile(r'^#\[path = "cards/(\w+)\.rs"\]$', re.MULTILINE)
+HISTORICAL_MOUNT = re.compile(r'^#\[path = "cards/(\w+)\.rs"\]$', re.MULTILINE)
 TEXT_BOX = re.compile(r'(let text_box = "(?:[^"\\]|\\.)*)"', re.DOTALL)
 STATE_DECLARATION = "pub enum CardType {"
 CARGO_JOBS = 2
@@ -280,13 +285,13 @@ def edit_source(tree: Path, path: str, label: str) -> None:
 
 
 def test_mounts(tree: Path) -> dict[str, str]:
-    mounts: dict[str, str] = {}
-    for root in sorted((tree / "managym/cards/tests").glob("*.rs")):
-        for module in MOUNT.findall(root.read_text()):
-            if module in mounts:
-                raise RuntimeError(f"more than one test root mounts {module}")
-            mounts[module] = root.stem
-    return mounts
+    return card_tests.card_test_ownership(tree).behavior_owners
+
+
+def historical_test_mounts(tree: Path) -> dict[str, str]:
+    """Read the monolithic test root used by the pre-split comparison."""
+    source = tree / "managym/cards/tests/cards.rs"
+    return dict.fromkeys(HISTORICAL_MOUNT.findall(source.read_text()), "cards")
 
 
 def test_command(
@@ -348,6 +353,43 @@ def test_count(command: list[str], stdout: str) -> int:
     return sum(counts)
 
 
+def verify_test_inventory(
+    tree: Path, command: list[str], mounts: dict[str, str], env: dict[str, str]
+) -> None:
+    # Timed Cargo tests produce artifact freshness evidence. List the already
+    # built tests afterward with the same profile overrides and target directory.
+    targets = [value for flag, value in zip(command, command[1:]) if flag == "--test"]
+    if "--exact" in command:
+        module = command[command.index("--") + 1].partition("::")[0]
+        selections = (card_tests.CardTestSelection(mounts[module], (module,)),)
+    else:
+        selections = tuple(
+            card_tests.CardTestSelection(
+                target,
+                tuple(module for module, owner in mounts.items() if owner == target),
+                whole=True,
+            )
+            for target in targets
+        )
+    config = tuple(
+        arg
+        for flag, value in zip(command, command[1:])
+        if flag == "--config"
+        for arg in (flag, value)
+    )
+    listing = subprocess.check_output(
+        (
+            *card_tests.card_command("list", selections),
+            "--manifest-path",
+            MANIFEST,
+            *config,
+        ),
+        cwd=tree,
+        env=env,
+    )
+    card_tests.require_card_tests(card_tests.nextest_tests(listing), selections)
+
+
 def cargo_artifacts(
     tree: Path, stdout: str, *, local_only: bool = True
 ) -> list[Artifact]:
@@ -392,6 +434,8 @@ def measure(
     command: list[str],
     edit: str | None = None,
     paths: tuple[str, ...] = (),
+    *,
+    mounts: dict[str, str] | None = None,
 ) -> Sample:
     if edit is not None:
         for path in paths:
@@ -424,6 +468,8 @@ def measure(
     }
     units = cargo_timing_units(timing)
     ran_tests = command[1] == "test" and "--no-run" not in command
+    if ran_tests and mounts is not None:
+        verify_test_inventory(tree, command, mounts, env)
     return Sample(
         cohort,
         arm,
@@ -443,16 +489,9 @@ def measure(
     )
 
 
-def set_crate(tree: Path, set_code: str) -> str:
-    pattern = f'#[path = "../../../src/{set_code}.rs"]'
-    crates = [
-        path.parent.parent
-        for path in (tree / "managym/cards/sets").glob("*/src/lib.rs")
-        if pattern in path.read_text()
-    ]
-    if len(crates) != 1:
-        raise RuntimeError(f"expected one crate mounting {set_code}, saw {crates}")
-    manifest = tomllib.loads((crates[0] / "Cargo.toml").read_text())
+def set_crate(tree: Path, owner: str) -> str:
+    path = tree / card_tests.CARD_ROOT / "sets" / owner / "Cargo.toml"
+    manifest = tomllib.loads(path.read_text())
     return manifest["package"]["name"]
 
 
@@ -611,6 +650,7 @@ def cohort_edits(
             command[:2] + options + command[2:],
             f"cohort {cohort} profile {int(off)}: {label}",
             paths,
+            mounts=arm.mounts if arm.name == "candidate" else None,
         )
         verify_rebuild(
             sample,
@@ -639,6 +679,7 @@ def set_edits(arm: BenchmarkArm, tree: Path, output: Path, receipt: Benchmark) -
             command,
             f"{set_code} table edit",
             (card_source(set_code),),
+            mounts=arm.mounts if arm.name == "candidate" else None,
         )
         edited = {CARDS, arm.set_crates[set_code]}
         verify_rebuild(sample, edited, required_targets=arm.required_targets)
@@ -692,11 +733,17 @@ def compare(repo: Path, base: str, candidate: str, output: Path) -> None:
                 private_cache(binary, root / f"cache-{name}", trees)
             )
             with worktree(repo, trees[0], revision) as seed:
-                mounts = test_mounts(seed)
-                set_crates = {
-                    code: CARDS if name == "base" else set_crate(seed, code)
-                    for code in {*CARD_TESTS, *MULTI_SET}
-                }
+                codes = {*CARD_TESTS, *MULTI_SET}
+                if name == "base":
+                    mounts = historical_test_mounts(seed)
+                    set_crates = dict.fromkeys(codes, CARDS)
+                else:
+                    ownership = card_tests.card_test_ownership(seed)
+                    mounts = ownership.behavior_owners
+                    set_crates = {
+                        code: set_crate(seed, ownership.set_owners[code])
+                        for code in codes
+                    }
                 required = seed_revision(cache, seed, name, mounts, output, receipt)
             arms[name] = BenchmarkArm(
                 name, revision, cache, trees, mounts, set_crates, required
@@ -921,10 +968,12 @@ def worktree_build(
     command: list[str],
     *,
     env: dict[str, str] | None = None,
+    mounts: dict[str, str] | None = None,
 ) -> WorktreeBuild:
-    build = measure_registered_build(
-        checkout, hook, command, env=worktree_build_env() if env is None else env
-    )
+    env = worktree_build_env() if env is None else env
+    build = measure_registered_build(checkout, hook, command, env=env)
+    if mounts is not None and command[1] == "test" and "--no-run" not in command:
+        verify_test_inventory(checkout.tree, command, mounts, env)
     artifacts = cargo_artifacts(checkout.tree, build.stdout, local_only=False)
     fresh = sum(artifact["fresh"] for artifact in artifacts)
     return WorktreeBuild(
@@ -963,7 +1012,6 @@ def compare_worktrees(repo: Path, revision: str, output: Path) -> None:
     receipt = benchmark(repo, pinned_sccache(), {"source": revision})
     revision = receipt.revisions["source"]
     hook = checkout_hook(repo)
-    command = test_command(["h_l"], filters=[CARD_TESTS["lea"]], exact=True)
     samples: list[dict[str, object]] = []
     with TemporaryDirectory(prefix="worktree-bench-", dir=repo.parent) as temporary:
         root = Path(temporary).resolve()
@@ -976,7 +1024,11 @@ def compare_worktrees(repo: Path, revision: str, output: Path) -> None:
                 with benchmark_checkout(
                     repo, tree, revision, cold_hooks=hooks if arm == "cold" else None
                 ) as checkout:
-                    build = worktree_build(checkout, hook, command)
+                    mounts = test_mounts(tree)
+                    command = test_command(
+                        [mounts["lea"]], filters=[CARD_TESTS["lea"]], exact=True
+                    )
+                    build = worktree_build(checkout, hook, command, mounts=mounts)
                     wall = (
                         checkout.checkout["wall_seconds"]
                         + build["cargo"]["wall_seconds"]
@@ -1041,9 +1093,8 @@ def profile_builds(
         raise RuntimeError(
             f"checkout already has incremental state in {incremental_dir}"
         )
-    command = test_profile_command(
-        test_mounts(tree), edit, incremental=arm == "incremental"
-    )
+    mounts = test_mounts(tree)
+    command = test_profile_command(mounts, edit, incremental=arm == "incremental")
     steps = [("first_test", command)]
     if edit.name == "state_card":
         steps.append(("repeat_test", command))
@@ -1060,7 +1111,7 @@ def profile_builds(
                 edit_source(
                     tree, path, f"profile benchmark {cohort} {edit.name} {step}"
                 )
-        build = worktree_build(checkout, hook, cargo)
+        build = worktree_build(checkout, hook, cargo, mounts=mounts)
         targets = incremental_targets(target / "debug")
         incremental_bytes = (
             int(run(["du", "-sk", "."], cwd=incremental_dir).split()[0]) * 1024
@@ -1234,8 +1285,9 @@ def compare_python_split(repo: Path, base: str, candidate: str, output: Path) ->
                 ) as checkout:
                     for path in state_card.paths:
                         edit_source(checkout.tree, path, f"state probe {cohort}")
+                    mounts = test_mounts(checkout.tree)
                     command = test_profile_command(
-                        test_mounts(checkout.tree), state_card, incremental=False
+                        mounts, state_card, incremental=False
                     )
                     add_sample(
                         checkout,
@@ -1243,7 +1295,7 @@ def compare_python_split(repo: Path, base: str, candidate: str, output: Path) ->
                         arm,
                         "state_card",
                         command,
-                        worktree_build(checkout, hook, command),
+                        worktree_build(checkout, hook, command, mounts=mounts),
                     )
 
 

@@ -18,15 +18,15 @@ stay fresh locally and can hit a warm shared cache in a new worktree.
 
 ## Test roots
 
-The test root takes its name from the crate that compiles the set file.
-For example, `sets/h_l/src/lib.rs` mounts `src/lea.rs`, so `tests/h_l.rs`
-mounts `tests/cards/lea.rs` and Cargo runs it with `--test h_l`.
+The test target takes its name from the crate that compiles the set file.
+For example, `sets/h_l/src/lib.rs` mounts `src/lea.rs`, so Cargo's `h_l`
+target mounts `tests/cards/lea.rs` and runs it with `--test h_l`.
 
 | `--test` root | Mounts (`managym/cards/tests/cards/`) |
 |---|---|
 | `fdn`, `fin`, `fra`, `hob`, `sos`, `tdm`, `tla`, `tle` | That set's test file (`<set>.rs`) |
 | `a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z` | Tests for the sets compiled by the matching bucket crate |
-| `catalog` | `definitions.rs`, `scryfall.rs` and the set/test registration guard |
+| `catalog` | `definitions.rs` and `scryfall.rs` |
 | `observability` | `observability.rs` (exhaustive effect witness) |
 
 To run all tests for one set, pass its test root. For a shared root, also
@@ -52,10 +52,16 @@ full debug workspace suite to CI.
 
 Register a new set file as described in the opening comment in
 `managym/cards/src/lib.rs`. When you add `managym/cards/tests/cards/<set>.rs`,
-mount it in `managym/cards/tests/<name>.rs`, where `managym/cards/sets/<name>/`
-compiles `src/<set>.rs`. The first VOW tests will add `managym/cards/tests/vow.rs`.
-Run `--test catalog` to catch an unregistered set or a missing, duplicate or
-misplaced test mount.
+mount it unconditionally at the top level of Cargo's `<name>` test target
+with `#[path = "cards/<set>.rs"] mod <set>;`, adjusting the path relative
+to the target's source. Keep helpers in the behavior modules or shared test
+support. The usual source is `managym/cards/tests/<name>.rs`. An explicit
+`[[test]]` can move that source while keeping the target name.
+
+From the repository root, run the catalog guard with
+`uv run --no-project python scripts/card_tests.py`. It checks set
+registration, file mounts and runnable tests in Cargo's active targets.
+CI checks the same obligations using its nextest JUnit report.
 
 - File a test with the set of the card it is about, even when its scenario uses
   cards from other sets (basics, removal, filler creatures).

@@ -23,6 +23,11 @@ from typing import Literal
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
+if __package__:
+    from . import card_tests
+else:
+    import card_tests
+
 
 @dataclass(frozen=True)
 class RustCheck:
@@ -30,45 +35,27 @@ class RustCheck:
     target: tuple[str, ...]
     filterset: str
     required_tests: tuple[str, ...] = ()
-    required_modules: tuple[str, ...] = ()
-
-    @property
-    def needs_inventory(self) -> bool:
-        return bool(self.required_tests or self.required_modules)
 
     def command(self, action: Literal["list", "run"] = "run") -> tuple[str, ...]:
-        options = (
-            ("--message-format", "json")
-            if action == "list"
-            else ("--test-threads", "2", "--no-tests", "fail")
+        return card_tests.nextest_command(
+            action, self.package, self.target, self.filterset
         )
-        return (
-            "cargo",
-            "nextest",
-            action,
-            "--locked",
-            "--profile",
-            "ci",
-            "--cargo-profile",
-            "test",
-            *options,
-            "--user-config-file",
-            "none",
-            "-p",
-            self.package,
-            *self.target,
-            "-E",
-            self.filterset,
-        )
+
+
+@dataclass(frozen=True)
+class CardCheck:
+    selections: tuple[card_tests.CardTestSelection, ...]
+
+    def command(self, action: Literal["list", "run"] = "run") -> tuple[str, ...]:
+        return card_tests.card_command(action, self.selections)
 
 
 @dataclass(frozen=True)
 class VerificationPlan:
     changed: tuple[str, ...]
     wider: tuple[str, ...]
-    rust: tuple[RustCheck, ...]
+    rust: tuple[RustCheck | CardCheck, ...]
     python: tuple[str, ...]
-    notes: tuple[str, ...] = ()
 
     def extension_command(self) -> tuple[str, ...] | None:
         if not self.python:
@@ -142,11 +129,6 @@ BROAD_PYTHON = (
     "tests/infra/test_ci_selection.py",
     "tests/model/test_prepare_rows.py",
 )
-CARD_ROOT = Path("managym/cards")
-CARD_PACKAGE = "managym-cards"
-CARD_REGISTRATION = (
-    "definitions::every_set_file_is_registered_and_every_card_test_file_is_mounted"
-)
 CARD_TEST_CONFIG = {
     "managym/Cargo.toml",
     "managym/.config/nextest.toml",
@@ -157,173 +139,72 @@ CARD_TEST_CONFIG = {
 }
 
 
-def mounted_modules(source: Path, prefix: str) -> tuple[str, ...]:
-    # Match mounted_modules in the catalog's definitions.rs registration guard.
-    opening = f'#[path = "{prefix}'
-    closing = '.rs"]'
-    return tuple(
-        line[len(opening) : -len(closing)]
-        for raw_line in source.read_text().splitlines()
-        if (line := raw_line.strip()).startswith(opening) and line.endswith(closing)
-    )
-
-
-def card_test_sources(root: Path) -> dict[str, Path]:
-    metadata = json.loads(
-        subprocess.check_output(
-            ("cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"),
-            cwd=root / "managym",
-        )
-    )
-    return {
-        target["name"]: Path(target["src_path"])
-        for package in metadata["packages"]
-        if Path(package["manifest_path"]) == root / CARD_ROOT / "Cargo.toml"
-        for target in package["targets"]
-        if target["kind"] == ["test"]
-    }
-
-
-def card_checks(
-    root: Path, paths: list[Path], whole_binaries: set[str], *, shared_config: bool
-) -> tuple[set[RustCheck], tuple[str, ...]]:
-    cards = root / CARD_ROOT
-    set_owners = {
-        name: source.parents[1].name
-        for source in cards.glob("sets/*/src/lib.rs")
-        for name in mounted_modules(source, "../../../src/")
-    }
-    sources = card_test_sources(root) if (cards / "Cargo.toml").is_file() else {}
-    behavior_tests = cards / "tests/cards"
-    test_roots = {
-        target: tuple(
-            mount.stem
-            for name in mounted_modules(source, "")
-            if (mount := (source.parent / f"{name}.rs").resolve()).parent
-            == behavior_tests
-        )
-        for target, source in sources.items()
-    }
-    targets_by_source: dict[Path, set[str]] = defaultdict(set)
+def card_check(
+    root: Path,
+    paths: list[Path],
+    sources: dict[str, Path],
+    whole: set[str],
+    *,
+    shared_config: bool,
+) -> CardCheck | None:
+    ownership = card_tests.card_test_ownership(root, sources)
+    by_source: dict[Path, set[str]] = defaultdict(set)
     for target, source in sources.items():
-        targets_by_source[source].add(target)
-    mounts: dict[str, set[str]] = defaultdict(set)
-    for target, declarations in test_roots.items():
-        for name in declarations:
-            mounts[name].add(target)
-
-    # The registration guard assigns behavior files to set crates. Keep those
-    # obligations when Cargo replaces or disables a target's default source.
-    expected: dict[str, str] = {}
-    for test in behavior_tests.glob("*.rs"):
-        name = test.stem
-        if name in {"definitions", "scryfall"}:
-            expected[name] = "catalog"
-        elif name == "observability":
-            expected[name] = name
-        elif owner := set_owners.get(name):
-            expected[name] = owner
-
-    whole = whole_binaries.copy()
+        by_source[source].add(target)
     modules: dict[str, set[str]] = defaultdict(set)
-    all_roots = shared_config
-    affected_roots: set[str] = set()
-    registration = shared_config
-    notes = []
+    if shared_config:
+        whole.update(sources)
     for path in paths:
-        parts = path.relative_to(CARD_ROOT).parts
-        name = path.stem
-        is_card_test = path.suffix == ".rs" and parts[:-1] == ("tests", "cards")
-        is_set_source = (
-            path.suffix == ".rs" and parts[:-1] == ("src",) and name in set_owners
-        )
-        active_targets = targets_by_source.get(root / path)
-        is_test_root = path.suffix == ".rs" and parts[:-1] == ("tests",)
-        is_set_registration = parts[:1] == ("sets",) and parts[2:] == ("src", "lib.rs")
-        if path.name == "Cargo.toml":
-            registration = True
-            if parts[:1] == ("sets",) and len(parts) == 3:
-                affected_roots.add(parts[1])
-            else:
-                all_roots = True
-        elif is_card_test or is_set_source:
-            targets = mounts.get(name, set())
-            owner = expected.get(name)
-            if owner is not None and owner not in targets:
-                registration = True
-                modules[owner].add(name)
-            for target in targets:
-                modules[target].add(name)
-            if not targets and is_card_test:
-                registration = True
-                hint = f" (expected Cargo target {owner})" if owner else ""
-                notes.append(f"No card test target mounts {path}{hint}")
-            elif not targets and owner is None:
-                whole.add("catalog")
-        elif active_targets or is_test_root or is_set_registration:
-            registration = True
-            target = parts[1] if is_set_registration else name
-            if active_targets:
-                affected_roots.update(active_targets)
-            elif target in test_roots or target in expected.values():
-                affected_roots.add(target)
-            elif is_set_registration:
-                whole.add("catalog")
+        if root / path in by_source:
+            whole.update(by_source[root / path])
+            continue
+        parts = path.relative_to(card_tests.CARD_ROOT).parts
+        if parts == ("Cargo.toml",):
+            whole.update(sources)
         elif parts[:1] == ("sets",) and len(parts) >= 3:
-            target = parts[1]
-            whole.add(target if target in test_roots else "catalog")
+            whole.add(parts[1] if parts[1] in sources else "catalog")
+        elif path.suffix == ".rs" and parts[:-1] in {("tests", "cards"), ("src",)}:
+            if owner := ownership.behavior_owners.get(path.stem):
+                modules[owner].add(path.stem)
+            elif parts[:-1] == ("src",):
+                whole.add("catalog")
         else:
-            registration |= parts == ("src", "lib.rs")
             whole.add("catalog")
-
-    if all_roots:
-        affected_roots.update(test_roots)
-        affected_roots.update(expected.values())
-    for name, target in expected.items():
-        if target in affected_roots:
-            modules[target].add(name)
-    for target in affected_roots:
-        modules[target].update(test_roots.get(target, ()))
-        if target in test_roots or modules[target]:
-            whole.add(target)
-
-    filters = {target: f"binary(={target})" for target in whole}
-    for target, names in modules.items():
-        if names and target not in filters:
-            filters[target] = f"test(/^({'|'.join(sorted(names))})::/)"
-    if registration and "catalog" not in whole:
-        guard = f"test(={CARD_REGISTRATION})"
-        filters["catalog"] = (
-            f"{filters['catalog']} | {guard}" if "catalog" in filters else guard
+    selections = tuple(
+        card_tests.CardTestSelection(
+            target,
+            ownership.modules(target)
+            if target in whole
+            else tuple(sorted(modules[target])),
+            whole=target in whole,
         )
-    checks = {
-        RustCheck(
-            CARD_PACKAGE,
-            ("--test", target),
-            filterset,
-            required_tests=(
-                (CARD_REGISTRATION,) if target == "catalog" and registration else ()
-            ),
-            required_modules=tuple(sorted(modules.get(target, ()))),
-        )
-        for target, filterset in filters.items()
-    }
-    return checks, tuple(notes)
+        for target in sorted(whole | modules.keys())
+    )
+    return CardCheck(selections) if selections else None
 
 
 def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
-    rust: set[RustCheck] = set()
+    rust: set[RustCheck | CardCheck] = set()
     python: set[str] = set()
     cards: list[Path] = []
     card_binaries: set[str] = set()
     wider = []
+    card_sources: dict[str, Path] = {}
+    if (root / card_tests.CARD_ROOT / "Cargo.toml").is_file() and any(
+        path.endswith(".rs")
+        or path in CARD_TEST_CONFIG
+        or Path(path).is_relative_to(card_tests.CARD_ROOT)
+        for path in changed
+    ):
+        card_sources = card_tests.card_test_sources(root)
+    active_roots = set(card_sources.values())
     shared_card_config = False
     for path in changed:
         file = Path(path)
         if path.startswith("scratch/") or path == "docs/development.md":
             continue
         shared_card_config |= path in CARD_TEST_CONFIG
-        if file.is_relative_to(CARD_ROOT):
+        if file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
         elif path in {
             "managym/src/agent/vector_env.rs",
@@ -358,8 +239,10 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             rust.add(rust_binary("rules_tests"))
         elif re.fullmatch(r"managym/tests/\w+\.rs", path) and (root / path).is_file():
             rust.add(rust_binary(file.stem))
-        elif path == "scripts/verify_plan.py":
+        elif path in {"scripts/verify_plan.py", "scripts/card_tests.py"}:
             python.add("tests/infra/test_verify_plan.py")
+        elif path == "scripts/bench_card_rebuild.py":
+            python.add("tests/infra/test_bench_card_rebuild.py")
         elif (
             path.startswith("tests/")
             and re.fullmatch(r"test_.*\.py", file.name)
@@ -374,18 +257,16 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     if wider:
         rust.update(BROAD_RUST)
         python.update(BROAD_PYTHON)
-    notes = ()
     if cards or card_binaries or shared_card_config:
-        checks, notes = card_checks(
-            root, cards, card_binaries, shared_config=shared_card_config
-        )
-        rust.update(checks)
+        if check := card_check(
+            root, cards, card_sources, card_binaries, shared_config=shared_card_config
+        ):
+            rust.add(check)
     return VerificationPlan(
         changed,
         tuple(wider),
-        tuple(sorted(rust, key=RustCheck.command)),
+        tuple(sorted(rust, key=lambda check: check.command())),
         tuple(sorted(python)),
-        notes,
     )
 
 
@@ -506,33 +387,21 @@ def execute_plan(
 ) -> ExecutedChecks:
     commands = []
     for check in plan.rust:
-        if check.needs_inventory:
+        if isinstance(check, CardCheck) or check.required_tests:
             inventory_command = check.command("list")
             print(f"(cd managym && {shlex.join(inventory_command)})", flush=True)
-            inventory = json.loads(
+            tests = card_tests.nextest_tests(
                 subprocess.check_output(
                     inventory_command, cwd=root / "managym", env=env
                 )
             )
-            selected = {
-                name
-                for suite in inventory["rust-suites"].values()
-                if check.target[0] != "--test"
-                or suite["binary-name"] == check.target[1]
-                for name, test in suite.get("testcases", {}).items()
-                if test["filter-match"]["status"] == "matches" and not test["ignored"]
-            }
-            if missing := sorted(set(check.required_tests) - selected):
+            if isinstance(check, CardCheck):
+                card_tests.require_card_tests(tests, check.selections)
+            elif missing := sorted(
+                set(check.required_tests) - tests.get(check.package, set())
+            ):
                 raise ValueError(
                     f"Missing exact Rust tests in {check.package}: {', '.join(missing)}"
-                )
-            selected_modules = {
-                name.split("::", 1)[0] for name in selected if "::" in name
-            }
-            if missing := sorted(set(check.required_modules) - selected_modules):
-                raise ValueError(
-                    f"No runnable card tests in {check.package}/{check.target[1]}"
-                    f" for {', '.join(missing)}"
                 )
             commands.append(inventory_command)
         command = check.command()
@@ -564,8 +433,6 @@ def run(root: Path, base: str | None) -> None:
         base_commit = resolve_base(root, base)
         initial_changes = checkout_changes(root, head)
         plan = build_plan(root, changed_paths(root, base_commit))
-        for note in plan.notes:
-            print(note, flush=True)
         if not (plan.rust or plan.python):
             print("No local checks selected.")
             return
@@ -621,18 +488,26 @@ def main() -> int:
                     {
                         "changed": plan.changed,
                         "wider": plan.wider,
-                        "notes": plan.notes,
                         "cargo_build_jobs": 2,
                         "build_extension": plan.extension_command(),
                         "rust": [
                             {
                                 "commands": (
                                     [check.command("list"), check.command()]
-                                    if check.needs_inventory
+                                    if isinstance(check, CardCheck)
+                                    or check.required_tests
                                     else [check.command()]
                                 ),
-                                "required_tests": check.required_tests,
-                                "required_modules": check.required_modules,
+                                **(
+                                    {
+                                        "card_targets": [
+                                            asdict(select)
+                                            for select in check.selections
+                                        ]
+                                    }
+                                    if isinstance(check, CardCheck)
+                                    else {"required_tests": check.required_tests}
+                                ),
                             }
                             for check in plan.rust
                         ],

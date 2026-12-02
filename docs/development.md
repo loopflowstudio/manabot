@@ -150,16 +150,16 @@ implementation pass, use `uv run --no-sync python scripts/verify_plan.py run
 `--base HEAD` while the whole pass is uncommitted. Both forms include staged,
 unstaged and non-ignored untracked files.
 
-Card set files and their behavior tests select the mounted module in the card
+Card set files and their behavior tests select the module in the owning card
 test target. A test-root, set registration or bucket manifest edit selects the
 owning binary. Changes to shared Cargo or nextest configuration select all card
-test roots. These edits require the exact catalog registration check and a
-runnable test in each affected module. The verifier reads mounts from the target
-source Cargo reports and keeps the catalog's set obligations when a manifest
-redirects a target. The JSON preview groups
-each Rust check's commands with its required tests and modules.
-An unmounted card test selects the registration check and prints the missing
-mount. Card-only plans run Rust checks.
+test targets. The catalog guard and verifier resolve each target through Cargo
+and require it to mount the actual behavior file under its canonical module
+name. A missing or conditional mount fails before execution. The verifier
+batches the affected card targets into one nextest inventory and one run.
+Each target must supply runnable tests for its own required modules. The JSON
+preview shows the commands and requirements by target. Card-only plans run
+Rust checks.
 [Card test roots](../managym/cards/tests/cards/README.md#test-roots)
 
 Vector changes select the vector test module, including the required slot-load
@@ -459,7 +459,7 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 
 | Job | Runs |
 |---|---|
-| Rust Tests | debug `cargo nextest run --profile ci` in `managym/`, including `semantic_conformance_tests`; JUnit timings uploaded |
+| Rust Tests | debug `cargo nextest run --profile ci` in `managym/`, including `semantic_conformance_tests`. Card test ownership is checked against the uploaded JUnit report. |
 | Python Unit Tests | `tests/infra/`, clean-machine verifier, website |
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
 | Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay/study contracts, play, recovery, game records and card art) |

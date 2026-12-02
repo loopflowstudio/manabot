@@ -33,7 +33,8 @@ bytes the APFS clones added.
 Use Loopflow's installed hook with the nested-workspace fix. This run applied
 the fix to the Machine copy while the upstream task was open. [LOO-1142](https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees)
 
-Run from the Manabot repository root on a machine with an idle built sibling:
+Run from the Manabot repository root with cargo-nextest installed and an idle
+built sibling.
 
 ```bash
 uv run --no-project --python 3.13 python scripts/bench_card_rebuild.py \

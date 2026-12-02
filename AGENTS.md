@@ -652,6 +652,8 @@ admission. Admission-rejection fixtures must mark the config as submitted
   managym-cards`. Run the affected card test roots together with
   `CARGO_BUILD_JOBS=2`, adding directed rules tests for engine or state
   changes. CI runs the full suite. [Card test roots](managym/cards/tests/cards/README.md)
+  Cargo names the active card test root. Mount behavior files there with an
+  unconditional `#[path]` and the module name matching the file stem.
   `cargo test --release` alone is not enough: the engine guards its invariants
   with `debug_assert!`, which compiles out of release entirely, so a test can
   pass green in release and still fail CI. `create_token` is the live example —

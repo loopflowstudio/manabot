@@ -275,21 +275,20 @@ def test_profile_override_applies_to_cargo_before_the_test_filter() -> None:
 def test_multi_set_targets_cover_the_same_modules(tmp_path: Path) -> None:
     roots = tmp_path / "managym/cards/tests"
     roots.mkdir(parents=True)
-    for root, modules in {
-        "d_g": ("dka", "gtc", "jou"),
-        "n_r": ("pjou",),
-        "h_l": ("lea",),
-        "sos": ("sos",),
-        "tla": ("tla",),
-    }.items():
-        (roots / f"{root}.rs").write_text(
-            "".join(
-                f'#[path = "cards/{module}.rs"]\nmod {module};\n' for module in modules
-            )
-        )
-
-    split = bench.test_mounts(tmp_path)
-    monolith = dict.fromkeys(split, "cards")
+    split = {
+        "dka": "d_g",
+        "gtc": "d_g",
+        "jou": "d_g",
+        "pjou": "n_r",
+        "lea": "h_l",
+        "sos": "sos",
+        "tla": "tla",
+    }
+    (roots / "cards.rs").write_text(
+        "".join(f'#[path = "cards/{module}.rs"]\nmod {module};\n' for module in split)
+    )
+    monolith = bench.historical_test_mounts(tmp_path)
+    assert monolith == dict.fromkeys(split, "cards")
     assert bench.multi_test(split, split) == [
         *bench.TEST,
         "--test",

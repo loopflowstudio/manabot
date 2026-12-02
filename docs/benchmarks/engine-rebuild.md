@@ -48,7 +48,7 @@ retained profile.
 ### Reproduce
 
 Use the [installed Loopflow hook](worktree-seeding.md) with an idle built
-sibling. Run from the repository root.
+sibling and cargo-nextest installed. Run from the repository root.
 
 ```bash
 uv run --no-project --python 3.13 python scripts/bench_card_rebuild.py \
@@ -131,7 +131,8 @@ existing violations. Full CI and the Ubuntu job budget remain pending.
 ### Reproduce
 
 Run from the repository root with the installed Loopflow hook and an active
-CPython 3.13 environment containing Maturin.
+CPython 3.13 environment containing Maturin. The split comparison also uses
+cargo-nextest to check the card-test inventory.
 
 ```bash
 uv run --no-project python scripts/bench_card_rebuild.py --python-split \

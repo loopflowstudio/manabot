@@ -113,6 +113,7 @@ def selected(
         ("managym/perf/baseline.json", {"engine_budget"}),
         ("managym/examples/export_study_index.rs", JOBS),
         ("scripts/engine_budget.py", {"python_unit", "engine_budget"}),
+        ("scripts/card_tests.py", {"rust", "python_unit"}),
         ("unknown-new-package/code.py", JOBS),
     ],
 )
