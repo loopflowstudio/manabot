@@ -1,46 +1,58 @@
-at: 4a5e4dd9a1fc1b667308dc0113fd700e08fe5494
+at: cfe85445706ad2aec9aea0b5b9da50b2f69448da
 first:
+  - path: managym/README.md
+    why: Run the Dwarven Reinforcements rules example
+  - path: docs/academy.md
+    why: How inspection follows visible objects across stops
   - path: managym/state/src/card.rs
-    why: default_token_name derives CR 111.4 names
+    why: Derive an unnamed token’s name under CR 111.4
   - path: managym/cards/src/tokens.rs
-    why: Unnamed faces derive; nine explicit names stay
-  - path: managym/src/cards/token_renames.rs
-    why: Retired names, texts and pre-0.3.0 records
+    why: Creating effects explicitly name nine catalog tokens
   - path: managym/src/cards/content_pack.rs
-    why: token_noun says "token" once in prose
+    why: Render token names in creation instructions
+  - path: managym/src/agent/ability_description.rs
+  - path: managym/src/agent/effect_execution.rs
+  - path: managym/src/cards/token_renames.rs
+    why: Retired names and text keys identify their successors
   - path: manabot/policy/binding.py
-    why: Old checkpoints seed new name text rows
-  - path: tests/model/test_checkpoint_binding.py
+    why: Preserve writer programs while seeding new spellings
   - path: managym/academy/card_faces.py
-    why: Retired labels keep faces and art
+    why: Resolve current and historical labels for faces and art
   - path: managym/academy/card_art.py
-  - path: academy/ui/src/lib/board/tell.ts
-    why: History inflects names already ending in Token
+  - path: academy/ui/src/lib/card-faces.svelte.ts
   - path: academy/ui/src/lib/curated-pack.ts
-    why: Exact pack names first; token-only fallback
-  - path: academy/ui/src/lib/board/prompt.ts
-    why: Priority prompt names the stack top for the viewing seat
-  - path: academy/ui/src/lib/board/view.ts
-    why: Entries own stack rows; whole ability text; one source index
-  - path: academy/ui/src/lib/board/Rail.svelte
-    why: Sourceless abilities preview text, never a title lookup
-  - path: academy/ui/src/lib/board/Inspect.svelte
   - path: managym/src/decision_context.rs
-    why: stack_source names an unmoved source, a stack spell included
+    why: Identify visible stack sources through their current appearance
   - path: managym/experience_projection.py
-  - path: tests/academy/test_stack_targets.py
-    why: Leveler cast trigger names its spell through restore
+  - path: academy/ui/src/lib/board/view.ts
+    why: Join stack entries to visible spells and sources
+  - path: academy/ui/src/lib/board/tell.ts
+    why: History labels carry the objects each name describes
+  - path: academy/ui/src/lib/board/inspect.ts
+    why: Resolve each selection against the displayed stop
+  - path: academy/ui/src/lib/board/Board.svelte
+  - path: academy/ui/src/routes/replay/+page.svelte
+    why: Each history carries its own track identity
+  - path: managym/cards/tests/cards/khm.rs
+    why: Dwarven Reinforcements creates Dwarf Berserker Token
   - path: managym/cards/tests/cards/scryfall.rs
-    why: Nine explicit names pinned; the rest derived
-  - path: managym/cards/tests/cards/check_scryfall.py
+    why: Check explicit names and derived names across the catalog
   - path: managym/cards/tests/cards/zen.rs
-    why: Copying a token keeps the copied name
+    why: A copy retains its original’s name
+  - path: tests/model/test_checkpoint_binding.py
+    why: Stored programs retain the original subtype row
+  - path: tests/academy/test_stack_targets.py
+    why: Leveler’s trigger follows its source through snapshot restore
+  - path: academy/ui/src/lib/board/view.test.ts
+    why: Pins follow their subjects across rewinds and viewer changes
   - path: academy/ui/e2e/decision-surface.spec.ts
-    why: Treasure Token followed through payment and reload
+    why: Follow Treasure Token through payment and reload
 hide:
-  - path: managym/cards/tests/cards/
-    why: Expected names updated to "<X> Token"
   - path: managym/academy/fixtures/
-    why: Regenerated Academy openings
-  - path: conformance/
-    why: cr-examples evidence re-recorded for current names
+    why: Regenerated Academy opening frames
+  - path: conformance/authored-match-parity-w17-v2/
+    why: Recorded parity receipts
+  - path: conformance/authored-match-w17-v2/
+    why: Recorded decision receipts
+  - path: conformance/semantic-kernel-w17-v6/
+    why: Recorded semantic traces
