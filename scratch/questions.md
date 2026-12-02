@@ -200,3 +200,13 @@
   Used separate daybound and ordinary-creature boards for the same dusk spell.
   Kept the three differently restricted mana producers in a temporary fixture
   because the catalog has no mana ability with a graveyard-exile cost.
+
+
+## Engine-measure choices
+
+- Kept the committed Blossom-Clad search root as the comparison for the
+  branch. Used a separate settled fixture to distinguish pending transform
+  references from the cost of producing two mana. The settled root has two
+  payment offers at all three sizes.
+- Used temporary builds for the function timers, allocation attribution
+  and single-change curated comparisons. Section 5 records the results.

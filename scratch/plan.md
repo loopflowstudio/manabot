@@ -364,6 +364,150 @@ by this branch. Pre-existing global payment and layer costs belong in
 engine-performance Tasks.
 
 
+### Engine-measure · 2026-12-02
+
+The paired release run used the card-perf base `1549f0bed` and candidate
+`d21a31042` on the same M4 Max. Since the card-perf candidate, only the
+stress harness and notes had changed. Both arms used CI's locked, default-feature
+build. Each measurement below is one complete executable under
+`/usr/bin/time -l`, separate from sampling and compilation.
+
+| Workload | Base wall | Candidate wall | Base instructions | Candidate instructions | Change |
+|---|---:|---:|---:|---:|---:|
+| 512 curated games | 3.67 s | 3.24 s | 36,808,098,125 | 38,079,382,964 | +3.45% |
+| Curated Search-64 | 68.01 s | 44.23 s | 636,546,313,068 | 677,613,069,819 | +6.45% |
+
+Wall time varied with host load. Both arms reproduced all 119,453 steps,
+the step digest, and every per-seed action count and simulation count, with
+zero caps. The full score digests matched on seeds 1 through 3. The eight-state allocation
+command and the two-state bounded search reproduced their respective digests
+`1f8bb3bc…d1532d42` and `1aa14fd4…659b919`.
+
+- Seed 1  `fce1ff1c43860be466c127abf8718892f1f259dfabddd61610690e4f901e0e45`
+- Seed 2  `9cb664ca026aa6b3aeaedb9501da07ad3869149193dccdb11d45e1e72039a9d2`
+- Seed 3  `6711509b8cffc602a4ef32b333b83b659132e89c8d44b75025062289becefc7c`
+
+#### What the profiles isolated
+
+- **Day/night in the curated decks.** Separate macOS `sample` runs followed
+  the default executables to exit, at 1 ms for steps and 2 ms for search.
+  Of the candidate's 5,359 step and 19,757 search samples under `main`,
+  308 and 1,850 included `sync_day_night`. Of those, 299 and 1,809 included
+  `layer_board` below it. On the base, `layer_board` already appeared in
+  296/3,161 step and 5,356/26,611 search samples. A temporary release build
+  returning `false` from reconciliation on these bound-free decks reproduced
+  both behaviors at 38,044,252,786 and 676,224,565,658 instructions. That
+  removed only 0.09% and 0.20% of candidate work. Other consumers still need
+  the board. Leave the reconciliation boundaries and effective-keyword checks
+  in place.
+- **Dusk.** The operation is the last priority pass before Into the Night
+  resolves. At 4/8/16 permanents, sourcing the transform events took
+  0.96/2.50/10.71 µs and matching them took 0.75/1.46/4.42 µs. Turning
+  the permanents over took 0.25/0.46/0.96 µs. There were two layer board
+  builds at each size. The trigger index supplied 8/24/96 source snapshots
+  for 2/3/6 self triggers. The Ogre control supplied zero. These are
+  inclusive function timers from the second of three bounded harness samples
+  in a temporary release build with the benchmark feature. Only
+  `PermanentTransformed` events entered the two trigger timers.
+- **Wolfrider.** Stepping the first exile enumerated eligible cards twice.
+  At 4/8/16 graveyard cards it called `graveyard_exile_choice_payable`
+  7/15/31 times, building 7/15/31 payment models. Those checks occupied
+  9.9/21.1/51.6 µs of the 10.5/22.3/54.2 µs spent enumerating cards.
+  The bounded search at those roots made 224/1,108/4,892 candidate checks.
+  At 16 cards they took 4.75 ms of the 5.14 ms spent enumerating cards.
+  The 1 ms CPU sampler caught eight search stacks, two directly under this
+  check. Use the scoped measurements for the short steps.
+- **Blossom-Clad Werewolf.** The 1 ms profile caught 23/33 search stacks
+  in payment planning, 20 in `mana_choice_actions`. At 16 producers,
+  one activation prompted one color decision and reached `cached_plan`
+  seven times. The bounded search reached the color decision 166 times
+  and the planner 1,148 times. The committed recipe sets night directly.
+  Its queued transform events still name every producer when the payment
+  opens. In a diagnostic fixture, matching those committed events before
+  refreshing priority let native folding operate on the settled board.
+  Search then used 8/8/8 simulations and 440/908/1,844 payment calls,
+  versus 20/36/68 simulations and 1,780/8,924/36,788 calls with the events
+  pending. Keep the two positions distinct when citing search growth.
+- **Producer control.** On the base, a temporary Paradise Druid with its
+  untapped static removed and Blossom-Clad's two-mana output paying for
+  Grim Tutor took 315,262/596,238/1,480,131 instructions to activate during
+  payment. Both revisions expanded 34/66/130 payment states with identical
+  ordered first witnesses on that control. The 2.48× base growth from
+  8 to 16 already occurs without any VOW logic. General search over
+  same-color outputs belongs to `engine-performance`. The branch also adds
+  a distinct cost here. Bracketing construction of empty graveyard-exile
+  candidate storage with the allocation counter found 7/15/31 allocations
+  per Blossom-Clad activation and 410/2,243/10,156 across the corresponding
+  original search replies. The producers have no graveyard-exile cost.
+
+- **Curated payment-source construction.** Both step runs built 324,675 source
+  lists. Both search runs built 9,398,575. Sampling retired instructions
+  inside the same functions on both builds put the increase in
+  `payment_sources` at about 2,180 instructions per list for steps and
+  2,260 for search. The diagnostic sampled about one call in 32 by invocation
+  number, subtracting the empty pair of counter reads. Regions include their
+  children. In a separate default-feature build, putting the activated-ability
+  enumeration back beside fixed-source enumeration let both use the same tap
+  eligibility and prohibition result. That
+  build retired 37,452,299,552 step and 657,905,206,881 search instructions,
+  down 1.65% and 2.91% from the candidate, with identical behavior. This
+  accounts for about half the measured instruction regression.
+- **Untap cache invalidation.** The matched call counters found 248,465
+  base versus 263,781 candidate board builds during steps and 7,010,545
+  versus 7,434,192 during search. A separate diagnostic consumed
+  `previous_turn_spells` without invalidating derived state for that write.
+  It reproduced the digests at 38,107,086,205 and 677,892,522,830
+  instructions. Both totals were within 0.08% of the unmodified candidate.
+
+#### Optimization slices
+
+1. **Build each mana source once.** Delete the single-caller
+   `permanent_mana_activations` traversal boundary and its second computation
+   of tap and activation eligibility. Keep fixed and activated outputs in
+   their existing order, including the graveyard-exile predicate. Check both
+   default release benchmarks against the source-construction probe above.
+   Check cold priority, activation and bounded search on the Wolfrider and
+   Blossom-Clad boards, and use the debug payment-cache oracle for exact
+   mutations and selected taps.
+2. **Allocate candidate storage only for a real exile cost.** The empty
+   candidate allocation belongs to MTG-577. Represent an absent charge
+   without allocating an `Arc<Vec<ObjectId>>` for each ordinary ability or
+   fixed-choice tap. Keep the count and shared candidate identities together
+   when the cost exists. Check the 7/15/31 empty allocations disappear on
+   Blossom-Clad's activation, remeasure total instructions, and exercise
+   nested, restricted and graveyard-dependent mana costs in debug. Preserve
+   the first witness for every producer and color.
+3. **Share Wolfrider's payment model within one offer.** One enumeration
+   has one payer, graveyard order, pool and unmodified source list. Build
+   those once. Delete the model rebuild and full filtered copy of the
+   candidate list for each card, representing that candidate's reservation
+   separately while proving the remaining cost. Keep the individual
+   identity and ordering of each legal pick. The coupled path must still
+   see the chosen exile before pricing mana. Check fewer than 7/15/31 model
+   constructions on the first-exile step, lower instructions at 8 and 16,
+   and the ordered witnesses, N/N−1/N−2 choices and first-exile search
+   scores. Run the Wolfrider simultaneous-exile and coupled-board
+   graveyard-payment tests.
+4. **Index self-transform listeners by the object that turned over.**
+   Remove the scan and snapshot of every other Piper for each transformed
+   permanent. Use the effective trigger index to select that object's self
+   listeners alongside any listeners that can observe another permanent.
+   Keep object order, wrapper checks, grants, post-transform names and the
+   delayed-trigger path. Check that dusk examines 2/3/6 sources for its
+   2/3/6 triggers, with lower instructions at 16 and zero sources on the
+   Ogre control. Include an observer of another permanent and a renamed
+   Piper in the focused checks. Preserve event order, pending trigger IDs,
+   and both faces across the day–night–day replay.
+
+For each slice compare both curated digests, per-seed search scores, cap hits
+and the complete affected stress rows against the pre-slice run. Retain exact
+first payment witnesses and the full harness digest for identical inputs.
+Run the affected debug cache/oracle tests and the `bench_states` debug example
+tests. Keep native trivial skipping, all strategic choices, and the observation
+capacities fixed throughout. Reprofile a remaining curated regression after
+the measured changes land. General layer evaluation and color-payment search
+remain follow-ups for `engine-performance`.
+
 ---
 
 ## 6. Invariants & Guardrails
