@@ -41,20 +41,14 @@ Read when the change touches experiment launches or reports (`experiments/`).
   eval imports the checkout's `managym/_managym*.so`. If that extension
   predates a merged Rust commit, eval fails in seconds with `unexplained
   record_token key …; it was written at revision <Etude working tree snapshot>`.
-  Rebuild the extension (CLAUDE.md "Commands") and rerun; it is not a token
-  rename. Check `out/policies/00000001-raw.safetensors` `hypers` and the
+  Rebuild the extension (AGENTS.md "Commands") and rerun. Check
+  `out/policies/00000001-raw.safetensors` `hypers` and the
   `logit_z_loss_coefficient` metric to confirm the standing recipe trained.
-  To exercise control pins, use the controls as a mirror candidate: don't point
-  `etude eval` at `r2://manabot/jobs` for `tla_learning_utilization` (Etude reads
-  its ~126k eval objects and stalls). Copy the run records of
-  `tla_learning_utilization/control@4090{1,2}` into `.runs/<x>/source` with
-  `etude.storage.storage_from_uri(...).keys/get` (skip `/policies/` except the
-  pins you play; about 1 GB, 5 minutes), write an `eval_jobs` wrapper calling
-  `control_evaluations(state, name="control", preset=MEDIUM)` that truncates
-  seatings, and run `etude eval <file> --experiment tla_learning_utilization
-  --source .runs/<x>/source` with `ETUDE_TRACK_DIR` and `ETUDE_OUTPUT_DIR` under
-  `.runs/`. Compare the pins with the R2 records printed by `uv run --extra
-  artifacts python -m manabot.recipes.tla_trophy_cohort r2://manabot/jobs
+  Run `uv run python -m pytest tests/eval/test_tla_control.py -k
+  lowers_verified_control_inputs` to check the MEDIUM pins Etude receives
+  with a stored candidate on the control grid. Compare the pins with the R2
+  records printed by `uv run --extra artifacts python -m
+  manabot.recipes.tla_trophy_cohort r2://manabot/jobs
   EXPERIMENT RUN` under the Doppler wrapper above. Quote training with
   `--rent colab-l4-s2 --source r2://manabot/jobs --quote` under the nested
   doppler wrapper; without `--source` the launch refuses. Screenshot reports with
