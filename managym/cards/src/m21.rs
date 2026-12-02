@@ -1,7 +1,7 @@
 //! Core Set 2021.
 use managym_state::ability::{
-    Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+    PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
@@ -9,6 +9,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
@@ -192,7 +193,7 @@ fn heartfire_immolator() -> CardDefinition {
             // (CR 608.2h), read through the exact ability source.
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{R}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::deal_damage(
                     EffectValue::SourcePower,
                     ObjectSelector::Target(TargetSpec::Permanent {

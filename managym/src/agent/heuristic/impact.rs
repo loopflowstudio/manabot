@@ -552,12 +552,12 @@ impl EffectContext<'_, '_> {
         let draw_sink = self.source.is_some_and(|p| {
             p.is_token
                 && p.card_types.is_artifact
-                && a.sacrifice_source
+                && a.sacrifices_source()
                 && effects.parts().any(|e| e.cards > 0.0)
                 && !effects.parts().any(|e| e.fetch)
         });
         if let Some(p) = self.source {
-            if a.sacrifice_source || a.exile_source || a.return_source {
+            if a.source_leaves() {
                 impact -= if p.card_types.is_land {
                     if board.lands() >= 7 {
                         0.65
@@ -585,7 +585,7 @@ impl EffectContext<'_, '_> {
         if let Some(LoyaltyCost::Fixed(n)) = a.loyalty {
             impact += f32::from(n) * 0.35 + 0.65;
         }
-        if a.discard_source || a.discard_card || a.sacrifice.is_some() {
+        if a.discards_source() || a.discards_card() || a.sacrifice.is_some() {
             impact -= 1.25;
         }
         if a.life_cost > 0 {

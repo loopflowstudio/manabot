@@ -11,6 +11,7 @@ use managym_state::{
     },
     effect::{EffectDuration, Modification},
     mana::{Mana, ManaCost},
+    payment::How,
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -53,7 +54,7 @@ fn demolition_field() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
                 tap_source: true,
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![
                     Effect::destroy(ObjectSelector::Target(
                         TargetSpec::PermanentOpponentControls {
@@ -204,7 +205,7 @@ fn goblin_firebomb() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{7}"),
                 tap_source: true,
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::destroy(ObjectSelector::Target(
                     TargetSpec::Permanent {
                         predicate: CardPredicate::default(),

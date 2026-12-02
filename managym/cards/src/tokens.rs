@@ -5,7 +5,8 @@
 //! token printing, or `None` when it has none.
 use managym_state::{
     ability::{
-        Ability, Effect, EffectValue, ObjectSelector, Per, TriggerCondition, TriggerSubject,
+        Ability, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TriggerCondition,
+        TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, BlockRestriction, CardType, CardTypes, Keyword, Keywords,
@@ -13,6 +14,7 @@ use managym_state::{
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
+    payment::How,
     predicate::CardPredicate,
 };
 
@@ -307,7 +309,7 @@ fn clue() -> TokenDefinition {
         PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],
@@ -372,7 +374,7 @@ fn food() -> TokenDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
                 mana_cost: ManaCost::parse("{2}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::gain_life(3)],
                 ..Default::default()
             }],
@@ -530,7 +532,7 @@ fn treasure() -> TokenDefinition {
         PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
                 )],

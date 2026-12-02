@@ -1,8 +1,8 @@
 //! Modern Horizons.
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
+        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -10,6 +10,7 @@ use managym_state::{
     },
     effect::Modification,
     mana::{Color, Mana, ManaCost},
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
 };
@@ -135,7 +136,7 @@ fn prismatic_vista() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 life_cost: 1,
                 tap_source: true,
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),
                     EffectValue::Fixed(1),
@@ -171,7 +172,7 @@ fn sunbaked_canyon() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{1}"),
                     tap_source: true,
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },

@@ -145,9 +145,10 @@ fn counterspell_counters_ancestral_recall() {
 #[test]
 fn an_announced_tap_cannot_be_used_to_fund_itself() {
     use managym::state::{
-        ability::{Effect, EffectValue},
+        ability::{Effect, EffectValue, PaymentCost},
         card::ActivatedAbilityDefinition,
         mana::ManaCost,
+        payment::How,
     };
 
     for tap_source in [false, true] {
@@ -160,7 +161,7 @@ fn an_announced_tap_cannot_be_used_to_fund_itself() {
             .push(ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("1"),
                 tap_source,
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             });

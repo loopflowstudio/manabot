@@ -15,6 +15,7 @@ use managym_state::card::{
 };
 use managym_state::effect::{CopyException, Modification};
 use managym_state::mana::{Color, Mana, ManaCost};
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 use managym_state::zone::ZoneType;
@@ -684,7 +685,7 @@ fn fishing_pole() -> CardDefinition {
             statics: vec![StaticAbility::AttachedHas(ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 tap_source: true,
-                tap_grantor: true,
+                costs: vec![PaymentCost::grantor(How::Tapped)],
                 effects: vec![Effect::put_counters(
                     ObjectSelector::Grantor,
                     CounterKind::Bait,
@@ -755,7 +756,7 @@ fn ravenous_amulet() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{4}"),
                     tap_source: true,
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::LoseLife {
                         player: PlayerSelector::EachOpponent,
                         amount: EffectValue::Property {
@@ -1341,7 +1342,7 @@ fn midnight_snack() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}{B}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::LoseLife {
                     player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
                     amount: EffectValue::LifeGainedThisTurn(PlayerSelector::You),
@@ -3479,7 +3480,7 @@ fn suspicious_shambler() -> CardDefinition {
                 zone: ActivationZone::Graveyard,
                 mana_cost: ManaCost::parse("{4}{B}{B}"),
                 restrictions: ActivationRestrictions::sorcery(),
-                exile_source: true,
+                costs: vec![PaymentCost::source(How::Exiled)],
                 effects: vec![Effect::create_tokens("token.zombie", EffectValue::Fixed(2))],
                 ..Default::default()
             }],

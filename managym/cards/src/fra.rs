@@ -19,6 +19,7 @@ use managym_state::{
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
     subtype::SubtypeCategory,
@@ -512,7 +513,7 @@ fn hallway_heckler() -> CardDefinition {
             toughness: Some(3),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
-                discard_card: true,
+                costs: vec![PaymentCost::Discard],
                 effects: vec![Effect::draw_cards(1.into())],
                 ..Default::default()
             }],
@@ -1127,7 +1128,7 @@ fn campus_crier() -> CardDefinition {
             text_box: text_box.into(),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Graveyard,
-                exile_source: true,
+                costs: vec![PaymentCost::source(How::Exiled)],
                 mana_cost: ManaCost::parse("{1}"),
                 effects: Effect::empower_jace(2),
                 ..Default::default()
@@ -1183,7 +1184,7 @@ fn hexhaven_battalion() -> CardDefinition {
             spell_effects: effects,
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
-                discard_source: true,
+                costs: vec![PaymentCost::source(How::Discarded)],
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),
@@ -1547,7 +1548,7 @@ fn theorists_proxy() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flash]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{U}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::NextSpellYouCast,
                     Modification::CantBeCountered,
@@ -2771,7 +2772,7 @@ fn awaken_the_inferno() -> CardDefinition {
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
-                discard_source: true,
+                costs: vec![PaymentCost::source(How::Discarded)],
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),
@@ -2942,7 +2943,7 @@ fn liliana_the_faultless() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 tap_source: true,
-                discard_card: true,
+                costs: vec![PaymentCost::Discard],
                 effects: vec![Effect::another_target(
                     TargetSpec::PermanentYouControl {
                         predicate: CardPredicate::creature_or_planeswalker(),
@@ -3147,7 +3148,7 @@ fn living_library() -> CardDefinition {
             toughness: Some(4),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{6}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::move_to(
                     ObjectSelector::Target(TargetSpec::PermanentOpponentControls {
                         predicate: CardPredicate::creature_or_planeswalker(),
@@ -3706,7 +3707,7 @@ fn gideons_memorial() -> CardDefinition {
                 ..Default::default()
             }, ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
-                discard_source: true,
+                costs: vec![PaymentCost::source(How::Discarded)],
                 mana_cost: ManaCost::parse("{1}{W}"),
                 effects: vec![Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::Permanent {
                     predicate: CardPredicate { in_combat: true, ..CardPredicate::creature() },
@@ -3810,7 +3811,7 @@ fn proft_sinister_mastermind() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
-                discard_source: true,
+                costs: vec![PaymentCost::source(How::Discarded)],
                 mana_cost: ManaCost::parse("{B}"),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::Creature),
@@ -3917,7 +3918,7 @@ fn emrakul_the_exigent_doom() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
-                exile_source: true,
+                costs: vec![PaymentCost::source(How::Exiled)],
                 mana_cost: ManaCost::parse("{3}"),
                 effects: vec![
                     Effect::ApplyContinuous {
@@ -4242,7 +4243,7 @@ fn seasoned_cryomancer() -> CardDefinition {
             ])],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Graveyard,
-                exile_source: true,
+                costs: vec![PaymentCost::source(How::Exiled)],
                 mana_cost: ManaCost::parse("{3}{U}{U}"),
                 effects: vec![Effect::draw_cards(2.into())],
                 ..Default::default()
@@ -4327,7 +4328,7 @@ fn budding_insurgent() -> CardDefinition {
             text_box: "Vigilance\nSacrifice this creature: Destroy target artifact or enchantment. If that permanent was a legendary enchantment, draw a card. Activate only as a sorcery.".into(),
             keywords: Keywords::of(&[Keyword::Vigilance]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
  restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![
                     Effect::Destroy { what: ObjectSelector::Target(TargetSpec::Permanent {
@@ -4965,7 +4966,7 @@ fn theoretical_necromancer() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Graveyard,
                 mana_cost: ManaCost::parse("{3}{B}"),
-                exile_source: true,
+                costs: vec![PaymentCost::source(How::Exiled)],
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         another: true,
@@ -5161,7 +5162,7 @@ fn the_echoverse_fulcrum() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{5}"),
                 tap_source: true,
-                exile_source: true,
+                costs: vec![PaymentCost::source(How::Exiled)],
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::destroy(ObjectSelector::each(
                     Scope::Battlefield,
@@ -5517,7 +5518,7 @@ fn room_of_refuge() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{5}"),
                     tap_source: true,
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     restrictions: ActivationRestrictions::sorcery(),
                     effects: vec![Effect::put_counters(
                         ObjectSelector::Target(TargetSpec::Creature),

@@ -1,7 +1,7 @@
 //! Throne of Eldraine.
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, Per, TargetRelation,
+        Ability, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TargetRelation,
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
@@ -11,6 +11,7 @@ use managym_state::{
     },
     effect::Modification,
     mana::{Mana, ManaCost},
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -119,7 +120,7 @@ fn fabled_passage() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::SelectCards {
                     may: false,
                     distinct_names: false,

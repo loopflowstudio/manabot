@@ -2124,7 +2124,7 @@ impl Game {
     /// granting permanent is untapped. Summoning sickness doesn't matter
     /// (CR 302.6). True for an ability without that cost.
     pub(crate) fn can_tap_grantor(&self, ability: &ActivatedAbilityDefinition) -> bool {
-        !ability.tap_grantor
+        !ability.taps_grantor()
             || ability
                 .granted_by
                 .and_then(|grant| self.state.permanent_of(grant.grantor))

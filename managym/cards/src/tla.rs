@@ -19,6 +19,7 @@ use managym_state::{
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -935,7 +936,7 @@ fn airship_engine_room() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
@@ -1641,7 +1642,7 @@ fn barrels_of_blasting_jelly() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{5}"),
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::deal_damage(
                         5,
                         ObjectSelector::Target(TargetSpec::Creature),
@@ -1866,7 +1867,7 @@ fn boiling_rock_prison() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
@@ -2230,7 +2231,7 @@ fn canyon_crawler() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
-                discard_source: true,
+                costs: vec![PaymentCost::source(How::Discarded)],
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {
@@ -2579,7 +2580,7 @@ fn curious_farm_animals() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         min: 0,
@@ -3025,7 +3026,7 @@ fn earth_kingdom_protectors() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Vigilance]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement::another(target.clone()),
                     effects: vec![Effect::until_end_of_turn(
@@ -4252,7 +4253,7 @@ fn foggy_bottom_swamp() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
@@ -4504,7 +4505,7 @@ fn giant_koi() -> CardDefinition {
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     zone: ActivationZone::Hand,
-                    discard_source: true,
+                    costs: vec![PaymentCost::source(How::Discarded)],
                     mana_cost: ManaCost::parse("{2}"),
                     effects: vec![Effect::search_library(
                         CardPredicate {
@@ -4755,7 +4756,7 @@ fn hakoda_selfless_commander() -> CardDefinition {
                 }),
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![
                     Effect::until_end_of_turn(
                         ObjectSelector::each_you_control(CardPredicate {
@@ -6038,7 +6039,7 @@ fn kyoshi_village() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
@@ -6432,7 +6433,7 @@ fn meditation_pools() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
@@ -6557,7 +6558,7 @@ fn misty_palms_oasis() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
@@ -6690,7 +6691,7 @@ fn mongoose_lizard() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
-                discard_source: true,
+                costs: vec![PaymentCost::source(How::Discarded)],
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {
@@ -6722,7 +6723,7 @@ fn north_pole_gates() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
@@ -6943,7 +6944,7 @@ fn omashu_city() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
@@ -7164,7 +7165,7 @@ fn path_to_redemption() -> CardDefinition {
                     ..Default::default()
                 },
                 mana_cost: ManaCost::parse("{5}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![
                     Effect::exile(ObjectSelector::Attached),
                     Effect::create_tokens("token.ally", 1),
@@ -7453,7 +7454,7 @@ fn professor_zei_anthropologist() -> CardDefinition {
             toughness: Some(3),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    discard_card: true,
+                    costs: vec![PaymentCost::Discard],
                     tap_source: true,
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
@@ -7465,7 +7466,7 @@ fn professor_zei_anthropologist() -> CardDefinition {
                     },
                     tap_source: true,
                     mana_cost: ManaCost::parse("{1}"),
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::return_to_hand(ObjectSelector::Target(
                         TargetSpec::GraveyardCardYouOwn {
                             predicate: CardPredicate::instant_or_sorcery(),
@@ -7512,7 +7513,7 @@ fn rabaroo_troop() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
-                discard_source: true,
+                costs: vec![PaymentCost::source(How::Discarded)],
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {
@@ -8044,7 +8045,7 @@ fn saber_tooth_moose_lion() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Reach]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
-                discard_source: true,
+                costs: vec![PaymentCost::source(How::Discarded)],
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {
@@ -8308,7 +8309,7 @@ fn serpents_pass() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
@@ -8860,7 +8861,7 @@ fn sun_blessed_peak() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     tap_source: true,
                     mana_cost: ManaCost::parse("{4}"),
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
@@ -8993,7 +8994,7 @@ fn team_avatar() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
-                discard_source: true,
+                costs: vec![PaymentCost::source(How::Discarded)],
                 mana_cost: ManaCost::parse("{2}{W}"),
                 effects: vec![Effect::deal_damage(
                     EffectValue::BattlefieldMatching {

@@ -1,6 +1,7 @@
 //! Constructed boards where one payment step changes the next step's rules.
 
 use super::{counter_replacement_mana_setup, only_card_in_main, payment_game, step_action};
+use crate::state::{ability::PaymentCost, payment::How};
 use crate::{
     agent::action::Action,
     flow::{
@@ -135,7 +136,7 @@ fn coupled_payer_replacement_requires_the_completing_order() {
         game.state[source]
             .activated_abilities
             .push(ActivatedAbilityDefinition {
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::gain_life(1)],
                 ..Default::default()
             });
@@ -292,7 +293,7 @@ fn coupled_delve_counts_only_sacrifices_that_reach_the_graveyard() {
         let object = game.permanent_object(source).unwrap();
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             tap_source: true,
-            sacrifice_source: true,
+            costs: vec![PaymentCost::source(How::Sacrificed)],
             effects: vec![Effect::add_mana(Mana::parse("G"))],
             ..Default::default()
         }];
@@ -968,7 +969,7 @@ fn coupled_convoke_keeps_delve_for_a_later_sacrifice() {
     let mountain = put(&mut game, "Mountain");
     let object = game.permanent_object(creature).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        sacrifice_source: true,
+        costs: vec![PaymentCost::source(How::Sacrificed)],
         effects: vec![Effect::add_mana(Mana::parse("R"))],
         ..Default::default()
     }];
@@ -1081,7 +1082,7 @@ fn coupled_damage_prevention_is_needed_before_sacrifice() {
     }];
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         tap_source: true,
-        sacrifice_source: true,
+        costs: vec![PaymentCost::source(How::Sacrificed)],
         effects: vec![Effect::add_mana(Mana::parse("G"))],
         ..Default::default()
     }];
@@ -1167,7 +1168,7 @@ fn coupled_tile_and_kyoshi_count_creatures_before_sacrifice() {
         let object = game.permanent_object(sacrifice).unwrap();
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             tap_source: true,
-            sacrifice_source: true,
+            costs: vec![PaymentCost::source(How::Sacrificed)],
             effects: vec![Effect::add_mana(Mana::parse("R"))],
             ..Default::default()
         }];

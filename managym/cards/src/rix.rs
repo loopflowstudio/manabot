@@ -1,6 +1,6 @@
 //! Rivals of Ixalan.
 use managym_state::ability::{
-    Ability, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, TargetSpec,
+    Ability, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, PaymentCost, TargetSpec,
     TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
@@ -9,6 +9,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -42,7 +43,7 @@ fn fanatical_firebrand() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Haste]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::deal_damage(
                     1,
                     ObjectSelector::Target(TargetSpec::AnyTarget),
@@ -74,7 +75,7 @@ fn thrashing_brontodon() -> CardDefinition {
             toughness: Some(4),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::destroy(ObjectSelector::Target(
                     TargetSpec::Permanent {
                         predicate: artifact_or_enchantment,

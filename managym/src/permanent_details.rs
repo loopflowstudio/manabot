@@ -41,6 +41,11 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
             crate::agent::ability_description::counter_description(*kind)
         ),
         PaymentCost::Exile { .. } => "Exile a card".into(),
+        PaymentCost::Object { what, how } => format!(
+            "{} {}",
+            crate::agent::ability_description::paid_object_verb(*how),
+            crate::agent::ability_description::paid_object_name(what)
+        ),
         PaymentCost::Behold(cost) => format!(
             "Behold {}",
             crate::agent::ability_description::predicate_description(&cost.predicate, "a card")

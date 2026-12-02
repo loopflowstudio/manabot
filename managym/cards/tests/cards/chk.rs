@@ -15,10 +15,11 @@ use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::{AdditionalCombat, StepKind},
     state::{
-        ability::Effect,
+        ability::{Effect, PaymentCost},
         card::{ActivatedAbilityDefinition, CardType},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Mana,
+        payment::How,
         zone::ZoneType,
     },
 };
@@ -58,7 +59,11 @@ fn add_tap_ability(s: &mut Scenario, land: PermanentId, mana: &str, sacrifice: b
     let abilities = &mut s.game_mut().state[card].activated_abilities;
     abilities.push(ActivatedAbilityDefinition {
         tap_source: true,
-        sacrifice_source: sacrifice,
+        costs: if sacrifice {
+            vec![PaymentCost::source(How::Sacrificed)]
+        } else {
+            Vec::new()
+        },
         effects: vec![Effect::add_mana(Mana::parse(mana))],
         ..Default::default()
     });

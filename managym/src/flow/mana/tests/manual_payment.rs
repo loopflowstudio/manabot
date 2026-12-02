@@ -1,6 +1,7 @@
 //! Constructed positions for manual mana activations, their callers and their costs.
 mod coupled_boards;
 
+use crate::state::{ability::PaymentCost, payment::How};
 use crate::{
     agent::action::{Action, AgentError},
     flow::{
@@ -1154,7 +1155,7 @@ fn mana_sacrifice_cost_commits_before_counting_output() {
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             tap_source: true,
             add_counters: Some((counter, 1)),
-            sacrifice_source: true,
+            costs: vec![PaymentCost::source(How::Sacrificed)],
             effects: vec![output],
             ..Default::default()
         }];
@@ -1222,7 +1223,7 @@ fn mana_counter_cost_preserves_enclosing_payment() {
                 ..Default::default()
             },
             ActivatedAbilityDefinition {
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::add_mana(Mana::parse("B"))],
                 ..Default::default()
             },
@@ -1408,7 +1409,7 @@ fn pending_mana_activation_reserves_its_counter() {
             ..Default::default()
         },
         ActivatedAbilityDefinition {
-            sacrifice_source: true,
+            costs: vec![PaymentCost::source(How::Sacrificed)],
             effects: vec![Effect::add_mana(Mana::parse("U"))],
             ..Default::default()
         },

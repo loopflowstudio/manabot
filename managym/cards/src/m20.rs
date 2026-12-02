@@ -1,8 +1,8 @@
 //! Core Set 2020.
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
-    SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
-    TriggerSubject, TurnStep,
+    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
+    PlayerSelector, SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec,
+    TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -11,6 +11,7 @@ use managym_state::card::{
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::{Color, Mana, ManaCost};
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
@@ -203,7 +204,7 @@ fn cryptic_caves() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 tap_source: true,
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 restrictions: ActivationRestrictions {
                     condition: Some(Condition::ControlsAtLeast {
                         count: 5,

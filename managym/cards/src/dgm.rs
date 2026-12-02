@@ -1,12 +1,13 @@
 //! Dragon's Maze.
 use managym_state::{
-    ability::{Condition, Effect, EffectValue, ObjectSelector, TargetSpec},
+    ability::{Condition, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
+    payment::How,
     predicate::CardPredicate,
 };
 
@@ -30,7 +31,7 @@ fn mazes_end() -> CardDefinition {
                 },
                 ActivatedAbilityDefinition {
                     tap_source: true,
-                    return_source: true,
+                    costs: vec![PaymentCost::source(How::Returned)],
                     mana_cost: ManaCost::parse("{3}"),
                     effects: vec![
                         Effect::search_library(

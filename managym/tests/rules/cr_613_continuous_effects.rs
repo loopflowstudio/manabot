@@ -661,6 +661,7 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
         ability::{Effect, PaymentCost},
         card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticScope},
         mana::{Color, ManaCost},
+        payment::How,
         predicate::CardPredicate,
     };
     for aura_first in [false, true] {
@@ -668,7 +669,7 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
         let food = ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("{2}"),
             tap_source: true,
-            sacrifice_source: true,
+            costs: vec![PaymentCost::source(How::Sacrificed)],
             effects: vec![Effect::gain_life(3)],
             ..Default::default()
         };
@@ -728,7 +729,7 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
         let other = s.game().characteristics(ogre);
         assert!(other.has_subtype("Food") && other.types.is_artifact());
         assert_eq!(other.activated_abilities.len(), 1);
-        assert!(other.activated_abilities[0].sacrifice_source);
+        assert!(other.activated_abilities[0].sacrifices_source());
     }
     let (mut s, ogre) = ogre_scenario();
     let mut painter = witness(
@@ -1222,14 +1223,18 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
             observation::Observation, observation_encoder::ObservationEncoderConfig,
             observation_rows::InputRows,
         },
-        state::{ability::Effect, card::ActivatedAbilityDefinition},
+        state::{
+            ability::{Effect, PaymentCost},
+            card::ActivatedAbilityDefinition,
+            payment::How,
+        },
     };
     let (mut s, source) = ogre_scenario();
     indefinitely(
         &mut s,
         source,
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-            sacrifice_source: true,
+            costs: vec![PaymentCost::source(How::Sacrificed)],
             effects: vec![Effect::discard_draw(1, 1)],
             ..Default::default()
         })),

@@ -14,6 +14,7 @@ use crate::state::{
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, SpendEffect},
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -1524,10 +1525,33 @@ fn payment_description(cost: &PaymentCost) -> String {
             format!("{count} removed {} counters", counter_description(*kind))
         }
         PaymentCost::Exile { .. } => "an exiled card".into(),
+        PaymentCost::Object { what, how } => {
+            format!("{} {}", paid_object_verb(*how), paid_object_name(what))
+        }
         PaymentCost::Behold(cost) => format!(
             "behold {}",
             predicate_description(&cost.predicate, "a card")
         ),
+    }
+}
+
+/// The imperative for paying with a named object ("Sacrifice this").
+pub(crate) fn paid_object_verb(how: How) -> &'static str {
+    match how {
+        How::Tapped => "Tap",
+        How::Sacrificed => "Sacrifice",
+        How::Exiled => "Exile",
+        How::Discarded => "Discard",
+        How::Returned => "Return to hand",
+        How::Beheld => "Behold",
+    }
+}
+
+/// The object a `PaymentCost::Object` names.
+pub(crate) fn paid_object_name(what: &ObjectSelector) -> &'static str {
+    match what {
+        ObjectSelector::Grantor => "the granting permanent",
+        _ => "this",
     }
 }
 

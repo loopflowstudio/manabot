@@ -75,3 +75,7 @@
   both curated profiles and can be measured independently of cast legality.
 - Copy and phasing presence use booleans in the existing effect index.
   Record retention already rebuilds both, so neither needs a counter.
+- Pass 11b: a cost that names one exact object is `PaymentCost::Object { what,
+  how }` (`This` or `Grantor` × the receipt's `How`), not one variant per verb.
+  Chosen-object costs keep `Sacrifice(SacrificeCost)`, `Discard`, `Exile` until
+  11d reshapes `SacrificeCost`. Alternative: `Sacrifice { what }`-style verbs.
