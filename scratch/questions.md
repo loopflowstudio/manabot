@@ -1,1 +1,3 @@
 MTG-655 design assumptions, 2026-12-02. Use one fresh seed (65501) for exploratory checkpoint selection. Score the fade endpoint and halfway point on 32 deals per opponent before the 160-deal endpoint. The experiment-wide ceiling is the standing $25 limit (250 Colab CU at $0.10/CU) including retries.
+
+The design depends on sampler PR https://github.com/loopflowstudio/manabot/pull/707. GitHub rejected the merge during its Actions and webhooks incident even after the full suite passed on its proposed merge commit (run 46934052133). Auto-merge is enabled. Before any rental, verify the PR merged, sync this Task with main, and use the resulting integrated revision for the launch.
