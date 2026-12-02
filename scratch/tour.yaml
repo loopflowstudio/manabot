@@ -1,18 +1,18 @@
-at: b316ccc905c625688ddb0115e3d2862f5e3dc8b6
+at: bc2440c9a544a8b51fce4444f2326fa62b24fcfb
 first:
   - path: experiments/reports/tla_teacher_actor_rows.md
-    why: Held-out scores, elapsed times, and deal exclusions
-  - path: experiments/tla_teacher_actor_rows.py
-    why: Paired training and endpoint selection from sealed timings
+    why: Paired strength results, timings, and frozen reproduction commands
   - path: docs/learning.md
-    why: When the teacher can skip unselected rows
+    why: Which rows need each teacher target
   - path: manabot/training/updates/damped_policy.py
-    why: Teacher admission, legal support, and target alignment
+    why: Row selection, separate admission, and target alignment
   - path: tests/training/test_learner_readback.py
-    why: Mixed chunks and dense value distillation coverage
+    why: Independent dense targets and forwarded row counts
+  - path: experiments/tla_teacher_actor_rows.py
+    why: Training clocks and held-out endpoint selection
   - path: tests/eval/test_teacher_actor_rows.py
-    why: Etude discovery, timed checkpoints, and reused held-out deals
+    why: Exact opponents, shared deals, and checkpoint time ties
   - path: scratch/plan.md
-    why: Completed cohort and earlier cache diagnostics
+    why: Performance evidence and earlier cache trials
   - path: AGENTS.md
-    why: Full-size workload limits for development machines
+    why: Development host workload limits
