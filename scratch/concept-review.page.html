@@ -1,13 +1,13 @@
 <h1>MTG-587 checkout-to-verification review</h1>
 
-<p>This review follows a Manabot card or rules edit from a fresh worktree to a local receipt and the PR gate. It compares <code>050271b76</code> with <code>origin/main</code> at <code>8a44f87b9</code>. Pass 18 now checks every card target for a shared rules or state edit. A shared observation change can still earn a passing receipt while skipping the card witness that checks it.</p>
+<p>This review follows a Manabot card or rules edit from fresh worktree through a local receipt and the PR gate. It compares <code>5840a8132</code> with <code>origin/main</code> at <code>8a44f87b9</code>. Pass 19 gives each focused Rust run its own test report. Two gaps remain in what a passing receipt establishes about shared observations.</p>
 
 <h2>Follow a change to the mana a spell exposes</h2>
 
 <ol>
-  <li><strong>Open and edit.</strong> Create a worktree. The Loopflow hook can copy build artifacts from an idle sibling into <code>managym/target</code>. Cargo decides which artifacts are fresh and rebuilds the rest. While editing a card that cares about mana spent, adjust the stack projection in <code>agent/effect_execution.rs</code>.</li>
-  <li><strong>Check the edit.</strong> Running <code>verify_plan.py run</code> over the diff should check the changed card, if there is one, and the existing witness for spells that expose their cast receipts. The Uncle’s Musings witness checks that both players see the mana-spent marker and that it reaches the encoded facts. A projection-only edit currently gets representative checks but zero card targets. Adding a card edit selects its set and still leaves out the shared witness.</li>
-  <li><strong>Recover.</strong> A wrong marker should fail the witness and leave no passing receipt. Fix the projection and rerun from the same base in the same worktree. Cargo can reuse the artifacts, the witness stays in scope, and a new receipt identifies the passing checkout.</li>
+  <li><strong>Open and edit.</strong> Create a worktree. The patched Loopflow hook can clone build artifacts from an idle sibling into <code>managym/target</code>. Cargo checks freshness and rebuilds what it needs. While working on a card that counts the colors of mana spent, edit <code>agent/continuation.rs</code>, where the stack frame gets its cast receipt.</li>
+  <li><strong>Check the edit.</strong> Run <code>uv run --no-sync python scripts/verify_plan.py run --base HEAD</code> while the edits are uncommitted. The intended plan checks the projection, its representation in policy input, and the changed card. The existing Uncle’s Musings witness checks the mana-spent marker for both viewers and its encoding in the fact rows.</li>
+  <li><strong>Recover.</strong> If the marker disappears, the witness should fail and the run should leave no passing receipt. Repair the projection and rerun from the same base. Cargo can reuse its work. A fresh report must show a pass for each required witness before the verifier publishes the new receipt.</li>
 </ol>
 
 <h2>Do the concepts line up?</h2>
@@ -15,82 +15,78 @@
 <table>
   <thead><tr><th>What the developer wants</th><th>Code and records</th><th>Match</th><th>What happens</th></tr></thead>
   <tbody>
-    <tr><td>Open a warm worktree</td><td>Loopflow checkout hook, sccache registration, <code>.loopflow-seed</code>, Cargo freshness</td><td>Yes</td><td>The measured local hook seeds <code>managym/target</code>. Cargo owns validity and can build from a cold target. The released hook still depends on LOO-1142.</td></tr>
-    <tr><td>Rebuild what an edit touches</td><td>Card set crates, <code>managym-engine</code>, the <code>managym</code> extension crate and Cargo profiles</td><td>Yes</td><td>Card-only and binding-only edits benefit from their crate boundaries. A state edit reaches dependents and a Python run still needs the Python-featured engine.</td></tr>
-    <tr><td>Check a card set, shared card code, or scenario helpers</td><td><code>CardTestOwnership</code>, <code>CardCheck</code>, Cargo targets and required witnesses</td><td>Yes</td><td>Set changes follow the mounted module. Shared card code and scenario helpers select the active batch. Required witnesses survive test-root moves and surface missing mounts.</td></tr>
-    <tr><td>Check cards that use a changed rule</td><td><code>is_rules_input</code> and the card batch</td><td>Yes</td><td>The real planner selects all 16 card targets for a shared Scry resolution edit plus a Theros edit, alongside representative checks. Theros alone selects just <code>ths</code>.</td></tr>
-    <tr><td>Check how shared game behavior reaches the viewer and policy</td><td><code>is_rules_input</code>, an <code>observation_</code> prefix route and the <code>observability</code> target</td><td>No</td><td>The encoder gets the card witness. Observation construction, effect projection and runtime token registration feed the same witness but fall through to representative checks.</td></tr>
-    <tr><td>Rerun the same edit after a failure and see what passed</td><td><code>VerificationPlan</code>, <code>--base</code> and <code>.cache/verify-plan.json</code></td><td>Yes</td><td>A failed run clears the old receipt. A passing run binds the report to the base, HEAD and Git-visible checkout digest. Selected Python files record a pass, skip or no tests.</td></tr>
-    <tr><td>Prove the required Rust tests passed</td><td>Local nextest inventory and exit status, CI nextest JUnit and <code>require_card_tests</code></td><td>No</td><td>The local verifier asks nextest to enumerate obligations and invokes it again to run them. CI checks the passing cases directly in the run’s JUnit report.</td></tr>
-    <tr><td>Exercise the verifier when its source changes</td><td>Local script routes, <code>select-tests.sh</code>, Python Unit and the real-nextest fixture</td><td>No</td><td>The script now selects the job that runs its tests. That job does not provision nextest, so the regression fixture may skip. The shared card helper also serves the benchmark, whose tests are absent from its local selection.</td></tr>
-    <tr><td>Retry a rejected vector slot load</td><td><code>load_slots_into</code>, <code>load_slots_staged</code>, packed rows and step outcomes</td><td>Yes</td><td>Engine replacement games, setups and seeds commit after output preparation succeeds. Python publishes its staged rows and outcomes after success. Native writers own their external side effects.</td></tr>
-    <tr><td>Install an engine release and identify it in an evaluation</td><td><code>src/extension.rs</code>, staged sdist, wheel source bundle and evaluation fingerprint</td><td>Yes</td><td>The extension entry point is in the retained source tree. The prior macOS development packaging probe exercised it. Release acceptance and the Ubuntu CI timing remain open in the plan.</td></tr>
-    <tr><td>Choose where to build</td><td>Paired directed timings, a full-verifier sample, CPU time, RSS and target size</td><td>Yes</td><td>The evidence supports keeping the M4 Max and staggering builds. The mini is the first overflow candidate after setup. Only the M4 Max was timed.</td></tr>
+    <tr><td>Open a warm worktree</td><td>Loopflow checkout hook, sccache registration, <code>.loopflow-seed</code>, Cargo fingerprints</td><td>Yes in the measured setup</td><td>Loopflow copies the seed and records its origin. Cargo owns artifact validity. The released hook depends on LOO-1142. A checkout can build from a cold target.</td></tr>
+    <tr><td>Rebuild what an edit touches</td><td>Card set crates, <code>managym-engine</code>, the <code>managym</code> extension crate and Cargo profiles</td><td>Yes</td><td>Set edits and binding edits benefit from different crate boundaries. State edits rebuild dependents. Python verification still needs the Python-featured engine.</td></tr>
+    <tr><td>Exercise a card set or the cards affected by shared rules</td><td><code>CardTestOwnership</code>, <code>CardCheck</code>, Cargo test targets and mounted modules</td><td>Yes</td><td>A set edit follows its mounted module. Shared rules, card code and test support select the existing batch of active targets. Cargo can relocate a target root without breaking ownership.</td></tr>
+    <tr><td>Check the observation a shared effect produces</td><td><code>OBSERVATION</code>, source-path routing and the <code>observability</code> card target</td><td>No</td><td><code>effect_execution.rs</code> selects the witness. <code>continuation.rs</code> and <code>shared_effects.rs</code> supply the same observation and miss it. The focused Python checks also omit the documented effect-token admission checks.</td></tr>
+    <tr><td>Require evidence that the exhaustive effect witness ran</td><td><code>CATALOG_MODULES</code>, <code>require_card_tests</code> and nextest JUnit</td><td>No</td><td>The report proves that some test in the module passed. An unrelated passing case satisfies the same obligation when the exhaustive witness is removed or ignored.</td></tr>
+    <tr><td>Rerun a failed change and see what the completed run checked</td><td><code>VerificationPlan</code>, <code>--base</code>, per-run reports and <code>.cache/verify-plan.json</code></td><td>Yes</td><td>Local Rust execution consumes its own report. A failed run clears the old receipt. A passing receipt records the base, HEAD, Git-visible digest and per-file Python outcomes. The PR gate runs its broader checks with the same card ownership rules.</td></tr>
+    <tr><td>Exercise the verifier when its source changes</td><td>Local script routes, <code>select-tests.sh</code>, Python Unit and the real-nextest fixture</td><td>Yes</td><td>Python Unit provisions nextest, and the fixture requires it in GitHub Actions. The shared helper selects both its verifier and benchmark tests locally.</td></tr>
+    <tr><td>Retry a rejected vector slot load</td><td><code>load_slots_into</code>, <code>load_slots_staged</code>, packed rows and step outcomes</td><td>Yes</td><td>The engine installs the games, setups and seeds after writes or staging succeed. Python publishes its staged rows and outcomes after success. Native callers own side effects in their writers.</td></tr>
+    <tr><td>Install an engine release and identify it in an evaluation</td><td><code>src/extension.rs</code>, staged sdist, wheel source bundle and evaluation fingerprint</td><td>Yes</td><td>The installed source includes the extension entry point. The branch exercised this in a macOS development packaging probe. Release acceptance and the Ubuntu CI timing are open in the plan.</td></tr>
+    <tr><td>Choose where to build</td><td>Paired directed timings, a full-verifier sample and CPU, memory and disk measurements</td><td>Yes</td><td>The measurements support keeping the M4 Max and staggering heavy builds. The mini is a candidate for overflow after setup. All timings came from the M4 Max.</td></tr>
   </tbody>
 </table>
 
-<h2>Route shared projections to their existing witness</h2>
+<h2>Make the projection select the checks that read it</h2>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p><strong>Current.</strong> The planner excludes the entire <code>agent/</code> tree from shared rules inputs. Its separate observation rule matches <code>observation_encoder.rs</code> but misses <code>observation.rs</code>, <code>effect_execution.rs</code> and <code>record_vocabulary.rs</code>. Each currently selects zero card targets on its own.</p>
-    <lf-diff path="scripts/verify_plan.py" lines="188-204"></lf-diff>
-    <lf-diff path="scripts/verify_plan.py" lines="242-249"></lf-diff>
+    <p><strong>At this revision.</strong> The planner lists shared observation paths separately from the engine test modules it filters. The neighboring continuation and shared-effect producers fall through to the representative plan. A LEA edit adds its set tests and leaves the shared witness out.</p>
+    <lf-diff path="scripts/verify_plan.py" lines="239-257"></lf-diff>
+    <lf-file path="managym/src/agent/observation.rs" lines="1314-1320"></lf-file>
   </slot>
   <slot name="after">
-    <p><strong>Recommended.</strong> Give shared observation inputs one route to the existing <code>observability</code> target and its matching cross-layer checks. Include the observation constructor, continuation and effect projection, and runtime token vocabulary. Reuse Cargo ownership and the existing witness requirements. Keep set-only, vector-only and binding-only edits focused.</p>
-    <lf-file path="managym/src/agent/effect_execution.rs" lines="766-778"></lf-file>
+    <p><strong>Recommended.</strong> Let the shared projection route own its source modules and derive its engine filter from the same membership. Include <code>continuation</code> and <code>shared_effects</code>. Run the existing <code>observability</code> card target in the same batch as any set checks. For effect and vocabulary edits, exercise the existing Python admission cases after the dev extension build.</p>
+    <lf-file path="managym/src/agent/continuation.rs" lines="326-339"></lf-file>
     <lf-file path="managym/cards/tests/cards/observability.rs" lines="5572-5589"></lf-file>
+    <lf-file path="managym/cards/tests/cards/observability.rs" lines="6125-6135"></lf-file>
   </slot>
 </lf-component>
 
-<p>A disposable Cargo workspace isolated the missing route using real nextest. The current verifier ran the representative test and wrote a passing receipt for a broken projection. With the existing observability target added to the plan, nextest failed <code>observability::runtime_projection</code> and the receipt disappeared. Repairing the projection passed and wrote a receipt with the same base and changed path. The fixture omitted Python. The actual Manabot paths were checked through the real planner.</p>
+<p>The real planner selected <code>observability</code> for <code>effect_execution.rs</code>. For either neighboring producer it selected no card target on its own, and only <code>h_l:lea</code> alongside LEA. In a disposable Cargo workspace, a broken continuation projection earned a receipt both ways. Adding the existing witness target to that plan made real nextest fail <code>observability::runtime_projection</code>. The repaired projection passed the witness. The fixture isolated Rust. The ownership and route check used the actual Manabot checkout.</p>
 
-<p>Adding the whole card batch for every <code>agent/</code> change would widen slot and binding work that already has direct checks. A per-card map would put the same knowledge in the planner and the witness. The target already owns the shared contract. Its marker tests and exhaustive effect-token witness give a single place to check projection regressions. The routing change is reversible and requires no public API or receipt schema change.</p>
-<lf-file path="managym/cards/tests/cards/observability.rs" lines="2352-2374"></lf-file>
+<p>A change in vector slot loading or a binding-only edit is a counterexample to selecting the witness for the whole agent tree. The projections have a focused target, and the current Cargo ownership record can still locate it when its test root moves. The existing JUnit reader is enough to check the required test once the plan names it. This uses the same verifier command, report format and published engine API.</p>
 
 <h2>What the timings support</h2>
 
-<p>The corrected hook cut median checkout to a directed pass from 11.87 s to 5.10 s. Whole-profile incremental shortened a repeat state-and-card test from 38.42 s to 17.39 s while increasing the first unedited Cargo test from 4.28 s to 39.42 s. The retained profile suits short-lived worktrees. The crate split cut a warm binding edit’s <code>maturin develop</code> from 34.90 s to 8.54 s, with the same Cargo unit counts in both arms of the state-and-card comparison.</p>
+<p>The corrected hook cut median checkout to a directed pass from 11.87 s to 5.10 s. Whole-profile incremental improved a repeat state-and-card test from 38.42 s to 17.39 s and increased the first unedited Cargo test from 4.28 s to 39.42 s. The retained profile favors short-lived worktrees. The crate split cut a warm binding edit’s <code>maturin develop</code> from 34.90 s to 8.54 s with equal Cargo unit counts in the state-and-card comparison.</p>
 <lf-diff path="docs/benchmarks/worktree-seeding.md" lines="3-22"></lf-diff>
 <lf-diff path="docs/benchmarks/engine-rebuild.md" lines="96-112"></lf-diff>
 
-<p>Pass 18’s one full run took 234.18 s from checkout to receipt, using 944.24 CPU-s and peaking at 5.03 GiB RSS with a prepared uv environment. Use that sample to size a rules-and-card verification slot. It is a different workload from the directed trials. It provides no second machine or cold full-verifier arm, and the rising host load limits comparisons. Keep the laptop and stagger overlapping builds based on the measured local workload.</p>
-<lf-diff path="docs/benchmarks/engine-rebuild.md" lines="153-170"></lf-diff>
+<p>The single full seeded state-and-card run took 234.18 s from checkout to receipt, used 944.24 CPU-s and peaked at 5.03 GiB RSS with a prepared uv environment. Pass 19’s paired warm LEA runs measured median Rust execution of 0.297 s with separate inventory and 0.187 s with run-owned JUnit proof. That comparison excludes checkout, planning and receipt publication. Use the full-run sample to size a local verification slot and keep heavy builds staggered. The mini and rental comparisons are capacity and price estimates.</p>
+<lf-diff path="docs/benchmarks/engine-rebuild.md" lines="153-189"></lf-diff>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Check shared observation inputs with their card witness" recommendation="Fix here">
-  <p>The branch owns the split between broad rules checks and focused observation checks. Route shared observation construction, effect projection and runtime vocabulary to <code>observability</code>. Cover both a shared-only change and a shared change alongside a set edit. A failure in the shared witness must prevent a passing receipt in both cases. Keep a pure set edit and a binding edit as counterexamples to broadening.</p>
+<lf-component name="decision" id="f1" title="1. Route shared projection producers through their existing checks" recommendation="Fix here">
+  <p>The branch owns the split between shared rules and focused observation checks. Use one definition of the shared observation source modules for selection and the engine filter. Include continuation frames and shared-effect rows. For effect projections and runtime vocabulary, include the documented Python effect-token and admission checks after rebuilding the extension. Cover a projection-only edit and one alongside a set edit. Keep a pure set, vector and binding edit as counterexamples to widening.</p>
+  <lf-file path="managym/src/agent/observation_encoder.rs" lines="500-508"></lf-file>
+  <lf-file path="managym/cards/tests/cards/README.md" lines="119-128"></lf-file>
+  <lf-file path="tests/model/test_effect_vocabulary.py" lines="100-120"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Use Rust test results to prove coverage locally and in CI" recommendation="Fix here">
-  <p>The branch adds the local inventory-and-run sequence and the CI JUnit proof. Give each local nextest run that has required tests a fresh report path and validate passing cases through the same reader as CI. Keep the standalone inventory check for diagnosis and the benchmark’s Cargo timing instrumentation. A stale report, a skipped witness or a report missing a required module must leave no passing receipt even if nextest exits successfully. Measure the saving on a warm rerun. The existing inventory timing includes the initial build, which would move to the remaining command.</p>
-  <lf-diff path="scripts/verify_plan.py" lines="411-436"></lf-diff>
-  <lf-diff path="scripts/card_tests.py" lines="246-276"></lf-diff>
+<lf-component name="decision" id="f2" title="2. Require the exhaustive effect test itself to pass" recommendation="Fix here">
+  <p>The branch requires the observability module and checks passes by module. The repository explicitly requires <code>observability::every_effect_variant_reaches_the_learning_tokens</code> for projection changes. A real-nextest fixture still wrote a receipt when that test was ignored and then when it was removed, because a different case passed in the same module. Place the exact test requirement alongside the observability obligation. Apply it to the local and CI report checks, and keep the module-level rule for ordinary set tests. A removed, filtered or ignored witness with other passing cases must fail admission. Restoring its passing result should suffice on retry.</p>
+  <lf-diff path="scripts/card_tests.py" lines="191-203"></lf-diff>
+  <lf-file path="managym/cards/tests/cards/README.md" lines="106-117"></lf-file>
+  <lf-file path="managym/cards/tests/cards/observability.rs" lines="2352-2365"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Run the verifier’s real fixture when its source changes" recommendation="Fix here">
-  <p>The branch selects Python Unit for the verifier and benchmark, and its end-to-end verifier fixture skips when nextest is unavailable. Provision nextest in the job that runs the fixture and make that job require the real fixture to execute. For a local <code>card_tests.py</code> edit, select the verifier and benchmark infra tests because both import the shared owner. Preserve the Rust gate for <code>card_tests.py</code>, which consumes its JUnit check.</p>
-  <lf-diff path=".github/ci/select-tests.sh" lines="32-35"></lf-diff>
-  <lf-file path=".github/workflows/ci.yml" lines="133-153"></lf-file>
-  <lf-diff path="tests/infra/test_verify_plan.py" lines="291-300"></lf-diff>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Release nested target discovery in Loopflow" recommendation="File Task">
-  <p>LOO-1142 owns the installed checkout hook in Loopflow and is unstarted. Manabot documents the local patch and has paired measurements from it. Acceptance needs the released hook installed, followed by a fresh checkout that reports the correct seed target and Cargo reuse. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a></p>
+<lf-component name="decision" id="f3" title="3. Release nested target discovery in Loopflow" recommendation="File Task">
+  <p>LOO-1142 owns the installed checkout hook in Loopflow and remains unstarted. Manabot documents the patched setup and records paired timings from it. Release acceptance needs a fresh checkout with the released hook installed, the correct seed target in status, and demonstrated Cargo reuse. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a></p>
 </lf-component>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Shared observation checks">
-  <p>Which card checks should a shared projection edit run?</p>
-  <button data-value="a">1a. Run the observability target alongside the selected set checks (recommended)</button>
-  <button data-value="b">1b. Run the entire card batch</button>
+<div data-choice="q1" data-label="1. Shared projection scope">
+  <p>Which Rust scope should a change to continuation or shared effects select?</p>
+  <button data-value="a">1a. Use the shared projection route and its observability target (recommended)</button>
+  <button data-value="b">1b. Run the entire card batch for these producer edits</button>
 </div>
 
-<div data-choice="q2" data-label="2. Local Rust evidence">
-  <p>Which evidence should satisfy required Rust tests in a local receipt?</p>
-  <button data-value="a">2a. Use the passing cases from the same run (recommended)</button>
-  <button data-value="b">2b. Keep separate inventory and execution commands</button>
+<div data-choice="q2" data-label="2. Exhaustive effect witness">
+  <p>What should a passing report prove when observability is required?</p>
+  <button data-value="a">2a. Require the named exhaustive effect test to pass (recommended)</button>
+  <button data-value="b">2b. Accept any pass in the observability module and keep the exhaustive check as a directed command</button>
 </div>
