@@ -14,6 +14,9 @@ pub mod conformance;
 pub mod decision;
 pub mod decision_capture;
 mod decision_context;
+#[cfg(feature = "python")]
+#[path = "python/deck_bindings.rs"]
+pub mod deck_bindings;
 pub mod experience;
 pub mod flow;
 pub mod format;
@@ -21,10 +24,7 @@ pub mod infra;
 pub mod known_decklist;
 pub mod match_fixtures;
 mod permanent_details;
-#[cfg(feature = "python")]
-mod policy_input;
 pub mod possible_worlds;
-pub mod python;
 pub mod search_state;
 pub mod state;
 pub mod study;

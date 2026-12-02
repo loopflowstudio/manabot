@@ -1,6 +1,6 @@
 # Keep the target inline. Maturin prunes [lib] when the staged Python package
-# and Rust crate share a directory, even though it archives extension.rs.
-lib = { name = "managym", path = "extension.rs", crate-type = ["cdylib", "rlib"] }
+# and Rust crate share a directory, even though it archives src/extension.rs.
+lib = { name = "managym", path = "src/extension.rs", crate-type = ["cdylib", "rlib"] }
 
 [package]
 name = "managym"
@@ -18,6 +18,9 @@ default-members = [".", "src", "state", "cards"]
 version = "0.3.1"
 edition = "2021"
 license = "MIT"
+
+[workspace.dependencies]
+pyo3 = { version = "0.22", features = ["extension-module"] }
 
 # Keep ordinary builds cacheable in short-lived worktrees. Both dev and test
 # keep file and line debugging, debug assertions and overflow checks. Test
@@ -37,7 +40,7 @@ incremental = true
 
 [features]
 default = ["mimalloc"]
-python = ["managym-engine/python"]
+python = ["managym-engine/python", "dep:pyo3", "dep:serde", "dep:serde_json", "dep:sha2"]
 benchmark = ["fixtures", "managym-engine/benchmark"]
 fixtures = ["managym-engine/fixtures"]
 mimalloc = ["managym-engine/mimalloc"]
@@ -80,6 +83,11 @@ test = true
 [dependencies]
 managym-cards = { path = "cards" }
 managym-engine = { path = "src", default-features = false }
+
+pyo3 = { workspace = true, optional = true }
+serde = { version = "1", features = ["derive", "rc"], optional = true }
+serde_json = { version = "1", optional = true }
+sha2 = { version = "0.10", optional = true }
 
 [dev-dependencies]
 blake3 = "1"
