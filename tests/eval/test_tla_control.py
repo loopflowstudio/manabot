@@ -3,6 +3,7 @@
 from collections import Counter
 from dataclasses import replace
 from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 
 from etude.checkpoints import CheckpointRecord, PolicyKey
@@ -12,9 +13,11 @@ from etude.eval.records import (
     CheckpointPlayer,
     CheckpointSlot,
     Code,
+    Match,
     Tournament,
     assemble,
 )
+from etude.eval.result import Emit, Result
 from etude.eval.tournament import evaluating, stored_runs
 from etude.experiment import state_of
 from etude.jobs import (
@@ -32,7 +35,12 @@ from etude.train.read import read_all
 import pytest
 
 from experiments import tla_trial_template
+from manabot.data import DataFile, DataManifest
 from manabot.eval import tla_control, tla_trophy_deals
+from manabot.eval.batch_play import BatchReport, SpecFor
+from manabot.eval.tla_trophy_deals import Deal
+from manabot.infra.provenance import process_fingerprints
+from manabot.pools import Pool, PoolCorpus, PoolProvenance, held_out_ids
 from manabot.recipes import tla_trophy, tla_trophy_cohort, tla_trophy_pools
 from manabot.recipes.tla_trophy_cohort import (
     LARGE,
@@ -299,14 +307,18 @@ def test_evaluation_environment_hashes_playing_code(
     for source in (
         "manabot/recipes/tla_trophy_cohort.py",
         "manabot/eval/tla_control.py",
+        "manabot/backends/README.md",
     ):
         changed_source = root / source
         assert scorer_identity() == (environment, match_key), source
     for source in (
+        "manabot/backends/torch/facts.py",
+        "manabot/backends/torch/shared_effects.py",
         "manabot/recipes/tla_trophy_pools.py",
         "manabot/eval/tla_trophy_deals.py",
         "manabot/eval/vector.py",
         "manabot/eval/match.py",
+        "content/semantic/current/setups.json",
         "managym/src/flow/game.rs",
         "managym/state/src/lib.rs",
     ):
@@ -327,6 +339,99 @@ def test_evaluation_environment_binds_the_loaded_catalog(
     changed = tla_trophy_deals.trophy_environment(corpus.sha256)
     assert changed.files == original.files
     assert changed.identity != original.identity
+
+
+@pytest.mark.parametrize("delivered", [False, True], ids=["checkout", "delivered"])
+def test_worker_admits_exact_corpus_before_pairing_and_records_provenance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, delivered: bool
+) -> None:
+    ids = ("a", "b", "c")
+    basics = ("Island", "Mountain", "Plains")
+    held_out = held_out_ids(ids, 2)
+    corpus = PoolCorpus(
+        pools=tuple(
+            Pool(
+                id=pool_id,
+                cards={},
+                human_build={basic: 40},
+                split="held_out" if pool_id in held_out else "train",
+            )
+            for pool_id, basic in zip(ids, basics, strict=True)
+        ),
+        provenance=PoolProvenance(
+            source_corpus_sha256="0" * 64,
+            source_dump_sha256="0" * 64,
+            url="",
+            attribution="",
+            license="",
+            held_out_count=2,
+            basic_lands=basics,
+            human_build_indexes=dict.fromkeys(ids, 0),
+        ),
+    )
+    data = corpus.model_dump_json().encode()
+    digest = sha256(data).hexdigest()
+    manifest = DataManifest(
+        store="r2://fixture",
+        files={tla_trophy_pools.POOLS: DataFile(sha256=digest, bytes=len(data))},
+    )
+    monkeypatch.setattr(tla_trophy_pools, "load_manifest", lambda: manifest)
+    if delivered:
+        monkeypatch.setenv("ETUDE_INPUTS_DIR", str(tmp_path))
+    else:
+        monkeypatch.delenv("ETUDE_INPUTS_DIR", raising=False)
+        monkeypatch.setattr(tla_trophy_pools, "ROOT", tmp_path)
+    path = tla_trophy_pools.corpus_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    reordered = corpus.model_copy(update={"pools": corpus.pools[::-1]})
+    path.write_text(reordered.model_dump_json())
+
+    state = trial_state(candidate(cohort(COMPARISON).medium[0], end=100))
+    job = tla_trial_template.eval_jobs(state)[0]
+    assert isinstance(job.tournament, Benchmark)
+    match = Match[Deal].model_validate(schedule(job, state).schedule()[0].match)
+    pools = tuple(pool for pool in corpus.pools if pool.id in held_out)
+    expected_pair = tla_trophy_deals.held_out_pairing(
+        match.config, pools, digest, arena=tla_trophy_deals.ARENA
+    )
+    called: list[str] = []
+
+    def score(
+        matches: list[Match[Deal]], emit: Emit[Deal], spec_for: SpecFor[Deal]
+    ) -> BatchReport:
+        for match in matches:
+            called.append(match.key)
+            assert spec_for(match) == expected_pair
+            emit(
+                match,
+                Result(
+                    tables={"plays": [{"seat": 0, "score": 0.8}]},
+                    execution={"device": "cpu"},
+                ),
+            )
+        return BatchReport(len(matches), 0.0, 0.0, 0.0, 0.0, (), 0)
+
+    monkeypatch.setattr(tla_trophy_deals, "play_deals", score)
+    directory = tmp_path / "records"
+    with evaluating(
+        job.tournament.environment,
+        experiment=EXPERIMENT,
+        matches=(match,),
+        lines=state.lines,
+        directory=directory,
+    ) as active:
+        with pytest.raises(ValueError, match="TLA trophy corpus SHA-256 mismatch"):
+            tla_trophy_deals.play_batch([match], active.store)
+        assert called == []
+        path.write_bytes(data)
+        tla_trophy_deals.play_batch([match], active.store)
+
+    assert called == [match.key]
+    stored = stored_runs(EXPERIMENT, directory=directory)
+    (folder,) = stored.folders
+    (record,) = stored.records(folder)
+    assert record.match.key == match.key
+    assert record.execution == {"device": "cpu", **process_fingerprints()}
 
 
 def test_equal_time_claims_shared_matches_before_equal_updates() -> None:
@@ -1094,6 +1199,81 @@ def test_heuristic_context_draws_extra_seed_and_names_colliding_source(
             (f"{source_job}@40903", 100): 0.8,
         }
     )
+
+
+def test_candidate_heuristic_tournaments_name_colliding_control_archive(
+    trial_records: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    selected = cohort(COMPARISON)
+    first, second = selected.medium
+    source_job = first.run.split("@", 1)[0]
+    archived_run = candidate(first, job=source_job, experiment=first.experiment)
+    record_candidate(trial_records, archived_run, MEDIUM, (100, 400))
+    archived = state_of(
+        read_all(trial_records, first.experiment), first.experiment, retained=()
+    )
+    archived_jobs = family_jobs(
+        tla_control.control_evaluations(
+            archived, name=source_job, preset=MEDIUM, version=COMPARISON
+        ),
+        "heuristic",
+        prefix=f"{COMPARISON}-medium-{source_job}",
+    )
+    names = tuple(job.name.replace(source_job, NAME) for job in archived_jobs)
+    assert names == (f"{PREFIX}-heuristic", f"{PREFIX}-heuristic-endpoint")
+    for job, name in zip(archived_jobs, names, strict=True):
+        assert isinstance(job.tournament, Benchmark)
+        store_results(
+            trial_records,
+            archived,
+            [
+                job.model_copy(
+                    update={
+                        "name": name,
+                        "tournament": job.tournament.model_copy(update={"name": name}),
+                    }
+                )
+            ],
+        )
+    first = replace(
+        first, heuristic_evaluations=(HeuristicEvaluation(HEURISTIC_VERSION, names),)
+    )
+    second = replace(second, heuristic_evaluations=())
+    monkeypatch.setitem(
+        tla_trophy_cohort.COHORTS, COMPARISON, replace(selected, medium=(first, second))
+    )
+
+    run = candidate(first)
+    record_candidate(trial_records, run, MEDIUM, (100, 400))
+    state = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
+    jobs = tla_trial_template.eval_jobs(state)
+    for family in ("equal-updates", "equal-time"):
+        assert {
+            called.match.players[1].key
+            for job in family_jobs(jobs, family)
+            for called in schedule(job, state).schedule()
+        } == {
+            control.player(update).key
+            for control in (first, second)
+            for update in (100, 400)
+        }
+    page = trial_page(trial_records, store_results(trial_records, state, jobs))
+
+    assert all(not included.tournaments for included in page.report.include)
+    title = page.report.evals[0].title
+    assert "source-tournament context" not in title
+    for name in names:
+        assert f"{first.experiment}/{name}" in title
+    selection = page.panel_selections[0].selection
+    assert selection is not None
+    assert {
+        (page.players[cell.subject].line, page.players[cell.subject].at["updates"])
+        for cell in page.cells
+        if cell.selection == selection
+        and cell.commit is None
+        and not cell.split
+        and not cell.fixed
+    } == {(run.name, 100), (run.name, 400)}
 
 
 @pytest.mark.parametrize("preset", [MEDIUM, LARGE], ids=lambda preset: preset.name)

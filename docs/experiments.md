@@ -430,8 +430,9 @@ runs (`ControlRun.experiment` / `ControlRun.run`). The heuristic panel adds
 source-tournament context from the experiments and tournaments that scored a
 control against the current heuristic. It draws all scored seeds in the selected
 tournaments, including any seed outside the frozen cohort. The panel names
-controls without compatible evaluation records. When two selected experiments
-share a tournament name, the first declared source supplies the curve for that
+controls without compatible evaluation records. The trial reserves its own
+heuristic and endpoint tournament names. Among included sources that share a
+remaining name, the first declared source supplies the curve for that
 tournament. The chart title lists each omitted experiment and tournament.
 The `tla-v2` `MEDIUM` controls were scored against `native-v4`. The shared
 `LARGE` control and the `tla-v1` `MEDIUM` controls were scored against
@@ -445,6 +446,9 @@ commit with `--revision`, leaving the finished `MEDIUM` file untouched. The
 launch revision supplies the whole source tree, so a file copied into today's
 checkout would train today's recipe. Evaluate and report an existing scored
 trial from its recorded checkout to use its original evaluator environment.
+New standing trials verify the held-out corpus against its pinned SHA-256
+before pairing. The environment records the scoring sources and card catalog.
+Etude stores the loaded engine fingerprint with each completed match.
 Budget roughly USD 1 for retraining the first 400 updates. Evaluation starts
 at the first checkpoint on the `LARGE` grid, and a failed run can still have an
 equal-time overlap endpoint.

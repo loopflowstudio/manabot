@@ -127,6 +127,10 @@ def deal_name(tag: str, index: int) -> str:
     return f"{tag}-deal-{index + 1}"
 
 
+def endpoint_tournament(tag: str) -> str:
+    return f"{tag}-endpoint"
+
+
 def control_evaluations(
     state: ExperimentState,
     *,
@@ -180,7 +184,7 @@ def control_evaluations(
         if isinstance(opponent, CheckpointPlayer):
             label += "-" + opponent.name.replace("/", "-")
         if deals.start == DEALS:
-            label += "-endpoint"
+            label = endpoint_tournament(label)
         seatings = tuple(
             Seating(
                 name=f"Held-out pair {index + 1}"
@@ -283,9 +287,10 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
         if not compatible:
             omitted.append(f"{run.experiment}/{run.run}")
 
-    # Etude resolves tournaments by name across included experiments.
+    # Etude resolves tournaments by name, with the trial's own names first.
+    heuristic_tag = family_tag(version, preset, name, "heuristic")
+    selected_tournaments = {heuristic_tag, endpoint_tournament(heuristic_tag)}
     include: list[Include] = []
-    selected_tournaments: set[str] = set()
     collisions: list[str] = []
     for experiment, jobs in jobs_by_experiment.items():
         tournaments = tournaments_by_experiment[experiment]
@@ -302,7 +307,7 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
         )
         selected_tournaments.update(tournaments)
     heuristic_title = "Score against the heuristic"
-    if selected_tournaments:
+    if any(item.tournaments for item in include):
         heuristic_title += " (source-tournament context, all scored seeds)"
     if omitted:
         heuristic_title += (
@@ -311,7 +316,7 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
     if collisions:
         heuristic_title += f" (duplicate tournament names omit {', '.join(collisions)})"
     heuristic = (
-        Matches(tag=family_tag(version, preset, name, "heuristic")),
+        Matches(tag=heuristic_tag),
         *(
             Matches(tournament=tournament)
             for item in include

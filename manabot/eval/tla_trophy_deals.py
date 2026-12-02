@@ -5,18 +5,26 @@ The worker and its playing helpers define the Etude evaluation environment.
 """
 
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
+import subprocess
 
 from etude.eval.records import Code, Environment, Match
-from etude.eval.result import Emit
-from etude.eval.source import digest_files
+from etude.eval.result import Emit, Result, Tables
 from pydantic import Field
 
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
 from manabot.infra.identity import StrictModel
+from manabot.infra.provenance import process_fingerprints, source_bundle_sha256
 from manabot.pools import Pool
-from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
+from manabot.recipes.tla_trophy_pools import (
+    ROOT,
+    corpus_input,
+    corpus_path,
+    deck,
+    read_playable_pools,
+)
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import EvalPrecision
@@ -75,65 +83,40 @@ def trophy_heuristic(version: str | None) -> Code:
     return Code(name="heuristic", source=heuristic_source_paths(), config=config)
 
 
-def pairing_spec(match: Match[Deal]) -> PairingSpec:
-    return held_out_pairing(
-        Deal.model_validate(match.config),
-        playable("held_out"),
-        corpus_input().sha256,
-        arena=ARENA,
-    )
-
-
 def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
-    play_deals(matches, emit, pairing_spec)
+    corpus_sha256 = corpus_input().sha256
+    pools = read_playable_pools(corpus_path(), corpus_sha256, "held_out")
+    fingerprints = process_fingerprints()
+
+    def pairing_spec(match: Match[Deal]) -> PairingSpec:
+        return held_out_pairing(
+            Deal.model_validate(match.config), pools, corpus_sha256, arena=ARENA
+        )
+
+    def emit_result(match: Match[Deal], result: Tables | Result | Exception) -> None:
+        if isinstance(result, Result):
+            result = replace(result, execution={**result.execution, **fingerprints})
+        emit(match, result)
+
+    play_deals(matches, emit_result, pairing_spec)
 
 
-def trophy_environment(corpus_sha256: str) -> Environment:
-    """Identify the standing arena and the code that plays its games."""
-    # Source paths keep the identity portable between declaration and workers.
-    # The loaded catalog also determines which pools the worker can play.
-    sources = (
-        "manabot/backends/mlx/checkpoint.py",
-        "manabot/backends/mlx/object_attention.py",
-        "manabot/backends/mlx/policy.py",
-        "manabot/backends/torch/checkpoint.py",
-        "manabot/backends/torch/object_attention.py",
-        "manabot/backends/torch/policy.py",
-        "manabot/env/match.py",
-        "manabot/env/observation.py",
-        "manabot/eval/admission.py",
-        "manabot/eval/agent_loader.py",
-        "manabot/eval/agents.py",
-        "manabot/eval/batch_play.py",
-        "manabot/eval/behaviour.py",
-        "manabot/eval/benchmark.py",
-        "manabot/eval/card_evaluation.py",
-        "manabot/eval/evaluation.py",
-        "manabot/eval/game.py",
-        "manabot/eval/match.py",
-        "manabot/eval/pairing.py",
-        "manabot/eval/results.py",
-        "manabot/eval/vector.py",
+def scoring_sources() -> list[Path]:
+    """Tracked scorer and engine code, also readable in Etude's source archive."""
+    paths = (
+        "manabot/backends",
+        "manabot/env",
+        "manabot/eval",
+        "manabot/model",
+        "manabot/policy",
+        "manabot/sim",
+        "manabot/data.py",
         "manabot/infra/config.py",
-        "manabot/policy/admission.py",
-        "manabot/policy/binding.py",
-        "manabot/policy/checkpoint.py",
-        "manabot/policy/prepare.py",
-        "manabot/policy/readings.py",
-        "manabot/policy/spans.py",
+        "manabot/infra/identity.py",
+        "manabot/infra/provenance.py",
+        "manabot/pools.py",
         "manabot/recipes/tla_trophy_pools.py",
-        "manabot/sim/card_evidence.py",
-        "manabot/sim/evaluation_records.py",
-        "manabot/sim/heuristic.py",
-        "manabot/sim/matchup.py",
-        "manabot/sim/native_game.py",
-        "manabot/sim/registration.py",
-        "manabot/sim/replay.py",
-        "manabot/sim/supervision.py",
-        "managym/card_capture.py",
-        "managym/recording.py",
-        "managym/replay.py",
-        "managym/statistics.py",
+        "content/semantic/current/setups.json",
         "managym/Cargo.lock",
         "managym/Cargo.toml",
         "managym/extension.rs",
@@ -146,9 +129,38 @@ def trophy_environment(corpus_sha256: str) -> Environment:
         "managym/cards/shared",
         "managym/cards/tokens",
     )
+    engine_python = "managym/*.py"
+    if (ROOT / ".git").exists():
+        tracked = subprocess.check_output(
+            ["git", "ls-files", "-z", "--", *paths, f":(glob){engine_python}"],
+            cwd=ROOT,
+        )
+        sources = [ROOT / name for name in tracked.decode().split("\0") if name]
+    else:
+        sources = [
+            path
+            for root in (ROOT / name for name in paths)
+            for path in (root.rglob("*") if root.is_dir() else (root,))
+        ]
+        sources.extend(ROOT.glob(engine_python))
+    # Report assembly can change while a scored trial keeps the same environment.
+    reporting = {
+        ROOT / "manabot/eval" / name
+        for name in ("tla_control.py", "card_page.py", "card_query.py")
+    }
+    return [
+        path
+        for path in sources
+        if path.suffix in {".py", ".rs", ".toml", ".lock", ".tsv", ".json"}
+        and path not in reporting
+    ]
+
+
+def trophy_environment(corpus_sha256: str) -> Environment:
+    """Identify the standing arena and the code that plays its games."""
     return Environment(
         name=ARENA,
-        files=digest_files((Path(__file__), *(ROOT / path for path in sources))),
+        files=source_bundle_sha256(scoring_sources()),
         config={
             "pools": corpus_sha256,
             "heuristic_version": HEURISTIC_VERSION,
