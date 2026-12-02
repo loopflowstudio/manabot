@@ -1,65 +1,61 @@
-at: ef33474f45ac538a2001fdbecdd0278bb8e32d3c
+at: 9b439724f723493ad84b199772ce32aa454684b0
 first:
-  - path: docs/development.md
-    why: Worktree setup, scoped verification and per-path CI jobs
-  - path: managym/cards/tests/cards/README.md
-    why: Card test ownership and the required exhaustive effect witness
-  - path: managym/README.md
-    why: Vector load guarantees and extension rebuild guidance
-  - path: docs/benchmarks/engine-rebuild.md
-    why: Build comparisons and reproducible Ubuntu Rust job timings
   - path: docs/benchmarks/worktree-seeding.md
-    why: Paired state and TLA edit measurements
+    why: Checkout-to-pass measurements for the same state and card edit
+  - path: docs/benchmarks/engine-rebuild.md
+    why: Profile decision, binding rebuilds and Ubuntu gate timings
   - path: .lf/wave/infra/MEMORY.md
-    why: Laptop capacity, mini prerequisites and rental pricing
-  - path: scripts/verify_plan.py
-    why: Focused checks, fallback selection and complete CI job reporting
-  - path: .github/workflows/ci.yml
-    why: Ordinary and feature-gated reports share the Rust job
-  - path: .github/ci/select-tests.sh
-    why: One job mapping for CI and local verification
-  - path: managym/.config/nextest.toml
-    why: Shared nextest policy and relative JUnit path
+    why: Build machine choice and overflow capacity
+  - path: docs/development.md
+    why: Set up a checkout and verify a diff
+  - path: managym/cards/tests/cards/README.md
+    why: How a card module gets its test target
+  - path: managym/README.md
+    why: Engine and extension responsibilities
   - path: managym/Cargo.toml
-    why: Extension target, tested examples and feature forwarding
-  - path: managym/src/Cargo.toml
-    why: Engine benchmark feature and fixture dependency
-  - path: scripts/card_tests.py
-    why: Shared Cargo inventory, nextest policy and card witnesses
-  - path: scripts/bench_card_rebuild.py
-    why: Compare seeded and cold targets on the same edit
-  - path: tests/infra/test_verify_plan.py
-    why: Mixed card and stylesheet routing and receipt checks
-  - path: tests/infra/test_bench_card_rebuild.py
-    why: Pair the same edit and reject incompatible Cargo targets
-  - path: tests/infra/test_ci_selection.py
-    why: Cargo inventory checks routing and Rust report sharing
-  - path: .lf/skills/implement.md
-    why: Focused verification during each implementation pass
+    why: Profiles, features, example targets and the extension entry point
   - path: managym/src/extension.rs
-    why: Extension entry point retained in release provenance
+    why: One feature gate for bindings and policy input
+  - path: managym/src/lib.rs
+    why: Engine owns deck and format bindings
   - path: managym/src/agent/vector_env/slots.rs
-    why: Admit and stage output before installing replacement games
-  - path: managym/src/agent/vector_env.rs
-    why: Callback and staged rollback regressions
+    why: Stage replacements before installing games
   - path: managym/src/python/vector_env_bindings.rs
-    why: Freeze admission rows and stage step outcomes together
-  - path: tests/env/test_vector_snapshot_slots.py
-    why: Rejected slot output preserves the recording cursor
-  - path: managym/src/python/deck_bindings.rs
-    why: Deck and format classes keep native method implementations
+    why: Publish frozen rows and outcomes in slot order
   - path: manabot/eval/evaluate.py
-    why: Runtime fingerprint reads the installed source inventory
+    why: Installed source inventory identifies the evaluation runtime
+  - path: scripts/bench_card_rebuild.py
+    why: Reproduce the build comparisons
+  - path: scripts/card_tests.py
+    why: Cargo test ownership and required passes per module
+  - path: scripts/verify_plan.py
+    why: Plan the checks and verify fresh test results
+  - path: .github/ci/select-tests.sh
+    why: Per-path job selection shared by CI and local verification
+  - path: .github/workflows/ci.yml
+    why: Ordinary and benchmark Rust suites publish independent reports
+  - path: managym/.config/nextest.toml
+    why: Timeouts and report location shared by nextest runs
+  - path: .lf/skills/implement.md
+    why: Verify each implementation pass against its starting commit
+  - path: tests/infra/test_verify_plan.py
+    why: Exercise routing, missing witnesses, failed runs and retries
+  - path: tests/infra/test_ci_selection.py
+    why: Check routing and report publication
+  - path: tests/infra/test_bench_card_rebuild.py
+    why: Check paired edits, cache registration and Cargo targets
+  - path: tests/env/test_vector_snapshot_slots.py
+    why: Check slot ordering and rollback after rejected output
   - path: tests/infra/test_release.py
-    why: Wheel validation requires the extension source
+    why: Check extension source in release artifacts
 hide:
-  - path: docs/benchmarks/engine-rebuild.json
-    why: Generated Cargo profile samples
-  - path: docs/benchmarks/python-split.json
-    why: Generated binding and state-and-card samples
-  - path: docs/benchmarks/python-split-cold.json
-    why: Generated workspace compile samples
   - path: docs/benchmarks/worktree-seeding.json
-    why: Generated checkout and cache samples
+    why: Raw samples summarized in the worktree report
+  - path: docs/benchmarks/engine-rebuild.json
+    why: Raw profile samples summarized in the rebuild report
+  - path: docs/benchmarks/python-split.json
+    why: Raw binding and card rebuild samples
+  - path: docs/benchmarks/python-split-cold.json
+    why: Raw empty-target compilation samples
   - path: docs/benchmarks/seeded-verify-plan.json
     why: Timing and test counts summarized in the rebuild report
