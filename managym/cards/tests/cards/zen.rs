@@ -602,3 +602,29 @@ fn cr_603_4_felidar_sovereign_checks_life_at_upkeep_and_resolution() {
     resolve_top(&mut high);
     high.assert_winner(0);
 }
+
+#[test]
+fn cr_111_4_rite_of_replication_copies_a_token_name() {
+    use crate::support::{
+        inspect::card_of,
+        play::{cast, enter_and_settle},
+    };
+    use managym::state::game_object::{ObjectKind, Target};
+
+    let mut s = five_color_setup(&["Resolute Reinforcements", "Rite of Replication"]);
+    enter_and_settle(&mut s, "Resolute Reinforcements");
+    let [soldier] = s.battlefield_permanents_named(0, "Soldier Token")[..] else {
+        panic!("one Soldier Token");
+    };
+    cast(&mut s, "Rite of Replication");
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(soldier)));
+    settle(&mut s);
+    // CR 707.2: the copy takes the copied token's name, not one of its own.
+    let soldiers = s.battlefield_permanents_named(0, "Soldier Token");
+    assert_eq!(soldiers.len(), 2);
+    for id in soldiers {
+        assert_eq!(s.game().state[card_of(&s, id)].kind(), ObjectKind::Token);
+        assert_eq!(s.game().characteristics(id).name, "Soldier Token");
+    }
+}

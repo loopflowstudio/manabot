@@ -66,6 +66,25 @@ def successors() -> dict[str, dict[int, int | None]]:
     }
 
 
+def renamed_name_texts() -> list[tuple[int, int]]:
+    """Text token keys `(old, new)` of each renamed record name.
+
+    A name is also emitted as text (a departed object's name in last known
+    information). When the old spelling stays live as other text, such as the
+    bare subtype `Ally` of the token now named `Ally Token` (CR 111.4), no
+    token rename applies, so binding seeds the new text from the old."""
+    _, records = managym.catalog_token_renames()
+    text = TOKEN_KINDS["text"]
+    return [
+        (
+            packed(text, managym.catalog_token_value(old)),
+            packed(text, managym.catalog_token_value(new)),
+        )
+        for space, old, new in records
+        if space == "name" and new is not None
+    ]
+
+
 def named_rows(
     weights: np.ndarray, old: Sequence[str], current: Sequence[str]
 ) -> np.ndarray:
@@ -253,9 +272,32 @@ def rebind_program_tokens(
     ):
         if target:
             assign(target, source)
-    unseen = move == -1
+    # A new name text the writer never learned starts from its old spelling's
+    # row; the old row keeps its own runtime key, and stored programs keep
+    # reading the old row, so only the new runtime row is seeded.
+    seed = np.full(embedding_rows, -1, dtype=np.int64)
+    if "record_token_keys" in buffers:
+        runtime = dict(
+            zip(
+                buffers["record_token_keys"].tolist(),
+                buffers["record_token_rows"].tolist(),
+                strict=True,
+            )
+        )
+        learned = dict(
+            zip(
+                old["record_token_keys"].tolist(),
+                old["record_token_rows"].tolist(),
+                strict=True,
+            )
+        )
+        for before, after in renamed_name_texts():
+            if before in learned and after in runtime and move[runtime[after]] == -1:
+                seed[runtime[after]] = learned[before]
+    unseen = (move == -1) & (seed == -1)
     count = int(unseen.sum())
-    retained = np.flatnonzero(~unseen)
+    retained = np.flatnonzero(move != -1)
+    seeded = np.flatnonzero(seed != -1)
     writer_to_bound = np.full(len(weights), -1, dtype=np.int64)
     writer_to_bound[move[retained]] = retained
     retired_rows = np.flatnonzero(writer_to_bound < 0)
@@ -264,6 +306,7 @@ def rebind_program_tokens(
         (len(move) + len(retired_rows), weights.shape[1]), dtype=weights.dtype
     )
     table[retained] = weights[move[retained]]
+    table[seeded] = weights[seed[seeded]]
     table[np.flatnonzero(unseen)] = weights[1:].mean(axis=0)
     table[len(move) :] = weights[retired_rows]
     lengths = buffers["lengths"].copy()

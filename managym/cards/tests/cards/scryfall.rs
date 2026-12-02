@@ -3,7 +3,7 @@
 //! `check_scryfall.py` beside these tests confirms names and sets online. The
 //! offline checks validate ids, definition keys, reprints and booster pools.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use managym_cards::{cards_in_booster, cards_printed_in, catalog, token_catalog};
 
@@ -196,25 +196,32 @@ fn every_token_key_is_a_unique_token_key() {
 fn unnamed_tokens_are_named_for_their_subtypes() {
     use managym::state::card::default_token_name;
 
-    let named = BTreeSet::from([
-        "token.ajanis_pridemate",
-        "token.ballistic_boulder",
-        "token.boo",
-        "token.cadet",
-        "token.komas_coil",
-        "token.marit_lage",
-        "token.scion_of_the_deep",
-        "token.tarmogoyf",
-        "token.zeppelin",
+    let named = BTreeMap::from([
+        ("token.ajanis_pridemate", "Ajani's Pridemate"),
+        ("token.ballistic_boulder", "Ballistic Boulder"),
+        ("token.boo", "Boo"),
+        ("token.cadet", "Cadet"),
+        ("token.komas_coil", "Koma's Coil"),
+        ("token.marit_lage", "Marit Lage"),
+        ("token.scion_of_the_deep", "Scion of the Deep"),
+        ("token.tarmogoyf", "Tarmogoyf"),
+        ("token.zeppelin", "Zeppelin"),
     ]);
+    let mut seen = BTreeSet::new();
     for token in token_catalog() {
-        let derived = default_token_name(&token.subtypes);
-        if named.contains(token.key) {
-            assert_ne!(token.name, derived, "{} is named by its effect", token.key);
-            assert!(!token.name.ends_with(" Token"), "{}", token.key);
-        } else {
-            assert_eq!(token.name, derived, "{}", token.key);
-        }
+        let expected = match named.get(token.key) {
+            Some(name) => {
+                seen.insert(token.key);
+                (*name).to_string()
+            }
+            None => default_token_name(&token.subtypes),
+        };
+        assert_eq!(token.name, expected, "{}", token.key);
     }
+    assert_eq!(
+        seen.len(),
+        named.len(),
+        "every named token is in the catalog"
+    );
     assert_eq!(default_token_name(&[]), "Token");
 }

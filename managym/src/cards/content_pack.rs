@@ -481,15 +481,15 @@ impl ContentPack {
             .get(id.0 as usize)
     }
 
-    /// The token keyed `key` as prose names it before "token" ("Create a
-    /// Clue token"): its printed name less the CR 111.4 "Token" suffix, or
-    /// the key itself when it names no token.
-    pub fn token_name<'a>(&'a self, key: &'a str) -> &'a str {
-        self.token_id(key)
+    /// The token keyed `key` as a prose noun ("Create a Clue token"): its
+    /// name with the CR 111.4 "Token" suffix lowered, so the word appears
+    /// once. A key naming no token reads as itself.
+    pub fn token_noun(&self, key: &str) -> String {
+        let name = self
+            .token_id(key)
             .and_then(|id| self.definition(id))
-            .map_or(key, |token| {
-                token.name.strip_suffix(" Token").unwrap_or(&token.name)
-            })
+            .map_or(key, |token| token.name.as_str());
+        token_noun(name)
     }
 
     /// The raw faces `object` transforms between (CR 712.9, 712.10): a
@@ -617,5 +617,28 @@ impl ContentPack {
             Arc::clone(&row.printed),
             row.kind,
         ))
+    }
+}
+
+/// A token's name as a singular prose noun: "Clue Token" and "Boo" read
+/// "Clue token" and "Boo token"; a token named only "Token" reads "token".
+pub fn token_noun(name: &str) -> String {
+    match name.strip_suffix("Token") {
+        Some(stem) if stem.is_empty() || stem.ends_with(' ') => format!("{stem}token"),
+        _ => format!("{name} token"),
+    }
+}
+
+#[cfg(test)]
+mod token_noun_tests {
+    use super::token_noun;
+
+    #[test]
+    fn each_token_name_says_token_once() {
+        assert_eq!(token_noun("Clue Token"), "Clue token");
+        assert_eq!(token_noun("Dwarf Berserker Token"), "Dwarf Berserker token");
+        assert_eq!(token_noun("Token"), "token");
+        assert_eq!(token_noun("Boo"), "Boo token");
+        assert_eq!(token_noun("Marit Lage"), "Marit Lage token");
     }
 }

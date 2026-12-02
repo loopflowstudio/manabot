@@ -32,15 +32,33 @@ def fetch(scryfall_id: str) -> dict:
         return json.load(response)
 
 
+# Tokens whose creating text names them (CR 111.4); the cards crate's
+# `unnamed_tokens_are_named_for_their_subtypes` pins the same names.
+NAMED_TOKENS = {
+    "token.ajanis_pridemate",
+    "token.ballistic_boulder",
+    "token.boo",
+    "token.cadet",
+    "token.komas_coil",
+    "token.marit_lage",
+    "token.scion_of_the_deep",
+    "token.tarmogoyf",
+    "token.zeppelin",
+}
+
+
+def expected_name(key: str, title: str) -> str:
+    """Scryfall titles an unnamed token by its subtypes; its game name adds
+    "Token" (CR 111.4). A card or named token keeps the title."""
+    if key.startswith("token.") and key not in NAMED_TOKENS:
+        return f"{title} Token"
+    return title
+
+
 def problems(row: dict, card: dict) -> list[str]:
     out = []
     key_set = row["key"].split(".", 1)[0]
-    # Scryfall titles an unnamed token by its subtypes; its game name adds
-    # "Token" (CR 111.4).
-    names = {card["name"]}
-    if key_set == "token":
-        names.add(f"{card['name']} Token")
-    if row["registry_name"] not in names:
+    if row["registry_name"] != expected_name(row["key"], card["name"]):
         out.append(f"name is {card['name']!r}")
     if key_set == "token":
         if card.get("layout") not in ("token", "double_faced_token"):

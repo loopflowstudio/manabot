@@ -1110,8 +1110,8 @@ impl<'a> Projection<'a> {
                                     ..Default::default()
                                 },
                             );
-                            let name = content.token_name(key);
-                            self.summary(|| format!("Pending: create {count} {name} tokens."));
+                            let noun = content.token_noun(key);
+                            self.summary(|| format!("Pending: create {count} {noun}s."));
                         }
                         TokenSource::Copy { values, exceptions } => {
                             let CopiableValues {

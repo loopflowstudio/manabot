@@ -23,7 +23,7 @@ Every finding below is queued for the next passes unless listed under Deferred.
 
 ## Next passes
 
-- **Pass 3 — native and checkpoint (findings 7, 1, 2-native, 6).** Sync first (the Graph's sync step), then rebind split, prose rename, exact-name checks and Minsc/Rite probes. Teaches whether the rebind keeps `tests/model/test_pinned_pilot.py` at zero drift and whether conformance needs another re-record after sync. Rebuild the extension once at the end.
+- Pass 3 (sync `91b96d1fd`, then this pass): `binding.py::renamed_name_texts` seeds each unlearned new name text (`Text("Ally Token")`) from the writer's old text row, keeping the old row and stored programs on it; pinned pilot still zero drift. `ContentPack::token_noun` replaces `token_name` and returns the whole prose noun ("Clue token", "token" for a bare "Token"). `scryfall.rs` pins the 9 explicit names literally; `check_scryfall.py::expected_name` does the same. Rite of Replication probe in `zen.rs`; the Minsc probe already existed in `afr.rs`. Formatting-only diffs were already gone after sync (main itself is not rustfmt-clean in those four files; don't run `cargo fmt --all` blind). No catalog token is named bare "Token", so prose output and conformance evidence are unchanged; extension not rebuilt (no Python check reads the change).
 - **Pass 4 — Academy (findings 2-tell, 3, 4, 5).** Alias lookup, tell inflection, pack exact-first matching, e2e selector. Needs `npm ci` in `academy/ui` for vitest and the decision-surface Playwright spec (its own config). Teaches whether retained recordings inspect correctly.
 - Final check: card-perf `bench_states` (`duplicate-tokens`, `collector-food`) before/after; expected no change since names derive once at catalog load.
 

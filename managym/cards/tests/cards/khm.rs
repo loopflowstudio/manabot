@@ -335,11 +335,11 @@ fn cr_111_4_dwarven_reinforcements_unnamed_token_name() {
         assert_eq!(token.subtypes, ["Dwarf", "Berserker"]);
         assert_eq!(token.name, "Dwarf Berserker Token");
     }
-    // Prose already says "token" after the name.
+    // Prose says "token" once.
     let content = managym::cards::content_pack::default_content_pack();
     assert_eq!(
-        content.token_name("token.dwarf_berserker"),
-        "Dwarf Berserker"
+        content.token_noun("token.dwarf_berserker"),
+        "Dwarf Berserker token"
     );
-    assert_eq!(content.token_name("token.boo"), "Boo");
+    assert_eq!(content.token_noun("token.boo"), "Boo token");
 }
