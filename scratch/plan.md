@@ -127,22 +127,20 @@ recommended "yes" is taken (questions.md MTG-611 #6).
 
 ## Remaining passes
 
-**Pass 11 — hidden picks and projections.**
-1. Retained selections in sampled forks: extend
-   `selection_sampling.rs::hidden_commitments` with each retained pick's
-   source zone, resolved filter and viewer knowledge (discard `selected`,
-   LookAndSelect `selected`, SearchNamed picks, `LibraryBottom` rest) and use
-   the same assignment in `rebind_decision_selection`. Repros: two-Ogre
-   discard sampled from seat 1 seed 0 after pick one; look-at-three
-   Ogre/Drake/Forest choose Ogre → Mountain must not enter hand. Verify exact
-   clones, both viewer samples, final zones.
-2. Academy decision context: `decision_context_from_frames` describes the
-   viewer-eligible kind-7 occurrence (visible source and ability) in the
-   existing pending text; check Play, reconnect, other seat.
-3. Copy status: `retarget.rs::copy_stack_object` records `is_copy` for
-   activated copies too; compare scalar, vector, text and Academy
-   `stackProvenance`.
-Then the final release check.
+**Pass 11** (d4c40e9bf, plus copy and context commits): `hidden_commitments`
+retains waiting discard picks (hand), LookAndSelect picks (library, resolved
+predicate), SearchNamed picks (name, current zone) and the `LibraryBottom`
+rest (library); `rebind_decision_selection` already rebound them. Activated
+copies set `ActivatedAbilityOnStack.copy` → stack `is_copy`. Decision context
+adds one "Triggered, waiting…" pending line per parentless kind-7 frame for
+its controller. `EffectFrame.removing` needs no commitment: counters are on
+public permanents. Debug: engine lib 602/602, rules_tests 290/290, state hash
+12/12; new sampling tests fail without the fix.
+
+**Pass 12 — final release check.** One extension rebuild, then the Python
+checks that read the stop-mode tokens and `is_copy` (effect-execution input,
+pinned pilot, observation coverage); the tome/ogre release bench with the
+pass-10 mana check, recorded in report.md.
 
 ## Deferred findings
 
