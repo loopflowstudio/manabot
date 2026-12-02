@@ -1,98 +1,102 @@
 <h1>MTG-589 rules concept review</h1>
 
-<p>I reviewed how a Comprehensive Rules example becomes a playable interaction and a regression test, including what survives when a player or agent resumes a decision. I used the full MTG-589 change at <code>8d4c2e346</code> against its merged MTG-588 base <code>0a3dd1f95</code>.</p>
+<p>I reviewed how a Comprehensive Rules example becomes a playable decision, how that decision is recorded, and what each seat sees on recovery. The comparison covers <code>10fee9a6e</code> against its merged MTG-588 base <code>4433cd324</code>.</p>
 
-<p><strong>The main mismatch is the identity of a target.</strong> The engine distinguishes two abilities from the same permanent. Academy loses that distinction when the player first targets one, and the packed policy input loses it again after the decision restores. The same problem shows up in a different place when Keep targets one of two creatures with the same name.</p>
+<p><strong>The biggest mismatch is when a target assignment becomes public.</strong> The engine and the live decision views wait until the copy's targets are complete. Opt-in decision memory gives the other seat each intermediate replacement target as soon as the actor chooses it. At the same time, that memory collapses two separately targeted stack abilities to their shared source.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
   <thead><tr><th>What a person works with</th><th>What the code owns</th><th>Match</th><th>Review</th></tr></thead>
   <tbody>
-    <tr><td>A rules citation and a witness</td><td><code>Example</code>, three ledger statuses, registered Rust tests and <code>#[ignore]</code></td><td>Yes</td><td>The edition and ordinal identify the example. A tested row links to its witness, and an ignored witness names its bug Task. Fixing the bug restores the same test to the default run.</td></tr>
-    <tr><td>The actual card named in the example</td><td>Debut set definitions, shared rules primitives, conformance fixtures and directed tests</td><td>Yes</td><td>The examples use the cards a player can play. Rows that require additional mechanics name their dependencies.</td></tr>
-    <tr><td>Replace what a permanent will be as it enters</td><td><code>ZoneEntry</code> and the proposed event's replacement history</td><td>Yes</td><td>After an entry copy, the engine reevaluates the prospective permanent. The Altered Ego witness ties the final counters to the applicable replacement.</td></tr>
-    <tr><td>Read effective characteristics, copied values and the physical face</td><td>Layers, <code>CopyException</code>, copied characteristics and face orientation</td><td>Yes</td><td>Temporary modifications stay on the permanent when it transforms or becomes a copy. The physical orientation and copiable values answer different rules questions.</td></tr>
-    <tr><td>Know what was cast on the preceding turn taken</td><td><code>TurnCasts</code>, <code>SpellsCastLastTurn</code>, and the last-turn observation column</td><td>Yes</td><td>One turn record advances at the boundary. Rules, text and packed observations read from it, and snapshots share it until a write.</td></tr>
-    <tr><td>Name a card, search for copies, or divide revealed cards</td><td><code>NameScope</code>, <code>SearchNamed</code> and <code>PartitionPiles</code></td><td>Yes</td><td>A name group narrows the vocabulary before committing a name. Search checks the required matches in public zones. Each viewer gets the public pile contents.</td></tr>
-    <tr><td>See an exposed card and remember what was learned</td><td>Viewer-scoped visibility, exact zone appearances and <code>SeenLedger</code></td><td>Yes</td><td>Telepathy supplies the same current hand to observation and sampling. Removing its grant hides the hand and leaves printing evidence. A shuffle retires old library appearances while Gravebane Zombie keeps its instructed position.</td></tr>
-    <tr><td>Choose crew or saddle contributors and tap them together</td><td><code>TapPower</code>, reserved appearances and <code>PaymentReceipt</code></td><td>Yes</td><td>The player can finish once enough power is reserved or include another legal contributor. Both orders of the lord and the creature it pumps use the same power before payment.</td></tr>
-    <tr><td>Tell whether an exhaust activation was used and whether it can be reused</td><td>Shared announcement, use history and the effective reuse permission</td><td>Yes</td><td>Use history and present permission answer separate questions. The shared announcement records the activation.</td></tr>
-    <tr><td>Prepare a copy and choose when each copy resolves</td><td><code>PendingCopy</code>, <code>OrderSpellCopies</code> and stack publication</td><td>Yes</td><td>Fork retains the selected mode, Fling retains the sacrifice, and Dawnglow Infusion reads zero mana spent on the copy. Choosing copy order records a prefix and publishes the final stack in that order.</td></tr>
-    <tr><td>Choose the exact spell or ability whose target will change</td><td><code>Target</code>, <code>Action::ChooseTarget</code> and <code>OfferSubjectView</code></td><td>No</td><td>Before the retarget decision opens, Academy's offer builder can omit the subject of an ability target. Two abilities appear as two generic “Choose target” offers.</td></tr>
-    <tr><td>Resume changing that exact entry's target</td><td><code>Retargeted</code>, <code>RetargetSubjectView</code> and <code>VisibleReference</code></td><td>No</td><td>The restored view carries the exact stack ID. The packed continuation joins the ability's source permanent. Academy compares two different kinds of labels to decide whether to print the subject ID in the prompt.</td></tr>
-    <tr><td>Keep one exact inherited target even when two targets have the same name</td><td><code>KeepTargetView</code>, the decline action used for Keep, and offer labels</td><td>No</td><td>The assignment carries the target. The Keep offer points to the effect's source, and only labels for stack targets get an ID. A duplicate battlefield name can hide what Keep will retain.</td></tr>
-    <tr><td>Reopen saved evidence</td><td>Packed layout digest, viewer frame version and replay Commands</td><td>Yes</td><td>The archive validates the layout it read before filling appended columns. The retained v1 frame has a frozen hash witness. Current frames bind the restored target assignment and leave decision commands tied to their original offer IDs.</td></tr>
+    <tr><td>A rules citation and its witness</td><td>Edition and ordinal, <code>Status</code>, registered Rust tests, and <code>#[ignore]</code></td><td>Yes</td><td>All 278 examples have a disposition. The 138 tested rows link to executable witnesses, including three with an ignored bug witness. The ledger gives the 84 needs rows mechanic names and the 56 out-of-scope rows a reason.</td></tr>
+    <tr><td>Play the card named by the example</td><td>Debut definitions, shared effect vocabulary, and scenario tests</td><td>Yes</td><td>The same card definitions serve the rules tests and playable catalog. Within MTG-589's 144 rows, 92 have witnesses and 52 name their dependencies.</td></tr>
+    <tr><td>Replace how a permanent enters</td><td><code>ZoneEntry</code> and the proposed event's replacement history</td><td>Yes</td><td>After an entry copy, the engine reevaluates the prospective permanent. The Altered Ego witness checks the counters from the applicable replacement.</td></tr>
+    <tr><td>Read what a card copies, which face it shows, and what affects it now</td><td>Copiable values, <code>CopyException</code>, face orientation, and layers</td><td>Yes</td><td>Copy exceptions change the copiable values. Physical orientation tracks the faces of the underlying card. Continuous effects still apply to the resulting permanent.</td></tr>
+    <tr><td>Read casts from the preceding turn taken</td><td><code>TurnCasts</code>, <code>SpellsCastLastTurn</code>, and the last-turn observation column</td><td>Yes</td><td>One record moves across the turn boundary. Rules, text, and packed observations read the same previous turn. Snapshots share the record until a write.</td></tr>
+    <tr><td>Name a card, find its copies, or divide revealed cards</td><td><code>NameScope</code>, <code>SearchNamed</code>, and <code>PartitionPiles</code></td><td>Yes</td><td>A group narrows the vocabulary before the player commits a name. Search requires matching public cards. Both viewers see the public pile contents.</td></tr>
+    <tr><td>See a revealed card and retain what was learned</td><td>Viewer-scoped visibility, exact zone appearances, and <code>SeenLedger</code></td><td>Yes</td><td>Removing Telepathy hides the hand and preserves known printings. A shuffle retires prior library appearances and preserves Gravebane Zombie's instructed position.</td></tr>
+    <tr><td>Choose crew or saddle contributors, then tap them together</td><td><code>TapPower</code>, reserved appearances, and <code>PaymentReceipt</code></td><td>Yes</td><td>The player can finish at enough power or add another legal contributor. Reserving a lord before or after the creature it pumps uses the same pre-payment power.</td></tr>
+    <tr><td>Track exhaust use and the current permission to use it again</td><td>Shared announcement, use history, and effective reuse permission</td><td>Yes</td><td>An activation records that the ability was used. A continuous effect can change the current permission.</td></tr>
+    <tr><td>Prepare copies and commit their resolution order</td><td><code>PendingCopy</code>, <code>OrderSpellCopies</code>, and stack publication</td><td>Yes</td><td>A copy retains announced choices and applicable payment evidence. The copy's final assignment publishes together. Mirrorwing's order restores as a prefix and publishes at completion.</td></tr>
+    <tr><td>Choose and resume changing one exact stack entry</td><td><code>Target</code>, <code>VisibleTarget</code>, <code>RetargetSubjectView</code>, and the v11 stack join</td><td>Yes</td><td>Pass 10 names the exact stack target in initial offers and restored frames. Packed references join that stack row. The separate source link still identifies the permanent that produced the ability.</td></tr>
+    <tr><td>Inspect the exact permanent that Keep will retain</td><td><code>KeepTargetView</code>, typed offer subjects, and Academy preview</td><td>No</td><td>Keep carries the right ID and label. Its placement is a prompt button, which bypasses the board's target preview. The rail includes inspection for earlier chosen targets and omits the currently inherited one.</td></tr>
+    <tr><td>Resume a draft while the other seat sees committed play</td><td><code>Decision::Retarget</code>, viewer frames, and opt-in decision memory</td><td>No</td><td>The live continuation is actor-scoped. The memory log publishes each replacement pick to the other seat before the new assignment is on the stack.</td></tr>
+    <tr><td>Remember which public ability was targeted</td><td><code>DecisionReference</code> snapshots</td><td>No</td><td>Memory records a card appearance for the ability's source. Distinct abilities from that source produce identical target references.</td></tr>
+    <tr><td>Reopen saved evidence</td><td>Packed layout digest, viewer frame version, and replay Commands</td><td>Yes</td><td>The archive validates its original layout before filling appended columns. A frozen witness checks the retained Arena v1 frame hash. Current frames bind restored assignments and keep the original offer binding.</td></tr>
   </tbody>
 </table>
 
-<h2>Follow the same entry from the first choice through recovery</h2>
+<h2>One copy, one point of publication</h2>
 
-<p>When Bolt Bend targets one of two abilities, select the ability on the stack. On return to the game, the prompt should point to that same entry. The model should be able to join it to the same stack row that describes the ability's effects and current target.</p>
+<p>When Teach by Example copies Biogenic Upgrade, the actor can change the new copy's targets one slot at a time. On reconnect the actor should see the exact choices already made and the next inherited target. The other seat should see the copy and its completed assignment together when they reach the stack.</p>
 
 <lf-component name="before-after">
   <slot name="before">
-    <h3>The entry becomes its source</h3>
-    <p>Pass 9 resolves exact stack entries in the offer builder only during the retarget stage. The execution projection still sends the suspended subject through the reference helper that reads an ability's source.</p>
-    <lf-diff path="managym/src/decision_context.rs" lines="152-177"></lf-diff>
-    <lf-diff path="managym/src/agent/effect_execution.rs" lines="1989-1996"></lf-diff>
-    <lf-file path="managym/src/agent/continuation.rs" lines="455-484"></lf-file>
+    <h3>Memory publishes the first slot</h3>
+    <p>Decision memory classifies every <code>ChooseTarget</code> as public. The tick commits its record when that raw action succeeds. The retarget branch can still have two slots to choose.</p>
+    <lf-file path="managym/src/agent/decision_memory.rs" lines="970-979"></lf-file>
+    <lf-file path="managym/src/flow/tick.rs" lines="47-61"></lf-file>
   </slot>
   <slot name="after">
-    <h3>The entry stays the target</h3>
-    <p>Proposed. Give an exact target a shared viewer projection from <code>Target</code>. Join a stack target to the existing stack row and retain a separate source reference for effects that read the source. A live retarget subject, a chosen target, and a stack-target offer can then name the same entry. A pending copy whose original left the stack keeps its captured label and has no live original link.</p>
-    <lf-file path="managym/src/flow/zones.rs" lines="1545-1556"></lf-file>
-    <lf-file path="managym/src/agent/observation_encoder.rs" lines="380-394"></lf-file>
-    <lf-file path="academy/ui/src/lib/board/view.ts" lines="139-163"></lf-file>
+    <h3>Publish the completed assignment</h3>
+    <p>Proposed. Use the continuation and its bound actions to resume the draft. Emit public memory from the assignment that actually reaches the stack, using the same native targets and publication point. The retarget loop already owns that boundary and handles slots that required no offer.</p>
+    <lf-diff path="managym/src/flow/retarget.rs" lines="320-353"></lf-diff>
+    <lf-diff path="managym/src/agent/effect_execution.rs" lines="1989-2013"></lf-diff>
   </slot>
 </lf-component>
 
-<h3>Normal path, failure and recovery</h3>
+<h3>Normal path, failure, and recovery</h3>
 
-<p>Activate Weaponize the Monsters twice targeting the opponent, sacrificing Gray Ogre for one activation and Hill Giant for the other. Cast Bolt Bend and branch on its initial choice. Restore each game while Bolt Bend is asking for the new target. Text can identify the live subject by stack alias, and the native action changes the selected ability. Academy's first choice offers two unanchored labels. After restore, the two ability labels are “Deal 2 damage to target any target,” so the prompt's comparison with “Ability of Weaponize the Monsters” also misses that the subject label repeats.</p>
+<p>The same-source Bolt Bend witness selects one of two Weaponize the Monsters activations. The restored frame and packed input identify the selected activation. A stale revision or unknown offer leaves the game at that choice. A fresh Command changes just that activation's target. The same-name Counterspell witness keeps the selected Lightning Bolt and then resolves the copy to counter it. The expired Fork target remains legal to keep with no live inspection link.</p>
 
-<pre>CPython 3.13 development extension, MTG-589 at 8d4c2e346
-                                 First branch   Second branch
-Stack entry chosen for Bolt Bend          214             213
-Restored decision subject                 214             213
-Execution reference (native ID)           202             202
-Entry changed by Target You               214             213
-Packed policy buffers that differ           0</pre>
+<p>The memory reproduction enabled capture just before selecting the first slot of the Biogenic Upgrade copy. Each branch was snapshotted and restored immediately after the choice. The other seat's live context had no retarget assignment in all three branches.</p>
 
-<p>The same <code>Target You</code> action changed a different stack entry in each branch, while all buffers from the default observation space were identical. The other seat received no private assignment. The existing restored-copy test checks that every legal action encodes, which can pass with this loss of identity.</p>
+<pre>Choice                    Restored actor prefix   Copies on stack   Other seat's memory
+Target first Wind Drake   permanent 373          0                 ChooseTarget, Wind Drake appearance 181
+Target second Wind Drake  permanent 374          0                 ChooseTarget, Wind Drake appearance 360
+Keep Gray Ogre            permanent 370          0                 no visible choice</pre>
 
-<lf-file path="tests/semantic/test_text_observation.py" lines="2208-2218"></lf-file>
-<lf-file path="academy/ui/src/lib/board/prompt.ts" lines="49-58"></lf-file>
-
-<p>The recovery witness should assert opposite stack-row joins, reject a command bound to a stale revision or offer, and submit a fresh action that changes only the named ability. Retain the existing counterexample for an inherited target that has expired and is still legal to keep. The copy must still publish once, with the original division and the complete final assignment.</p>
+<p>The scope boundary therefore fails even though the established recovery tests pass. A recovery witness with decision memory enabled should compare both seats before and after publication. The actor's successfully submitted prefix must survive a restore, and a rejected command must leave the draft and records intact. When the final copy appears, its public record should agree with the native target order and shares. A forced slot, a repeated name, and an expired inherited target all need to survive the same path.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="stack-entry-reference" title="1. Preserve the stack entry across target selection and continuation" recommendation="Fix here">
-  <p>This work. Use the native stack identity when projecting exact targeting offers and continuation references. Academy can place the first choice on the matching stack entry and identify the restored subject by that entry. The policy relation can point to the existing stack row. Keep the ability source for rules and descriptions that actually refer to the source. Avoid a second target lookup in the UI and a special case for Bolt Bend. The same correction covers a chosen slot that refers to an ability.</p>
+<lf-component name="decision" id="target-publication" title="1. Publish memory at the completed assignment" recommendation="Fix here">
+  <p>This work. Interpret target choice in its native decision context. The same raw action selects an ordinary target or extends a suspended assignment. Preserve the latter in the actor's resumable state and record the final public result at <code>publish_copy</code> or <code>publish_targets</code>. A viewer-side filter would leave the intermediate choice in the native log and policy input. Retain the ordinary announcement path and the accepted-action journal, which serves replay and recovery.</p>
 </lf-component>
 
-<lf-component name="decision" id="keep-target-reference" title="2. Bind Keep to the target it keeps" recommendation="Fix here">
-  <p>This work. Teach by Example copied Lightning Bolt with either of two Wind Drakes as the inherited target. After restore, the typed Keep targets were 205 and 206. Both Academy offers read “Keep Wind Drake” and carried Teach by Example as their offer subject. Submitting Keep published a copy at 205 in one branch and 206 in the other. The labels for the two decisions should carry an exact reference the player can inspect. Keep the existing offer binding and derive its subject from the same inherited target used by the decision. When that appearance is unavailable, show the legal Keep offer with an unavailable target.</p>
-  <lf-diff path="managym/experience_projection.py" lines="625-654"></lf-diff>
-  <lf-file path="managym/src/decision_context.rs" lines="689-705"></lf-file>
+<lf-component name="decision" id="target-memory-identity" title="2. Remember the stack entry that was selected" recommendation="Fix here">
+  <p>This work. With decision memory enabled just before Bolt Bend's initial choice, selecting either ability records <code>Weaponize the Monsters</code> at appearance <code>101</code>. Use the exact public stack reference that the live decision already supplies. Capture the source's visible description as provenance if needed. Store the identity at emission so resolution, a later activation, or a source leaving play cannot rebind it. Treat raw IDs as provenance, and keep existing records readable. This also provides the identity needed when a completed retarget assignment names a stack ability.</p>
+  <lf-file path="managym/src/agent/decision_memory.rs" lines="492-512"></lf-file>
+  <lf-diff path="managym/src/agent/continuation.rs" lines="462-501"></lf-diff>
 </lf-component>
 
-<h3>Separate outcome · Publish execution results from the ledger's witnesses</h3>
+<lf-component name="decision" id="inspect-inherited-target" title="3. Let Academy inspect the target of Keep" recommendation="Fix here">
+  <p>This work. Keep one legal offer beside the prompt. Reuse the rail's existing target inspection for the exact inherited appearance, including keyboard access. An unavailable target keeps the offer and has no inspection link. Moving the offer onto the permanent would change how the confirmation is placed and could tie it to an object the rules still let the player keep after it has left.</p>
+  <lf-file path="academy/ui/src/lib/board/view.ts" lines="139-155"></lf-file>
+  <lf-diff path="academy/ui/src/lib/board/Rail.svelte" lines="433-452"></lf-diff>
+</lf-component>
 
-<p>MTG-630 owns per-mechanic release results. Read the ledger's cited test and its actual run or ignore result. The ledger has 138 tested, 84 needs and 56 out-of-scope rows, including 92 tested and 52 needs from MTG-589. The tested status records that a witness exists. MTG-611 and MTG-612 account for the three ignored witnesses. The report maps missing mechanics to rows and proposes follow-on groups.</p>
+<h3>Separate outcome · Publish execution results from the ledger</h3>
 
-<p>Preserve saved evidence when changing either projection. Use the existing v11 reference join where it can express the stack row and run the pinned-pilot check. Keep historical captures and Arena v1 hashes readable. The report records v2 as branch-only, so verify that assumption before changing its hash contract. The copy and library-redirect vocabulary changes become checkpoint compatibility commitments once trained weights use their tokens.</p>
+<p>MTG-630 owns release reporting. It can join each ledger citation to a witness's run result or ignore reason. MTG-611 and MTG-612 are already named on the three ignored witnesses. The report maps the remaining mechanics to rows and proposes follow-on groups.</p>
+
+<p>The copy-spell and library-redirect token renames become compatibility commitments once released weights use them. Preserve the recorded reader contracts when updating decision memory and check existing pilot behavior before shipping.</p>
 <lf-diff path="managym/src/cards/token_renames.rs" lines="11-35"></lf-diff>
 
 <h2>Questions for review</h2>
 
-<div data-question="q1" data-label="1. Stack reference">
-  <p>1. Can the existing stack-row join carry the selected ability everywhere a target reference is projected, while retaining a separate source link for ability explanations?</p>
+<div data-question="q1" data-label="1. Target publication">
+  <p>1. Can memory read the published assignment at the native stack boundary while the saved continuation remains the authority for an actor's draft?</p>
   <textarea></textarea>
 </div>
 
-<div data-question="q2" data-label="2. Inspect Keep">
-  <p>2. Can Keep use the existing target inspection affordance for both a stack entry and a permanent while remaining one legal offer?</p>
+<div data-question="q2" data-label="2. Stack identity in memory">
+  <p>2. What is the smallest compatible record that can preserve a stack entry and its source after both leave play?</p>
+  <textarea></textarea>
+</div>
+
+<div data-question="q3" data-label="3. Inspect Keep">
+  <p>3. Should the inherited target use the same inspection control as earlier chosen targets, with the existing Keep control submitting the action?</p>
   <textarea></textarea>
 </div>
