@@ -96,3 +96,8 @@
 
 - An empty cursor slice reports `tail_closed=false` because it has no group.
   `game_over` still describes the live position in that slice.
+
+# Review bb4bd37a8 choices taken headless (2026-12-02)
+
+- Took 1a (f1 read shape, f2 role cap, f3 `Journal<T>` → `Vec`), skipped f4 naming. Alternative: 1b all four.
+- Kept `tail_closed` (2a). Alternative: 2b cut until PR 3 confirms the latent/delta reading.
