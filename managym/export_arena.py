@@ -14,12 +14,29 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
 import managym
-from managym.card_capture import CapturedCards, CardSnapshot, Seat
+from managym.arena_log import (
+    ArenaGame,
+    ArenaObject,
+    ArenaPlayer,
+    ArenaSeat,
+    ArenaState,
+    ArenaZone,
+    write_log,
+)
+from managym.card_capture import CapturedCards, CardSnapshot, Seat, Zone
 from managym.recording import GameRecord
 from managym.replay import walk
 
-EXPORT_VERSION = "arena-card-log-v1"
-
+ZONES: tuple[Zone, ...] = (
+    "Hand",
+    "Library",
+    "Battlefield",
+    "Graveyard",
+    "Stack",
+    "Exile",
+    "Command",
+)
+SEATS: tuple[ArenaSeat, ArenaSeat] = (1, 2)
 PUBLIC_ZONES = {"Battlefield", "Graveyard", "Stack", "Exile", "Command"}
 
 
@@ -87,157 +104,83 @@ def export_capture(
             raise ValueError(f"verified Arena printing differs: {key} ({card.name})")
         return int(printings[key]["arena_id"])
 
-    lines = [
-        f"# Manabot {EXPORT_VERSION}; synthetic offline projection; never submit to 17Lands"
-    ]
-
-    def emit(blob: dict[str, JsonValue], label: str = "") -> None:
-        lines.append(
-            "[UnityCrossThreadLogger]" + label + json.dumps(blob, separators=(",", ":"))
-        )
-
-    def gre(message: dict[str, JsonValue]) -> None:
-        emit({"greToClientEvent": {"greToClientMessages": [message]}})
-
-    initial = captured.capture.initial
-    gre(
-        {
-            "type": "GREMessageType_ConnectResp",
-            "systemSeatIds": [viewer + 1],
-            "connectResp": {
-                "deckMessage": {
-                    "deckCards": [
-                        arena_id(c)
-                        for c in initial
-                        if c.owner == viewer and c.origin == "deck"
-                    ],
-                    "sideboardCards": [
-                        arena_id(c)
-                        for c in initial
-                        if c.owner == viewer and c.origin == "outside"
-                    ],
-                }
-            },
-        }
-    )
-    cards = {c.copy_id: c for c in initial}
-    objects: dict[tuple[int, int], int] = {}
-
-    def state(turn: int, opening: bool = False) -> None:
-        visible = [
-            c
-            for c in cards.values()
-            if c.zone in PUBLIC_ZONES or c.owner == viewer and c.zone == "Hand"
-        ]
-        for card in visible:
-            objects.setdefault((card.copy_id, card.incarnation), len(objects) + 1)
-        game_objects: list[JsonValue] = [
-            {
-                "type": "GameObjectType_Card",
-                "ownerSeatId": c.owner + 1,
-                "instanceId": objects[c.copy_id, c.incarnation],
-                "overlayGrpId": arena_id(c),
-            }
-            for c in visible
-        ]
-        # Opponent hand/library identities and even hidden object IDs are absent.
-        zones: list[JsonValue] = []
-        for seat in (0, 1):
-            for zone_id, zone in enumerate(
-                (
-                    "Hand",
-                    "Library",
-                    "Battlefield",
-                    "Graveyard",
-                    "Stack",
-                    "Exile",
-                    "Command",
-                ),
-                start=seat * 10 + 1,
-            ):
-                zone_cards = [
-                    c for c in cards.values() if c.owner == seat and c.zone == zone
-                ]
-                visible_zone = zone in PUBLIC_ZONES or seat == viewer and zone == "Hand"
-                ids = (
-                    [objects[c.copy_id, c.incarnation] for c in zone_cards]
-                    if visible_zone
-                    else []
-                )
-                if opening and seat == viewer and zone == "Hand":
-                    ids = [
-                        objects[c, cards[c].incarnation]
-                        for c in captured.capture.opening[viewer]
-                    ]
-                zones.append(
-                    {
-                        "zoneId": zone_id,
-                        "type": "ZoneType_" + zone,
-                        "ownerSeatId": seat + 1,
-                        "objectInstanceIds": ids,
-                        "objectCount": len(zone_cards),
-                    }
-                )
-        turn_info: dict[str, JsonValue] = {
-            "turnNumber": turn,
-        }
-        if opening:
-            turn_info.update(
-                phase="Phase_Beginning", step="Step_Upkeep", activePlayer=1
-            )
-        gre(
-            {
-                "type": "GREMessageType_GameStateMessage",
-                "systemSeatIds": [viewer + 1],
-                "gameStateMessage": {
-                    "gameInfo": {"matchID": match_id},
-                    "turnInfo": turn_info,
-                    "gameObjects": game_objects,
-                    "zones": zones,
-                },
-            }
-        )
-
-    state(1, opening=True)
-    for move in captured.capture.moves:
-        cards[move.card.copy_id] = move.card
-        state(move.turn)
-    state(captured.turn)
-    # The client needs >5 actual state messages to retain game data. Very short
-    # synthetic fixtures are outside this subset; do not pad invented transitions.
     if len(captured.capture.moves) + 2 <= 5:
         raise ValueError("game too short for pinned client's retained-history subset")
-    result = "ResultType_Draw" if winner is None else "ResultType_WinLoss"
-    winner = None if winner is None else winner + 1
-    emit(
-        {
-            "StartingTeamId": 1,
-            "WinningTeamId": winner,
-            "WinningType": result,
-            "WinningReason": reason,
-            "GameNumber": 1,
-        },
-        "LogBusinessEvents ",
+    initial = captured.capture.initial
+    viewer_seat = SEATS[viewer]
+    players = tuple(
+        ArenaPlayer(
+            seat=seat,
+            deck_cards=tuple(
+                arena_id(c) for c in initial if c.owner == index and c.origin == "deck"
+            )
+            if seat == viewer_seat
+            else (),
+            sideboard_cards=tuple(
+                arena_id(c)
+                for c in initial
+                if c.owner == index and c.origin == "outside"
+            )
+            if seat == viewer_seat
+            else (),
+        )
+        for index, seat in enumerate(SEATS)
     )
-    emit(
-        {
-            "matchGameRoomStateChangedEvent": {
-                "gameRoomInfo": {
-                    "finalMatchResult": {
-                        "resultList": [
-                            {
-                                "scope": "MatchScope_Game",
-                                "winningTeamId": winner,
-                                "result": result,
-                                "reason": reason,
-                            }
-                        ]
-                    }
-                }
-            }
-        }
+    cards = {c.copy_id: c for c in initial}
+    instances: dict[tuple[int, int], int] = {}
+    zone_ids = {
+        (seat, zone): number
+        for seat in SEATS
+        for number, zone in enumerate(ZONES, start=(seat - 1) * 10 + 1)
+    }
+
+    def state(turn: int, opening: bool = False) -> ArenaState:
+        objects: list[ArenaObject] = []
+        zones: list[ArenaZone] = []
+        for (seat, zone), zone_id in zone_ids.items():
+            zone_cards = [
+                c for c in cards.values() if c.owner == seat - 1 and c.zone == zone
+            ]
+            ids = []
+            if zone in PUBLIC_ZONES or seat == viewer_seat and zone == "Hand":
+                for card in zone_cards:
+                    instance = instances.setdefault(
+                        (card.copy_id, card.incarnation), len(instances) + 1
+                    )
+                    objects.append(ArenaObject(instance, arena_id(card), seat, zone_id))
+                    ids.append(instance)
+                if opening and zone == "Hand":
+                    ids = [
+                        instances[c, cards[c].incarnation]
+                        for c in captured.capture.opening[viewer]
+                    ]
+            zones.append(ArenaZone(zone_id, zone, seat, tuple(ids), len(zone_cards)))
+        return ArenaState(
+            turn,
+            tuple(zones),
+            tuple(objects),
+            active_seat=1 if opening else None,
+            phase="Phase_Beginning" if opening else None,
+            step="Step_Upkeep" if opening else None,
+        )
+
+    states = [state(1, opening=True)]
+    for move in captured.capture.moves:
+        cards[move.card.copy_id] = move.card
+        states.append(state(move.turn))
+    states.append(state(captured.turn))
+    return write_log(
+        ArenaGame(
+            match_id=match_id,
+            players=(players[0], players[1]),
+            viewer_seats=(viewer_seat,),
+            starting_seat=1,
+            winner_seat=None if winner is None else SEATS[winner],
+            result="draw" if winner is None else "win_loss",
+            states=tuple(states),
+            reason=reason,
+        )
     )
-    return "\n".join(lines) + "\n"
 
 
 def coverage() -> dict[str, int]:
