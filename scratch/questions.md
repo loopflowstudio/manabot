@@ -183,3 +183,11 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     In MLX, float32 starts at the relation reduction and ends where context
     joins the object and action streams. The eight parity cases pass with
     the current checkpoint and tolerance contracts.
+
+40. Review `167a9710f` finding 1 (exact stack-target ownership: frame and
+    viewer stack targets can disagree; execution operand source unchecked) is
+    held for ship review under the plan's stop rule rather than built as pass
+    17. Every pass since 12 has closed one cross-record gap and the next review
+    found another; they are one question of what an exact capture promises
+    (Q1). Alternative passed over: pass 17 builds the check, which the review
+    marks as this work and which is about one pass.

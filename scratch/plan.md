@@ -1,11 +1,10 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Passes 1–16 are built on `origin/main` `8a44f87b9`. Pass 16 closes
-the three implementation findings from review `8ef4a9110`. The capture
-contract (Q1a/1b, including the Omen profile and omitted resolution-root
-link) and the preparation budget for the fresh default (Q2a/2b) go to ship
-review. If review finds another header or source gap of the same kind, stop
-the implementation loop and take the remaining contract to ship review.
+Status: Passes 1–16 are built on `origin/main` `8a44f87b9`; the
+implementation loop has stopped. Review `167a9710f` of pass 16 found one
+more capture-recovery gap of the kind the plan said would end the loop
+(exact stack-target ownership, Deferred findings). It goes to ship review
+with the capture contract (Q1a/1b) and the fresh-default budget (Q2a/2b).
 
 ## Docs
 
@@ -487,6 +486,21 @@ is `managym/src/flow/resolution.rs::catalog_join_misses`.
 
 ## Deferred findings
 
+- **Review `167a9710f` finding 1: exact stack-target ownership** (held
+  for ship review with Q1 under the stop rule; questions.md 40). Bolt Bend
+  over two Wildheart Invokers: changing only `ClauseTarget.stack_object_id`
+  (223 → 222) reopens through viewer import and packed reopen, and text and
+  preparation follow the frame (prepared object row 83 → 84). Changing only
+  the execution token's stack join to an ability of another Invoker passes
+  recovery while the reference slot still names permanent 203. Fix: on viewer
+  import, check the frame's live stack-ability targets against the stack
+  owner's `StackObjectData.targets` (ordered live stack-ability targets only;
+  a departed permanent shortens the full list); on packed rows and execution
+  operands, compare existing source joins when both sides carry live
+  identities, keeping the per-token operand authoritative for two activations
+  of one source. Tests: the three probes above. About one pass in
+  `managym/src/agent/continuation.rs` (`stack_associations`) and
+  `managym/src/python/observation_batch/archive.rs`.
 - **Review `8ef4a9110` finding 3** (exact-capture promise per observation,
   required headers/root link, authoritative spell profile) is Q1a/1b below,
   unchanged; it adds a published capture field. Finding 5 (fresh default
