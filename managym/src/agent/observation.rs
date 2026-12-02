@@ -2631,8 +2631,7 @@ impl Observation {
             } => game.state.card_id(object).is_some_and(|card| {
                 game.card_ability_in_zone(player, card, ability_index)
                     .is_some_and(|ability| {
-                        let ability = game.priced_card_ability(player, card, ability);
-                        !game.activation_catalog_program(object, ability_index, &ability)
+                        !game.activation_catalog_program(object, ability_index, ability)
                     })
             }),
             _ => false,

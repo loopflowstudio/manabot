@@ -4,8 +4,11 @@
 use super::{FrozenTable, ObservationBatch, ObservationLayout, PackedTableLayout};
 use crate::agent::{
     continuation::{
-        is_spell_resolution_link, is_stack_ability, kind as frame_kind,
-        require_complete_stack_association, stack_frame_kind, stack_header_source_matches,
+        kind as frame_kind,
+        stack::{
+            is_spell_resolution_link, is_stack_ability, stack_frame_kind, PackedStackFrame,
+            StackOwners,
+        },
     },
     observation_encoder::{ActionOverflow, FactKind},
     observation_extents::{joins, Join},
@@ -495,11 +498,10 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
     let relations = &tables["relations"];
     // Frame headers are numbered consecutively from one in relation order.
     let mut last_frame = 0_i32;
-    let mut stack_frames = std::collections::BTreeSet::new();
     let mut has_spell_resolution = false;
     let stack = &tables["stack"];
     let stack_start = objects.last().expect("stack object range").start;
-    let stack_count = stack.rows(game).len();
+    let mut owners = StackOwners::new(stack.rows(game).len());
     let stack_row = |slot: i32| stack.rows(game).nth((i64::from(slot) - 1) as usize);
     let stack_kind = |row: &[u8]| {
         let flag = |column: usize| i32::from(row[stack.columns[column]]);
@@ -513,6 +515,17 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
     for row in relations.rows(game) {
         let frame = relations.integer(row, relation::FRAME);
         let kind = relations.integer(row, relation::KIND);
+        if matches!(kind, 1 | 11) {
+            require(
+                last_frame.checked_add(1) == Some(frame),
+                "invalid continuation frame header",
+            )?;
+            last_frame = frame;
+        }
+        require(
+            (1..=last_frame).contains(&frame),
+            "invalid continuation frame reference",
+        )?;
         if relations.columns.len() > relation::STACK {
             let slot = relations.integer(row, relation::STACK);
             require(
@@ -531,23 +544,24 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
                             )
                         }
                         1 => {
-                            let kind = stack_kind(object);
-                            kind != 0
-                                && kind == relations.integer(row, relation::FRAME_KIND)
-                                && stack.integer(object, stack::DEFINITION)
-                                    == relations.integer(row, relation::SOURCE_DEFINITION)
-                                && stack.integer(object, stack::ABILITY)
-                                    == relations.integer(row, relation::ABILITY)
-                                && stack.integer(object, stack::MODE)
-                                    == relations.integer(row, relation::MODE)
-                                && stack_header_source_matches(
-                                    kind,
-                                    relations.integer(row, relation::SOURCE),
-                                    stack.integer(object, stack::SOURCE),
-                                    stack_start,
-                                    slot,
-                                )
-                                && stack_frames.insert(slot)
+                            let entry = PackedStackFrame {
+                                kind: stack_kind(object),
+                                source: stack.integer(object, stack::SOURCE),
+                                program: [stack::DEFINITION, stack::ABILITY, stack::MODE]
+                                    .map(|col| stack.integer(object, col)),
+                            };
+                            let header = PackedStackFrame {
+                                kind: relations.integer(row, relation::FRAME_KIND),
+                                source: relations.integer(row, relation::SOURCE),
+                                program: [
+                                    relation::SOURCE_DEFINITION,
+                                    relation::ABILITY,
+                                    relation::MODE,
+                                ]
+                                .map(|col| relations.integer(row, col)),
+                            };
+                            entry.matches_header(&header, stack_start, slot)
+                                && owners.claim((slot - 1) as usize, (frame - 1) as usize)
                         }
                         2 => is_stack_ability(stack_kind(object)),
                         _ => false,
@@ -555,20 +569,9 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
                 "invalid packed continuation stack association",
             )?;
         }
-
-        if matches!(kind, 1 | 11) {
-            require(
-                last_frame.checked_add(1) == Some(frame),
-                "invalid continuation frame header",
-            )?;
-            last_frame = frame;
-        }
-        require(
-            (1..=last_frame).contains(&frame),
-            "invalid continuation frame reference",
-        )?;
     }
-    require_complete_stack_association(stack_frames.len(), stack_count, has_spell_resolution)
+    owners
+        .finish(has_spell_resolution)
         .map_err(PyValueError::new_err)?;
     for (key, col) in [
         ("relations", relation::PARENT),

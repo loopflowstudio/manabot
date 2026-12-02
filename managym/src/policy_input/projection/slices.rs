@@ -2,15 +2,14 @@
 
 use super::{Batch, Prepared, OBJECTS};
 use crate::agent::continuation::{
-    is_spell_resolution_link, kind, require_complete_stack_association, stack_frame_kind,
-    stack_header_source_matches,
+    kind,
+    stack::{is_spell_resolution_link, stack_frame_kind, PackedStackFrame, StackOwners},
 };
 use crate::cards::tokens::printed_programs::{
     CatalogSliceKey, ACTIVATION_SLICE, SPELL_SLICE, TRIGGER_SLICE,
 };
 use crate::policy_input::read_i32;
 
-#[derive(Default)]
 struct FrameProgram {
     key: Option<CatalogSliceKey>,
     clause: i32,
@@ -130,15 +129,11 @@ impl Batch<'_> {
             .map(|name| a.field(name));
 
         let mut spell_parents = Vec::new();
-        let mut stack_frames = Vec::new();
         let mut resolving_spells = Vec::new();
         for row in 0..self.rows {
             let mut frames = Vec::<FrameProgram>::new();
             let mut asking = None;
-            let stack_count = stacks.count(row);
-            stack_frames.clear();
-            stack_frames.resize(stack_count, 0);
-            let mut linked_frames = 0;
+            let mut owners = StackOwners::new(stacks.count(row));
 
             for (slot, relation) in relations.group(row).enumerate() {
                 let relation_kind = relation_kind.integer(relation);
@@ -225,25 +220,23 @@ impl Batch<'_> {
                             }
                             resolving_spells.push((id, index));
                         } else {
+                            let entry = PackedStackFrame {
+                                kind: stack_kind,
+                                source: stack_source.integer(object),
+                                program: [stack_definition, stack_ability, stack_mode]
+                                    .map(|field| field.integer(object)),
+                            };
+                            let header = PackedStackFrame {
+                                kind: frame_kind,
+                                source: source.integer(relation),
+                                program: [source_definition, ability, mode],
+                            };
                             if relation_kind != 1
-                                || stack_kind == 0
-                                || stack_kind != frame_kind
-                                || stack_definition.integer(object) != source_definition
-                                || stack_ability.integer(object) != ability
-                                || stack_mode.integer(object) != mode
-                                || !stack_header_source_matches(
-                                    stack_kind,
-                                    source.integer(relation),
-                                    stack_source.integer(object),
-                                    stack_start,
-                                    stack,
-                                )
-                                || stack_frames[index] != 0
+                                || !entry.matches_header(&header, stack_start, stack)
+                                || !owners.claim(index, frames.len() - 1)
                             {
                                 return Err("invalid packed continuation stack association".into());
                             }
-                            stack_frames[index] = id;
-                            linked_frames += 1;
                             out.indexes[stack_rows + row * stack_cap + index] = slice;
                         }
                     }
@@ -272,20 +265,15 @@ impl Batch<'_> {
                     }
                 }
             }
-            require_complete_stack_association(
-                linked_frames,
-                stack_count,
-                !resolving_spells.is_empty(),
-            )?;
-            spell_parents.extend(
-                resolving_spells
-                    .drain(..)
-                    .map(|(frame, stack)| SpellParent {
+            if let Some(owners) = owners.finish(!resolving_spells.is_empty())? {
+                spell_parents.extend(resolving_spells.drain(..).map(|(frame, stack)| {
+                    SpellParent {
                         row,
                         frame,
-                        parent: stack_frames[stack],
-                    }),
-            );
+                        parent: owners[stack] as i32 + 1,
+                    }
+                }));
+            }
 
             for (slot, (action, focus)) in actions.group(row).zip(focus.group(row)).enumerate() {
                 let key = if offer_misses.integer(action) != 0 {

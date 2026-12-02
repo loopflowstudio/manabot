@@ -357,6 +357,15 @@ to flipping the fresh default in this PR at ship-review.
 - The Rust observation field audit under the post-sync per-set test root and
   workspace-wide rustfmt differences outside the passes are left to CI.
 
+### Compression verification
+
+Five Rust continuation tests and 24 focused Python cases passed with the
+CPython 3.13 development wheel. The Python cases covered packed and text
+stack recovery, repeated activations, spell resolution, repriced offers,
+landcycling and the pinned pilot. Comparing the installed catalog against
+`384ddc204` gave identical vocabularies, embedding row counts, and array
+shapes, dtypes and values for all 12 joined buffers and all 8 legacy buffers.
+
 ### Cost measurements (pass 8)
 
 The first run used 64 distinct midgame observations from

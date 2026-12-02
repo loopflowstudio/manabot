@@ -19,7 +19,12 @@ from manabot.backends.torch.checkpoint import (
 )
 from manabot.backends.torch.learner import Learner as TorchLearner
 from manabot.backends.torch.policy import ActorCritic, ObjectEncoder, PolicyInference
-from manabot.env.observation import ObservationSpace, columns, encode_policy_batch
+from manabot.env.observation import (
+    ObservationSpace,
+    column,
+    columns,
+    encode_policy_batch,
+)
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.model.architecture import architecture_identity
 from manabot.model.writer_catalog import writer_catalog
@@ -58,12 +63,7 @@ def fetch_choice() -> managym.Observation:
         managym.ActionEnum.PRIORITY_ACTIVATE_ABILITY,
         *([managym.ActionEnum.PRIORITY_PASS_PRIORITY] * 8),
     ):
-        action = next(
-            i
-            for i, offer in enumerate(obs.action_space.actions)
-            if offer.action_type == kind
-        )
-        obs, *_ = env.step(action)
+        obs = _step_offer(env, obs, kind)
         if any(
             frame.effect_execution_reference_positions for frame in obs.continuation
         ):
@@ -143,6 +143,16 @@ def _step_offer(
     return env.step(index)[0]
 
 
+def _replace_table(
+    space: ObservationSpace,
+    batch: managym.ObservationBatch,
+    table: str,
+    rows: np.ndarray,
+) -> managym.ObservationBatch:
+    valid = rows[..., column(table, "valid")] == 1
+    return packed_batch(batch, {table: pack_rows(space, table, rows, valid)})
+
+
 def _capture_with_frames(capture: str, frames: list[dict[str, object]]) -> str:
     payload = json.loads(capture)
     payload.pop("digest")
@@ -161,8 +171,7 @@ def _stack_text(text: str) -> str:
     ]
 
 
-def stacked_spell_positions() -> dict[str, managym.Observation]:
-    """A printed Omen and the retained programs of a prepared spell and its copy."""
+def _stacked_omen() -> managym.Observation:
     actions = managym.ActionEnum
     omen = priority_root(
         ("Twinmaw Stormbrood",), ("Mountain", "Mountain"), opponent=("Gray Ogre",)
@@ -175,6 +184,11 @@ def stacked_spell_positions() -> dict[str, managym.Observation]:
         frame.spell_profile == 2 and not frame.reads_own_program and not frame.program
     )
 
+    return stacked
+
+
+def _prepared_spell_and_copy() -> managym.Observation:
+    actions = managym.ActionEnum
     crafter = priority_root(
         ("Heartwood Crafter",), ("Forest",) * 5 + ("Codie, Ravenous Codex",)
     )
@@ -192,11 +206,11 @@ def stacked_spell_positions() -> dict[str, managym.Observation]:
     copy, original = prepared.continuation[:2]
     assert copy.reads_own_program and original.reads_own_program
     assert copy.program == original.program and original.program
-    return {"stacked Omen": stacked, "prepared spell and copy": prepared}
+    return prepared
 
 
 def test_stacked_omen_reads_its_printed_profile() -> None:
-    obs = stacked_spell_positions()["stacked Omen"]
+    obs = _stacked_omen()
     joined = _model()
     space = joined.observation_space
     batch = encode_policy_batch(space, [obs])
@@ -301,18 +315,11 @@ def test_stack_programs_follow_object_identity() -> None:
     with pytest.raises(ValueError, match="continuation stack association"):
         restore(mismatched)
 
-    kind, stack, valid = columns("relations", "kind", "stack", "valid")
+    kind, stack = columns("relations", "kind", "stack")
     relations = observation_arrays(space, obs)["relations"][None]
     headers = (relations[..., kind] == 1) & (relations[..., stack] != 0)
     relations[..., stack][headers] = relations[..., stack][headers][::-1]
-    mismatched_batch = packed_batch(
-        batch,
-        {
-            "relations": pack_rows(
-                space, "relations", relations, relations[..., valid] == 1
-            )
-        },
-    )
+    mismatched_batch = _replace_table(space, batch, "relations", relations)
     with pytest.raises(
         ValueError, match="invalid packed continuation stack association"
     ):
@@ -364,8 +371,8 @@ def test_stack_ability_headers_bind_the_recorded_source(departed: bool) -> None:
         _capture_with_frames(capture.capture_json, frames[::-1])
     ).text
     assert _stack_text(reordered_text) == _stack_text(capture.text)
-    stack_link, source, source_definition, valid = columns(
-        "relations", "stack", "source", "source_definition", "valid"
+    stack_link, source, source_definition = columns(
+        "relations", "stack", "source", "source_definition"
     )
     space = ObservationSpace()
     batch = encode_policy_batch(space, [obs])
@@ -406,14 +413,7 @@ def test_stack_ability_headers_bind_the_recorded_source(departed: bool) -> None:
         )
     with pytest.raises(TextEncodingError, match="continuation stack association"):
         render_decision(_capture_with_frames(capture.capture_json, frames))
-    mismatched = packed_batch(
-        batch,
-        {
-            "relations": pack_rows(
-                space, "relations", relations, relations[..., valid] == 1
-            )
-        },
-    )
+    mismatched = _replace_table(space, batch, "relations", relations)
     for model in models:
         with pytest.raises(
             ValueError, match="invalid packed continuation stack association"
@@ -587,9 +587,7 @@ def test_resolving_spell_inherits_its_stack_program(retained: bool) -> None:
             managym.Observation.from_json(
                 viewer_json, continuation_json=json.dumps(historical_frames)
             )
-        relation_kind, frame, stack, valid = columns(
-            "relations", "kind", "frame", "stack", "valid"
-        )
+        relation_kind, frame, stack = columns("relations", "kind", "frame", "stack")
         relations = observation_arrays(space, obs)["relations"][None]
         headers = relations[..., relation_kind] == 1
         spell_headers = headers & np.isin(relations[..., frame], [1, 2])
@@ -599,17 +597,7 @@ def test_resolving_spell_inherits_its_stack_program(retained: bool) -> None:
         for mask, links in ((spell_headers, [2, 1]), (root_header, [2])):
             mismatched_relations = relations.copy()
             mismatched_relations[..., stack][mask] = links
-            mismatched = packed_batch(
-                batch,
-                {
-                    "relations": pack_rows(
-                        space,
-                        "relations",
-                        mismatched_relations,
-                        relations[..., valid] == 1,
-                    )
-                },
-            )
+            mismatched = _replace_table(space, batch, "relations", mismatched_relations)
             with pytest.raises(
                 ValueError, match="invalid packed continuation stack association"
             ):
@@ -639,7 +627,7 @@ def test_observation_rejects_a_different_spell_continuation() -> None:
 
 
 def test_legacy_fact_budget_excludes_retained_spell_programs() -> None:
-    obs = stacked_spell_positions()["prepared spell and copy"]
+    obs = _prepared_spell_and_copy()
     ordinary = ObservationSpace()
     original = encode_policy_batch(ordinary, [obs])
     tables = original.tables()
@@ -815,19 +803,12 @@ def test_targeted_abilities_on_one_source_join_distinct_stack_rows(
         render_decision(_capture_with_frames(live.capture_json, incomplete))
 
     # Bypass JSON admission to exercise the packed readers independently.
-    kind, stack_column, valid = columns("relations", "kind", "stack", "valid")
+    kind, stack_column = columns("relations", "kind", "stack")
     relations = observation_arrays(space, stacked)["relations"][None]
     bolt_bend = (relations[..., kind] == 1) & (relations[..., stack_column] == 1)
     assert bolt_bend.sum() == 1
     relations[..., stack_column][bolt_bend] = 0
-    incomplete_batch = packed_batch(
-        batch,
-        {
-            "relations": pack_rows(
-                space, "relations", relations, relations[..., valid] == 1
-            )
-        },
-    )
+    incomplete_batch = _replace_table(space, batch, "relations", relations)
     with pytest.raises(ValueError, match=error):
         model.prepare(incomplete_batch)
     with pytest.raises(ValueError, match=error):
@@ -867,7 +848,7 @@ def test_targeted_abilities_on_one_source_join_distinct_stack_rows(
 
     retarget_batch = encode_policy_batch(space, [retarget])
     arrays = observation_arrays(space, retarget)
-    stack_column, valid_fact = columns("facts", "reference_stack", "valid")
+    stack_column = column("facts", "reference_stack")
     [fact] = np.flatnonzero(arrays["facts"][:, stack_column])
     assert arrays["facts"][fact, stack_column] == stack_slot + 2
     # The resolving Bolt Bend is still the topmost stack entry.
@@ -918,10 +899,7 @@ def test_targeted_abilities_on_one_source_join_distinct_stack_rows(
 
         facts = arrays["facts"][None]
         facts[0, fact, stack_column] = 1  # The resolving spell is not an ability.
-        invalid = packed_batch(
-            retarget_batch,
-            {"facts": pack_rows(space, "facts", facts, facts[..., valid_fact] == 1)},
-        )
+        invalid = _replace_table(space, retarget_batch, "facts", facts)
         with pytest.raises(ValueError, match="invalid continuation target stack row"):
             model.prepare(invalid)
         with pytest.raises(ValueError, match="invalid execution stack target"):
@@ -961,12 +939,7 @@ def test_saved_policy_reads_archived_inline_trigger(tmp_path: Path) -> None:
         managym.ActionEnum.PRIORITY_PASS_PRIORITY,
         managym.ActionEnum.PRIORITY_PASS_PRIORITY,
     ):
-        index = next(
-            index
-            for index, offer in enumerate(obs.action_space.actions)
-            if offer.action_type == kind
-        )
-        obs = env.step(index)[0]
+        obs = _step_offer(env, obs, kind)
     [(index, trigger)] = [
         (index, frame) for index, frame in enumerate(obs.continuation) if frame.asks
     ]
@@ -1293,13 +1266,9 @@ def test_printed_trigger_mode_joins_after_source_departs(mode_index: int) -> Non
         actions.PRIORITY_PASS_PRIORITY,
         actions.PRIORITY_PASS_PRIORITY,
     ):
-        index = next(
-            i
-            for i, offer in enumerate(obs.action_space.actions)
-            if offer.action_type == kind
-            and (kind != actions.CHOOSE_TARGET or offer.focus == [source])
+        obs = _step_offer(
+            env, obs, kind, focus=source if kind == actions.CHOOSE_TARGET else None
         )
-        obs = env.step(index)[0]
     assert all(p.id != source for p in obs.agent_permanents)
     [asking] = [frame for frame in obs.continuation if frame.asks == 2]
     assert asking.source.definition == definition
@@ -1422,10 +1391,7 @@ def test_continuation_occurrences_follow_program_roles(
     )
     space = model.observation_space
     facts = observation_arrays(space, obs)["facts"][None]
-    columns = managym.observation_layout()["facts"]["columns"]
-    role, ordinal, valid = (
-        columns[key]["index"] for key in ("program_role", "value_2", "valid")
-    )
+    role, ordinal = columns("facts", "program_role", "value_2")
     live_program = facts[0, :, role] != 0
     assert facts[0, live_program, role].tolist() == [1, 2, 3, 4, 4, 1]
     packed = encode_policy_batch(space, [obs])
@@ -1435,9 +1401,7 @@ def test_continuation_occurrences_follow_program_roles(
     # The host groups by frame and occurrence role even if a packed producer
     # does not reset ordinal at the two occurrence boundaries.
     facts[0, live_program, ordinal] = np.arange(6)
-    altered = packed_batch(
-        packed, {"facts": pack_rows(space, "facts", facts, facts[..., valid] == 1)}
-    )
+    altered = _replace_table(space, packed, "facts", facts)
     prepared = model.prepare(altered).facts.programs
     assert prepared is not None
     assert prepared.schedule.lengths == programs.schedule.lengths
@@ -1660,10 +1624,7 @@ def test_invalid_frame_parent_fails_preparation(
     model = _model()
     space = model.observation_space
     obs = _program_choice(fetch_choice, nested=True)
-    columns = managym.observation_layout()["relations"]["columns"]
-    frame, kind, parent_column, valid = (
-        columns[key]["index"] for key in ("frame", "kind", "parent", "valid")
-    )
+    frame, kind, parent_column = columns("relations", "frame", "kind", "parent")
     relations = observation_arrays(space, obs)["relations"][None]
     relation = np.flatnonzero(
         (relations[0, :, frame] == 1) & (relations[0, :, kind] == relation_kind)
@@ -1673,13 +1634,8 @@ def test_invalid_frame_parent_fails_preparation(
         relations[0, relations[0, :, frame] == 1, parent_column] = parent
     else:
         relations[0, relation, parent_column] = parent
-    malformed = packed_batch(
-        encode_policy_batch(space, [obs]),
-        {
-            "relations": pack_rows(
-                space, "relations", relations, relations[..., valid] == 1
-            )
-        },
+    malformed = _replace_table(
+        space, encode_policy_batch(space, [obs]), "relations", relations
     )
     with pytest.raises(ValueError, match=message):
         device_input(model, malformed)
@@ -1760,7 +1716,8 @@ def joined_policy_positions(
         targets,
         _program_choice(fetch_choice, nested=True),
         _stacked_earth_rumble(),
-        *stacked_spell_positions().values(),
+        _stacked_omen(),
+        _prepared_spell_and_copy(),
     ]
 
 

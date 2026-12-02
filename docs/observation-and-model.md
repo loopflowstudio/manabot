@@ -268,10 +268,7 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
 
 space = ObservationSpace(ObservationConfig())
-agent = ActorCritic(
-    space,
-    ModelConfig(stream_norm=True),
-)
+agent = ActorCritic(space, ModelConfig(stream_norm=True))
 obs, _ = managym.Env(seed=0).reset(Match(MatchConfig(world="world")).to_rust())
 with PolicyInference(agent) as scope:
     probs, value = evaluate_observation(scope, space, obs)
@@ -280,67 +277,35 @@ print(len(probs), round(sum(probs), 6))
 # e.g. 2 1.0
 ```
 
-One rule organizes the change: **a continuation frame owns its program, the
-objects that program names, its parent, and whether it is the frame asking for
-this decision.**
+Each continuation frame owns its program and the references used to read it.
 
-- **Frame-owned continuation programs.** Each `ContinuationProgram` fact's GRU
-  state adds to its own `frame_context` slot, and the frame ordinal `id` reads
-  zero. Two frames controlled by the same player keep separate program
-  contexts. A program whose frame exceeds relation capacity raises
-  `managym.ObservationCapacity`.
-- **Reference joins inside execution programs.** At each `effect_execution`
-  reference token (`facts.program_role` = 4), preparation follows the 1-based slot
-  to the frame's kind-10 relation row. The program GRU receives the joined
-  object's embedding or the available card-definition embedding for a departed
-  object. An operand that targets a live stack ability reads the exact stack
-  entry in `facts.reference_stack`. This join is per token, so two activations
-  from the same source can share a legacy reference slot and still supply
-  distinct embeddings. The slot integer and the relation `ordinal` read zero.
-  Swapping slot ordinals leaves the program encoding unchanged, while changing
-  the referenced object's state or departed definition changes the encoding
-  and propagates gradients back to objects and definitions. Plain numeric tokens (`kept on
-  top: 2`, `X: 1`, `frame.program` amounts) remain numeric. Source-program
-  clause references receive the mean embedding of the clause's eligible
-  targets for an object selector and the first eligible player for a player
-  selector. An empty selection contributes zero.
-- **Top-down parent propagation and the asking frame.** `frame_context`
-  propagates from parent to child along host-indexed `relation::PARENT` edges
-  through a residual MLP per nesting depth (zero device work when frames are
-  unnested). Cyclic, self-referential, conflicting or out-of-range parent edges
-  raise `ValueError` during `prepare`. All live objects receive the mean
-  across relation rows plus the propagated context of the frame asking for
-  the decision (`relations.asks`). Priority, combat declarations, opening
-  choices and captures predating `asks` use the mean alone.
-- **Printed ability, mode and clause joins.** Preparation follows the public
-  source's definition and its ability index or spell profile to a program in
-  the installed catalog. An asking frame supplies the program for its printed
-  mode offers. Target offers and target relations use the program's
-  corresponding targeting clause. The card encoder shares its token embedding
-  and GRU across whole cards and these smaller programs. Inference can cache
-  both tables for the lifetime of an unchanged policy. An Adventure, Omen
-  or back-face spell keeps its printed profile from announcement onto the
-  stack. A repriced activation keeps its printed program, including the
-  printed cost tokens. The payment frame carries the actual price. Stack
-  frames join packed stack rows through the stack object's public identity.
-  A capture with frame identities must associate every stack entry exactly
-  once. Viewer JSON recovery checks the identity, kind, source definition and
-  selectors. A spell frame's source must be the spell it names. An ability
-  frame's source must agree with the stack entry when both have an object
-  join. A departed source keeps its recorded definition. Packed preparation
-  and archive recovery check the same program coordinates, source joins and
-  coverage. Text capture recovery validates supplied links, including each
-  execution operand, and uses frame associations in public stack order.
-  Target relations and text name the particular stack
-  entry, including copies or repeated activations on the same source.
-  Historical frames without identities keep positional text recovery and the stack row's numeric
-  selectors. Historical execution tokens without an exact operand and legacy
-  policies use the ability's source. A resolving ability that leaves the stack
-  keeps its original printed coordinate or retained rules on its resolution frame.
-  A resolving spell keeps its program on its stack frame. Its resolution root
-  joins that exact spell as its parent, and child scopes inherit the printed
-  slice or retained program through parent propagation. Captures without this
-  link use their recorded parent chains.
+- **Program to frame.** Each `ContinuationProgram` fact's GRU state adds to
+  its frame's `frame_context` slot. Two frames controlled by the same player
+  keep separate contexts. The frame ordinal reads zero. Exceeding relation
+  capacity raises `managym.ObservationCapacity`.
+- **Operand to object.** An execution reference (`facts.program_role` 4)
+  follows its one-based slot to a kind-10 relation. The GRU receives the live
+  object's embedding or the available definition embedding for a departed
+  object. Gradients follow the join. The slot and relation ordinal both read
+  zero, so renumbering slots has no effect. Counts and amounts keep their values.
+  A token targeting a live stack ability uses its own `facts.reference_stack`
+  join, even when two activations share a source. A source-program clause
+  selector reads the mean of its eligible targets for objects, the first
+  eligible player for players, or zero for an empty selection.
+- **Parent to child.** A residual MLP propagates context along
+  `relations.parent` one depth at a time. Unnested frames skip this step.
+  Cyclic, self-referential, conflicting or out-of-range parents raise
+  `ValueError` during preparation. All live objects receive the mean across
+  relation rows plus the propagated context of the asking frame
+  (`relations.asks`). Priority, combat declarations, opening choices and
+  captures predating `asks` use the mean alone.
+- **Frame to printed program.** The source definition and ability index or
+  spell profile select the printed program. Mode offers read the asking
+  frame's mode slices. Target offers and relations read its targeting clauses.
+  These slices share the card encoder's token embeddings, GRU and inference
+  cache lifetime. Adventure, Omen and back-face spells keep their profile on
+  the stack. Repriced activations keep their printed cost tokens while the
+  payment frame reports the actual price.
 - **Retained programs.** Spells with different effective rules, triggers with
   inline or composed effects, and activations whose non-mana costs, effects or
   origin differ from their printed row carry the effects they run.
@@ -357,6 +322,22 @@ this decision.**
   `retained_programs` table. Explicit-join readers count them
   together with the ordinary facts against `max_facts`. Legacy readers use
   the ordinary fact stream and its existing budget.
+
+**Stack ownership during recovery.** When a capture supplies stack frame
+identities, every public stack entry needs one owning frame. Viewer import,
+packed preparation and archive recovery check its kind, definition, ability,
+mode and source. A spell frame names its own spell object. For abilities the
+live source joins must agree when both exist. A departed source keeps its
+recorded definition. Text checks the supplied stack links, including execution
+operands, and renders the owning frames in public stack order.
+
+A resolving ability keeps its printed coordinate or retained rules on its
+resolution frame after it leaves the stack. A resolving spell's program stays
+on its stack frame. Its resolution root links to that frame as parent, so child
+scopes inherit the program. Captures without the link use their recorded
+parent chains. Historical frames without stack identities use positional text
+recovery and numeric stack selectors. Historical execution tokens without an
+exact stack operand and legacy policies read the ability's source.
 
 Torch and MLX support `explicit_joins=True` across float32 and bfloat16,
 `bucketed_shapes`, `live_tokens`, `PolicyInference.cache_programs()` and

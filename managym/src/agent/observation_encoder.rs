@@ -2,6 +2,7 @@
 //! Writes live rows through a `RowWriter` (`PackedRows` for policies,
 //! `InputRows` for engine tests).
 
+use super::continuation::stack::{stack_associations, StackAssociations};
 use super::observation_layout::{
     action, card, decklist, event, fact, fact_program_role, name, permanent, player, relation,
     stack, turn_state, ObservationLayoutConfig,
@@ -497,7 +498,7 @@ pub fn encode_rows(
         row[stack::SOURCE] = link(object.source_permanent_id);
         out.write(Table::Stack, 0, slot, &row)?;
     }
-    let stack_associations = super::continuation::stack_associations(obs)
+    let stack_associations = stack_associations(&obs.stack_objects, &obs.continuation)
         .map_err(ObservationEncodeError::Unrepresentable)?;
     encode_facts(
         obs,
@@ -941,11 +942,7 @@ struct Fact {
 /// The facts `PlayerData`, `CardData` and `PermanentData` state as open
 /// vocabularies, in object order (agent, opponent, agent cards, opponent
 /// cards, agent permanents, opponent permanents).
-fn facts(
-    obs: &Observation,
-    stack: &super::continuation::StackAssociations,
-    retained: &mut Vec<Fact>,
-) -> Vec<Fact> {
+fn facts(obs: &Observation, stack: &StackAssociations, retained: &mut Vec<Fact>) -> Vec<Fact> {
     let mut out = Vec::new();
     let mut push = |object: i32, kind: FactKind, id: i32, value: i64| {
         out.push(Fact {
@@ -1143,7 +1140,7 @@ fn facts(
                 let reference_stack = if role == fact_program_role::EXECUTION {
                     stack_targets
                         .next_if(|(position, _)| *position == ordinal)
-                        .map_or(0, |(_, id)| stack.ability_rows[id] as i64 + 1)
+                        .map_or(0, |(_, id)| stack.slots[id] as i64 + 1)
                 } else {
                     0
                 };
@@ -1513,7 +1510,7 @@ fn encode_facts(
     obs: &Observation,
     object_to_index: &HashMap<i32, i32>,
     ranks: &BTreeMap<i32, i64>,
-    stack: &super::continuation::StackAssociations,
+    stack: &StackAssociations,
     capacity: usize,
     out: &mut impl RowWriter,
 ) -> Result<(), ObservationEncodeError> {

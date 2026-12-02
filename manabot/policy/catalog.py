@@ -1,6 +1,6 @@
 """Host lookup tables for encoding the running catalog and binding stored policies."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from itertools import count
 
@@ -83,6 +83,16 @@ class CatalogTables:
     embedding_rows: int
 
 
+def _padded_programs(
+    programs: Collection[Sequence[int]],
+) -> tuple[np.ndarray, np.ndarray]:
+    lengths = np.fromiter(map(len, programs), dtype=np.int64, count=len(programs))
+    tokens = np.zeros((len(programs), lengths.max(initial=0)), dtype=np.int64)
+    for index, program in enumerate(programs):
+        tokens[index, : len(program)] = program
+    return tokens, lengths
+
+
 def catalog_tables(
     pack_key: str, *, records: bool, decision_memory: bool, explicit_joins: bool = False
 ) -> CatalogTables:
@@ -121,7 +131,8 @@ def catalog_tables(
     # Structure, execution order, program boundaries and referenced token
     # definitions come from the checked catalog. Nothing is truncated.
     rows = [definition_tokens(row) for row in range(pack.definition_count)]
-    width = max(map(len, rows))
+    buffers: dict[str, np.ndarray] = {}
+    buffers["tokens"], buffers["lengths"] = _padded_programs(rows)
 
     if explicit_joins:
         from managym._managym import _catalog_slices
@@ -129,8 +140,7 @@ def catalog_tables(
         slices = sorted(_catalog_slices())
         slice_pairs = sorted({pair for _, tokens in slices for pair in tokens})
         for pair in slice_pairs:
-            if pair not in vocabulary:
-                vocabulary[pair] = len(vocabulary) + 1
+            vocabulary.setdefault(pair, len(vocabulary) + 1)
         definition_ref = TOKEN_KINDS["definition_ref"]
         keys: list[list[int]] = []
         slice_rows: list[int] = []
@@ -144,30 +154,16 @@ def catalog_tables(
                     program.extend(rows[value])
             keys.append([row + 1, *coordinates])
             slice_rows.append(by_tokens.setdefault(tuple(program), len(by_tokens) + 1))
-        slice_width = max(map(len, by_tokens), default=0)
-        slice_buffers = {
-            "slice_keys": np.asarray(keys, dtype=np.int64).reshape(-1, 5),
-            "slice_rows": np.asarray(slice_rows, dtype=np.int64),
-            "slice_tokens": np.asarray(
-                [list(row) + [0] * (slice_width - len(row)) for row in by_tokens],
-                dtype=np.int64,
-            ).reshape(len(by_tokens), slice_width),
-            "slice_lengths": np.asarray(list(map(len, by_tokens)), dtype=np.int64),
-        }
-    else:
-        slice_buffers = {}
+        buffers["slice_keys"] = np.asarray(keys, dtype=np.int64).reshape(-1, 5)
+        buffers["slice_rows"] = np.asarray(slice_rows, dtype=np.int64)
+        buffers["slice_tokens"], buffers["slice_lengths"] = _padded_programs(
+            by_tokens.keys()
+        )
 
+    # Record rows follow the catalog tokens so their embedding indexes stay stable.
     tables = (
         _record_tables(vocabulary, decision_memory=decision_memory) if records else None
     )
-    # Appended record rows follow the card tokens, whose rows are unchanged.
-    buffers = {
-        **slice_buffers,
-        "tokens": np.asarray(
-            [row + [0] * (width - len(row)) for row in rows], dtype=np.int64
-        ),
-        "lengths": np.asarray(list(map(len, rows)), dtype=np.int64),
-    }
     lookup = np.full(max(pack.definition_row_by_card_def_id) + 2, -1, dtype=np.int64)
     lookup[0] = 0
     for definition, row in pack.definition_row_by_card_def_id.items():

@@ -359,7 +359,7 @@ impl<'a> Batch<'a> {
     }
 
     fn stack_target(&self, row: usize, slot: i32) -> Result<i32, String> {
-        use crate::agent::continuation::{is_stack_ability, stack_frame_kind};
+        use crate::agent::continuation::stack::{is_stack_ability, stack_frame_kind};
 
         let stack = self.tables["stack"];
         let object = stack.group(row).nth((i64::from(slot) - 1) as usize);

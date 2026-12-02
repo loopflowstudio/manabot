@@ -191,3 +191,7 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     found another; they are one question of what an exact capture promises
     (Q1). Alternative passed over: pass 17 builds the check, which the review
     marks as this work and which is about one pass.
+
+41. The compression pass preserves the pass 16 capture contract and fresh
+    default. It shares the existing stack ownership checks across readers.
+    The exact-target and timing decisions remain at ship review (Q1 and Q2).

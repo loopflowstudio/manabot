@@ -3000,8 +3000,11 @@ impl PyObservation {
             .map_err(PyValueError::new_err)?;
         if let Some(frames) = continuation_json {
             observation.continuation = parse_continuation_frames_json(frames)?;
-            crate::agent::continuation::stack_associations(&observation)
-                .map_err(PyValueError::new_err)?;
+            crate::agent::continuation::stack::stack_associations(
+                &observation.stack_objects,
+                &observation.continuation,
+            )
+            .map_err(PyValueError::new_err)?;
         }
         Ok(Self::from(observation))
     }
@@ -5250,31 +5253,12 @@ fn _stack_frame_indexes(
     }) {
         return Ok(None);
     }
-    let mut observation = crate::agent::observation_json::parse_with_history(viewer_state)
+    let observation = crate::agent::observation_json::parse_with_history(viewer_state)
         .map_err(PyValueError::new_err)?;
-    observation.continuation = frames;
-    let stack = crate::agent::continuation::stack_associations(&observation)
-        .map_err(PyValueError::new_err)?;
-    if stack.frame_rows.is_empty() {
-        return Ok(None);
-    }
-    let mut indexes = vec![0; observation.stack_objects.len()];
-    for (index, (frame, slot)) in observation
-        .continuation
-        .iter()
-        .zip(stack.frame_rows)
-        .enumerate()
-    {
-        if (crate::agent::continuation::kind::SPELL
-            ..=crate::agent::continuation::kind::TRIGGERED_ABILITY)
-            .contains(&frame.kind)
-        {
-            if let Some(slot) = slot {
-                indexes[slot] = index;
-            }
-        }
-    }
-    Ok(Some(indexes))
+    let stack =
+        crate::agent::continuation::stack::stack_associations(&observation.stack_objects, &frames)
+            .map_err(PyValueError::new_err)?;
+    Ok(stack.frame_indexes)
 }
 
 #[cfg(feature = "python")]

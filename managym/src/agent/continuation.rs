@@ -2,6 +2,9 @@
 //! References link only to exact, visible incarnations. Tensor rows and portable
 //! text evidence consume these same facts; no strings or JSON enter encoding.
 
+pub(crate) mod stack;
+
+use self::stack::StackAssociations;
 use super::observation_layout::relation;
 use super::{
     observation_encoder::{check_capacity, ObservationEncodeError},
@@ -510,13 +513,16 @@ impl Game {
         definition.is_some_and(|definition| definition.effects == ability.effects)
     }
 
-    fn activation_program(
+    fn announced_activation(
         &self,
         source: ActivationSource,
         index: usize,
         ability: &crate::state::card::ActivatedAbilityDefinition,
+        viewer: PlayerId,
         frame: &mut ContinuationFrame,
     ) {
+        frame.source = self.activation_reference(source, viewer);
+        frame.ability = Some(index);
         let object = match source {
             ActivationSource::Permanent(id) => self.permanent_object(id),
             ActivationSource::Card(id) => Some(self.state.object_of(id)),
@@ -549,13 +555,17 @@ impl Game {
             })
     }
 
-    fn announce_spell_program(
+    fn announced_spell(
         &self,
-        frame: &mut ContinuationFrame,
         object: ObjectId,
         cast: crate::flow::game::CastChoices,
         mode: Option<usize>,
+        viewer: PlayerId,
+        frame: &mut ContinuationFrame,
     ) {
+        frame.source = self.object_reference(object, viewer);
+        frame.spell_profile = spell_profile_code(cast.profile);
+        frame.mode = mode;
         if frame.source.definition.is_some() && !self.spell_catalog_program(object, cast.profile) {
             let printing = cast.spell(&self.state[object]);
             frame.own_spell_program(printing, mode);
@@ -1102,12 +1112,15 @@ impl Game {
         viewer: PlayerId,
         frame: &mut ContinuationFrame,
     ) {
-        frame.source = self.object_reference(targeting.object, viewer);
         frame.kicked = targeting.cast.kicked;
-        frame.spell_profile = spell_profile_code(targeting.cast.profile);
         frame.x = i32::from(targeting.cast.x);
-        frame.mode = targeting.mode;
-        self.announce_spell_program(frame, targeting.object, targeting.cast, targeting.mode);
+        self.announced_spell(
+            targeting.object,
+            targeting.cast,
+            targeting.mode,
+            viewer,
+            frame,
+        );
         frame.active_clause = Some(targeting.requirement_index);
         frame.targets = self.clause_targets(
             &targeting.chosen,
@@ -1123,13 +1136,12 @@ impl Game {
         viewer: PlayerId,
         frame: &mut ContinuationFrame,
     ) {
-        frame.source = self.activation_reference(targeting.source, viewer);
         frame.x = targeting.x;
-        frame.ability = Some(targeting.ability_index);
-        self.activation_program(
+        self.announced_activation(
             targeting.source,
             targeting.ability_index,
             &targeting.ability,
+            viewer,
             frame,
         );
         frame.active_clause = Some(targeting.requirement);
@@ -1210,12 +1222,9 @@ impl Game {
                 }
             }
             PendingChoice::DivideAmongTargets { spell, .. } => {
-                frame.source = self.object_reference(spell.object, viewer);
                 frame.kicked = spell.cast.kicked;
-                frame.spell_profile = spell_profile_code(spell.cast.profile);
                 frame.x = i32::from(spell.cast.x);
-                frame.mode = spell.mode;
-                self.announce_spell_program(&mut frame, spell.object, spell.cast, spell.mode);
+                self.announced_spell(spell.object, spell.cast, spell.mode, viewer, &mut frame);
                 frame.targets = self.clause_targets(
                     &spell.targets,
                     &spell.target_req_indices,
@@ -1225,17 +1234,13 @@ impl Game {
                 super::effect_execution::project_division(self, spell, viewer, &mut frame, false);
             }
             PendingChoice::SpellMode { object, cast, .. } => {
-                frame.source = self.object_reference(*object, viewer);
                 frame.kicked = cast.kicked;
-                frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
-                self.announce_spell_program(&mut frame, *object, *cast, None);
+                self.announced_spell(*object, *cast, None, viewer, &mut frame);
             }
             PendingChoice::KickerChoice { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
-                frame.source = self.object_reference(*object, viewer);
-                frame.spell_profile = spell_profile_code(cast.profile);
-                self.announce_spell_program(&mut frame, *object, *cast, None);
+                self.announced_spell(*object, *cast, None, viewer, &mut frame);
             }
             PendingChoice::ActivatedTarget(targeting) => {
                 self.fill_activated_targeting(targeting, viewer, &mut frame);
@@ -1246,12 +1251,11 @@ impl Game {
                 ability,
                 ..
             } => {
-                frame.source = self.target_reference(Target::Permanent(*permanent), viewer);
-                frame.ability = Some(*ability_index);
-                self.activation_program(
+                self.announced_activation(
                     ActivationSource::Permanent(*permanent),
                     *ability_index,
                     ability,
+                    viewer,
                     &mut frame,
                 );
             }
@@ -1517,12 +1521,9 @@ impl Game {
                 target_divisions,
                 ..
             }) => {
-                frame.source = self.object_reference(*object, viewer);
                 frame.kicked = cast.kicked;
-                frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
-                frame.mode = *mode;
-                self.announce_spell_program(frame, *object, *cast, *mode);
+                self.announced_spell(*object, *cast, *mode, viewer, frame);
                 frame.targets =
                     self.clause_targets(targets, target_req_indices, target_divisions, viewer);
             }
@@ -1535,9 +1536,7 @@ impl Game {
                 x,
                 ability,
             } => {
-                frame.source = self.activation_reference(*source, viewer);
-                self.activation_program(*source, *ability_index, ability, frame);
-                frame.ability = Some(*ability_index);
+                self.announced_activation(*source, *ability_index, ability, viewer, frame);
                 frame.x = *x;
                 frame.targets =
                     self.clause_targets(targets, target_req_indices, target_divisions, viewer);
@@ -1637,202 +1636,6 @@ pub(super) fn write_rows(
     Ok(slot)
 }
 
-#[derive(Default)]
-pub(crate) struct StackAssociations {
-    pub(crate) frame_rows: Vec<Option<usize>>,
-    pub(crate) ability_rows: std::collections::HashMap<i32, usize>,
-}
-
-/// Historical captures have no stack frame joins. A witnessed stack is complete.
-pub(crate) fn require_complete_stack_association(
-    linked_frames: usize,
-    stack_count: usize,
-    has_resolution_link: bool,
-) -> Result<(), &'static str> {
-    if linked_frames == stack_count || (linked_frames == 0 && !has_resolution_link) {
-        Ok(())
-    } else {
-        Err("invalid continuation stack association: missing stack frame")
-    }
-}
-
-#[cfg(feature = "python")]
-pub(crate) fn stack_frame_kind(spell: i32, activated: i32, triggered: i32) -> i32 {
-    match (spell, activated, triggered) {
-        (1, 0, 0) => i32::from(kind::SPELL),
-        (0, 1, 0) => i32::from(kind::ACTIVATED_ABILITY),
-        (0, 0, 1) => i32::from(kind::TRIGGERED_ABILITY),
-        _ => 0,
-    }
-}
-
-#[cfg(feature = "python")]
-pub(crate) fn is_stack_ability(kind: i32) -> bool {
-    kind == i32::from(kind::ACTIVATED_ABILITY) || kind == i32::from(kind::TRIGGERED_ABILITY)
-}
-
-#[cfg(feature = "python")]
-pub(crate) fn is_stack_object_source(source: i32, stack_start: usize, slot: i32) -> bool {
-    i64::from(source) == stack_start as i64 + i64::from(slot)
-}
-
-fn ability_sources_match(frame: Option<i32>, stack: Option<i32>) -> bool {
-    // A departed source contributes its definition, checked with the other
-    // program coordinates. Compare object identities when both are available.
-    frame.zip(stack).is_none_or(|(frame, stack)| frame == stack)
-}
-
-#[cfg(feature = "python")]
-pub(crate) fn stack_header_source_matches(
-    stack_kind: i32,
-    frame_source: i32,
-    stack_source: i32,
-    stack_start: usize,
-    slot: i32,
-) -> bool {
-    if stack_kind == i32::from(kind::SPELL) {
-        is_stack_object_source(frame_source, stack_start, slot)
-    } else {
-        ability_sources_match(
-            (frame_source != 0).then_some(frame_source),
-            (stack_source != 0).then_some(stack_source),
-        )
-    }
-}
-
-#[cfg(feature = "python")]
-pub(crate) fn is_spell_resolution_link(
-    stack_kind: i32,
-    parent: i32,
-    source: i32,
-    stack_start: usize,
-    slot: i32,
-) -> bool {
-    stack_kind == i32::from(kind::SPELL)
-        && parent == 0
-        && is_stack_object_source(source, stack_start, slot)
-}
-
-/// Check that separately captured frames describe the same public stack.
-pub(crate) fn stack_associations(
-    obs: &super::observation::Observation,
-) -> Result<StackAssociations, String> {
-    use super::observation::StackObjectKindData;
-    let mut associations = StackAssociations::default();
-    for frame in &obs.continuation {
-        let mut last_position = None;
-        for &(position, _) in &frame.effect_execution_stack_targets {
-            let valid_slot = frame
-                .effect_execution
-                .get(position)
-                .is_some_and(|&(kind, slot)| {
-                    kind == crate::cards::tokens::TokenKind::Integer as u16
-                        && (1..=frame.effect_execution_references.len()).contains(&(slot as usize))
-                });
-            if last_position.is_some_and(|last| last >= position)
-                || !valid_slot
-                || frame
-                    .effect_execution_reference_positions
-                    .binary_search(&position)
-                    .is_err()
-            {
-                return Err("invalid execution stack target position".into());
-            }
-            last_position = Some(position);
-        }
-        for id in frame
-            .targets
-            .iter()
-            .filter_map(|target| target.stack_object_id)
-            .chain(
-                frame
-                    .effect_execution_stack_targets
-                    .iter()
-                    .map(|&(_, id)| id),
-            )
-        {
-            let slot = obs
-                .stack_objects
-                .iter()
-                .position(|object| {
-                    object.stack_object_id == id && object.kind != StackObjectKindData::Spell
-                })
-                .ok_or_else(|| {
-                    format!("invalid continuation stack association for targeted ability {id}")
-                })?;
-            associations.ability_rows.insert(id, slot);
-        }
-    }
-    // Historical continuations have no association witness.
-    if obs
-        .continuation
-        .iter()
-        .all(|frame| frame.stack_object_id.is_none())
-    {
-        return Ok(associations);
-    }
-    let mut seen = std::collections::HashSet::new();
-    let mut has_spell_resolution = false;
-    associations.frame_rows = obs
-        .continuation
-        .iter()
-        .map(|frame| {
-            let Some(id) = frame.stack_object_id else {
-                return Ok(None);
-            };
-            let (slot, object) = obs
-                .stack_objects
-                .iter()
-                .enumerate()
-                .find(|(_, object)| object.stack_object_id == id)
-                .ok_or_else(|| format!("invalid continuation stack association for object {id}"))?;
-            let owns_spell = || {
-                object
-                    .spell
-                    .as_ref()
-                    .is_some_and(|spell| frame.source.object == Some(spell.object_id))
-            };
-            if frame.kind == kind::RESOLUTION {
-                if frame.parent.is_some()
-                    || object.kind != StackObjectKindData::Spell
-                    || !owns_spell()
-                {
-                    return Err(format!(
-                        "invalid continuation stack association for object {id}"
-                    ));
-                }
-                has_spell_resolution = true;
-                return Ok(Some(slot));
-            }
-            let expected_kind = match object.kind {
-                StackObjectKindData::Spell => kind::SPELL,
-                StackObjectKindData::ActivatedAbility => kind::ACTIVATED_ABILITY,
-                StackObjectKindData::TriggeredAbility => kind::TRIGGERED_ABILITY,
-            };
-            let definition = u32::try_from(object.source_card_registry_key).ok();
-            let source_matches = if object.kind == StackObjectKindData::Spell {
-                owns_spell()
-            } else {
-                ability_sources_match(frame.source.object, object.source_permanent_id)
-            };
-            if !seen.insert(id)
-                || frame.kind != expected_kind
-                || frame.source.definition != definition
-                || frame.ability != object.ability_index.map(|index| index as usize)
-                || frame.mode != object.chosen_mode
-                || !source_matches
-            {
-                return Err(format!(
-                    "invalid continuation stack association for object {id}"
-                ));
-            }
-            Ok(Some(slot))
-        })
-        .collect::<Result<_, _>>()?;
-    require_complete_stack_association(seen.len(), obs.stack_objects.len(), has_spell_resolution)?;
-    Ok(associations)
-}
-
 fn relation_count(frames: &[ContinuationFrame]) -> usize {
     frames
         .iter()
@@ -1906,12 +1709,7 @@ fn relation_rows(
             header[relation::RESOLUTION_MODE] = ability.mode.map_or(0, |mode| mode as i64 + 1);
             header[relation::RESOLUTION_TRIGGERED] = i64::from(ability.triggered);
         }
-        header[relation::STACK] = stack
-            .frame_rows
-            .get(index)
-            .copied()
-            .flatten()
-            .map_or(0, |slot| slot as i64 + 1);
+        header[relation::STACK] = stack.join(frame.stack_object_id);
         emit(&header)?;
         let mut reference_row = |kind: i64,
                                  reference: VisibleReference,
@@ -1947,10 +1745,7 @@ fn relation_rows(
                 ordinal,
                 target.legal_at_resolution_start,
                 target.division,
-                target
-                    .stack_object_id
-                    .and_then(|id| stack.ability_rows.get(&id))
-                    .map_or(0, |&slot| slot as i64 + 1),
+                stack.join(target.stack_object_id),
             )?;
         }
         if let Some(target) = frame.context {
