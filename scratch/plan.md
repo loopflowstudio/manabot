@@ -1,7 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–14 are built; Pass 15 answers review 11 (`5c268d9e0`).
-Release acceptance and PR CI follow.
+Status 2026-12-01: Passes 1–15 are built. Review 12, release acceptance and PR CI follow.
 Choices are marked **[review]**.
 
 ## Done when
@@ -150,31 +149,19 @@ Choices are marked **[review]**.
 ### Pass 14 — Done
 - `0178c2a37`, `8fc7d3d9f`: Cargo active targets, Rust before Maturin/pytest, staged slot outputs. Scoped verifier passed 36 Rust + 108 Python tests (93.99 wall s native rebuild, 23.25 s warm). Disposable-workspace probes in git (`e2f6175bd`).
 
-### Pass 15 — Next (review 11, `5c268d9e0`)
-Delivers one card-test ownership model, one card-package nextest run and a smaller slot-load API. Teaches whether the card ownership mechanism has converged.
-1. **One active-target ownership model (1a).** A set registration names its behavior
-   file and owning target; the catalog guard, `scripts/verify_plan.py` and the
-   current-revision arm of `scripts/bench_card_rebuild.py` all resolve that target's
-   root from Cargo's active source (keep the historical monolithic benchmark arm
-   readable). Require the active root to mount the actual behavior file under its
-   canonical module name (a same-named local `mod lea` or a cfg-disabled `#[path]`
-   declaration fails), then require a runnable test in that module from nextest.
-   Tests: relocation with the old root deleted passes; unrelated same-named module
-   fails; declaration disabled by configuration fails. Guard and receipt must agree.
-   *Passed over:* 1b, conventional root paths only (rejects remaps Pass 14 set out to support).
-2. **One card-package inventory and run (2a).** Affected card binaries share one
-   nextest list and one run with an OR of `binary(...)`-scoped filters; each
-   obligation is validated inside its own binary's inventory and each target needs a
-   runnable selection (a neighbour cannot supply its pass). Keep `CARGO_BUILD_JOBS=2`.
-   Time a warm two-root pass against the per-binary behavior before claiming a speedup.
-   *Passed over:* 2b, one run per target.
-3. **Delete `load_slots_checked_into` (3a)** and its `SlotWriteOrder` branch: move the
-   callback rollback regression onto `load_slots_into` in request order, exercise
-   isolated admission and staged rejection through `load_slots_staged`, keep the
-   Python end-to-end output-order/journal check. Document that a Rust callback owns
-   side effects it made before returning an error. *Passed over:* 3b, keeping the adapter.
-- **Convergence note:** reviews 9–11 each reopened card-test ownership. If review 12
-  finds it still split, take 1b (reject remaps) rather than another pass on it.
+### Pass 15 — Done
+- `7f3852e27`, `e3847e3c5`: live slot rollback APIs, shared Cargo card ownership, and one card-package nextest list and run. The catalog guard consumes CI's existing JUnit report. The verifier and current benchmark check nextest inventories by binary.
+- Real nextest passed both binaries after moving `h_l` outside the card package and deleting the old root. The guard, verifier and benchmark rejected an unrelated `lea` module and a conditional mount. A mounted module with only an ignored test also failed the verifier with no receipt. Passed 146 focused infrastructure tests, 37 vector Rust tests and 53 Python snapshot and capacity tests after a CPython 3.13 dev wheel build. Ruff and workflow lint passed.
+- Warm comparison on the M4 Max used the Pass 14 executor and the batched executor over the same built binaries and the same 20 tests (`catalog/scryfall`, `h_l/lea`). Three alternating pairs after warmup, two Cargo jobs and two test threads. Timings cover inventory checks and test execution. Planning and the initial build are outside the sample. One-minute load was 62.26 at every measured boundary.
+
+  | Pair | Per-binary wall s | Batched wall s | Per-binary CPU-s | Batched CPU-s |
+  |---|---:|---:|---:|---:|
+  | 1 | 0.687 | 0.359 | 0.683 | 0.465 |
+  | 2 | 0.658 | 0.378 | 0.677 | 0.474 |
+  | 3 | 0.631 | 0.419 | 0.683 | 0.479 |
+  | Median | 0.658 | 0.378 | 0.683 | 0.474 |
+
+- Reviews 9–11 reopened card test ownership. If review 12 finds it still split, reject target remaps (choice 1b). Release acceptance, the hook reinstall and the Rust Tests budget on PR #696 are deferred.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

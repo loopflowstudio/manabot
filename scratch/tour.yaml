@@ -1,7 +1,9 @@
-at: 8fc7d3d9fee4e8d7582b0a89b27c680052831216
+at: e3847e3c5b1e9c4ef1f697a2ed26acf267fa051f
 first:
   - path: docs/development.md
     why: Worktree setup, local verification and integrated budget checks
+  - path: managym/cards/tests/cards/README.md
+    why: Card target remaps and the catalog guard command
   - path: managym/README.md
     why: Buffered vector load guarantees
   - path: docs/benchmarks/engine-rebuild.md
@@ -10,10 +12,14 @@ first:
     why: Timings, registration checks and reproduction
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
+  - path: scripts/card_tests.py
+    why: Shared Cargo target, mount and inventory validation
   - path: scripts/verify_plan.py
-    why: Cargo test ownership and Rust-first verification receipts
+    why: Batched card selection and Rust-first verification receipts
+  - path: .github/workflows/ci.yml
+    why: Catalog guard consumes the existing CI test report
   - path: tests/infra/test_verify_plan.py
-    why: Manifest remap, mixed run order and receipt coverage
+    why: Relocation, wrong mounts and per-binary evidence
   - path: .lf/skills/implement.md
     why: Focused verification during each implementation pass
   - path: managym/src/extension.rs
@@ -23,7 +29,7 @@ first:
   - path: managym/src/agent/vector_env/slots.rs
     why: Admit and stage output before installing replacement games
   - path: managym/src/agent/vector_env.rs
-    why: Slot write order, second-write failure and retry tests
+    why: Callback and staged rollback regressions
   - path: managym/src/python/vector_env_bindings.rs
     why: Freeze admission rows and stage step outcomes together
   - path: tests/env/test_vector_snapshot_slots.py
@@ -31,7 +37,7 @@ first:
   - path: managym/src/python/deck_bindings.rs
     why: Deck and format classes keep native method implementations
   - path: scripts/bench_card_rebuild.py
-    why: Shared timing for Cargo and Maturin benchmarks
+    why: Timed Cargo evidence and active card inventory checks
   - path: manabot/eval/evaluate.py
     why: Runtime fingerprint reads the installed source inventory
   - path: tests/infra/test_release.py

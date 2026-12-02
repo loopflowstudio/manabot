@@ -116,3 +116,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     nextest list and run with per-target obligations (2a); the unused
     `load_slots_checked_into` adapter goes and regressions use the live APIs (3a).
     All three are Pass 15. If card ownership reopens again, fall back to 1b.
+31. **Pass 15 choices**: treat card test roots as unconditional file mounts
+    with support imports. CI reads its existing nextest JUnit output so the
+    catalog guard can check runnable modules without a second build or test run.
+    The benchmark keeps timed Cargo artifact reporting and checks the warmed
+    nextest inventory after each timed current-revision test.
