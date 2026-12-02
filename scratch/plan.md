@@ -13,6 +13,12 @@ guidance. Keep that section verbatim in later steps. Cache verification ends
 with the fixtures. The earlier L4 probe measured 454 to 227 teacher calls
 for the dense-teacher cache, before the actor-row path and this implementation.
 
+Performance review decision: advance to compression and publication. The
+one-epoch L4 strength trial bypasses the cache, so its 32.8% and 40.5% time
+savings apply to actor-row forwarding alone. The final cache's elapsed-time
+effect remains unmeasured by agreement. Ship review dropped reuse of student
+inputs, and no further teacher optimization is in scope.
+
 ## Strength trial complete
 
 Jack Heart reopened actor-only forwarding on 2026-12-01 with “yeahbi think
