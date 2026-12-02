@@ -1,0 +1,116 @@
+<h1>Can you tell what trained this policy and run it again?</h1>
+<p>MTG-629 covers the self-play lifecycle from a recipe through the settings that reach the learner, a published policy, and an interrupted run. This is a pre-build review. The checkout and current <code>origin/main</code> both point to <code>ea3c1fffa</code>.</p>
+
+<h2>One run, from launch to recovery</h2>
+<p>Launch an FDN and TLA self-play run with a frozen teacher. Open <code>out/config.json</code> to see the effective model, observation, learning, collection and execution settings, including QK normalization and the z-loss coefficient. Follow the record to fetch and verify the exact ordered roster and teacher. With those inputs and the producer revision, you can start the same setup on another machine. For an interrupted run, use Etude to restore the last committed update, including Adam, sampling state and game roots. A published policy can be inspected and opened in Academy with its own file.</p>
+<table>
+  <thead><tr><th>Situation</th><th>What the records must support</th></tr></thead>
+  <tbody>
+    <tr><td>Launch</td><td>The same admission resolves the settings that the learner uses and the run exports. A recipe ceiling of 800 and <code>--until updates=1000</code> give an effective ceiling of 1000 while leaving the learning horizon as configured.</td></tr>
+    <tr><td>Failure</td><td>A worker stops after a committed update. A reader can still retrieve the settings and inputs that produced that update. If the next attempt supplies a changed roster or fails to replay its saved roots, the prior settings remain available and the update stays where it was.</td></tr>
+    <tr><td>Recovery</td><td>Etude reloads the last save with the same seed and verified inputs. A later <code>--until</code> changes the new attempt's target. A source repair records its revision, and a changed recipe can start a new run. Opening an old policy uses its saved equations.</td></tr>
+    <tr><td>Counterexample</td><td>Two runs can have identical deck counts, modes and card rows while different <code>entry_ids</code> produce distinct recovery identities. A digest can tell which population was expected. Exact reproduction also needs a way to retrieve those entries.</td></tr>
+  </tbody>
+</table>
+
+<h2>Where the concepts line up</h2>
+<table>
+  <thead><tr><th>What someone works with</th><th>What the code works with</th><th>Aligned?</th><th>Where the plan leads</th></tr></thead>
+  <tbody>
+    <tr><td>Recipe inputs</td><td><code>SelfPlayRecipe</code> and <code>track(config=…)</code> in Etude</td><td>Yes</td><td>Authored values choose the experiment arm. Etude uses this declaration and the seed to identify another attempt of the same run.</td></tr>
+    <tr><td>The settings that actually trained the run</td><td><code>SelfPlay</code>, the resolved backend and seed, and Etude's effective stopping target</td><td>No</td><td>The plan writes the recipe's update argument and replaces the file on resume. The effective target and earlier settings can disappear.</td></tr>
+    <tr><td>Ordered deck population and initial policies</td><td><code>UniformDecks</code>, the card table, teacher and pretrained paths</td><td>No</td><td>The population summary and worker paths omit how to retrieve the inputs that affect the run.</td></tr>
+    <tr><td>Model I can play or evaluate</td><td>Portable safetensors policy, <code>ModelConfig.from_checkpoint</code>, saved observation readings and the architecture receipt</td><td>Yes</td><td>The checkpoint is self-contained with respect to its settings and weights. Explicit fields improve inspection. Shared admission keeps old computations available to Torch, MLX and Academy.</td></tr>
+    <tr><td>Resume the last committed update</td><td><code>Counts</code>, <code>HostContinuation</code>, learner tensors, Adam, sampling state and collector root replay</td><td>Yes</td><td>The continuation owns the live state. The proposed semantic observation comparison removes an accidental dependency on the shape of saved JSON.</td></tr>
+    <tr><td>An unchanged setting keeps its meaning</td><td>Fresh constructor defaults, checkpoint readers, and several consumers of <code>model_dump()</code></td><td>No</td><td>One dump currently feeds both readable records and stored identities. More explicit JSON can change admission even when the setting has the same value.</td></tr>
+  </tbody>
+</table>
+
+<h2>Recovering the exact inputs</h2>
+<p>The biggest mismatch is that the proposed config can verify a roster, but gives the reader no way to fetch it. Store the full resolved configuration with relative references to exact inputs. Inline the small fixed match. For sampled runs, ship the realized <code>UniformDecks</code> once as a content-addressed companion under <code>out/</code> and reference it by path and digest. That companion retains order, duplicate decks where allowed, both boards, and entry IDs. Use the existing policy provenance to bind the teacher and any pretrained policy by run and update or an artifact reference, plus its exact byte digest. A local-only policy needs a retained copy or another retrievable reference. A worker staging path can be a diagnostic if it helps trace the attempt.</p>
+
+<lf-component name="before-after">
+  <slot name="before">
+    <h3>What the proposed summary has available</h3>
+    <p>The digest checks the original ordered population. The analytics table stores row ordinals, deck identities and card counts. The rows have no slot for the source entry IDs.</p>
+    <lf-file path="manabot/training/decks.py" lines="103-132"></lf-file>
+  </slot>
+  <slot name="after">
+    <h3>Proposed record with a retrievable input</h3>
+    <p>Persist the ordered population at the existing <code>UniformDecks</code> boundary before publishing the config that references it. Rehydrate that type and verify its digest before a reproduction run starts. Its existing reader and validation supply the contract.</p>
+    <lf-file path="experiments/fdn_vs_fdn_tla.py" lines="159-181"></lf-file>
+  </slot>
+</lf-component>
+
+<p>The earlier pool corpora are upstream data. The experiment filters their pools against the installed card catalog, builds decks, and concatenates sources in recipe order. Retaining the realized population makes those choices inspectable. Putting it inline would make every inspection fetch megabytes. Reusing the card table would require making a reporting schema carry training input identity, and <code>fresh_iteration</code> has no such table today. Write the companion once at startup, with no per-update hashing or I/O. An existing population digest or teacher checksum can supply the identity already computed during admission.</p>
+<details>
+  <summary>Current input identities and reporting</summary>
+  <lf-file path="manabot/training/decks.py" lines="76-100"></lf-file>
+  <lf-file path="manabot/training/corpus.py" lines="28-67"></lf-file>
+  <lf-file path="manabot/training/loops/self_play.py" lines="596-625"></lf-file>
+</details>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="Retain the exact inputs with the resolved settings" recommendation="Fix here">
+  <p>The export only meets the reproduction promise when the ordered roster and policy inputs can be retrieved and verified. Use the companion and existing policy provenance above. Test two fixtures with the same deck card table and different entry IDs, then reconstruct each population and verify the original digest. Run a tiny sampled fixture through both self-play entry points and retrieve the companion using the same relative paths a second machine would see. Before the first version ships, choose the artifact reference form whose paths and digests future readers can rely on.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="Preserve admitted settings across attempts" recommendation="Fix here">
+  <p><code>self_play</code> passes the recipe's <code>updates</code> to Etude. Etude SDK 0.5.1 resolves <code>--until</code> inside <code>TrainingRun.steps</code>. Use the same effective target in the exported attempt and keep the schedule horizon as its own value. The planned write comes after tensor restore and before <code>self_play_games</code> validates saved native roots. Publish only after that validation and before the first update or milestone so a refused recovery cannot replace the previous record and a failed update leaves its settings behind.</p>
+  <p>Keep <code>out/config.json</code> as the initial admitted configuration. Retain an attempt record when a later admitted attempt changes the effective target, producer revision, backend, or execution settings. Reuse Etude's recorded provenance where it already carries the value. When an older run first gains a config on resume, identify the attempt and its starting update so it cannot be mistaken for the original settings. Etude already skips hidden and <code>.partial</code> staging files. Commit the companion locally before writing the config that names it. Etude may ship those outputs separately, so a reproduction reader needs both verified files before it can start.</p>
+  <lf-file path="manabot/training/loops/self_play.py" lines="1302-1336"></lf-file>
+  <lf-file path="manabot/training/loops/self_play.py" lines="1375-1387"></lf-file>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="Keep recipe declaration admission compatible" recommendation="Fix here">
+  <p>Expanding the dump on <code>SelfPlayRecipe</code> or its inherited <code>RunSettings</code> also changes what <code>track(config=…)</code> submits before the self-play callback exists. Etude's pinned <code>resume_conflicts</code> reports <code>backend was None, is 'torch'</code> when an old declaration omits <code>backend</code> and the new one includes <code>"backend": "torch"</code>, with the same seed. Using the old revision for a genuinely different recipe remains appropriate. A formatting change alone should allow the same run to reach its existing checks.</p>
+  <p>Keep the established launch declaration representation at the Etude boundary and make the admitted run record explicit. If public Python dumps of recipe types become explicit too, give existing declarations a compatibility projection at their owner. Keep Etude's strict field and seed checks. Include a real old declaration and a genuinely changed backend in the first slice so the oracle reaches the restore callback only for the compatible case.</p>
+  <lf-file path="manabot/recipes/builders.py" lines="45-57"></lf-file>
+  <lf-file path="manabot/recipes/local.py" lines="23-38"></lf-file>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Give saved identities their own encoding" recommendation="Fix here">
+  <p>Freeze the v2 architecture projection in <code>architecture_identity</code> and fill historical omissions in the checkpoint reader before current defaults apply. Preserve the existing receipt treatment of <code>semantic_pack</code>, catalog records, definition names, feedforward width and capacities. I reproduced the pinned receipt from the retained header after mapping <code>world</code> to <code>semantic_pack</code>. Merely adding <code>attention_qk_norm: false</code> and <code>max_stack_objects: 32</code> changes that hash. Prove both old default and old enabled checkpoints, and check that the pinned pilot still produces its recorded game. New policy and hand-predictor checkpoints already use the shared model and observation serializers.</p>
+  <p>Apply the same distinction at the other touched boundaries. Resume decodes the v11 observation contract and compares values, while retaining file-integrity checks. A saved prior damped-policy run omitted z-loss at zero. Checkpoints already separate inference from training, so the run's resume policy needs to preserve that zero or explicitly refuse a changed learner objective. An old run with QK normalization already enabled can otherwise pass the model check and silently start using the new z-loss. Use the saved revision for older state where the resolved learning settings cannot be established. Decide explicitly whether <code>learner_digest</code> spans historical receipts or a new version of the evidence. Its current consumers include numerical incidents and regression reports, and it will change from dump expansion alone.</p>
+  <p>Keep default resolution in fresh constructors and decode saved settings from their own contract. A fresh attention-disabled model resolves the omitted field to false and rejects an explicit true. Update both the mutation fixture and the existing <code>model_copy(update={"attention_on": False})</code> caller to construct a valid config. The latter bypasses Pydantic validation.</p>
+  <details>
+    <summary>Architecture encoding, resume comparison and the copy caller</summary>
+    <lf-file path="manabot/model/architecture.py" lines="40-85"></lf-file>
+    <lf-file path="manabot/training/state/continuation.py" lines="260-285"></lf-file>
+    <lf-file path="manabot/training/loops/self_play.py" lines="366-381"></lf-file>
+    <lf-file path="tests/model/test_prepare_rows.py" lines="787-796"></lf-file>
+  </details>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="Use the shared record for every admitted self-play input" recommendation="Fix here">
+  <p>The config should reflect the executed branch, including fixed matches and their decklist and mana settings, game-error policy defaults, and the <code>RewardConfig()</code> constructed at the collector boundary. <code>MatchConfig</code> and <code>GameErrorPolicy</code> also encode existing replay identities and ledger rows. Read the operational fields at export and retain those wire representations. <code>fresh_iteration</code> accepts the same settings and currently creates only the hand-belief co-trainer. Check that a non-null <code>deck_belief</code> entry describes what actually executes in the one-update path.</p>
+  <p>Snapshot library callers can supply a scorer, bank, vector, or capture predicate outside <code>SelfPlay</code>. The producer revision and recipe identify those call-site inputs where possible. Record externally supplied values as required inputs if the run cannot be reconstructed from them.</p>
+  <lf-file path="manabot/training/loops/self_play.py" lines="1261-1284"></lf-file>
+  <lf-file path="manabot/training/loops/self_play.py" lines="1453-1489"></lf-file>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="Keep the evidence for the new defaults tied to its workload" recommendation="Fix here">
+  <p>Keep the requested deep defaults for new training, with explicit overrides for controls. The retained interim report at <code>12d3f9acb</code> measures the bundled changes on kickstarted BF16 L4 runs at 8 and 12 layers. It reports a lower legal-logit partition and a time and memory cost, with one seed per arm. It gives <code>+7.0 ± 8.6</code> points for the then-available 8-layer held-out reading. Cite the later receipt before using the plan's revised playing-strength figures in the docs. The earlier report establishes a scoped rationale for the bundle and does not isolate the contribution of either switch. Exercise the new training defaults through the actual backend paths and verify the checkpoint reader separately.</p>
+</lf-component>
+
+<lf-component name="decision" id="f7" title="Audit the other training entry points separately" recommendation="File Task">
+  <p>The planned implementation neither adds to nor edits the standalone belief sampler or the minimal Etude tutorial's training loop. They bypass <code>SelfPlay</code> and have different input and recovery contracts. Describe the delivered export as covering self-play and the one-update path. Extending the same promise to other loops would require deciding which fitted inputs, settings and state each needs to retain.</p>
+</lf-component>
+
+<h2>First slice</h2>
+<p>Start with a compatibility proof that crosses both storage boundaries. Compare old and explicit checkpoint headers through the real policy reader, verify the pinned game, and reach Manabot restoration from an old Etude declaration with identical effective settings. Include an actual settings mismatch, a refused root restore and the prior admitted config remaining available. Then finish the end-to-end export with one sampled update, a teacher reference and a target-only resume. Keep the public API check alongside these tests. Its current snapshot records field presence and requiredness, so it cannot catch changed values or declaration bytes on its own.</p>
+
+<h2>Questions</h2>
+<div data-question="q1" data-label="1. Reproduction package">
+  <p>1. Should a fetched run always contain the realized roster and portable references to its initial policies? The proposed contract puts the roster beside the config and verifies all external artifacts by digest.</p>
+  <textarea></textarea>
+</div>
+<div data-question="q2" data-label="2. Resume policy">
+  <p>2. If a resume uses a different resolved learning objective, should changing that objective require a new run? The proposed behavior keeps a target-only extension on the same learner and names the old revision when an older save cannot establish the objective.</p>
+  <textarea></textarea>
+</div>
+<div data-question="q3" data-label="3. Attempt history">
+  <p>3. Should <code>out/config.json</code> describe the initial admitted attempt, with later effective targets and execution settings retained by attempt? The alternative would require following the latest file to find what ran while separately recovering what produced earlier checkpoints.</p>
+  <textarea></textarea>
+</div>
