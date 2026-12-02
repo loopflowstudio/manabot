@@ -203,3 +203,47 @@ worker's play time, and retain load averages alongside the rates. Mini and
 seeded L4 recipes still cite independent-process measurements from
 `cbf310414`. The trained L4 multi-worker rate remains unmeasured.
 [Paired evaluation throughput](../../../experiments/reports/eval_throughput.md#maximum-throughput-evaluation-recipes)
+
+## Rust build capacity (MTG-587, 2026-12-01)
+
+Keep the 16-core, 128 GiB M4 Max as the default for three or more open
+Tasks and stagger heavy builds when they overlap. Target seeding saved a
+median 4.24 s per pair (arm medians 59.75 s cold, 52.11 s seeded) from fresh
+checkout to a directed TLA pass after a state and card edit; on an unedited
+checkout it cut 11.87 to 5.10 s. The Python
+crate split cut a warm binding edit's `maturin develop` from 34.90 to 8.54 s.
+The retained state-and-card workload still took a median 46.15 s, 225.86 CPU-s,
+4,440 MiB peak RSS and a 3.13 GiB target. At that measured rate, three such
+builds would demand 14.7 of 16 core-equivalents and four would demand 19.6.
+This is a capacity estimate from serial runs. Peak RSS comes from system
+`time`, and target `du` includes cloned files. The laptop had 111 GiB free at
+closeout. [Worktree receipts](../../../docs/benchmarks/worktree-seeding.md) ·
+[Rebuild receipts](../../../docs/benchmarks/engine-rebuild.md)
+
+The full seeded state-and-card verifier took 234.18 s and 944.24 CPU-s on
+one M4 Max run, averaging 4.0 core-equivalents through checkout and receipt.
+One-minute load rose from 16.23 to 60.64. This is the workload to allow for
+when scheduling rules and state verification. The paired timings above cover
+one card test. Keep staggering overlapping heavy builds.
+[Full verification sample](../../../docs/benchmarks/engine-rebuild.md#seeded-state-and-card-verification)
+
+Use `mini-heart` as the first option for sustained local overflow after
+freeing space, matching the laptop's Rust toolchain and installing the nested
+target hook and shared sccache. Start with one heavy build on the 8-core,
+16 GiB M1. Two would demand 9.8 core-equivalents at the laptop's measured rate,
+and the mini's last snapshot had 27 GiB free and no sccache. A 10 GiB cache and
+two 3.13 GiB targets alone would leave about 11 GiB for other growth. Confirm a
+second build only after measuring wall time and memory pressure there.
+
+Use hourly Modal for occasional Linux overflow if needed. Linux builds warm
+their own cache. Keep macOS extension checks local. At the published
+non-preemptible Sandbox rates, a request of 4 physical cores and 16 GiB costs
+USD 0.95184 per hour at the request floor. Revisit a dedicated Linux host when
+recurring measured spend reaches its monthly price or remote cache persistence
+would materially reduce build time. OVHcloud's 8-core, 64 GB Advance-2 with two
+960 GB NVMe drives lists USD 198/month and USD 198 setup. That is about 208
+Modal sandbox-hours a month, or 416 in the first month, before credits, taxes,
+or usage above the request. These are price crossovers. The mini and rented
+hosts have no build timings, and Ubuntu Rust Tests timing remains for CI.
+[Modal pricing](https://modal.com/pricing) ·
+[OVHcloud US Advance](https://us.ovhcloud.com/bare-metal/advance/)
