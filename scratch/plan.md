@@ -42,13 +42,29 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin comparison literal, teacher, ledger citations) · 3 `d1ff3452a` (helpers require a comparison) · 4 `c1b384bbd` (split ledger tables; three-control fixture under `tla-v3`).
 
-## Concept review 320ffd2a7 (of `61c58267e`)
+## Concept review a5680121f (of `33e0487de`)
 
-Settled: passes 5–14 (`3eb8b9049` … `19e97a5c0`). Review confirms recipe, comparison, teacher, equal-time qualification, archive registry, shared held-out resolver (standing and throughput) and archived trial recovery.
+Settled: passes 5–15 (`3eb8b9049` … `152d4f27e`). The review confirms recipe, comparison, teacher, equal-time qualification, archive registry, shared held-out resolver, complete-deal endpoint scoring with supplying-run receipts, and archived trial recovery. Its three File Task findings (Etude batch-callback environment, experiment-scoped learner lines, MTG-629 saved defaults) are already under Deferred.
 
-Pass 15 built at `152d4f27e`. Endpoint scores use complete crossed deals and their supplying-run receipts. Throughput hashes its callback. The ledger dates the retained scorer digests by revision.
+One Fix here, in scope because `docs/experiments.md#evaluations-against-the-frozen-cohort` promises `endpoint_results()` reports "per candidate seed and control pin":
 
-Convergence rule for later passes: the promotion itself landed in pass 1; passes 5–15 harden the evaluation it reports with. After pass 15, a review finding on evaluation infrastructure becomes Fix here only if it breaks promised behavior of this branch; otherwise it goes under Deferred.
+- **A fully scored schedule can omit a seed.** `control_evaluations()` keeps only candidate lines with checkpoints (`tla_control.py:160`), and `endpoint_results()` builds rows from scheduled matches, so a failed seed, or a finished seed with no time-comparable checkpoint, vanishes. Review probe (synthetic store, two seeds): seed 40902 failed before saving; both families returned only 40901's rows. Second probe: 40902 finished with no time-compatible checkpoint; equal updates included it, equal time omitted it.
+
+Convergence rule: after pass 16, an evaluation-infrastructure finding is Fix here only if it breaks promised behavior of this branch; otherwise it goes under Deferred.
+
+## Pass 16 (next): every expected seed in the endpoint readout
+
+Deliver:
+
+- `endpoint_results()` accounts for each seed in `preset.seeds` (the frozen training roster; `tla_trophy.training_job` uses `preset.seeds`) for the chosen family, joined to observed learner lines. A seed with an endpoint keeps today's row (checkpoint, control pin, deals, score, receipts). A seed without one returns a row per control naming why, as distinct facts: no training line / no saved checkpoint, no final-update checkpoint (equal updates), no comparable active time (equal time).
+- Share endpoint eligibility between scheduling and the readout (one function in `tla_control.py` that `control_evaluations()` also uses), so the rule lives once. Keep match keys, the four-leg rule and receipt lookup unchanged; the evaluator environment should not move (report-side module).
+- Recommended shape (marked for `ship-review`): `EndpointResult.candidate` becomes optional with a `seed: int` and a `missing: Literal[...] | None` reason, so callers iterate one list (passed over: a separate coverage table beside the results, which splits one per-seed fact into two lists).
+- Tests in `tests/eval/test_tla_control.py`: expected seed with no saved checkpoint; finished seed with no eligible time (present in equal updates, missing in equal time); a continuation on the original learner line that fills the missing row.
+- Update `docs/experiments.md` endpoint-results paragraph and its code sample to the per-seed rows.
+
+Teaches: whether per-seed accounting fits Etude's `ExperimentState.lines` without reading training records directly.
+
+Acceptance for the pass: focused `tests/eval/test_tla_control.py`, Ruff, `git diff --check`, `etude check experiments/tla_trial_template.py`, environment-identity probe unchanged (`e56d32a8…5ee9501`). Full acceptance to CI.
 
 ## Source of truth
 
@@ -93,89 +109,9 @@ print(tla_trophy.RECIPE_VERSION, s.model.hidden_dim, s.model.attention_layers, s
 "
 ```
 
-Results at `a16ff8458`:
+Results: pass 1 (`a16ff8458`) ran the full acceptance command (153 passed, one MLX-only skip), the settings probe (`tla-v3 384 8 6 1536 True 0.0001 1 bf16 tla-v2 2`, 24,624,770 parameters; bf16 on Torch CUDA and MLX/MPS, float32 on Torch CPU/MPS) and a local one-update smoke through eval and report. Passes 2–14 ran focused suites; their environment digests are recorded in the ledger by revision.
 
-- 153 tests passed. One MLX-only boundary test skipped. Public API and Ruff checks passed.
-- Etude accepted both `MEDIUM` seeds. The settings probe selected bf16 on Torch CUDA and MLX/MPS, and float32 on Torch CPU and MPS. The model had 24,624,770 parameters.
-- Etude's launcher smoke entered GitHub source freezing before starting the job. The fetch was stopped before publication. The same smoke config through local `etude train` saved raw checkpoints at u0 and u1 with zero nonfinites and rejected steps. Using that temporary store, `etude smoke --step eval --step report` passed 32 heuristic games and built the report. The direct Colab comparison and full-run guards remain open.
-
-Results at `fac64e62d`:
-
-- 154 tests passed and one MLX-only test skipped. Public API, Ruff lint and format, and Etude declaration checks passed.
-- The default settings probe returned `tla-v3 384 8 6 1536 True 0.0001 1 bf16 2`. The evaluation environment's hashed source files are byte-identical to the start of Pass 2.
-
-Results at `d1ff3452a`:
-
-- 154 tests passed and one skipped. Public API, Ruff lint and format, and Etude declaration checks passed.
-- The default settings probe returned `tla-v3 384 8 6 1536 True 0.0001 1 bf16 tla-v2 2`. Etude accepted both candidate seeds.
-
-Results at `c1b384bbd`:
-
-- 155 tests passed and one skipped. Public API, Ruff lint and format, and Etude declaration checks passed. The settings probe returned `tla-v3 384 8 6 1536 True 0.0001 1 bf16 tla-v2 2`.
-- The offline fixture scheduled 160 deals for each of six candidate-control pairs in both scoring families. The evaluator pairs by update or active training time, and its source digest is unchanged.
-
-Results at `3eb8b9049`:
-
-- 156 tests passed and one MLX-only test skipped. Public API, Ruff lint and format, and Etude declaration checks passed. The settings probe returned `tla-v3 384 8 6 1536 True 0.0001 1 bf16 tla-v2 2`.
-- The mixed-heuristic fixture keeps both controls in equal-update and equal-time scoring. The `LARGE` fixture stores shared matches only under equal time, and both panels draw every scheduled candidate checkpoint. Verified the frozen runs, pins, anchors, tournament names, and ceilings against the previous revision.
-- The evaluator environment identity moved from `3d696791e96d56b11aab25d1dd4fb46223ef5ecdb8614c615c980f0fa55b2ade` to `d5085752f460b910faa2036861800f5ceecd8af85be6fa6945490c023e837938` because Etude hashes `tla_control.py`. Extend scored trials from their recorded revision.
-
-Results at `209d2efee`:
-
-- 157 tests passed and one MLX-only test skipped. Public API, Ruff lint and format, and Etude checks passed. The settings probe returned `tla-v3 384 8 6 1536 True 0.0001 1 bf16 tla-v2 2`.
-- The synthetic report draws `screen-ep2@40901`, `@40902`, and `@40903` from the selected source tournament. A same-name tournament from an unselected experiment stays out of the chart. Equal updates and equal time seat the frozen `@40901` and `@40902` pins.
-- Report-module edits keep the environment identity stable. Worker and pool-helper edits change it. The move gives new evaluations a source digest of `42b4a80e87632d6d8d079c05a0c6e93a31c523373241b16e9eaa5ed80e8eba6e`. Extend scored trials from their recorded revision.
-- A one-update CPU training run used a temporary Etude store. `etude check --source` resolved 32 matches, then `etude smoke --step eval --step report` loaded `manabot.eval.tla_trophy_deals:play_batch`, completed all 32 heuristic matches, and built the report.
-
-Results at `b99dd6c46`:
-
-- 32 TLA comparison tests, 12 historical trophy declaration tests, and two package boundary tests passed. Ruff lint and format checks passed. The collision fixture keeps the first source's heuristic curve, names the omitted source, and retains both controls in equal-update and equal-time scheduling.
-- Editing vector, scoring or native rules bytes changes the environment and preserves the match key. The checkout and its extracted source archive give the same fingerprint. Fresh scoring uses source digest `78da89e9cf512526f699545a2ee695c71c96de5680ade258884778447e095151` and environment identity `175e83aed4b1666291b5001e6a0b168b218b166068e388a37baafa9ad3b357d0` with this catalog and corpus. Extend scored trials from their recorded revision.
-- The local one-update CPU smoke resolved 32 held-out matches. Etude completed all 32 matches in 106 seconds and rendered the report. Full acceptance suites are deferred to CI.
-
-Results at `131d216b8`:
-
-- 89 tests passed across the TLA evaluation, cohort, and package boundary files. One MLX-only test skipped. Ruff lint and format, `git diff --check`, and `etude check experiments/tla_trial_template.py` passed. Broader acceptance checks are deferred to CI.
-- Offline fixtures reject a reordered corpus at both input locations before resolving a deal. Restoring the exact bytes recovers the same matchup and Etude match key. The rendered heuristic chart names the archive displaced by the candidate's base and endpoint tournaments. Both control pins still appear in the equal-update and equal-time schedules.
-- Editing a Torch policy helper, native rules file or embedded setup changes the environment. Report edits keep it. The 537 scoring files hash identically in the checkout and extracted commit. Fresh source digest is `6783d69c249ba3ade7decfa929c51394a33685bf2ca8516ee06bef5b0bb64274`. Environment identity is `be9eb18e11a803ec386b36b65358e3568b4bb2ce702a2ba62a14840a372c8d8d` for this corpus and catalog. Extend scored trials from their recorded revision.
-- An Etude CPU worker played one real held-out pairing with the pinned standing teacher and `native-v4` in 28 seconds. The stored match held four replay blobs and the loaded engine fingerprints. The smoke used a temporary store and measured software behavior.
-
-Results at `c180b7c02`:
-
-- 38 comparison and cohort tests and the evaluation-child import check passed. The report page names `float32 candidate, bf16 archive`. The matching-precision fixture and the candidate-tournament collision fixture omit the precision note. Ruff, `git diff --check`, and `etude check experiments/tla_trial_template.py` passed.
-- The environment probe returned `be9eb18e11a803ec386b36b65358e3568b4bb2ce702a2ba62a14840a372c8d8d` before and after the edit.
-
-Results at `872795f22`:
-
-- 43 comparison and cohort tests passed, including conflicting versions and precisions in both control orders, distinct tournament precisions, and the MEDIUM source context and exact pins. Both compiled-page fixtures passed with their final equal-time titles. Ruff, `git diff --check`, and the Etude first-launch declaration check passed.
-- The environment probe returned `be9eb18e11a803ec386b36b65358e3568b4bb2ce702a2ba62a14840a372c8d8d` before and after the edit.
-
-Results at `8ef95c2ef`:
-
-- 44 comparison and cohort tests passed. The registry rejects conflicting versions and precisions in either registration order. Two comparison versions sharing the same archive show the same precision label. The compiled MEDIUM and LARGE fixtures and a two-control LARGE declaration carry the same time qualification.
-- Etude accepted both candidate seeds. Ruff lint and format and `git diff --check` passed. The environment probe returned `be9eb18e11a803ec386b36b65358e3568b4bb2ce702a2ba62a14840a372c8d8d` before and after the edit. A revision comparison confirmed frozen checkpoint pins, archived scoring settings, anchors, and saturation ceilings.
-
-Results at `72102c221`:
-
-- 49 focused tests passed across TLA comparisons, cohorts, card evidence delivery and replay, evaluation-child imports, and the Elemental declaration. The compiled archive fixture places `scored@40901` and excludes the completed `unrelated@40901` job. Etude accepted both candidate seeds. Ruff lint and format and `git diff --check` passed. The full acceptance suite goes to CI.
-- Byte changes in policy catalog admission, the learning schema, and card evidence scoring change the environment while preserving the match key. Report and card scheduling edits keep the identity. The checkout and extracted commit match for all 535 scoring files. Fresh source digest is `bff047de140c73cdd04e471aeaedb0522e7075053651f0de9099184ca9f6144b` and environment identity is `a7cabd3b7ccd43dabcf2b6a8fe3b2601cc01708c48e78e3cfed8f0668481af0b`. The ledger retains the previous values at `8ef95c2ef`.
-
-Results at `608a6229f`:
-
-- 51 focused tests passed. The worker rejected reordered corpus bytes from both checkout and delivery, kept each match's pool positions when a preceding pool was unsupported, and failed an unsupported selected pool without affecting another match. All 192 scheduled deals resolved to the same pools in the pinned 873-pool held-out split. Etude accepted both candidate seeds. Ruff lint and format and `git diff --check` passed. The full acceptance suite goes to CI.
-- The receipt fixture stored Torch/CPU and simulated MLX/MPS for the same match key. A real Etude worker played one pinned-teacher match in 29 seconds and persisted the Torch/CPU receipt and engine fingerprint. Source digest is `d74a204f10b90284c31ee9eabc9f24a4b19206824502a7488c1f3e3f16908cc0` and environment identity is `d7134ee670e349ce08d183821156168e53200f1386a54187305cca1cb19489b6` for the pinned corpus and loaded catalog.
-
-Results at `19e97a5c0`:
-
-- 44 focused tests passed. Checkout and delivered fixtures retain the same decks in standing and throughput when an earlier pool is unsupported. Both reject a selected unsupported pool, recover its decks when supported, and reject reordered bytes. The resolver rejects negative and out-of-range positions. All 192 pinned pairings match the historical decks. Ruff lint, format for the changed resolver and consumers apart from pre-existing FDN formatting, `git diff --check`, and the Etude declaration check passed. Full acceptance goes to CI.
-- The CPU vector and managed Torch/MPS throughput CLI smokes each completed one deal with generated weights and verified all four replays. Strength parity remains unmeasured.
-- Standing scorer source digest is `07800e71fea0f57da82c790f124f265acc5d155aae51bd497de66d6a22f3cf2c` and environment identity is `e56d32a8804110a6d7b3ad048556b053155a24fc438cd6c98c1dc44ac5ee9501`. Fresh managed throughput uses that scorer digest under `eval-throughput`, with float32 environment identity `b51ef0f8b1f12a470dad3ac0ccc4bdfa66722a5bb874d26857b225b93de6dd1c`. Resuming older evidence uses its recorded revision.
-
-Results at `152d4f27e`:
-
-- 62 focused comparison and throughput tests passed. The temporary Etude store kept a three-leg score with a timeout inspectable and omitted it from the endpoint result. Replaying the exact key supplied a complete deal from a fresh run. A cross-family fixture used the latest delivery's CUDA receipt and excluded a delivery from another environment. Ruff lint and format, `git diff --check`, and the two-seed Etude declaration check passed. Full acceptance goes to CI.
-- DuckDB selected 640 endpoint deliveries from 12,800 synthetic match records and 102,400 play rows in 45 ms. The physical plan filters `matches.newest` and candidate seats before joining and grouping the selected deals.
-- A managed Torch/MPS float32 smoke with seeded `w160l8` played one deal and replay-verified all four games. Its stored environment matched throughput source digest `449a4a45bc5c8c027da23a40c61bd7008243bfbc15e2e4e4992c3b2e143328ce` and identity `e3221faa4a2bab926bc9b548b825f358b3c3ec05b21931aabf6a7c33c1705c47`. The standing identity stayed `e56d32a8804110a6d7b3ad048556b053155a24fc438cd6c98c1dc44ac5ee9501`.
+Pass 15 (`152d4f27e`): 62 focused tests passed. A three-leg timeout stays inspectable and contributes no score; replaying the exact key from a fresh run supplies the complete deal; a cross-family fixture uses the latest delivery's receipt. DuckDB selected 640 endpoint deliveries from 12,800 synthetic matches in 45 ms. Standing identity `e56d32a8804110a6d7b3ad048556b053155a24fc438cd6c98c1dc44ac5ee9501`; throughput source digest `449a4a45…3328ce`, identity `e3221faa…705c47`.
 
 ## Done when
 
