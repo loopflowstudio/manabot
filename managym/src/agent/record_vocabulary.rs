@@ -235,7 +235,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     add(TokenKind::Variant, "DamageKind::Combat");
     add(TokenKind::Variant, "TriggerCondition::YouCycleThis");
     add(TokenKind::Variant, "Restriction::BlocksEachCombat");
-    add(TokenKind::Field, "not_colors");
     // A changeling's last known characteristics (CR 702.73a) derive every
     // creature type, which no printed definition serializes.
     add(TokenKind::Text, "all");

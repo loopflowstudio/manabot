@@ -16,7 +16,7 @@ use crate::{
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
         payment::{AnnouncedSpell, CostComponent, Operation, Payment, TapPayment},
-        statics::LayerBoard,
+        statics::{CastProhibition, LayerBoard},
     },
     state::{
         ability::Effect,
@@ -25,7 +25,6 @@ use crate::{
         mana::{Color, Mana, ManaCost},
         payment::Toward,
         player::ManaFloats,
-        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -924,7 +923,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
-        prohibitions: &[CardPredicate],
+        prohibitions: &[CastProhibition],
         mut offer: impl FnMut(Action, u8, CastChoices),
     ) {
         // Preserve the original single-route Command. When routes overlap
@@ -985,7 +984,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-        prohibitions: &[CardPredicate],
+        prohibitions: &[CastProhibition],
     ) -> Option<u8> {
         let spell = cast.spell(&self.state[object]);
         if spell.spell_modes().is_some() && self.legal_spell_modes(player, object, cast).is_empty()

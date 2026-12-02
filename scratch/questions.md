@@ -98,3 +98,7 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     (not publication-only); CantCast carries its static source in the
     per-seat index and matches with `Asker` on every cast path. See plan
     Pass 9. Reversible until the new vocabulary ships.
+22. **Sync onto the composed predicates.** Use main's recorded Academy
+    command sequences as input to the fixture refresh. The combined catalog
+    has its own `cr-examples-card-predicate` evidence and receipts. Each
+    parent revision retains its original recordings.

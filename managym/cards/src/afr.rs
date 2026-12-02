@@ -63,11 +63,11 @@ fn power_word_kill() -> CardDefinition {
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
                 TargetSpec::Permanent {
                     predicate: CardPredicate {
-                        not_subtypes: vec![
-                            "Angel".into(),
-                            "Demon".into(),
-                            "Devil".into(),
-                            "Dragon".into(),
+                        none_of: vec![
+                            CardPredicate::subtype("Angel"),
+                            CardPredicate::subtype("Demon"),
+                            CardPredicate::subtype("Devil"),
+                            CardPredicate::subtype("Dragon"),
                         ],
                         card_type: Some(CardType::Creature),
                         ..Default::default()

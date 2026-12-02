@@ -33,7 +33,7 @@ use crate::{
         game::{ActivationSource, Game, PendingChoice},
         payment::{CostComponent, CostPermissionContext, Help, Operation, Payment},
         proposed_event::{CounterProvenance, EventBinding, EventCause, ProposedEvent},
-        statics::Characteristics,
+        statics::{Asker, Characteristics},
         turn::StepKind,
     },
     state::{
@@ -3286,7 +3286,8 @@ impl Game {
                 chosen,
             )),
             Effect::AddManaPerColor { predicate } => {
-                let colors = self.colors_among_permanents(frame.controller, predicate);
+                let colors =
+                    self.colors_among_permanents(frame.controller, predicate, Asker::Frame(frame));
                 let mut output = Mana::default();
                 for color in Color::COLORS {
                     output.mana[color as usize] = u8::from(colors & color.bit() != 0);
@@ -3320,9 +3321,11 @@ impl Game {
         controller: PlayerId,
         cost: &mut ManaCost,
         reduction_per: Option<&CardPredicate>,
+        source: ObjectId,
     ) {
         if let Some(predicate) = reduction_per {
-            let count = self.count_battlefield_matching(controller, predicate);
+            let count =
+                self.count_battlefield_matching(controller, predicate, Asker::Source(source));
             *cost = cost.reduced_generic(u8::try_from(count).unwrap_or(u8::MAX));
         }
     }
@@ -3544,12 +3547,17 @@ impl Game {
                             automatic,
                             tap_source: ability.tap_source,
                             tap_count: ability.tap_cost.as_ref().map_or(0, |cost| cost.count),
-                            tap_candidates: ability
-                                .tap_cost
-                                .as_ref()
-                                .map_or_else(Default::default, |cost| {
-                                    self.tap_candidates(player, &cost.predicate).into()
-                                }),
+                            tap_candidates: ability.tap_cost.as_ref().map_or_else(
+                                Default::default,
+                                |cost| {
+                                    self.tap_candidates(
+                                        player,
+                                        &cost.predicate,
+                                        Asker::Source(source.object),
+                                    )
+                                    .into()
+                                },
+                            ),
                             limited: ability.is_use_limited() || ability.remove_counters.is_some(),
                             sacrifice_source: ability.sacrifice_source,
                             counter_cost: ability.remove_counters.map(|(kind, amount)| {
@@ -3747,7 +3755,13 @@ impl Game {
                     if *tap_remaining > 0 {
                         let tap = activation.tap_cost.as_ref().expect("outstanding tap cost");
                         result.push(Obligation::Tap {
-                            candidates: self.tap_candidates(player, &tap.predicate).into(),
+                            candidates: self
+                                .tap_candidates(
+                                    player,
+                                    &tap.predicate,
+                                    Asker::if_present(source.map(|source| source.object)),
+                                )
+                                .into(),
                             remaining: *tap_remaining,
                         });
                     }
@@ -5567,6 +5581,8 @@ impl Game {
     /// The planner's estimate of the outputs of the triggered mana abilities
     /// that `producer` tapping `tapped` for mana would trigger, from the
     /// current board. Play reads them at production (`production_bonuses`).
+    /// Production shares one answer per predicate across trigger sources, so
+    /// the planner also matches without a trigger source.
     fn tap_bonuses(
         &self,
         triggers: &[ManaTrigger],
@@ -5578,12 +5594,10 @@ impl Game {
             .filter(|trigger| {
                 trigger.ability.who.includes(trigger.controller, producer)
                     && self.with_layer_view(tapped, |view| {
-                        super::layers::matches_view_after_tap(
-                            self,
-                            tapped,
-                            &trigger.ability.predicate,
-                            view,
-                        )
+                        let predicate = &trigger.ability.predicate;
+                        let source =
+                            self.object_predicate_source(Asker::SourceNotKept, predicate, |_| None);
+                        super::layers::matches_view_after_tap(self, tapped, predicate, view, source)
                     })
             })
             .map(|trigger| trigger.ability.output.clone())
@@ -5596,8 +5610,9 @@ impl Game {
         let mut matched = Vec::new();
         for trigger in self.mana_triggers() {
             let predicate = trigger.ability.predicate;
+            // Production reuses one result per predicate across all trigger sources.
             if !matched.contains(&predicate)
-                && self.permanent_matches_predicate(permanent, &predicate)
+                && self.permanent_matches_predicate(permanent, &predicate, Asker::SourceNotKept)
             {
                 matched.push(predicate);
             }

@@ -11,6 +11,7 @@ use crate::{
         proposed_event::{
             EntryFace, EventBinding, EventResult, PendingEvent, ProposedEvent, ZoneEntry,
         },
+        statics::Asker,
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
@@ -153,9 +154,10 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
+        asker: Asker<'_>,
     ) -> Vec<PermanentId> {
         self.iter_battlefield_permanents(player)
-            .filter(|id| self.permanent_matches_predicate(*id, predicate))
+            .filter(|id| self.permanent_matches_predicate(*id, predicate, asker))
             .collect()
     }
 
@@ -566,10 +568,13 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
+        asker: Asker<'_>,
     ) -> usize {
-        self.iter_battlefield_permanents(player)
-            .filter(|id| self.permanent_matches_predicate(*id, predicate))
-            .count()
+        self.with_layer_board(|board| {
+            board
+                .matching_permanents(self, player, predicate, asker)
+                .count()
+        })
     }
 
     /// Count cards in a player's graveyard matching a predicate (e.g.
@@ -578,10 +583,13 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
+        asker: Asker<'_>,
     ) -> usize {
         self.state
             .zone_cards(ZoneType::Graveyard, player)
-            .filter(|card| self.object_matches_predicate(self.state.object_of(*card), predicate))
+            .filter(|card| {
+                self.object_matches_predicate(self.state.object_of(*card), predicate, asker)
+            })
             .count()
     }
 
