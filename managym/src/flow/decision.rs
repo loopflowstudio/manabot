@@ -714,6 +714,11 @@ pub enum Decision {
         activation: Box<ManaUpfrontActivation>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         tap_remaining: usize,
+        /// The permanents chosen for the tap cost so far, untapped until
+        /// `tap_remaining` reaches zero; the whole cost then taps together
+        /// (CR 601.2h, 605.3b).
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        tapping: Vec<PermanentId>,
         resume: Option<Box<Decision>>,
     },
     /// A choice of mana to add during a mana production: the mana ability's

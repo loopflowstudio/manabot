@@ -534,7 +534,7 @@ impl Game {
                 Decision::OrderEntryChoices { .. } => ("order_entry_choices", "Choose the entering permanent whose choice you want to make next."),
                 Decision::ChooseEntryValue { .. } => ("entry_choice", "Choose for the entering permanent."),
                 Decision::EnterAsCopy { .. } => ("resolution_choice", "Choose a creature for the entering permanent to enter as a copy of, or decline so it enters as itself."),
-                Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => ("tap_payment", "Choose an untapped permanent to pay the ability's tap cost. Each selection commits a tap; the continuation records the unpaid count."),
+                Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => ("tap_payment", "Choose an untapped permanent to pay the ability's tap cost. The chosen permanents tap together when the cost is complete; the continuation records the unpaid count."),
                 Decision::ManaUpfront { .. } => ("mana_payment", "Pay the mana ability activation cost before choosing its output."),
                 Decision::ManaChoice { production: crate::flow::decision::ManaProduction::Bonus { .. }, .. } => ("mana_color", "Choose the type of mana the source's triggered mana ability adds, one of the types the tapped permanent's mana ability produced. The tapping player chooses; the produced mana is already in the pool and this does not open priority."),
                 Decision::ManaSpend { .. } => ("mana_spend", "Choose one unit of mana to spend. Its color, restriction, spend effect and expiry are retained. Each offered choice can complete every saved payment; spent units cannot be undone."),

@@ -378,9 +378,10 @@ fn merchant_repeats_with_four_foods_and_preserves_exact_tap_commands() {
             let object = card_of(&s, *food);
             assert!(offered_cards(&s).contains(&object));
             select_card(&mut s, object);
-            assert!(tapped(&s, *food));
             assert!(!offered_cards(&s).contains(&object));
         }
+        // Both Foods tap together once both are chosen (CR 601.2h).
+        assert!(pair.iter().all(|food| tapped(&s, *food)));
         assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
         assert_choice_contract(&s);
         choose_mode(&mut s, 4);

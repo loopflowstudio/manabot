@@ -150,6 +150,7 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
                     &game.layer_view(canyon).activated_abilities[0],
                 )),
                 tap_remaining: 0,
+                tapping: Vec::new(),
                 resume: Some(Box::new(announced)),
             },
         ] {

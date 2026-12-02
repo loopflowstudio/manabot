@@ -2025,6 +2025,16 @@ pub(crate) fn project_decision(
                 out.field("once each turn ability", &key.2);
             }
         }
+        // The permanents chosen so far for a mana ability's tap cost; they
+        // tap together when the cost is complete.
+        Decision::ManaUpfront { tapping, .. } if !tapping.is_empty() => {
+            let tapping: Vec<ObjectId> = tapping
+                .iter()
+                .filter_map(|&id| game.state.permanents[id].as_ref())
+                .map(|permanent| permanent.object)
+                .collect();
+            out.object_ids("selected", &tapping);
+        }
         // Mana output/cost and caller chains are already explicit relation frames;
         // a naming scope is published only through v9's name candidates.
         Decision::ManaUpfront { .. }

@@ -1064,12 +1064,15 @@ impl Game {
     pub(crate) fn tap_component_candidates<A>(
         &self,
         player: PlayerId,
-        operation: &Operation<A>,
+        payment: &Payment<A>,
         cost: &TapCost,
         toward: Toward,
     ) -> Vec<PermanentId> {
+        let operation = &payment.operation;
         let asker = Asker::if_present(self.payment_source_object(operation));
+        let picked = self.untapped_tap_picks(payment);
         let mut candidates = self.tap_candidates(player, &cost.predicate, asker);
+        candidates.retain(|id| !picked.contains(id));
         if let (
             Toward::Station,
             Operation::Activation {
@@ -1080,6 +1083,45 @@ impl Game {
         {
             candidates.retain(|id| id != source);
         }
+        candidates
+    }
+
+    /// The permanents chosen for a tap cost that is still being chosen.
+    /// Each pick is on the receipt at once and stays untapped until its
+    /// component is complete; the whole cost is then tapped together
+    /// (CR 601.2h), so no state trigger sees part of it (CR 603.8).
+    pub(crate) fn untapped_tap_picks<A>(&self, payment: &Payment<A>) -> Vec<PermanentId> {
+        payment
+            .receipt
+            .paid_as(How::Tapped)
+            .filter_map(|object| self.state.permanent_of(object))
+            .filter(|&id| {
+                self.state.permanents[id]
+                    .as_ref()
+                    .is_some_and(|permanent| !permanent.tapped)
+            })
+            .collect()
+    }
+
+    /// Tap every pick of the tap component just completed, then check state
+    /// triggers once.
+    fn tap_cost_picks<A>(&mut self, payment: &Payment<A>) {
+        for permanent in self.untapped_tap_picks(payment) {
+            self.tap_permanent(permanent, false);
+        }
+        self.check_state_triggers();
+    }
+
+    /// `crew_candidates` without the creatures already chosen to crew.
+    pub(crate) fn crew_payment_candidates<A>(
+        &self,
+        player: PlayerId,
+        vehicle: PermanentId,
+        payment: &Payment<A>,
+    ) -> Vec<PermanentId> {
+        let picked = self.untapped_tap_picks(payment);
+        let mut candidates = self.crew_candidates(player, vehicle);
+        candidates.retain(|id| !picked.contains(id));
         candidates
     }
 
@@ -1126,22 +1168,25 @@ impl Game {
                     unreachable!("a permanent's ability taps creatures for power")
                 };
                 let creature = permanent
-                    .filter(|id| self.crew_candidates(player, vehicle).contains(id))
+                    .filter(|id| {
+                        self.crew_payment_candidates(player, vehicle, &payment)
+                            .contains(id)
+                    })
                     .ok_or_else(|| AgentError("creature cannot crew".into()))?;
                 let power = power - self.characteristics(creature).power;
                 self.pending_choice = None;
-                self.tap_permanent(creature, false);
                 payment.receipt.contribute(object, How::Tapped, toward);
                 if power > 0 {
                     payment.owed[0] = CostComponent::TapPower { power, toward };
                 } else {
                     payment.owed.remove(0);
+                    self.tap_cost_picks(&payment);
                 }
             }
             CostComponent::Tap(cost, toward) => {
                 let tapped = permanent
                     .filter(|id| {
-                        self.tap_component_candidates(player, &payment.operation, &cost, toward)
+                        self.tap_component_candidates(player, &payment, &cost, toward)
                             .contains(id)
                     })
                     .ok_or_else(|| {
@@ -1153,7 +1198,6 @@ impl Game {
                     ));
                 }
                 self.pending_choice = None;
-                self.tap_permanent(tapped, false);
                 payment.receipt.contribute(object, How::Tapped, toward);
                 if cost.count > 1 {
                     payment.owed[0] = CostComponent::Tap(
@@ -1165,6 +1209,7 @@ impl Game {
                     );
                 } else {
                     payment.owed.remove(0);
+                    self.tap_cost_picks(&payment);
                 }
             }
             CostComponent::Discard => {

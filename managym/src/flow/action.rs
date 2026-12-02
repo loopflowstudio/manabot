@@ -1262,14 +1262,16 @@ impl Game {
                 };
                 (
                     ActionSpaceKind::LookAndSelect,
-                    select(permanents(self.crew_candidates(player, vehicle))),
+                    select(permanents(
+                        self.crew_payment_candidates(player, vehicle, payment),
+                    )),
                     Vec::new(),
                 )
             }
             CostComponent::Tap(cost, toward) => (
                 ActionSpaceKind::LookAndSelect,
                 select(permanents(
-                    self.tap_component_candidates(player, &payment.operation, cost, *toward)
+                    self.tap_component_candidates(player, payment, cost, *toward)
                         .into_iter()
                         .filter(|id| self.activation_payment_possible(player, payment, Some(*id)))
                         .collect(),

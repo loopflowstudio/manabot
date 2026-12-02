@@ -51,6 +51,8 @@ fn harmonized_trio_pays_three_distinct_taps_and_orders_brainstorm() {
     activate(&mut s, trio, 0);
     for payer in [first, second] {
         assert!(!offered_cards(&s).contains(&card_of(&s, trio)));
+        // The two creatures tap together once both are chosen (CR 601.2h).
+        assert!(!tapped(&s, first) && !tapped(&s, second));
         let object = card_of(&s, payer);
         select_card(&mut s, object);
     }

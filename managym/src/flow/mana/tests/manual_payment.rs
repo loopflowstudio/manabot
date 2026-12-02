@@ -1419,6 +1419,7 @@ fn pending_mana_activation_reserves_its_counter() {
             permanent,
             ability_index: 0,
             tap_remaining: 0,
+            tapping: Vec::new(),
             activation: Box::new(ManaUpfrontActivation::new(
                 activation.mana_cost.clone(),
                 &activation,

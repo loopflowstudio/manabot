@@ -3416,13 +3416,19 @@ impl Game {
                     Decision::ManaUpfront {
                         permanent,
                         activation,
+                        tapping,
                         ..
-                    } => model.reserve_mana_activation(
-                        *permanent,
-                        activation.tap_source,
-                        activation.sacrifice_source,
-                        activation.remove_counters,
-                    ),
+                    } => {
+                        model.reserve_mana_activation(
+                            *permanent,
+                            activation.tap_source,
+                            activation.sacrifice_source,
+                            activation.remove_counters,
+                        );
+                        for &picked in tapping {
+                            model.reserve(SourceReservation::tap(picked));
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -3609,6 +3615,9 @@ impl Game {
         if let Some(reservation) = owed_reservation(payment) {
             model.reserve(reservation);
         }
+        for permanent in self.untapped_tap_picks(payment) {
+            model.reserve(SourceReservation::tap(permanent));
+        }
         let grantors = payment.owed.iter().filter_map(|component| match component {
             CostComponent::ExileGrantor(object) => Some((*object, false)),
             CostComponent::TapGrantor(object) => Some((*object, true)),
@@ -3738,6 +3747,7 @@ impl Game {
                     permanent,
                     activation,
                     tap_remaining,
+                    tapping,
                     ..
                 } => {
                     let source = self.state.permanents[*permanent].as_ref();
@@ -3755,14 +3765,14 @@ impl Game {
                     }
                     if *tap_remaining > 0 {
                         let tap = activation.tap_cost.as_ref().expect("outstanding tap cost");
+                        let mut candidates = self.tap_candidates(
+                            player,
+                            &tap.predicate,
+                            Asker::if_present(source.map(|source| source.object)),
+                        );
+                        candidates.retain(|id| !tapping.contains(id));
                         result.push(Obligation::Tap {
-                            candidates: self
-                                .tap_candidates(
-                                    player,
-                                    &tap.predicate,
-                                    Asker::if_present(source.map(|source| source.object)),
-                                )
-                                .into(),
+                            candidates: candidates.into(),
                             remaining: *tap_remaining,
                         });
                     }
@@ -4739,7 +4749,7 @@ impl Game {
             .filter_map(|component| match component {
                 CostComponent::Tap(tap, toward) => Some(Obligation::Tap {
                     candidates: self
-                        .tap_component_candidates(player, &payment.operation, tap, *toward)
+                        .tap_component_candidates(player, payment, tap, *toward)
                         .into(),
                     remaining: tap.count,
                 }),
@@ -5224,6 +5234,7 @@ impl Game {
                 permanent,
                 ability_index,
                 tap_remaining: activation.tap_cost.as_ref().map_or(0, |cost| cost.count),
+                tapping: Vec::new(),
                 activation,
                 resume,
             },
@@ -5276,16 +5287,31 @@ impl Game {
         self.advance_mana_upfront()
     }
 
+    /// Choose `permanent` for the activation's tap cost. The last pick taps
+    /// every chosen permanent together, and state triggers see the paid cost
+    /// before the ability produces mana.
     fn apply_mana_cost_tap(&mut self, permanent: PermanentId) {
-        self.tap_permanent(permanent, false);
-        self.check_state_triggers();
-        if let Some(SuspendedResolution {
-            decision: Decision::ManaUpfront { tap_remaining, .. },
+        let Some(SuspendedResolution {
+            decision:
+                Decision::ManaUpfront {
+                    tap_remaining,
+                    tapping,
+                    ..
+                },
             ..
         }) = self.state.suspended_decision_mut()
-        {
-            *tap_remaining -= 1;
+        else {
+            return;
+        };
+        *tap_remaining -= 1;
+        tapping.push(permanent);
+        if *tap_remaining > 0 {
+            return;
         }
+        for permanent in std::mem::take(tapping) {
+            self.tap_permanent(permanent, false);
+        }
+        self.check_state_triggers();
     }
 
     pub(super) fn mana_upfront_actions(&self, player: PlayerId) -> Vec<Action> {

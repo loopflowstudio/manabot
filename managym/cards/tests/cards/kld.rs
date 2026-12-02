@@ -204,7 +204,9 @@ fn cultivators_caravan_mana_names_the_caravan_and_crew_names_the_tapped_creature
         assert_eq!(offered, expected, "auto={auto}");
         let (ogre_object, elves_object) = (card_of(&s, ogre), card_of(&s, elves));
         select_card(&mut s, ogre_object);
-        // One power is still owed; the tapped Ogre is no longer offered.
+        // One power is still owed. The Ogre is chosen but stays untapped
+        // until the crew is complete (CR 601.2h), and is no longer offered.
+        assert!(!tapped(&s, ogre), "auto={auto}");
         let mut offered = offered_cards(&s);
         offered.sort();
         let mut expected = vec![card_of(&s, giant), elves_object];

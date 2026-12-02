@@ -1739,6 +1739,7 @@ mod tests {
                     },
                 )),
                 tap_remaining: 0,
+                tapping: Vec::new(),
                 resume: None,
             },
             Decision::ManaChoice {

@@ -13,9 +13,10 @@ use managym::{
     state::{game_object::PlayerId, mana::Mana, zone::ZoneType},
 };
 
-/// Two activations pay one spell from four distinct creatures. Each selected
-/// tap commits before the output exists, the continuation states the unpaid
-/// count, and selecting a creature for the cost is not tapping it for mana.
+/// Two activations pay one spell from four distinct creatures. Each
+/// activation's taps commit together before its output exists, the
+/// continuation states the unpaid count, and selecting a creature for the
+/// cost is not tapping it for mana.
 #[test]
 fn supportive_parents_repeats_only_with_distinct_shared_creatures() {
     let mut s = five_color_unfunded_setup(&[
@@ -91,4 +92,63 @@ fn supportive_parents_cannot_double_count_creatures_across_sources() {
         .actions
         .iter()
         .any(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell)));
+}
+
+/// The two creatures of one tap cost become tapped together (CR 601.2h,
+/// 605.3b): a state trigger never sees exactly one of them tapped (CR 603.8).
+#[test]
+fn supportive_parents_taps_both_creatures_at_once() {
+    use crate::support::{game::inject_ability, inspect::card_of, play::settle};
+    use managym::state::{
+        ability::{Ability, CompareOp, Condition, Effect, EffectValue, TriggerCondition},
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Supportive Parents", "Gray Ogre", "Sol Ring"]);
+    let parents = s.force_permanent_on_battlefield(0, "Supportive Parents");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ring_object = card_of(&s, ring);
+    inject_ability(
+        &mut s,
+        ring_object,
+        Ability::Triggered {
+            condition: TriggerCondition::State(Condition::compare(
+                EffectValue::BattlefieldMatching {
+                    predicate: CardPredicate {
+                        tapped: true,
+                        ..CardPredicate::creature()
+                    },
+                },
+                CompareOp::Eq,
+                1,
+            )),
+            intervening_if: None,
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
+    s.allow_priority_floats();
+    command(
+        &mut s,
+        |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == parents),
+    );
+    let tapped = |s: &crate::support::game::Scenario| {
+        [parents, ogre]
+            .iter()
+            .filter(|id| s.game().state.permanents[**id].as_ref().unwrap().tapped)
+            .count()
+    };
+    for permanent in [parents, ogre] {
+        assert_eq!(tapped(&s), 0, "a pick waits for the whole cost");
+        let object = card_of(&s, permanent);
+        command(
+            &mut s,
+            |action| matches!(action, Action::SelectCard { object: selected, .. } if *selected == object),
+        );
+    }
+    assert_eq!(tapped(&s), 2);
+    command(&mut s, |action| matches!(action, Action::ChooseMode { .. }));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    settle(&mut s);
+    assert_eq!(s.life(0), 20);
 }

@@ -669,6 +669,7 @@ impl CoupledSearch<'_, '_> {
                     permanent,
                     activation,
                     tap_remaining,
+                    tapping,
                     ..
                 } => {
                     if *tap_remaining > 0 {
@@ -677,6 +678,7 @@ impl CoupledSearch<'_, '_> {
                         return game
                             .tap_candidates(player, &tap.predicate, asker)
                             .into_iter()
+                            .filter(|candidate| !tapping.contains(candidate))
                             .find_map(|candidate| {
                                 let source = model.sources.iter().find(|source| {
                                     source.permanent == candidate && source.untapped
