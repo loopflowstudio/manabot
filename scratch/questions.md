@@ -1,0 +1,1 @@
+- Use one epoch for w384l8, as in the depth-stabilizer screen. Omit the kickstart teacher to match the standing from-scratch recipe. The frozen w160l8 control uses two epochs.
