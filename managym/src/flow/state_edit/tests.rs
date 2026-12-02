@@ -358,7 +358,11 @@ fn quiet_entry_refuses_invalid_batches_without_publishing_changes() {
 fn enable_exposure_and_statistics(game: &mut Game) {
     let initial = snapshots(game);
     game.statistics = Some(Box::new(Statistics::new(&initial, true)));
-    game.card_capture = Some(CardCapture::new(game, initial, CaptureMode::Exposure));
+    game.card_capture = Some(Box::new(CardCapture::new(
+        game,
+        initial,
+        CaptureMode::Exposure,
+    )));
 }
 
 #[test]

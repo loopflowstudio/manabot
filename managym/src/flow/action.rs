@@ -16,6 +16,7 @@ use crate::{
         game::{ActivationSource, CastChoices, Game, PendingChoice},
         payment::{AnnouncedSpell, CostComponent, Operation, Payment, TapPayment},
         play::CastAuthority,
+        statics::LayerBoard,
     },
     state::{
         ability::{Effect, EffectValue},
@@ -24,6 +25,7 @@ use crate::{
         mana::{Color, Mana, ManaCost},
         payment::Toward,
         player::ManaFloats,
+        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -672,30 +674,33 @@ impl Game {
         let _scan = self.board_scan();
         let _payments = self.payment_scan();
         let mode = self.mana_float_mode(player);
+        let board = self.layer_board();
+        let prohibitions = &board.play_rules[player.0].cast_prohibitions;
         let mut spell_spends = false;
         let mut actions = Vec::new();
-        for object in self.priority_candidate_objects(player) {
-            self.priority_actions_for_object(player, object, |action, mana_value, cast| {
-                if mode == ManaFloats::Usable && !spell_spends {
-                    if let Action::CastSpell { object, .. } = action {
-                        let spell = cast.spell(&self.state[object]);
-                        spell_spends = mana_value > 0
-                            || spell.flash_surcharge().is_some()
-                            || self.cast_needs_x_announcement(object, cast)
-                            || spell
-                                .optional_cost()
-                                .is_some_and(|cost| cost.mana_value > 0)
-                            || spell
-                                .sacrifice_cost()
-                                .and_then(|sac| sac.or_mana.as_ref())
-                                .is_some_and(|cost| cost.mana_value > 0);
-                    }
+        let mut offer = |action, mana_value, cast: CastChoices| {
+            if mode == ManaFloats::Usable && !spell_spends {
+                if let Action::CastSpell { object, .. } = action {
+                    let spell = cast.spell(&self.state[object]);
+                    spell_spends = mana_value > 0
+                        || spell.flash_surcharge().is_some()
+                        || self.cast_needs_x_announcement(object, cast)
+                        || spell
+                            .optional_cost()
+                            .is_some_and(|cost| cost.mana_value > 0)
+                        || spell
+                            .sacrifice_cost()
+                            .and_then(|sac| sac.or_mana.as_ref())
+                            .is_some_and(|cost| cost.mana_value > 0);
                 }
-                actions.push(action);
-            });
+            }
+            actions.push(action);
+        };
+        for object in self.priority_candidate_objects(player) {
+            self.priority_actions_for_object(player, object, prohibitions, &mut offer);
         }
         let mut floats = Vec::new();
-        actions.extend(self.priority_activate_ability_actions(player, mode, &mut floats));
+        actions.extend(self.priority_activate_ability_actions(player, mode, &mut floats, &board));
         actions.push(Action::PassPriority { player });
         match mode {
             ManaFloats::Off => {}
@@ -771,9 +776,9 @@ impl Game {
         player: PlayerId,
         mode: ManaFloats,
         floats: &mut Vec<Action>,
+        board: &LayerBoard,
     ) -> Vec<Action> {
         let mut actions = Vec::new();
-        let board = self.layer_board();
         for permanent_id in self.iter_battlefield_permanents(player) {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
@@ -791,7 +796,7 @@ impl Game {
             if raw.activated_abilities.is_empty() || self.activations_prohibited(permanent_id) {
                 continue;
             }
-            let view = self.finalized_view(&board, player, permanent_id, raw);
+            let view = self.finalized_view(board, player, permanent_id, raw);
             for (ability_index, ability) in view.activated_abilities.iter().enumerate() {
                 let source = ActivationSource::Permanent(permanent_id);
                 if ability.zone != ActivationZone::Battlefield
@@ -919,6 +924,7 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
+        prohibitions: &[CardPredicate],
         mut offer: impl FnMut(Action, u8, CastChoices),
     ) {
         // Preserve the original single-route Command. When routes overlap
@@ -952,7 +958,9 @@ impl Game {
                     && (self.can_cast_sorceries(player)
                         || self.has_instant_timing(player, object, cast))
                 {
-                    if let Some(value) = self.castable_mana_value(player, object, cast) {
+                    if let Some(value) =
+                        self.castable_mana_value(player, object, cast, prohibitions)
+                    {
                         offer(
                             Action::CastSpell {
                                 profile,
@@ -976,6 +984,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
+        prohibitions: &[CardPredicate],
     ) -> Option<u8> {
         let spell = cast.spell(&self.state[object]);
         if spell.spell_modes().is_some() && self.legal_spell_modes(player, object, cast).is_empty()
@@ -983,7 +992,8 @@ impl Game {
             return None;
         }
         let cast = self.cast_with_available_targets(player, object, cast)?;
-        self.check_cast_prohibitions(player, object, cast).ok()?;
+        self.check_cast_prohibitions(player, object, cast, prohibitions)
+            .ok()?;
 
         // Permission opens the zone. An absent payable cost is distinct from {0}.
         let cost = self.effective_spell_cost(player, object, cast, None)?;

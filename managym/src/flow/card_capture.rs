@@ -792,7 +792,11 @@ mod tests {
             game.statistics = Some(Box::new(crate::flow::statistics::Statistics::new(
                 &initial, true,
             )));
-            game.card_capture = Some(CardCapture::new(&game, initial, CaptureMode::Exposure));
+            game.card_capture = Some(Box::new(CardCapture::new(
+                &game,
+                initial,
+                CaptureMode::Exposure,
+            )));
             game.publish_action_space(ActionSpace {
                 player: Some(PlayerId(0)),
                 kind: ActionSpaceKind::Priority,

@@ -235,6 +235,24 @@ The Lesson recovery test also needed a new plain-observation digest. Using
 definition IDs from the previous catalog reproduced the previous digest
 exactly.
 
+GitHub's Linux test build exceeded the inline `Game` ceiling. Capturing
+games now allocate the capture payload separately, keeping the existing size
+assertion. The world-pool test needed Ragnarok's new definition ID, 31 rows
+later after adding 27 cards and four tokens. The x86_64 Linux engine test
+build cross-check passed. The rebuilt CPython 3.13 wheel passed 25 checks
+covering statistics, exposure replay, catalog identity and Academy recovery.
+
+The first paired Engine Budget run matched every replay digest. Its slowest
+search reply took 1.887 s against a 1.865 s limit. The catalog-kind change
+on main also missed that same timing check at 1.854 s against 1.849 s.
+After the footprint fix, Linux Rust and simulation CI passed. Engine
+Budget again matched every digest and missed only the worst-reply limit
+(1.876 s against 1.857 s). Priority and resolution cast offers now reuse
+the same evaluated cast prohibitions throughout each decision. All 30
+selected debug casting and semantic replay tests passed. Seventeen Python
+checks passed on the rebuilt wheel, including authored authority, parity,
+choice navigation and the pinned pilot. The public API matched its snapshot.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under
