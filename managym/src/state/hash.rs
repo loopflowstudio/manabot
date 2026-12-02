@@ -69,6 +69,8 @@ struct CanonicalCard {
     /// shown `definition_id` does not name. Omitted on ordinary objects.
     #[serde(skip_serializing_if = "Option::is_none")]
     backing_definition_id: Option<CardDefId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    masked_copy_definition_id: Option<CardDefId>,
     /// A transformed object's front face (CR 712.8). Omitted on its front.
     #[serde(skip_serializing_if = "Option::is_none")]
     front_definition_id: Option<CardDefId>,
@@ -303,10 +305,14 @@ impl<'a> CanonicalMatchState<'a> {
             .iter()
             .map(|object| CanonicalCard {
                 copied_characteristics: (!object.is_card()).then(|| content.object_row(object)),
-                copy: object.copy().cloned(),
+                copy: object
+                    .copy()
+                    .or(object.masked_copy().map(|(_, copy)| copy))
+                    .cloned(),
                 object_id: object.id,
                 definition_id: object.definition_id,
                 backing_definition_id: object.backing().map(|(id, _)| *id),
+                masked_copy_definition_id: object.masked_copy().map(|(id, _)| id),
                 front_definition_id: object
                     .form_faces()
                     .filter(|faces| faces.back_up)

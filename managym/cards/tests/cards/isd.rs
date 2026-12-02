@@ -6,6 +6,145 @@ use managym::agent::action::ActionSpaceKind;
 use managym::state::zone::ZoneType;
 
 #[test]
+fn cr_616_1f_essence_of_the_wild_copies_before_sentinel_enters_tapped() {
+    use crate::support::play::play_and_settle;
+    use managym::state::card::CardType;
+
+    let mut s = five_color_unfunded_setup(&["Essence of the Wild", "Rusted Sentinel"]);
+    s.set_player_mana_pool(0, "3GGG");
+    play_and_settle(&mut s, "Essence of the Wild");
+    s.set_player_mana_pool(0, "4");
+    let sentinel = play_and_settle(&mut s, "Rusted Sentinel");
+    let copied = permanent_of(&s, sentinel).unwrap();
+    let view = s.game().characteristics(copied);
+    assert_eq!(view.name, "Essence of the Wild");
+    assert_eq!((view.power, view.toughness), (6, 6));
+    assert!(!view.types.types.contains(&CardType::Artifact));
+    assert!(!tapped(&s, copied));
+}
+
+#[test]
+fn essence_of_the_wild_and_clone_offer_both_copy_replacement_orders() {
+    use crate::support::{
+        inspect::assert_choice_contract,
+        play::{cast, choose_mode},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&["Essence of the Wild", "Clone", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Essence of the Wild");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast(&mut s, "Clone");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().actions.len(), 2);
+    assert_choice_contract(&s);
+
+    let mut essence_first = s.clone();
+    choose_mode(&mut essence_first, 1);
+    let copied = permanent_of(&essence_first, clone).unwrap();
+    assert_eq!(
+        essence_first.game().characteristics(copied).name,
+        "Essence of the Wild"
+    );
+
+    choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let copied = permanent_of(&s, clone).unwrap();
+    assert_eq!(s.game().characteristics(copied).name, "Essence of the Wild");
+}
+
+#[test]
+fn essence_of_the_wild_replaces_saga_lore_and_preserves_instruction_counters() {
+    use crate::support::{game::plant_in_graveyard, inspect::counters_of};
+    use managym::state::permanent::CounterKind;
+
+    for copy in [false, true] {
+        let mut s =
+            five_color_unfunded_setup(&["Essence of the Wild", "Esper Origins", "Doubling Season"]);
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        if copy {
+            s.force_permanent_on_battlefield(0, "Essence of the Wild");
+        }
+        let origins = plant_in_graveyard(&mut s, 0, "Esper Origins");
+        s.set_player_mana_pool(0, "3G");
+        cast_card(&mut s, origins);
+        settle(&mut s);
+        let permanent = permanent_of(&s, origins).unwrap();
+        let (name, lore) = if copy {
+            ("Essence of the Wild", 0)
+        } else {
+            ("Summon: Esper Maduin", 2)
+        };
+        assert_eq!(s.game().characteristics(permanent).name, name);
+        assert_eq!(counters_of(&s, permanent, CounterKind::Lore), lore);
+        assert_eq!(counters_of(&s, permanent, CounterKind::Finality), 2);
+    }
+}
+
+#[test]
+fn essence_of_the_wild_preserves_the_face_down_manifest_and_its_printing() {
+    use crate::support::{game::pin_top, play::choose};
+    use managym::{
+        agent::{action::Action, observation::Observation},
+        state::game_object::PlayerId,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Essence of the Wild", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Essence of the Wild");
+    let card = pin_top(&mut s, &["Gray Ogre"])[0];
+    let creature = s.game_mut().manifest(card, PlayerId(0));
+    let id = permanent_of(&s, creature).unwrap();
+    let view = s.game().characteristics(id);
+    assert!(view.name.is_empty());
+    assert_eq!(view.pt(), (2, 2));
+    let seen = Observation::for_player(s.game(), PlayerId(1));
+    let hidden = seen
+        .opponent_permanents
+        .iter()
+        .find(|p| p.face_down)
+        .unwrap();
+    assert!(hidden.characteristics.name.is_empty());
+
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TurnFaceUp { object, .. } if *object == creature),
+    );
+    settle(&mut s);
+    assert_eq!(permanent_of(&s, creature), Some(id));
+    assert_eq!(s.game().characteristics(id).name, "Essence of the Wild");
+    let returned = s.game_mut().move_object(creature, ZoneType::Hand);
+    assert_eq!(s.game().state[returned].name, "Gray Ogre");
+}
+
+#[test]
+fn essence_of_the_wild_keeps_a_copied_meld_permanents_components_together() {
+    use crate::support::inspect::zone_of;
+    use managym::flow::turn::StepKind;
+
+    let mut s =
+        five_color_unfunded_setup(&["Essence of the Wild", "Graf Rats", "Midnight Scavengers"]);
+    let essence = s.force_permanent_on_battlefield(0, "Essence of the Wild");
+    let fronts =
+        ["Graf Rats", "Midnight Scavengers"].map(|name| s.force_permanent_on_battlefield(0, name));
+    let components = fronts.map(|id| s.game().permanent_object(id).unwrap());
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, "Essence of the Wild");
+    assert_eq!(copies.len(), 2);
+    let melded = copies.into_iter().find(|&copy| copy != essence).unwrap();
+    let melded = s.game().permanent_object(melded).unwrap();
+    s.game_mut().move_object(melded, ZoneType::Hand);
+    for component in components {
+        assert_eq!(zone_of(&s, component), Some(ZoneType::Hand));
+    }
+}
+
+#[test]
 fn cr_707_11_copied_olivia_ability_still_names_its_source_after_copy_changes() {
     use crate::support::{
         inspect::{card_of, counters, permanent},

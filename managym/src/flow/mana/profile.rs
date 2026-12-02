@@ -108,7 +108,8 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
             | ReplacementEffect::MultiplyTokens { .. }
-            | ReplacementEffect::EntersAsCopy { .. } => {}
+            | ReplacementEffect::EntersAsCopy { .. }
+            | ReplacementEffect::EntersAsCopyOfThis { .. } => {}
         }
     }
 

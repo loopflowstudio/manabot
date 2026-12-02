@@ -297,6 +297,7 @@ fn quicksilver_gargantuan() -> CardDefinition {
                     power: Some(7.into()),
                     toughness: Some(7.into()),
                 }],
+                additional_counters: None,
             }],
             text_box: text_box.into(),
             ..Default::default()

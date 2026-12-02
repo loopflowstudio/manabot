@@ -8,7 +8,8 @@ use managym_state::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility,
     },
-    mana::ManaCost,
+    effect::CopyException,
+    mana::{Color, ManaCost},
     permanent::CounterKind,
     predicate::CardPredicate,
 };
@@ -17,12 +18,47 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         cathar_commando(),
         consider(),
+        croaking_counterpart(),
         eaten_alive(),
         join_the_dance(),
         stromkirk_bloodthief(),
         bloodtithe_collector(),
         search_party_captain(),
     ]
+}
+
+fn croaking_counterpart() -> CardDefinition {
+    let target = TargetSpec::Permanent {
+        predicate: CardPredicate {
+            not_subtypes: vec!["Frog".into()],
+            ..CardPredicate::creature()
+        },
+    };
+    CardDefinition {
+        key: "mid.croaking_counterpart",
+        scryfall_id: "9847b22f-6660-4654-91a9-e0adb8606bab",
+        printed: PrintedCharacteristics {
+            name: "Croaking Counterpart".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}{U}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::CreateTokenCopy {
+                count: 1.into(),
+                of: ObjectSelector::Target(target),
+                exceptions: vec![
+                    CopyException::SetCreatureTypes(vec!["Frog".into()]),
+                    CopyException::SetColors([Color::Green].into_iter().collect()),
+                    CopyException::SetBasePt {
+                        power: Some(1.into()),
+                        toughness: Some(1.into()),
+                    },
+                ],
+            }],
+            statics: vec![StaticAbility::Flashback(ManaCost::parse("{3}{G}{U}"))],
+            text_box: "Create a token that's a copy of target non-Frog creature, except it's a 1/1 green Frog.\nFlashback {3}{G}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 /// "if an opponent lost life this turn" (CR 603.4): any loss, damage included.

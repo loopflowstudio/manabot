@@ -1817,6 +1817,7 @@ mod tests {
                 player,
                 object_id: game.state.zones.latest().next().unwrap(),
                 candidates: vec![],
+                replacement_index: 0,
             },
         ];
         let codes: Vec<u8> = decisions.iter().map(decision_code).collect();

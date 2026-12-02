@@ -113,6 +113,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "cast from library",
     "cast predicate",
     "choice",
+    "copy entry counters",
     CHOSEN_INSTRUCTION,
     "chosen object",
     "chosen to exile",
@@ -1178,6 +1179,9 @@ impl<'a> Projection<'a> {
                     })
                     .collect();
                 self.field("applied replacements", &applied);
+            }
+            if let Some((kind, count)) = pending.copy_counters {
+                self.field("copy entry counters", &(kind, count));
             }
         }
         match &batch.binding {

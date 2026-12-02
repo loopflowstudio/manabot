@@ -9,6 +9,50 @@ use crate::support::{
 use managym::agent::action::ActionSpaceKind;
 
 #[test]
+fn cr_707_9e_second_entry_copy_supersedes_altered_egos_counters() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{counters, now},
+        play::{cast, choose_mode, resolve_top, spend_colorless},
+    };
+    use managym::{agent::action::ActionType, state::game_object::Target};
+
+    let mut s =
+        five_color_unfunded_setup(&["Altered Ego", "Clone", "Hill Giant", "Anthem of Champions"]);
+    s.force_permanent_on_battlefield(0, "Anthem of Champions");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast(&mut s, "Clone");
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    let clone = permanent_of(&s, clone).unwrap();
+
+    s.set_player_mana_pool(0, "4GU");
+    let ego = cast(&mut s, "Altered Ego");
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let mut direct = s.clone();
+    assert!(direct.choose_target(Target::Permanent(giant)));
+    assert_eq!(counters(&direct, permanent_of(&direct, ego).unwrap()), 2);
+
+    assert!(s.choose_target(Target::Permanent(clone)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(s.game().state[now(&s, ego)].name, "Clone");
+    assert_choice_contract(&s);
+    let mut declined = s.clone();
+    assert!(declined.take_action_by_type(ActionType::DeclineChoice));
+    let kept = permanent_of(&declined, ego).unwrap();
+    assert_eq!(declined.game().characteristics(kept).name, "Clone");
+    assert_eq!(counters(&declined, kept), 2);
+
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let copied = permanent_of(&s, ego).unwrap();
+    assert_eq!(s.game().characteristics(copied).name, "Hill Giant");
+    assert_eq!(counters(&s, copied), 0);
+}
+
+#[test]
 fn fetch_land_counts_the_found_land_and_triggers_tracker_twice() {
     let mut s = five_color_setup(&["Fabled Passage", "Tireless Tracker"]);
     for _ in 0..3 {

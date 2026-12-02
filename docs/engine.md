@@ -1733,14 +1733,19 @@ is exiled as it leaves the stack. Both facts belong to the cast, so a copy of
 the spell has neither. Observations, the v11 stack row (`from_prepared`,
 `flashback`), the text and Academy's stack entries show them to both viewers.
 
-Entry replacements supply instructions for the new object, rather than facts
-carried from the old one. An "enters as a copy" choice (CR 614.1c) supplies
-copiable values before the other entry replacements are considered (CR
-614.12). While those choices are pending, the entering row shows that
-prospective copy to replacements and observations. The pending entry owns it;
-minting consumes those values in place. Without a new copy choice, minting
-uses the retained printing, including any fixture edits, and discards the old
-appearance's copy effect.
+Entry replacements supply instructions for the new object. The entering
+permanent's controller orders applicable copy replacements before other
+entry replacements (CR 614.12, 616.1c). Each accepted copy updates the
+prospective copiable values. The engine uses the resulting face to find
+newly applicable replacements and shows its visible characteristics during
+the next choice. A later copy supersedes any extra counters from a previous
+copy replacement (CR 707.9e).
+For example, Essence of the Wild makes Rusted Sentinel enter untapped as a
+6/6 Avatar, and Altered Ego can copy Clone and then copy another creature
+without its X additional counters. Minting uses the pending entry's final
+copy. A manifested card stays face down over the copy, and the two cards
+in a meld permanent stay joined. An entry without a copy uses the retained
+printing.
 
 A permanent that becomes a copy on the battlefield keeps its object identity
 and the noncopy effects already on it (CR 707.4). Unstable Shapeshifter keeps
@@ -1896,6 +1901,10 @@ Emeritus of Truce gives the chosen player a flying Inkling before comparing
 creature counts. Its trigger can prepare only the battlefield appearance that
 triggered it. Its prepared Swords to Plowshares exiles the target creature
 and uses its last known power for the life its controller gains.
+
+When Croaking Counterpart's Frog copy of Encouraging Aviator attacks, it
+prepares the original blue Jump instant. The copy exceptions for color,
+creature types, and power and toughness apply to the Frog.
 
 An ordinary token or copy that leaves the battlefield or stack is briefly in another
 zone until state-based actions are checked: a token in any zone but the

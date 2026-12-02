@@ -322,6 +322,7 @@ fn glasspool_mimic() -> CardDefinition {
                     "Shapeshifter".into(),
                     "Rogue".into(),
                 ])],
+                additional_counters: None,
             }],
             text_box: text_box.into(),
             ..Default::default()

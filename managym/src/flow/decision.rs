@@ -667,6 +667,8 @@ pub enum Decision {
         #[serde(rename = "card")]
         object_id: ObjectId,
         candidates: Vec<PermanentId>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        replacement_index: usize,
     },
     /// CR 508.4: choose the defender of one entering creature before the simultaneous entries.
     EnterAttacking {
@@ -1984,6 +1986,7 @@ impl Game {
                 player,
                 object_id,
                 candidates,
+                replacement_index: _,
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::ChooseTarget,
@@ -2700,7 +2703,14 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (Decision::EnterAsCopy { candidates, .. }, choice) => {
+            (
+                Decision::EnterAsCopy {
+                    candidates,
+                    replacement_index,
+                    ..
+                },
+                choice,
+            ) => {
                 let of = match choice {
                     Action::ChooseTarget {
                         target: Target::Permanent(id),
@@ -2713,7 +2723,7 @@ impl Game {
                     }
                 };
                 let mut batch = suspended.frame.batch.take().expect("retained event batch");
-                self.choose_entry_copy(&mut batch, of);
+                self.choose_entry_copy(&mut batch, *replacement_index, of);
                 suspended.frame.batch = Some(batch);
                 self.run_frame(suspended.frame);
                 Ok(())

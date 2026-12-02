@@ -1,5 +1,19 @@
 //! Tests for cards filed in `src/m12.rs`, in card order.
 
+#[test]
+fn rusted_sentinel_enters_tapped_without_a_copy_replacement() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{permanent_of, tapped},
+        play::play_and_settle,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Rusted Sentinel"]);
+    s.set_player_mana_pool(0, "4");
+    let sentinel = play_and_settle(&mut s, "Rusted Sentinel");
+    assert!(tapped(&s, permanent_of(&s, sentinel).unwrap()));
+}
+
 use crate::support::{
     game::{five_color_setup, plant_in_graveyard, until_end_of_turn},
     inspect::zone_of,

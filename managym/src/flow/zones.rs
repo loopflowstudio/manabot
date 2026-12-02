@@ -837,22 +837,13 @@ impl Game {
         &self,
         object_id: ObjectId,
         to_zone: ZoneType,
-        mut entry: ZoneEntry,
+        entry: ZoneEntry,
     ) -> ProposedEvent {
-        let from = self.state.zones.zone_of(object_id);
-        entry = entry.for_zone(to_zone);
-        if to_zone == ZoneType::Battlefield
-            && self
-                .battlefield_entry_face(object_id, &entry)
-                .is_some_and(PrintedCharacteristics::is_saga)
-        {
-            entry.counters.change(CounterKind::Lore, 1);
-        }
         ProposedEvent::ZoneMove {
             object_id,
-            from,
+            from: self.state.zones.zone_of(object_id),
             to: to_zone,
-            entry,
+            entry: entry.for_zone(to_zone),
         }
     }
 
@@ -865,6 +856,8 @@ impl Game {
     ) -> Option<&PrintedCharacteristics> {
         let object = self.state.entry_object(object);
         let face: &PrintedCharacteristics = match entry.face {
+            EntryFace::Manifested => &MANIFESTED,
+            _ if entry.entry_copy => object,
             EntryFace::Front => object,
             EntryFace::ModalBack => {
                 &default_content_pack()
@@ -877,7 +870,6 @@ impl Game {
                 let back = pack.transforming_faces(object)?.back.0;
                 &pack.definition(back)?.printed
             }
-            EntryFace::Manifested => &MANIFESTED,
             EntryFace::Melded { result, .. } => {
                 default_content_pack().definition(result)?.printed.as_ref()
             }
@@ -1110,10 +1102,12 @@ impl Game {
                 EntryFace::Melded { partner, result } => {
                     let partner_slot = self.state.zones.join_melded_card(object_id, partner);
                     self.capture_object_move(partner_slot, old_zone, Some(to_zone), holder);
-                    let row = default_content_pack()
-                        .definition(result)
-                        .expect("meld result");
-                    self.state[object_id].show_melded(result, row.printed.clone());
+                    if !entry.entry_copy {
+                        let row = default_content_pack()
+                            .definition(result)
+                            .expect("meld result");
+                        self.state[object_id].show_melded(result, row.printed.clone());
+                    }
                 }
             }
             let prepared = entry.prepared;

@@ -23,8 +23,8 @@ use std::collections::BTreeMap;
 use super::{
     ability::Ability,
     card::{
-        ActivatedAbilityDefinition, CardDefId, CardType, Keywords, PrintedCharacteristics,
-        StaticAbility,
+        ActivatedAbilityDefinition, CardDefId, CardType, Keywords, LayerValue,
+        PrintedCharacteristics, StaticAbility,
     },
     game_object::{ObjectId, PlayerId, PublicId},
     mana::{Color, Colors},
@@ -261,6 +261,7 @@ impl<N> Modification<N> {
 #[serde(rename = "Modification")]
 pub enum CopyException<N = i32> {
     AddSubtypes(Vec<String>),
+    SetCreatureTypes(Vec<String>),
     AddTypes(Vec<CardType>),
     SetColors(Colors),
     BecomeCreature,
@@ -283,6 +284,7 @@ impl<N> CopyException<N> {
                 toughness: toughness.as_ref().map(amount),
             },
             Self::AddSubtypes(types) => CopyException::AddSubtypes(types.clone()),
+            Self::SetCreatureTypes(types) => CopyException::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => CopyException::AddTypes(types.clone()),
             Self::SetColors(colors) => CopyException::SetColors(colors.clone()),
             Self::BecomeCreature => CopyException::BecomeCreature,
@@ -304,6 +306,7 @@ impl<N: Clone> CopyException<N> {
                 toughness: toughness.clone(),
             },
             Self::AddSubtypes(types) => Modification::AddSubtypes(types.clone()),
+            Self::SetCreatureTypes(types) => Modification::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => Modification::AddTypes(types.clone()),
             Self::SetColors(colors) => Modification::SetColors(colors.clone()),
             Self::BecomeCreature => Modification::BecomeCreature,
@@ -326,11 +329,38 @@ impl CopyException {
                     }
                 }
             }
+            Self::SetCreatureTypes(types) => {
+                definition
+                    .subtypes
+                    .retain(|subtype| !crate::subtype::is_creature_type(subtype));
+                definition.subtypes.extend(types.iter().cloned());
+                definition.keywords = definition
+                    .keywords
+                    .without(Keywords::of(&[crate::card::Keyword::Changeling]));
+                omit_copy_cda(definition, |modification| match modification {
+                    Modification::AllCreatureTypes | Modification::SetCreatureTypes(_) => true,
+                    Modification::AddSubtypes(types)
+                    | Modification::SetTypes {
+                        subtypes: types, ..
+                    } => types
+                        .iter()
+                        .any(|subtype| crate::subtype::is_creature_type(subtype)),
+                    _ => false,
+                });
+            }
             Self::BecomeCreature => {
                 definition.types.types.insert(CardType::Creature);
             }
             Self::AddTypes(types) => definition.types.types.extend(types),
-            Self::SetColors(colors) => definition.color_override = Some(colors.clone()),
+            Self::SetColors(colors) => {
+                definition.color_override = Some(colors.clone());
+                omit_copy_cda(definition, |modification| {
+                    matches!(
+                        modification,
+                        Modification::SetColors(_) | Modification::AddColors(_)
+                    )
+                });
+            }
             // "Except it has [this card's] other abilities" (CR 707.9b).
             Self::GrantActivated(ability) => {
                 definition.activated_abilities.push((**ability).clone())
@@ -346,19 +376,57 @@ impl CopyException {
             Self::SetBasePt { power, toughness } => {
                 // CR 707.9d: a copy with fixed P/T omits any CDA that defines
                 // either characteristic being replaced.
-                definition.statics.retain(|ability| {
-                    !matches!(ability, StaticAbility::Continuous(effect)
-                    if effect.characteristic_defining && effect.modifications.iter().any(
-                        |modification| matches!(modification, Modification::SetBasePt {
-                            power: defined_power, toughness: defined_toughness,
-                        } if (power.is_some() && defined_power.is_some())
-                            || (toughness.is_some() && defined_toughness.is_some()))
-                    ))
+                omit_copy_cda(definition, |modification| {
+                    matches!(modification, Modification::SetBasePt {
+                        power: defined_power, toughness: defined_toughness,
+                    } if (power.is_some() && defined_power.is_some())
+                        || (toughness.is_some() && defined_toughness.is_some()))
                 });
                 definition.power = power.or(definition.power);
                 definition.toughness = toughness.or(definition.toughness);
             }
         }
+    }
+}
+
+/// CR 707.9d: an exception that defines a characteristic omits its CDA.
+fn omit_copy_cda(
+    definition: &mut PrintedCharacteristics,
+    defines_characteristic: impl Fn(&Modification<LayerValue>) -> bool,
+) {
+    definition.statics.retain(|ability| {
+        !matches!(ability, StaticAbility::Continuous(effect)
+            if effect.characteristic_defining && effect.modifications.iter().any(&defines_characteristic))
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::card::Keyword;
+
+    #[test]
+    fn copy_exceptions_omit_cdas_for_replaced_color_and_creature_types() {
+        let pt = StaticAbility::cda(vec![Modification::SetBasePt {
+            power: Some(LayerValue::Fixed(2)),
+            toughness: Some(LayerValue::Fixed(2)),
+        }]);
+        let mut printing = PrintedCharacteristics {
+            subtypes: vec!["Clue".into(), "Bird".into()],
+            keywords: Keywords::of(&[Keyword::Changeling, Keyword::Flying]),
+            statics: vec![
+                StaticAbility::cda(vec![Modification::SetColors([Color::Blue].into())]),
+                StaticAbility::cda(vec![Modification::AllCreatureTypes]),
+                pt.clone(),
+            ],
+            ..Default::default()
+        };
+        CopyException::SetCreatureTypes(vec!["Frog".into()]).apply(&mut printing);
+        CopyException::SetColors([Color::Green].into()).apply(&mut printing);
+        assert_eq!(printing.subtypes, ["Clue", "Frog"]);
+        assert_eq!(printing.colors(), [Color::Green].into());
+        assert_eq!(printing.keywords, Keywords::of(&[Keyword::Flying]));
+        assert_eq!(printing.statics, [pt]);
     }
 }
 

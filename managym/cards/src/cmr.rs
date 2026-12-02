@@ -37,6 +37,7 @@ fn sakashima_of_a_thousand_faces() -> CardDefinition {
                 scope: Scope::YouControl,
                 predicate: CardPredicate::creature(),
                 exceptions: vec![CopyException::GrantStatic(Box::new(no_legend_rule))],
+                additional_counters: None,
             }],
             text_box: text_box.into(),
             ..Default::default()

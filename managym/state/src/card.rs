@@ -516,7 +516,7 @@ pub enum Redirect {
     },
 }
 
-/// Which prospective permanent receives entry counters (CR 614.12).
+/// Which prospective permanent an entry replacement affects (CR 614.12).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum EntryScope {
     This,
@@ -688,6 +688,13 @@ pub enum ReplacementEffect {
         predicate: CardPredicate,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         exceptions: Vec<crate::effect::CopyException>,
+        /// CR 707.9e: these counters belong to this entry instruction.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        additional_counters: Option<(CounterKind, EffectValue)>,
+    },
+    /// Other matching permanents you control enter as copies of this one.
+    EntersAsCopyOfThis {
+        predicate: CardPredicate,
     },
 }
 

@@ -1,10 +1,13 @@
 //! Shadows over Innistrad.
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
         TriggerCondition, TriggerSubject, TurnStep,
     },
-    card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
+    card::{
+        CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
+        ReplacementEffect, StaticAbility,
+    },
     mana::ManaCost,
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -12,10 +15,36 @@ use managym_state::{
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        altered_ego(),
         crow_of_dark_tidings(),
         fevered_visions(),
         tireless_tracker(),
     ]
+}
+
+fn altered_ego() -> CardDefinition {
+    CardDefinition {
+        key: "soi.altered_ego",
+        scryfall_id: "c05da08d-8fac-47bc-80d8-78a80d1463d2",
+        printed: PrintedCharacteristics {
+            name: "Altered Ego".into(),
+            mana_cost: Some(ManaCost::parse("{X}{2}{G}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Shapeshifter".into()],
+            power: Some(0),
+            toughness: Some(0),
+            statics: vec![StaticAbility::CantBeCountered],
+            replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                scope: Scope::Battlefield,
+                predicate: CardPredicate::creature(),
+                exceptions: vec![],
+                additional_counters: Some((CounterKind::PlusOnePlusOne, EffectValue::X)),
+            }],
+            text_box: "This spell can't be countered.\nYou may have this creature enter as a copy of any creature on the battlefield, except it enters with X additional +1/+1 counters on it.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn tireless_tracker() -> CardDefinition {

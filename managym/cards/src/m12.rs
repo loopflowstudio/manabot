@@ -28,7 +28,27 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         sorin_s_thirst(),
         garruks_horde(),
         master_thief(),
+        rusted_sentinel(),
     ]
+}
+
+fn rusted_sentinel() -> CardDefinition {
+    CardDefinition {
+        key: "m12.rusted_sentinel",
+        scryfall_id: "cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4",
+        printed: PrintedCharacteristics {
+            name: "Rusted Sentinel".into(),
+            mana_cost: Some(ManaCost::parse("{4}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Golem".into()],
+            power: Some(3),
+            toughness: Some(4),
+            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            text_box: "This creature enters tapped.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn sundial_of_the_infinite() -> CardDefinition {

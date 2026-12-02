@@ -79,6 +79,7 @@ fn copy_artifact() -> CardDefinition {
                 scope: Scope::Battlefield,
                 predicate: CardPredicate::card_type(CardType::Artifact),
                 exceptions: vec![CopyException::AddTypes(vec![CardType::Enchantment])],
+                additional_counters: None,
             }],
             text_box: "You may have this enchantment enter as a copy of any artifact on the battlefield, except it's an enchantment in addition to its other types.".into(),
             ..Default::default()
@@ -493,6 +494,7 @@ fn clone() -> CardDefinition {
                 scope: Scope::Battlefield,
                 predicate: CardPredicate::creature(),
                 exceptions: vec![],
+                additional_counters: None,
             }],
             text_box: text_box.into(),
             ..Default::default()

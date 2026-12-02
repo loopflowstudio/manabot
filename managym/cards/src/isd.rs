@@ -25,7 +25,29 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         altar_s_reap(),
         heartless_summoning(),
         olivia_voldaren(),
+        essence_of_the_wild(),
     ]
+}
+
+fn essence_of_the_wild() -> CardDefinition {
+    CardDefinition {
+        key: "isd.essence_of_the_wild",
+        scryfall_id: "dec48cba-1b5d-44e7-9e25-16922dedb67d",
+        printed: PrintedCharacteristics {
+            name: "Essence of the Wild".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Avatar".into()],
+            power: Some(6),
+            toughness: Some(6),
+            replacement_effects: vec![ReplacementEffect::EntersAsCopyOfThis {
+                predicate: CardPredicate::creature(),
+            }],
+            text_box: "Creatures you control enter as a copy of this creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn olivia_voldaren() -> CardDefinition {

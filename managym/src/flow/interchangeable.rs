@@ -1306,11 +1306,9 @@ impl<'a> ReferenceCensus<'a> {
         for pending in events {
             let PendingEvent {
                 event,
-                ordinal: _,
                 sacrifice,
                 applied,
-                copy_chosen: _,
-                second_card_first: _,
+                ..
             } = pending;
             match event {
                 ProposedEvent::Damage {
@@ -1348,13 +1346,7 @@ impl<'a> ReferenceCensus<'a> {
             if let Some((object, _)) = sacrifice {
                 self.mark_object(*object);
             }
-            for ReplacementId {
-                source,
-                definition_index: _,
-                static_ability: _,
-                effect: _,
-            } in applied
-            {
+            for ReplacementId { source, .. } in applied {
                 self.mark_object(*source);
             }
         }
@@ -1490,6 +1482,7 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 object_id,
                 candidates,
+                replacement_index: _,
             } => {
                 self.mark_object(*object_id);
                 if !is_current {

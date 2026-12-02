@@ -669,11 +669,17 @@ pub struct ObjectForm {
     /// A transforming object's raw faces. A double-faced card that has not
     /// transformed reads them from the catalog instead.
     faces: Option<TransformingFaces>,
-    /// Face down (CR 708.2): `backing` holds the hidden printing.
-    face_down: bool,
+    /// Face down (CR 708.2): a copy can be masked over the physical printing.
+    face_down: Option<FaceDown>,
     /// The copy effect that made this object a copy (CR 707.2); the shown
     /// face is then the copiable values that effect produced.
     copy: Option<crate::effect::CopyEffect>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum FaceDown {
+    Printed,
+    Copy(Face),
 }
 
 /// One object in a game: a card, a token or a copy of a spell, told apart
@@ -820,7 +826,17 @@ impl Object {
 
     /// The copy effect that made this object a copy (CR 707.2).
     pub fn copy(&self) -> Option<&crate::effect::CopyEffect> {
-        self.form.as_deref()?.copy.as_ref()
+        let form = self.form.as_deref()?;
+        form.copy.as_ref().filter(|_| form.face_down.is_none())
+    }
+
+    /// The copy effect under a face-down appearance, for canonical state.
+    pub fn masked_copy(&self) -> Option<(CardDefId, &crate::effect::CopyEffect)> {
+        let form = self.form.as_deref()?;
+        match form.face_down.as_ref()? {
+            FaceDown::Printed => None,
+            FaceDown::Copy((id, _)) => form.copy.as_ref().map(|copy| (*id, copy)),
+        }
     }
 
     /// The printing behind a face-down, melded or entry-copy form.
@@ -837,7 +853,9 @@ impl Object {
 
     /// Face down (CR 708.2).
     pub fn is_face_down(&self) -> bool {
-        self.form.as_deref().is_some_and(|form| form.face_down)
+        self.form
+            .as_deref()
+            .is_some_and(|form| form.face_down.is_some())
     }
 
     /// Whether two objects are identical in everything except their unique `id`
@@ -996,8 +1014,15 @@ impl Object {
     /// Turn face down as `definition`, the face-down characteristics
     /// (CR 708.2), hiding this object's printing behind it.
     pub fn turn_face_down(&mut self, definition: Arc<PrintedCharacteristics>) {
-        self.show_over_backing(CardDefId::ANONYMOUS, definition);
-        self.form.as_deref_mut().expect("backed form").face_down = true;
+        let masked = if self.copy().is_some() {
+            let copy = (self.definition_id, Arc::clone(&self.definition));
+            self.assign_definition(CardDefId::ANONYMOUS, definition);
+            FaceDown::Copy(copy)
+        } else {
+            self.show_over_backing(CardDefId::ANONYMOUS, definition);
+            FaceDown::Printed
+        };
+        self.form.as_deref_mut().expect("backed form").face_down = Some(masked);
     }
 
     /// Show an inset spell while keeping the underlying card for its next move.
@@ -1011,13 +1036,17 @@ impl Object {
     /// Turn a face-down object face up in place, showing its hidden printing
     /// (CR 708.8). False when it is not face down.
     pub fn turn_face_up(&mut self) -> bool {
-        if !self.is_face_down() {
+        let Some(form) = self.form.as_deref_mut() else {
             return false;
+        };
+        match form.face_down.take() {
+            None => return false,
+            Some(FaceDown::Printed) => {
+                let (id, definition) = form.backing.take().expect("face down over a printing");
+                self.show(id, definition);
+            }
+            Some(FaceDown::Copy((id, definition))) => self.assign_definition(id, definition),
         }
-        let form = self.form.as_deref_mut().expect("face-down form");
-        let (id, definition) = form.backing.take().expect("face down over a printing");
-        form.face_down = false;
-        self.show(id, definition);
         self.settle_form();
         true
     }
@@ -1032,9 +1061,7 @@ impl Object {
     /// either face), and the copy effect's exceptions apply to it once,
     /// keeping the copy's root (CR 707.8a, 707.9b).
     fn show(&mut self, id: CardDefId, definition: Arc<PrintedCharacteristics>) {
-        self.definition_id = id;
-        self.registry_key = PublicId(id.0);
-        self.definition = definition;
+        self.assign_definition(id, definition);
         if let Some(copy) = self.form.as_deref_mut().and_then(|form| form.copy.take()) {
             for exception in &copy.exceptions {
                 exception.apply(self);
@@ -1043,12 +1070,18 @@ impl Object {
         }
     }
 
+    fn assign_definition(&mut self, id: CardDefId, definition: Arc<PrintedCharacteristics>) {
+        self.definition_id = id;
+        self.registry_key = PublicId(id.0);
+        self.definition = definition;
+    }
+
     /// Drop a form that says nothing the catalog does not: a double-faced
     /// card back on its front face with no copy, backing or orientation.
     fn settle_form(&mut self) {
         let ordinary = self.form.as_deref().is_some_and(|form| {
             form.backing.is_none()
-                && !form.face_down
+                && form.face_down.is_none()
                 && form.copy.is_none()
                 && form
                     .faces

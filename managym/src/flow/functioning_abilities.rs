@@ -245,6 +245,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             on: EntryScope::OtherYouControl(_),
             ..
         }
+        | ReplacementEffect::EntersAsCopyOfThis { .. }
         | ReplacementEffect::ModifyLifeGain { .. }
         | ReplacementEffect::PreventCombatDamage
         | ReplacementEffect::ModifyDamage { .. }

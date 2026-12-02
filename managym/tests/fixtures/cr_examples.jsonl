@@ -136,7 +136,7 @@
 {"rule":"615.10","n":1,"status":"tested","test":"cards::ons::cr_615_10_daunting_defender_prevents_damage_to_its_own_clerics","summary":"Daunting Defender reduces Pyroclasm's damage only for its controller's Clerics."}
 {"rule":"615.11","n":1,"status":"needs","needs":["damage-prevention-shields"],"summary":"Wojek Apothecary grants shields to the matching set at resolution."}
 {"rule":"616.1f","n":1,"status":"tested","test":"rules::cr_614_replacement::cr_616_1f_affected_creature_controller_orders_exile_and_shuffle","summary":"The affected creature's controller chooses between exile and shuffle replacements."}
-{"rule":"616.1f","n":2,"status":"needs","needs":["card-essence-of-the-wild","card-rusted-sentinel"],"summary":"Essence of the Wild replaces Rusted Sentinel's characteristics before its entry-tapped ability can apply."}
+{"rule":"616.1f","n":2,"status":"tested","test":"cards::isd::cr_616_1f_essence_of_the_wild_copies_before_sentinel_enters_tapped","summary":"Essence of the Wild replaces Rusted Sentinel's characteristics before its entry-tapped ability can apply."}
 {"rule":"616.1g","n":1,"status":"needs","needs":["card-voice-of-all"],"summary":"Voice of All token copies created by a doubler each make an entry choice."}
 {"rule":"616.2","n":1,"status":"needs","needs":["draw-replacement","life-gain-replacement"],"summary":"Successive replacements can turn life gain into returning a card to hand."}
 {"rule":"700.1","n":1,"status":"tested","test":"rules::cr_509_blockers::cr_509_3_becomes_blocked_distinguishes_plain_and_per_blocker_triggers","summary":"An attacker blocked twice supplies one blocked event and two blocker-specific matches."}
@@ -204,7 +204,7 @@
 {"rule":"707.9b","n":1,"status":"tested","test":"cards::lea::cr_707_9b_copy_artifact_adds_a_copiable_enchantment_type","summary":"Copy Artifact's type exception becomes part of its own copiable values."}
 {"rule":"707.9d","n":1,"status":"tested","test":"cards::som::cr_707_9d_quicksilver_gargantuan_does_not_copy_the_goyf_cda","summary":"A fixed 7/7 copy exception omits Tarmogoyf's stat-defining ability."}
 {"rule":"707.9d","n":2,"status":"tested","test":"cards::znr::cr_707_9d_glasspool_mimic_keeps_changeling","summary":"Changeling supplies all creature types despite the Mimic's subtype exception."}
-{"rule":"707.9e","n":1,"status":"needs","needs":["card-altered-ego"],"summary":"A second copy replacement from Clone supersedes Altered Ego's additional entry counters."}
+{"rule":"707.9e","n":1,"status":"tested","test":"cards::soi::cr_707_9e_second_entry_copy_supersedes_altered_egos_counters","summary":"A second copy replacement from Clone supersedes Altered Ego's additional entry counters."}
 {"rule":"707.9f","n":1,"status":"needs","needs":["conditional-copy-exceptions","snow"],"summary":"Moritte's conditional creature benefits do not see the copied land's temporary animation."}
 {"rule":"707.10","n":1,"status":"tested","test":"cards::lea::cr_707_10_fork_changes_the_copy_color_and_keeps_the_mode","summary":"Fork copies the selected mode but changes the new spell's color."}
 {"rule":"707.10","n":2,"status":"tested","test":"cards::sth::cr_707_10_fling_copy_uses_the_original_sacrifice","summary":"A copy of Fling uses the original sacrifice's power."}
@@ -220,7 +220,7 @@
 {"rule":"713.8c","n":2,"status":"tested","test":"cards::all::cr_713_8c_false_demise_returns_both_meld_cards_under_its_control","summary":"False Demise returns both underlying cards of the enchanted melded permanent."}
 {"rule":"713.8c","n":3,"status":"tested","test":"cards::som::cr_713_8c_mimic_vat_makes_one_choice_for_both_meld_cards","summary":"Mimic Vat's single exile choice affects both cards of the melded permanent."}
 {"rule":"713.8d","n":1,"status":"needs","needs":["enchant-player"],"summary":"Choosing either replacement sends both component cards of a melded creature to that destination."}
-{"rule":"723.3c","n":1,"status":"needs","needs":["card-croaking-counterpart"],"summary":"A Frog copy of Encouraging Aviator prepares its original blue Jump spell without inheriting the token’s exceptions."}
+{"rule":"723.3c","n":1,"status":"tested","test":"cards::mid::cr_723_3c_croaking_counterpart_prepares_the_original_jump","summary":"A Frog copy of Encouraging Aviator prepares its original blue Jump spell without inheriting the token’s exceptions."}
 {"rule":"724.4","n":1,"status":"tested","test":"cards::tla::cr_724_4_turn_controller_inspects_hand_and_face_down_permanent","summary":"The controlling player can inspect the controlled player's private game information."}
 {"rule":"724.5","n":1,"status":"tested","test":"cards::tla::cr_724_5_turn_controller_chooses_spells_targets_and_resolution_choices","summary":"Game decisions such as spell choices and resolution choices belong to the controlling player."}
 {"rule":"724.5","n":2,"status":"tested","test":"cards::tla::cr_724_5_turn_controller_selects_attackers_defenders_and_damage","summary":"The controlling player makes attack and damage assignment decisions."}

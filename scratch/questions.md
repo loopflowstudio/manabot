@@ -49,3 +49,15 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
     first. Its resolving frame keeps the exact announced activation or
     captured trigger as a copy exception. Chained entry replacements stay
     together because they share a pending entry through every choice.
+18. Entry-copy replacement identity uses the prospective definition and slot
+    for a replacement on the entrant, and the exact source object and slot
+    for other permanents. Copying the same definition back onto the entrant
+    keeps its already-used replacement spent.
+19. A copy replacement can change whether a prospective face is a Saga.
+    Derive intrinsic lore in the same replacement pass as intrinsic loyalty.
+    Esper Origins still supplies its finality counter when Essence of the
+    Wild replaces the Saga face.
+20. Keep a manifested card face down over its copy and a meld permanent's two
+    components joined under the copy. The manifested card's printing still
+    supplies the cost to turn it up. Physical double-faced orientation stays
+    with the Werewolf pass that tests it.
