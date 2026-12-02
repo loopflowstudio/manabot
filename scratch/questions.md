@@ -206,3 +206,14 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     over-approximate `SpellOrAbilityWithSingleTarget` (an ability may have
     several targets), so a trigger removed in every order can keep a
     harmless order choice. Reversible.
+
+16. **Concept review 8 questions 1–2 (2026-12-02, through `4fdff15da`)**
+    unanswered; recommended "yes" taken for both: a proposed spell has one
+    stack appearance from announcement through resolution, with its origin
+    zone retained for costs and history; the payer may choose mana-first or
+    counters-first when the order changes whether a watcher fires.
+    Alternatives passed over: subtracting the spell from hand predicates
+    (graveyard predicates, targeting and viewer projections stay wrong);
+    reordering the queue in Academy only (search and replay miss one
+    result). Placement findings take the permissive bound rather than an
+    exact reachability search. Reversible.

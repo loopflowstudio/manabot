@@ -173,20 +173,77 @@ effect), CR 603.4 (intervening if), CR 704.4.
   observability/cost filter 126/126. Not run: Python checks (no rebuild;
   no Python reader of the changed fields), Academy fixtures.
 
-## Concept review 7 (`scratch/concept-review.html`, reviewed 4433cd324..ea747ecf1)
+- Pass 17 (4fdff15da, release check): one extension rebuild; pinned pilot
+  zero drift, public API clean, choice-navigation Academy digests refreshed,
+  test_choice_navigation 8/8.
 
-Keeps: completed-action detection, source + ability/grant identity,
-`FrameCompletion::Ability`, whole tap costs, Dragon Mage batch, kind-7
-continuation, `is_copy`. Questions 1–2 unanswered; headless, recommended
-"yes" taken for both (questions.md #13). Reproductions are in the review.
+## Concept review 8 (`scratch/concept-review.html`, reviewed a9d0d9a46..4fdff15da)
 
-- Pass 17 (release check): one extension rebuild; pinned pilot passes (zero
-  drift), public API clean; choice-navigation Academy fixture digests
-  refreshed (labels re-verified by the script), test_choice_navigation 8/8.
+Keeps: completed-instruction detection, source + ability/grant identity,
+`FrameCompletion::Ability` rearm, whole forage/counter components, revealed
+top in sampled worlds, kind-7 continuation, `is_copy`. Questions 1–2
+unanswered; headless, recommended "yes" taken for both (questions.md #16).
+Reproductions are in the review; each becomes a test with its control.
+
+1. **Spell has its stack appearance from announcement (CR 601.2a).** Today
+   the spell stays in hand/graveyard until `commit_spell_payment` calls
+   `push_spell_to_stack` (`flow/play.rs:1765`), so the new
+   `add_produced_mana` check (`flow/mana.rs:5778`) counts the Elves in hand.
+   Repro: start from `cr_603_8_mana_produced_for_a_payment_is_seen_before_it_is_spent`,
+   Elves in hand before the watcher, conjunct "hand empty": expect 21
+   (observed 20); with "hand size one" expect 20 (observed 21). Move the
+   spell to the stack at proposal, record its origin zone for costs/history,
+   complete targets and receipt on that appearance, emit `SpellCast` at
+   completion (already separate). Retire exclusions that compensate for
+   the old zone (`payment.rs::graveyard_payers` etc.). Tests: hand cast,
+   graveyard cast (Greatwurm), fork/restore and stale-Command rejection at
+   a payment choice. Keep illegal-action reversal at the rules boundary;
+   no new cancellation action.
+2. **Payer chooses the order of components with different consequences
+   (CR 601.2g–h).** `payment.rs::cost_components` puts counter removal
+   before mana and `action.rs::payment_action_space` reads `owed[0]`.
+   Repro: `quilled_greatwurm_removes_its_six_counters_at_once`, manual
+   payment, 4GG floating, six counters on the watching Ogre: counters-first
+   → 21, mana-first must be offered and → 20. Offer every outstanding
+   component's start; keep the active component and its picks on restore;
+   each component stays indivisible; forced payments stay automatic.
+3. **Placement pruning counts the whole group, not today's stack
+   (CR 603.3b–d).** `flush_triggers` (`flow/triggers.rs:624`) counts only
+   immediately placeable abilities, so C (two distinct ability targets)
+   is removed although A, then B→A, then C→{A,B} is legal. Repro: Sol Ring
+   with three once-each-turn empty-hand abilities, play the last Forest.
+   Direction: bound with every occurrence in the group as putatively
+   placeable; check real legality at each chosen placement; keep the
+   two-mutually-targeting draw settling.
+4. **Attachment clauses test a completable host set.** `relations_admit`
+   checks `AttachedToEarlier` after the first tentative host and
+   `complete_targets` (`flow/triggers.rs:917`) compares accepted first picks
+   with the remaining minimum. Repro: opponent Ogre + Hill Giant, Boomerang
+   on Ogre; clause "two distinct creatures" then "Equipment attached to a
+   creature chosen" → ability removed, though {Ogre, Giant, Boomerang} is
+   legal. Count all eligible hosts as the necessary bound; test the
+   attachment against the completed host set; offers use the same test.
+   Keep Fiery Annihilation's optional clause and the 8-creature fast
+   rejection.
+
+Convergence note: placement pruning has drawn a finding in reviews 5–8.
+Findings 3–4 take the permissive direction (prune only what no completion
+of the group can place, accept a harmless order prompt) instead of a more
+exact search. Marked for ship-review; the alternative, an exact
+reachability search, was passed over as unbounded and the source of the
+repeated misses.
 
 ## Next
 
-No planned pass remains; a fresh review confirms convergence.
+- **Pass 18:** findings 1, 3 and 4 — spell on the stack at announcement
+  with origin zone, permissive placement bound, completable attachment
+  sets; directed tests from each repro plus controls. Teaches what the
+  announcement move breaks (targeting exclusions, Academy fixture digests,
+  replay receipts).
+- **Pass 19:** finding 2 — payer-chosen component order over one
+  outstanding-components record, restore of the active component; then the
+  release check (extension rebuild, pinned pilot, public API, Academy
+  digests).
 
 ## Deferred findings
 
