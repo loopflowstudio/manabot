@@ -173,7 +173,7 @@ def test_cross_backend_safe_stop(
         rng: np.random.Generator,
     ) -> None:
         assert counts.model_dump(mode="json") == saved.record.extra
-        assert counts.readings and counts.updates == 2
+        assert counts.updates == 2 and counts.readings is None
         host = capture_host(collector, rng)
         assert any(stream.recipe.actions for stream in host.collector.streams)
         assert (
@@ -323,7 +323,7 @@ def test_legacy_torch_save_is_refused(
     # Early saves also lacked the model settings and input readings.
     record_path = legacy_save.path / "state.json"
     record = json.loads(record_path.read_bytes())
-    del record["extra"]["model"], record["extra"]["readings"]
+    del record["extra"]["model"]
     record_path.write_text(json.dumps(record))
     pointer = tmp_path / "out/state/current.json"
     original = {p: file_sha256(p) for p in (*legacy_save.path.iterdir(), pointer)}

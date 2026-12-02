@@ -216,13 +216,17 @@ it.
   roster companions atomically from the admitted roster.
   The first attempt and portable save share one admitted setup with the full
   authored match or sampled roster reference, policy references, readings,
-  lookup-buffer digests and rollout behavior. The first attempt also binds
-  model, observation and learning settings before the first save. The save's
-  setup is bound by `Counts.inputs_sha256` and governs a child's first
-  admission. Older saves use recipe values for fields they did not record.
-  Require a selected save at or beyond the latest committed starting update
-  once an attempt starts past zero. Name the child's inherited archive in
-  the error if its selected save is missing.
+  lookup-buffer digests, rollout behavior and collection procedure. The first
+  attempt also binds model, observation and learning settings before the first
+  save. `Counts.inputs_sha256` binds the save's setup, which governs a child's
+  first admission. Older saves use recipe values for fields they did not
+  record. Read historic counts readings and header buffer digests for older
+  layouts. Require a selected save at or beyond the latest committed starting
+  update once an attempt starts past zero. A surviving save folder or positive
+  policy milestone also requires Etude's selection. On a child retry, verify
+  the inherited digest until the child writes its own save. Counts bind the
+  producing run so a child's save can resume at the inherited update. Name
+  the child's inherited archive if the selection is missing or differs.
   Resume compares `Counts.learning` and refuses changed learning settings
   or record-less old saves.
 - **Promote proven wins to defaults:** Turn proven training and architecture

@@ -18,6 +18,7 @@ from shutil import copytree
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
+from etude.carriage import save_number
 from etude.errors import EtudeError
 from etude.identity import run_address
 from etude.run import RunFiles
@@ -40,11 +41,13 @@ from manabot.model.world import checkpoint_source, input_columns
 from manabot.policy.readings import Readings, legacy_readings
 from manabot.training.corpus import ParentCheckpoint
 from manabot.training.decks import UniformDecks
-from manabot.training.learning import Learning
+from manabot.training.learning import BatchClosure, Learning
+from manabot.training.rollout.matchups import Curriculum
 from managym.disclosure import DecklistSampling
 
 if TYPE_CHECKING:
     from etude.records import RunRecord
+    from etude.train.state import RestoredState
 
     from manabot.env.observation import ObservationSpace
     from manabot.policy.protocol import BackendPolicy
@@ -108,12 +111,21 @@ class PolicyInput(TypedDict):
     buffers: dict[str, list[object]]
 
 
+class CollectionSettings(TypedDict):
+    learning_seats: Literal["one", "both"]
+    batch_closure: BatchClosure
+    games_per_stream: int | None
+    matchup_curriculum: Curriculum
+
+
 class AdmittedSetup(PolicyReferences):
     """The inputs and rollout behavior shared by attempts and portable saves."""
 
     decks: MatchConfig | DeckReference
     behavior: Behavior
     policy_input: PolicyInput
+    # Older setups predate collection admission.
+    collection: NotRequired[CollectionSettings]
 
 
 class AdmittedSettings(TypedDict):
@@ -131,6 +143,7 @@ class AttemptAdmission(TypedDict):
     settings: AdmittedSettings
     inputs: dict[str, object]
     continuation: NotRequired[InheritedSave]
+    restored_state_sha256: NotRequired[str]
 
 
 @dataclass(frozen=True)
@@ -139,22 +152,67 @@ class TrainingAdmission:
     inputs: AdmittedSetup | TrainingInputs
     latest_start: int
     inherited: InheritedSave | None
+    restored_state_sha256: str | None
 
-    def require_recovery(self, out: Path, update: float | None) -> None:
-        """A committed attempt must never be retried from an earlier update."""
-        if self.latest_start == 0 or (
-            update is not None and update >= self.latest_start
+
+def require_recovery(
+    out: Path,
+    saved: RestoredState | None,
+    admission: TrainingAdmission | None,
+    *,
+    producing_run: str,
+) -> None:
+    """Require Etude's selection when an attempt or surviving output proves progress."""
+    latest_start = admission.latest_start if admission is not None else 0
+    inherited = admission.inherited if admission is not None else None
+    archive = (
+        f". The inherited save is archived at {out / inherited['save']}"
+        if inherited is not None
+        else ""
+    )
+    required_save = (
+        f"self-play requires a selected save at update {latest_start} or later{archive}"
+    )
+    if saved is not None:
+        if saved.record.at.get("updates", 0) < latest_start:
+            raise ValueError(required_save)
+        if (
+            admission is not None
+            and inherited is not None
+            and (saved.record.extra or {}).get("producing_run") != producing_run
+            and canonical_sha256(state_manifest(saved.path))
+            != admission.restored_state_sha256
         ):
-            return
-        archive = (
-            f". The inherited save is archived at {out / self.inherited['save']}"
-            if self.inherited is not None
-            else ""
-        )
-        raise ValueError(
-            f"self-play requires a selected save at update {self.latest_start} or later"
-            f"{archive}"
-        )
+            raise ValueError(
+                f"selected save differs from the admitted inherited save{archive}"
+            )
+        return
+    if inherited is not None:
+        raise ValueError(required_save)
+
+    state = out / "state"
+    missing = (
+        f"self-play requires {state / 'current.json'} to select a save "
+        f"at update {latest_start} or later."
+    )
+    if folder := max(
+        (
+            path
+            for path in state.glob("save-*")
+            if path.is_dir() and save_number(path.name) is not None
+        ),
+        key=lambda path: save_number(path.name) or 0,
+        default=None,
+    ):
+        raise ValueError(f"{missing} Save folder {folder} survives")
+    for path in (out / "policies").glob("*.safetensors"):
+        milestone = re.fullmatch(r"([0-9]+)-(?:raw|ema)\.safetensors", path.name)
+        if path.is_file() and milestone is not None and int(milestone[1]) > 0:
+            raise ValueError(
+                f"{missing} Policy milestone {path} shows training progress"
+            )
+    if latest_start > 0:
+        raise ValueError(required_save)
 
 
 class PolicyChecksums(TypedDict):
@@ -267,6 +325,16 @@ def named_readings(readings: Readings) -> dict[str, list[str]]:
     return {key: [str(value) for value in values] for key, values in readings.items()}
 
 
+def collection_settings(settings: SelfPlay) -> CollectionSettings:
+    """Read the collector's procedure. The deck source is bound in setup.decks."""
+    return CollectionSettings(
+        learning_seats=settings.learning_seats,
+        batch_closure=settings.batch_closure,
+        games_per_stream=settings.games_per_stream,
+        matchup_curriculum=settings.matchup_curriculum,
+    )
+
+
 def admitted_setup(
     settings: SelfPlay,
     agent: BackendPolicy,
@@ -282,6 +350,7 @@ def admitted_setup(
     return AdmittedSetup(
         decks=decks,
         behavior=settings.behavior,
+        collection=collection_settings(settings),
         policy_input=PolicyInput(
             readings=named_readings(agent.readings),
             buffers=buffer_digests(state.policy_buffers(agent)),
@@ -300,7 +369,7 @@ def setup_payload(setup: AdmittedSetup | TrainingInputs) -> dict[str, object]:
 
 
 def decode_inputs(value: dict[str, object]) -> AdmittedSetup | TrainingInputs:
-    if "policy_input" in value or "behavior" in value:
+    if value.keys() & {"policy_input", "behavior", "collection"}:
         return TypeAdapter(AdmittedSetup).validate_python(value)
     return TypeAdapter(TrainingInputs).validate_python(value)
 
@@ -337,6 +406,12 @@ def resume_setup(
             f"resumed behavior differs from the saved run "
             f"({saved['behavior']} -> {current['behavior']})"
         )
+    if "collection" in saved:
+        for name, value in saved["collection"].items():
+            if value != current["collection"].get(name):
+                raise ValueError(
+                    f"resumed collection setting {name} differs from the saved run"
+                )
     if "policy_input" in saved:
         previous_input = saved["policy_input"]
         current_input = current["policy_input"]
@@ -705,6 +780,7 @@ def training_admission(records: Path) -> TrainingAdmission | None:
         inputs=decode_inputs(first["inputs"]),
         latest_start=int(paths[-1].stem),
         inherited=first.get("continuation"),
+        restored_state_sha256=first.get("restored_state_sha256"),
     )
 
 

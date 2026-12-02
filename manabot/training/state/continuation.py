@@ -1,7 +1,7 @@
 """Portable self-play recovery at a completed update.
 
-Etude stages the files together. The learner header binds the counts, lookup
-buffers, live native games and private sampling state to one optimizer update.
+Etude stages the files together. The learner header binds the counts, admitted
+setup, live native games and private sampling state to one optimizer update.
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ from manabot.training.state.run_record import (
     admitted_setup,
     decode_inputs,
     resume_buffers,
+    resume_readings,
     resume_setup,
     setup_payload,
 )
@@ -204,7 +205,6 @@ def export_continuation(
         )
         | {
             "param_steps": canonical_json(adam.param_steps).decode(),
-            "buffers": canonical_json(setup["policy_input"]["buffers"]).decode(),
             "sampling_domain": state.sampling_domain(collector.numerics.device_name),
         },
     )
@@ -281,7 +281,11 @@ def restore_continuation(
     # Etude decodes extra into Counts before the callback. Check the recorded
     # payload as well, so defaults or ignored fields cannot mask a damaged file.
     counts_digest = canonical_sha256(record["extra"])
-    if counts_digest != canonical_sha256(counts.model_dump(mode="json")):
+    decoded_counts = counts.model_dump(mode="json")
+    if "readings" in record["extra"] and counts.readings is None:
+        # The older encoder wrote an explicit null for missing readings.
+        decoded_counts["readings"] = None
+    if counts_digest != canonical_sha256(decoded_counts):
         raise ValueError("state.json: counts_sha256 differs from the decoded counts")
     expected_files = {name: name for name in (LEARNER_FILE, SAMPLING_FILE, HOST_FILE)}
     if settings.deck_belief is not None:
@@ -314,9 +318,11 @@ def restore_continuation(
         if saved_inputs is not None
         else None,
     )
-    if differing := header.keys() ^ (
-        expected_header.keys() | {"sampling_domain", "buffers", "param_steps"}
-    ):
+    expected_keys = expected_header.keys() | {"sampling_domain", "param_steps"}
+    legacy_input = saved_inputs is None or "collection" not in saved_inputs
+    if legacy_input:
+        expected_keys.add("buffers")
+    if differing := header.keys() ^ expected_keys:
         raise ValueError(
             f"{LEARNER_FILE}: incompatible header keys {sorted(differing)}"
         )
@@ -341,12 +347,11 @@ def restore_continuation(
             f"{LEARNER_FILE}: saved {key} {header[key]!r}, this run {value!r}"
         )
     try:
-        if counts.model is None or counts.readings is None:
-            raise ValueError("state.json: missing saved model or readings")
-        buffers = json.loads(header["buffers"])
+        if counts.model is None:
+            raise ValueError("state.json: missing saved model")
         steps = json.loads(header["param_steps"])
-        if not isinstance(buffers, dict) or not isinstance(steps, dict):
-            raise ValueError("buffers and param_steps must be maps")
+        if not isinstance(steps, dict):
+            raise ValueError("param_steps must be a map")
         step = arrays.pop("adam/step")
         if step.shape != () or step.dtype != np.int64:
             raise ValueError("adam/step: incompatible shape or dtype")
@@ -372,7 +377,16 @@ def restore_continuation(
         admit_adam(adam, shapes, step=counts.optimizer_updates)
     except (KeyError, ValueError) as error:
         raise ValueError(f"{LEARNER_FILE}: {error}") from error
-    resume_buffers(buffers, setup["policy_input"]["buffers"])
+    if legacy_input:
+        policy_input = setup["policy_input"]
+        resume_readings(
+            counts.readings,
+            policy_input["readings"],
+            learner.agent.observation_space,
+            updates=counts.updates,
+        )
+        buffers = TypeAdapter(dict[str, object]).validate_json(header["buffers"])
+        resume_buffers(buffers, policy_input["buffers"])
     try:
         host = HostContinuation.model_validate_json(host_bytes)
     except (KeyError, TypeError, ValueError) as error:

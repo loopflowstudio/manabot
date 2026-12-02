@@ -111,7 +111,8 @@ def exercise_continuation(root: Path) -> None:
         "continuation.json",
     }
     counts = loop.Counts.model_validate(saved.record.extra)
-    assert counts.updates == 1 and counts.optimizer_updates > 0 and counts.readings
+    assert counts.updates == 1 and counts.optimizer_updates > 0
+    assert counts.readings is None
     snapshot = saved.path / "learner.safetensors"
     arrays, metadata = mx.load(snapshot, return_metadata=True)
     assert int(arrays["adam/step"]) == counts.optimizer_updates
@@ -260,9 +261,11 @@ def exercise_continuation(root: Path) -> None:
     manifest = saved.path / "state.json"
     original_manifest = manifest.read_bytes()
     changed = json.loads(original_manifest)
-    changed["extra"]["readings"]["actions"][0] = "fixture"
+    changed["extra"]["producing_run"] = "different/run"
     manifest.write_text(json.dumps(changed))
-    with pytest.raises(ValueError, match="reads its inputs differently"):
+    with pytest.raises(
+        ValueError, match="state.json counts differs from the counts_sha256"
+    ):
         attempt(2)
     manifest.write_bytes(original_manifest)
 

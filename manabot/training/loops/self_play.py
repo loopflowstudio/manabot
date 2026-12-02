@@ -77,7 +77,7 @@ from manabot.training.rollout.collection import (
     no_operation,
     open_collector,
 )
-from manabot.training.rollout.matchups import elemental_roster
+from manabot.training.rollout.matchups import Curriculum, elemental_roster
 from manabot.training.rollout.snapshot_vector import (
     SnapshotVector,
     SnapshotVectorFactory,
@@ -122,11 +122,11 @@ from manabot.training.state.run_record import (
     TrainingAdmission,
     admit_policies,
     admitted_setup,
+    collection_settings,
     learner_digest,
-    named_readings,
     policy_path,
     record_directory,
-    resume_readings,
+    require_recovery,
     resume_setup,
     setup_payload,
     snapshot_requirements,
@@ -185,9 +185,7 @@ class SelfPlay(BaseModel):
     games_per_stream: int | None = Field(default=None, ge=1)
     learning_seats: Literal["one", "both"] = "both"
     batch_closure: BatchClosure = "complete-games"
-    matchup_curriculum: Literal[
-        "fixed", "cross-balanced", "mirrors-balanced", "elemental-uniform"
-    ] = "fixed"
+    matchup_curriculum: Curriculum = "fixed"
     snapshot: SnapshotConfig | None = None
     game_errors: GameErrorPolicy | None = None
     # Recording, diagnostics and statistics; excluded from the learner identity.
@@ -434,13 +432,9 @@ def self_play_collector(
         execution_rows=settings.collection_rows,
         seed=seed + COLLECTION_SEED + start,
         opponent_mode="random" if settings.behavior == "random" else "self",
-        learning_seats=settings.learning_seats,
-        batch_closure=settings.batch_closure,
-        games_per_stream=settings.games_per_stream,
         game_errors=settings.game_errors,
         record_attempt=record_attempt,
         operation=operation,
-        matchup_curriculum=settings.matchup_curriculum,
         deck_source=settings.deck_source,
         snapshot=snapshot,
         snapshot_vector=snapshot_vector,
@@ -452,6 +446,7 @@ def self_play_collector(
             seed=seed + COLLECTION_SEED + start,
             precision=settings.precision,
         ),
+        **collection_settings(settings),
     )
 
     collector.profiler.enabled = True
@@ -465,7 +460,7 @@ def self_play_collector(
 class Counts(BaseModel):
     """Cumulative completed work, changed in place so Etude saves this object.
 
-    The saved model, learning settings, readings and setup digest bind recovery.
+    The saved model, learning settings, producing run and setup digest bind recovery.
     """
 
     updates: int = 0
@@ -476,12 +471,18 @@ class Counts(BaseModel):
     idle_stream_steps: int = 0
     optimizer_updates: int = 0
     optimizer_exposures: int = 0
-    readings: dict[str, list[str]] | None = None
+    # Before the admitted setup carried the contract, counts held the readings.
+    readings: dict[str, list[str]] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     model: dict[str, Any] | None = None
     learning: dict[str, object] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     inputs_sha256: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    producing_run: str | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     snapshot_bank: SnapshotBankState | None = Field(
@@ -499,6 +500,7 @@ class Counts(BaseModel):
                 "model",
                 "learning",
                 "inputs_sha256",
+                "producing_run",
                 "snapshot_bank",
                 "teacher_sha256",
             }
@@ -1152,11 +1154,6 @@ def resume_training(
     model = settings.model.checkpoint_payload()
     learning = settings.learning.model_dump(mode="json")
     agent = learner.agent
-    readings = (
-        setup["policy_input"]["readings"]
-        if setup is not None
-        else named_readings(agent.readings)
-    )
     if admission is not None:
         assert setup is not None
         admitted = admission.settings
@@ -1188,13 +1185,6 @@ def resume_training(
         resume_teacher(counts.teacher_sha256, teacher_sha256, updates=counts.updates)
         if counts.learning is not None:
             resume_learning(counts.learning, learning)
-        if counts.readings != readings:
-            resume_readings(
-                counts.readings,
-                readings,
-                agent.observation_space,
-                updates=counts.updates,
-            )
         if inherited_staging is not None:
             folder = stage_state(folder, inherited_staging)
         restored = restore_continuation(
@@ -1215,15 +1205,14 @@ def resume_training(
         raise RuntimeError("cannot export self-play before opening the collector")
 
     run.resume(export=unopened_export, restore=restore, extra=counts)
-    if restored is None and admission is not None:
-        admission.require_recovery(run.out, None)
+    if restored is None:
+        require_recovery(run.out, None, admission, producing_run=run.address)
     if inherited_staging is not None and restored is None:
         raise ValueError("continued self-play requires the inherited save")
     if selected_folder is not None and restored is None:
         raise ValueError("the selected self-play save disappeared during admission")
     counts.model = model
     counts.learning = learning
-    counts.readings = readings
     counts.teacher_sha256 = teacher_sha256
     return counts, restored
 
@@ -1279,10 +1268,7 @@ def self_play(
     declaration = run.files.run_file()
     admission = training_admission(record_directory(run.out, declaration))
     saved = read_state(run.out / "state")
-    if admission is not None:
-        admission.require_recovery(
-            run.out, saved.record.at.get("updates") if saved is not None else None
-        )
+    require_recovery(run.out, saved, admission, producing_run=run.address)
     saved_inputs = admission.inputs if admission is not None else None
     if admission is None and saved is not None:
         saved_inputs = saved_training_inputs(saved)
@@ -1389,6 +1375,8 @@ def self_play(
                 ),
             )
             counts.inputs_sha256 = canonical_sha256(setup_payload(setup))
+            counts.producing_run = run.address
+            counts.readings = None
             if counts.updates == 0 or is_checkpoint(settings, counts.updates):
                 publish(
                     settings,

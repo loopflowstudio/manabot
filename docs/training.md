@@ -235,9 +235,12 @@ leaves previous records intact. A child whose first admission is refused has
 no records under its address.
 The first committed attempt fixes the model, observation settings, learning
 objective, decks, warm-start and teacher policies, policy input contract, and
-rollout behavior even before the first save. The policy input contract records
-the named readings and lookup-buffer digests. The attempt and portable save
-carry the same setup. The target and compatible execution settings can change.
+rollout behavior even before the first save. `inputs.collection` binds the
+learning seats, batch closure, games per stream and matchup curriculum.
+`inputs.decks` binds their deck source. The policy input contract records the
+named readings and lookup-buffer digests. The attempt and portable save carry
+the same setup. The transition quota, target and compatible execution settings
+can change.
 
 Remote fetch is eventually consistent. A fetched attempt's referenced inputs
 may arrive in a later shipment. Verify each input against its recorded checksum
@@ -309,10 +312,11 @@ or digest before using it.
     the manifest encoded as compact JSON with sorted keys. Each manifest value
     is the SHA-256 of a saved file, including the learner and Adam tensors,
     sampling and replayed roots.
-    Once an attempt has started past update zero, retries require a selected
-    save at the latest recorded starting update or later. If a child's
-    `out/state/current.json` is missing, self-play stops and reports the
-    required update and the path to the archived inherited save.
+    A child retry that selects an inherited save checks its manifest against
+    the first attempt's digest. A save written by the child can also resume
+    it at the inherited update, including after a planned stop before its first
+    update. If the selection is missing or the inherited bytes differ, self-play
+    reports the path to the archived inherited save.
   - **Caller-supplied snapshot components** appear under `inputs.snapshot` by
     role. The receipt keeps producer names and, for a bank that supplies the
     initial state, its `state_sha256`. Supply the vector or factory, bank,
@@ -469,10 +473,18 @@ def self_play(
     settings = SelfPlay.model_validate(settings.model_dump())
     if updates < 1:
         raise ValueError("updates must be positive")
+    declaration = run.files.run_file()
+    admission = training_admission(record_directory(run.out, declaration))
+    saved = read_state(run.out / "state")
+    require_recovery(run.out, saved, admission, producing_run=run.address)
     with device_settings(settings, backend=backend):
         settings_digest = learner_digest(settings)
         learner, ema = create(settings, seed=run.seed, backend=backend)
-        counts, restored = resume_training(settings, run, backend, learner, ema)
+        setup = admitted_setup(settings, learner.agent, state, None)
+        counts, restored = resume_training(
+            settings, run, backend, learner, ema, setup=setup, admission=admission,
+            selected_folder=saved.path if saved is not None else None,
+        )
         coordinates = {"updates": counts.updates, **clocks(counts)}
         if coordinates.keys() - {clock.name for clock in run.clocks}:
             run.log(**coordinates)
@@ -489,13 +501,16 @@ def self_play(
                 if restored.sampling is not None:
                     state.restore_sampling(collector.numerics, restored.sampling)
 
-            inputs = write_run_record(
+            write_run_record(
                 settings, run, backend, collector,
-                policies=AdmittedPolicies(), settings_digest=settings_digest,
+                policies=AdmittedPolicies(), setup=setup, settings_digest=settings_digest,
                 start_update=counts.updates, target_updates=int(target),
-                declaration=run.files.run_file(), kind=kind, recipe=recipe,
+                declaration=declaration, kind=kind, recipe=recipe,
                 restored_folder=restored.folder if restored is not None else None,
             )
+            counts.inputs_sha256 = canonical_sha256(setup_payload(setup))
+            counts.producing_run = run.address
+            counts.readings = None
             if counts.updates == 0 or is_checkpoint(settings, counts.updates):
                 publish(settings, run, learner, ema, counts, backend=backend)
             if counts.updates == 0:
@@ -504,8 +519,8 @@ def self_play(
                     collector,
                     behavior=settings.behavior,
                     curriculum=settings.matchup_curriculum,
-                    parent=inputs["pretrained"],
-                    teacher=inputs["teacher"],
+                    parent=setup["pretrained"],
+                    teacher=setup["teacher"],
                     updates=0,
                     **clocks(counts),
                 )
@@ -513,6 +528,7 @@ def self_play(
                 export_continuation(
                     folder, state=state, learner=learner,
                     ema=ema, counts=counts, settings=settings, collector=collector, rng=rng,
+                    setup=setup,
                 )
 
             run.save(export=export)
@@ -1501,14 +1517,14 @@ API. Every backend writes the same four files into `out/state/save-NNNNNNNN/`:
 
 - `state.json` — Etude's clocks, seed, commit, file inventory and cumulative `Counts`
   (updates, transitions, optimizer steps, saved model settings, learning
-  settings, input readings, admitted-setup digest and snapshot-bank state);
+  settings, producing run, admitted-setup digest and snapshot-bank state);
 - `continuation.json` — framework-free host state: global-slot stream roots and
   committed action prefixes, `learned_game_rows`, opponent RNG when
   `behavior="random"`, minibatch RNG and Python/NumPy RNGs;
 - `learner.safetensors` — canonical float32 raw weights, optional EMA weights,
   Adam `step` and moments, and a single integrity manifest (`schema="canonical-v1"`,
   `precision`, `has_ema`, per-parameter `param_steps`, observation
-  config, admitted setup, lookup-buffer digests, and SHA-256
+  config, admitted setup with input readings and lookup-buffer digests, and SHA-256
   digests binding `Counts`, `continuation.json` and `sampling.safetensors`);
 - `sampling.safetensors` — backend sampling RNG arrays keyed by `sampling_domain`
   (`mlx`, `torch:cpu`, `torch:cuda`, `torch:mps`).
@@ -1549,6 +1565,11 @@ update is the unit, so nothing mid-collection is saved. Under a launch each
 save is uploaded whole and then `current.json`; Etude removes the saves it
 replaces, on the machine and in storage, so storage holds no history of them.
 
+Once an attempt has started past update zero, retries require a selected save
+at that starting update or later. If a save folder or a positive policy
+milestone survives but `out/state/current.json` is missing, self-play stops
+before writing a new attempt and reports the surviving output.
+
 Published policy milestones (`out/policies/NNNNNNNN-{raw,ema}.safetensors`)
 stay separate from `out/state/save-NNNNNNNN/`. Milestones are forward-compatible
 evaluation and warm-start artifacts with `world_binding`, `checkpoint_source`
@@ -1562,10 +1583,11 @@ digests, parameter and Adam shapes/dtypes/finiteness, step bounds,
 `HostContinuation`, and the `Counts`, `continuation.json` and
 `sampling.safetensors` digests. A save with `updates > 0` that predates
 `Counts.learning` is refused so a resumed run cannot silently pick up changed
-learning defaults (such as `logit_z_loss`); resume it from the revision that
-started the run. The collector then replays and verifies the
-native game roots before the loop can commit the run record, publish a
-milestone or advance the saved update.
+learning defaults (such as `logit_z_loss`). Resume it from the revision that
+started the run. Older portable saves can carry readings in `Counts` and
+lookup-buffer digests in the learner header. The collector then replays and
+verifies the native game roots before the loop can commit the run record,
+publish a milestone or advance the saved update.
 
 Etude compares the config and the seed between attempts and nothing else.
 Keeping the code compatible is the recipe author's: an attempt may run a later
@@ -1622,8 +1644,8 @@ uv run etude continue --run RUN --until updates=6400 --config '{"backend":"mlx",
 ```
 
 The child runs the parent's job and seed, and keeps the saved model, learning
-settings, policy input contract and rollout behavior. Its inherited save binds
-the authored match or sampled deck population and identifies retained
+settings, policy input contract, rollout behavior and collection procedure.
+Its inherited save binds the authored match or sampled deck population and identifies retained
 pretrained and teacher policies to load. Saves written before these fields
 were recorded use the recipe settings and verify the fields the save carries.
 Use a fresh run warm-started from a published policy to change the learning

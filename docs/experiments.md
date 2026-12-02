@@ -260,8 +260,8 @@ See the [run record](training.md#run-record). Recipe declaration configs
 runs continue to match Etude's resume checks. The run record includes every
 active model, observation, learning and loop field, including defaults.
 The attempt and portable save carry the same authored match or sampled roster
-reference, policy references, input readings, lookup-buffer digests and
-rollout behavior.
+reference, policy references, input readings, lookup-buffer digests, rollout
+behavior and collection procedure.
 A continued run gets its own config and retains its starting save when it
 first admits the restored game roots. Fetch the config and its referenced
 inputs to reconstruct the setup. Remote fetch is eventually consistent.
