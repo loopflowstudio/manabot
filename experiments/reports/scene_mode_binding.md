@@ -4,6 +4,14 @@ Does naming the top stack item at priority let the Scene policy identify a print
 
 Keep the original eight training creatures and evaluate all ten pairs of Erudite Wizard, Goblin Boarders, Icewind Elemental, Vampire Nighthawk and Elvish Regrower. Each creature can attack, tap and receive either mode. Train a fresh actor for each seed and report its training, held-out and blanked held-out decisions separately. Use the same held-out row and offer permutations for all five actors.
 
+## Contextual encoder comparison
+
+At width 160, does pooling a target's instruction inside the whole spell let the actor learn both decisions reliably? We predict the two-layer program transformer, eight trunk blocks and 0.5 card identity dropout will exceed 95% on each spell and decision for all three seeds. Any intact held-out cell at or below 38/40 refutes this prediction. Blanking only the instruction should give 20/40 on each held-out cell. We will report training accuracy and median evaluation forward time as well.
+
+Compare depth 3, 6 or 12, contextual GRU, separate-span GRU and zero identity dropout against that baseline. Keep the historical eight training and five held-out creatures, four decisions per update, 600 AdamW updates at 0.002, training seeds 609, 612 and 614 and permutation seed 610 for the holdout. Select a variant only if it clears every held-out cell with chance controls and the baseline misses at least one. Among qualifying variants prefer the highest worst-cell accuracy, then the faster median forward. Otherwise keep the baseline. These printings have been scored before. This comparison measures learning the supervised labels on these boards.
+
+Measure local fixture RSS, then one depth-12 run before allocating the remaining work. Local rental cost is USD 0. The entire Task has a USD 50 rental ceiling.
+
 ## Five-seed results
 
 Only seeds 609 and 611 cleared the threshold in all four cells. Every seed identified the Unsummon target on all 40 held-out decisions for each spell. At priority, seeds 612 and 613 fit every training choice for both spells but missed on new creatures. Seed 614 also had a training failure. Its Azula priority accuracy was 50% on both splits.
