@@ -1011,6 +1011,6 @@
     "seed": 353,
     "winner": 0
   },
-  "reason": "Canonicalize indistinguishable game objects across legal actions (MTG-487): identical hand plays, casts, targets, taps and combat declarations fold into one canonical offer, changing legal action counts while keeping input columns and weights unchanged.",
-  "revision": "0e94fb89d4d9794b943e885e3164d8a45be98c34"
+  "reason": "Azula Always Lies and Sublime Epiphany announce printed modes sequentially. This changes offers on deals casting them. The existing v11 pilot replay still passed on its recorded deal.",
+  "revision": "570e8ca155e007794c54d62688835cad974a484c"
 }
