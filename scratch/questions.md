@@ -108,3 +108,9 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
    pydantic's `BaseModel.copy`. The resolving-stack link is the root
    resolution frame's relation parent, not a new execution token, so no
    vocabulary row is added. Reversible until release.
+
+6. **Concept review 3 questions 1–2 (2026-12-02, at `df06ef862`)**
+   unanswered; recommended "yes" taken for both: every retained selection
+   gives the sampler its source zone, eligibility and viewer knowledge (no
+   pinning of unknown copies); Academy describes the waiting kind-7
+   occurrence in its existing pending text, not a parallel queue.

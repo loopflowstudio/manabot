@@ -99,32 +99,70 @@ effect), CR 603.4 (intervening if), CR 704.4.
   `KeyError`. Release tome/ogre pair: 16 Tomes 2.1–2.2× Ogre, unchanged
   ([report](report.md#mtg-611-pass-9-state-check-cost)).
 
-## Concept review 2 (`scratch/concept-review.html`, reviewed `36776b00b`)
+## Concept review 3 (`scratch/concept-review.html`, reviewed `df06ef862`)
 
-Review 1 (at `c68e70a7a`) is settled by passes 4–6. Review 2 kept the
-stack lifetime, APNAP placement and rearm at stack departure, and found that
-detection still runs inside half-finished rules actions. Reproductions are in
-the review; each finding below is queued in a pass.
-
-Questions 1–3 got no answer; headless, the recommended "yes" is taken for
-all three (questions.md MTG-611 #3):
-1. The owner of each complete rules action checks state triggers (draws, bulk
-   moves), not the immediate batch of each member move.
-2. A granted occurrence carries its exact acquiring effect and slot.
-3. The waiting occurrence, resolving-stack link and copy status reach the
-   shared viewer-safe decision in this Task. **For ship-review:** this moves
-   review-1 finding 9 out of Deferred; new token names and column meanings
-   become checkpoint commitments once released. Alternative passed over:
-   a separate Task, which leaves this Task's new stack row and copy rearm
-   invisible to the deciding player.
+Reviews 1–2 are settled by passes 4–9. Review 3 kept the stack lifetime,
+APNAP placement, exact occurrence identity and rearm at departure, and found
+gaps where a rules action is still split, a pick is lost in a sampled fork,
+or a projection drops a distinction. Reproductions are in the review; each
+finding is queued below. Review questions 1–2 are unanswered; headless, the
+recommended "yes" is taken (questions.md MTG-611 #6).
 
 ## Remaining passes
 
-None; all planned passes are built.
+**Pass 10 — finish every rules action as one action.** Delivers:
+1. Discard: `decision.rs::execute_decision_action` completion uses the same
+   eligible-card iterator as the offer builder and `Effect::Discard` (repro:
+   Cat token returned to hand, discard two with one Forest → empty
+   non-terminal action space).
+2. Mabel (`Effect::RemoveCounters` modal): retain chosen quantities, remove
+   them in one event when selection ends (as DistributeCounters `placed`);
+   fixed removal (Dark Depths) stays immediate. Repro: two page counters,
+   exactly-one watcher; life must end 20.
+3. Mana abilities: state check at the shared production boundary
+   (`mana.rs::produce_tap`, chosen output, triggered mana) before payment
+   continues (repro: Forest + Llanowar Elves auto-pay, `UnspentManaAtLeast(1)`
+   watcher → life 21). Repeat inside a resolution payment; keep Sunbaked
+   Canyon timing, restricted-mana order, manual spend, payment receipt.
+4. Mandatory placement loop: `flush_triggers`/`stabilize_before_priority`
+   repeating a targetless mandatory state trigger returns the CR 104.4b draw
+   (repro: Sol Ring empty-hand trigger with a required creature target);
+   once-per-turn variant ends placement and resumes priority.
+5. Zone rule through nested wrappers: `build_trigger_index`,
+   `firing_state_triggers` and `graveyard_triggers` take eligibility from
+   `trigger_condition_zones`; matching consumes each wrapper. Test
+   `OnceEachTurn(InGraveyard(..))` and the reverse order.
+6. `resolution.rs::exile_stack` (Time Stop, Sundial) reconciles spell
+   copiable LKI and dropped waiting triggers after the bulk removal, as one
+   action.
+7. Simplify the immediate move path (`move_object_with_entry`,
+   `complete_immediate_batch`): proposal correspondence stays in the bulk
+   owner; keep the stale-first-proposal regression. Drop formatting-only
+   hunks (autotapper, heuristic, unrelated card tests).
+Teaches whether mana-boundary checks move the tome/ogre bench.
+
+**Pass 11 — hidden picks and projections.**
+1. Retained selections in sampled forks: extend
+   `selection_sampling.rs::hidden_commitments` with each retained pick's
+   source zone, resolved filter and viewer knowledge (discard `selected`,
+   LookAndSelect `selected`, SearchNamed picks, `LibraryBottom` rest) and use
+   the same assignment in `rebind_decision_selection`. Repros: two-Ogre
+   discard sampled from seat 1 seed 0 after pick one; look-at-three
+   Ogre/Drake/Forest choose Ogre → Mountain must not enter hand. Verify exact
+   clones, both viewer samples, final zones.
+2. Academy decision context: `decision_context_from_frames` describes the
+   viewer-eligible kind-7 occurrence (visible source and ability) in the
+   existing pending text; check Play, reconnect, other seat.
+3. Copy status: `retarget.rs::copy_stack_object` records `is_copy` for
+   activated copies too; compare scalar, vector, text and Academy
+   `stackProvenance`.
+Then the final release check.
 
 ## Deferred findings
 
-- Dedicated paired Engine Budget measurement (separate outcome; CI gates >10%).
+- Paired base/branch state-check measurement on identical states, adding a
+  large graveyard with no state source and one eligible graveyard source
+  (review 3; separate outcome; CI Engine Budget gates >10%).
 
 ## Checks left to CI
 
