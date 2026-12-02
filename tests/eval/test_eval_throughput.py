@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import pickle
 
-from etude.eval.records import Match
+from etude.eval.records import Environment, Match
 from etude.eval.result import Emit
 from etude.spec import Input
 from pydantic import TypeAdapter
@@ -14,7 +14,7 @@ import pytest
 
 from experiments import eval_throughput, tla_trophies
 from experiments.eval_throughput import ManagedWave, managed_reports
-from manabot.eval import agent_loader
+from manabot.eval import agent_loader, tla_trophy_deals
 from manabot.eval.batch_play import BatchReport, MatchConfig, SpecFor
 from manabot.pools import Pool
 from manabot.sim.registration import EvalPrecision
@@ -63,11 +63,10 @@ def test_managed_sweep_uses_the_same_pairings_as_local_runners(
 ) -> None:
     digest = "a" * 64
     pools = tuple(
-        Pool(id=f"pool-{i}", cards={}, human_build={"lea.island": 40}, split="held_out")
+        Pool(id=f"pool-{i}", cards={}, human_build={"Island": 40}, split="held_out")
         for i in range(2)
     )
-    monkeypatch.setattr(eval_throughput, "verified_corpus_sha256", lambda _: digest)
-    monkeypatch.setattr(eval_throughput, "playable", lambda _: pools)
+    monkeypatch.setattr(tla_trophy_deals, "read_pools", lambda *args: pools)
     source = Input(
         name="pools.json", key=f"sha256/{digest}", sha256=digest, size_bytes=1
     )
@@ -111,7 +110,9 @@ def test_managed_sweep_routes_and_restores_overrides_on_failure(
     monkeypatch.setattr(eval_throughput, "verified_corpus_sha256", lambda _: "a" * 64)
 
     @contextmanager
-    def failed_run(*args: object, **kwargs: object) -> Iterator[None]:
+    def failed_run(environment: Environment, **kwargs: object) -> Iterator[None]:
+        assert environment.name == eval_throughput.ARENA
+        assert environment.files == tla_trophy_deals.trophy_environment("a" * 64).files
         assert os.environ[slots_key] == "8"
         assert os.environ[replay_key] == "1"
         assert os.environ.get("MANABOT_EVAL_DEVICE") == device

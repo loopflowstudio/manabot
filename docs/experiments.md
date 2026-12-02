@@ -481,6 +481,19 @@ from one Etude job and policy role.
   class (2-slot Colab L4) with matching process packing. If those conditions
   differ, mark the equal-time result void in the experiment's written report.
   Etude still plots the scheduled comparisons.
+- **Scoring receipts.** For each seed's overlap endpoint, take the exact match
+  keys for the candidate checkpoint, its control pins and scheduled deals.
+  Read `MatchRecord.execution` on the completed records supplying those scores
+  in the trial's evaluator environment, including matches reused across
+  tournament families. `etude.eval.tournament.stored_runs` reads the match
+  records across the trial's evaluation runs. Record the backend and device,
+  the precision declared in the match config (`float32` when omitted), and the
+  achieved versus scheduled deal coverage for each pair. A strength finding
+  uses one known backend/device target or cites a parity check covering the
+  targets and compared policies.
+  Treat scores that mix targets without that check, or have missing backend or
+  device receipts, as diagnostic. Check both the equal-time and equal-update
+  endpoints before using their scores in a finding.
 - **Guards.** Verification claims require every guard to hold.
   - `numerical/rejected_steps == 0` and `numerical/nonfinite_count == 0` over
     the full run.

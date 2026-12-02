@@ -35,7 +35,7 @@ from etude.report import Include, Matches
 from etude.train.read import read_all
 import pytest
 
-from experiments import tla_trial_template
+from experiments import eval_throughput, tla_trial_template, tla_trophies
 from manabot.data import DataFile, DataManifest
 from manabot.eval import agents, batch_play, tla_control, tla_trophy_deals
 from manabot.eval.agent_loader import EvalTarget
@@ -408,7 +408,7 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
     other = next(m for m in scheduled if m.config == tla_trophy_deals.held_out_deal(0))
     match = next(m for m in scheduled if m.config == tla_trophy_deals.held_out_deal(1))
     pools = tuple(pool for pool in corpus.pools if pool.id in held_out)
-    expected_pair = tla_trophy_deals.held_out_pairing(
+    expected_pair = tla_trophy_deals.filtered_pool_pairing(
         match.config, pools, digest, arena=tla_trophy_deals.ARENA
     )
     key = match.key
@@ -455,8 +455,17 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
 
     with pytest.raises(ValueError, match="TLA trophy corpus SHA-256 mismatch"):
         tla_trophy_deals.play_batch([match], collect)
+    with pytest.raises(ValueError, match="TLA trophy corpus SHA-256 mismatch"):
+        eval_throughput.local_pairings([match])
+    with pytest.raises(ValueError, match="TLA trophy corpus SHA-256 mismatch"):
+        eval_throughput.verified_corpus_sha256(2)
     assert not outcomes and not played and not checked
     path.write_bytes(data)
+
+    for field, position in (("first", -1), ("second", len(pools))):
+        invalid = match.config.model_copy(update={field: position})
+        with pytest.raises(ValueError, match=f"held-out pool position {position}"):
+            tla_trophy_deals.held_out_pairing(invalid, path, digest)
 
     unsupported.add(selected_card)
     tla_trophy_deals.play_batch([match, other], collect)
@@ -465,12 +474,18 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
     assert isinstance(error, ValueError)
     assert str(error) == f"pool {selected.id} has unsupported cards: {selected_card}"
     assert isinstance(outcomes[other.key], Result)
+    with pytest.raises(ValueError, match=f"pool {selected.id} has unsupported cards"):
+        eval_throughput.local_pairings([match])
 
     fingerprints = process_fingerprints()
     for target, backend, device in (("cpu", "torch", "cpu"), ("mlx", "mlx", "mps")):
         unsupported.clear()
         if target == "cpu":
             unsupported.add(earlier_card)
+        assert eval_throughput.verified_corpus_sha256(2) == digest
+        assert eval_throughput.local_pairings([match])[key] == replace(
+            expected_pair, arena=eval_throughput.ARENA
+        )
         checked.clear()
         directory = tmp_path / target
         with evaluating(
@@ -508,7 +523,9 @@ def test_pinned_corpus_keeps_the_existing_192_deal_schedule() -> None:
     assert len(pools) == len(previous) == 873
     for index in range(192):
         deal = tla_trophy_deals.held_out_deal(index)
-        pairing = tla_trophy_deals.held_out_pairing(deal, pools, digest)
+        pairing = tla_trophy_deals.held_out_pairing(deal, path, digest)
+        frozen = tla_trophies.filtered_pool_pairing(deal, previous, digest)
+        assert pairing == replace(frozen, arena=tla_trophy_deals.ARENA)
         assert pairing.matchup.entries == (
             previous[deal.first].id,
             previous[deal.second].id,

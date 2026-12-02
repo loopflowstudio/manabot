@@ -1,7 +1,8 @@
-"""Play standing TLA trophy deals through the batched, replay-checked arena.
+"""Resolve TLA trophy pairings and play standing deals with replay checks.
 
-Deal configs address the verified held-out corpus order. The selected pools
-must be playable in the loaded catalog.
+Standing trials and throughput deals address the verified held-out corpus
+order. Historical schedules can refer to positions in a filtered population.
+Selected pools must be playable in the loaded catalog.
 The worker and its playing helpers define the Etude evaluation environment.
 """
 
@@ -60,12 +61,39 @@ def held_out_deal(index: int, precision: EvalPrecision = "float32") -> Deal:
 
 def held_out_pairing(
     deal: Deal,
+    path: Path,
+    corpus_sha256: str,
+    *,
+    arena: str = ARENA,
+) -> PairingSpec:
+    """Resolve positions in the verified held-out split and admit those pools."""
+    pools = read_pools(path, corpus_sha256, "held_out")
+    for position in (deal.first, deal.second):
+        if not 0 <= position < len(pools):
+            raise ValueError(
+                f"held-out pool position {position} is outside the {len(pools)}-pool split"
+            )
+    return pool_pairing(
+        deal, pools[deal.first], pools[deal.second], corpus_sha256, arena
+    )
+
+
+def filtered_pool_pairing(
+    deal: Deal,
     pools: tuple[Pool, ...],
     corpus_sha256: str,
     *,
     arena: str = "tla-trophies",
 ) -> PairingSpec:
-    first, second = pools[deal.first], pools[deal.second]
+    """Resolve a schedule whose positions were assigned after filtering pools."""
+    return pool_pairing(
+        deal, pools[deal.first], pools[deal.second], corpus_sha256, arena
+    )
+
+
+def pool_pairing(
+    deal: Deal, first: Pool, second: Pool, corpus_sha256: str, arena: str
+) -> PairingSpec:
     for pool in (first, second):
         unsupported = unsupported_pool_cards(pool)
         if unsupported:
@@ -94,8 +122,9 @@ def trophy_heuristic(version: str | None) -> Code:
 
 
 def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
+    path = corpus_path()
     corpus_sha256 = corpus_input().sha256
-    pools = read_pools(corpus_path(), corpus_sha256, "held_out")
+    read_pools(path, corpus_sha256, "held_out")
     target = select_device()
     policies = resident_policies(target)
     execution = {
@@ -105,9 +134,7 @@ def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
     }
 
     def pairing_spec(match: Match[Deal]) -> PairingSpec:
-        return held_out_pairing(
-            Deal.model_validate(match.config), pools, corpus_sha256, arena=ARENA
-        )
+        return held_out_pairing(Deal.model_validate(match.config), path, corpus_sha256)
 
     def emit_result(match: Match[Deal], result: Tables | Result | Exception) -> None:
         if isinstance(result, Result):
