@@ -177,6 +177,8 @@ export interface PermanentState {
   hexproof_from?: string[];
   /** Face down (CR 708.2). */
   face_down?: boolean;
+  /** The orientation of a face-up double-faced permanent. */
+  back_face_up?: boolean;
   /** Keywords it has after continuous effects; absent when it has none. */
   keywords?: string[];
   /** Activated abilities (indices in its ability list) whose limit is spent. */
@@ -223,6 +225,7 @@ export interface PlayerTurnHistory {
   nonland_permanents_left?: number;
   warped_this_turn?: boolean;
   loyalty_abilities_activated?: number;
+  exhaust_abilities_activated?: number;
   mana_spent_casting?: number;
 }
 
@@ -266,6 +269,8 @@ export interface PlayerState {
   turn_history?: PlayerTurnHistory;
   /** Spells this player cast this turn. */
   spells_cast?: number;
+  /** Spells this player cast during the preceding turn. */
+  spells_cast_last_turn?: number;
   /** Extra turns this player will take after this one. */
   extra_turns?: number;
   /** Additional combat phases still to come this turn. */

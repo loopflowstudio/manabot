@@ -38,7 +38,7 @@ use crate::{
             Target,
         },
         mana::{Color, Colors, ManaCost},
-        payment::How,
+        payment::{How, Toward},
         permanent::{CounterKind, Counters, Permanent},
         predicate::CardPredicate,
         stack_object::{
@@ -489,9 +489,11 @@ impl Game {
             EffectValue::TriggerDamage | EffectValue::TriggeringAmount => frame.triggering_amount,
             EffectValue::ExcessDamage => frame.excess_damage,
             EffectValue::LifeLostThisWay => frame.life_lost,
-            EffectValue::PowerTappedToPay => paid_properties(How::Tapped, ObjectProperty::Power)
-                .map(|power| power.max(0))
-                .sum(),
+            EffectValue::StationAmount => frame
+                .spent
+                .contributed(How::Tapped, Toward::Station)
+                .next()
+                .map_or(0, |object| self.station_amount(object)),
             EffectValue::ManaSpentToCast { color: None } => i32::from(frame.spent.total()),
             EffectValue::ManaSpentToCast { color: Some(color) } => frame
                 .spent

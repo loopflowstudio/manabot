@@ -53,7 +53,7 @@
 {"rule":"205.3e","n":1,"status":"tested","test":"rules::cr_205_types::cr_205_3e_choose_one_actual_creature_type","summary":"A creature-type choice accepts one actual creature type."}
 {"rule":"205.4b","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_205_1b_205_4b_land_animation_preserves_other_types_and_supertypes","summary":"Animating a legendary land preserves its supertype."}
 {"rule":"208.2a","n":1,"status":"tested","test":"cards::ice::cr_208_2a_lost_order_counts_zero_outside_the_battlefield","summary":"Lost Order of Jarkeld is 1/1 outside the battlefield because no opponent has been chosen."}
-{"rule":"208.3a","n":1,"status":"needs","needs":["crew-triggers"],"summary":"Veteran Motorist can create a modifier before the Vehicle becomes a creature."}
+{"rule":"208.3a","n":1,"status":"tested","test":"cards::kld::cr_208_3a_veteran_motorist_pumps_a_noncreature_vehicle","summary":"Veteran Motorist can create a modifier before the Vehicle becomes a creature."}
 {"rule":"302.3","n":1,"status":"tested","test":"rules::cr_205_types::cr_205_3b_302_3_305_5_subtypes_are_separate_entries","summary":"A Goblin Wizard creature has two separate creature subtypes."}
 {"rule":"305.5","n":1,"status":"tested","test":"rules::cr_205_types::cr_205_3b_302_3_305_5_subtypes_are_separate_entries","summary":"Mountain is the subtype on the basic land's type line."}
 {"rule":"400.6","n":1,"status":"needs","needs":["game-loss-replacement"],"summary":"A loss replacement can make the controller choose between two simultaneous destinations for Exquisite Archangel."}
@@ -183,8 +183,8 @@
 {"rule":"702.103d","n":1,"status":"needs","needs":["bestow"],"summary":"Creature casting restrictions allow a spell announced as bestowed."}
 {"rule":"702.103d","n":2,"status":"needs","needs":["bestow"],"summary":"Creature casting permission from the top does not extend to the bestowed Aura."}
 {"rule":"702.164b","n":1,"status":"needs","needs":["toxic"],"summary":"Instances of toxic add together."}
-{"rule":"702.177b","n":1,"status":"needs","needs":["exhaust-reuse"],"summary":"Starting Elvish Refueler's exhaust activation blocks reuse of Loot's exhaust mana ability to pay for it."}
-{"rule":"702.184c","n":1,"status":"needs","needs":["toughness-for-station"],"summary":"Tapestry Warden permits higher toughness to be used for station."}
+{"rule":"702.177b","n":1,"status":"tested","test":"cards::dft::cr_702_177b_refueler_cannot_reuse_loots_mana_during_exhaust_payment","summary":"Starting Elvish Refueler's exhaust activation blocks reuse of Loot's exhaust mana ability to pay for it."}
+{"rule":"702.184c","n":1,"status":"tested","test":"cards::eoe::cr_702_184c_tapestry_warden_stations_using_higher_toughness","summary":"Tapestry Warden permits higher toughness to be used for station."}
 {"rule":"704.4","n":1,"status":"tested","test":"rules::cr_704_sba::cr_704_4_maro_survives_but_transient_empty_hand_triggers","summary":"A temporary empty hand during resolution does not expose Maro to state-based actions."}
 {"rule":"704.7","n":1,"status":"needs","needs":["game-loss-replacement"],"summary":"Lich's Mirror replaces loss despite both an empty-library draw and nonpositive life."}
 {"rule":"704.8","n":1,"status":"needs","needs":["undying"],"summary":"Young Wolf's death snapshot retains its positive counter before counter cancellation."}

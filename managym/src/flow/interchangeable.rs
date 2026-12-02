@@ -832,6 +832,10 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::CombatDamageDealt { .. }
             | GameEvent::PermanentsDied { .. } => {}
             GameEvent::CardCycled { object, .. } => self.mark_object(*object),
+            GameEvent::Crews { creature, vehicle } => {
+                self.mark_permanent(*creature);
+                self.mark_permanent(*vehicle);
+            }
             GameEvent::PermanentTransformed { permanent } => self.mark_permanent(*permanent),
             GameEvent::BlocksAssigned { assignments } => {
                 for (attacker, blockers) in assignments {

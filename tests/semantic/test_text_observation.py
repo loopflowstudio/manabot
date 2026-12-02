@@ -1185,6 +1185,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "nonland_permanents_left": "nonland)",
         "warped_this_turn": "cast a spell for warp",
         "loyalty_abilities_activated": "activated N loyalty abilities",
+        "exhaust_abilities_activated": "began N exhaust activations",
         "mana_spent_casting": "spent N mana casting spells",
         "life_gains": "gained life N times",
         "life_lost": "lost N life",

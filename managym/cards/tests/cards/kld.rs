@@ -396,3 +396,38 @@ fn foundations_5f_cloudblazer() {
     s.assert_life(0, 22);
     s.assert_zone_size(0, ZoneType::Hand, hand + 2);
 }
+
+/// CR 208.3a. The triggered bonus exists before the Vehicle becomes a creature.
+#[test]
+fn cr_208_3a_veteran_motorist_pumps_a_noncreature_vehicle() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, tapped},
+        play::{activate, resolve_top, select_card},
+    };
+    use managym::state::effect::{Affected, Modification};
+
+    let mut s = five_color_unfunded_setup(&["Veteran Motorist", "Cultivator's Caravan"]);
+    let motorist = s.force_permanent_on_battlefield(0, "Veteran Motorist");
+    let caravan = s.force_permanent_on_battlefield(0, "Cultivator's Caravan");
+    let motorist_object = card_of(&s, motorist);
+    let caravan_object = card_of(&s, caravan);
+
+    activate(&mut s, caravan, 1);
+    select_card(&mut s, motorist_object);
+    assert!(tapped(&s, motorist));
+    assert_eq!(s.game().state.stack_objects.len(), 2, "crew and Motorist");
+    assert!(!s.game().characteristics(caravan).is_creature());
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "crew still pending");
+    assert!(!s.game().characteristics(caravan).is_creature());
+    assert!(s.game().state.effects.as_slice().iter().any(|record| {
+        record.affected == Affected::Object(caravan_object)
+            && record.modification == Modification::pump(1, 1)
+    }));
+
+    resolve_top(&mut s);
+    let view = s.game().characteristics(caravan);
+    assert!(view.is_creature());
+    assert_eq!(view.pt(), (6, 6));
+}

@@ -1226,6 +1226,9 @@
           "name_group": {
             "kind": "attribute"
           },
+          "name_group_artifact_only": {
+            "kind": "attribute"
+          },
           "name_index": {
             "kind": "attribute"
           },
@@ -3128,6 +3131,9 @@
           "attacking": {
             "kind": "attribute"
           },
+          "back_face_up": {
+            "kind": "attribute"
+          },
           "blocked": {
             "kind": "attribute"
           },
@@ -3365,6 +3371,9 @@
           "spells_cast": {
             "kind": "attribute"
           },
+          "spells_cast_last_turn": {
+            "kind": "attribute"
+          },
           "spent_graveyard_types": {
             "kind": "attribute"
           },
@@ -3416,6 +3425,9 @@
             "kind": "attribute"
           },
           "creatures_died": {
+            "kind": "attribute"
+          },
+          "exhaust_abilities_activated": {
             "kind": "attribute"
           },
           "land_entered": {

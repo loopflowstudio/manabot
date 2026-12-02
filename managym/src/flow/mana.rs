@@ -3500,6 +3500,7 @@ impl Game {
     /// reservation: a function of the game alone.
     fn payment_sources(&self, player: PlayerId) -> Vec<ManaSource> {
         let _scan = self.board_scan();
+        let reuse_exhaust = self.exhaust_reuse_available(player);
         let triggers = self.mana_triggers();
         let board = self.layer_board();
         self.iter_battlefield_permanents(player)
@@ -3526,7 +3527,7 @@ impl Game {
                         !prohibited
                             && (!ability.tap_source || can_tap)
                             && self.check_activation_terms(player, ability).is_ok()
-                            && !source.activation_used(*index, ability)
+                            && !source.activation_used(*index, ability, reuse_exhaust)
                             && source.can_pay_counters(ability, 0)
                     })
                     .filter_map(|(index, ability)| {
@@ -3564,6 +3565,7 @@ impl Game {
                             life_cost: ability.life_cost,
                             life_delta: life_delta.unwrap_or(0),
                             facts: ActivationFacts {
+                                exhaust_closes_reuse: ability.exhaust && reuse_exhaust,
                                 counters: ability.remove_counters.is_some()
                                     || ability.add_counters.is_some(),
                                 life: ability.life_cost > 0 || !suffix.is_empty(),
@@ -4784,6 +4786,21 @@ impl Game {
             ability,
             i32::from(x),
         );
+        // Price the payment after announcement has closed exhaust reuse.
+        if ability.exhaust && self.exhaust_reuse_available(player) {
+            let mut branch = self.clone();
+            branch.record_activation_start(player, ability);
+            return branch.activation_operation_payable(player, ability, operation);
+        }
+        self.activation_operation_payable(player, ability, operation)
+    }
+
+    fn activation_operation_payable(
+        &self,
+        player: PlayerId,
+        ability: &ActivatedAbilityDefinition,
+        operation: Operation<&ActivatedAbilityDefinition>,
+    ) -> bool {
         if !ability.announces_x()
             && !ability.waterbend
             && ability.sacrifice.is_none()
@@ -5192,6 +5209,7 @@ impl Game {
             ability.mana_cost.clone(),
             &raw.activated_abilities[ability_index],
         ));
+        self.record_activation_start(player, ability);
         self.state
             .record_activation(permanent, ability_index, ability);
         let (frame, resume) = self.take_mana_caller(player);
@@ -6076,7 +6094,11 @@ impl Game {
                 if ability.zone != ActivationZone::Battlefield
                     || ability.mana_cost.mana_value == 0
                     || ability.mana_choices().is_some()
-                    || permanent.activation_used(ability_index, ability)
+                    || permanent.activation_used(
+                        ability_index,
+                        ability,
+                        ability.exhaust && self.exhaust_reuse_available(player),
+                    )
                     || self.check_activation_terms(player, ability).is_err()
                     || (ability.tap_source && !can_tap)
                     || (single_use && ability.mana_cost == *cost)

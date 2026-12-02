@@ -16,7 +16,7 @@ use crate::{
         card::{
             ActivatedAbilityDefinition, CardTypes, Keyword, Keywords, LayerCount, LayerValue,
             PrintedCharacteristics, Restriction, SpellProfile, StaticAbility, StaticRestriction,
-            StaticScope,
+            StaticScope, ToughnessUse,
         },
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
@@ -334,6 +334,8 @@ pub(super) struct PlayerPlayRules {
     pub free_from_hand: bool,
     pub cast_only_from_hand: bool,
     has_activated_cost_reduction: bool,
+    reuse_exhaust: bool,
+    toughness_rules: Vec<(ToughnessUse, CardPredicate, ObjectId)>,
     pub graveyard_flashback: bool,
     pub library_spells: Vec<CardPredicate>,
     pub flash_spells: Vec<CardPredicate>,
@@ -611,6 +613,14 @@ impl Game {
                         }
                         StaticAbility::CastSpellsAsThoughFlash(predicate) => {
                             permissions.flash_spells.push(predicate.clone())
+                        }
+                        StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
+                        StaticAbility::UseToughnessIfGreater { affected, use_for } => {
+                            permissions.toughness_rules.push((
+                                *use_for,
+                                affected.clone(),
+                                object_id,
+                            ));
                         }
                         StaticAbility::ActivatedAbilitiesCostLess { .. } => {
                             permissions.has_activated_cost_reduction = true;
@@ -1297,6 +1307,78 @@ impl Game {
             &[],
             chosen,
         )
+    }
+
+    pub(super) fn exhaust_reuse_available(&self, player: PlayerId) -> bool {
+        self.active_player() == player
+            && self.state.turn.history[player.0].exhaust_abilities_activated == 0
+            && self.with_layer_board(|board| board.play_rules[player.0].reuse_exhaust)
+    }
+
+    /// Read the amount assigned without changing the creature's own power.
+    pub(super) fn power_for(
+        &self,
+        board: &LayerBoard,
+        id: PermanentId,
+        use_for: ToughnessUse,
+    ) -> i32 {
+        let view = board.view(id);
+        let controller = self.live_permanent(id).controller;
+        self.power_or_toughness(
+            board,
+            controller,
+            view.pt(),
+            use_for,
+            |predicate, source| {
+                let source = self.state.permanent_of(source);
+                matches_view(
+                    self,
+                    id,
+                    predicate,
+                    view,
+                    self.board_predicate_source(board, source, predicate),
+                )
+            },
+        )
+    }
+
+    fn power_or_toughness(
+        &self,
+        board: &LayerBoard,
+        controller: PlayerId,
+        (power, toughness): (i32, i32),
+        use_for: ToughnessUse,
+        matches: impl Fn(&CardPredicate, ObjectId) -> bool,
+    ) -> i32 {
+        if toughness > power
+            && board.play_rules[controller.0]
+                .toughness_rules
+                .iter()
+                .any(|(kind, predicate, source)| *kind == use_for && matches(predicate, *source))
+        {
+            toughness
+        } else {
+            power.max(0)
+        }
+    }
+
+    /// Station reads the paid creature as it is or last existed (CR 608.2h),
+    /// with the statics that are functioning when the amount is read.
+    pub(super) fn station_amount(&self, object: ObjectId) -> i32 {
+        self.with_layer_board(|board| {
+            if let Some(id) = self.state.permanent_of(object) {
+                return self.power_for(board, id, ToughnessUse::Station);
+            }
+            self.object_lki(object).map_or(0, |lki| {
+                self.power_or_toughness(
+                    board,
+                    lki.controller,
+                    (lki.power, lki.toughness),
+                    ToughnessUse::Station,
+                    |predicate, _| self.lki_matches_predicate(lki, predicate),
+                )
+            })
+        })
     }
 
     pub(crate) fn lki_matches_predicate(

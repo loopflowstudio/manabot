@@ -282,6 +282,7 @@ columns! { turn_state {
     14: WARPED_THIS_TURN => ("warped_this_turn", ValueLayout::FLAG),
     15: LOYALTY_ABILITIES_ACTIVATED => ("loyalty_abilities_activated", ValueLayout::COUNT),
     16: SPELLS_CAST_LAST_TURN => ("spells_cast_last_turn", ValueLayout::COUNT),
+    17: EXHAUST_ABILITIES_ACTIVATED => ("exhaust_abilities_activated", ValueLayout::COUNT),
 } }
 
 columns! { card {

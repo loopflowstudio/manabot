@@ -1865,7 +1865,11 @@ impl Game {
         if !self.can_pay_ability_counters(player, permanent_id, ability) {
             return Err(AgentError("cannot pay counter cost".into()));
         }
-        if permanent.activation_used(ability_index, ability) {
+        if permanent.activation_used(
+            ability_index,
+            ability,
+            ability.exhaust && self.exhaust_reuse_available(player),
+        ) {
             return Err(AgentError("ability was already activated".into()));
         }
         if ability.tap_source && !self.permanent_can_tap(permanent_id) {
@@ -1878,6 +1882,7 @@ impl Game {
             if !self.has_legal_activation_x(player, permanent_id, ability_index, ability) {
                 return Err(AgentError("no payable value of X".into()));
             }
+            self.record_activation_start(player, ability);
             self.pending_choice = Some(PendingChoice::ActivationX {
                 player,
                 permanent: permanent_id,
@@ -1892,13 +1897,26 @@ impl Game {
         {
             return Err(AgentError("not enough power to crew or saddle".into()));
         }
-        self.begin_activation_targets(
-            player,
-            ActivationSource::Permanent(permanent_id),
-            ability_index,
-            Box::new(ability.clone()),
-            0,
-        )
+        let source = ActivationSource::Permanent(permanent_id);
+        if ability.exhaust
+            && (!self.activation_payable(player, permanent_id, ability_index, ability, 0)
+                || !self.activation_targets_available(player, source, ability_index, ability, 0))
+        {
+            return Err(AgentError("exhaust activation cannot be completed".into()));
+        }
+        self.record_activation_start(player, ability);
+        self.begin_activation_targets(player, source, ability_index, Box::new(ability.clone()), 0)
+    }
+
+    /// CR 702.177b checks the start of the announcement, before paying any costs.
+    pub(super) fn record_activation_start(
+        &mut self,
+        player: PlayerId,
+        ability: &ActivatedAbilityDefinition,
+    ) {
+        if ability.exhaust {
+            self.state.turn.history[player.0].exhaust_abilities_activated += 1;
+        }
     }
 
     pub(super) fn loyalty_cost_adjustment(&self, player: PlayerId, source: PermanentId) -> i32 {
@@ -2073,6 +2091,7 @@ impl Game {
         let mana_cost = self.card_activation_cost(player, card, ability);
         let mut ability = Box::new(ability.clone());
         ability.mana_cost = mana_cost;
+        self.record_activation_start(player, &ability);
         self.begin_activation_targets(
             player,
             ActivationSource::Card(card),

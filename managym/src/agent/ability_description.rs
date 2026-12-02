@@ -200,6 +200,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             format!("Whenever {who} {enters}transforms{into}")
         }
         TriggerCondition::Dies { subject } => format!("When {} dies", subject_description(subject, attached)),
+        TriggerCondition::Crews { subject } => {
+            format!("Whenever {} crews a Vehicle", subject_description(subject, attached))
+        }
         TriggerCondition::Blocks { subject, attacker } => {
             let subject = subject_description(subject, attached);
             match attacker {
@@ -1433,7 +1436,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         }
         EffectValue::ColorsSpentToCast => "the number of colors of mana spent to cast it".into(),
         EffectValue::TriggeringPower => "that creature's power".into(),
-        EffectValue::PowerTappedToPay => "the power of the creatures tapped to pay".into(),
+        EffectValue::StationAmount => {
+            "the tapped creature’s power for station, or its toughness if a rule uses it".into()
+        }
         EffectValue::TriggeringManaValue => "that spell's mana value".into(),
         EffectValue::TargetPower => "its power".into(),
         EffectValue::TargetToughness => "its toughness".into(),

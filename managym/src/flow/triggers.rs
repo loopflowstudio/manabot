@@ -166,6 +166,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         }
         TriggerCondition::YouCycleThis => EventKinds::of(EventKind::CardCycled),
         TriggerCondition::Attacks { .. } => EventKinds::of(EventKind::AttackersDeclared),
+        TriggerCondition::Crews { .. } => EventKinds::of(EventKind::Crews),
         TriggerCondition::Blocks { .. } | TriggerCondition::BecomesBlocked { .. } => {
             EventKinds::of(EventKind::BlocksAssigned)
         }
@@ -1585,6 +1586,9 @@ impl Game {
         }
         match event {
             GameEvent::PermanentTargeted { by, .. } => Some(*by),
+            GameEvent::Crews { vehicle, .. } if reads_triggering => {
+                Some(Target::Permanent(*vehicle))
+            }
             GameEvent::PermanentTransformed { permanent } if reads_triggering => {
                 Some(Target::Permanent(*permanent))
             }
@@ -2439,6 +2443,9 @@ impl Game {
                 },
             ) => {
                 *caster == source_controller && spend_before < threshold && threshold <= spend_after
+            }
+            (TriggerCondition::Crews { subject }, GameEvent::Crews { creature, .. }) => {
+                self.subject_matches_permanent(subject, source_object, source_controller, *creature)
             }
             (
                 TriggerCondition::Transforms { subject, into, .. },

@@ -926,8 +926,7 @@ pub struct PermanentData {
     /// (CR 110.2), present only when it differs from `controller_id`.
     pub entry_controller_id: Option<i32>,
     pub first_strike_participant: bool,
-    /// Exhaust abilities this object has activated; each can never be
-    /// activated again by this object (CR 702.177a).
+    /// Exhaust abilities this object has activated at least once.
     pub exhausted_abilities: i32,
     /// "Once each turn" abilities this object has used this turn: activated
     /// abilities, once-each-turn triggers that fired and "do this only once
@@ -2025,7 +2024,7 @@ impl Observation {
                 .activated_abilities
                 .iter()
                 .enumerate()
-                .filter(|(index, ability)| permanent.activation_used(*index, ability))
+                .filter(|(index, ability)| permanent.activation_used(*index, ability, false))
                 .map(|(index, _)| index)
                 .collect(),
             effects: ContinuousEffectData::list(game, game.affected_permanent(perm_id)),
@@ -2558,6 +2557,7 @@ impl Observation {
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::BlocksAssigned { .. }
             | GameEvent::CardCycled { .. }
+            | GameEvent::Crews { .. }
             | GameEvent::PermanentTransformed { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
         }

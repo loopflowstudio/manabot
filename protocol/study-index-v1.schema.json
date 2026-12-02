@@ -1502,6 +1502,12 @@
         "attacks_despite_defender": {
           "type": "boolean"
         },
+        "back_face_up": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "base_power": {
           "$ref": "#/$defs/RequiredNullable5"
         },
@@ -1992,6 +1998,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "spells_cast_last_turn": {
+          "description": "Spells this player cast during the preceding turn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "spent_graveyard_types": {
           "type": "array",
           "items": {
@@ -2283,6 +2295,12 @@
           "minimum": 0
         },
         "creatures_died": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "exhaust_abilities_activated": {
+          "description": "Exhaust activations this player has begun this turn (CR 702.177b).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

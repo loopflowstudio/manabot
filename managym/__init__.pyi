@@ -1131,6 +1131,7 @@ class PlayerTurnHistory:
     nonland_permanents_left: int
     warped_this_turn: bool
     loyalty_abilities_activated: int
+    exhaust_abilities_activated: int
     life_lost: int
 
 class RestrictedMana:

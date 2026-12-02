@@ -693,6 +693,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 36] {
         nonland_permanents_left: _,
         warped_this_turn: _,
         loyalty_abilities_activated: _,
+        exhaust_abilities_activated: _,
 
         life_lost: _,
     } = history[0];
@@ -1340,6 +1341,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Transforms { .. } => "TriggerCondition::Transforms",
         TriggerCondition::Dies { .. } => "TriggerCondition::Dies",
         TriggerCondition::Attacks { .. } => "TriggerCondition::Attacks",
+        TriggerCondition::Crews { .. } => "TriggerCondition::Crews",
         TriggerCondition::Blocks { .. } => "TriggerCondition::Blocks",
         TriggerCondition::BecomesBlocked { .. } => "TriggerCondition::BecomesBlocked",
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
@@ -1385,6 +1387,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             into: Some("Huntmaster of the Fells".into()),
             or_enters: true,
         },
+        TriggerCondition::Crews { subject: this() },
         TriggerCondition::Blocks {
             subject: this(),
             attacker: None,
@@ -2034,6 +2037,20 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "toph_makes_your_nontoken_artifacts_lands_and_earthbends_at_your_end_step",
         ),
+        StaticAbility::ReuseExhaustOnceEachTurn => witnessed(
+            "StaticAbility::ReuseExhaustOnceEachTurn",
+            Seen::Actions("a spent exhaust is offered once, with a payable announced cost"),
+            "Elvish Refueler",
+            "dft",
+            "cr_702_177b_refueler_cannot_reuse_loots_mana_during_exhaust_payment",
+        ),
+        StaticAbility::UseToughnessIfGreater { .. } => witnessed(
+            "StaticAbility::UseToughnessIfGreater",
+            Seen::Via("assigned combat damage and the station amount on the stack"),
+            "Tapestry Warden",
+            "eoe",
+            "cr_702_184c_tapestry_warden_stations_using_higher_toughness",
+        ),
         StaticAbility::AttacksDespiteDefender(_) => witnessed(
             "StaticAbility::AttacksDespiteDefender",
             Seen::Actions("the defender is offered as an attacker while it holds"),
@@ -2314,6 +2331,15 @@ fn static_witnesses() -> Vec<StaticAbility> {
                 count: 3,
             }),
         }),
+        StaticAbility::ReuseExhaustOnceEachTurn,
+        StaticAbility::UseToughnessIfGreater {
+            affected: CardPredicate::creature(),
+            use_for: managym::state::card::ToughnessUse::CombatDamage,
+        },
+        StaticAbility::UseToughnessIfGreater {
+            affected: CardPredicate::creature(),
+            use_for: managym::state::card::ToughnessUse::Station,
+        },
         StaticAbility::AttacksDespiteDefender(Condition::YourTurn),
         StaticAbility::TriggersAdditionalTime(CardPredicate::subtype("Ally")),
         StaticAbility::OpponentsEnterTapped(CardPredicate::creature()),
@@ -3754,6 +3780,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         nonland_permanents_left => [column(PlayerTurnState, turn_state::NONLAND_PERMANENTS_LEFT)],
         warped_this_turn => [column(PlayerTurnState, turn_state::WARPED_THIS_TURN)],
         loyalty_abilities_activated => [column(PlayerTurnState, turn_state::LOYALTY_ABILITIES_ACTIVATED)],
+        exhaust_abilities_activated => [column(PlayerTurnState, turn_state::EXHAUST_ABILITIES_ACTIVATED)],
 
         life_lost => [column(PlayerTurnState, turn_state::LIFE_LOST)],
     }));
@@ -5987,10 +6014,7 @@ fn a_station_tap_reaches_the_stack_frame_and_the_definition_tokens() {
         .unwrap();
     let rules = tokens_of(definition);
     assert!(rules.contains(&(TokenKind::Field, name_value("station"))));
-    assert!(rules.contains(&(
-        TokenKind::Variant,
-        name_value("EffectValue::PowerTappedToPay")
-    )));
+    assert!(rules.contains(&(TokenKind::Variant, name_value("EffectValue::StationAmount"))));
 }
 
 /// A permanent sacrificed to bargain or to forage is a contribution toward

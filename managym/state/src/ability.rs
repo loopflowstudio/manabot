@@ -261,6 +261,10 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         nth: Option<u32>,
     },
+    /// A creature was tapped to pay a Vehicle's crew cost (CR 702.122b).
+    Crews {
+        subject: TriggerSubject,
+    },
     /// "Whenever [subject] blocks" binds the blocker once. With an `attacker`
     /// predicate, "blocks a creature" binds each matching attacker (CR 509.3a–b).
     Blocks {
@@ -1175,11 +1179,10 @@ pub enum EffectValue {
     },
     /// Matching casts by the controller strictly before the triggering spell.
     SpellsCastBeforeTriggering(CardPredicate),
-    /// The total power of the creatures tapped to pay the resolving
-    /// ability's cost ("charge counters equal to its power", station, CR
-    /// 702.184a), each read as the ability resolves or from its last known
-    /// information once it has left; 0 outside a resolution.
-    PowerTappedToPay,
+    /// The station contribution's power, or toughness when a static uses it
+    /// (CR 702.184a, c). Read at resolution, with last known information for
+    /// a departed creature. Zero without a station contribution.
+    StationAmount,
     /// The power of the permanent whose event fired the trigger, from its
     /// last known information once it has left ("where X is that
     /// creature's power").
@@ -3619,7 +3622,7 @@ impl EffectValue {
                 read == ContextRead::SourceLki
             }
             Self::SourcePower => read == ContextRead::SourcePower,
-            Self::PowerTappedToPay => read == ContextRead::PaidCost,
+            Self::StationAmount => read == ContextRead::PaidCost,
             Self::TriggeringPower
             | Self::TriggeringManaValue
             | Self::SpellsCastBeforeTriggering(_) => read == ContextRead::TriggeringObject,
@@ -3683,7 +3686,7 @@ impl EffectValue {
             | Self::LifeLostThisWay
             | Self::ManaSpentToCast { .. }
             | Self::ColorsSpentToCast
-            | Self::PowerTappedToPay
+            | Self::StationAmount
             | Self::TriggeringPower
             | Self::TriggeringManaValue
             | Self::TargetPower
@@ -3874,6 +3877,7 @@ impl TriggerCondition {
             | Self::Dies { .. }
             | Self::LeavesTheBattlefield { .. }
             | Self::Attacks { .. }
+            | Self::Crews { .. }
             | Self::Blocks { .. }
             | Self::BecomesBlocked { .. }
             | Self::BecomesTapped { .. }

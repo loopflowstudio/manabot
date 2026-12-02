@@ -1196,8 +1196,8 @@ pub struct ActivatedAbilityDefinition {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saddle: Option<i32>,
     /// "Station": tap another untapped creature you control (CR 702.184a).
-    /// The effects read that creature's power from the activation's receipt
-    /// (`EffectValue::PowerTappedToPay`).
+    /// The effects read that creature from the activation's receipt
+    /// (`EffectValue::StationAmount`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub station: bool,
     /// The least X the activation may announce ("X can't be 0", CR 107.3).
@@ -1397,9 +1397,23 @@ impl SourceQuality {
     }
 }
 
+/// The calculation a static ability can make with toughness instead of power.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum ToughnessUse {
+    CombatDamage,
+    Station,
+}
+
 /// A static ability (CR 604), interpreted by the rules engine.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StaticAbility {
+    /// During your turn, reuse an exhaust ability if you have begun none this turn.
+    ReuseExhaustOnceEachTurn,
+    /// Matching creatures you control use toughness for this calculation when higher.
+    UseToughnessIfGreater {
+        affected: crate::predicate::CardPredicate,
+        use_for: ToughnessUse,
+    },
     HasChosenCreatureType,
     BeginOnBattlefield,
     /// "A deck can have any number of cards named [this card]." Functions

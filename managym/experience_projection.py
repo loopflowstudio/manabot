@@ -238,6 +238,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "protection_from": list(permanent.protection_from) or None,
         "abilities_lost": bool(permanent.abilities_lost) or None,
         "face_down": bool(permanent.face_down) or None,
+        "back_face_up": permanent.back_face_up,
         "keywords": _keywords(permanent.characteristics.keywords) or None,
         "combat_damage_to_players": list(permanent.combat_damage_to_players) or None,
         "damaged_permanents": list(permanent.damaged_permanents) or None,
@@ -273,6 +274,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "nonland_permanents_left": history.nonland_permanents_left,
         "warped_this_turn": history.warped_this_turn,
         "loyalty_abilities_activated": history.loyalty_abilities_activated,
+        "exhaust_abilities_activated": history.exhaust_abilities_activated,
         "life_lost": history.life_lost,
     }
     return {key: value for key, value in values.items() if value}
@@ -450,6 +452,11 @@ def _serialize_player(
         },
         **({"keeps_red_mana": True} if player.keeps_red_mana else {}),
         **({"spells_cast": player.spells_cast} if player.spells_cast else {}),
+        **(
+            {"spells_cast_last_turn": player.spells_cast_last_turn}
+            if player.spells_cast_last_turn
+            else {}
+        ),
         **({"extra_turns": player.extra_turns} if player.extra_turns else {}),
         **(
             {"additional_combats": player.additional_combats}

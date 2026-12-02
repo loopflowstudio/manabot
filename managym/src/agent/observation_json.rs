@@ -925,8 +925,7 @@ pub(super) struct WirePermanentData {
     pub entry_controller_id: Option<i32>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blocked: bool,
-    /// Exhaust abilities this object has activated; each can never be
-    /// activated again by this object (CR 702.177a).
+    /// Exhaust abilities this object has activated at least once.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub exhausted_abilities: i32,
     /// "Once each turn" abilities this object has used this turn: activated

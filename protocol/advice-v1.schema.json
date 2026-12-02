@@ -2848,6 +2848,18 @@
           "title": "Attacks Despite Defender",
           "type": "boolean"
         },
+        "back_face_up": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Back Face Up"
+        },
         "base_power": {
           "anyOf": [
             {
@@ -3589,6 +3601,13 @@
           "title": "Spells Cast",
           "type": "integer"
         },
+        "spells_cast_last_turn": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Spells Cast Last Turn",
+          "type": "integer"
+        },
         "spent_graveyard_types": {
           "items": {
             "maxItems": 2,
@@ -4210,6 +4229,13 @@
           "maximum": 4294967295,
           "minimum": 0,
           "title": "Creatures Died",
+          "type": "integer"
+        },
+        "exhaust_abilities_activated": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Exhaust Abilities Activated",
           "type": "integer"
         },
         "land_entered": {

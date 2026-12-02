@@ -572,6 +572,8 @@ fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
     row[turn_state::WARPED_THIS_TURN] = flag(history.warped_this_turn);
     row[turn_state::LOYALTY_ABILITIES_ACTIVATED] =
         Integer(i64::from(history.loyalty_abilities_activated));
+    row[turn_state::EXHAUST_ABILITIES_ACTIVATED] =
+        Integer(i64::from(history.exhaust_abilities_activated));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
     row[turn_state::SPELLS_CAST] = Scalar(player.spells_cast as f32 / 10.0);
     row[turn_state::SPELLS_CAST_LAST_TURN] = Scalar(player.spells_cast_last_turn as f32);

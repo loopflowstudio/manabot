@@ -256,6 +256,11 @@ pub enum GameEvent {
     PermanentsDied {
         objects: Vec<ObjectEventRef>,
     },
+    /// A creature paid a crew cost (CR 702.122b), before the ability resolves.
+    Crews {
+        creature: PermanentId,
+        vehicle: PermanentId,
+    },
     /// A permanent turned over without changing appearance identity (CR 701.27).
     PermanentTransformed {
         permanent: PermanentId,
@@ -315,6 +320,7 @@ pub enum EventKind {
     BlocksAssigned,
     CardCycled,
     PermanentTransformed,
+    Crews,
 }
 
 impl GameEvent {
@@ -360,6 +366,7 @@ impl GameEvent {
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,
             GameEvent::CombatDamageTotals { .. } => EventKind::CombatDamageTotals,
             GameEvent::PermanentsDied { .. } => EventKind::PermanentsDied,
+            GameEvent::Crews { .. } => EventKind::Crews,
             GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
             GameEvent::TurnStarted { .. } => EventKind::TurnStarted,
             GameEvent::StepStarted { .. } => EventKind::StepStarted,

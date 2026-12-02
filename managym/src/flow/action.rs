@@ -854,7 +854,11 @@ impl Game {
                     .check_permanent_activation_terms(player, permanent_id, ability)
                     .is_err()
                     || !self.can_pay_ability_counters(player, permanent_id, ability)
-                    || permanent.activation_used(ability_index, ability)
+                    || permanent.activation_used(
+                        ability_index,
+                        ability,
+                        ability.exhaust && self.exhaust_reuse_available(player),
+                    )
                     || (ability.discard_card
                         && self
                             .state

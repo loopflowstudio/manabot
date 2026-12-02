@@ -247,6 +247,10 @@ def test_optional_fields_may_be_absent_or_round_trip_when_present():
         {"kind": "object", "id": {"entity": 99, "incarnation": 0}}
     ]
 
+    agent = frame["projection"]["agent"]
+    agent["turn_history"] = {"exhaust_abilities_activated": 1}
+    agent["spells_cast_last_turn"] = 2
+
     RUST_VALIDATOR.validate(enriched)
     bundle = ProtocolV1ConformanceBundle.model_validate(enriched)
     assert bundle.model_dump(mode="json", exclude_unset=True) == enriched

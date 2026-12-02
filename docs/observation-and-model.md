@@ -711,7 +711,9 @@ mana that can't be spent on nonartifact spells, and graveyard cards put there
 from the battlefield this turn). The unscaled `spells_cast_last_turn` column
 counts each seat's casts during the preceding turn taken, including an extra
 turn. It includes spells that were countered and spells cast outside their
-caster's own turn. The model appends each seat's
+caster's own turn. The `exhaust_abilities_activated` column counts each seat's
+exhaust announcements from the start of activation, including an ability
+whose cost is still being paid. The model appends each seat's
 `player_turn_state` row to its player row and each `card_turn_state` value to
 its card row before embedding them.
 
@@ -730,7 +732,7 @@ dtypes).
 | `agent_cards`, `opponent_cards` | 60 × 58 (`cards_per_player`) | Cards outside the battlefield and stack |
 | `agent_permanents`, `opponent_permanents` | 256 × 63 (`permanents_per_player`) | Permanents with their characteristics |
 | `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
-| `player_turn_state`, `card_turn_state` | 2 × 17, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
+| `player_turn_state`, `card_turn_state` | 2 × 18, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
 | `relations` | 256 × 52 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
 | `facts` | 2048 × 12 (`facts`) | One row per object and detail of an open vocabulary |
 | `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |

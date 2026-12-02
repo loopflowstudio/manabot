@@ -662,16 +662,26 @@ commits to three) and the mana instead. "Discard a card" as a spell's
 additional cost (`AdditionalCost::Discard`) is the `Discard` component an
 ability's discard cost uses, offering every card in hand but the spell being
 cast. Crew and saddle are the same
-`TapPower` component, toward `Crew` or `Saddle`; a saddled Mount carries a
-`Modification::Saddled` record until end of turn. Station
-(`ActivatedAbilityDefinition.station`) is a one-creature `Tap` component
-toward `Station` that never offers the source; an activated ability's
-resolving frame carries its receipt, and the station effect reads the tapped
-creature's power from it (`EffectValue::PowerTappedToPay`). While the ability
-is on the stack, both viewers see the amount used by the counter instruction
-before replacements. It follows the tapped creature's power, down to zero,
-and uses its last known power if it leaves the battlefield. A Spacecraft's
-"N+" lines are static abilities conditioned on its charge counters.
+`TapPower` component, toward `Crew` or `Saddle`. When crew costs are
+complete, each contributing creature can trigger a `Crews` ability above
+the crew activation. Veteran Motorist's bonus takes effect as soon as the
+Vehicle becomes a creature. A saddled Mount carries a
+`Modification::Saddled` record until end of turn.
+
+Station (`ActivatedAbilityDefinition.station`) is a one-creature `Tap`
+component toward `Station` that never offers the source. The resolving
+frame carries the receipt. Its `EffectValue::StationAmount` uses the tapped
+creature's current power, down to zero, or its last known power if it left the
+battlefield. Tapestry Warden makes the station instruction use higher
+toughness while its static ability functions. Both viewers see that amount
+on the stack before replacements. A Spacecraft's "N+" lines are static
+abilities conditioned on its charge counters.
+
+Elvish Refueler lets you reuse a spent exhaust ability during your turn
+until you begin your first exhaust activation. The turn record counts the
+announcement before costs. A previously used exhaust mana ability cannot
+fund the activation that closes this permission.
+
 The automatic payer pays only the mana component, and pays it with mana:
 which creatures crew, saddle or station, every other object a cost takes, and
 each convoke or improvise tap or delve exile when mana alone cannot pay, is
@@ -1662,6 +1672,10 @@ to the equipped creature. Equipping another creature keeps the grant after
 the Hammer's flying removal in timestamp order.
 
 ### Reading power during combat
+
+Tapestry Warden makes your attackers and blockers use their toughness to
+assign combat damage when it exceeds their power. Their power continues to
+govern crew costs and noncombat effects.
 
 Courageous Goblin and Ruby, Daring Tracker check for a creature with power
 four or greater as attackers are declared. Once either ability triggers, removing that
