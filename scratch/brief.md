@@ -65,3 +65,5 @@ I will say this could be enough of a reason to sort of abandon MLX support. I th
 
 Anyways I should say I'm willing to do that. If MLX is a 25% more win, I'd rather not if we can avoid it and it is an independent decision from this. I want to focus this on this task. The high-level goal is what's going to work well, learn quickly (timed, wall time), and also more importantly, learn reliably and not get stuck on the hero recipes on CUDA."
 Jack Heart: "Okay I think I've given enough direction. Keep it moving forward. Let's go"
+
+Jack Heart (2026-12-02, verbatim): "I think we might be at a rate limit for RunPod right now but we can use Bast or AWS machines as necessary to train this. I would say let's keep it under $50 and spend as little as possible. Do small runs, the 10 update runs initially, and only as we get further along, start to do maybe a medium run. You are approved to spend some money to get this going"

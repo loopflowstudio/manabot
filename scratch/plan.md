@@ -26,6 +26,15 @@ plays beside v11:
 
 "The high-level goal is what's going to work well, learn quickly (timed, wall time), and also more importantly, learn reliably and not get stuck on the hero recipes on CUDA." Every pass is judged by that: CUDA training on the hero (TLA trophy) recipes first; other devices follow.
 
+## Compute budget (Jack Heart, 2026-12-02)
+
+"I think we might be at a rate limit for RunPod right now but we can use Bast or AWS machines as necessary to train this. I would say let's keep it under $50 and spend as little as possible. Do small runs, the 10 update runs initially, and only as we get further along, start to do maybe a medium run. You are approved to spend some money to get this going"
+
+- Whole Task: at most USD 50 of rentals, spent as little as possible. Approved; no further ask needed inside that cap.
+- Start with the 10-update `SMALL` preset (`manabot/recipes/tla_trophy_cohort.py`, USD 0.50 per run); move to a `MEDIUM` run (400 updates, USD 3) only once Scene trains end to end and small runs look sound.
+- RunPod returned `429 rate limit exceeded for the day window` on 2026-12-02. Use Vast (configured Etude provider) or Lium when RunPod refuses; AWS has no Etude provider yet, so it would need one added first.
+- Record each launch's cost once in the experiment report.
+
 ## Direction and fixed points (brief.md)
 
 - Rebuild from scratch around the Arena view; keep what works on `main`.
