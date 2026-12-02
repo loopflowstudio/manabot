@@ -1162,16 +1162,23 @@ class MLXActorCritic(nn.Module):
                 )
             encoded = encoded + self.slice_projections["relations"](relation_programs)
         rows = encoded.shape[1]
+        # Accumulate joined frame context in float32 across parent depths and
+        # combine it with the shared mean before rounding for the object stream.
+        context_dtype = objects.dtype
+        if self.config.explicit_joins:
+            context_dtype = mx.float32
+            encoded = encoded.astype(context_dtype)
+            valid = valid.astype(context_dtype)
         relation_count = valid.sum(1, keepdims=True)
         shared = encoded.sum(1) / mx.maximum(relation_count, 1)
         frames = mx.array(batch.frame_indexes)
         pooled_frames = (
-            mx.zeros((b * rows, hidden), objects.dtype)
+            mx.zeros((b * rows, hidden), context_dtype)
             .at[frames]
             .add(encoded.reshape(b * rows, hidden))
         )
         frame_counts = (
-            mx.zeros((b * rows,), objects.dtype).at[frames].add(valid.reshape(-1))
+            mx.zeros((b * rows,), context_dtype).at[frames].add(valid.reshape(-1))
         )
         frame_context = pooled_frames / mx.maximum(frame_counts, 1)[:, None]
         if frame_programs is not None:
@@ -1210,7 +1217,12 @@ class MLXActorCritic(nn.Module):
         # With attention off, historical pooling also sees the padding embeddings.
         # Only real objects receive continuation context.
         validity = self._floating(batch.validity)
+        object_dtype = objects.dtype
         objects = objects + shared[:, None] * validity[..., None]
+        if self.config.explicit_joins:
+            objects = objects.astype(object_dtype)
+            shared = shared.astype(object_dtype)
+            frame_context = frame_context.astype(object_dtype)
 
         summaries = None
         if self.config.decision_memory != "none":

@@ -479,7 +479,9 @@ the compute dtype for inference and learning. It raises after an in-place
 bfloat16 `prepare_inference()`.
 
 Weights and floating activations use the selected compute dtype inside the
-forward; gradients return through those casts to float32 master weights.
+forward. With explicit joins, relation pooling, parent propagation and the
+asking-frame sum use float32 before the context joins the object stream.
+Gradients return through the casts to float32 master weights.
 Loss arithmetic, global clipping and Adam state remain float32; bfloat16 keeps
 float32's exponent range, so no loss scaling is used. A nonfinite objective or
 gradient refuses the step before changing parameters or Adam state; it never
