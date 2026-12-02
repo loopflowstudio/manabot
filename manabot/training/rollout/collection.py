@@ -1341,7 +1341,7 @@ def open_collector(
             )
         if deck_source is not None:
             env.set_training_decks(
-                uniform_roster, deck_source.digest, deck_source.sampling
+                uniform_roster, deck_source.digest, deck_source.sampling, deck_source.group_sizes
             )
         elif uniform_roster:
             env.set_uniform_roster(uniform_roster)

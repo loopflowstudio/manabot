@@ -76,6 +76,7 @@ pub struct ObservationRead {
 struct RootRoster {
     players: Vec<PlayerConfig>,
     distinct: bool,
+    groups: Vec<std::ops::Range<usize>>,
     elemental: bool,
 }
 
@@ -85,6 +86,14 @@ impl RootRoster {
     }
 
     fn pair(&self, seed: u64) -> (usize, usize) {
+        if !self.groups.is_empty() {
+            let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0x67726f7570706169);
+            let mut seat = || {
+                let group = rng.gen_range(0..self.groups.len());
+                rng.gen_range(self.groups[group].clone())
+            };
+            return (seat(), seat());
+        }
         if !self.distinct {
             return uniform_pair(seed, self.players.len());
         }
@@ -463,6 +472,7 @@ impl VectorEnv {
             players: roster,
             distinct: false,
             elemental: true,
+            groups: Vec::new(),
         };
         Ok(())
     }
@@ -480,6 +490,27 @@ impl VectorEnv {
         decks: Vec<PlayerConfig>,
         distinct_pairs: bool,
     ) -> Result<(), AgentError> {
+        self.set_training_decks_with_groups(decks, distinct_pairs, &[])
+    }
+
+    pub fn set_training_decks_with_groups(
+        &mut self,
+        decks: Vec<PlayerConfig>,
+        distinct_pairs: bool,
+        group_sizes: &[usize],
+    ) -> Result<(), AgentError> {
+        let mut groups = Vec::with_capacity(group_sizes.len());
+        let mut start = 0;
+        for &size in group_sizes {
+            if distinct_pairs || size == 0 || size > decks.len() - start {
+                return Err(AgentError("invalid independent deck group size".into()));
+            }
+            groups.push(start..start + size);
+            start += size;
+        }
+        if !groups.is_empty() && start != decks.len() {
+            return Err(AgentError("deck groups must cover the roster".into()));
+        }
         if self.uniform_roster.elemental {
             return Err(AgentError(
                 "the Elemental roster cannot be replaced by training decks".into(),
@@ -512,6 +543,7 @@ impl VectorEnv {
         self.uniform_roster = RootRoster {
             players: decks,
             distinct: distinct_pairs,
+            groups,
             elemental: false,
         };
         Ok(())
@@ -1873,6 +1905,35 @@ mod tests {
             .current_player_configs()
             .iter()
             .all(|pair| pair == &vec![first.clone(); 2]));
+    }
+
+    #[test]
+    fn group_balanced_pairs_draw_each_seat_then_each_entry_independently() {
+        // One entry in the first group, three in the second. Every group
+        // pairing has mass 1/4; each second-group entry has seat mass 1/6.
+        let mut deck = PlayerConfig::new("trophy", BTreeMap::from([("Plains".into(), 12)]));
+        deck.submitted = true;
+        let mut vector = VectorEnv::new(1, 21301, true, [PlayerPolicy::Agent; 2]);
+        vector
+            .set_training_decks_with_groups(vec![deck; 4], false, &[1, 3])
+            .unwrap();
+        let roster = &vector.uniform_roster;
+        let mut pairs = [[0; 2]; 2];
+        let mut entries = [[0; 4]; 2];
+        for seed in 0..4096 {
+            let (a, b) = roster.pair(seed);
+            pairs[usize::from(a != 0)][usize::from(b != 0)] += 1;
+            entries[0][a] += 1;
+            entries[1][b] += 1;
+        }
+        for count in pairs.into_iter().flatten() {
+            assert!((900..1150).contains(&count));
+        }
+        for seat in entries {
+            for count in &seat[1..] {
+                assert!((580..790).contains(count));
+            }
+        }
     }
 
     fn sample_player_configs() -> Vec<PlayerConfig> {
