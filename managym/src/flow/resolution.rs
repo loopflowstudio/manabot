@@ -1412,9 +1412,9 @@ impl Game {
                     if let (Some(ZoneType::Library), ZoneType::Library, Some(end)) =
                         (from, *to, library_end)
                     {
-                        self.reorder_in_library(object, *end);
+                        let renewed = self.reorder_in_library(object, *end);
                         if *end == crate::state::ability::LibraryEnd::Top {
-                            self.remember_placed_top(object, frame);
+                            self.remember_placed_top(renewed, object, frame);
                         }
                         continue;
                     }
@@ -2460,7 +2460,13 @@ impl Game {
                 None
             }
             Effect::ShuffleLibrary => {
-                self.shuffle_library(frame.controller);
+                if frame.selected_from.as_ref().is_some_and(|source| {
+                    source.zone == ZoneType::Library && source.owner == frame.controller
+                }) {
+                    self.shuffle_library_with_selection(frame.controller, &mut frame.selected);
+                } else {
+                    self.shuffle_library(frame.controller);
+                }
                 None
             }
             Effect::CounterSpell { what, exile } => {

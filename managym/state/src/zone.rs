@@ -324,10 +324,13 @@ impl ZoneManager {
         }
     }
 
-    /// Renew the revealed top (CR 401.6), retaining its physical card and rank.
-    pub fn renew_library_top(&mut self, owner: PlayerId, object: ObjectId) -> ObjectId {
-        let entry = self.library[owner.0].last_mut().expect("library top");
-        assert_eq!(entry.object, object);
+    /// Renew a revealed appearance in place (CR 401.6, 701.20d).
+    pub fn renew_library_appearance(&mut self, owner: PlayerId, object: ObjectId) -> ObjectId {
+        let entry = self.library[owner.0]
+            .iter_mut()
+            .rev()
+            .find(|entry| entry.object == object)
+            .expect("revealed library object");
         let state = &mut self.slots.states[object.slot()];
         state.advance_generation();
         let renewed = ObjectId::in_slot(object.slot(), state.generation);

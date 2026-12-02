@@ -84,6 +84,7 @@ fn cr_701_24g_gravebane_zombie_stays_above_the_shuffled_colossus() {
             "Gravebane Zombie",
             "Darksteel Colossus",
             "Black Sun's Zenith",
+            "Melek, Izzet Paragon",
         ]);
         let names = ["Gravebane Zombie", "Darksteel Colossus"];
         let first = s.force_permanent_on_battlefield(1, names[usize::from(reverse)]);
@@ -96,12 +97,18 @@ fn cr_701_24g_gravebane_zombie_stays_above_the_shuffled_colossus() {
         let zombie = card_of(&s, zombie);
         let colossus = card_of(&s, colossus);
         let owner = PlayerId(1);
-        let library_before = s
-            .game()
-            .state
-            .zones
-            .zone_objects(ZoneType::Library, owner)
-            .to_vec();
+        s.force_permanent_on_battlefield(owner.0, "Melek, Izzet Paragon");
+        let library = s.game().state.zones.zone_objects(ZoneType::Library, owner);
+        let revealed = *library.last().unwrap();
+        let revealed_card = s.game().state.card_of(revealed).unwrap();
+        let library_before: Vec<_> = library
+            .iter()
+            .map(|&object| s.game().state.card_of(object).unwrap())
+            .collect();
+        assert_eq!(
+            s.game().state.players[owner.0].known_library.public.get(&0),
+            Some(&s.game().state[revealed].definition_id)
+        );
         s.set_player_mana_pool(0, "BB11");
         cast(&mut s, "Black Sun's Zenith");
         choose_mode(&mut s, 11);
@@ -111,6 +118,9 @@ fn cr_701_24g_gravebane_zombie_stays_above_the_shuffled_colossus() {
         assert_eq!(zone_of(&s, colossus), Some(ZoneType::Library));
         let top = s.game().state.zones.top(ZoneType::Library, owner).unwrap();
         assert_eq!(s.game().state[top].name, "Gravebane Zombie");
+        assert!(s.game().state.object(revealed).is_err());
+        let renewed = s.game().state.object_of(revealed_card);
+        assert_eq!(zone_of(&s, renewed), Some(ZoneType::Library));
         let arrivals = [now(&s, zombie), now(&s, colossus)];
         let shuffled: Vec<_> = s
             .game()
@@ -120,6 +130,7 @@ fn cr_701_24g_gravebane_zombie_stays_above_the_shuffled_colossus() {
             .iter()
             .copied()
             .filter(|object| !arrivals.contains(object))
+            .map(|object| s.game().state.card_of(object).unwrap())
             .collect();
         assert_ne!(shuffled, library_before);
         assert_eq!(

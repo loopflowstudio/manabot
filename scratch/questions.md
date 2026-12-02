@@ -177,3 +177,8 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
 - Academy places inspected hand cards on the owner's hand ribbon. Copy
   order entries expose the permanent's inspector and show the public object
   number when two permanents have the same name.
+
+- The sync through `dffe296b8` keeps MTG-589's plan, report, review and
+  tour. MTG-588's notes are available at that revision. A single library
+  inspection method covers the full pending order, and real shuffles
+  retire revealed appearances before restoring fixed arrival positions.

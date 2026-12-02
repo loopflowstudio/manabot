@@ -185,7 +185,7 @@ Pass 6 (`baea50169`) verified viewer-scoped Telepathy capture and retained deck 
 
 ## Pass 7 (next): pending copies, copy-order evidence, reserved contributors
 
-Sync first: MTG-588 advanced to `dffe296b8` (library reorders retire revealed library objects; overlaps `knowledge.rs`, `selection_sampling.rs`, decision and zone code). Exercise both Telepathy hand evidence and the predecessor's revealed-library identity through restore after the merge.
+Synced through MTG-588's `dffe296b8`. Its library shuffle and reorder changes now share the engine with MTG-589's public piles and fixed library placements. Exercise both Telepathy hand evidence and revealed-library identity through restore during Pass 7.
 
 Review `48ece0166` findings, all fixed here:
 

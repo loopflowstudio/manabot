@@ -422,7 +422,7 @@ fn active_spec(game: &Game, viewer: PlayerId) -> DecisionSpec {
 }
 
 /// Every hidden-zone object `viewer` can currently see: hands of seats sharing
-/// information with `viewer`, plus `inspected_library_objects` across the
+/// information with `viewer`, plus `library_inspection` across the
 /// suspended decision continuation.
 fn visible_hidden_objects(game: &Game, viewer: PlayerId) -> BTreeSet<ObjectId> {
     let mut visible = BTreeSet::new();
@@ -436,7 +436,7 @@ fn visible_hidden_objects(game: &Game, viewer: PlayerId) -> BTreeSet<ObjectId> {
     if let Some(suspended) = &game.state.suspended_decision {
         for (player, objects) in suspended
             .decisions()
-            .filter_map(Decision::inspected_library_objects)
+            .filter_map(Decision::library_inspection)
         {
             if game.shares_information(viewer, player) {
                 visible.extend(objects.iter().copied());
