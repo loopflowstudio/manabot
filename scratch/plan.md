@@ -9,6 +9,10 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
+Pass 12 completes the ship-review direction. Commit `f76ec1c48` marks the
+0.4.0 removals and checks their deadlines in release preflight. Commit
+`63c8f0e76` restores attention timing for QK-normalized evaluation.
+
 Passes 1–11 are committed. The ninth review (`ad1b8da6b`,
 `scratch/concept-review.page.html`) confirmed the defaults, explicit
 records, admitted setup and missing-pointer refusal, and found three further
@@ -394,7 +398,7 @@ field with an error naming v0.3.x as the last release that reads them (like the
 v1–v8 policy-input drop). The pinned pilot and the hosted released policy need
 re-saving before 0.4.0.
 
-Pass 12 (build):
+Pass 12 (completed):
 
 1. Tag every compatibility path this PR adds as one deletable graph removable in
    0.4.0, using the existing comment form (`managym/src/python/layout_bindings.rs:236`):
@@ -425,3 +429,14 @@ Pass 12 (build):
 
 Ship-review questions 1–4 (scope, layout, old-save refusal, receipt) and
 findings f2–f6 were not answered; keep them as built.
+
+The deadline test passed on 0.3.1. In a temporary Git repository a tracked
+Rust marker passed at 0.3.99 and failed with its file and line at 0.4.0 and
+0.10.0. When removing the architecture projection, verify the replacement
+pilot and hosted policy with the 0.4.0 reader. Current writers still use
+the layout-v2 hash even when all config fields are explicit.
+
+CPU capture and replay reproduced the arena logits and reported positive
+attention time with QK normalization both enabled and disabled. The focused
+test found exactly one populated attention scope per layer in each case.
+The synthetic CUDA trace test passed. The run used no CUDA hardware.

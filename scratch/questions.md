@@ -33,3 +33,4 @@
 - (implement 11) Keep the deck source in `inputs.decks`, with the four collector settings in `inputs.collection`. The presence of collection admission identifies saves with one policy input contract.
 - (realign 9, ninth review) Stopped the loop after pass 11 and filed the remaining admission gaps as MTG-650 rather than a twelfth pass; reviews kept finding new operator-manipulated recovery cases without converging.
 - (compress) Keep the record format and recovery decisions from pass 11. Policy construction receives a copy of the settings with the staged paths. The attempt retains the original settings and portable input references.
+- (ship-review implementation) Use the existing release preflight test suite for removal deadlines. Label the shared object-attention call only during a profiling sample so ordinary training and replay timings keep their existing call paths.
