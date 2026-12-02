@@ -86,3 +86,6 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 ## Pass 9 (2026-12-02)
 
 22. **Exact ability sources come from native presentation subjects** (`stack_source:<stack id>`, present only while `zones.zone_of(source)` still finds the recorded appearance in a public non-stack zone with a visible slot) and reach the wire as optional `StackEntryView.source_object`. Reason: a graveyard card keeps its public id across zone changes, so Academy cannot tell the activating appearance from a successor by `source_permanent`. Older frames without `source_object` join only a permanent by `source_permanent`. Alternative: correct `source_permanent_id` in the observation, which changes policy input.
+
+19. **Stack-row text and source lifetime (review 7 Q1, Q2).** Took the recommended directions: the row exposes the complete recorded effect, visibly and accessibly, even after its source leaves; inspection follows a source spell only while it is on the stack. Alternative (follow the card to the graveyard) passed over: CR 400.7 makes it a new object.
+20. **Cast-trigger "delayed" wording deferred.** Pre-existing producer bug on main; fixing it changes native labels consumed by LLM text and recordings, so it is a separate Task rather than pass 10.
