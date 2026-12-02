@@ -1043,6 +1043,11 @@ to include, pass its name as `evaluating(..., run=tournament.name)`. Etude
 0.5.1 recognizes a plain tournament name or the launcher's hyphenated suffix.
 It resolves included tournaments by name across experiments. A report that
 selects the same name from several sources should name the omitted sources.
+Etude 0.5.1 treats an empty `Include.jobs` as every training job in the
+experiment. List the evaluated jobs explicitly for an archive-only source
+so its checkpoints can place heuristic points without pulling in other jobs.
+In fixtures for this filter, set `ETUDE_JOB_NAME` on the training declarations
+to populate the same `job_name` field as the launcher.
 
 Each worker owns checkpoint loading and residency through
 `manabot.eval.agents.PolicyCache` (`resident_policies()` for

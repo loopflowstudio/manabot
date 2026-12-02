@@ -310,6 +310,7 @@ def test_evaluation_environment_hashes_playing_code(
     for source in (
         "manabot/recipes/tla_trophy_cohort.py",
         "manabot/eval/tla_control.py",
+        "manabot/eval/card_schedule.py",
         "manabot/backends/README.md",
     ):
         changed_source = root / source
@@ -321,6 +322,10 @@ def test_evaluation_environment_hashes_playing_code(
         "manabot/eval/tla_trophy_deals.py",
         "manabot/eval/vector.py",
         "manabot/eval/match.py",
+        "manabot/eval/card_metrics.py",
+        "manabot/semantic/learning.py",
+        "manabot/semantic/policy_catalog.py",
+        "content/semantic/current/learning_schema.json",
         "content/semantic/current/setups.json",
         "managym/src/flow/game.rs",
         "managym/state/src/lib.rs",
@@ -927,7 +932,11 @@ def test_report_keeps_distinct_archive_scoring_precisions(
     tournaments = register_heuristic_tournaments(
         monkeypatch,
         HeuristicEvaluation(
-            second.experiment, "float32-held-out", HEURISTIC_VERSION, "float32"
+            second.experiment,
+            "float32-held-out",
+            HEURISTIC_VERSION,
+            "float32",
+            job="screen-ep2",
         ),
     )
     second = replace(
@@ -952,7 +961,9 @@ def test_mixed_heuristics_keep_both_controls_in_head_to_head(
     first = retained.medium[0]
     tournaments = register_heuristic_tournaments(
         monkeypatch,
-        HeuristicEvaluation(first.experiment, "older-screen", "native-v3", "float32"),
+        HeuristicEvaluation(
+            first.experiment, "older-screen", "native-v3", "float32", job="older"
+        ),
     )
     current = replace(
         first,
@@ -1005,12 +1016,12 @@ def test_report_selects_heuristic_tournaments_by_preset_in_one_experiment(
     register_heuristic_tournaments(
         monkeypatch,
         *(
-            HeuristicEvaluation(experiment, name, HEURISTIC_VERSION, "float32")
-            for name in (
-                "medium-shared",
-                "medium-40901",
-                "medium-40902",
-                "large-shared",
+            HeuristicEvaluation(experiment, name, HEURISTIC_VERSION, "float32", job=job)
+            for name, job in (
+                ("medium-shared", "medium"),
+                ("medium-40901", "medium"),
+                ("medium-40902", "medium"),
+                ("large-shared", "large"),
             )
         ),
     )
@@ -1215,7 +1226,11 @@ def test_heuristic_context_draws_extra_seed_and_names_colliding_source(
             heuristic_tournaments=register_heuristic_tournaments(
                 monkeypatch,
                 HeuristicEvaluation(
-                    other_experiment, tournament, HEURISTIC_VERSION, "tf32"
+                    other_experiment,
+                    tournament,
+                    HEURISTIC_VERSION,
+                    "tf32",
+                    job=source_job,
                 ),
             ),
         )
@@ -1271,6 +1286,92 @@ def test_heuristic_context_draws_extra_seed_and_names_colliding_source(
     )
 
 
+def test_archive_only_source_includes_its_scored_job(
+    trial_records: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    selected = cohort(COMPARISON)
+    first, second = selected.medium
+    archive_experiment = "old-screen"
+    archive_job = "scored"
+    tournament = "held-out-round"
+    scored = candidate(first, job=archive_job, experiment=archive_experiment)
+    unrelated = candidate(first, job="unrelated", experiment=archive_experiment)
+    with monkeypatch.context() as launch:
+        for run in (scored, unrelated):
+            launch.setenv("ETUDE_JOB_NAME", run.launch)
+            record_candidate(trial_records, run, MEDIUM, (100,))
+    archive_state = state_of(
+        read_all(trial_records, archive_experiment), archive_experiment, retained=()
+    )
+    (job,) = family_jobs(
+        tla_control.control_evaluations(
+            archive_state, name=archive_job, preset=MEDIUM, version=COMPARISON
+        ),
+        "heuristic",
+        prefix=f"{COMPARISON}-medium-{archive_job}",
+    )
+    assert isinstance(job.tournament, Benchmark)
+    archived = job.model_copy(
+        update={
+            "name": tournament,
+            "tournament": job.tournament.model_copy(update={"name": tournament}),
+        }
+    )
+    coverage = store_results(trial_records, archive_state, [archived])
+    first = replace(
+        first,
+        heuristic_tournaments=register_heuristic_tournaments(
+            monkeypatch,
+            HeuristicEvaluation(
+                archive_experiment,
+                tournament,
+                HEURISTIC_VERSION,
+                "float32",
+                job=archive_job,
+            ),
+        ),
+    )
+    monkeypatch.setitem(
+        tla_trophy_cohort.COHORTS, COMPARISON, replace(selected, medium=(first, second))
+    )
+    trial = candidate(first)
+    record_candidate(trial_records, trial, MEDIUM, (100, 400))
+    state = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
+    coverage.update(
+        store_results(trial_records, state, tla_trial_template.eval_jobs(state))
+    )
+    page = trial_page(trial_records, coverage)
+
+    assert {run.name for run in page.training.runs} == {trial.name, scored.name}
+    assert (
+        Include(
+            experiment=archive_experiment,
+            jobs=(archive_job,),
+            tournaments=(tournament,),
+        )
+        in page.report.include
+    )
+    selection = page.panel_selections[0].selection
+    assert selection is not None
+    (heuristic,) = (
+        i for i, player in enumerate(page.players) if player.name == "heuristic"
+    )
+    assert {
+        (
+            page.players[cell.subject].line,
+            page.players[cell.subject].at["updates"],
+        ): cell.value
+        for cell in page.cells
+        if cell.selection == selection
+        and cell.opponent == heuristic
+        and cell.commit is None
+        and not cell.split
+        and not cell.fixed
+    } == pytest.approx(
+        {(trial.line, 100): 0.8, (trial.line, 400): 0.8, (scored.line, 100): 0.8}
+    )
+
+
 def test_candidate_heuristic_tournaments_name_colliding_control_archive(
     trial_records: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1310,7 +1411,9 @@ def test_candidate_heuristic_tournaments_name_colliding_control_archive(
         heuristic_tournaments=register_heuristic_tournaments(
             monkeypatch,
             *(
-                HeuristicEvaluation(first.experiment, name, HEURISTIC_VERSION, "bf16")
+                HeuristicEvaluation(
+                    first.experiment, name, HEURISTIC_VERSION, "bf16", job=source_job
+                )
                 for name in names
             ),
         ),

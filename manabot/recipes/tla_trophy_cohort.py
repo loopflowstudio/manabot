@@ -54,12 +54,13 @@ type HeuristicTournament = tuple[str, str]  # (experiment, tournament)
 
 @dataclass(frozen=True)
 class HeuristicEvaluation:
-    """A stored tournament and its scoring settings."""
+    """A stored tournament, its evaluated training job and scoring settings."""
 
     experiment: str
     tournament: str
     version: str
     precision: EvalPrecision
+    job: str
 
     @property
     def key(self) -> HeuristicTournament:
@@ -77,8 +78,8 @@ def heuristic_archive(
             raise ValueError(
                 "Conflicting heuristic scoring descriptions for "
                 f"{evaluation.experiment}/{evaluation.tournament} "
-                f"({previous.version} in {previous.precision} and "
-                f"{evaluation.version} in {evaluation.precision})"
+                f"({previous.job}: {previous.version} in {previous.precision}, "
+                f"{evaluation.job}: {evaluation.version} in {evaluation.precision})"
             )
     return MappingProxyType(archive)
 
@@ -98,10 +99,14 @@ V2_MEDIUM_TOURNAMENTS = (
 
 HEURISTIC_ARCHIVE = heuristic_archive(
     *(
-        HeuristicEvaluation(*key, "native-v3", "float32")
-        for key in (*V1_MEDIUM_TOURNAMENTS, V1_LARGE_TOURNAMENT)
+        HeuristicEvaluation(*key, "native-v3", "float32", job="control")
+        for key in V1_MEDIUM_TOURNAMENTS
     ),
-    *(HeuristicEvaluation(*key, "native-v4", "bf16") for key in V2_MEDIUM_TOURNAMENTS),
+    HeuristicEvaluation(*V1_LARGE_TOURNAMENT, "native-v3", "float32", job="w160l8"),
+    *(
+        HeuristicEvaluation(*key, "native-v4", "bf16", job="screen-ep2")
+        for key in V2_MEDIUM_TOURNAMENTS
+    ),
 )
 
 

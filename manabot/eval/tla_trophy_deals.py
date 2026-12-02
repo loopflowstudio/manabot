@@ -106,16 +106,41 @@ def scoring_sources() -> list[Path]:
     paths = (
         "manabot/backends",
         "manabot/env",
-        "manabot/eval",
+        # Pairing admission, game execution, replay and delivery.
+        "manabot/eval/admission.py",
+        "manabot/eval/agent_loader.py",
+        "manabot/eval/agents.py",
+        "manabot/eval/batch_play.py",
+        "manabot/eval/behaviour.py",
+        "manabot/eval/benchmark.py",
+        "manabot/eval/card_metrics.py",
+        "manabot/eval/evaluate.py",
+        "manabot/eval/evaluation.py",
+        "manabot/eval/game.py",
+        "manabot/eval/match.py",
+        "manabot/eval/models.py",
+        "manabot/eval/pairing.py",
+        "manabot/eval/results.py",
+        "manabot/eval/tla_trophy_deals.py",
+        "manabot/eval/vector.py",
         "manabot/model",
         "manabot/policy",
         "manabot/sim",
         "manabot/data.py",
+        "manabot/infra/artifacts.py",
         "manabot/infra/config.py",
+        "manabot/infra/files.py",
         "manabot/infra/identity.py",
+        "manabot/infra/log.py",
         "manabot/infra/provenance.py",
+        "manabot/infra/run_settings.py",
+        "manabot/infra/source.py",
         "manabot/pools.py",
         "manabot/recipes/tla_trophy_pools.py",
+        "manabot/semantic/learning.py",
+        "manabot/semantic/policy_catalog.py",
+        "manabot/verify/games.py",
+        "content/semantic/current/learning_schema.json",
         "content/semantic/current/setups.json",
         "managym/Cargo.lock",
         "managym/Cargo.toml",
@@ -143,16 +168,10 @@ def scoring_sources() -> list[Path]:
             for path in (root.rglob("*") if root.is_dir() else (root,))
         ]
         sources.extend(ROOT.glob(engine_python))
-    # Report assembly can change while a scored trial keeps the same environment.
-    reporting = {
-        ROOT / "manabot/eval" / name
-        for name in ("tla_control.py", "card_page.py", "card_query.py")
-    }
     return [
         path
         for path in sources
         if path.suffix in {".py", ".rs", ".toml", ".lock", ".tsv", ".json"}
-        and path not in reporting
     ]
 
 

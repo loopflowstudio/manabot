@@ -275,7 +275,8 @@ a baseline that matches the candidate's other settings and workload. The
 trained.
 
 The evaluation environment fingerprints the deal worker, vector arena,
-scoring code, native rules sources, loaded card catalog, and pool snapshot.
+scoring code, native rules sources, policy catalog binding and its learning
+schema, loaded card catalog, and pool snapshot.
 Report edits leave that identity stable. Extend scored trials from their
 recorded revision.
 [Deal worker](../manabot/eval/tla_trophy_deals.py) · [Pool and deck helpers](../manabot/recipes/tla_trophy_pools.py)
@@ -439,8 +440,9 @@ controls without compatible evaluation records. The trial reserves its own
 heuristic and endpoint tournament names. Among included sources that share a
 remaining name, the first declared source supplies the curve for that
 tournament. The chart title lists each omitted experiment and tournament.
-Register each archived tournament once with its heuristic version and inference
-precision. Control runs reference that entry by experiment and tournament.
+Register each archived tournament once with its evaluated job, heuristic
+version, and inference precision. The report includes that job to place the
+tournament's scores. Control runs reference the entry by experiment and tournament.
 Standing trials score in `float32`. The `tla-v2` `MEDIUM` controls were scored
 against `native-v4` in `bf16`, so the chart title names both precisions. The
 shared `LARGE` control and the `tla-v1` `MEDIUM` controls were scored against
@@ -537,7 +539,7 @@ from one Etude job and policy role.
   ```
 
   Register each tournament that scored the run once in `HEURISTIC_ARCHIVE`
-  with its heuristic version and inference precision. Reference it by
+  with its evaluated job, heuristic version, and inference precision. Reference it by
   `(experiment, tournament)` in `ControlRun.heuristic_tournaments`.
 
 - **A promotion PR** updates the settings and `RECIPE_VERSION` in

@@ -25,7 +25,6 @@ from manabot.eval import card_evaluation as evaluation, cards as cards_cli
 from manabot.eval.card_evaluation import (
     card_tables,
     evaluate_cards,
-    trace_card_tables,
     verification_spec,
 )
 from manabot.eval.card_metrics import (
@@ -33,6 +32,7 @@ from manabot.eval.card_metrics import (
     CardGame,
     normalize,
     reduce_cards,
+    trace_card_tables,
 )
 from manabot.eval.card_page import page_data, write_page
 from manabot.eval.card_query import (

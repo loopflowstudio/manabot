@@ -35,6 +35,7 @@ from manabot.experiment.setup import machine_setup
 from manabot.recipes.tla_trophy_cohort import (
     ControlCheckpoint,
     ControlRun,
+    HeuristicEvaluation,
     Preset,
     cohort,
 )
@@ -274,7 +275,7 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
     selected = cohort(version)
     controls = selected.controls(preset)
     jobs_by_experiment: dict[str, set[str]] = defaultdict(set)
-    archive: dict[str, dict[str, EvalPrecision]] = defaultdict(dict)
+    archive: dict[str, dict[str, HeuristicEvaluation]] = defaultdict(dict)
     omitted: list[str] = []
     for run in controls:
         jobs_by_experiment[run.experiment].add(run.run.split("@", 1)[0])
@@ -284,7 +285,7 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
             if evaluation.version == HEURISTIC_VERSION
         ]
         for evaluation in compatible:
-            archive[evaluation.experiment][evaluation.tournament] = evaluation.precision
+            archive[evaluation.experiment][evaluation.tournament] = evaluation
             jobs_by_experiment.setdefault(evaluation.experiment, set())
         if not compatible:
             omitted.append(f"{run.experiment}/{run.run}")
@@ -295,14 +296,18 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
     include: list[Include] = []
     collisions: list[str] = []
     archive_precisions: set[EvalPrecision] = set()
-    for experiment, jobs in jobs_by_experiment.items():
+    for experiment, control_jobs in jobs_by_experiment.items():
         tournaments = archive[experiment]
         included = sorted(tournaments.keys() - selected_tournaments)
-        archive_precisions.update(tournaments[name] for name in included)
+        archive_precisions.update(tournaments[name].precision for name in included)
         collisions.extend(
             f"{experiment}/{name}"
             for name in sorted(tournaments.keys() & selected_tournaments)
         )
+        selected_tournaments.update(tournaments)
+        jobs = control_jobs | {tournaments[name].job for name in included}
+        if not jobs:
+            continue
         include.append(
             Include(
                 experiment=experiment,
@@ -310,7 +315,6 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
                 tournaments=tuple(included),
             )
         )
-        selected_tournaments.update(tournaments)
     heuristic_title = "Score against the heuristic"
     if archive_precisions:
         heuristic_title += " (source-tournament context, all scored seeds)"
