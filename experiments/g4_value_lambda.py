@@ -67,6 +67,7 @@ type ArmName = Literal[
     "vl080-a",
     "vl095-ac",
     "vl095-a",
+    "vl095-a-wdl",
     "vl100-ac",
     "vl100-a",
     "vl100-a-wdl",
@@ -87,6 +88,13 @@ ARMS: tuple[Arm, ...] = (
     Arm("vl080-a", 0.80, "actor", "vl=0.80 unfiltered critic"),
     Arm("vl095-ac", 0.95, "actor_critic", "vl=0.95 filtered"),
     Arm("vl095-a", 0.95, "actor", "vl=0.95 unfiltered critic"),
+    Arm(
+        "vl095-a-wdl",
+        0.95,
+        "actor",
+        "vl=0.95 unfiltered critic (categorical WDL)",
+        value_kind="categorical_wdl",
+    ),
     Arm("vl100-ac", 1.00, "actor_critic", "vl=1.00 filtered"),
     Arm("vl100-a", 1.00, "actor", "vl=1.00 unfiltered critic"),
     Arm(
