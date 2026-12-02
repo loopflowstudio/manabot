@@ -1,13 +1,13 @@
 <h1>MTG-587 build and verification review</h1>
 
-<p>This review covers the route from a fresh Manabot worktree and a card or rules edit to a focused test pass, an installed extension and the PR gate. It compares <code>6a6486a39</code> with Task base <code>8857f06e5</code> and checks the shared mechanisms against <code>origin/main</code> at <code>ea3c1fffa</code>. The biggest mismatch is that a valid Rust mount can disappear from the verifier’s plan. A sibling test can then produce a passing receipt while the affected module has no runnable tests.</p>
+<p>This review follows a Manabot card or rules edit from a fresh worktree through a local pass, the Python extension and the PR gate. It examines <code>49a5ea343</code> against its merge base with <code>origin/main</code>, <code>8a44f87b9</code>. The biggest mismatch is that a set’s tests are required when you edit its test root, but the same tests become optional when you edit its set registration.</p>
 
-<h2>A card test after checkout</h2>
+<h2>Verify the affected set</h2>
 
 <ol>
-  <li><strong>Normal.</strong> The developer opens a worktree, edits a card and its behavior test, and runs the verifier from the commit where the work began. The LEA files select <code>lea::</code> in <code>h_l</code>. When the checkout hook seeds the workspace, Cargo can reuse build artifacts. nextest checks the compiled inventory and runs the tests. The verifier records that run.</li>
-  <li><strong>Failure.</strong> The developer edits <code>h_l.rs</code> and gates <code>mod lea;</code> off in the default profile. Pass 11 reports <code>lea</code> missing when the path attribute and declaration have the expected layout. Insert an ordinary comment between them and the catalog still sees the mount while the planner drops it. nextest runs a neighboring test and the same command reports success.</li>
-  <li><strong>Recovery.</strong> The verifier should retain the LEA requirement through formatting changes and report the missing module. Restoring the declaration to the active profile should make the same command pass with the comment still present. Build artifacts remain available across both runs. A passing receipt should identify the verified checkout and its base.</li>
+  <li><strong>Normal.</strong> Open a worktree, change a bucket’s registration and run <code>uv run --no-sync python scripts/verify_plan.py run --base HEAD</code> while the edit is uncommitted. The catalog checks that each file is mounted in the right root. nextest checks that the mounted modules actually contribute runnable tests, then runs the owning binary once.</li>
+  <li><strong>Failure.</strong> An earlier commit left the LEA test mount behind a disabled configuration. The path still counts as a registration. A subsequent edit to <code>sets/h_l/src/lib.rs</code> should name LEA as missing and leave no passing receipt, even when a neighboring test passes.</li>
+  <li><strong>Recovery.</strong> Restore the LEA test module in the active profile and run the same command. Cargo can reuse the worktree’s build artifacts. The receipt identifies the base, revision and Git-visible checkout and records the checks that ran. A set with no behavior-test file can still pass its catalog check.</li>
 </ol>
 
 <h2>Do the concepts line up?</h2>
@@ -15,92 +15,97 @@
 <table>
   <thead><tr><th>What the developer does</th><th>Code and records</th><th>Match</th><th>What happens</th></tr></thead>
   <tbody>
-    <tr><td>Open a warm worktree</td><td>Loopflow installer, Git hook, registered roots, <code>.loopflow-seed</code>, Cargo</td><td>No</td><td>The measured hook knew the Cargo workspace location. The released installer still needs LOO-1142. A checkout can build cold today.</td></tr>
-    <tr><td>Edit rules and cards, or edit a binding</td><td>State and set crates, <code>managym-engine</code>, top <code>managym</code> crate, Cargo profiles</td><td>Yes</td><td>Shared rules rebuild their dependents. A warm binding edit can reuse the engine. Deck and format methods remain on their native types.</td></tr>
-    <tr><td>Verify the current pass or the branch</td><td>Implement skill, <code>--base</code>, Git path inventory</td><td>Yes</td><td>The pass-start commit scopes one pass. The default uses the branch merge base. Both include current edits.</td></tr>
-    <tr><td>See that the affected card tests ran</td><td>Catalog registration guard, <code>mounted_modules</code>, <code>RustCheck.required_modules</code>, nextest inventory</td><td>No</td><td>The guard recognizes a path line. The planner also requires a particular layout around <code>mod</code>. An ordinary comment can remove the planner’s requirement.</td></tr>
-    <tr><td>Run Python against the current native build</td><td>Maturin dev wheel and atomic extension replacement</td><td>Yes</td><td>Cargo checks native inputs on each Python plan. A failed build preserves the previous extension and leaves no passing receipt.</td></tr>
-    <tr><td>See which selected Python files were exercised</td><td>Pytest, JUnit report and the passing receipt</td><td>No</td><td>A passing test in one file can cover for an entirely skipped file. The receipt names both files and records one outcome.</td></tr>
-    <tr><td>Hand off evidence for this edit</td><td>Git-visible drift check and <code>.cache/verify-plan.json</code></td><td>No</td><td>Every run executes its commands and checks for source drift. The receipt drops the revision, resolved base and checkout identity, so two edits to the same paths have the same recorded scope.</td></tr>
-    <tr><td>Reject a vector slot refill and retry</td><td>Native admission, packed writer and required regressions</td><td>Yes</td><td>Capacity rejection happens before publication, and admission releases its scratch rows before the writer runs. Results stay in request order even when the packed writer needs slot order.</td></tr>
-    <tr><td>Install the extension and identify the engine</td><td>Retained Rust sources and lockfile, installed-source and binary fingerprints</td><td>Yes</td><td>The extension entry point is in the retained source tree. Release validation checks the packaged files and CI selects the same native integration jobs for the new path.</td></tr>
-    <tr><td>Check integration and choose where to build</td><td>PR CI and Engine Budget, paired receipts and Infrastructure Wave memory</td><td>Yes</td><td>The integrated head owns the gate. Laptop timings support the local default. The mini and Linux figures are estimates for overflow.</td></tr>
+    <tr><td>Open a warm worktree</td><td>Loopflow checkout hook, loaded sccache roots, <code>.loopflow-seed</code>, Cargo freshness</td><td>No</td><td>The measured hook understands the nested Cargo target. The shared installer handoff remains in LOO-1142. A worktree without a usable seed still builds.</td></tr>
+    <tr><td>Edit a binding or a card with a rules change</td><td>Top <code>managym</code> crate, <code>managym-engine</code>, state and card crates, Cargo profiles</td><td>Yes</td><td>Binding-only edits reuse the warm engine. Shared rules still rebuild their dependents. Engine-owned Python methods stay with their types.</td></tr>
+    <tr><td>Check one pass or the whole branch</td><td>Implement skill, <code>--base</code>, changed paths, <code>VerificationPlan</code></td><td>Yes</td><td>A pass uses its starting commit. The default uses the merge base. Each invocation selects from the current checkout.</td></tr>
+    <tr><td>Verify a set after editing its registration</td><td>Catalog guard, <code>card_checks</code>, <code>RustCheck.required_modules</code>, nextest inventory</td><td>No</td><td>Test-root edits and direct set edits require their mounted modules. Set-registration edits select the same binary with no runnable-module requirement.</td></tr>
+    <tr><td>Preview what must pass</td><td><code>plan</code> JSON, <code>VerificationPlan</code> and the passing receipt</td><td>No</td><td>The preview prints commands and drops the exact test and module requirements that <code>run</code> enforces.</td></tr>
+    <tr><td>Run Python against the current engine</td><td>Maturin dev wheel, atomic extension replacement, pytest</td><td>Yes</td><td>Cargo checks the native inputs for each Python selection. A build failure leaves the last extension intact and prevents pytest from starting.</td></tr>
+    <tr><td>See what the pass covered</td><td>Receipt with base, HEAD, Git-visible checkout digest and per-file pytest outcomes</td><td>Yes</td><td>Every run executes its checks. A passing mixed Python run names selected files that skipped or had no tests. Failure or detected drift clears the pass.</td></tr>
+    <tr><td>Reject a vector slot load and retry it</td><td><code>load_slots_checked_into</code>, admission rows, packed writer and native slots</td><td>No</td><td>Admission rejects a capacity failure before mutation. A write error after admission can return an error after earlier game slots have already changed.</td></tr>
+    <tr><td>Install the same engine from a release</td><td><code>src/extension.rs</code>, staged sdist, retained wheel sources and runtime fingerprints</td><td>Yes</td><td>The archive and installed wheel include the actual native entry point. The release checks exercise that path through the package boundary.</td></tr>
+    <tr><td>Check the integrated branch and choose where to build</td><td>PR CI, Engine Budget, paired build receipts and Wave memory</td><td>Yes</td><td>CI owns the integrated result. The measurements support the M4 Max as default. The mini and Linux estimates describe overflow capacity and cost.</td></tr>
   </tbody>
 </table>
 
-<h2>One mount should create one test obligation</h2>
+<h2>Require runnable tests whenever registration selects their root</h2>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p><strong>Current.</strong> The catalog treats <code>#[path = "cards/lea.rs"]</code> as a registration. The planner derives the same mount from a pattern that also crosses into the <code>mod</code> declaration. If its pattern misses the mount, nextest receives a whole-binary filter with no LEA requirement.</p>
-    <lf-file path="managym/cards/tests/cards/definitions.rs" lines="39-50"></lf-file>
-    <lf-diff path="scripts/verify_plan.py" lines="131-159"></lf-diff>
+    <p><strong>Current.</strong> The planner already knows the root’s path declarations. When the set registration selects that root, it widens the filter to the entire binary and omits the module requirements. The real catalog guard checks file ownership, so it accepts a correct path even when Rust disables the module.</p>
+    <lf-diff path="scripts/verify_plan.py" lines="199-215"></lf-diff>
+    <lf-file path="managym/cards/tests/cards/definitions.rs" lines="95-118"></lf-file>
   </slot>
   <slot name="after">
-    <p><strong>Proposed.</strong> Give each registered path an explicit test obligation. Use the same path declaration and filename stem the catalog already recognizes, and check that stem in the owning binary’s runnable nextest inventory. Every current mount uses its filename stem as the Rust module name. Make an unrecognized mount-to-module mapping visible. Keep nextest responsible for deciding which tests run under the active profile.</p>
-    <lf-file path="managym/cards/tests/h_l.rs" lines="27-34"></lf-file>
-    <lf-diff path="scripts/verify_plan.py" lines="393-412"></lf-diff>
+    <p><strong>Proposed.</strong> Treat an edit to a set registration like an edit to its existing test root. Select the whole binary and require every module the root mounts. Route both edits through the same operation. The current inventory check already handles missing or ignored tests and keeps the passing receipt out of a failed run.</p>
+    <lf-diff path="scripts/verify_plan.py" lines="216-235"></lf-diff>
+    <lf-diff path="scripts/verify_plan.py" lines="439-463"></lf-diff>
   </slot>
 </lf-component>
 
-<p>A disposable workspace used the branch’s verifier, catalog guard and nextest profile. It exercised this declaration with a passing neighbor in the same binary.</p>
+<p>A disposable Rust workspace ran the branch’s verifier, the repository’s catalog guard and real nextest. Its bucket had an independent neighboring test. The disabled LEA declaration retained the path line and the intervening comment from the previous review.</p>
 
 <pre><code>#[path = "cards/lea.rs"]
 // LEA regression cases
 #[cfg(any())]
 mod lea;</code></pre>
 
-<pre><code>Active mount                 exit 0  LEA and neighbor ran
-Inactive mount               exit 1  No runnable card tests in managym-cards/h_l for lea
-Inactive mount with comment  exit 0  Only the neighbor ran, passing receipt written
-Restored mount with comment  exit 0  LEA and neighbor ran</code></pre>
+<pre><code>Active LEA, registration edited          exit 0   guard, LEA, neighbor   receipt
+Disabled LEA, root and registration      exit 1   guard, missing lea     no receipt
+Disabled LEA, registration edited        exit 0   guard, neighbor        receipt
+Restored LEA, root and registration      exit 0   guard, LEA, neighbor   receipt</code></pre>
 
-<p>Deriving the module obligation from the catalog’s existing declaration keeps the same behavior for current mounts and handles the counterexample without interpreting Rust attributes. Extending the declaration regex to skip comments would address this example while leaving two independently defined mount grammars. If aliases matter, carry the alias explicitly through registration and the inventory check.</p>
+<p>The existing test-root path exercises the proposed check and catches the disabled module. The set-registration case exposes the gap. Detecting only changed registration lines would miss shared registration edits that affect a bucket and would require interpreting a Rust diff at each invocation. Reusing the root’s requirements preserves the filename-stem convention and the catalog fallback for sets without a mounted behavior-test file.</p>
 
-<h2>Keep build reuse and execution evidence</h2>
+<h2>Keep reuse at the build layer</h2>
 
-<p>Pass 11 closed the earlier mismatch around reusing test results. Each run now checks its inputs through Cargo, nextest and pytest as applicable. The ignored Rust fixture changed from passing to failing under the same command. Two warm runs of the repaired card selection both ran the guard and the card tests, each in about 1.1 s. Per-pass wait across comparable Tasks remains unmeasured.</p>
-<lf-diff path="scripts/verify_plan.py" lines="435-475"></lf-diff>
-
-<p>Keep the measured build changes. The nested-target hook cut the median fresh checkout through a directed pass from 11.87 s to 5.10 s. Whole-profile incrementality shortened the repeat state-and-card edit from 38.42 s to 17.39 s and raised the unedited checkout-to-pass median from 4.95 s to 40.10 s. The Python crate split cut warm binding-edit <code>maturin develop</code> from 34.90 s to 8.54 s. The state-and-card arms rebuilt the same number of Cargo units. A paired test-to-Maturin transition would establish the value of removing PyO3 from the engine.</p>
+<p>Nested target seeding shortened the median fresh checkout through one directed pass from 11.87 s to 5.10 s. Both arms shared sccache. Keep the current Cargo profiles. Whole-profile incremental shortened the repeat state-and-card test from 38.42 s to 17.39 s and increased the unedited checkout-to-pass median from 4.95 s to 40.10 s.</p>
 <lf-file path="docs/benchmarks/worktree-seeding.md" lines="8-22"></lf-file>
-<lf-file path="docs/benchmarks/engine-rebuild.md" lines="96-112"></lf-file>
+<lf-file path="docs/benchmarks/engine-rebuild.md" lines="13-39"></lf-file>
 
-<p>The dated machine comparison keeps the M4 Max as the default and puts the mini first for sustained local overflow after disk and cache setup. Its starting point is one heavy build. The state-and-card medians describe serial runs, and the Linux crossover measures price. Checkout-to-pass times for the overflow hosts and the Ubuntu Rust Tests budget remain open.</p>
+<p>The Python split cut the warmed binding-edit <code>maturin develop</code> median from 34.90 s to 8.54 s. The state-and-card arms rebuilt the same Cargo units. Keep the measured boundary. The benefit of removing PyO3 from the engine still depends on a paired test-to-Maturin transition with the actual feature change. The M4 Max stays the default. The mini is the first local overflow option after disk and cache setup. The remote cost crossover and serial CPU demand are estimates. Ubuntu’s Rust Tests budget belongs to the integrated PR run.</p>
+<lf-file path="docs/benchmarks/engine-rebuild.md" lines="96-112"></lf-file>
 <lf-file path=".lf/wave/infra/MEMORY.md" lines="207-238"></lf-file>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Keep every card mount in the runnable-test contract" recommendation="Fix here">
-  <p>The branch owns mount routing and runnable-module validation. Derive required modules from the same registration form the catalog accepts. Use one path-derived name for the current mounts and enforce the name at the inventory check. Keep the existing exact catalog guard and run each selected binary once. Regression case: a comment between the path and a disabled module must fail with its name, then pass after the module is restored with the comment in place.</p>
-  <lf-diff path="scripts/verify_plan.py" lines="165-217"></lf-diff>
+<lf-component name="decision" id="f1" title="1. Apply the same runnable requirements to both registration entry points" recommendation="Fix here">
+  <p>The branch owns the card routing and the inventory gate. Editing <code>tests/h_l.rs</code> or <code>sets/h_l/src/lib.rs</code> should select the same runnable obligations for the existing <code>h_l</code> mounts. Keep the exact catalog registration guard and a single run of the binary. Exercise a set-registration-only diff with an inactive LEA mount and a passing neighbor.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Identify the work verified by a receipt" recommendation="Fix here">
-  <p>The receipt is evidence for the implement pass. Record the resolved base, HEAD and the Git-visible checkout digest already computed for drift detection. A developer can then distinguish a passing run before a source edit or sibling sync from a run afterward. Keep these fields informational and keep executing every run. An environment fingerprint or full runtime inventory would imply a wider evidence contract than this local check needs.</p>
-  <lf-diff path="scripts/verify_plan.py" lines="308-345"></lf-diff>
-  <lf-diff path=".lf/skills/implement.md" lines="10-16"></lf-diff>
+<lf-component name="decision" id="f2" title="2. Show the plan requirements in the preview" recommendation="Fix here">
+  <p>The branch produces two representations of one plan. The preview of a whole-binary filter shows a list command, but it cannot tell which module or exact test the verifier will reject as missing. Expose the same <code>RustCheck</code> requirements that appear in the receipt alongside the displayed commands. This avoids teaching developers to infer obligations from nextest arguments.</p>
+  <lf-diff path="scripts/verify_plan.py" lines="509-519"></lf-diff>
+  <lf-diff path="scripts/verify_plan.py" lines="542-560"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Record incomplete Python selections" recommendation="Fix here">
-  <p>In a two-file fixture, the real pytest execution returned one pass and one module-level skip. The verifier accepted the whole selection and kept only the command. Preserve which selected files had a passing test and which were skipped or had none. Explicitly report those gaps along with the pass. Existing platform and optional-dependency skips should keep their current exit behavior. Requiring a pass per file would change that behavior.</p>
-  <lf-diff path="scripts/verify_plan.py" lines="418-432"></lf-diff>
+<lf-component name="decision" id="f3" title="3. Keep game installation behind successful slot writes" recommendation="Fix here">
+  <p>The branch consolidated slot loading under one engine call and retained a fallible writer. In the Rust API, a writer can accept the first of two slots and return an error on the second after the first game, setup and next seed have changed. This follows directly from the loop. The Python capacity probe exercises admission rejection and provides no evidence of a late Python writer failure.</p>
+  <p>Run the fallible writes over the prepared replacements before installing any game, seed or setup. Keep staged row publication with the writer and preserve its existing write order and the request order of returned results. The directed Rust case is a successful admission followed by a second-write error, then a retry that observes the original games and seeds. Returning per-slot partial success would change the current load contract.</p>
+  <lf-diff path="managym/src/agent/vector_env/slots.rs" lines="182-224"></lf-diff>
+  <lf-diff path="managym/src/python/vector_env_bindings.rs" lines="532-563"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Ship nested seeding through Loopflow’s installer" recommendation="File Task">
-  <p>LOO-1142 owns the shared hook and was unstarted at review. This branch measures and documents the mechanism. Acceptance for the installer needs a new worktree whose root is loaded, whose marker names <code>managym/target</code>, and whose Cargo output shows fresh units from the seed. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a></p>
+<lf-component name="decision" id="f4" title="4. Ship nested target discovery through Loopflow’s installer" recommendation="File Task">
+  <p>LOO-1142 owns the shared hook. The branch documents the prerequisite and measures a patched Machine copy. Installer acceptance needs a fresh worktree whose root is loaded, a marker under <code>managym/target</code> and a Cargo run that reports fresh units. The local Task lookup could not verify LOO-1142’s current status. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a></p>
 </lf-component>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Card module names">
-  <p>Which Rust module naming convention should the focused check support?</p>
-  <button data-value="a">1a. Use the filename stem, as every current mount does (recommended)</button>
-  <button data-value="b">1b. Support aliases through an explicit mapping shared by registration and verification</button>
+<div data-choice="q1" data-label="1. Set registration scope">
+  <p>What should a set-registration edit require from its existing test root?</p>
+  <button data-value="a">1a. Require runnable tests in every mounted module (recommended)</button>
+  <button data-value="b">1b. Derive the required modules from changed registration lines</button>
 </div>
 
-<div data-choice="q2" data-label="2. Python skips">
-  <p>How should a mixed Python run report a selected file that passes no tests?</p>
-  <button data-value="a">2a. Record and show the gap while preserving pytest’s skip behavior (recommended)</button>
-  <button data-value="b">2b. Require at least one passing test in each directly edited test file</button>
+<div data-choice="q2" data-label="2. Preview details">
+  <p>What should a preview show before a developer runs it?</p>
+  <button data-value="a">2a. Show the commands and the requirements that decide the result (recommended)</button>
+  <button data-value="b">2b. Keep the preview as a list of commands</button>
+</div>
+
+<div data-choice="q3" data-label="3. Slot write failure">
+  <p>What state should a caller see after a slot writer fails?</p>
+  <button data-value="a">3a. Keep all original games so the load can be retried (recommended)</button>
+  <button data-value="b">3b. Expose which slots changed and make retry scope explicit</button>
 </div>
