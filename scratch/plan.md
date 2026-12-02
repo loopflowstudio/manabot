@@ -4,6 +4,10 @@
 - `bcf316790` completed the read and storage pass (f1–f3) with named group columns, commit boards followed by the live board, complete ragged roles, and vector storage cloned by rollback.
 - `acb2f6e59` completed f5 with named `roles` and `passes` columns in the Python export and migrated the test, census reader and docs.
 
+The review at `fcd8f15f1` has no in-scope work left. PR 1 needs no further
+implementation and goes to ship-review. Its open choice is whether to file the
+lands-played Task (2a recommended, under deferred findings).
+
 The headless pass kept `tail_closed` so readers can close a group when the
 turn advances without appending a fact. Per-choice fields and kind
 consolidation are deferred for consideration in PR 2. See
