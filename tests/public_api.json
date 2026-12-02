@@ -3461,9 +3461,17 @@
             "kind": "field",
             "required": true
           },
+          "fixture": {
+            "kind": "field",
+            "required": false
+          },
           "key": {
             "kind": "field",
             "required": true
+          },
+          "kind": {
+            "kind": "field",
+            "required": false
           },
           "reason": {
             "kind": "field",

@@ -1,7 +1,8 @@
-# Scryfall Default Cards (default-cards-20261130220636.jsonl.gz)
+# Scryfall Default Cards (default-cards.jsonl.gz)
 aer.druid_of_the_cowl	fdn klr m19 plst
 aer.heroic_intervention	afc cmm klr ltc m21 mar omb paer pip pm21 prm slc sld tle trc who
 afr.deadly_dispute	blc clb clu fca hbg j25 mar msc otc p30a pip plst sld tdc
+afr.minsc_beloved_ranger	pafr plst
 afr.power_word_kill	gdy plst
 afr.vampire_spawn	fdn hbg
 akh.enigma_drake	akr fdn m19
@@ -19,6 +20,7 @@ bfz.hedron_archive	40k blc brc c17 c18 c19 c21 clb cmm dmc fdc fdn j22 jmp m3c m
 bfz.stasis_snare	fdn pbfz pio plst prm
 bfz.sure_strike	dbl fdn grn m19 m21 plst vow xln
 bfz.vampiric_rites	2x2 fdn j22 scd wot
+bfz.void_winnower	pbfz pio sch sld
 blb.diresight	tle
 blb.lunar_convocation	pblb
 blb.three_tree_mascot	fdn
@@ -52,6 +54,7 @@ csp.deathmark	10e fdn m10 m11 m12 mm2
 csp.flashfreeze	10e fdn m10 m11 m12 mm2 plst
 dft.caradora_heart_of_alacria	pdft
 dgm.mazes_end	fdn ha3 pdgm pio plst prm rvr sld
+dgm.melek_izzet_paragon	c15 c20 cmm pdgm prm
 dgm.unflinching_courage	bbd c18 fdn mm3 pio plst
 dis.condemn	10e c14 c17 cmr ddl m11 p07 plst prm ps11 rvr scd spg td0 td2 znc
 dis.macabre_waltz	fdn jmp m19 ori plst rvr sir soi
@@ -92,6 +95,7 @@ eld.charming_prince	fdn peld plst
 eld.embercleave	peld plst spg
 eld.epic_downfall	plst tla
 eld.fabled_passage	blb eoc frc m21 msc pblb peld plst pm21 prm pw21 sld soc tle tmc trc
+eld.giant_killer	peld plst prm
 eld.heraldic_banner	fdc fdn plst scd
 eld.raging_redcap	fdn
 eld.return_of_the_wildspeaker	afc c21 clb ecc lcc m3c mkc otc peld plst sld tle znc
@@ -214,8 +218,11 @@ frf.flamewake_phoenix	fdn pfdn pfrf
 frf.humble_defector	a25 c16 c20 c21 cmr ltc otc pio plst prm tle
 frf.valorous_stance	2xm afc cmr cp3 dbl fdc fdn gn3 inr j22 j25 jmp msc otc pip plst prm tle trc vow
 fut.akroma_s_memorial	ha3 m13 plst sld spg tsr
+fut.dryad_arbor	dsc mb2 plst sld tsr v12
+fut.muraganda_petroglyphs	plst tsr ydft
 fut.rites_of_flourishing	blc c16 m12 sld tle znc
 fut.scout_s_warning	tle
+fut.tarmogoyf	fra ha6 mm2 mm3 mma p30a pfra pip plst puma tsr uma
 fut.thornweald_archer	c14 cma ddr ema fdn gn3 j25 plst tsr
 gpt.mortify	40k acr c16 c17 c18 cm2 cma cmd cns ddk dmc e02 fdn fic ltc moc onc p07 plst prm prna rna sch sld tsr
 gpt.shattering_spree	gk1 plst rvr tle
@@ -250,6 +257,7 @@ iko.fiend_artisan	piko prm sld spg
 iko.voracious_greatshark	fdn hbg j25 piko prm
 inv.captain_sisay	ha1 mb2 sds sld tle v11
 inv.opt	dom eld fdn j22 j25 ltc m21 otc pdom plst prm sld sta tdc wc01 woc xln
+isd.altar_s_reap	bfz c15 cma cn2 cns ddr m14 plst
 isd.blasphemous_act	2xm 40k blc brc c14 c16 c18 c21 clb cm2 cmm cmr drc dsc ecc eoc fdc lcc ltc msc ncc pip plst prm scd sld soc tdc tle tmc voc who
 isd.diregraf_ghoul	ddq fdn m19 pisd plst prm
 isd.mentor_of_the_meek	2x2 c14 c16 e01 fdn hoc inr j25 jmp ltc m19 moc onc pio plst pm19 prm scd voc
@@ -326,12 +334,17 @@ lrw.imperious_perfect	c14 cma cmr dd1 dpa ema evg fdn ha1 j22 khc pcmp plst prm 
 m10.elvish_archdruid	c14 cma ddu fdn gn3 hoc j25 jmp khc ltc m11 m12 m13 pfdn plst
 m10.essence_scatter	akh akr ddt dmu dpa fdn iko m13 m14 m19 pio plst ps11 sos
 m10.mold_adder	fdn
+m10.runeclaw_bear	dpa j21 m11 m12 m15 plst ps11
 m11.ajanis_pridemate	c13 clu ddh fdn ima j22 j25 m15 m19 plst tsr war
 m11.hoarding_dragon	cmm fdn ima m15 plst
 m11.reassembling_skeleton	afc arc cmm ddj ddk fdn gn3 j21 j22 j25 m12 m19 mm2 plst sld tdc
+m11.redirect	m12 m13
 m12.adaptive_automaton	2xm brr e02 fdn sld
 m12.angelic_destiny	fdc fdn plst soc woc
+m12.garruks_horde	m14 pm12 prm w17
+m12.jade_mage	c13 cmm ddh plst scd
 m12.rune_scarred_demon	cmm fdn ima pfdn plst pmei sld
+m12.sorin_s_thirst	ddk m20 war
 m12.sundial_of_the_infinite	plst tle
 m12.swiftfoot_boots	a25 afc blc brc brr c13 c14 c15 c16 c17 c18 c20 clb cm2 cma cmr fdc fdn fic khc lcc mbc mic msc ncc nec otc pip pl23 plst prm pw22 pz1 scd sld tdc tle trc voc
 m12.visions_of_beyond	sld tle uma
@@ -391,6 +404,7 @@ mh1.prismatic_vista	h1r prm sld spg zne
 mh1.ravenous_giant	fdn j22
 mh1.springbloom_druid	eoc fdn j21 khc otc soc tdc znc
 mh1.sunbaked_canyon	acr ha7 tle who
+mh2.carth_the_lion	pmh2 prm
 mh2.tireless_provisioner	blc h2r j21 j25 ltc moc plst sld
 mh2.vile_entomber	fdn
 mid.bloodtithe_collector	dbl fdn j25
@@ -398,7 +412,9 @@ mid.cathar_commando	dbl fdn inr mb2 sld
 mid.consider	clu dbl ltc mb2 mkc pio pw22 sld spg tdc tle woc
 mid.eaten_alive	dbl fdn inr j22 j25
 mid.join_the_dance	dbl inr tle
+mid.search_party_captain	dbl j25 plst
 mid.stromkirk_bloodthief	dbl fdn
+mir.maro	6ed 7ed 8ed 9ed plst sld
 mir.pacifism	10e 6ed 7ed 8ed 9ed a25 anb ath bbd brb ddc dmr dtk dvd ema fdn iko j25 jmp m10 m11 m12 m13 m14 m20 msc ons plst ps11 psal tmp tpr usg wc04
 mkm.make_your_move	fdn msc tmt
 mkm.proft_s_eidetic_memory	pmkm
@@ -406,6 +422,7 @@ mmq.bribery	8ed cmm j13 prm sld tle
 mom.elspeths_smite	fdn plst
 mom.wary_thespian	fdn
 mor.ballyrush_banneret	fdn
+mor.chameleon_colossus	afc arc c15 plst v13
 mor.kindled_fury	dtk fdn hou j25 m10 m13 neo
 mor.negate	aer bbd cn2 dmu dpa dtk fdc fdn m10 m11 m12 m13 m14 m15 m20 mom ogw ori p09 plst pm20 prm ps11 rix scd ss1 sta tmt trc znr
 mor.taurean_mauler	afc arc c15 c16 cm2 fdc fdn hop nec plst sld tdc
@@ -413,6 +430,7 @@ mrd.fireshrieker	cmm cmr cns fdn j25 m14 nec pip
 mrd.gilded_lotus	40k blc brr cmm dom fdn m13 msc pdom pw26 sld v13
 mrd.leonin_skyhunter	9ed ddg fdn mbs psal
 mrd.solemn_simulacrum	afc blc brc c14 c15 c16 c19 c20 c21 clb cm2 cmd cmm ddu dmc drc dsc fdn fic j22 m12 m21 m3c mkc mps msc ncc nec onc pfdn pip plst pm21 prm pw26 scd sld soc tdc tsr who
+mrd.viridian_joiner	plst
 msh.quicksilver_brash_blur	ppro
 ncc.extravagant_replication	dsc fdn pfdn pncc prm
 nec.release_to_memory	prm tle
@@ -506,8 +524,10 @@ soi.crow_of_dark_tidings	cmr fdn gn2 j22 jmp plst sir uma
 soi.fevered_visions	psoi sir tle trc
 soi.tireless_tracker	ea1 eoc fic inr j25 mkc moc pip plst psoi sir sld spg trc
 sok.hidetsugus_second_rite	fdn ha1 plst
+som.arc_trail	ddn pc2 pca plst
 som.exsanguinate	cmm fdn fic j22 j25 plst
 som.genesis_wave	fdn ima ltc pfdn slc sld
+som.mimic_vat	c18 c19 c20 lcc ncc plst
 som.painful_quandary	bro fdn pbro pfdn prm
 som.steel_hellkite	brc c14 c17 c18 c21 clb cm2 cmm fdc fdn mkc pl24 prm psom scd tdc
 sos.emeritus_of_abundance	psos
@@ -521,6 +541,7 @@ sos.skycoach_conductor	psos
 sos.vastlands_scavenger	psos
 spm.supportive_parents	om1
 sth.intruder_alarm	8ed plst sld tle wot
+sth.wall_of_tears	plst
 sth.youthful_knight	10e ath e01 eld mm3 plst ps11 tpr
 stx.burrog_befuddler	fdn
 stx.campus_guide	fdn j22
@@ -634,8 +655,10 @@ tla.zhao_the_moon_slayer	ptla
 tla.zuko_conflicted	ptla
 tle.aang_air_nomad	pmei
 tmp.overrun	10e ath c14 c15 cma cn2 ddd dpa fdn gn3 gvl m10 m12 ody pc2 pca plst ps11 scd tpr wc99
+tmp.rolling_thunder	bfz brb gnt hop plst tpr
 tsp.cancel	10e akh ala dpa fdn ktk m10 m11 m12 m14 m15 m19 m21 p10 pc2 pca plst prm ps11 rtr xln zen
 tsp.mystical_teachings	fdn mm3 plst tsr
+tsp.paradise_plume	c21 tsr
 tsp.think_twice	c19 fdn ha4 inr isd msc otc plst tdc tsr uma who
 ulg.treetop_village	10e ddd ddg ddr ddu f04 gvl j22 p10e plst prm tle wc99
 usg.blanchwood_armor	10e 7ed 8ed 9ed bro dpa fdn m19 plst ps11
@@ -674,6 +697,7 @@ zen.bloodchief_ascension	cmm plst tle
 zen.burst_lightning	fdn mm2 p10 plst prm pw26 soa
 zen.day_of_judgment	e02 fdc fdn m11 m12 mb2 p11 pfdn prm pzen sld sta
 zen.expedition_map	2xm fdn j22 lcc m3c mm2 plst prm sld
+zen.felidar_sovereign	bfz j25 pbfz plst sld
 zen.gatekeeper_of_malakir	ddk f10 fdn plst prm
 zen.goblin_bushwhacker	plst sld spg
 zen.into_the_roil	c14 c17 c18 cmr ddm fdn ps11 znr

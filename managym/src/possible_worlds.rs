@@ -685,11 +685,13 @@ impl HiddenHandConstraints {
             branch.sample_hidden_zones(opponent, commitments, &mut rng);
         }
         branch.sample_hidden_zones(self.viewer, commitments, &mut rng);
+        branch.rebind_announced_library_tops();
         if !branch.rebind_commitments(commitments, &mut rng) {
             return Err(MaterializeError::InconsistentWorld);
         }
 
         branch.refresh_sampled_library_knowledge(self.viewer);
+        branch.refresh_visible_library_tops();
         branch.assert_library_knowledge();
 
         // Fail closed: the realized hand name-multiset must equal the world.

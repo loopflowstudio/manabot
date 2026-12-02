@@ -19,6 +19,7 @@ use crate::{
     flow::{
         decision::{EffectFrame, SpendCompletion},
         game::Game,
+        knowledge::Announcement,
         proposed_event::ZoneEntry,
     },
     state::{
@@ -252,14 +253,16 @@ impl Game {
             return Err(AgentError("card cannot be foretold now".into()));
         }
         let cost = ManaCost::parse(FORETELL_ACTION_COST);
-        self.start_public_payment();
-        self.produce_mana(player, &cost)?;
-        self.begin_mana_spend(
-            player,
-            cost,
-            SpendCompletion::Foretell(card),
-            EffectFrame::new(player, Vec::new()),
-        )
+        self.announce(Announcement::Foretell, |game| {
+            game.start_public_payment();
+            game.produce_mana(player, &cost)?;
+            game.begin_mana_spend(
+                player,
+                cost,
+                SpendCompletion::Foretell(card),
+                EffectFrame::new(player, Vec::new()),
+            )
+        })
     }
 
     pub(crate) fn complete_foretell(&mut self, player: PlayerId, card: CardId) {
@@ -273,6 +276,7 @@ impl Game {
             foretold: true,
             ..PlayGrant::new(object, player)
         });
+        self.complete_announcement(Announcement::Foretell);
         self.restart_priority_round();
     }
 
@@ -565,11 +569,8 @@ impl Game {
         player: PlayerId,
     ) -> impl Iterator<Item = ObjectId> + '_ {
         let mut seen = std::collections::BTreeSet::new();
-        let counter_plays = self.with_layer_board(|board| {
-            !board.play_permissions[player.0]
-                .exile_counter_plays
-                .is_empty()
-        });
+        let counter_plays = self
+            .with_layer_board(|board| !board.play_rules[player.0].exile_counter_plays.is_empty());
         let marked = self
             .state
             .object_counters

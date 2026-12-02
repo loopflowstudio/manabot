@@ -1,4 +1,5 @@
 //! Foundations behavior through ordinary activation, payment and combat.
+use crate::assert_raid;
 use crate::support::game::{five_color_setup, move_card, until_end_of_turn, Scenario};
 use crate::support::inspect::{card_of, keywords, observed, permanent_named, permanent_of};
 use crate::support::play::{
@@ -714,7 +715,7 @@ fn cat_collectors_food_creates_a_cat_only_on_its_controllers_first_gain() {
     let mut s = five_color_setup(&["Cat Collector"]);
     for _ in 0..2 {
         enter_and_settle(&mut s, "Cat Collector");
-        let food = permanent_named(&s, "Food");
+        let food = permanent_named(&s, "Food Token");
         let before = s.life(0);
         command(
             &mut s,
@@ -723,7 +724,7 @@ fn cat_collectors_food_creates_a_cat_only_on_its_controllers_first_gain() {
         spend_colorless(&mut s);
         settle(&mut s);
         assert_eq!(s.life(0), before + 3);
-        assert_eq!(s.battlefield_permanents_named(0, "Cat").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 1);
     }
 }
 
@@ -976,10 +977,10 @@ fn drake_hatcher_binds_each_hit_and_spends_incubation_before_resolution() {
     assert!(has_action(&s, offered(second)));
     activate(&mut s, second, 0);
     assert_eq!(counters_of(&s, second, Incubation), 0);
-    assert!(s.battlefield_permanents_named(0, "Drake").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Drake Token").is_empty());
     let paid = s.game().clone();
     settle(&mut s);
-    let drakes = s.battlefield_permanents_named(0, "Drake");
+    let drakes = s.battlefield_permanents_named(0, "Drake Token");
     assert_eq!(drakes.len(), 1);
     let token = s.game().characteristics(drakes[0]);
     assert_eq!(token.pt(), (2, 2));
@@ -989,7 +990,7 @@ fn drake_hatcher_binds_each_hit_and_spends_incubation_before_resolution() {
     *s.game_mut() = paid;
     counter_top_ability(&mut s);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Drake").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Drake Token").is_empty());
     assert_eq!(counters_of(&s, second, Incubation), 0);
 }
 
@@ -1342,7 +1343,7 @@ fn second_draw_listeners_share_the_ordinal_and_resolve_independently() {
         }
         settle(&mut s);
         assert_eq!(counters_of(&s, wizard, PlusOnePlusOne), 1);
-        let faeries = s.battlefield_permanents_named(0, "Faerie");
+        let faeries = s.battlefield_permanents_named(0, "Faerie Token");
         assert_eq!(faeries.len(), 1);
         let faerie = s.game().characteristics(faeries[0]);
         assert!(faerie.keywords.has(Keyword::Flying));
@@ -1377,30 +1378,6 @@ fn second_draw_listeners_share_the_ordinal_and_resolve_independently() {
     resolve_until_priority(&mut s);
     assert_eq!(counters_of(&s, late, PlusOnePlusOne), 1);
     assert_eq!(counters_of(&s, wizard, PlusOnePlusOne), 2);
-}
-
-pub(crate) fn assert_raid(s: &crate::support::game::Scenario, attacker: Option<usize>) {
-    use managym::agent::{
-        observation::Observation, observation_encoder::ObservationEncoderConfig,
-        observation_layout::player::ATTACKED, observation_rows::InputRows,
-    };
-    for viewer in 0..2 {
-        let obs = Observation::for_player(s.game(), PlayerId(viewer));
-        let encoded = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-        assert_eq!(
-            encoded.row("agent_player", 0)[ATTACKED],
-            f32::from(attacker == Some(viewer))
-        );
-        assert_eq!(
-            encoded.row("opponent_player", 0)[ATTACKED],
-            f32::from(attacker == Some(1 - viewer))
-        );
-        assert_eq!(obs.agent.turn_history.attacked, attacker == Some(viewer));
-        assert_eq!(
-            obs.opponent.turn_history.attacked,
-            attacker == Some(1 - viewer)
-        );
-    }
 }
 
 #[test]
@@ -1656,7 +1633,7 @@ fn attack_batch_thresholds_counts_and_raid_listeners() {
         );
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
-        for token in ["Food", "Goblin"] {
+        for token in ["Food Token", "Goblin Token"] {
             assert_eq!(
                 s.battlefield_permanents_named(0, token).len(),
                 usize::from(declared > 0),
@@ -2256,7 +2233,7 @@ fn power_batch_suki_triggers_once_under_kataras_doubler() {
         move_card(&mut s, object, ZoneType::Graveyard);
         s.pass_priority();
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Ally").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 1);
     }
 }
 
@@ -2987,7 +2964,7 @@ fn goblin_negotiation_creates_a_goblin_for_each_excess_damage() {
         choose_mode(&mut s, x);
         assert!(s.choose_target(Target::Permanent(ogre)));
         settle(&mut s);
-        let made = s.battlefield_permanents_named(0, "Goblin");
+        let made = s.battlefield_permanents_named(0, "Goblin Token");
         assert_eq!(made.len(), goblins, "X = {x}");
         assert!(s.game().state.permanents[ogre].is_none(), "X = {x}");
         if later_player_damage {
@@ -3098,10 +3075,10 @@ fn hare_apparent_makes_a_rabbit_for_each_other_hare_apparent_you_control() {
     s.force_permanent_on_battlefield(0, "Hare Apparent");
     s.force_permanent_on_battlefield(1, "Hare Apparent");
     enter_and_settle(&mut s, "Hare Apparent");
-    assert_eq!(s.battlefield_permanents_named(0, "Rabbit").len(), 2);
-    assert!(s.battlefield_permanents_named(1, "Rabbit").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 2);
+    assert!(s.battlefield_permanents_named(1, "Rabbit Token").is_empty());
     enter_and_settle(&mut s, "Hare Apparent");
-    assert_eq!(s.battlefield_permanents_named(0, "Rabbit").len(), 5);
+    assert_eq!(s.battlefield_permanents_named(0, "Rabbit Token").len(), 5);
 }
 
 /// Ingenious Leonin targets another attacking creature its controller
@@ -3261,14 +3238,52 @@ fn revenge_of_the_rats_counts_creature_cards_and_flashes_back() {
     plant_in_graveyard(&mut s, 1, "Gray Ogre");
     let spell = cast(&mut s, "Revenge of the Rats");
     settle(&mut s);
-    let rats = s.battlefield_permanents_named(0, "Rat");
+    let rats = s.battlefield_permanents_named(0, "Rat Token");
     assert_eq!(rats.len(), 2);
     assert!(rats.iter().all(|rat| tapped(&s, *rat)));
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
     cast_card(&mut s, spell);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Rat").len(), 4);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 4);
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+/// With two Doubling Seasons the controller orders the replacements; the
+/// pending creation names the entry term the card set (CR 111.2), so it reads
+/// as one tapped Rat token.
+#[test]
+fn revenge_of_the_rats_pending_creation_reads_tapped() {
+    use crate::support::{game::plant_in_graveyard, play::cast};
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    let mut s = five_color_setup(&["Revenge of the Rats", "Gray Ogre", "Doubling Season"]);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    cast(&mut s, "Revenge of the Rats");
+    let mut lines = Vec::new();
+    for _ in 0..20 {
+        let context = s.game().decision_context(PlayerId(0));
+        lines.extend(
+            context
+                .into_iter()
+                .flat_map(|context| context.pending)
+                .filter(|line| line.starts_with("Pending: create")),
+        );
+        let settled = s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty();
+        if !lines.is_empty() || settled {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    assert_eq!(lines, ["Pending: create 1 tapped Rat token."], "{lines:?}");
 }
 
 #[test]
@@ -3363,10 +3378,10 @@ fn fishing_pole_baits_by_tapping_itself_and_fishes_when_its_creature_untaps() {
     // Untapping in the untap step triggers, and the Fish arrives in upkeep.
     let pending = s.game().clone();
     s.advance_to_active_step(1, StepKind::Main);
-    assert!(s.battlefield_permanents_named(0, "Fish").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Fish Token").is_empty());
     s.advance_to_active_step(0, StepKind::Upkeep);
     settle(&mut s);
-    let fish = s.battlefield_permanents_named(0, "Fish");
+    let fish = s.battlefield_permanents_named(0, "Fish Token");
     assert_eq!(fish.len(), 1);
     assert_eq!(s.game().characteristics(fish[0]).pt(), (1, 1));
     assert_eq!(counters_of(&s, pole, Bait), 0);
@@ -3377,7 +3392,7 @@ fn fishing_pole_baits_by_tapping_itself_and_fishes_when_its_creature_untaps() {
     s.advance_to_active_step(0, StepKind::Upkeep);
     settle(&mut s);
     assert!(tapped(&s, ogre));
-    assert!(s.battlefield_permanents_named(0, "Fish").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Fish Token").is_empty());
     assert_eq!(counters_of(&s, pole, Bait), 1);
 
     // Without bait, untapping catches nothing.
@@ -3386,7 +3401,7 @@ fn fishing_pole_baits_by_tapping_itself_and_fishes_when_its_creature_untaps() {
     s.advance_to_active_step(0, StepKind::Upkeep);
     settle(&mut s);
     assert!(!tapped(&s, ogre));
-    assert!(s.battlefield_permanents_named(0, "Fish").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Fish Token").is_empty());
 }
 
 /// Two Fishing Poles on one creature grant two activations that differ only
@@ -3916,7 +3931,7 @@ fn arahbo_and_helpful_hunter_resolve_in_either_order() {
     use managym::agent::action::ActionSpaceKind;
     let mut s = five_color_setup(&["Arahbo, the First Fang", "Helpful Hunter"]);
     enter_and_settle(&mut s, "Arahbo, the First Fang");
-    let original = s.battlefield_permanents_named(0, "Cat");
+    let original = s.battlefield_permanents_named(0, "Cat Token");
     assert_eq!(original.len(), 1);
     let hand = s.zone_size(0, ZoneType::Hand);
     let hunter = library_card(&s, 0, "Helpful Hunter");
@@ -3936,11 +3951,11 @@ fn arahbo_and_helpful_hunter_resolve_in_either_order() {
         );
         after_first.push((
             s.zone_size(0, ZoneType::Hand) - hand,
-            s.battlefield_permanents_named(0, "Cat").len() - 1,
+            s.battlefield_permanents_named(0, "Cat Token").len() - 1,
         ));
         settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
-        let cats = s.battlefield_permanents_named(0, "Cat");
+        let cats = s.battlefield_permanents_named(0, "Cat Token");
         assert_eq!(cats.len(), 2);
         assert!(cats.contains(&original[0]));
         for cat in cats {
@@ -3969,7 +3984,7 @@ fn token_copy_of_arahbo_triggers_on_its_own_entry_once() {
     settle(&mut s);
     let copy = permanent_named(&s, "Arahbo, the First Fang");
     assert!(!s.game().state[card_of(&s, copy)].is_card());
-    let cats = s.battlefield_permanents_named(0, "Cat");
+    let cats = s.battlefield_permanents_named(0, "Cat Token");
     assert_eq!(cats.len(), 1);
     assert_eq!(s.game().characteristics(cats[0]).pt(), (2, 2));
 }
@@ -3983,7 +3998,7 @@ fn anthem_bonuses_parent_and_its_cat_while_in_play() {
         .unwrap();
     enter_and_settle(&mut s, "Prideful Parent");
     let parent = permanent_named(&s, "Prideful Parent");
-    let cats = s.battlefield_permanents_named(0, "Cat");
+    let cats = s.battlefield_permanents_named(0, "Cat Token");
     assert_eq!(cats.len(), 1);
     let assert_board = |s: &crate::support::game::Scenario, bonus: i32| {
         let view = s.game().characteristics(parent);
@@ -4145,7 +4160,7 @@ fn token_producer_eager_trufflesnout() {
     s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
     attack_with(&mut s, source);
     s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
-    let tokens = s.battlefield_permanents_named(0, "Food");
+    let tokens = s.battlefield_permanents_named(0, "Food Token");
     assert_eq!(tokens.len(), 1);
 }
 
@@ -4198,7 +4213,7 @@ fn foundations_spell_goblin_surprise() {
     cast(&mut s, "Goblin Surprise");
     choose_mode(&mut s, 1);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Goblin").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
 }
 
 #[test]
@@ -6019,6 +6034,45 @@ fn reassembling_skeleton_returns_only_its_activated_appearance_tapped() {
     );
 }
 
+/// Academy names an ability's source in a public zone only while it is the
+/// exact appearance that activated it (CR 400.7): a graveyard card that left
+/// and returned is a new object, though it keeps its public card id.
+#[test]
+fn reassembling_skeleton_ability_names_its_graveyard_source_until_it_moves() {
+    use crate::support::{game::move_from_library, play::activate_card};
+    use managym::agent::observation::Observation;
+    use managym::experience::SubjectRef;
+    let mut s = five_color_setup(&["Reassembling Skeleton"]);
+    s.set_player_mana_pool(0, "1B");
+    let skeleton = move_from_library(&mut s, 0, "Reassembling Skeleton", ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, skeleton, 0);
+    let key = format!("stack_source:{}", s.game().state.stack_objects[0].id().0);
+    let graveyard_id = |s: &Scenario| -> u32 {
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        let [card] = observation
+            .agent_cards
+            .iter()
+            .filter(|card| card.zone == ZoneType::Graveyard)
+            .collect::<Vec<_>>()[..]
+        else {
+            panic!("one graveyard card");
+        };
+        card.id as u32
+    };
+    let Some(SubjectRef::Object { id }) = s.game().presentation_subjects().get(&key).cloned()
+    else {
+        panic!("the graveyard source is named");
+    };
+    assert_eq!(id.entity, graveyard_id(&s));
+
+    let exiled = move_card(&mut s, skeleton, ZoneType::Exile);
+    assert!(!s.game().presentation_subjects().contains_key(&key));
+    move_card(&mut s, exiled, ZoneType::Graveyard);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(!s.game().presentation_subjects().contains_key(&key));
+}
+
 #[test]
 fn suspicious_shambler_exiles_as_cost_and_creates_two_zombies() {
     use crate::support::{game::move_from_library, inspect::zone_of, play::activate_card};
@@ -6038,9 +6092,9 @@ fn suspicious_shambler_exiles_as_cost_and_creates_two_zombies() {
     s.game_mut().scenario_refresh_priority().unwrap();
     activate_card(&mut s, card, 0);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
-    assert!(s.battlefield_permanents_named(0, "Zombie").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Zombie Token").is_empty());
     settle(&mut s);
-    let zombies = s.battlefield_permanents_named(0, "Zombie");
+    let zombies = s.battlefield_permanents_named(0, "Zombie Token");
     assert_eq!(zombies.len(), 2);
     for id in zombies {
         let view = s.game().characteristics(id);
@@ -6718,7 +6772,7 @@ fn redcap_makes_nonblocking_rats_and_trades_one_for_a_counter_and_a_card() {
     };
     let mut s = five_color_setup(&["Redcap Gutter-Dweller", "Gray Ogre"]);
     enter_and_settle(&mut s, "Redcap Gutter-Dweller");
-    let rats = s.battlefield_permanents_named(0, "Rat");
+    let rats = s.battlefield_permanents_named(0, "Rat Token");
     assert_eq!(rats.len(), 2);
     let redcap = permanent_named(&s, "Redcap Gutter-Dweller");
 
@@ -6774,7 +6828,10 @@ fn redcap_makes_nonblocking_rats_and_trades_one_for_a_counter_and_a_card() {
     )));
     choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
     settle(&mut declined);
-    assert_eq!(declined.battlefield_permanents_named(0, "Rat").len(), 2);
+    assert_eq!(
+        declined.battlefield_permanents_named(0, "Rat Token").len(),
+        2
+    );
     assert_eq!(zone_of(&declined, card), Some(ZoneType::Library));
 
     let rat = s.game().state.permanents[rats[0]].as_ref().unwrap().object;
@@ -6790,7 +6847,7 @@ fn redcap_makes_nonblocking_rats_and_trades_one_for_a_counter_and_a_card() {
         |a| matches!(a, Action::SelectCard { object, .. } if *object == rat),
     );
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Rat").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
     assert_eq!(
         s.game().state.permanents[redcap]
             .as_ref()
@@ -8244,7 +8301,9 @@ fn departure_kykar_modes_blink_another_creature_or_create_a_flying_spirit() {
     let root = s.snapshot();
     command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
     settle(&mut s);
-    let spirit = s.game().characteristics(permanent_named(&s, "Spirit"));
+    let spirit = s
+        .game()
+        .characteristics(permanent_named(&s, "Spirit Token"));
     assert!(spirit.keywords.has(Keyword::Flying) && spirit.colors.contains(&Color::White));
     assert_eq!(spirit.pt(), (1, 1));
     s.restore(&root);
@@ -8315,7 +8374,7 @@ fn departure_granted_returns_follow_owner_controller_and_one_incarnation() {
     assert_eq!(controller(&s, returned), PlayerId(1));
     assert!(tapped(&s, returned));
     assert_eq!(s.game().characteristics(returned).pt(), (2, 2));
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     // The grant belonged to the departed appearance.
     move_card(&mut s, card, ZoneType::Graveyard);
     stack_departures(&mut s);
@@ -8335,8 +8394,8 @@ fn departure_granted_returns_follow_owner_controller_and_one_incarnation() {
     s.game_mut().move_object(token_object, ZoneType::Graveyard);
     stack_departures(&mut s);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Spirit").is_empty());
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Spirit Token").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 
     // Malice returns the owner's card tapped with one +1/+1 counter.
     s.restore(&root);
@@ -9608,7 +9667,9 @@ fn sylvan_scavenging_end_step_counters_or_creates_raccoon_with_ferocious() {
     pass_until(&mut s, ActionSpaceKind::Modal);
     choose_mode(&mut s, 1);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Raccoon").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Raccoon Token")
+        .is_empty());
 
     // Mode 1 with power 4+: creates a 3/3 green Raccoon token.
     let mut s = five_color_setup(&["Sylvan Scavenging", "Craw Wurm"]);
@@ -9832,10 +9893,8 @@ fn abyssal_harvester_exiles_this_turns_graveyard_creature_copies_as_nightmare_an
     };
     use managym::{
         agent::{
-            action::ActionSpaceKind,
-            observation::Observation,
-            observation_encoder::ObservationEncoderConfig,
-            observation_layout::card as card_col,
+            action::ActionSpaceKind, observation::Observation,
+            observation_encoder::ObservationEncoderConfig, observation_layout::card as card_col,
             observation_rows::InputRows,
         },
         state::{game_object::Target, player::ManaPayment},

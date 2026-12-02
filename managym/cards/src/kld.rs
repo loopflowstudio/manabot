@@ -70,10 +70,7 @@ fn dramatic_reversal() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::untap(ObjectSelector::each_you_control(
-                CardPredicate {
-                    not_card_types: vec![CardType::Land],
-                    ..Default::default()
-                },
+                CardPredicate::nonland(),
             ))],
             text_box: text_box.into(),
             ..Default::default()

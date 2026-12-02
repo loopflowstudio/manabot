@@ -13,7 +13,9 @@ use serde::Serialize;
 
 use crate::{
     agent::{
-        ability_description::{effects_description, mana_description},
+        ability_description::{
+            counter_description, effects_description, mana_description, token_copies_description,
+        },
         continuation::{ContinuationFrame, VisibleReference},
     },
     cards::{
@@ -31,13 +33,13 @@ use crate::{
         },
     },
     state::{
-        ability::{Ability, Effect},
+        ability::{ContextRead, Effect},
         card::CardDefId,
         game_object::{CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
         permanent::EntryChoice,
-        stack_object::SpellLki,
+        stack_object::{SpellLki, StackObject},
     },
 };
 
@@ -550,7 +552,9 @@ impl<'a> Projection<'a> {
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
-            FrameCompletion::Continue => self.field("return", &"turn action"),
+            FrameCompletion::Continue | FrameCompletion::PlayLand => {
+                self.field("return", &"turn action")
+            }
             FrameCompletion::EndTurn => {
                 self.summary(|| {
                     "The turn is ending. Cleanup follows the state-based actions.".into()
@@ -627,9 +631,13 @@ impl<'a> Projection<'a> {
             FrameCompletion::Activated {
                 ability,
                 source_after_cost,
+                cycling,
             } => {
                 self.paid_summary();
                 self.field("return", &"paid activation");
+                if *cycling {
+                    self.field("cycling", cycling);
+                }
                 self.object("activation source", ability.source_object());
                 self.field("controller", &ability.controller);
                 self.field("ability", &ability.ability_index);
@@ -1096,6 +1104,12 @@ impl<'a> Projection<'a> {
                 } => {
                     self.field("create tokens", &(controller, count));
                     self.entry(entry);
+                    // CR 508.4: the defender is chosen as each token enters, so
+                    // before then only the creation binding says it will attack.
+                    let attacking = entry.attack_target.is_some()
+                        || (matches!(batch.binding, EventBinding::Created { attacking: true })
+                            && self.game.state.combat.is_some()
+                            && *controller == self.game.active_player());
                     match definition.as_ref() {
                         TokenSource::Registered(key) => {
                             let content = default_content_pack();
@@ -1106,8 +1120,17 @@ impl<'a> Projection<'a> {
                                     ..Default::default()
                                 },
                             );
-                            let name = content.token_name(key);
-                            self.summary(|| format!("Pending: create {count} {name} tokens."));
+                            self.summary(|| {
+                                format!(
+                                    "Pending: {}.",
+                                    pending_tokens_description(
+                                        *count,
+                                        &content.token_noun(key),
+                                        entry,
+                                        attacking,
+                                    )
+                                )
+                            });
                         }
                         TokenSource::Copy { values, exceptions } => {
                             let CopiableValues {
@@ -1140,6 +1163,12 @@ impl<'a> Projection<'a> {
                                 );
                             }
                             self.field("copy exceptions", &(copy, exceptions));
+                            self.summary(|| {
+                                format!(
+                                    "Pending: {}.",
+                                    token_copies_description(*count, &definition.name, exceptions)
+                                )
+                            });
                             self.note(|| {
                                 format!(
                                     "Create {count} token copies of {} with {exceptions:?}",
@@ -1362,40 +1391,15 @@ pub(crate) fn project_pending_payment(
     out.finish(frame);
 }
 
-fn trigger_reads<'a>(
-    face: impl FnOnce() -> Option<&'a crate::state::card::PrintedCharacteristics>,
-    index: usize,
-    inline: Option<&[Effect]>,
-    effect_reads: fn(&Effect) -> bool,
-    ability_reads: fn(&Ability) -> bool,
-) -> bool {
-    match inline {
-        Some(effects) => effects.iter().any(effect_reads),
-        None => face()
-            .and_then(|face| face.abilities.get(index))
-            .is_some_and(ability_reads),
-    }
-}
-
-impl Game {
-    pub(super) fn stack_object_reads(
-        &self,
-        object: &crate::state::stack_object::StackObject,
-        effect_reads: fn(&Effect) -> bool,
-        ability_reads: fn(&Ability) -> bool,
-    ) -> bool {
-        use crate::state::stack_object::StackObject;
-        match object {
-            StackObject::ActivatedAbility(ability) => ability.effects.iter().any(effect_reads),
-            StackObject::TriggeredAbility(ability) => trigger_reads(
-                || Some(crate::flow::resolution::stacked_trigger_face(ability)),
-                ability.ability_index,
-                ability.inline_effects.as_deref(),
-                effect_reads,
-                ability_reads,
-            ),
-            StackObject::Spell(_) => false,
+pub(super) fn stack_object_reads(object: &StackObject, read: ContextRead) -> bool {
+    match object {
+        StackObject::ActivatedAbility(ability) => {
+            ability.effects.iter().any(|effect| effect.reads(read))
         }
+        StackObject::TriggeredAbility(ability) => {
+            crate::flow::resolution::stacked_trigger_rule(ability).reads(read)
+        }
+        StackObject::Spell(_) => false,
     }
 }
 
@@ -1436,28 +1440,24 @@ pub(crate) fn project_division(
 /// Both text and policy read these same public facts.
 pub(crate) fn project_stack_object(
     game: &Game,
-    object: &crate::state::stack_object::StackObject,
+    object: &StackObject,
     viewer: PlayerId,
     frame: &mut ContinuationFrame,
     text: bool,
 ) {
-    use crate::state::stack_object::StackObject;
     let mut out = Projection::new(game, viewer, text);
     if let StackObject::Spell(spell) = object {
         out.division(&spell.targets, &spell.target_shares);
     }
     // "The number of soul counters on this artifact" after it was sacrificed
     // to pay the cost: the source's last known information (CR 608.2h).
-    if game.stack_object_reads(object, Effect::reads_source_lki, Ability::reads_source_lki) {
+    if stack_object_reads(object, ContextRead::SourceLki) {
         out.retained_object(object.source_object());
     }
     if let StackObject::TriggeredAbility(ability) = object {
         if let Some(target) = ability.context.filter(|_| {
-            game.stack_object_reads(
-                object,
-                Effect::reads_triggering_object,
-                Ability::reads_triggering_object,
-            )
+            crate::flow::resolution::stacked_trigger_rule(ability)
+                .reads(ContextRead::TriggeringObject)
         }) {
             out.retained_target(target);
         }
@@ -1481,13 +1481,8 @@ pub(crate) fn project_pending_trigger(
         out.field("DamageEvent::Amount", &frame.trigger_damage);
     }
     if let Some(target) = trigger.context.filter(|_| {
-        trigger_reads(
-            || game.pending_trigger_face(trigger),
-            trigger.ability_index,
-            trigger.inline_effects.as_deref(),
-            Effect::reads_triggering_object,
-            Ability::reads_triggering_object,
-        )
+        game.pending_trigger_rule(trigger)
+            .is_some_and(|rule| rule.reads(ContextRead::TriggeringObject))
     }) {
         out.retained_target(target);
     }
@@ -2039,6 +2034,48 @@ pub(crate) fn project_decision(
         | Decision::NameCard { .. } => return,
     }
     out.finish(frame);
+}
+
+/// "create 2 tapped Rat tokens attacking with a +1/+1 counter on each": the
+/// resolved count and the entry terms replacements settled (CR 111.2, 508.4,
+/// 614.1c), so the sentence matches what will enter.
+fn pending_tokens_description(
+    count: i32,
+    noun: &str,
+    entry: &ZoneEntry,
+    attacking: bool,
+) -> String {
+    let plural = count != 1;
+    let mut text = format!(
+        "create {count} {}{noun}{}",
+        if entry.tapped { "tapped " } else { "" },
+        if plural { "s" } else { "" },
+    );
+    if attacking {
+        text.push_str(" attacking");
+    }
+    let counters: Vec<String> = entry
+        .counters
+        .iter()
+        .map(|(kind, amount)| {
+            let name = counter_description(kind);
+            if amount == 1 {
+                let article = if name.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                    "an"
+                } else {
+                    "a"
+                };
+                format!("{article} {name} counter")
+            } else {
+                format!("{amount} {name} counters")
+            }
+        })
+        .collect();
+    if !counters.is_empty() {
+        let each = if plural { "each" } else { "it" };
+        text.push_str(&format!(" with {} on {each}", counters.join(" and ")));
+    }
+    text
 }
 
 #[cfg(test)]

@@ -8,7 +8,10 @@
 
 use std::sync::Arc;
 
-use super::decision::Decision;
+use super::{
+    decision::{Decision, EffectFrame},
+    statics::Asker,
+};
 use crate::state::{
     ability::{Actor, EffectValue},
     card::{
@@ -21,7 +24,9 @@ use crate::{
     state::{
         card::{CardDefId, Keyword, ReplacementEffect, StaticAbility},
         effect::{ContinuousEffect, Modification},
-        game_object::{CardId, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId},
+        game_object::{
+            AbilitySource, CardId, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId,
+        },
         permanent::{CounterKind, Counters, SpellEntry},
         zone::ZoneType,
     },
@@ -185,6 +190,15 @@ fn entry_x<S: serde::Serializer>(
 }
 
 impl ZoneEntry {
+    fn replacement_frame(&self, controller: PlayerId, source: ObjectId) -> EffectFrame {
+        EffectFrame {
+            source_identity: Some(AbilitySource::exact(source)),
+            kicked: self.spell.as_ref().is_some_and(|spell| spell.kicked),
+            x: self.spell.as_ref().map_or(0, |spell| i32::from(spell.x)),
+            ..EffectFrame::new(controller, Vec::new())
+        }
+    }
+
     pub(super) fn manifested(controller: PlayerId) -> Self {
         Self {
             face: EntryFace::Manifested,
@@ -1258,13 +1272,16 @@ impl Game {
             }
             results.push(result);
         }
-        // CR 701.20d: a revealed library card becomes a new object when
-        // shuffled. Renew it after all simultaneous moves have used the
-        // pre-shuffle ordering. No zone-change event or arrival is produced.
+        // All simultaneous moves have used the pre-shuffle ordering. Include
+        // the replacement's same-zone reveals in the shuffle's retirement.
         for (owner, revealed) in shuffles {
-            if let Some(object) = revealed {
+            if let Some(object) = revealed
+                .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Library))
+            {
                 self.state
-                    .mint_appearance(object, owner, ZoneType::Library, false);
+                    .library_top_exposure_mut(owner)
+                    .revealed
+                    .insert(object);
             }
             self.shuffle_library(owner);
         }
@@ -1354,7 +1371,9 @@ impl Game {
                     .scope_players(&scope, player, Some(object), None)
                     .into_iter()
                     .flat_map(|seat| self.iter_battlefield_permanents(seat))
-                    .filter(|id| self.permanent_matches_predicate(*id, predicate))
+                    .filter(|id| {
+                        self.permanent_matches_predicate(*id, predicate, Asker::Source(object))
+                    })
                     .collect();
                 if !candidates.is_empty() {
                     return Some(MemberQuestion {
@@ -1505,7 +1524,9 @@ impl Game {
                 .layer_board()
                 .land_type_overwrites
                 .iter()
-                .any(|predicate| self.entry_matches_predicate(object, entry, predicate))
+                .any(|(source, predicate)| {
+                    self.entry_matches_predicate(object, entry, predicate, Asker::Source(*source))
+                })
             {
                 return &[];
             }
@@ -1829,9 +1850,9 @@ impl Game {
             } => {
                 face.is_card()
                     && if in_hand {
-                        self.printing_matches_predicate(object, predicate)
+                        self.printing_matches_predicate(object, predicate, Asker::Source(source))
                     } else {
-                        self.object_matches_predicate(object, predicate)
+                        self.object_matches_predicate(object, predicate, Asker::Source(source))
                     }
             }
             _ => false,
@@ -1886,9 +1907,13 @@ impl Game {
                 self.counter_replacements(
                     controller,
                     provenance.is_effect(),
-                    |affected, predicate| {
+                    |source, affected, predicate| {
                         affected.is_none_or(|k| k == *kind)
-                            && self.permanent_matches_predicate(id, predicate)
+                            && self.permanent_matches_predicate(
+                                id,
+                                predicate,
+                                Asker::Source(source),
+                            )
                     },
                 )
                 .collect()
@@ -1912,10 +1937,10 @@ impl Game {
                 let Some(permanent) = &self.state.permanents[id] else {
                     return Vec::new();
                 };
-                self.matching_replacements(None, |_, controller, effect| {
+                self.matching_replacements(None, |source, controller, effect| {
                     matches!(effect, ReplacementEffect::ExileIfWouldDie { controlled_by, predicate }
                         if controlled_by.includes(controller, permanent.controller)
-                            && self.permanent_matches_predicate(id, predicate))
+                            && self.permanent_matches_predicate(id, predicate, Asker::Source(source)))
                 })
                 .collect()
             }
@@ -1931,12 +1956,17 @@ impl Game {
             candidates.extend(self.counter_replacements(
                 self.entry_controller(object, entry),
                 true,
-                |affected, predicate| {
+                |source, affected, predicate| {
                     entry
                         .counters
                         .iter()
                         .any(|(kind, count)| count > 0 && affected.is_none_or(|k| k == kind))
-                        && self.entry_matches_predicate(object, entry, predicate)
+                        && self.entry_matches_predicate(
+                            object,
+                            entry,
+                            predicate,
+                            Asker::Source(source),
+                        )
                 },
             ));
         }
@@ -1947,11 +1977,12 @@ impl Game {
         &'a self,
         controller: PlayerId,
         from_effect: bool,
-        applies: impl Fn(Option<CounterKind>, &crate::state::predicate::CardPredicate) -> bool + 'a,
+        applies: impl Fn(ObjectId, Option<CounterKind>, &crate::state::predicate::CardPredicate) -> bool
+            + 'a,
     ) -> impl Iterator<Item = ReplacementCandidate> + 'a {
-        self.matching_replacements(Some(controller), move |_, _, effect| {
+        self.matching_replacements(Some(controller), move |source, _, effect| {
             matches!(effect, ReplacementEffect::ModifyCounters { kind, predicate, effects_only, .. }
-                if (!effects_only || from_effect) && applies(*kind, predicate))
+                if (!effects_only || from_effect) && applies(source, *kind, predicate))
         })
     }
 
@@ -2059,6 +2090,7 @@ impl Game {
                         object,
                         entry,
                         entering_controller,
+                        object,
                     ) =>
                     {
                         effect.clone()
@@ -2066,7 +2098,13 @@ impl Game {
                     ReplacementEffect::EntersTappedUnlessControls { predicate }
                         if !self
                             .iter_battlefield_permanents(entering_controller)
-                            .any(|id| self.permanent_matches_predicate(id, predicate)) =>
+                            .any(|id| {
+                                self.permanent_matches_predicate(
+                                    id,
+                                    predicate,
+                                    Asker::Source(object),
+                                )
+                            }) =>
                     {
                         ReplacementEffect::EntersTapped
                     }
@@ -2109,8 +2147,8 @@ impl Game {
                         condition,
                         ..
                     } if source != object
-                        && self.entry_matches_predicate(object, entry, predicate)
-                        && self.entry_condition(condition.as_ref(), object, entry, entering_controller)
+                        && self.entry_matches_predicate(object, entry, predicate, Asker::Source(source))
+                        && self.entry_condition(condition.as_ref(), object, entry, entering_controller, source)
                 )
             },
         ));
@@ -2124,7 +2162,8 @@ impl Game {
                 }
                 _ => return,
             };
-            if self.entry_matches_predicate(object, entry, predicate) {
+            if self.entry_matches_predicate(object, entry, predicate, Asker::Source(source.object))
+            {
                 entries.push(ReplacementCandidate::printed_static(
                     source.object,
                     source.index,
@@ -2153,6 +2192,7 @@ impl Game {
         object: ObjectId,
         entry: &ZoneEntry,
         controller: PlayerId,
+        source: ObjectId,
     ) -> bool {
         match condition {
             Some(crate::state::ability::Condition::CastFrom { zone, owner }) => {
@@ -2161,10 +2201,8 @@ impl Game {
                 })
             }
             Some(condition) => {
-                let mut frame = crate::flow::decision::EffectFrame::new(controller, Vec::new());
-                frame.kicked = entry.spell.as_ref().is_some_and(|s| s.kicked);
-                frame.x = entry.spell.as_ref().map_or(0, |s| i32::from(s.x));
-                self.condition_holds(condition, controller, Some(&frame), Some(object), None)
+                let frame = entry.replacement_frame(controller, source);
+                self.check_condition(condition, controller, Some(&frame))
             }
             None => true,
         }
@@ -2184,7 +2222,9 @@ impl Game {
         (filter.by == Actor::AnyPlayer
             || source_controller.is_some_and(|p| filter.by.includes(controller, p)))
             && filter.predicate.as_ref().is_none_or(|predicate| {
-                damage_source.is_some_and(|dmg| self.spell_matches_predicate(dmg, predicate))
+                damage_source.is_some_and(|dmg| {
+                    self.spell_matches_predicate(dmg, predicate, Asker::Source(replacement_source))
+                })
             })
     }
 
@@ -2205,7 +2245,11 @@ impl Game {
                 ProposedDamageTarget::Object(object) => {
                     (!recipient.except_source || object != replacement_source)
                         && recipient.permanents.as_ref().is_some_and(|predicate| {
-                            self.object_matches_predicate(object, predicate)
+                            self.object_matches_predicate(
+                                object,
+                                predicate,
+                                Asker::Source(replacement_source),
+                            )
                         })
                 }
             }
@@ -2338,12 +2382,15 @@ impl Game {
                 },
                 ReplacementEffect::EntersWithCounters { kind, count, .. },
             ) => {
-                let mut frame = super::decision::EffectFrame::new(
-                    self.entry_controller(*object_id, entry),
-                    Vec::new(),
-                );
-                frame.x = entry.spell.as_ref().map_or(0, |spell| i32::from(spell.x));
-                let amount = self.effect_value_with_chosen(count, &frame, entry.chosen.as_ref());
+                let source = candidate.source();
+                let frame =
+                    entry.replacement_frame(self.entry_controller(*object_id, entry), source);
+                // Only the entering object's own replacement reads its prospective choice.
+                let asker = match &entry.chosen {
+                    Some(chosen) if source == *object_id => Asker::Entering(source, chosen),
+                    _ => Asker::Frame(&frame),
+                };
+                let amount = self.effect_value_in(count, &frame, None, asker);
                 entry.counters.change(*kind, amount.max(0));
             }
             _ => {}

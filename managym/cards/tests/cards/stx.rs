@@ -119,10 +119,12 @@ fn eyetwitch_and_poxbearer_deaths_keep_their_different_rewards() {
         assert!(s.game().state.permanents[target].is_none());
         match name {
             "Pretending Poxbearers" => {
-                assert_eq!(s.battlefield_permanents_named(0, "Ally").len(), 1)
+                assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 1)
             }
-            "Knowledge Seeker" => assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1),
-            _ => assert_eq!(s.battlefield_permanents_named(0, "Ally").len(), 0),
+            "Knowledge Seeker" => {
+                assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1)
+            }
+            _ => assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 0),
         }
     }
 }

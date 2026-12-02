@@ -1,3 +1,4 @@
+import type { CardFace } from '$lib/card-faces.svelte';
 import { describe, expect, it } from 'vitest';
 import type { PlayerState } from '$lib/types';
 import {
@@ -5,7 +6,6 @@ import {
   buildSelfTracker,
   parseManaValue,
   probAtLeastOne,
-  type TrackerCardFace,
 } from './deck-tracker';
 
 function basePlayer(overrides: Partial<PlayerState> = {}): PlayerState {
@@ -26,7 +26,7 @@ function basePlayer(overrides: Partial<PlayerState> = {}): PlayerState {
   };
 }
 
-const FACES: Record<string, TrackerCardFace> = {
+const FACES: Record<string, CardFace> = {
   Island: { cost: '', colors: [], type_line: 'Basic Land — Island', keywords: [], power: null, toughness: null },
   Mountain: { cost: '', colors: [], type_line: 'Basic Land — Mountain', keywords: [], power: null, toughness: null },
   'Firebending Lesson': { cost: '{R}', colors: ['R'], type_line: 'Sorcery — Lesson', keywords: [], power: null, toughness: null },
@@ -105,7 +105,7 @@ describe('deck-tracker', () => {
       unseen_counts: { '23': 1, '370': 7 },
     });
     const defNames = { '23': 'Airbender Ascension', '370': 'Plains' };
-    const faces: Record<string, TrackerCardFace> = {
+    const faces: Record<string, CardFace> = {
       'Airbender Ascension': { cost: '{1}{W}', colors: ['W'], type_line: 'Enchantment', keywords: [], power: null, toughness: null },
       Plains: { cost: '', colors: [], type_line: 'Basic Land — Plains', keywords: [], power: null, toughness: null },
     };

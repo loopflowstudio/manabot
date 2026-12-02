@@ -1184,8 +1184,7 @@ impl Game {
                 end: LibraryEnd::Top,
                 ..
             } => {
-                // The visible library segment is top-first. Its first
-                // `next` cards have already been ordered by the player.
+                // The order's first `next` choices have been committed.
                 frame.mode = Some(*next);
             }
             Decision::SelectCards {

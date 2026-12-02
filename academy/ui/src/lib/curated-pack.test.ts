@@ -37,6 +37,17 @@ describe('curated matchup pack', () => {
     }
   });
 
+  it('finds a frozen token identity by its CR 111.4 name', () => {
+    expect(resolveTreatment('Ally Token')).toEqual(resolveTreatment('Ally'));
+    expect(resolveTreatment('Clue Token')).toEqual(resolveTreatment('Clue'));
+    expect(resolveTreatment('Clue Token').identityKind).toBe('token');
+  });
+
+  it('never resolves a token name to the card it ends like', () => {
+    expect(resolveTreatment('Island').identityKind).toBe('card');
+    expect(resolveTreatment('Island Token').source).toBe('fallback');
+  });
+
   it('uses a stable UTF-8 fallback without remote assets', () => {
     const first = resolveTreatment('Unknown Snow-Covered Æther Card');
     const second = resolveTreatment('Unknown Snow-Covered Æther Card');

@@ -23,7 +23,7 @@ fn lathril_makes_elves_from_combat_damage_and_drains_by_tapping_ten() {
     attack_with(&mut s, lathril);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.assert_life(1, 18);
-    let elves = s.battlefield_permanents_named(0, "Elf Warrior");
+    let elves = s.battlefield_permanents_named(0, "Elf Warrior Token");
     assert_eq!(elves.len(), 2);
     for elf in &elves {
         let view = s.game().characteristics(*elf);
@@ -48,7 +48,7 @@ fn lathril_makes_elves_from_combat_damage_and_drains_by_tapping_ten() {
         .unwrap();
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate(&s, lathril));
-    let elves = s.battlefield_permanents_named(0, "Elf Warrior");
+    let elves = s.battlefield_permanents_named(0, "Elf Warrior Token");
     assert_eq!(elves.len(), 10);
     activate(&mut s, lathril, 0);
     for elf in &elves {

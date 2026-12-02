@@ -973,6 +973,7 @@ impl Game {
             // Duplicate views of another fact, or scheduling markers without a board change.
             GameEvent::AttackersDeclared { .. }
             | GameEvent::CombatAttackersDeclared { .. }
+            | GameEvent::BlocksAssigned { .. }
             | GameEvent::BlockersDeclared { .. }
             | GameEvent::CombatDamageDealt { .. }
             | GameEvent::CombatDamageToPlayers { .. }
@@ -982,6 +983,7 @@ impl Game {
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::Scried { .. }
             | GameEvent::CardsLeftGraveyard { .. }
+            | GameEvent::CardCycled { .. }
             | GameEvent::SourceDealtDamage { .. }
             | GameEvent::StepStarted { .. } => return,
         };
