@@ -457,6 +457,17 @@ fn cr_603_8_waiting_state_trigger_is_projected_during_a_later_choice() {
         .continuation_frames(PlayerId(1))
         .iter()
         .all(|frame| frame.kind != 7 && frame.kind != 5));
+    // Academy's decision context names the waiting occurrence once, for its
+    // controller only.
+    let pending = s.game().decision_context(PlayerId(0)).unwrap().pending;
+    let waiting: Vec<_> = pending
+        .iter()
+        .filter(|line| line.starts_with("Triggered, waiting"))
+        .collect();
+    assert_eq!(waiting.len(), 1, "{pending:#?}");
+    assert!(waiting[0].contains("Sol Ring"), "{pending:#?}");
+    let other = s.game().decision_context(PlayerId(1)).unwrap();
+    assert!(other.pending.is_empty(), "{:#?}", other.pending);
 }
 
 fn watch_hand_size(s: &mut Scenario, source: PermanentId, cards: i32, effects: Vec<Effect>) {

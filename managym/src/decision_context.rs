@@ -9,7 +9,8 @@
 use crate::state::ability::LibraryEnd;
 use crate::{
     agent::{
-        continuation::ContinuationFrame,
+        ability_description::pending_trigger_description,
+        continuation::{kind::WAITING_TRIGGER, ContinuationFrame},
         effect_execution::{contribution_phrase, spent_mana_phrase},
         observation::spell_profile_code,
     },
@@ -356,6 +357,28 @@ impl Game {
                 .iter()
                 .flat_map(|frame| frame.effect_execution_summary.iter().cloned()),
         );
+        // A trigger that fired during this resolution waits, parentless, for
+        // the next time a player would receive priority (CR 603.3). Its frames
+        // follow the viewer's pending triggers one for one.
+        let mut waiting = self
+            .state
+            .pending_triggers
+            .iter()
+            .filter(|trigger| self.decision_controller(trigger.controller) == viewer);
+        for _ in frames
+            .iter()
+            .filter(|frame| frame.kind == WAITING_TRIGGER && frame.parent.is_none())
+        {
+            let Some(description) = waiting
+                .next()
+                .and_then(|trigger| pending_trigger_description(self, trigger))
+            else {
+                continue;
+            };
+            view.pending.push(format!(
+                "Triggered, waiting to be put on the stack the next time a player would receive priority: {description}"
+            ));
+        }
         // Presentation consumes the same typed current facts as the native
         // observation and policy tensors. Only labels and instructions live here.
         if let Some(frame) = frames
