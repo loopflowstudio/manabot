@@ -1,83 +1,86 @@
-<h1>Does a v11 decision keep the program and objects it acts on?</h1>
+<h1>Does a recovered decision name the same spell, program and targets?</h1>
 
-<p>This review follows a legal choice from the native engine through shared policy preparation and into a reopened capture. It covers <code>22c379344</code> against checkout base <code>8857f06e5</code>. The same spell or ability should supply its rules at announcement, on the stack, and when its resolution asks for a choice.</p>
+<p>This review covers v11 decisions from legal offer through resolution and recovery at <code>c7f5aa9bc</code>, against <code>origin/main</code> at <code>8a44f87b9</code>. A player choosing a legal action, a policy scoring it and a reader reopening the decision all need the same game objects and rules.</p>
+
+<p>On the base, frame numbers and reference slots reached the policy as numeric features. The branch prepares joins once on the host, then supplies both backends with the same object, program and parent indexes. Scalar amounts still read as amounts. A saved v11 policy keeps the architecture and inputs it trained on.</p>
 
 <h2>What the player and policy work with</h2>
 
 <table>
 <thead><tr><th>Concept</th><th>Code that carries it</th><th>Match</th><th>What happens</th></tr></thead>
 <tbody>
-<tr><td>Choose a printed spell, ability, mode or target</td><td>Native offers, continuation coordinates, catalog slices, <code>Prepared</code></td><td>Yes</td><td>Live printed offers and their modes or clauses read their own slices. Changed rules use a retained program once a frame exists. The offer’s numeric selectors remain available on a catalog miss.</td></tr>
-<tr><td>Choose one of two activations from the same source, then give that activation a new target</td><td>Action focus, <code>ClauseTarget.stack_object_id</code>, per-token execution stack joins</td><td>Yes</td><td>Bolt Bend keeps the selected stack entry through the retarget question. Its text alias, packed gather and viewer sidecar agree. Saved legacy policies still read the source slot.</td></tr>
-<tr><td>Keep reading an ability’s rules after it leaves the stack</td><td><code>ResolutionProgram</code>, resolution frame, parent links</td><td>Yes</td><td>Fabled Passage carries its printed slice into the search. A resolving inline ability can carry retained effects. The root supplies the program to child scopes.</td></tr>
-<tr><td>Keep reading a spell’s rules when it pauses for a choice</td><td>Stack frame, detached resolution root, <code>ContinuationFrame.asks</code></td><td>No</td><td>The stack frame carries the spell program. The asking frame inherits only from resolution scopes. The spell’s printed program is present in the shared board context, outside the asking frame’s parent chain.</td></tr>
-<tr><td>Reopen the same decision for scoring</td><td><code>ObservationBatch</code>, continuation sidecars and stack association checks</td><td>No</td><td>Reordering Kellan’s frames preserves slice identity and swapping incompatible joins fails. An Omen can still reopen with the creature spell’s rules. Removing every stack join selects the historical fallback.</td></tr>
-<tr><td>Run a saved v11 policy on the same input contract it learned</td><td><code>ModelConfig.from_checkpoint</code>, archived table widths, legacy fact route</td><td>Yes</td><td>An omitted flag selects the previous architecture. Legacy readers keep their numeric columns and fact capacity. Exact policy recovery uses packed rows. Plain viewer JSON supports inspection with reduced policy inputs.</td></tr>
+<tr><td>Take a specific legal offer</td><td>Native action space, action focus, <code>Prepared</code></td><td>Yes</td><td>The offer still binds to the same native action and command. Printed ability and mode offers gather their catalog slices. Repriced abilities keep their printed rules and the payment frame reads the actual cost.</td></tr>
+<tr><td>Read the rules this spell or ability runs</td><td>Catalog slices, <code>reads_own_program</code>, retained programs and clause positions</td><td>Yes</td><td>Printed rules join by definition, profile or ability, and mode. A prepared spell or a trigger composed from several modes carries its effective program and clause starts.</td></tr>
+<tr><td>Choose one of two activations from the same source</td><td>Action focus, <code>ClauseTarget.stack_object_id</code>, per-token execution stack joins</td><td>Yes</td><td>Bolt Bend keeps the chosen ability entry through the retarget question. The live and reopened policy gather and the text alias agree. A departed object can still supply its visible definition.</td></tr>
+<tr><td>Inherit the rules of the instruction that asks</td><td><code>ResolutionProgram</code>, the resolving spell’s stack link, <code>ContinuationFrame.asks</code> and prepared parent edges</td><td>Yes</td><td>A popped ability carries its own program into resolution. A paused spell inherits its existing stack frame’s program. The asking context also reads the shared mean, so other pending objects still contribute.</td></tr>
+<tr><td>Recover the same stack entry and its targets</td><td><code>SpellData.object_id</code>, frame stack identity, packed row join and text capture binding</td><td>No</td><td>A reader can accept a spell frame whose source points to a different stack entry of the same printing. The recovered policy can inherit the other entry’s frame, and text can put its targets on the wrong spell.</td></tr>
+<tr><td>Recover the same program or identify missing evidence</td><td>Stack profile, header and resolution joins, archive widths and capture provenance</td><td>No</td><td>A dropped resolving-root join silently removes the ancestry. A dropped Omen profile binds the front spell. Dropping the lone stack header join selects the historical fallback. The readers lack an independent witness for the promises that apply to a particular record.</td></tr>
+<tr><td>Reload a saved v11 policy</td><td><code>ModelConfig.from_checkpoint</code>, archived widths and legacy fact route</td><td>Yes</td><td>An omitted flag selects the original architecture. Legacy readers preserve their feature layout and fact budget. Older packed layouts retain their stored widths. Plain viewer JSON recovers a reduced projection.</td></tr>
 </tbody>
 </table>
 
-<h2>The question should inherit the program of the spell that asks it</h2>
+<h2>The exact stack entry should own its recovered program</h2>
 
-<p>Cast Opt and pass priority until it asks whether to keep the top card. Opt still occupies the stack. The policy should see Opt’s rules as part of the question and keep other pending stack entries in the shared context. A packed capture reopened in another process should preserve both relationships.</p>
+<p>Cast Opt twice and pass priority until the top Opt asks whether to keep the top card. The top Opt remains on the stack. Its stack frame supplies its program to the resolution root, and the lower Opt remains available in shared context. If a capture loses the relationship, an exact reader should report the missing link. With the original replay, regenerate the observation at that decision and compare the prepared ancestry before scoring.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<h3>The spell program and the question are in separate chains</h3>
-<lf-file path="managym/src/flow/resolution.rs" lines="638-657"></lf-file>
-<lf-file path="managym/src/agent/continuation.rs" lines="1262-1279"></lf-file>
+<h3>Current recovery checks the resolution link and header separately</h3>
+<p>The resolution link checks its own source and stack row. The header check matches kind, definition, ability and mode. Two copies can match those coordinates while belonging to different objects.</p>
+<lf-file path="managym/src/policy_input/projection/slices.rs" lines="213-237"></lf-file>
 </slot>
 <slot name="after">
-<h3>Proposed handoff reuses the stack frame that owns the spell</h3>
-<p>The native resolution frame already identifies the exact spell in its completion. Use that identity to connect the root to its stack program and carry that edge through capture. The resolving ability path already makes the same program available at the root once the ability leaves the stack.</p>
-<lf-diff path="managym/src/agent/continuation.rs" lines="1320-1339"></lf-diff>
+<h3>Proposed recovery binds both ends through the spell’s object identity</h3>
+<p>The live producer already starts from the exact object on the spell completion. On recovery, check the stack-program header’s source against that same object. The viewer sidecar has the spell’s public object ID, and the packed relation has its object-row join. A consistent reorder keeps the association.</p>
+<lf-diff path="managym/src/agent/continuation.rs" lines="1282-1294"></lf-diff>
 </slot>
 </lf-component>
 
-<pre>Opt paused for scry (live and reopened packed rows)
-Frame  Role                      Parent   Printed slice
-0      Opt on the stack          —        995
-1      Resolution root           —        0
-2      Child resolution scope     1        0
-3      Asking obligation          2        0</pre>
+<p>In the probe below, frame indexes are zero-based. Viewer recovery and reopening packed bytes produced the same edges. The altered records were serialized with valid digests to exercise association validation.</p>
 
-<p>The live and archive paths both prepared edges 1 → 2 → 3. Frame 0 contributed via the ordinary relation mean. A repair should make the stack frame an explicit program owner for the live spell’s resolution chain and keep the existing callers reachable during nested work. Reuse the original packed and viewer associations on recovery. An unrelated spell on the stack must never become the parent because it happens to share a definition or position.</p>
+<pre>Two Opts paused at scry                Prepared parent edges
+Native or recovered intact             0 → 2 → 3 → 4
+Consistent packed stack reorder        0 → 2 → 3 → 4
+Header links exchanged, sources intact 1 → 2 → 3 → 4
+Resolution root link omitted           2 → 3 → 4</pre>
+
+<p>The native producer also carries the retained Peer Review program through the same edge. A legacy policy with a nonzero fact head keeps bitwise-identical predictions with and without the new edge. For text recovery, the same header swap on two Lightning Bolts exchanged their targets between Llanowar Elves and Gray Ogre. The public stack rows still described the original choices.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Connect a resolving spell to its program" recommendation="Fix here">
-<p><strong>This work.</strong> Publish the native link from the resolution root to the existing stack frame for that spell. Use it in join preparation to pass the printed slice or retained program to the asking frame. Keep one program owner and keep the previous parent readings for legacy policies. Copying the whole program onto the resolution root adds a second contribution and a second fact budget charge for retained rules. Choosing the top stack row fails when the spell’s instruction suspends to cast another spell.</p>
-<p>Extend the positive ability test to spells. In the spell case, assert the owner lies on the asking frame’s prepared ancestry. Exercise another pending spell, a retained program and archive reopen. Check that the legacy prediction stays stable.</p>
-<lf-file path="tests/model/test_explicit_joins.py" lines="308-338"></lf-file>
-<lf-file path="manabot/backends/torch/policy.py" lines="1218-1231"></lf-file>
+<lf-component name="decision" id="f1" title="1. Verify spell header identity at recovery" recommendation="Fix here">
+<p><strong>This work.</strong> A program header must point to the spell that supplies its source. Apply the existing identity check to spell headers in viewer and text admission, packed preparation and archive reopen. Use the viewer’s spell object ID and the packed source row already present. Matching definition and selectors allows the reproduced swap. Assigning programs by position would also reject a valid reorder. Keep tests for both the valid reorder and the invalid swap of two equal printings, with distinct targets on the text path.</p>
+<lf-diff path="managym/src/agent/continuation.rs" lines="1750-1788"></lf-diff>
+<lf-diff path="managym/src/python/observation_batch/archive.rs" lines="520-543"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Validate the spell profile used for the slice" recommendation="Fix here">
-<p><strong>This work.</strong> An exact capture of Twinmaw Stormbrood’s Omen read slice <code>1378</code>. Removing its <code>spell_profile</code> from the viewer sidecar or zeroing the profile in a freshly encoded packed archive produced slice <code>4</code>, the front spell. Both readers accepted the change. The existing Omen test removes the profile to check the legacy reader, so it leaves this case untested for the join reader.</p>
-<p>The native stack spell owns the profile. Carry that fact into exact captures and use it as the authority for binding or checking the stack frame’s slice. Keep historical rows readable according to their recorded widths and provenance. Checking only the kind, definition, ability and mode misses all alternate profiles that share those coordinates. Deriving the profile from a rendered name would make presentation text part of model admission. Any new packed column or serialized witness becomes a compatibility commitment.</p>
-<lf-diff path="managym/src/python/observation_batch/archive.rs" lines="511-531"></lf-diff>
-<lf-file path="tests/model/test_explicit_joins.py" lines="180-200"></lf-file>
+<lf-component name="decision" id="f2" title="2. Record what exact captures promise" recommendation="Fix here">
+<p><strong>This work.</strong> Use native provenance to require a complete stack association, including any live spell’s resolution edge, and bind the slice to the stack spell’s authoritative profile. Preserve the promise per observation through encoding, gathering and recovery. Right now the coverage check treats a fully unwitnessed stack as historical, and a witnessed stack can still lose its root link. Setting an Omen’s profile to zero reopened it at slice 4 instead of 1378. Clearing its only header join reopened it at slice 0.</p>
+<p>Keep the documented fallback for historical evidence and ordinary viewer imports. Records from those paths can have current column widths, so choosing the contract by width would misclassify them. The profile is a rule coordinate and belongs with the stack spell. Deriving it from the display name would make presentation text part of policy admission. Any new capture witness or profile field becomes a compatibility commitment once published.</p>
+<lf-diff path="managym/src/agent/continuation.rs" lines="1646-1656"></lf-diff>
+<lf-file path="tests/model/test_explicit_joins.py" lines="415-445"></lf-file>
+<lf-file path="manabot/policy/captured_observations.py" lines="51-64"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Preserve the promise of a complete stack association" recommendation="Fix here">
-<p><strong>This work.</strong> The Omen’s packed archive also reopened with slice <code>0</code> after deleting its only header join. Partial associations already fail. Carry the completeness promise independently of the joins. Derive it at the native producer or reuse provenance from an envelope that proves origin. Preserve it per observation through packing, gathering and recovery. A current-width row can come from historical or plain viewer JSON, so width alone cannot make that promise.</p>
-<p>A new exact capture with a missing join or inconsistent profile should fail. Regenerate it from the intact replay and check the same prepared decision before scoring. Historical captures still use the documented fallback. Requiring every historical viewer or archive record to supply fresh metadata would make retained evidence unreadable. Settle the field and its meaning before publishing it.</p>
-<lf-diff path="managym/src/agent/continuation.rs" lines="1634-1650"></lf-diff>
+<lf-component name="decision" id="f3" title="3. Resolve the MLX bfloat16 readout failure" recommendation="Fix here">
+<p><strong>This work.</strong> The joined <code>ObjectEncoder</code> readout differs from Torch by 0.01101 on the Fabled Passage row at an absolute tolerance of 0.01. The focused rerun reproduced the previous failure. Float32 passed. The failing row has an empty stack, so it does not exercise the new spell edge. Isolate the precision difference with the current gate before claiming support for that mode or changing the tolerance.</p>
+<lf-file path="tests/model/test_explicit_joins.py" lines="1773-1801"></lf-file>
 </lf-component>
 
-<p><strong>Merge check.</strong> Current <code>origin/main</code> at <code>8a44f87b9</code> changes source-relative card filtering in the native play, trigger and resolution paths. Bring that change in before the merge-revision checks and repeat the capture and pinned-policy checks there.</p>
+<p><strong>Preparation budget.</strong> The last TLA control measured −3.2% Torch and +6.8% MLX preparation against a target below 5%. Torch forward rose 4.4%. Shared load made the MLX forward result inconclusive. Those timings precede the final packed stack and resolution work. Repeat the controlled measurement on the merge revision before confirming the fresh default.</p>
 
-<p><strong>Separate outcomes.</strong> Measure the learned weight of retained program tokens before changing their sum. Audit kind-8 remembered selectors beyond this task’s execution and clause joins. Neither investigation is needed to connect a currently resolving spell to its program.</p>
+<p><strong>Separate outcomes.</strong> Measure the learned weight of retained program tokens before changing their sum. Audit the remaining kind-8 remembered selectors after the execution and clause joins. Each needs its own evidence beyond this decision’s recovery.</p>
 
 <h2>Questions for ship review</h2>
 
 <div data-choice="q1" data-label="1. Exact capture contract">
-<p>Should exact captures require a complete stack association and an authoritative spell profile? The recommendation keeps historical imports readable and rejects incomplete exact captures. The capture fields and their meanings become compatibility commitments.</p>
-<button data-value="1a">1a. Require both in exact captures</button>
+<p>Should a native exact capture require complete stack header and resolution links and an authoritative stack spell profile? The recommended contract preserves the fallback for historical evidence and ordinary viewer imports.</p>
+<button data-value="1a">1a. Require the exact fields</button>
 <button data-value="1b">1b. Keep the current fallback for all captures</button>
 </div>
 
 <div data-choice="q2" data-label="2. Fresh model default">
-<p>Confirm the preparation budget on the merge revision before shipping the fresh default? The last control measured −3.2% Torch and +6.8% MLX preparation against a target below 5%. Torch forward was +4.4%. MLX forward was inconclusive.</p>
+<p>Should the merge revision meet the preparation target before enabling joins for fresh models?</p>
 <button data-value="2a">2a. Confirm the budget on the merge revision</button>
 <button data-value="2b">2b. Enable with the measured cost documented</button>
 </div>
