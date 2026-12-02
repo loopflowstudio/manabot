@@ -403,11 +403,13 @@ $c\,(\operatorname{logsumexp}(z_{\text{legal}}))^2$ to each retained actor
 row in the damped policy objective. This is an extension to Ataraxos and
 applies only to the policy head (`categorical_wdl` value logits are excluded).
 
-`DampedPolicyLearning` enables `logit_z_loss=1e-4` by default (alongside
-`ModelConfig.attention_qk_norm=True`; in `l4_depth_stabilizers` at u200,
-the pair improved playing strength by +9.4 ± 8.8 pp on `w384l8` against
-`native-v4` and +5.5 pp on `w512l12`, scored 56.3% pooled head-to-head,
-kept z-loss near 5 vs 44–109, and had zero rejected steps). Pass
+`DampedPolicyLearning` enables `logit_z_loss=1e-4` by default, alongside
+`ModelConfig.attention_qk_norm=True`. In the exploratory
+`l4_depth_stabilizers` screen (interim report at `12d3f9acb`), the pair held
+the mean squared legal log-partition at 5.6–5.8 where controls grew to 58–71,
+kept the deep layers of a 12-layer stack moving, and had no rejected steps;
+its first 8-layer strength reading at u200 was +7.0 ± 8.6 points against
+`native-v4`, an interval that crosses zero. Pass
 `logit_z_loss=0` to disable it; the lower-level `damped_policy_loss` helper
 keeps `logit_z_loss=0.0` so `DampedPolicyLearning` is the config authority:
 

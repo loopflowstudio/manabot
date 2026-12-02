@@ -266,12 +266,12 @@ active field explicitly (including defaults). Older checkpoints that omit
 strips historical default omissions so existing checkpoints keep their
 identity hashes. Enabling either switch preserves parameter shapes and
 initialization draws and changes the checkpoint's `architecture_identity`;
-readers that predate the switch reject the unknown field. In
-`l4_depth_stabilizers` at u200, `attention_qk_norm=True` paired with
-`DampedPolicyLearning.logit_z_loss=1e-4` improved playing strength by
-+9.4 ± 8.8 pp on `w384l8` against `native-v4` and +5.5 pp on `w512l12`
-(56.3% pooled head-to-head, 0 rejected steps); `attention_exclusive` stays
-opt-in.
+readers that predate the switch reject the unknown field. In the
+exploratory `l4_depth_stabilizers` screen (interim report at `12d3f9acb`),
+`attention_qk_norm=True` paired with `DampedPolicyLearning.logit_z_loss=1e-4`
+held the legal log-partition near 6 against controls' 58–71 at 8 and 12
+layers with no rejected steps; its first 8-layer strength reading was
++7.0 ± 8.6 points against `native-v4`. `attention_exclusive` stays opt-in.
 
 ### Bucketed padding
 

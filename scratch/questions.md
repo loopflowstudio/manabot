@@ -7,3 +7,5 @@
 - Use the Etude run address to scope `config.json` to one run. A continued child writes its own config after admission, since it can change settings and starts with a copy of the parent's output.
 - Keep the newest attempt at the top level of its starting-update file and earlier entries in `prior_attempts`. Two attempts can start from the same save if the first makes no progress.
 - Keep a local companion when old checkpoint metadata supplies only a bare run name without its experiment. That name cannot identify the source from a different experiment's output.
+- (realign, post-implementation review) Each attempt file carries the full resolved settings, not a diff or override list. Policies use the Etude input artifact locator when it resolves to the admitted bytes, else a checksum companion. Caller-supplied snapshot inputs are recorded as requirements + provenance only.
+- Docs cite the interim l4_depth_stabilizers receipt (12d3f9acb); the brief's +9.4/56.3% figures have no receipt in the repo.

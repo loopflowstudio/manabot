@@ -9,8 +9,11 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-The concept review (79cd86daf) and user docs (66afe6240) preceded implementation.
-Both implementation passes are committed. The branch is ready for review.
+Passes 1–2 are committed. The post-implementation concept review
+(`scratch/concept-review.page.html`, ab262d9a5, against origin/main `ea3c1fffa`)
+found seven `Fix here` gaps in the run record, scheduled as passes 3–4 below.
+Realign (2026-12-01) corrected the stabilizer evidence in `docs/learning.md`
+and `docs/observation-and-model.md` to the interim receipt.
 
 ## User-visible outcome
 
@@ -22,15 +25,19 @@ Both implementation passes are committed. The branch is ready for review.
 2. **Depth stabilizers on by default** at the deepest config layer:
    `ModelConfig.attention_qk_norm=True` (resolves to `False` when `attention_on=False`
    and the field is omitted; explicit `attention_on=False, attention_qk_norm=True`
-   still raises) and `DampedPolicyLearning.logit_z_loss=1e-4`. Evidence:
-   `l4_depth_stabilizers@u200` (+9.4 ± 8.8 pp on w384l8 vs native-v4, +5.5 pp on
-   w512l12, 56.3% pooled H2H, z-loss ~5 vs 44–109, 0 rejected steps). Every recipe
-   on these types inherits both.
+   still raises) and `DampedPolicyLearning.logit_z_loss=1e-4`. Every recipe on
+   these types inherits both. Docs cite the only retained receipt, the interim
+   exploratory report at `12d3f9acb` (branch
+   `jack-heart/report-l4-depth-stabilizers`): log-partition 5.6–5.8 vs 58–71,
+   no rejected steps, 8L u200 +7.0 ± 8.6 pts vs native-v4. The Task brief's
+   later figures (+9.4 ± 8.8, 56.3% pooled) have no receipt on any branch; when
+   `evals-b7298b821bdb`'s report lands, cite it instead.
 3. **Reproducible run record.** Every `self_play` / `fresh_iteration` run writes
    `out/config.json` (the initial admitted configuration) plus, for a sampled
    roster, a content-addressed `out/inputs/decks-<digest>.json` companion, and per
-   admitted attempt `out/attempts/<start_update>.json`. A reader can fetch the
-   config, retrieve and verify every input it names, and start the same setup.
+   admitted attempt `out/attempts/<start_update>.json` carrying that attempt's
+   complete resolved settings. A reader can fetch the config or any attempt,
+   retrieve and verify every input it names, and start the same setup.
 4. **Old evidence keeps working.** Existing checkpoints load bit-exact and keep
    their `architecture.identity`; old in-flight runs either resume with
    identical semantics or refuse loudly; old recipe declarations still reach
@@ -118,11 +125,19 @@ a genuinely changed backend still conflicts. Implement checks
   `started_at_update` (0 for a fresh run; N when an older run first gains a
   config on resume, so it is not mistaken for the original settings), and
   `inputs` (below). The recipe's `updates` argument is not the target.
-- **`out/attempts/<start_update>.json`** per admitted attempt: effective target
-  `run.until("updates", default=updates)` (Etude 0.5.1; `--until` resolves there),
-  producer revision via `etude.eval.source.source_commit`, backend, device,
-  workers, threads and row limits. Attempts that restore the same update
-  accumulate in that file's `prior_attempts`.
+- **`out/attempts/<start_update>.json`** per admitted attempt (review Q1,
+  recommended direction taken): the *same* projection as `config.json`'s
+  `settings` — the full resolved `SelfPlay` as admitted by this attempt, plus
+  resolved `RewardConfig` — with start update, effective target, producer
+  revision (`source_commit`) and the checkpoint's dirty-source marker, backend,
+  device, and input references. No hand-picked execution list, no diff against
+  `config.json`. Retries at the same update keep the newest at top level and
+  earlier ones in `prior_attempts`, each readable on its own. *For review:*
+  passed over a diff from `config.json` (saves JSON, adds merge semantics) and
+  a growing override list.
+- **Target:** resolve `run.until("updates", ...)` only after Etude has
+  established the `updates` clock. Calling it first broke `track()` on Etude
+  0.5.1 (`undeclared clock: 'updates'`, review repro); `etude train` hid it.
 - **Deck population:** `UniformDecks` rosters are 17–31 MB, so not inline. Write
   the realized `UniformDecks` once as `out/inputs/decks-<digest>.json` (ordered,
   duplicates, both boards, `entry_ids`), committed locally (dotfile temp +
@@ -131,11 +146,23 @@ a genuinely changed backend still conflicts. Implement checks
   "sampling"}`. A reader rehydrates with `UniformDecks.model_validate` and checks
   `.digest`. Reuse the digest admission already computed. A fixed `match` is
   inlined in full.
-- **Policies:** teacher and pretrained policies record the writer's Etude
-  experiment, run, update, and byte SHA-256. When the run address or update
-  is absent, copy the file
-  to `out/inputs/policy-<sha256>.safetensors` and reference that path. Worker
-  staging paths only as a diagnostic field.
+- **Policies (review Q2, recommended direction taken):** teacher and
+  pretrained record a durable locator for the exact admitted file: the Etude
+  input artifact reference when one resolves to those bytes, otherwise
+  `out/inputs/policy-<sha256>.safetensors`. Writer experiment/run/update stay
+  as provenance only — one update publishes both raw and EMA files, so the
+  coordinates alone are ambiguous (review repro: two update-1 policies, same
+  coordinates, different digests). `learner_digest` must hash input byte
+  identities, not worker staging paths. *For review:* passed over always
+  copying a companion (portable, more storage).
+- **Reward and caller-supplied inputs:** resolve `RewardConfig` once, use it
+  for collection and the record. For `snapshot_vector`/`scorer`/`bank`/
+  `capture_predicate`, record that the caller must supply it and any producer
+  or retained-state identity available (review Q3: no portable format now).
+- **Continued child:** the first attempt from inherited state records Etude's
+  parent continuation coordinate and a route to its save (parent state stays
+  with its owner), so a reader never mistakes `started_at_update=N` for a fresh
+  start or another parent's save at the same N.
 - All writes atomic via dotfile temp + `os.replace`; Etude skips dotfiles and
   `.partial` (`etude/carriage.py:319`).
 
@@ -154,12 +181,39 @@ a genuinely changed backend still conflicts. Implement checks
 
 ## Passes
 
-- **Pass 1 complete in `47099345f`.** Explicit config and checkpoint serialization, depth stabilizer defaults, historical receipt compatibility, and learning admission on resume passed targeted checks.
+- **Pass 1 complete in `47099345f`.** Explicit serialization, stabilizer defaults, historical receipts, learning admission on resume.
+- **Pass 2 complete in `208e60ac7`.** Run records and exact inputs after root admission; targeted tests and local `etude train` resume passed.
 
-- **Pass 2 complete in `208e60ac7`.** Both self-play entry points write run records and retain exact inputs after root admission. Tests verified same-run resume, continued child ownership, retries at the same update, deck and policy rehydration, refused resumes and failed root replay. The local Etude CLI kept config bytes and wrote targets 1 and 2 across its first run and resume. A synthetic 24.5 MB roster wrote in 0.28 seconds and rehydrated to the same digest.
+### Pass 3 — attempts record what actually ran (next)
 
-Targeted tests, including the pinned pilot, and the public API check passed.
-The full acceptance list is for CI.
+1. Move target resolution after Etude's clock is established in `self_play`
+   and `fresh_iteration` (`manabot/training/loops/self_play.py:1257`). Test
+   `track()` with the implicit clock and with an explicitly declared one.
+2. Build each attempt from the resolved-settings projection used for
+   `config.json` (`manabot/training/state/run_record.py`); delete the
+   execution-field list. Add dirty-source marker beside the commit.
+3. Resolve `RewardConfig` once; collector and record use that value. Record
+   caller-supplied snapshot inputs as required with available provenance.
+4. Continued child records the parent continuation coordinate.
+5. Update `docs/training.md`'s loop excerpt (~line 405–460): it still calls
+   removed `parent_checkpoint` and omits the run-record boundary.
+- Tests: two-attempt run changing `transitions` 4→8 and `checkpoint_weights`
+  to raw shows both in attempt 2; target-only retry at the same update; refused
+  replay preserves earlier records; child whose start update collides with a
+  different parent's save number.
+- Teaches: whether one projection covers every admitted setting.
+
+### Pass 4 — exact input identity and fresh_iteration parity
+
+1. Policy durable locator (Etude input artifact ref, else companion);
+   `learner_digest` over byte identities, not worker paths. Tests: milestone
+   with raw+EMA fetches the admitted checksum; one policy staged under two
+   filenames has one identity.
+2. `fresh_iteration` shares the optional trainer setup and fitted-output
+   publication with `self_play`, so a configured `deck_belief` actually
+   constructs its trainer (review repro: non-null config, zero constructor
+   calls). Bounded test reaches construction and the update hook.
+- Then the acceptance command below; full suite in CI.
 
 ```bash
 uv run python scripts/public_api.py check && \
@@ -173,13 +227,18 @@ uv run pytest tests/model/test_pinned_pilot.py tests/test_public_api_contract.py
 ```
 
 Demo: `uv run etude train manabot/recipes/local.py`, then open
-`out/config.json` (`"attention_qk_norm": true`, `"logit_z_loss": 0.0001`,
-`"max_stack_objects": 32`, …), `out/attempts/0.json`, and the first policy's
-header.
+`out/config.json` (`"attention_qk_norm": true`, `"logit_z_loss": 0.0001`, …),
+`out/attempts/0.json`, and the first policy's header.
 
 ## Deferred findings
 
-None yet.
+- **Run export for the standalone belief sampler and Etude tutorial loop**
+  (review: File Task). Neither loop is touched here; extending the record to
+  them needs each loop's fitted inputs and recovery state identified. A
+  separate Task after this record format settles.
+- **Portable description of caller-supplied snapshot inputs** (review Q3).
+  Pass 3 records the requirement and provenance only; a reconstructable format
+  waits for a caller that needs one.
 
 ## Open choices for ship-review
 
@@ -189,6 +248,8 @@ None yet.
   a save has `Counts.learning` without an existing `out/config.json`.)
 - `learner_digest` treated as new evidence version.
 - `RunSettings`/`SelfPlayRecipe` keep `exclude_if`; explicitness lives in the run record.
+- Each attempt carries complete resolved settings (review Q1); durable Etude
+  locator for policies with companion fallback (review Q2).
 - Run record layout: `config.json` + `attempts/<start_update>.json` +
   `inputs/decks-<digest>.json` / `inputs/policy-<sha256>.safetensors`. This is
   the first version future readers rely on — confirm the path form before ship.
