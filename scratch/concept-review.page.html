@@ -1,85 +1,107 @@
 <h1>MTG-588 concept review</h1>
-<p>This review covers the worked-example ledger and the rules it exercises, from card definitions through native decisions, policy observations and Academy. It compares <code>25de8be31</code> with the integrated base <code>1549f0bed</code>. The last pass added public exposure state and a casting and activation timing record, so the review follows both through the whole change.</p>
+<p>This review covers worked rules examples and the engine operations they exercise, from card authoring and the coverage ledger through legal offers, viewer projections, search and replay. It reviews <code>9f24b1236</code> against the integrated base <code>1549f0bed</code>. The current <code>origin/main</code> has the same engine and state source as that base.</p>
 
-<p><strong>The biggest mismatch is the lifetime of a cast.</strong> CR 401.5 applies from the start of casting through payment, including when a resolving effect gives permission to cast. The engine starts library-top concealment from a list of submitted action variants. A front-face cast during resolution begins with <code>SelectCard</code>, which bypasses that list. The next card can be revealed before payment has finished. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules, CR 401.5 and 601.2i</a></p>
+<p><strong>The biggest mismatch is when a mana ability finishes being activated.</strong> The engine treats paying for the activation and choosing its output during resolution as one concealment window. A player who has already paid the last cost can reach a color choice with a library top that the rules let both players see. The same review found that a loyalty ability can carry several separate loyalty counter payments where CR 606.5 defines one combined payment.</p>
 
-<h2>One cast from offer to completion</h2>
+<h2>One interaction from payment to the next choice</h2>
 <ol>
-  <li><strong>Normal.</strong> Melek lets its controller cast Chop Down from the library. Both viewers see Chop Down before the cast. Once casting changes the top, Bear Cub waits through target selection and payment. The spell reaches the stack with its Adventure characteristics, Melek's trigger survives, and both viewers can then see Bear Cub.</li>
-  <li><strong>Failure.</strong> With Melek also on the battlefield, resolve Yue, the Moon Spirit's ability and choose Altar's Reap. Sacrifice Darksteel Colossus for Reap's additional cost. Its replacement shuffles it into the library. The native run replaced Bear Cub with Mountain as the top and recorded the Mountain reveal before <code>SpellCast</code>. Reap began through <code>SelectCard</code>. Adventure and back-face selections use <code>CastSpell</code> and go through the concealment entry point.</li>
-  <li><strong>Recovery.</strong> Use the accepted cast to start concealment before any part of its announcement or payment can move cards. Keep the old public appearance and remembered facts as long as their own rules allow. In a saved decision or exact fork, resume the same cast and expose the new top once it finishes. A rejected selection must leave the original decision and viewers' evidence available.</li>
-  <li><strong>Counterexamples.</strong> A mana ability paid inside another cast must finish without releasing the outer cast's concealment. An unchanged top under two overlapping public grants keeps its identity. If that card stops being public, a later reveal gives it a fresh appearance while preserving its physical card and remembered printing. A normal draw outside these operations still exposes successive tops. A private look exposes the card only to an authorized viewer.</li>
+  <li><strong>Normal.</strong> During Yue's resolving ability, a player accepts Altar's Reap and sacrifices Darksteel Colossus. Melek's new library top waits until Reap becomes cast. The front-face selection reaches the same <code>begin_cast</code> as an ordinary cast, and the reveal follows <code>SpellCast</code> before Yue resumes.</li>
+  <li><strong>Failure.</strong> Use the review fixture's mana ability that sacrifices Darksteel Colossus and produces one mana of any color. The sacrifice replacement shuffles it into the library. At priority, both viewers still see no library card at the pending color choice even though all activation costs are paid. The reveal arrives after choosing the color.</li>
+  <li><strong>Recovery.</strong> End concealment at the paid activation. Refresh the new top before publishing any resolution choice. In an exact fork or a replay, the same color decision names the same publicly revealed object. A stale or illegal submission leaves both the current decision and the viewer's knowledge available.</li>
+  <li><strong>Counterexample.</strong> Use the same mana ability to pay Prophetic Prism's activation cost. Its inner color choice must keep the new top hidden while the Prism is still being activated. When the Prism finishes paying, both viewers can see the top at the Prism's own color choice. If the payment instead serves a spell, concealment survives until that spell becomes cast.</li>
 </ol>
-<pre><code>Observed event order
-  CardRevealed   Darksteel Colossus, from its replacement
-  CardRevealed   Mountain, the new library top
-  SpellCast      Altar's Reap</code></pre>
+<p><a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Wizards Comprehensive Rules, CR 401.5–6, 601.2i, 602.2b, 605.1a, 605.3b and 608.2d</a></p>
 
 <h2>Do the concepts line up?</h2>
 <table>
-<thead><tr><th>What the player, rules author or maintainer knows</th><th>Engine owner</th><th>Match</th><th>Result</th></tr></thead>
+<thead><tr><th>What a player or rules author works with</th><th>Types, records and APIs</th><th>Match</th><th>What happens</th></tr></thead>
 <tbody>
-<tr><td>A worked example has evidence or a stated reason for waiting</td><td><code>cr_examples.jsonl</code>, the guard's <code>Status</code>, and the registered Rust test</td><td>Yes</td><td>Each rule and ordinal names one example. Bug rows point to the ignored test, which owns the issue identifier. The guard distinguishes a reviewed gap from work awaiting review.</td></tr>
-<tr><td>A particular permanent stops a player casting spells with certain qualities</td><td><code>CantCast { who, spells }</code>, <code>CastProhibition</code>, <code>CastChoices</code>, and <code>Asker</code></td><td>Yes</td><td>The indexed prohibition retains the static's source. The offer uses the selected face and legal values of X, and submission retains that context. The resolution example uses the shared predicate exclusion instead of a separate nonblack field.</td></tr>
-<tr><td>Knowing a printing differs from seeing the current appearance</td><td><code>LibraryKnowledge</code>, <code>LibraryTopExposure</code>, and <code>ObjectId</code></td><td>Yes</td><td>The physical card and its rank survive a renewed appearance. The continuous-public record is kept apart from private looks and remembered definitions. Renewal updates native identity before priority offers bind to it.</td></tr>
-<tr><td>Casting has the same timing whichever permission starts it</td><td><code>execute_action</code>, <code>begin_cast</code>, <code>library_top_announcement</code>, and completion</td><td>No</td><td>The cast is one rules operation. Start and finish currently depend on action syntax, a continuation scan, and completion hooks.</td></tr>
-<tr><td>A creature cannot block and the player can see what prevents it</td><td><code>Restriction::CantBlock</code>, a default <code>BlockRestriction::CantBlock</code> predicate, and <code>PermanentDetails</code></td><td>No</td><td>Legal offers read the new scoped rule. The details sent to Academy still use the older helper and omit Void Winnower's restriction and source.</td></tr>
-<tr><td>A block trigger identifies the creature named in its wording</td><td><code>Blocks</code>, <code>BecomesBlocked</code>, and <code>TriggerMember::Combatant</code></td><td>Yes</td><td>A completed declaration supplies the subject and the matching counterpart. Wall of Tears captures the exact attacker and returns it even after it stops being a creature.</td></tr>
-<tr><td>Cycling the card differs from casting it</td><td><code>ActivatedAbilityDefinition.cycling</code>, <code>CardCycled</code>, and <code>YouCycleThis</code></td><td>Yes</td><td>The activation pays its cost and supplies the trigger's source. Casting the sorcery face does not inherit the cycling trigger's targets.</td></tr>
-<tr><td>The signed loyalty cost is fixed once announced</td><td><code>PlayerPlayRules</code>, <code>Payment.owed</code>, and <code>FrameCompletion::Activated</code></td><td>No</td><td>The price is locked correctly. Completion loses which counter component came from the loyalty symbol and reconstructs it using the ability definition.</td></tr>
-<tr><td>A controller's current hand size is one number</td><td><code>LayerCount::CardsInHand</code>, <code>EffectValue::CardsInHand</code>, and three readers</td><td>No</td><td>Maro adds another authoring spelling for the count. The layered board, characteristics of a card outside the battlefield, and resolution each read that same zone size.</td></tr>
+<tr><td>A worked example has an executable witness or a reason it is waiting.</td><td><code>cr_examples.jsonl</code>, <code>Status</code>, and the Rust test with its ignore reason</td><td>Yes</td><td>The pinned edition and ledger have the same 278 rule-and-ordinal keys in order. Missing mechanics, known bugs and unreviewed rows have distinct meanings. The Carth example's printed scenario passes, with a gap in its adjacent payment witness below.</td></tr>
+<tr><td>A cast uses the permitted face and proposal choices.</td><td><code>CastChoices</code>, <code>CastProhibition</code> and <code>begin_cast</code></td><td>Yes</td><td>Void Winnower filters the payable values of X with the imposing source. Melek and Garruk's Horde exercise different Adventure faces through payment and the stack.</td></tr>
+<tr><td>A new top stays concealed until the operation reaches its rules boundary.</td><td><code>LibraryTopAnnouncement</code>, <code>FrameCompletion</code>, <code>Decision::ManaChoice</code></td><td>No</td><td>Priority and resolution casts open at the same rules entry. Mana activation closes at output or bonus selection, which belongs to resolution.</td></tr>
+<tr><td>A remembered printing and a current public appearance are different facts.</td><td><code>LibraryKnowledge</code>, <code>LibraryTopExposure</code>, <code>ObjectId</code>, and <code>exposed_library</code></td><td>Yes</td><td>Loss and return of public access renew the appearance while retaining the card and rank. Observation shows the visible object, and sampling pins it while it is exposed. A remembered position constrains the printing.</td></tr>
+<tr><td>A creature cannot block, and the player can see the permanent imposing the rule.</td><td><code>Restriction::CantBlock</code>, <code>block_prohibition_sources</code>, <code>PermanentDetails</code></td><td>Yes</td><td>Native block offers and Academy read the same scoped rule. Pairwise eligibility stays with the particular attacker, and the declaration respects the menace restriction and any mandatory blocks together.</td></tr>
+<tr><td>A trigger sees the creatures in a completed blocker declaration.</td><td><code>BlocksAssigned</code>, <code>Blocks</code>, <code>BecomesBlocked</code> and <code>TriggerMember::Combatant</code></td><td>Yes</td><td>The occurrence binds its matching creature at declaration. Wall of Tears follows the object through a later type change. Effects that directly introduce a block still need producers.</td></tr>
+<tr><td>Cycling pays its own cost and can produce a separate targeted trigger.</td><td><code>ActivatedAbilityDefinition.cycling</code>, <code>CardCycled</code>, <code>YouCycleThis</code></td><td>Yes</td><td>The activation binds the discarded card's new object. The trigger gets its own targets. Casting the sorcery follows its own offer.</td></tr>
+<tr><td>A loyalty ability has one signed loyalty-counter payment that locks before mana.</td><td><code>CostComponent::Loyalty</code>, <code>AddCounters</code>, <code>RemoveSourceCounters</code>, <code>loyalty_change</code></td><td>No</td><td>Carth's adjustment joins the printed symbol. The rest of the same-source loyalty costs remain separate, so the offer, paid events and activation trigger can disagree about the price.</td></tr>
+<tr><td>Maro's power and toughness track its controller's hand size.</td><td><code>LayerCount::CardsInHand</code>, <code>EffectValue::CardsInHand</code>, <code>Game::hand_size</code></td><td>Yes</td><td>The layer and resolution evaluators share the quantity and dependency. Each evaluator retains the expressions it can evaluate.</td></tr>
 </tbody>
 </table>
 
-<h2>Finding 1 · Let the rules operation own concealment</h2>
-<p><strong>Fix here.</strong> Open concealment when the engine accepts a cast, activation or special action. Keep it with the existing in-flight rules operation through each continuation, including nested mana payments. Close it as that operation commits or rolls back. The top's eligibility for exposure comes from the operation and layered grants together. The presence of a grant can skip visibility work on ordinary boards, while the operation still determines whether a grant that appears during payment can expose a changed top.</p>
+<h2>Finding 1 · Reveal the top when the mana activation is paid</h2>
+<p><strong>Fix here.</strong> Retire the activation's concealment at the transition from paid costs to output, before building <code>ManaChoice</code> or running any resolution effects. A nested activation retires only its own boundary. The outer spell, activation or special action still owns concealment until its payment finishes. At this transition, reconcile the exposed object once and let the existing observation, presentation and sampling readers consume it.</p>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p><strong>Built</strong></p>
-    <lf-diff path="managym/src/flow/action.rs" lines="1377-1395"></lf-diff>
-    <lf-file path="managym/src/flow/decision.rs" lines="2286-2303"></lf-file>
+    <p><strong>Current</strong></p>
+    <lf-file path="managym/src/flow/mana.rs" lines="5449-5476"></lf-file>
+    <lf-diff path="managym/src/flow/decision.rs" lines="2605-2617"></lf-diff>
   </slot>
   <slot name="after">
     <p><strong>Proposed</strong></p>
-    <pre><code>Accept a cast through any permission
-  Open the CR 401.5 boundary
-  Carry it through choices and payment
-  A nested activation leaves the outer boundary open
-Commit or roll back that cast
-  Reconcile the final top before publishing the next decision</code></pre>
-    <lf-file path="managym/src/flow/decision.rs" lines="3504-3518"></lf-file>
+    <pre><code>Pay the activation, including cost replacements
+  Finish that activation's concealment
+  Reconcile visible tops under any enclosing operation
+Resolve the mana ability
+  Offer a color, apply the output and resolve bonuses
+  Resume the caller</code></pre>
   </slot>
 </lf-component>
 
-<p>Adding <code>SelectCard</code> to the action check would also catch ordinary card selections, including the sacrifice selection. The existing decision already knows when that action starts a cast. Keep the operation's state in exact snapshots and canonical hashes for as long as it affects the next legal outcome. Native observation, determinization and the Academy projection should agree about the exposed object before and after completion. Test both the event order on the Yue line and the absence of a public card or sampling pin while an eligible operation is still suspended. Exercise rollback and a nested mana activation. Compare the fast path on boards without top access against the published Engine Budget baseline.</p>
-<lf-file path="managym/src/flow/knowledge.rs" lines="127-165"></lf-file>
-<lf-diff path="managym/src/state/hash.rs" lines="236-242"></lf-diff>
+<table>
+<thead><tr><th>Decision after the sacrifice</th><th>Observed in both seats</th><th>Expected in both seats</th></tr></thead>
+<tbody>
+<tr><td>Standalone Colossus color</td><td>Hidden</td><td>Visible</td></tr>
+<tr><td>Colossus color while paying for Prism</td><td>Hidden</td><td>Hidden</td></tr>
+<tr><td>Prism color after its cost is paid</td><td>Hidden</td><td>Visible</td></tr>
+</tbody>
+</table>
 
-<h2>Finding 2 · Project the same blocking prohibition used by the offers</h2>
-<p><strong>Fix here.</strong> On Void Winnower's board, an opponent's two-mana creature is ineligible to block. A native query for Runeclaw Bear returned <code>restrictions: []</code>, which is the field Academy uses for its board badge. Give the shared layered check one owner for unconditional eligibility and source provenance. Move the remaining own-source unconditional restrictions to <code>Restriction::CantBlock</code>, leaving the attacker predicate for restrictions about which creature is being blocked. Keep the attacker's and blocker's actual offers, the printed ability's presence under CR 113.2a, and the Academy source badge as witnesses.</p>
-<lf-file path="managym/src/permanent_details.rs" lines="152-166"></lf-file>
-<lf-diff path="managym/src/flow/combat_actions.rs" lines="478-490"></lf-diff>
-<p>MTG-649 is unstarted and covers the same rule spelling. Include that migration here and verify existing card programs against the pinned pilot. A compatible token mapping stays in scope. A change that requires recording a new pilot needs a separate decision. <a href="https://linear.app/loopflow/issue/MTG-649/use-one-static-rule-for-creatures-that-cant-block">MTG-649</a></p>
+<p>Closing at <code>ChooseMode</code> or at the final triggered bonus makes resolution keep information that the player should have before choosing. Opening after the sacrifice would reveal the changed top too early if a replacement or another cost choice still needs input. The paid activation already identifies the transition. Keep the library-top regression with separate expectations at each choice. Confirm that exact forks and viewer projections agree, and that both samplers retain the now-visible object and leave the still-concealed one subject to the viewer's actual knowledge.</p>
+<lf-file path="managym/cards/tests/cards/dgm.rs" lines="331-352"></lf-file>
+<lf-file path="managym/src/flow/selection_sampling.rs" lines="432-445"></lf-file>
 
-<h2>Finding 3 · Keep the origin of the locked loyalty payment</h2>
-<p><strong>Fix here.</strong> Express the signed loyalty-symbol payment explicitly in the locked cost. Payment can still apply it through the ordinary counter-change event path. Completion can then report the paid loyalty-symbol delta directly, including zero, when the ability separately adds or removes other loyalty counters. The result must remain correct when Carth changes control or leaves after the total cost is locked. Check the pending payment serialization because the next exact replay step depends on it. MTG-543's active change concerns where the authored activation costs live. The locked payment still needs its own origin. <a href="https://github.com/loopflowstudio/manabot/pull/670">MTG-543</a></p>
-<lf-diff path="managym/src/flow/payment.rs" lines="1444-1467"></lf-diff>
+<h2>Finding 2 · Combine loyalty costs before admission and locking</h2>
+<p><strong>Fix here.</strong> Use one signed loyalty delta from the printed symbol, continuous cost modifiers and all additional loyalty costs on the same source. Use its minimum for offer feasibility and X bounds. Lock its exact value at payment, apply one counter-change event, and use the paid delta for the stack record and loyalty activation trigger. Keep zero as an activated loyalty ability. Non-loyalty counter costs keep their own events.</p>
 
-<h2>Finding 4 · Share the hand-size read</h2>
-<p><strong>Fix here.</strong> Define the controller's hand-size read once, including its hand dependency, and let both numeric expression types use it. Keep the layer interpreter's restriction to facts it can evaluate at that stage. Folding the complete <code>EffectValue</code> enum into layers would also admit resolution-only inputs such as target selectors and X. Preserve existing serialized fact names where possible. Verify Maro on the battlefield and in hand and an existing resolution effect that counts the same hand.</p>
-<lf-diff path="managym/src/flow/layers.rs" lines="490-497"></lf-diff>
-<lf-file path="managym/src/flow/resolution.rs" lines="512-520"></lf-file>
+<p>With Carth, a synthetic Chandra ability with <code>[-3]</code> and additional costs to add two and remove one should pay <code>[-1]</code>. The live run went from five loyalty to four but recorded two removed and let Way of the Mind Sculptor draw a card. With <code>[-1]</code>, Carth and equal add-two/remove-two additional costs, the activation owes zero loyalty. The live offer rejected it at one loyalty. These cases expose the same split in admission and in the record consumed by triggers. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Wizards Comprehensive Rules, CR 601.2f and 606.4–6</a></p>
+
+<lf-component name="before-after">
+  <slot name="before">
+    <p><strong>Current</strong></p>
+    <lf-file path="managym/state/src/permanent.rs" lines="298-321"></lf-file>
+    <lf-diff path="managym/src/flow/payment.rs" lines="1464-1487"></lf-diff>
+  </slot>
+  <slot name="after">
+    <p><strong>Proposed</strong></p>
+    <pre><code>[-3] + Carth's [+1] + [+2] + [-1] = [-1]
+  Offer at one or more loyalty
+  Lock and pay one removal
+  Stay below Way of the Mind Sculptor's threshold
+
+[-1] + Carth's [+1] + [+2] + [-2] = [0]
+  Offer with zero loyalty owed
+  Record the loyalty activation once</code></pre>
+  </slot>
+</lf-component>
+
+<p>Netting only the completion event would still reject affordable activations and emit independent counter changes that replacement effects can see. Calculate the amount once from rules terms, and use the same calculation in the native offer label and when locking the cost. Preserve the existing leave and control-change witnesses for Carth. Replace the regression's symbol-only expectation with the combined amount and check that the actual Way trigger crosses its threshold only when enough counters were paid. Coordinate the authored cost reader with MTG-543's payment-cost migration so each loyalty term is consumed once. <a href="https://github.com/loopflowstudio/manabot/pull/670">MTG-543</a></p>
+<lf-file path="managym/src/flow/decision.rs" lines="1649-1659"></lf-file>
+<lf-file path="managym/cards/src/fra.rs" lines="1802-1816"></lf-file>
+<lf-file path="managym/cards/tests/cards/mh2.rs" lines="138-152"></lf-file>
+
+<h2>Execution and compatibility</h2>
+<p>The focused debug tests and the ledger guard pass as written. The two review reproductions use injected ability definitions with registered cards and submit native actions. The ledger comparison used the saved November 6 Wizards text. The existing fixed-tap path and the exact search continuation should keep their current shape. Derive the reveal from the paid transition and reuse <code>CostComponent::Loyalty</code> for the combined value. These changes can affect command and frame hashes for games that reach the corrected rules. Preserve old receipts and verify the active ones, the pinned pilot and Academy reconnection. The published Linux Engine Budget remains the comparison for the hot path.</p>
+<lf-file path="scratch/report.md" lines="357-373"></lf-file>
 
 <h2>Separate outcomes</h2>
 <ul>
-  <li><strong>File Task · New block-event producers.</strong> Effects that force a block or introduce a creature blocking will need to produce CR 509.3 occurrences. The branch operates on completed declarations, and does not add either producer. When those actions become reachable, test the distinction between a creature blocking and an attacker becoming blocked by a direct effect.</li>
-  <li><strong>Already filed · Transient state triggers and unnamed token names.</strong> The ledger's ignored tests retain the examples. The fixes need state checks within resolution and a catalog-wide naming migration respectively. <a href="https://linear.app/loopflow/issue/MTG-611/detect-state-triggers-during-resolution-under-cr-6038">MTG-611</a> and <a href="https://linear.app/loopflow/issue/MTG-612/derive-unnamed-token-names-under-cr-1114">MTG-612</a></li>
+  <li><strong>New block producers.</strong> Forced blocks and creatures put onto the battlefield blocking need their own rules occurrences. Those actions need to distinguish an attacker that becomes blocked by a creature from one that becomes blocked by a direct effect.</li>
+  <li><strong>Already tracked.</strong> The faithful ignored examples still cover transient state triggers and unnamed token names. Their repairs involve state checks within resolution and a catalog-wide naming migration. <a href="https://linear.app/loopflow/issue/MTG-611/detect-state-triggers-during-resolution-under-cr-6038">MTG-611</a> and <a href="https://linear.app/loopflow/issue/MTG-612/derive-unnamed-token-names-under-cr-1114">MTG-612</a></li>
 </ul>
 
 <h2>Review questions</h2>
 <ol>
-  <li><strong>Where should the cast's exposure boundary live?</strong> Use the in-flight rules operation. It owns admission, payment, commit and recovery for the priority and resolution paths.</li>
-  <li><strong>Should the scoped block prohibition appear in Academy with its source?</strong> Use the same layered rule as legal block offers. Migrate the equivalent card rules here if the existing token and checkpoint contract can be preserved.</li>
-  <li><strong>How much of the numeric model should be shared here?</strong> Share the hand-size read that the branch adds while preserving which expressions the layer interpreter can evaluate.</li>
+  <li><strong>Which prompt first shows the new top?</strong> Use the first resolution prompt after the last enclosing announcement is paid. Test priority, nested mana payment and a cast suspended for mana.</li>
+  <li><strong>What is the loyalty amount that survives a fork?</strong> Store the combined signed cost once it is locked, and let the completed activation and its trigger read that payment.</li>
 </ol>
