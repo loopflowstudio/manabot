@@ -1,17 +1,15 @@
 //! Definition checks that the type system leaves open: a resolution-only
 //! `Condition` (one that reads the resolving spell or ability) appears only
-//! as the condition of an `Effect::If`, never in a static, an `ActiveIf` or an
-//! intervening-if clause, where no resolution exists to ask. A source
+//! in resolving `Effect::If` and `Effect::RepeatWhile` instructions. A source
 //! question (one that reads the ability's source permanent) may also be an
 //! intervening-if, a state trigger's condition or the "as long as" of a
 //! static the source projects on itself (a type grant, a land-type
 //! overwrite), never a scoped static's
 //! condition or an `ActiveIf`.
 
-use managym::state::ability::ObjectProperty;
 use managym::state::{
     ability::{
-        Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectSelector,
+        Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
         TriggerCondition, TurnStep,
     },
     card::{CardType, PrintedCharacteristics, StaticAbility, StaticScope, StaticTypeGrant},
@@ -24,22 +22,18 @@ use managym::state::{
 use managym_cards::{catalog, emblem_catalog, managym_card_sets, token_catalog};
 use serde_json::Value;
 
-/// Where a condition sits: an `Effect::If` condition may ask anything; an
-/// intervening-if and a source-projected static's "as long as" may also ask
-/// about the source.
+/// A resolving instruction may ask anything. An intervening-if and a
+/// source-projected static's "as long as" may also ask about the source.
 #[derive(Clone, Copy, PartialEq)]
 enum Place {
     Elsewhere,
     InterveningIf,
     SourceStatic,
-    IfCondition,
+    ResolvingCondition,
 }
 
-/// Paths (JSON pointers) of resolution-only conditions outside an
-/// `Effect::If` condition, and of source questions outside an `Effect::If`
-/// condition, an intervening-if clause or a type grant's / land-type
-/// overwrite's / P/T buff's / battlefield keyword grant's own condition
-/// (layers ask those of the source).
+/// JSON pointers of conditions that ask for an unavailable resolution frame
+/// or source. Layers can ask about the source of battlefield grants.
 fn misplaced_resolution_conditions(definition: &PrintedCharacteristics) -> Vec<String> {
     let value = serde_json::to_value(definition).expect("definitions serialize");
     let mut found = Vec::new();
@@ -51,7 +45,7 @@ fn walk(value: &Value, path: String, place: Place, found: &mut Vec<String>) {
     let source_allowed = place != Place::Elsewhere;
     match value {
         Value::String(name) if name == "TargetDealtDamageThisTurn" => {
-            if place != Place::IfCondition {
+            if place != Place::ResolvingCondition {
                 found.push(path);
             }
         }
@@ -69,18 +63,23 @@ fn walk(value: &Value, path: String, place: Place, found: &mut Vec<String>) {
             for (key, field) in fields {
                 let child = format!("{path}/{key}");
                 let misplaced = match key.as_str() {
-                    "TargetMatches" => place != Place::IfCondition,
-                    "SourceCountersAtLeast" => !source_allowed,
+                    "TargetMatches" => place != Place::ResolvingCondition,
+                    "Compare" => {
+                        let condition: Condition = serde_json::from_value(value.clone())
+                            .expect("serialized comparison condition");
+                        (condition.is_resolution_only() && place != Place::ResolvingCondition)
+                            || (condition.reads_source() && !source_allowed)
+                    }
                     _ => false,
                 };
                 if misplaced {
                     found.push(child.clone());
                 }
                 match (key.as_str(), field) {
-                    ("If", Value::Object(branch)) => {
+                    ("If" | "RepeatWhile", Value::Object(branch)) => {
                         for (part, inner) in branch {
                             let place = if part == "condition" {
-                                Place::IfCondition
+                                Place::ResolvingCondition
                             } else {
                                 place
                             };
@@ -362,7 +361,7 @@ fn authored_definitions() -> impl Iterator<Item = &'static PrintedCharacteristic
 }
 
 #[test]
-fn resolution_only_conditions_appear_only_in_effect_if() {
+fn conditions_read_only_the_context_available_to_them() {
     for definition in authored_definitions() {
         let misplaced = misplaced_resolution_conditions(definition);
         assert!(misplaced.is_empty(), "{}: {misplaced:?}", definition.name);
@@ -371,12 +370,14 @@ fn resolution_only_conditions_appear_only_in_effect_if() {
 
 #[test]
 fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
+    let compares_x = Condition::at_least(EffectValue::X.plus(1), 2);
     let allowed = PrintedCharacteristics {
         name: "Witness".into(),
         spell_effects: vec![Effect::If {
             condition: Condition::AnyOf(vec![
                 Condition::Kicked,
                 Condition::TargetMatches(CardPredicate::creature()),
+                compares_x.clone(),
             ]),
             then: vec![Effect::discard()],
             otherwise: vec![],
@@ -400,7 +401,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         name: "Witness".into(),
         abilities: vec![Ability::Triggered {
             condition: TriggerCondition::ActiveIf {
-                active_if: Condition::Kicked,
+                active_if: Condition::AnyOf(vec![Condition::Kicked, compares_x]),
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
             },
             intervening_if: None,
@@ -408,7 +409,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         }],
         ..Default::default()
     };
-    assert_eq!(misplaced_resolution_conditions(&active).len(), 1);
+    assert_eq!(misplaced_resolution_conditions(&active).len(), 2);
 
     let source_intervening = PrintedCharacteristics {
         name: "Witness".into(),
