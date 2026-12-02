@@ -346,7 +346,9 @@ def test_actor_filtered_penalty_matches_its_reported_value(
     weights, batch = captured
     backend = installed_backend(name)
     results: list[UpdateDiagnostics] = []
-    for coefficient in (0.0, 1.0):
+    # Keep the nearly zero forward KL measurable in the float32 loss delta.
+    penalty_weight = 100.0 if term == "reference_forward_kl" else 1.0
+    for coefficient in (0.0, penalty_weight):
         learning = LEARNING.model_copy(
             update={"filter_scope": "actor", term: coefficient}
         )
@@ -361,7 +363,7 @@ def test_actor_filtered_penalty_matches_its_reported_value(
     assert 0 < regularized["actor_exposures"] < regularized["critic_exposures"]
     assert regularized[term] == control[term] > 0
     assert regularized["policy_loss"] - control["policy_loss"] == pytest.approx(
-        regularized[term], rel=1e-2
+        penalty_weight * regularized[term], rel=1e-2
     )
 
 
