@@ -1,253 +1,417 @@
-<h1>Concept review: MTG-558 public stream, with the present in it</h1>
+<h1>Concept review: MTG-558 minimalism &amp; YAGNI audit</h1>
 
-<p><strong>Area taken:</strong> the native public history as it stands at <code>bdac53a05</code>: what
-the engine records (<code>PublicFact</code>), the boards it keeps (<code>PublicBoard</code>), the
-grouped reading (<code>group_header</code>, <code>group_roles</code>, <code>group_positions</code>) and
-the read a caller makes at a decision or after the game. The previous page reviewed
-<code>36763fa52</code>; its two recommendations (a current board on every read with a closed tail at
-game over, and <code>TriggerPlaced</code> as its own fact kind) are built in <code>78e7a140a</code>.
-This page checks that result against the whole branch.</p>
+<p><strong>Area taken:</strong> the entire MTG-558 PR 1 branch (<code>a48231d2c</code>) against
+<code>origin/main</code> (<code>639441834</code>): native public history capture
+(<code>managym/src/agent/public_facts.rs</code>, 1,004 lines), grouping and export
+(<code>managym/src/agent/public_facts/groups.rs</code>, 298 lines;
+<code>managym/src/python/observation_batch.rs</code>), allowlisted public board projection
+(<code>managym/src/agent/observation.rs</code>), rules hooks across 14 <code>flow/*.rs</code>
+files, and the <code>PublicEventLog</code> pass fix.</p>
 
-<p><strong>Answer:</strong> the concepts a person has now all exist: what happened, what a player
-did and who let it stand, the position then, the position now, who won. The trigger fix is complete.
-What does not line up is <em>who owns the read</em>. "Read the stream up to now" is one action for a
-caller and four pieces in the code, three of them compiled only for Python, so the Rust reading that
-Torch and MLX are meant to share still answers the way it did before this pass: no current board and
-an open tail on a finished game. That is this work, and it is small. Two leftovers from the earlier
-design go with it.</p>
+<p><strong>Setup this work serves:</strong> PR 1 is the minimalist native foundation to unblock
+<strong>PR 2</strong> (offline Torch <code>OpponentHandPredictor</code> comparing
+<code>none</code>, <code>delta</code>, and <code>full → K</code> on <code>w160l8</code>
+self-play replays, judged on open-mana responses, suspicious combat, missed land drops, and
+explaining-away), and then iterate into <strong>PR 3</strong> (<code>latent_plus_delta</code>
+at search roots) and <strong>PR 4</strong> (detached belief in <code>ActorCritic</code>).</p>
 
-<h2>One interaction, walked</h2>
+<p><strong>Verdict:</strong> The core foundation is solid — allowlisted
+<code>Observation::public</code>, unified <code>Game::pass_priority</code>, opt-in O(1)-clone
+<code>Journal</code>, commit-time boards with pass folding (231.5 median groups/game), and the
+single Rust <code>Game::public_groups</code> read path all earn their keep. However, the branch
+accumulated roughly <strong>~550 lines of YAGNI machinery and 6 unnecessary
+<code>flow/*.rs</code> file diffs</strong> from three compounding sources: (1) pre-building a
+speculative raw-event sink (<code>Changed</code> + <code>mana_sources</code> + JSON
+<code>facts</code>) for three future readers nobody asked PR 1 to migrate, (2) keeping
+<em>both</em> <code>before</code> and <code>after</code> boards on every commitment even though
+commit boards + <code>Paid</code> superseded <code>before</code>, and (3) re-inventing
+<code>PaymentReceipt</code> as a shadow tap-staging tracker across 11 rules hooks plus 4
+edge-case <code>PublicChoice</code> variants. Cutting these before merging PR #686 halves
+<code>public_facts</code>, reverts 6 <code>flow/</code> files to zero diff, eliminates per-read
+JSON serialization, and gives PR 2 a much cleaner surface to build on.</p>
 
-<p>Seat 1 casts a creature; seat 0 has no response. Later seat 1 attacks for lethal.</p>
+<h2>First contact: walking PR 2 through the surface</h2>
+
+<p>Walk the actual consumer of PR 1: a developer building PR 2 tomorrow morning, replaying
+<code>w160l8</code> games in Python to train <code>full</code> and <code>delta</code> hand
+predictors.</p>
 
 <ul>
-  <li><strong>Normal.</strong> After the cast, the read's last row is the cast's commit board and
-  <code>now</code> points at it, with its journal id. After both pass and the creature resolves, the
-  same two checkpoints come back and a third row is appended with the stack empty and four permanents.
-  <code>tests/belief/test_public_facts.py</code> pins both.</li>
-  <li><strong>Failure.</strong> Lethal damage. For both viewers the read reports
-  <code>game_over</code>, the right <code>won</code>, the loser at zero life on the last row and the
-  blockers' group closed. The census replay closed all 64 frontier games. The gap from the last page
-  is shut for a Python caller.</li>
-  <li><strong>Recovery.</strong> A second kind of caller, which the plan names: a Rust reader of the
-  grouping (the search-root latent in PR 3, or any test written beside the log). It calls
-  <code>PublicFactLog::slice</code> or <code>groups_since</code>, the only reads compiled without the
-  Python feature, and gets the earlier contract. Four Rust tests read through <code>slice</code>
-  today; none can reach the current board or the closed tail.</li>
-  <li><strong>Empty read.</strong> A read from the cursor with nothing new returns two boards: the
-  last checkpoint, which no group names, then the appended current row. The checkpoint is there
-  because an empty slice used to need something to stand for the present.</li>
+  <li><strong>First contact (<code>full</code> replay):</strong> Enable capture via
+  <code>_enable_public_facts(env)</code>, replay actions, and call
+  <code>_public_groups(env, layout, viewer, since=0)</code>. What comes back is a 16-key untyped
+  dict containing an 11-column positional tuple (<code>group_header</code>) whose column meanings
+  live only in a Rust doc comment — where mana spent lives in column 8 (<code>amount2</code>) for
+  <code>Stack</code> but column 7 (<code>amount</code>) for <code>Choice</code>, column 7 mixes
+  six unrelated semantic types (counts, signed <code>X</code>, opaque mode ordinals, and a
+  naming-vocabulary row ID), column 10 (<code>closed</code>) is <code>True</code> on all 230
+  non-tail rows, and <code>facts</code> runs <code>serde_json::to_vec</code> over ~1,090 raw facts
+  (65% of which are <code>Changed</code> events that <code>group_facts</code> just threw away).</li>
+  <li><strong>Normal path (<code>delta</code> at each decision):</strong> Suppose the caller omits
+  <code>since</code> to use the built-in <code>last_decision_cursor[viewer]</code>. On Turn 1,
+  seat 0 plays Mountain (<code>fact 0</code>) and passes (<code>fact 1</code>). Because
+  <code>tick.rs</code> records <code>last_decision_cursor</code> <em>before</em>
+  <code>execute_action</code>, seat 0's cursor is <code>1</code>. On seat 0's next decision,
+  <code>since=None</code> slices from <code>1</code>, ripping <code>fact 1</code> out of
+  <code>PlayLand</code> and turning it into a bogus standalone <code>PassRun</code>. The same
+  game groups differently depending on <code>since</code>.</li>
+  <li><strong>Likely edge case (sacrificed cost / waterbend / rollback):</strong> A player pays a
+  spell with a land tap, a Waterbend creature tap, or a sacrificed Treasure — or starts casting
+  and cancels mid-payment. Every paying source (<code>ManaOrigin { object, definition }</code> and
+  <code>Contribution { object, how, toward }</code>) is <em>already</em> recorded on
+  <code>PaymentReceipt</code> identically for manual and auto payment. Yet PR 1 maintains a
+  separate <code>taps: Journal&lt;ObjectId&gt;</code>, <code>PublicPayment</code>,
+  <code>identity: Arc&lt;()&gt;</code>, <code>PaymentProgress.public_payment</code>, and 11
+  staging hooks — solely for the non-default <code>ManaFloats::All</code> pre-announcement float
+  case, whose floated source is then <em>dropped from <code>Paid</code> roles anyway</em>.</li>
 </ul>
 
 <h2>Domain concepts against code concepts</h2>
 
 <table>
   <thead>
-    <tr><th>What a person knows</th><th>What the code has</th><th>Line up?</th><th>What is wrong</th></tr>
+    <tr><th>Domain concept (what PR 2/3 needs)</th><th>Code concept today</th><th>Line up?</th><th>What is wrong</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td>Something public happened</td>
-      <td><code>PublicFact</code>, appended at rules sites, id is the cursor</td>
+      <td>Common-knowledge board at one moment</td>
+      <td><code>Observation::public(game)</code> + <code>public_for_viewer</code></td>
       <td><strong>Yes</strong></td>
-      <td></td>
+      <td>Clean allowlist, zero schema drift. Good as-is.</td>
     </tr>
     <tr>
-      <td>A thing a player did, and who let it stand</td>
-      <td><code>PublicGroup</code>; header, roles, pass descriptors</td>
+      <td>Public priority pass (explicit or auto)</td>
+      <td><code>Game::pass_priority</code> → <code>Passed(PublicPass)</code></td>
       <td><strong>Yes</strong></td>
-      <td></td>
+      <td>Fixes the Arena-pause leak at the rules boundary. Good as-is.</td>
     </tr>
     <tr>
-      <td>Put something on the stack</td>
-      <td><code>SpellCast</code>, <code>Activated</code>, <code>TriggerPlaced</code>; all three group as <code>Stack</code> with <code>choice = 0</code></td>
+      <td>A public action and who passed on it</td>
+      <td>6 <code>PublicGroupKind</code> families + pass folding on equal board</td>
       <td><strong>Yes</strong></td>
-      <td>Built since the last page.</td>
+      <td>Hits 231.5 median / 472.6 p99 groups/game cleanly. Good as-is.</td>
     </tr>
     <tr>
-      <td>A past position</td>
-      <td><code>PublicBoard</code>, cut before and at a commitment and at a pass</td>
+      <td>Read stream through the current board</td>
+      <td><code>Game::public_groups</code> ending on <code>now</code> with <code>game_over</code>/<code>won</code></td>
       <td><strong>Yes</strong></td>
-      <td></td>
+      <td>One Rust owner shared with Python. Good as-is.</td>
     </tr>
     <tr>
-      <td>The position now</td>
-      <td>A board captured by <code>Env::public_facts</code>, appended by <code>PublicGroupSlice::include_now</code>, indexed by the dict key <code>now</code></td>
-      <td>Partly</td>
-      <td>Right content, no single owner. <code>now</code> is always the last row, so the key says nothing the batch size does not; what a reader cannot get elsewhere is whether that row is a checkpoint, and that is spelled <code>now &lt; len(board_ids)</code>.</td>
+      <td>Objects involved in the action</td>
+      <td>6 live commit-board roles (<code>Subject</code>, <code>Target</code>, <code>Paid</code>, <code>Attacker</code>, <code>Blocker</code>, <code>Blocked</code>) + 7th role <code>CostRemoved</code> + parallel <code>role_definitions</code></td>
+      <td><strong>Partly</strong></td>
+      <td>First 6 roles earn their keep on every tactical slice. <code>CostRemoved</code> is the sole consumer of <code>boards.before</code> and adds a mostly-zero parallel array; if kept at all, LKI/<code>ManaOrigin</code> supplies its definition without a <code>before</code> board.</td>
     </tr>
     <tr>
-      <td>Read the stream up to now</td>
-      <td><code>Env::public_facts</code> (returns a log and a board), <code>PublicFactLog::slice</code>, <code>include_now</code>, and the PyO3 function that calls them in order</td>
+      <td>Commit-time board per group</td>
+      <td><code>PublicFactBoards { before, after }</code> + <code>FrameCompletion::Event.public_before</code> + <code>declaration_before</code> + <code>emit_with_public_before</code></td>
       <td><strong>No</strong></td>
-      <td>An action with no single owner. The pieces that finish the read are <code>#[cfg(feature = "python")]</code>.</td>
+      <td>Code captures <em>two</em> full boards per commitment even though commit boards + <code>Paid</code> replaced <code>before</code>. Six non-payment commitments capture <code>before</code> for zero consumers.</td>
     </tr>
     <tr>
-      <td>The game ended; who won</td>
-      <td><code>PublicBoard.winner</code>; <code>tail.10 |= game_over</code> in <code>include_now</code>; dict keys <code>game_over</code>, <code>won</code></td>
-      <td>Partly</td>
-      <td>True on the Python read. <code>closed</code> has two writers: <code>groups_since</code> from facts, and the read from the live game. Stored boards carry a <code>winner</code> that can only be empty, and <code>same_pass_position</code> compares it.</td>
+      <td>What paid for a spell or ability</td>
+      <td><code>PaymentReceipt</code> in rules <em>plus</em> parallel <code>taps</code>, <code>PublicPayment</code>, <code>identity: Arc&lt;()&gt;</code>, <code>PaymentProgress.public_payment</code>, <code>priority_mana</code>, <code>mana_sources</code></td>
+      <td><strong>No</strong></td>
+      <td>One idea under two owners. <code>PaymentReceipt</code> already owns every mana origin and contribution identically across manual and auto payment.</td>
     </tr>
     <tr>
-      <td>Nothing new since I looked</td>
-      <td>An empty slice packs <code>boards.len - 1</code>, then the current row</td>
-      <td>Partly</td>
-      <td>A stand-in for the present that outlived the present's arrival.</td>
+      <td>What public commitments happened</td>
+      <td>Four overlapping enums: <code>PublicFactKind</code> (10) + <code>PublicGroupKind</code> (6) + <code>PublicChoice</code> (13) + <code>EventKind</code> inside <code>Changed</code></td>
+      <td><strong>No</strong></td>
+      <td><code>Changed</code> stores ~700 ambient events/game that <code>group_facts</code> skips. <code>SpellCast</code>/<code>Activated</code>/<code>TriggerPlaced</code> carry unread ID fields and all map to <code>Stack</code>. <code>Revealed</code> exists in two enums. Four rare choices (<code>ModeChosen</code>, <code>ManaProduced</code>, <code>TargetsChosen</code>, <code>CardNamed</code>) invade <code>flow/</code> or emit uninterpretable/overloaded integers.</td>
     </tr>
     <tr>
-      <td>What I have not seen yet</td>
-      <td><code>last_decision_cursor[viewer]</code> as the default <code>since</code>; "first fact of the open group" in the export comment</td>
-      <td>Partly</td>
-      <td>Unchanged; PR 3 decides (question 2).</td>
+      <td>Group metadata</td>
+      <td>11-tuple <code>PublicGroupHeader</code> + raw JSON <code>facts</code> bytes + redundant <code>now</code></td>
+      <td><strong>No</strong></td>
+      <td>Positional 11-tuple with inconsistent mana column (col 8 vs col 7), 6-way overloaded <code>amount</code>, per-row <code>closed</code> when only the tail can be open, and unused JSON serialization on every read.</td>
     </tr>
     <tr>
-      <td>What paid for it</td>
-      <td><code>Paid</code> and <code>CostRemoved</code> roles</td>
-      <td><strong>Yes</strong></td>
-      <td></td>
+      <td>Caller's read cursor</td>
+      <td><code>PublicFactLog.last_decision_cursor</code> written in <code>flow/tick.rs</code></td>
+      <td><strong>No</strong></td>
+      <td>Premature (PR 3 hasn't chosen open-tail vs last-decision delta) and splits an open group when <code>since=None</code> is called after passing.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>The biggest mismatch: the read has no owner</h2>
+<h2>The biggest mismatch: speculative sink + dual boards + shadow payment tracker</h2>
 
-<p>The accessor named for the log returns the log and a freshly captured board:</p>
-<lf-file path="managym/src/agent/env.rs" lines="1737-1748"></lf-file>
+<p>The branch tried to be both a minimalist PR 1 commit-board stream <em>and</em> a future
+universal event sink with pre-commitment preimages and a custom tap recorder. Look at what that
+left in <code>PublicFactLog</code>, <code>group_facts</code>, and <code>_public_groups</code>:</p>
 
-<p>The slice is built by the log, then patched by a method that exists only in Python builds. The
-patch does two unrelated things: it closes the tail group and it appends the row.</p>
-<lf-file path="managym/src/agent/public_facts.rs" lines="1137-1154"></lf-file>
+<lf-file path="managym/src/agent/public_facts.rs" lines="264-284"></lf-file>
 
-<p>The binding composes them and reads the outcome back out of the row it just appended:</p>
-<lf-file path="managym/src/python/observation_batch.rs" lines="480-503"></lf-file>
+<p>Seven mutable staging fields sit on the append-only journal (<code>identity</code>,
+<code>payment</code>, <code>priority_mana</code>, <code>taps</code>, <code>land_play</code>,
+<code>declaration_before</code>, <code>surveil</code>), plus three more injected into core rules
+structs (<code>FrameCompletion::Event.public_before</code>,
+<code>Decision::Modal.public_menu</code>, <code>PaymentProgress.public_payment</code>). Meanwhile,
+<code>group_facts</code> discards every <code>Changed</code> fact (~65% of the journal) except
+<code>TurnStarted</code>, and <code>_public_groups</code> still JSON-serializes all of them on
+every call:</p>
 
-<p>The plan's reason for grouping in Rust is that every backend reads one identical grouping. As
-built, the grouping a Rust caller can reach and the one Python receives differ on exactly the two
-things this pass added.</p>
+<lf-file path="managym/src/agent/public_facts/groups.rs" lines="32-50"></lf-file>
+<lf-file path="managym/src/python/observation_batch.rs" lines="506-532"></lf-file>
+
+<p>And look at <code>PaymentReceipt</code> in <code>managym/state/src/payment.rs</code> — the
+rules engine <em>already</em> carries every mana source (with its <code>CardDefId</code>!) and
+every tapped/sacrificed/discarded/exiled contribution, identically across manual and automatic
+payment:</p>
+
+<lf-file path="managym/state/src/payment.rs" lines="21-26"></lf-file>
+<lf-file path="managym/state/src/payment.rs" lines="82-92"></lf-file>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p><strong>As built</strong></p>
-    <pre><code>Env::public_facts() -> (&amp;PublicFactLog, PublicBoard)   // python only
-PublicFactLog::slice(since, viewer, limits)             // no now, tail open
-PublicGroupSlice::include_now(&amp;board, viewer) -> usize  // python only
-_public_groups: now, game_over, won read from the row
-
-empty read:  boards = [last checkpoint, now]
-finished game through slice():  closed = false</code></pre>
+    <p><strong>As built (~1,302 lines in <code>public_facts</code>, 14 <code>flow/*.rs</code> files)</strong></p>
+    <pre><code>PublicFactLog {
+    identity: Arc&lt;()&gt;,
+    facts: Journal&lt;PublicFact&gt;,      // ~1,090/game (65% unused Changed)
+    boards: Journal&lt;Arc&lt;PublicBoard&gt;&gt;, // before + after per commit
+    last_decision_cursor: [u32; 2],  // splits open group on since=None
+    payment: Option&lt;PublicPayment&gt;,
+    priority_mana: Option&lt;..&gt;,
+    taps: Journal&lt;ObjectId&gt;,
+    land_play: Option&lt;(PlayerId, ObjectId, Arc&lt;PublicBoard&gt;)&gt;,
+    declaration_before: Option&lt;Arc&lt;PublicBoard&gt;&gt;,
+    surveil: [Vec&lt;(u32, u32)&gt;; 2],
+}
+// + FrameCompletion::Event.public_before (6 files)
+// + Decision::Modal.public_menu (4 files)
+// + PaymentProgress.public_payment (3 files)
+// + 11-tuple header + serde_json::to_vec(&amp;facts) per read</code></pre>
   </slot>
   <slot name="after">
-    <p><strong>Recommended (proposed)</strong></p>
-    <pre><code>// the one read, compiled always
-impl Game {
-    fn public_groups(&amp;self, since, viewer, limits)
-        -> Result&lt;PublicGroupSlice, ..&gt;
+    <p><strong>Recommended PR 1 (~550–650 lines, 8 <code>flow/*.rs</code> files; 6 reverted to 0 diff)</strong></p>
+    <pre><code>PublicFactLog {
+    facts: Journal&lt;PublicFact&gt;,      // ~350/game (only commitments + passes)
+    boards: Journal&lt;Arc&lt;PublicBoard&gt;&gt;, // 1 commit board per fact
+    land_play: Option&lt;(PlayerId, ObjectId)&gt;,
+    surveil: [Vec&lt;(u32, u32)&gt;; 2],  // or carry counts on Surveilled
 }
-// PublicGroupSlice ends on the current position:
-//   boards.last() is now; board_ids is shorter by one
-//   when that row is not a checkpoint
-//   game_over, won are fields of the slice
-// PublicFactLog::slice becomes private to it
-
-empty read:  boards = [now]
-finished game, any caller:  closed = true</code></pre>
+// Payment roles read directly from &amp;PaymentReceipt at commit time
+// Turn closure: current.turn_number != tail_board.turn_number
+// PublicFactKind aligned 1:1 with the 6 group kinds; actor on PublicFact
+// Named PublicGroupHeader struct, consistent mana column, tail_closed scalar
+// Explicit since: u32 (default 0 in Python); no JSON facts, no now key</code></pre>
   </slot>
 </lf-component>
 
-<p><strong>What survives.</strong> Facts, ids, groups, roles, stored boards and the census numbers.
-The Python dict keeps its keys; <code>now</code> can stay as a convenience that equals the last row.
-Reuse of a matching checkpoint stays, so a read straight after a commitment still ends on that
-group's commit board.</p>
+<p><strong>What survives.</strong> All 4 PR 2 tactical slices (open-mana responses, suspicious
+combat, missed land drops, explaining-away / "tapped Blue instead of Red"), all 6 group families,
+pass folding, viewer-relative rebasing, <code>now</code> as the last board row,
+<code>game_over</code>/<code>won</code>, O(1) rollback/fork snapshots, zero capture-off overhead,
+and every hidden-information invariance test.</p>
 
-<p><strong>What changes on purpose.</strong> <code>Env::public_facts</code> and
-<code>include_now</code> go. The Rust tests that call <code>log.slice</code> move to the one read, and
-the lethal-combat and resolved-permanent checks can be stated in Rust beside the grouping they
-exercise. An empty read is one board. <code>PublicBoard.winner</code> leaves the stored board and its
-comparison: the outcome is read from the game once, at the read.</p>
+<p><strong>What changes on purpose.</strong> Six files revert to zero diff
+(<code>agent/continuation.rs</code>, <code>flow/interchangeable.rs</code>,
+<code>flow/retarget.rs</code>, <code>flow/resolution_tests.rs</code>,
+<code>flow/triggers.rs</code>, <code>flow/cast_permission.rs</code>); capture does half as many
+board snapshots on commitments and stores ~65% fewer facts; reads do zero JSON serialization;
+cancelling a cast mid-payment never touches <code>PublicFactLog</code> at all.</p>
 
-<p><strong>Counterexamples kept.</strong></p>
+<p><strong>Counterexamples checked.</strong></p>
 <ul>
-  <li>A fork made with <code>fork_with_public_facts</code> reads its own present: the function takes
-  the game, so a search root gets the root's board and not the parent's. As built this needs the
-  caller to capture the right game's board and hand it in.</li>
-  <li>An empty read loses the id of the last checkpoint. A reader that wanted it to skip re-embedding
-  already holds it from the read that produced the cursor.</li>
-  <li>Closure at game over still comes from the live game, so a log without its game cannot tell a
-  finished game from an interrupted one. See finding 3.</li>
+  <li><em>Turn boundary before any pass on the new turn:</em> Because
+  <code>turn_number</code> increments monotonically on every turn (<code>flow/turn.rs:602</code>),
+  comparing <code>current.observation.turn.turn_number != tail_board.turn.turn_number</code> in
+  <code>Game::public_groups</code> closes the tail identically to <code>TurnStarted</code> without
+  storing a single <code>Changed</code> fact.</li>
+  <li><em>Manual vs auto payment parity:</em> Both paths populate identical
+  <code>PaymentReceipt::mana_sources()</code> and <code>contributions()</code>. If a manual player
+  over-taps two lands and floats 1 mana, <code>PaymentReceipt</code> tags only the land that
+  actually paid while the floating mana stays visible in <code>mana_pool</code> — strictly cleaner
+  than the <code>taps</code> journal.</li>
+  <li><em>Pre-announcement floated mana (<code>ManaFloats::All</code>):</em> Reading
+  <code>PaymentReceipt</code> tags the mana's producing source as <code>Paid</code> rather than
+  hiding it in unexported <code>mana_sources</code>, and any earlier pass already showed that source
+  tapped with mana floating.</li>
+  <li><em>Hidden costs (face-down permanent or card exiled face-down from hand):</em> Only bind
+  objects present on the commit board (<code>board.definition(entity).is_some()</code>); if keeping
+  <code>CostRemoved</code>, only emit it when <code>object_lki</code> exists and
+  <code>!lki.battlefield.face_down</code>. Zero hidden identity can leak.</li>
 </ul>
 
-<h2>Findings</h2>
+<h2>Cut or simplify before merging PR #686</h2>
 
-<lf-component name="decision" id="f1" title="One Rust function owns the read to now" recommendation="Fix here">
-  <p>This work. It finishes the last page's rule on the surface the plan promises to every backend.
-  Move capture, slice, tail closure and the current row into one function on <code>Game</code>
-  without the Python gate; put <code>game_over</code> and <code>won</code> on
-  <code>PublicGroupSlice</code>; make <code>_public_groups</code> a translation of that struct. Port
-  the two Python end-of-read checks to Rust (they are cheaper there and need no wheel) and keep one
-  Python test for the dict.</p>
+<lf-component name="decision" id="f1" title="Cut Changed facts, mana_sources, and raw JSON facts export" recommendation="Fix here">
+  <p><strong>Cut before PR #686.</strong> Delete <code>PublicFactKind::Changed</code>,
+  <code>PublicFact.mana_sources</code>, <code>PublicGroupSlice.facts</code>, the
+  <code>serde_json::to_vec</code> call in <code>_public_groups</code>, and the
+  <code>#[derive(serde::Serialize)]</code> derives added to 8 internal types plus
+  <code>flow/event.rs:EventKind</code>. Close the tail on turn change via
+  <code>current.observation.turn.turn_number != tail_board.turn.turn_number</code> in
+  <code>Game::public_groups</code>. Every remaining <code>PublicFact</code> unconditionally carries
+  its commit board (no <code>Option&lt;PublicFactBoards&gt;</code>, no
+  <code>unreachable!("consequence has no group")</code>).</p>
+  <lf-diff path="managym/src/flow/event.rs" lines="264-271"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Two leftovers from before the present existed" recommendation="Fix here">
-  <p>This work, a few lines each, done with finding 1.</p>
+<lf-component name="decision" id="f2" title="Drop before boards — store one commit-time board per fact" recommendation="Fix here">
+  <p><strong>Cut before PR #686.</strong> Replace <code>PublicFactBoards { before, after }</code>
+  with <code>board: u32</code>. Remove <code>FrameCompletion::Event.public_before</code>,
+  <code>Game::emit_with_public_before</code>, <code>PublicFactLog.declaration_before</code>,
+  <code>start_public_declaration</code>, <code>PublicPayment.before</code>, and the
+  <code>before</code> captures in <code>flow/play.rs</code>, <code>flow/triggers.rs</code>,
+  <code>flow/resolution.rs</code>, and <code>flow/retarget.rs</code>. Shrink
+  <code>group_positions</code> from <code>(first_fact, last_fact, before, after)</code> to
+  <code>(first_fact, last_fact, board)</code>. Eliminates a full redundant
+  <code>Observation::public</code> capture on every commitment.</p>
+  <lf-diff path="managym/src/flow/zones.rs" lines="585-605"></lf-diff>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="Read PaymentReceipt directly instead of shadow tap staging" recommendation="Fix here">
+  <p><strong>Simplify before PR #686.</strong> Delete <code>PublicPayment</code>,
+  <code>PublicFactLog.{identity, payment, priority_mana, taps}</code>,
+  <code>PaymentProgress.public_payment</code>, <code>capture_public_payment</code> (4 call sites
+  in <code>flow/decision.rs</code>), <code>start_public_payment</code> (3 call sites), and
+  <code>start_public_priority_mana</code> / <code>record_public_mana_production</code> (4 call
+  sites). Replace <code>record_public_payment</code> with a ~25-line pure helper over
+  <code>(&amp;Game, &amp;PaymentReceipt, &amp;PublicBoard)</code> that binds
+  <code>receipt.mana_sources()</code> and <code>receipt.contributions()</code>. Preserves full
+  <code>Paid</code> parity across spells, activations, foretell, turn-face-up, and Waterbend /
+  Ward resolution payments while reverting <code>flow/interchangeable.rs</code> and
+  <code>flow/cast_permission.rs</code> completely.</p>
+  <lf-diff path="managym/src/flow/payment.rs" lines="469-515"></lf-diff>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Cut 4 edge-case PublicChoice kinds and collapse PublicFactKind onto the 6 group families" recommendation="Fix here">
+  <p><strong>Cut before PR #686.</strong> Across 64 TLA frontier games, all 13
+  <code>Choice</code> kinds combined are only 7 groups/game (3%), mostly opening <code>Kept</code>.
+  Drop the 4 high-friction / low-value variants: <code>ModeChosen</code> (reverts
+  <code>Decision::Modal.public_menu</code> across 4 files; emitted an uninterpretable mode ordinal
+  with no subject), <code>ManaProduced</code> (reverts <code>priority_mana</code> + 4 hooks;
+  floated mana is already visible on the next pass/cast board), <code>TargetsChosen</code>
+  (reverts <code>flow/retarget.rs</code>), and <code>CardNamed</code> (eliminates overloading
+  <code>amount</code> with a naming-vocab row ID). Keep <code>Searched</code>, <code>Scried</code>,
+  <code>Surveilled</code>, <code>Kept</code>, <code>Mulliganed</code>, <code>Revealed</code>,
+  <code>CostPaid</code> (TLA Waterbend/Ward, 4 lines once f3 lands), and optionally
+  <code>Foretold</code>/<code>TurnedFaceUp</code> (see Question 3). Collapse
+  <code>PublicFactKind</code> to match the 6 group kinds 1:1 — hoisting <code>actor</code> onto
+  <code>PublicFact</code>, dropping unread <code>spell</code>/<code>ability</code> IDs on
+  <code>SpellCast</code>/<code>Activated</code>/<code>TriggerPlaced</code>, and removing the
+  duplicate <code>PublicFactKind::Revealed</code> variant.</p>
+  <lf-file path="managym/src/agent/public_facts.rs" lines="180-243"></lf-file>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="Replace the 11-tuple header, move closed to tail_closed, and drop last_decision_cursor" recommendation="Fix here">
+  <p><strong>Simplify before PR #686.</strong></p>
   <ul>
-    <li>The empty-slice fallback. It packs a checkpoint no group references:</li>
+    <li>Turn <code>PublicGroupHeader</code> in <code>groups.rs</code> from an 11-tuple type alias
+    into a named struct with consistent fields: put primary count (<code>mana</code> for
+    <code>Stack</code> and payment choices, <code>looked</code> for Scry/Surveil,
+    <code>mulligans</code> for Keep/Mulligan) in <code>amount</code> and secondary count
+    (<code>x</code> for <code>Stack</code>, <code>moved</code> for Scry/Surveil) in
+    <code>amount2</code>, so mana spent is always in the same column.</li>
+    <li>Move per-row <code>closed</code> out of <code>PublicGroupHeader</code> into a single
+    <code>tail_closed: bool</code> field on <code>PublicGroupSlice</code> (only the last group can
+    ever be open), and drop redundant <code>now</code> from the Python dict (always
+    <code>boards.batch_size - 1</code>).</li>
+    <li>Drop <code>last_decision_cursor: [u32; 2]</code> and its write in
+    <code>flow/tick.rs:53-59</code>; take an explicit <code>since: u32</code> (defaulting to
+    <code>0</code> in Python). Removes the group-splitting footgun when reading after a pass and
+    leaves PR 3 free to choose open-tail vs per-decision cursors.</li>
   </ul>
-  <lf-file path="managym/src/agent/public_facts.rs" lines="1167-1177"></lf-file>
-  <ul>
-    <li><code>winner</code> on the stored board. A board is cut at a commitment or a pass, neither of
-    which can happen in a finished game, so every stored value is empty and the first two comparisons
-    below are always true. Only the read-time capture ever sets it.</li>
-  </ul>
-  <lf-file path="managym/src/agent/public_facts.rs" lines="83-105"></lf-file>
-  <lf-file path="managym/src/agent/public_facts.rs" lines="126-133"></lf-file>
+  <lf-diff path="managym/src/flow/tick.rs" lines="50-62"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="The end of the game is not a fact" recommendation="Drop">
-  <p>No change now; question 1. The log records every public rules outcome except the last one. The
-  engine finishes a game at four sites (<code>flow/sba.rs</code> three times, the mandatory-loop draw
-  in <code>flow/tick.rs</code>) and none emits an event, so closure and outcome are read from the live
-  game. A <code>PublicFactKind::GameEnded</code> with the outcome, recorded at those sites and closing
-  the tail in <code>groups_since</code> the way <code>TurnStarted</code> does, would make
-  <code>closed</code> a function of the facts alone and let the raw fact payload stand without its
-  game.</p>
-  <p>Passed over for this PR because every reader planned through PR 4 holds a live game (PR 2
-  replays seed-and-action journals), and because it can be added later without moving anything: fact
-  kinds serialize by name and it adds no group family. Do it when a reader of a stored log appears.
-  It must be a public fact kind and not a new <code>GameEvent</code>, which would move recorded event
-  streams.</p>
-</lf-component>
+<h2>Good as-is (keep untouched)</h2>
 
-<lf-component name="decision" id="f4" title="A pass builds a whole board to learn that nothing moved" recommendation="File Task">
-  <p>Separate outcome, carried from the last page and in the plan's deferred list; due before PR 3
-  turns capture on during collection. This pass adds one more full capture and one full
-  <code>Observation</code> comparison per read, which is the same cost shape: per-decision reads in
-  PR 3 will pay a capture to learn the present equals the last checkpoint. The revision-counter fix
-  proposed for passes serves both; size them together.</p>
-  <lf-file path="managym/src/agent/public_facts.rs" lines="453-463"></lf-file>
-</lf-component>
+<ul>
+  <li><strong><code>Observation::public(game)</code> + <code>public_for_viewer</code>
+  (<code>observation.rs</code>) &amp; <code>object_coordinates</code>
+  (<code>observation_encoder.rs</code>):</strong> Tight, explicit allowlist; zero schema drift
+  against v11; cleanly tested against resampling and face-down leakage.</li>
+  <li><strong><code>Game::pass_priority</code> (<code>flow/tick.rs</code>,
+  <code>flow/action.rs</code>):</strong> Fixes the Arena-pause leak structurally at the single
+  rules pass site.</li>
+  <li><strong><code>PublicEventLog</code> pass suppression
+  (<code>manabot/belief/deck_gameplay.py</code>):</strong> Minimal, preserves saved vocabulary
+  indices.</li>
+  <li><strong>Opt-in <code>Option&lt;Box&lt;PublicFactLog&gt;&gt;</code> + O(1)-clone
+  <code>Journal&lt;T&gt;</code> + <code>rollback_snapshot</code> /
+  <code>fork_with_public_facts</code>:</strong> Zero capture-off overhead (all 4 Engine Budget
+  digests unchanged) and cheap clones for rollbacks and future search roots.</li>
+  <li><strong>6 group families + pass folding on equal boards + single Rust
+  <code>Game::public_groups</code> read to <code>now</code> with
+  <code>game_over</code>/<code>won</code>:</strong> Right sequence length (231.5 median groups) and
+  one shared owner for Rust and Python.</li>
+  <li><strong>The 6 live commit-board roles (<code>Subject</code>, <code>Target</code>,
+  <code>Paid</code>, <code>Attacker</code>, <code>Blocker</code>, <code>Blocked</code>):</strong>
+  Directly power all four PR 2 tactical slices.</li>
+  <li><strong>Patch-clean private <code>setattr</code> export boundary</strong> (leaving legacy
+  <code>DecisionLog</code> untouched until <code>0.(Y+1).0</code>) and the core adversarial
+  privacy / positive-control tests in <code>public_facts/tests.rs</code>.</li>
+</ul>
 
-<lf-component name="decision" id="f5" title="Carried, unchanged" recommendation="File Task">
-  <p>Separate outcomes already in the plan. The Python reading is a dict of positional tuples with an
-  eleven-column header whose order lives in a Rust comment, now read as <code>header[-1]</code> and
-  <code>header.10</code>; the typed reader is PR 2's first slice and finding 1 gives it a struct to
-  mirror. The Task title says "fix <code>decision_memory</code> viewer-safety leak" and the PR
-  documents and bypasses it. Academy's dispatch-dependent "passed" line still has no Task id. The
-  five in-flight markers on <code>PublicFactLog</code> stay as they are.</p>
-</lf-component>
+<h2>Leave for PR 2+ (do not build in PR 1)</h2>
 
-<h2>Questions</h2>
+<table>
+  <thead>
+    <tr><th>Item</th><th>Target PR</th><th>Why wait</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Typed Python dataclass / NumPy wrapper over <code>_public_groups</code></td>
+      <td>PR 2 (first slice)</td>
+      <td>Shape it against the actual Torch <code>OpponentHandPredictor</code> dataloader rather than guessing upfront.</td>
+    </tr>
+    <tr>
+      <td>Revision-counter fast-path for <code>record_public_pass</code> &amp; read-time <code>current</code></td>
+      <td>PR 3</td>
+      <td>Capture-on is 6× slower mostly because passes rebuild full boards to discard 67% of them. PR 2 replays offline once (and dropping <code>before</code> + <code>Changed</code> + JSON already trims a big chunk); optimize before live RL collection in PR 3.</td>
+    </tr>
+    <tr>
+      <td><code>VectorEnv</code> public-fact batching</td>
+      <td>PR 3</td>
+      <td>PR 2 runs on scalar replay envs.</td>
+    </tr>
+    <tr>
+      <td>Delta cursor policy (open tail vs since viewer last acted)</td>
+      <td>PR 3</td>
+      <td>Dropping <code>last_decision_cursor</code> keeps both options cleanly open.</td>
+    </tr>
+    <tr>
+      <td><code>GameEnded</code> fact for game-less stored logs</td>
+      <td>Only when needed</td>
+      <td>Every reader through PR 4 holds a live <code>Game</code>.</td>
+    </tr>
+    <tr>
+      <td>Migrating <code>policy_history</code> / <code>PresentationSink</code> / <code>PublicEventLog</code> &amp; deleting <code>DecisionLog</code></td>
+      <td>PR 4 / <code>0.(Y+1).0</code></td>
+      <td>Patch-clean lock on <code>0.Y.x</code>; don't pre-pay unification cost before PR 2 proves signal.</td>
+    </tr>
+    <tr>
+      <td>Academy's dispatch-dependent <code>presentation_passed</code> line</td>
+      <td>Separate bug Task</td>
+      <td>Unrelated browser-presentation bug.</td>
+    </tr>
+  </tbody>
+</table>
 
-<div data-choice="q1" data-label="1. End of game">
-  <p>1. Should the end of the game be a fact in the log?</p>
-  <button data-value="a">1a. Not in this PR: the read takes it from the game; add <code>GameEnded</code> when a reader has a log without a game (recommended)</button>
-  <button data-value="b">1b. Yes, now: record it at the four finishing sites and close the tail from it</button>
+<h2>Questions for PR #686</h2>
+
+<div data-choice="q1" data-label="1. Scope of pre-merge cleanup">
+  <p>1. Should we land findings <code>f1</code>–<code>f5</code> (cut <code>Changed</code>/JSON,
+  drop <code>before</code> boards, read <code>PaymentReceipt</code> directly, trim 4 edge-case
+  choices, clean up header &amp; drop <code>last_decision_cursor</code>) before merging PR #686?</p>
+  <button data-value="a">1a. Yes — do one focused simplification pass now before merging PR #686 (recommended: halves public_facts, reverts 6 flow files, gives PR 2 a clean contract)</button>
+  <button data-value="b">1b. Merge PR #686 as-is to start PR 2 immediately, and only clean up after PR 2's kill gate</button>
 </div>
 
-<div data-question="q2" data-label="2. What counts as new for PR 3">
-  <p>2. For <code>latent_plus_delta</code>, is the delta the open tail group (the latent has consumed
-  every closed group), or everything since the viewer last acted? The first makes
-  <code>last_decision_cursor</code> and its write in <code>flow/tick.rs</code> unused; the second
-  keeps them and the default slice should start at the group containing the cursor. Carried from the
-  last two pages; nothing shipped depends on it.</p>
-  <textarea></textarea>
+<div data-choice="q2" data-label="2. CostRemoved role and role_definitions">
+  <p>2. Once <code>before</code> boards are dropped, what should happen to the 7th role
+  (<code>CostRemoved</code>) and the parallel <code>role_definitions</code> array?</p>
+  <button data-value="a">2a. Drop CostRemoved and role_definitions in PR 1 — all 6 roles are uniform live commit-board joins; re-add via LKI only if PR 2 error analysis misses sacrificed costs (recommended)</button>
+  <button data-value="b">2b. Keep CostRemoved using ManaOrigin.definition / object_lki (object=0, definition=key+1, ~8 lines, no before board)</button>
+</div>
+
+<div data-choice="q3" data-label="3. Non-TLA special actions (Foretold, TurnedFaceUp)">
+  <p>3. Neither Foretell nor Morph/Manifest appears in the 262-card TLA frontier pool, though both
+  hooks become tiny (1–3 lines) once <code>PaymentReceipt</code> is read directly. Keep or cut?</p>
+  <button data-value="a">3a. Keep Foretold and TurnedFaceUp (tiny commit-only hooks, already tested for hidden-card invariance) (recommended)</button>
+  <button data-value="b">3b. Cut both in PR 1 so PublicChoice has only the 7 active TLA/core choices (Searched, Scried, Surveilled, Kept, Mulliganed, Revealed, CostPaid)</button>
 </div>
