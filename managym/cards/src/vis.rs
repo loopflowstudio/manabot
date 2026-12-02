@@ -19,10 +19,8 @@ fn emerald_charm() -> CardDefinition {
         predicate: CardPredicate::default(),
     });
     let non_aura = ObjectSelector::Target(TargetSpec::Permanent {
-        predicate: CardPredicate {
-            not_subtypes: vec!["Aura".into()],
-            ..CardPredicate::card_type(CardType::Enchantment)
-        },
+        predicate: CardPredicate::card_type(CardType::Enchantment)
+            .and_not(CardPredicate::subtype("Aura")),
     });
     CardDefinition {
         key: "vis.emerald_charm",

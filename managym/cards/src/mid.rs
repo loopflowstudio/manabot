@@ -29,10 +29,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 fn croaking_counterpart() -> CardDefinition {
     let target = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            not_subtypes: vec!["Frog".into()],
-            ..CardPredicate::creature()
-        },
+        predicate: CardPredicate::creature().and_not(CardPredicate::subtype("Frog")),
     };
     CardDefinition {
         key: "mid.croaking_counterpart",

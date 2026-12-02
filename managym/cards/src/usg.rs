@@ -90,7 +90,10 @@ fn duress() -> CardDefinition {
             spell_effects: vec![Effect::RevealHandDiscardChosen {
                 target: TargetSpec::Opponent,
                 predicate: CardPredicate {
-                    not_card_types: vec![CardType::Land, CardType::Creature],
+                    none_of: vec![
+                        CardPredicate::card_type(CardType::Land),
+                        CardPredicate::card_type(CardType::Creature),
+                    ],
                     ..Default::default()
                 },
             }],

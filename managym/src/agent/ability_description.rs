@@ -15,7 +15,7 @@ use crate::state::{
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, SpendEffect},
     permanent::CounterKind,
-    predicate::CardPredicate,
+    predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
 
@@ -798,13 +798,9 @@ fn with_indefinite_article(phrase: &str) -> String {
 
 pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     let CardPredicate {
-        namesake,
-        chosen_color,
-        chosen_subtype,
-        chosen_name,
+        source_relation,
         named,
         keyword,
-        not_flying,
         no_counters,
         in_combat,
         token,
@@ -815,19 +811,15 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         put_into_graveyard_this_turn,
         subtypes_any,
         colors_any,
-        not_colors,
         no_abilities,
         even_mana_value,
-        not_subtypes,
         supertype,
-        nonbasic,
-        nonlegendary,
         any_of,
+        none_of,
         min_power,
         min_toughness,
         card_type: kind,
         card_types_any,
-        not_card_types,
         subtype,
         max_power,
         min_mana_value,
@@ -850,21 +842,14 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         terms.push(keyword.printed().into());
     }
     terms.extend(supertype.iter().cloned());
-    if *nonlegendary {
-        terms.push("nonlegendary".into());
+    let mut suffixes = Vec::new();
+    for excluded in none_of {
+        if *excluded == CardPredicate::keyword(Keyword::Flying) {
+            suffixes.push("without flying".into());
+        } else {
+            terms.push(exclusion_description(excluded));
+        }
     }
-    if *nonbasic {
-        terms.push("nonbasic".into());
-    }
-    if *token == Some(false) {
-        terms.push("nontoken".into());
-    }
-    terms.extend(
-        not_card_types
-            .iter()
-            .map(|t| format!("non{}", card_type(*t))),
-    );
-    terms.extend(not_subtypes.iter().map(|t| format!("non-{t}")));
     terms.extend(subtype.iter().cloned());
     if !subtypes_any.is_empty() {
         terms.push(format!("({})", subtypes_any.join(" or ")));
@@ -894,25 +879,24 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 .join(" or ")
         ));
     }
-    if kind.is_none() || noun != "permanent" {
+    if !noun.is_empty() && (kind.is_none() || noun != "permanent") {
         terms.push(noun.into());
     }
-    if *chosen_color {
-        terms.push("of the chosen color".into());
-    }
-    if *chosen_subtype {
-        terms.push("of the chosen type".into());
-    }
-    if *chosen_name {
-        terms.push("with the chosen name".into());
-    }
-    if *namesake {
-        terms.push("with the same name as this permanent".into());
+    if let Some(relation) = source_relation {
+        terms.push(
+            match relation {
+                SourceRelation::Namesake => "with the same name as this permanent",
+                SourceRelation::ChosenColor => "of the chosen color",
+                SourceRelation::ChosenSubtype => "of the chosen type",
+                SourceRelation::ChosenName => "with the chosen name",
+            }
+            .into(),
+        );
     }
     if let Some(name) = named {
         terms.push(format!("named {name}"));
     }
-    if *token == Some(true) {
+    if *token {
         terms.push("token".into());
     }
     if let Some(n) = min_power {
@@ -927,15 +911,10 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if *no_abilities {
         terms.push("with no abilities".into());
     }
-    for color in not_colors.iter() {
-        terms.push(format!("non{}", color_word(color)));
-    }
     if *even_mana_value {
         terms.push("with even mana value".into());
     }
-    if *not_flying {
-        terms.push("without flying".into());
-    }
+    terms.extend(suffixes);
     if let Some(n) = max_mana_value {
         terms.push(format!("with mana value {n} or less"));
     }
@@ -961,6 +940,41 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         terms.insert(0, "attacking or blocking".into());
     }
     terms.join(" ")
+}
+
+fn exclusion_description(excluded: &CardPredicate) -> String {
+    if let [color] = excluded.colors_any.as_slice() {
+        if *excluded
+            == (CardPredicate {
+                colors_any: vec![*color],
+                ..Default::default()
+            })
+        {
+            return format!("non{}", color_word(*color));
+        }
+    }
+    if *excluded == CardPredicate::token() {
+        return "nontoken".into();
+    }
+    if let Some(kind) = excluded.card_type {
+        if *excluded == CardPredicate::card_type(kind) {
+            return format!("non{}", card_type(kind));
+        }
+    }
+    if let Some(kind) = &excluded.subtype {
+        if *excluded == CardPredicate::subtype(kind) {
+            return format!("non-{kind}");
+        }
+    }
+    if let Some(kind) = &excluded.supertype {
+        if *excluded == CardPredicate::supertype(kind) {
+            return format!("non{kind}");
+        }
+    }
+    format!(
+        "not ({})",
+        predicate_description(excluded, "permanent").trim()
+    )
 }
 
 pub(crate) fn counter_description(kind: CounterKind) -> &'static str {
@@ -2238,6 +2252,36 @@ fn roman(chapter: u8) -> &'static str {
 mod tests {
     use super::*;
     use crate::state::ability::TargetRequirement;
+
+    #[test]
+    fn predicate_description_keeps_idiomatic_and_compound_exclusions() {
+        let valkyries_call = CardPredicate::creature()
+            .and_not(CardPredicate::token())
+            .and_not(CardPredicate::subtype("Angel"));
+        assert_eq!(
+            predicate_description(&valkyries_call, "permanent"),
+            "nontoken non-Angel creature"
+        );
+        let nonbasic_land = CardPredicate::nonbasic_land();
+        assert_eq!(
+            predicate_description(&nonbasic_land, "permanent"),
+            "nonbasic land"
+        );
+        let ground_creature =
+            CardPredicate::creature().and_not(CardPredicate::keyword(Keyword::Flying));
+        assert_eq!(
+            predicate_description(&ground_creature, "permanent"),
+            "creature without flying"
+        );
+        let unrelated = CardPredicate::excluding(CardPredicate {
+            keyword: Some(Keyword::Flying),
+            ..CardPredicate::creature()
+        });
+        assert_eq!(
+            predicate_description(&unrelated, "permanent"),
+            "not (flying creature) permanent"
+        );
+    }
 
     #[test]
     fn restricted_mana_says_only_for_a_positive_class_and_not_an_exclusion() {

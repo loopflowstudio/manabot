@@ -9,7 +9,7 @@ use crate::{
         decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution},
         game::{CombatDamagePass, Game},
         proposed_event::{EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent},
-        statics::{Characteristics, LayerBoard},
+        statics::{Asker, Characteristics, LayerBoard},
     },
     state::{
         card::{BlockRestriction, Restriction, StaticAbility, ToughnessUse},
@@ -27,9 +27,16 @@ impl Game {
     ) -> bool {
         self.has_restriction(id, Restriction::CantAttackOrBlock)
             || view.static_abilities.iter().any(|ability| match ability {
-                StaticAbility::CantAttackOrBlockUnlessYouControlAnother(predicate) => !self
-                    .iter_battlefield_permanents(controller)
-                    .any(|other| other != id && self.permanent_matches_predicate(other, predicate)),
+                StaticAbility::CantAttackOrBlockUnlessYouControlAnother(predicate) => {
+                    !self.iter_battlefield_permanents(controller).any(|other| {
+                        other != id
+                            && self.permanent_matches_predicate(
+                                other,
+                                predicate,
+                                Asker::Source(self.live_permanent(id).object),
+                            )
+                    })
+                }
                 _ => false,
             })
     }
@@ -453,7 +460,9 @@ impl Game {
                 .turn
                 .combat_attackers
                 .as_ref()
-                .is_none_or(|attackers| self.permanent_matches_predicate(permanent_id, attackers))
+                .is_none_or(|attackers| {
+                    self.permanent_matches_predicate(permanent_id, attackers, Asker::SourceNotKept)
+                })
     }
 
     pub(crate) fn eligible_blockers(&self, player: PlayerId) -> Vec<PermanentId> {
@@ -501,7 +510,7 @@ impl Game {
             matches!(
                 ability,
                 StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))
-                    if self.permanent_matches_predicate(attacker_id, predicate)
+                    if self.permanent_matches_predicate(attacker_id, predicate, Asker::Source(self.live_permanent(blocker_id).object))
             )
         }) {
             return false;
@@ -511,7 +520,11 @@ impl Game {
             .iter()
             .any(|ability| match ability {
                 StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(predicate)) => {
-                    self.permanent_matches_predicate(blocker_id, predicate)
+                    self.permanent_matches_predicate(
+                        blocker_id,
+                        predicate,
+                        Asker::Source(attacker.object),
+                    )
                 }
                 _ => ability.protects_from(|quality| {
                     quality.matches(&blocker_view.colors, &blocker_view.types)

@@ -97,7 +97,7 @@ fn virulent_silencer() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::DealsCombatDamage {
                     subject: TriggerSubject::you_control(CardPredicate {
-                        token: Some(false),
+                        none_of: vec![CardPredicate::token()],
                         card_types_any: vec![CardType::Artifact],
                         ..CardPredicate::creature()
                     }),

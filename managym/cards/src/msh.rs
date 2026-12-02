@@ -134,13 +134,7 @@ fn monica_rambeau() -> CardDefinition {
         permanent::CounterKind,
     };
     let noncreature_trigger = |effect| Ability::Triggered {
-        condition: TriggerCondition::casts(
-            Actor::You,
-            CardPredicate {
-                not_card_types: vec![CardType::Creature],
-                ..Default::default()
-            },
-        ),
+        condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
         intervening_if: None,
         effects: vec![effect],
     };

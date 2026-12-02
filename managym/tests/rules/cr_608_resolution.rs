@@ -477,10 +477,10 @@ fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
             ZoneType::Graveyard,
         ),
         (
-            CardPredicate {
-                not_colors: [Color::Black].into(),
-                ..CardPredicate::creature()
-            },
+            CardPredicate::creature().and_not(CardPredicate {
+                colors_any: vec![Color::Black],
+                ..Default::default()
+            }),
             ZoneType::Battlefield,
         ),
     ] {

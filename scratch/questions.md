@@ -132,3 +132,8 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
   Two Motorists and a crew-3 Vehicle make that choice observable through two
   separate bonuses. A complete crew offer needs a way to finish payment
   after the threshold while still offering more contributors.
+- The sync through `7cb033f69` keeps MTG-589's entry replacement sequence,
+  previous-turn cast record, and combat and station rules. Those paths use
+  MTG-588's source-aware predicate matching. Entry predicates see the added
+  card type on the prospective face. The parent's predicate and receipt
+  decisions remain at `7cb033f69:scratch/questions.md`.

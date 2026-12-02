@@ -122,13 +122,7 @@ fn lobotomy() -> CardDefinition {
                 Effect::SelectCards {
                     from: hand,
                     predicate: CardPredicate {
-                        any_of: vec![
-                            CardPredicate::nonland(),
-                            CardPredicate {
-                                nonbasic: true,
-                                ..Default::default()
-                            },
-                        ],
+                        any_of: vec![CardPredicate::nonland(), CardPredicate::nonbasic()],
                         ..Default::default()
                     },
                     max_mana_value: None,

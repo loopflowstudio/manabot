@@ -26,6 +26,7 @@ use crate::{
             ReplacementCandidate, ZoneEntry,
         },
         sba::SbaProgress,
+        statics::Asker,
         turn::OnceEachTurnKey,
     },
     state::{
@@ -636,7 +637,9 @@ impl KeepLimit {
     fn includes(&self, game: &Game, id: PermanentId) -> bool {
         match self {
             Self::TotalCreaturePower(_) => game.characteristics(id).is_creature(),
-            Self::AllBut { predicate, .. } => game.permanent_matches_predicate(id, predicate),
+            Self::AllBut { predicate, .. } => {
+                game.permanent_matches_predicate(id, predicate, Asker::SourceNotKept)
+            }
         }
     }
 }
@@ -1310,7 +1313,10 @@ impl Game {
     ) -> Vec<PermanentId> {
         self.battlefield_permanents(PlayerId(1 - controller.0))
             .into_iter()
-            .filter(|id| !chosen.contains(id) && self.permanent_matches_predicate(*id, predicate))
+            .filter(|id| {
+                !chosen.contains(id)
+                    && self.permanent_matches_predicate(*id, predicate, Asker::SourceNotKept)
+            })
             .collect()
     }
 
@@ -1395,7 +1401,11 @@ impl Game {
 
     /// The permanents a pending `Decision::ChooseObject` may select: those
     /// `player` controls matching the predicate, less the excluded one.
-    pub(crate) fn choice_candidates(&self, decision: &Decision) -> Vec<PermanentId> {
+    pub(crate) fn choice_candidates(
+        &self,
+        decision: &Decision,
+        asker: Asker<'_>,
+    ) -> Vec<PermanentId> {
         let Decision::ChooseObject {
             player,
             predicate,
@@ -1418,7 +1428,7 @@ impl Game {
         }
         self.battlefield_permanents(*player)
             .into_iter()
-            .filter(|id| self.permanent_matches_predicate(*id, predicate))
+            .filter(|id| self.permanent_matches_predicate(*id, predicate, asker))
             .filter(|id| !excluded.contains(id))
             .collect()
     }
@@ -2216,7 +2226,7 @@ impl Game {
                 kind: ActionSpaceKind::LookAndSelect,
                 actions: select_objects(
                     *player,
-                    self.choice_candidates(&suspended.decision)
+                    self.choice_candidates(&suspended.decision, Asker::Frame(&suspended.frame))
                         .into_iter()
                         .map(|id| self.state.permanents[id].as_ref().unwrap().object),
                     *optional,
@@ -2311,7 +2321,11 @@ impl Game {
                 focus: source_focus,
             },
             Decision::ExileLinked { player, up_to, .. } => {
-                let cards = self.card_objects(self.linked_exile_candidates(&suspended.decision));
+                let cards =
+                    self.card_objects(self.linked_exile_candidates(
+                        &suspended.decision,
+                        Asker::Frame(&suspended.frame),
+                    ));
                 ActionSpace {
                     player: Some(*player),
                     kind: ActionSpaceKind::LookAndSelect,
@@ -2458,7 +2472,13 @@ impl Game {
             } => {
                 let mut actions: Vec<Action> = looked
                     .iter()
-                    .filter(|object_id| self.object_matches_predicate(**object_id, predicate))
+                    .filter(|object_id| {
+                        self.object_matches_predicate(
+                            **object_id,
+                            predicate,
+                            Asker::Frame(&suspended.frame),
+                        )
+                    })
                     .map(|object_id| Action::SelectCard {
                         player: *player,
                         object: *object_id,
@@ -3078,7 +3098,7 @@ impl Game {
                 },
             ) => {
                 let selected = self
-                    .choice_candidates(&suspended.decision)
+                    .choice_candidates(&suspended.decision, Asker::Frame(&suspended.frame))
                     .into_iter()
                     .find(|id| {
                         self.state.permanents[*id]
@@ -3363,7 +3383,11 @@ impl Game {
                 },
             ) => {
                 let selectable = looked.contains(object_id)
-                    && self.object_matches_predicate(*object_id, predicate);
+                    && self.object_matches_predicate(
+                        *object_id,
+                        predicate,
+                        Asker::Frame(&suspended.frame),
+                    );
                 if !selectable {
                     let err = AgentError("card is not selectable".to_string());
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -3390,9 +3414,9 @@ impl Game {
                     None
                 };
 
-                let more_selectable = looked
-                    .iter()
-                    .any(|c| self.object_matches_predicate(*c, predicate));
+                let more_selectable = looked.iter().any(|c| {
+                    self.object_matches_predicate(*c, predicate, Asker::Frame(&suspended.frame))
+                });
                 let next = if *selected >= *max_select || !more_selectable {
                     self.library_order_decision(
                         player,
@@ -3418,9 +3442,9 @@ impl Game {
                 },
                 Action::Decline { .. },
             ) => {
-                let any_selectable = looked
-                    .iter()
-                    .any(|c| self.object_matches_predicate(*c, predicate));
+                let any_selectable = looked.iter().any(|c| {
+                    self.object_matches_predicate(*c, predicate, Asker::Frame(&suspended.frame))
+                });
                 if *selected < *min_select && any_selectable {
                     let err = AgentError("selection is not optional yet".to_string());
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -3512,7 +3536,7 @@ impl Game {
                     .zones
                     .contains(*object_id, ZoneType::Hand, *owner)
                     || self.state.card_of(*object_id).is_none()
-                    || !self.object_matches_predicate(*object_id, predicate)
+                    || !self.object_matches_predicate(*object_id, predicate, Asker::SourceNotKept)
                 {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError(
@@ -3591,7 +3615,7 @@ impl Game {
                     grant: *grant,
                 };
                 if !self
-                    .linked_exile_candidates(&suspended.decision)
+                    .linked_exile_candidates(&suspended.decision, Asker::Frame(&suspended.frame))
                     .iter()
                     .any(|card| self.state.object_of(*card) == *object_id)
                 {
@@ -4002,7 +4026,11 @@ impl Game {
 
     /// The cards an `ExileLinked` decision may exile: matching graveyard
     /// cards, or the cards of matching nontoken permanents `owner` controls.
-    pub(crate) fn linked_exile_candidates(&self, decision: &Decision) -> Vec<CardId> {
+    pub(crate) fn linked_exile_candidates(
+        &self,
+        decision: &Decision,
+        asker: Asker<'_>,
+    ) -> Vec<CardId> {
         let Decision::ExileLinked {
             owner,
             zone,
@@ -4016,7 +4044,7 @@ impl Game {
             ZoneType::Battlefield => self
                 .battlefield_permanents(*owner)
                 .into_iter()
-                .filter(|id| self.permanent_matches_predicate(*id, predicate))
+                .filter(|id| self.permanent_matches_predicate(*id, predicate, asker))
                 .filter_map(|id| self.state.permanents[id].as_ref().map(|p| p.object))
                 .filter_map(|object| self.state.card_of(object))
                 .collect(),
@@ -4024,7 +4052,7 @@ impl Game {
                 .state
                 .zone_cards(ZoneType::Graveyard, *owner)
                 .filter(|card| {
-                    self.object_matches_predicate(self.state.object_of(*card), predicate)
+                    self.object_matches_predicate(self.state.object_of(*card), predicate, asker)
                 })
                 .collect(),
         }
@@ -4111,7 +4139,7 @@ impl Game {
                     ResolutionCastOffer::Graveyard { predicate, .. }
                     | ResolutionCastOffer::Hand { predicate }
                     | ResolutionCastOffer::ExiledWith { predicate, .. } => {
-                        cast.matches_spell(self, object, predicate)
+                        cast.matches_spell(self, object, predicate, Asker::SourceNotKept)
                     }
                     ResolutionCastOffer::Exiled { below, .. } => {
                         i32::from(
@@ -4160,7 +4188,9 @@ impl Game {
             .zone_objects(ZoneType::Hand, *owner)
             .iter()
             .copied()
-            .filter(|object| self.object_matches_predicate(*object, predicate))
+            .filter(|object| {
+                self.object_matches_predicate(*object, predicate, Asker::SourceNotKept)
+            })
             .collect();
         candidates.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
         candidates
@@ -4193,7 +4223,7 @@ impl Game {
             .copied()
             .filter(|object| {
                 let card_ref = &self.state[*object];
-                self.object_matches_predicate(*object, predicate)
+                self.object_matches_predicate(*object, predicate, Asker::SourceNotKept)
                     && !selected
                         .iter()
                         .any(|chosen| self.state[*chosen].name == card_ref.name)
@@ -4425,11 +4455,12 @@ impl Game {
         player: PlayerId,
         predicate: &CardPredicate,
         to: ZoneType,
+        asker: Asker<'_>,
     ) -> Option<crate::flow::proposed_event::ProposedEvent> {
         let from_top: Vec<ObjectId> = self.library_from_top(player).collect();
         let hit = from_top
             .iter()
-            .position(|object| self.object_matches_predicate(*object, predicate));
+            .position(|object| self.object_matches_predicate(*object, predicate, asker));
         let passed_count = hit.unwrap_or(from_top.len());
         self.remember_decklist(
             player,

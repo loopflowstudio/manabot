@@ -90,7 +90,7 @@ fn the_cabbage_merchant() -> CardDefinition {
                         optional: false,
                         what: ObjectSelector::chosen(CardPredicate {
                             subtype: Some("Food".into()),
-                            token: Some(true),
+                            token: true,
                             ..Default::default()
                         }),
                     }],

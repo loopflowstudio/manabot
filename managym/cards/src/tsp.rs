@@ -6,7 +6,7 @@ use managym_state::{
         PrintedCharacteristics, ReplacementEffect, StaticAbility,
     },
     mana::ManaCost,
-    predicate::CardPredicate,
+    predicate::{CardPredicate, SourceRelation},
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -92,10 +92,10 @@ fn paradise_plume() -> CardDefinition {
                 look_at_opponent_hand: false,
             }],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::casts(Actor::AnyPlayer, CardPredicate {
-                    chosen_color: true,
-                    ..Default::default()
-                }),
+                condition: TriggerCondition::casts(
+                    Actor::AnyPlayer,
+                    CardPredicate::default().with_source(SourceRelation::ChosenColor),
+                ),
                 intervening_if: None,
                 effects: vec![Effect::Modal {
                     modes: vec![vec![Effect::gain_life(1)], vec![]],

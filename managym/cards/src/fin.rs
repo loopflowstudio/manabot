@@ -197,10 +197,7 @@ pub fn ragnarok() -> MeldResultDefinition {
         predicate: CardPredicate::default(),
     };
     let reanimate = TargetSpec::GraveyardCardYouOwn {
-        predicate: CardPredicate {
-            nonlegendary: true,
-            ..CardPredicate::permanent()
-        },
+        predicate: CardPredicate::permanent().and_not(CardPredicate::supertype("legendary")),
     };
     let printed = PrintedCharacteristics {
         name: RAGNAROK.into(),
