@@ -35,6 +35,8 @@ pub(super) enum PaymentCandidate {
     CountedTap(PermanentId),
     HelpTap(PermanentId, TapPayment),
     DelveExile(ObjectId),
+    /// A graveyard card for a mana activation's graveyard-exile cost.
+    Exile(ObjectId),
     Mode(usize),
     Spend(ManaSpendChoice),
 }
@@ -545,6 +547,28 @@ impl CoupledSearch<'_, '_> {
                 game.move_object(object, ZoneType::Exile);
                 helped.pay_pip(Color::Generic);
             }
+            PaymentCandidate::Exile(object) => {
+                if matches!(
+                    game.state.suspended_decision.as_ref().map(|s| &s.decision),
+                    Some(Decision::ManaUpfront { tap_remaining: 0, activation, exiled, .. })
+                        if activation.exile_remaining(exiled) > 0
+                ) {
+                    game.apply_mana_exile_choice(object).ok()?;
+                } else {
+                    let Some(Obligation::Exile {
+                        candidates,
+                        remaining,
+                    }) = obligations.to_mut().first_mut()
+                    else {
+                        return None;
+                    };
+                    if !candidates.contains(&object) {
+                        return None;
+                    }
+                    *remaining = remaining.checked_sub(1)?;
+                    game.move_object(object, ZoneType::Exile);
+                }
+            }
             PaymentCandidate::Mode(mode) => {
                 let caller = game.state.suspended_decision_mut().take()?;
                 match caller.decision {
@@ -669,8 +693,26 @@ impl CoupledSearch<'_, '_> {
                     permanent,
                     activation,
                     tap_remaining,
+                    exiled,
                     ..
                 } => {
+                    if *tap_remaining == 0 && activation.exile_remaining(exiled) > 0 {
+                        let cost = activation
+                            .exile_from_graveyard
+                            .as_ref()
+                            .expect("graveyard exile cost");
+                        return game
+                            .mana_graveyard_exile_candidates(player, *permanent, cost)
+                            .into_iter()
+                            .find_map(|object| {
+                                self.after(
+                                    game.clone(),
+                                    obligations,
+                                    PaymentCandidate::Exile(object),
+                                )
+                                .map(|path| prepend(PaymentStep::Exile(object), path))
+                            });
+                    }
                     if *tap_remaining > 0 {
                         let tap = activation.tap_cost.as_ref().expect("counted tap cost");
                         let asker = Asker::if_present(game.permanent_object(*permanent));
@@ -851,6 +893,25 @@ impl CoupledSearch<'_, '_> {
                         .map(|path| prepend(PaymentStep::Tap(source.object), path))
                     })
             }
+            Obligation::Exile {
+                candidates,
+                remaining,
+            } => {
+                if *remaining == 0 {
+                    return self.visit(game, tail);
+                }
+                let reserved = game.reserved_graveyard_cards();
+                candidates
+                    .iter()
+                    .copied()
+                    .filter(|object| {
+                        game.state.zones.is_latest(*object) && !reserved.contains(object)
+                    })
+                    .find_map(|object| {
+                        self.after(game.clone(), obligations, PaymentCandidate::Exile(object))
+                            .map(|path| prepend(PaymentStep::Exile(object), path))
+                    })
+            }
             Obligation::PayLife(amount) => {
                 game.life_budget(player).pay(*amount)?;
                 game.change_life(player, -(*amount as i32));
@@ -918,7 +979,7 @@ impl CoupledSearch<'_, '_> {
                         obligations,
                         PaymentCandidate::DelveExile(object),
                     ) {
-                        return Some(prepend(PaymentStep::DelveExile(object), path));
+                        return Some(prepend(PaymentStep::Exile(object), path));
                     }
                 }
             }

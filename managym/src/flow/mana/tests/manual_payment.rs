@@ -1473,7 +1473,15 @@ fn graveyard_mana_game(
     in_graveyard: usize,
 ) -> (Game, PermanentId, Vec<crate::state::game_object::ObjectId>) {
     let player = PlayerId(0);
-    let mut game = payment_game(351, [("Gray Ogre", 4), ("Mountain", 4), ("Forest", 32)]);
+    let mut game = payment_game(
+        351,
+        [
+            ("Gray Ogre", 4),
+            ("Mountain", 4),
+            ("Lightning Bolt", 1),
+            ("Forest", 31),
+        ],
+    );
     game.keep_opening_hands();
     game.mana_floats[player.0] = ManaFloats::All;
     let ogre = game
@@ -1575,9 +1583,6 @@ fn graveyard_exile_mana_ability_needs_the_cards_and_none_is_no_cost() {
 fn nested_graveyard_mana_ability_leaves_the_callers_reserved_card() {
     let player = PlayerId(0);
     let (mut game, ogre, graveyard) = graveyard_mana_game(1, 2);
-    let mountain = game
-        .scenario_force_battlefield(player, "Mountain", true)
-        .unwrap();
     let source = game
         .scenario_force_battlefield(player, "Forest", true)
         .unwrap();
@@ -1593,6 +1598,8 @@ fn nested_graveyard_mana_ability_leaves_the_callers_reserved_card() {
         ..Default::default()
     }];
     game.scenario_refresh_priority().unwrap();
+    // The Ogre's graveyard-exile mana is the only {R}: the outer activation
+    // is offered because the two cards cover both exile costs.
     step_action(
         &mut game,
         Action::ActivateAbility {
@@ -1640,7 +1647,6 @@ fn nested_graveyard_mana_ability_leaves_the_callers_reserved_card() {
     .unwrap();
     while game.pending_choice.is_some() || game.state.suspended_decision.is_some() {
         let actions = game.action_space().unwrap().actions.clone();
-        // Pay with the pooled {R}, never by tapping the Mountain.
         let index = actions
             .iter()
             .position(|action| matches!(action, Action::PayCost { .. }))
@@ -1653,7 +1659,6 @@ fn nested_graveyard_mana_ability_leaves_the_callers_reserved_card() {
         game.step(index).unwrap();
     }
     assert_eq!(game.state.stack_objects.len(), 1);
-    assert!(!game.state.permanents[mountain].as_ref().unwrap().tapped);
     assert_eq!(
         game.state.zones.zone_objects(ZoneType::Exile, player).len(),
         2
@@ -1665,4 +1670,170 @@ fn nested_graveyard_mana_ability_leaves_the_callers_reserved_card() {
             .len(),
         0
     );
+}
+
+#[test]
+fn nested_graveyard_mana_needs_a_card_for_each_exile_cost() {
+    let player = PlayerId(0);
+    let (mut game, _, _) = graveyard_mana_game(1, 1);
+    let source = game
+        .scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    let object = game.permanent_object(source).unwrap();
+    // "{R}, exile a card from your graveyard: You gain 1 life."
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("R"),
+        exile_from_graveyard: Some(crate::state::card::GraveyardExileCost {
+            predicate: CardPredicate::default(),
+            count: 1,
+        }),
+        effects: vec![Effect::gain_life(1)],
+        ..Default::default()
+    }];
+    game.scenario_refresh_priority().unwrap();
+    // One card cannot pay both the outer cost and the Ogre's.
+    assert!(!game
+        .action_space()
+        .unwrap()
+        .actions
+        .contains(&Action::ActivateAbility {
+            player,
+            permanent: source,
+            ability_index: 0,
+        }));
+}
+
+#[test]
+fn graveyard_exile_mana_alone_casts_a_spell() {
+    let player = PlayerId(0);
+    let (mut game, ogre, graveyard) = graveyard_mana_game(1, 1);
+    game.mana_floats[player.0] = ManaFloats::Off;
+    let bolt = only_card_in_main(&mut game, player, "Lightning Bolt");
+    let cast = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == bolt))
+        .cloned()
+        .expect("Bolt is castable from graveyard-exile mana");
+    step_action(&mut game, cast).unwrap();
+    for _ in 0..12 {
+        if game.pending_choice.is_none() && game.state.suspended_decision.is_none() {
+            break;
+        }
+        let actions = game.action_space().unwrap().actions.clone();
+        let index = actions
+            .iter()
+            .position(|action| {
+                matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == ogre)
+            })
+            .unwrap_or(0);
+        game.step(index).unwrap();
+    }
+    assert_eq!(game.state.stack_objects.len(), 1);
+    assert!(game.state.permanents[ogre].as_ref().unwrap().tapped);
+    assert!(!game.state.zones.is_latest(graveyard[0]));
+    assert_eq!(
+        game.state.zones.zone_objects(ZoneType::Exile, player).len(),
+        1
+    );
+}
+
+#[test]
+fn reserved_source_offers_no_graveyard_mana() {
+    let player = PlayerId(0);
+    let (mut game, ogre, _) = graveyard_mana_game(1, 1);
+    let mountain = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let object = game.permanent_object(ogre).unwrap();
+    // "{R}, {T}: You gain 1 life."
+    game.state[object]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("R"),
+            tap_source: true,
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        });
+    game.scenario_refresh_priority().unwrap();
+    step_action(
+        &mut game,
+        Action::ActivateAbility {
+            player,
+            permanent: ogre,
+            ability_index: 1,
+        },
+    )
+    .unwrap();
+    let snapshot = game.clone();
+    let own_mana = Action::ActivateAbility {
+        player,
+        permanent: ogre,
+        ability_index: 0,
+    };
+    let actions = game.action_space().unwrap().actions.clone();
+    assert!(!actions.contains(&own_mana), "{actions:?}");
+    // The Ogre's tap is reserved by its own cost: the Mountain pays.
+    let mut game = snapshot;
+    for _ in 0..8 {
+        if game.pending_choice.is_none() && game.state.suspended_decision.is_none() {
+            break;
+        }
+        let actions = game.action_space().unwrap().actions.clone();
+        let index = actions
+            .iter()
+            .position(|action| {
+                matches!(action, Action::TapForMana { permanent, .. } if *permanent == mountain)
+            })
+            .unwrap_or(0);
+        game.step(index).unwrap();
+    }
+    assert_eq!(game.state.stack_objects.len(), 1);
+    assert!(game.state.permanents[mountain].as_ref().unwrap().tapped);
+    assert!(game.state.permanents[ogre].as_ref().unwrap().tapped);
+}
+
+#[test]
+fn tap_dependent_discount_plans_graveyard_mana_natively() {
+    let player = PlayerId(0);
+    let (mut game, ogre, graveyard) = graveyard_mana_game(1, 1);
+    let forest = game
+        .scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    let object = game.permanent_object(ogre).unwrap();
+    // "{2}: Add {G}{G}. This ability costs {1} less for each tapped Forest
+    // you control. Activate only once each turn."
+    game.state[object]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("2"),
+            once_each_turn: true,
+            cost_reduction_per: Some(CardPredicate {
+                subtype: Some("Forest".into()),
+                tapped: true,
+                ..Default::default()
+            }),
+            effects: vec![Effect::add_mana(Mana::parse("GG"))],
+            ..Default::default()
+        });
+    game.scenario_refresh_priority().unwrap();
+    assert!(game.payment_model(player, None).coupled.is_some());
+    let actions = game.action_space().unwrap().actions.clone();
+    let exile_mana = Action::ActivateAbility {
+        player,
+        permanent: ogre,
+        ability_index: 0,
+    };
+    assert!(actions.contains(&exile_mana), "{actions:?}");
+    step_action(&mut game, exile_mana).unwrap();
+    assert_eq!(
+        game.action_space().unwrap().actions,
+        [Action::SelectCard {
+            player,
+            object: graveyard[0],
+        }]
+    );
+    let _ = forest;
 }

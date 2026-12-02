@@ -427,6 +427,8 @@ pub(in crate::flow::mana) fn tapping_ability(outputs: Vec<Mana>) -> ManaActivati
         tap_source: true,
         tap_count: 0,
         tap_candidates: Arc::new(Vec::new()),
+        exile_count: 0,
+        exile_candidates: Default::default(),
         limited: false,
         sacrifice_source: false,
         counter_cost: None,
@@ -2099,6 +2101,7 @@ fn payment_resources_bitmasks_preserve_order_and_hash() {
     };
 
     let mut a = super::PaymentResources {
+        exiled: Vec::new(),
         present: vec![true, true],
         untapped: vec![true, true],
         used_masks: Vec::new(),
@@ -2405,6 +2408,8 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         tap_source: true,
         tap_count: 0,
         tap_candidates: Arc::new(Vec::new()),
+        exile_count: 0,
+        exile_candidates: Default::default(),
         limited: false,
         sacrifice_source: false,
         counter_cost: None,

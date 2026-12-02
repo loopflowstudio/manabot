@@ -678,21 +678,19 @@ impl Game {
 
     /// The cards in `player`'s graveyard a graveyard-exile activation cost
     /// may exile, in graveyard order: those matching `predicate`, less the
-    /// source card when its own cost moves it and the cards already chosen.
-    /// A card is exiled once, for one cost (CR 601.2h, 602.2b).
-    fn graveyard_exile_matches<'a>(
+    /// source card when its own cost moves it (`moves_source`) and the cards
+    /// already chosen. A card is exiled once, for one cost (CR 601.2h, 602.2b).
+    pub(super) fn graveyard_exile_matches<'a>(
         &'a self,
         player: PlayerId,
         predicate: &'a CardPredicate,
         source: ActivationSource,
-        ability: &ActivatedAbilityDefinition,
+        moves_source: bool,
         reserved: &'a [ObjectId],
     ) -> impl Iterator<Item = ObjectId> + 'a {
         let source_object = self.activation_source_object(source);
-        let own = source_object.filter(|_| {
-            matches!(source, ActivationSource::Card(_))
-                && (ability.source_leaves() || ability.discard_source)
-        });
+        let own =
+            source_object.filter(|_| matches!(source, ActivationSource::Card(_)) && moves_source);
         let asker = Asker::if_present(source_object);
         self.state
             .zones
@@ -719,8 +717,14 @@ impl Game {
                 .next()
                 .is_some())
             && ability.graveyard_exile().is_none_or(|cost| {
-                self.graveyard_exile_matches(player, &cost.predicate, source, ability, &[])
-                    .count()
+                self.graveyard_exile_matches(
+                    player,
+                    &cost.predicate,
+                    source,
+                    ability.source_leaves() || ability.discard_source,
+                    &[],
+                )
+                .count()
                     >= usize::from(cost.count)
             })
     }
@@ -734,7 +738,6 @@ impl Game {
         &self,
         player: PlayerId,
         permanent: PermanentId,
-        ability: &ActivatedAbilityDefinition,
         cost: &GraveyardExileCost,
     ) -> Vec<ObjectId> {
         let reserved = self.reserved_graveyard_cards();
@@ -742,7 +745,7 @@ impl Game {
             player,
             &cost.predicate,
             ActivationSource::Permanent(permanent),
-            ability,
+            false,
             &reserved,
         )
         .collect()
@@ -751,7 +754,7 @@ impl Game {
     /// Every graveyard card a pending cost has chosen to exile: the
     /// announced payment, each payment in the suspended caller chain and
     /// each mana activation's own choices.
-    fn reserved_graveyard_cards(&self) -> Vec<ObjectId> {
+    pub(crate) fn reserved_graveyard_cards(&self) -> Vec<ObjectId> {
         let mut reserved = Vec::new();
         if let Some(suspended) = &self.state.suspended_decision {
             for caller in suspended.continuation() {
@@ -803,15 +806,34 @@ impl Game {
         else {
             return Vec::new();
         };
+        let ability: &ActivatedAbilityDefinition = ability.borrow();
         let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
-        let mut candidates: Vec<ObjectId> = self
-            .graveyard_exile_matches(player, predicate, *source, ability.borrow(), &reserved)
+        let matches: Vec<ObjectId> = self
+            .graveyard_exile_matches(
+                player,
+                predicate,
+                *source,
+                ability.source_leaves() || ability.discard_source,
+                &reserved,
+            )
             .collect();
-        if candidates.len() < usize::from(*remaining)
-            || !self.can_pay_with_mana_abilities(player, payment.mana().0, None)
-        {
+        let remaining = usize::from(*remaining);
+        if matches.len() < remaining {
             return Vec::new();
         }
+        let mut candidates: Vec<ObjectId> = matches
+            .iter()
+            .copied()
+            .filter(|&object| {
+                self.graveyard_exile_choice_payable(
+                    player,
+                    payment.mana().0,
+                    &matches,
+                    remaining,
+                    object,
+                )
+            })
+            .collect();
         candidates.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
         candidates
     }
@@ -2002,7 +2024,9 @@ pub(crate) const FORAGE_CARDS: u8 = 3;
 
 /// The graveyard cards a pending graveyard-exile cost or forage has chosen;
 /// they stay in the graveyard until the payment completes.
-fn reserved_graveyard_exiles(receipt: &PaymentReceipt) -> impl Iterator<Item = ObjectId> + '_ {
+pub(super) fn reserved_graveyard_exiles(
+    receipt: &PaymentReceipt,
+) -> impl Iterator<Item = ObjectId> + '_ {
     receipt
         .contributions()
         .iter()
