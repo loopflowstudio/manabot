@@ -42,6 +42,7 @@ fn cr_115_7e_redirect_can_swap_arc_trails_distinct_targets() {
     };
     use managym::{
         agent::action::Action,
+        experience::{RetargetSubjectView, StackRenderId},
         state::game_object::{PlayerId, Target},
     };
 
@@ -93,6 +94,17 @@ fn cr_115_7e_redirect_can_swap_arc_trails_distinct_targets() {
         .unwrap()
         .retarget
         .unwrap();
+    assert!(matches!(
+        retarget.subject,
+        RetargetSubjectView::Stack { id: StackRenderId(id), label }
+            if id == u64::from(arc_trail.id().0) && label == "Arc Trail"
+    ));
+    assert!(s
+        .game()
+        .decision_context(PlayerId(1))
+        .unwrap()
+        .retarget
+        .is_none());
     let [Some(chosen)] = retarget.chosen.as_slice() else {
         panic!("expected the first slot to hold Llanowar Elves");
     };

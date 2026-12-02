@@ -38,9 +38,9 @@ pub enum Retargeted {
 /// The copy receives its identity when its final targets go on the stack.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct PendingCopy {
-    pub(super) stacked: StackObject,
+    pub(crate) stacked: StackObject,
     #[serde(serialize_with = "serialize_copy_face")]
-    face: Option<Object>,
+    pub(crate) face: Option<Object>,
 }
 
 impl PendingCopy {

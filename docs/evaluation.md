@@ -1030,8 +1030,10 @@ hashes, chosen offers and action-space kinds, while vector records write compact
 annotations without per-decision viewer frames). Scalar records with
 `viewer_frame_version: native-decision-context-v2` bind the acting viewer's
 native decision context, including the exact references of ordered copy
-recipients, targets already selected while retargeting, and the current slot's
-inherited target when Keep is offered. Replay uses the recorded projection.
+recipients, the spell, ability, or pending copy whose targets are changing,
+the targets already selected, and the current slot's inherited target when
+Keep is offered. Stack references use the IDs in that frame's stack entries.
+Replay uses the recorded projection.
 Version `native-decision-context-v1` retains the earlier context, and an
 omitted version selects the original projection. Card eligibility and Etude
 admission still require the separate successful replay audit. Its `trace_sha256`

@@ -812,9 +812,26 @@ pub struct DecisionContextView {
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RetargetView {
+    pub subject: RetargetSubjectView,
     pub chosen: Vec<Option<DecisionObjectView>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep: Option<KeepTargetView>,
+}
+
+/// The object whose targets are changing. A copy receives its own stack ID
+/// only when it is published.
+#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RetargetSubjectView {
+    Stack {
+        id: StackRenderId,
+        label: String,
+    },
+    Copy {
+        label: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        original: Option<StackRenderId>,
+    },
 }
 
 /// Present when the next slot has a Keep offer, even if its target has left.

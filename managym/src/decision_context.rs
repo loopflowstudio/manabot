@@ -15,7 +15,8 @@ use crate::{
     },
     experience::{
         DecisionContextView, DecisionObjectView, DecisionTargetView, KeepTargetView,
-        OfferSubjectView, PaidView, RequiredNullable, RetargetView, StackRenderId, SubjectRef,
+        OfferSubjectView, PaidView, RequiredNullable, RetargetSubjectView, RetargetView,
+        StackRenderId, SubjectRef,
     },
     flow::{
         action::cost_label,
@@ -28,6 +29,7 @@ use crate::{
         card::CastOption,
         game_object::{ObjectId, PlayerId, Target},
         payment::{PaidWith, PaymentReceipt, Toward},
+        stack_object::StackObject,
     },
 };
 
@@ -79,17 +81,55 @@ impl Game {
         }
     }
 
+    fn stack_decision_label(&self, stacked: &StackObject) -> String {
+        match stacked {
+            StackObject::Spell(spell) => self.state[spell.object].name.clone(),
+            ability => format!(
+                "Ability of {}",
+                self.observed_object_name(ability.source_object())
+            ),
+        }
+    }
+
+    fn decision_stack_entry(&self, target: Target) -> Option<DecisionObjectView> {
+        let stacked = &self.state.stack_objects[self.stack_index_of(target)?];
+        let id = stacked.id().0;
+        Some(DecisionObjectView {
+            entity_id: id,
+            subject: SubjectRef::Stack {
+                id: StackRenderId(id.into()),
+            },
+            display_id: id,
+            label: self.stack_decision_label(stacked),
+        })
+    }
+
+    fn retarget_subject(&self, object: &Retargeted) -> RetargetSubjectView {
+        match object {
+            Retargeted::Stack(target) => {
+                let stacked = &self.state.stack_objects[self
+                    .stack_index_of(*target)
+                    .expect("a pending target change has a live stack entry")];
+                RetargetSubjectView::Stack {
+                    id: StackRenderId(stacked.id().0.into()),
+                    label: self.stack_decision_label(stacked),
+                }
+            }
+            Retargeted::Copy(copy) => RetargetSubjectView::Copy {
+                label: copy.face.as_ref().map_or_else(
+                    || self.stack_decision_label(&copy.stacked),
+                    |face| face.name.clone(),
+                ),
+                original: self
+                    .stack_index_of(copy.original())
+                    .map(|index| StackRenderId(self.state.stack_objects[index].id().0.into())),
+            },
+        }
+    }
+
     fn retarget_target(&self, target: Target, viewer: PlayerId) -> Option<DecisionObjectView> {
-        if let Target::StackAbility(id) = target {
-            let source = self.stack_ability_source(id)?;
-            return Some(DecisionObjectView {
-                entity_id: id.0,
-                subject: SubjectRef::Stack {
-                    id: StackRenderId(id.0.into()),
-                },
-                display_id: id.0,
-                label: format!("Ability of {}", self.observed_object_name(source)),
-            });
+        if matches!(target, Target::StackSpell(_) | Target::StackAbility(_)) {
+            return self.decision_stack_entry(target);
         }
         let reference = self.target_reference(target, viewer);
         if reference.object.is_some() || reference.player.is_some() {
@@ -109,11 +149,33 @@ impl Game {
         if space.player != Some(viewer) {
             return Vec::new();
         }
+        let retargeting = self
+            .state
+            .suspended_decision
+            .as_ref()
+            .is_some_and(|suspended| matches!(suspended.decision, Decision::Retarget { .. }));
         let observation = Observation::for_player(self, viewer);
         space
             .actions
             .iter()
             .map(|action| {
+                if let (
+                    true,
+                    Action::ChooseTarget {
+                        target: target @ (Target::StackSpell(_) | Target::StackAbility(_)),
+                        ..
+                    },
+                ) = (retargeting, action)
+                {
+                    return self
+                        .decision_stack_entry(*target)
+                        .into_iter()
+                        .map(|object| OfferSubjectView {
+                            role: "target".into(),
+                            object,
+                        })
+                        .collect();
+                }
                 Observation::action_focus(self, action)
                     .iter()
                     .enumerate()
@@ -629,6 +691,7 @@ impl Game {
                         matches!(action, crate::agent::action::Action::Decline { .. })
                     });
                     view.retarget = Some(RetargetView {
+                        subject: self.retarget_subject(object),
                         chosen: chosen.iter().map(|target| self.retarget_target(*target, viewer)).collect(),
                         keep: keep.then(|| KeepTargetView {
                             target: RequiredNullable(self.inherited_target(object, chosen.len())

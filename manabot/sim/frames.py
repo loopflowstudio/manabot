@@ -23,10 +23,13 @@ from managym.experience import (
     ExperienceFrame,
 )
 from managym.experience_projection import (
+    definition_names,
     describe_actions,
+    label_retarget_offers,
     offer_verb,
     redact_observation,
     serialize_observation,
+    stack_entries,
 )
 
 _VIEWER_FRAME_V1 = "native-decision-context-v1"
@@ -72,11 +75,18 @@ def build_viewer_frame(
 
     projection = serialize_observation(raw)
     actor = int(raw.agent.player_index)
+    context = None
+    subjects = []
     if engine is not None:
         context = json.loads(engine.decision_context_json(actor))
         if context is not None:
             if viewer_frame_version == _VIEWER_FRAME_V1:
                 context.pop("retarget", None)
+            elif context.get("retarget") is not None:
+                projection["stack_objects"] = stack_entries(
+                    engine, raw, definition_names(engine)
+                )
+                subjects = json.loads(engine.decision_offer_subjects_json(actor))
             projection["decision_context"] = context
     redact_observation(projection)
     actions = describe_actions(raw)
@@ -84,6 +94,11 @@ def build_viewer_frame(
     offers = [
         {
             "id": int(action["index"]),
+            **(
+                {"subjects": subjects[action["index"]]}
+                if subjects and subjects[action["index"]]
+                else {}
+            ),
             "actor": actor,
             "verb": offer_verb(str(action["type"])),
             "source": None,
@@ -96,6 +111,7 @@ def build_viewer_frame(
         }
         for action in actions
     ]
+    label_retarget_offers(offers, context)
     prompt = {
         "id": revision,
         "actor": actor,

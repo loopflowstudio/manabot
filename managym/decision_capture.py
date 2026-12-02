@@ -21,6 +21,7 @@ from pydantic import (
 
 import managym
 from managym.decision import Observation
+from managym.experience import RetargetSubjectView
 
 
 class CaptureModel(BaseModel):
@@ -126,6 +127,7 @@ class KeepTarget(CaptureModel):
 
 
 class Retarget(CaptureModel):
+    subject: RetargetSubjectView
     chosen: list[DecisionObject | None]
     keep: KeepTarget | None = Field(
         default=None, exclude_if=lambda value: value is None

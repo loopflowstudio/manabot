@@ -3209,7 +3209,8 @@ def test_restored_retarget_assignment_binds_viewer_frames(tmp_path: Path) -> Non
         decision = capture_text_decision(branch)
         assert render_decision(decision.capture_json).text == decision.text
         assert f"New targets chosen so far: {text_order}." in decision.text
-        assert "Decline keeps target 3: P11 (Llanowar Elves)." in decision.text
+        assert "Choose target 3 for a copy of Biogenic Upgrade" in decision.text
+        assert "Keep P11 (Llanowar Elves)" in decision.text
         assert "1 assigned to Llanowar Elves" in decision.text
         _assert_policy_input_holds_the_decision(branch, decision)
 
@@ -3222,6 +3223,14 @@ def test_restored_retarget_assignment_binds_viewer_frames(tmp_path: Path) -> Non
         assert "retarget" not in decision_surface_view(branch, 1)["decision_context"]
 
         obs = branch.observation_for_player(0)
+        original = next(
+            entry for entry in obs.stack_objects if entry.characteristics is not None
+        )
+        assert retarget["subject"] == {
+            "kind": "copy",
+            "label": "Biogenic Upgrade",
+            "original": original.stack_object_id,
+        }
         academy = GameSession(trace_dir=tmp_path)
         academy.human_seat = 0
         academy.env = branch
@@ -3256,12 +3265,166 @@ def test_restored_retarget_assignment_binds_viewer_frames(tmp_path: Path) -> Non
             "fbc61b2608649eafe8d3c1638290993beb780dd602f5c700a54ad83c188fa9e6"
         )
 
-        _choose(branch, "Decline")
+        _choose(branch, "Keep P11 (Llanowar Elves)")
         copy, original = branch.observation_for_player(0).stack_objects
         assert copy.is_copy
         assert [target.permanent_id for target in copy.targets] == [*order, 372]
         assert [target.permanent_id for target in original.targets] == [370, 371, 372]
     assert len(native_digests) == len(current_hashes) == 2
+
+
+def _pass_until_retarget(env: managym.Env, viewer: int) -> None:
+    for _ in range(8):
+        context = json.loads(env.decision_context_json(viewer))
+        if context["stage"] == "retarget":
+            return
+        _choose(env, "Pass priority")
+    raise AssertionError("Retarget decision was not offered")
+
+
+def test_retarget_keep_binds_same_name_stack_entries(tmp_path: Path) -> None:
+    root = priority_root(
+        ("Lightning Bolt", "Lightning Bolt", "Teach by Example", "Counterspell"),
+        ("Mountain",) * 2 + ("Island",) * 4,
+    )
+    for player in ("You", "Opponent"):
+        decision = capture_text_decision(root)
+        bolt = next(
+            action
+            for action in decision.actions
+            if action.description.startswith("Cast ")
+            and "(Lightning Bolt)" in action.description
+        )
+        submit_response(root, decision, bolt.reference)
+        _choose(root, f"Target {player}")
+    _choose(root, "(Teach by Example)")
+    for _ in range(2):
+        _choose(root, "Pass priority")
+    _choose(root, "(Counterspell)")
+
+    bolts = root.observation_for_player(0).stack_objects
+    assert len(bolts) == 2
+    for keep_at, bolt in enumerate(bolts):
+        other = bolts[1 - keep_at]
+        branch = root.snapshot().restore()
+        _choose(branch, f"Target S{keep_at + 1} (Lightning Bolt)")
+        _pass_until_retarget(branch, 0)
+        branch = branch.snapshot().restore()
+        observation = branch.observation_for_player(0)
+        retarget = decision_surface_view(branch, 0)["decision_context"]["retarget"]
+        counter = next(
+            item
+            for item in observation.stack_objects
+            if item.characteristics is not None
+            and item.characteristics.name == "Counterspell"
+        )
+        assert retarget["subject"] == {
+            "kind": "copy",
+            "label": "Counterspell",
+            "original": counter.stack_object_id,
+        }
+        assert retarget["keep"]["target"]["subject"] == {
+            "kind": "stack",
+            "id": bolt.stack_object_id,
+        }
+        assert "retarget" not in decision_surface_view(branch, 1)["decision_context"]
+
+        text = capture_text_decision(branch)
+        assert "Choose target 1 for a copy of Counterspell" in text.text
+        keep_text = f"Keep S{keep_at + 2} (Lightning Bolt)"
+        assert keep_text in text.text
+
+        academy = GameSession(trace_dir=tmp_path)
+        academy.env = branch
+        academy.obs = observation
+        academy.human_seat = 0
+        recovery = academy.current_recovery("reconnect")["frame"]
+        arena = recorded_viewer_frame(
+            {
+                "match_id": "same-name-bolts",
+                "viewer_frame_version": VIEWER_FRAME_VERSION,
+            },
+            observation,
+            branch,
+            revision=2,
+        )
+        for frame in (recovery, arena):
+            projection = frame["projection"]
+            assert projection["decision_context"]["retarget"] == retarget
+            assert {bolt.stack_object_id, other.stack_object_id} <= {
+                entry["id"] for entry in projection["stack_objects"]
+            }
+            assert f"Keep Lightning Bolt · #{bolt.stack_object_id}" in {
+                offer["label"] for offer in frame["offers"]
+            }
+            [change] = [
+                offer
+                for offer in frame["offers"]
+                if offer["label"] == f"Target Lightning Bolt · #{other.stack_object_id}"
+            ]
+            assert change["subjects"][0]["object"]["subject"] == {
+                "kind": "stack",
+                "id": other.stack_object_id,
+            }
+
+        _choose(branch, keep_text)
+        copy = branch.observation_for_player(0).stack_objects[0]
+        assert copy.is_copy
+        assert copy.targets[0].stack_object_id == bolt.stack_object_id
+        for _ in range(2):
+            _choose(branch, "Pass priority")
+        remaining = {
+            item.stack_object_id
+            for item in branch.observation_for_player(0).stack_objects
+        }
+        assert bolt.stack_object_id not in remaining
+        assert other.stack_object_id in remaining
+
+
+def test_retarget_copy_names_a_countered_original() -> None:
+    env = priority_root(
+        ("Teach by Example", "Lightning Bolt", "Counterspell"),
+        ("Mountain", "Island", "Mountain", "Wind Drake"),
+        opponent=("Island", "Island"),
+    )
+    env.scenario_clear_hand(1)
+    env.scenario_force_card_in_hand(1, "Counterspell")
+    env.scenario_refresh()
+    _choose(env, "(Teach by Example)")
+    _choose(env, "Tap Island for {U}")
+    for _ in range(2):
+        _choose(env, "Pass priority")
+    _choose(env, "(Lightning Bolt)")
+    _choose(env, "Target Opponent")
+    _choose(env, "Pass priority")
+    _choose(env, "(Counterspell)")
+    _choose(env, "(Lightning Bolt)")
+    _pass_until_retarget(env, 0)
+    env = env.snapshot().restore()
+
+    assert decision_surface_view(env, 0)["decision_context"]["retarget"]["subject"] == {
+        "kind": "copy",
+        "label": "Lightning Bolt",
+    }
+    assert "retarget" not in decision_surface_view(env, 1)["decision_context"]
+    assert (
+        "Choose target 1 for a copy of Lightning Bolt."
+        in capture_text_decision(env).text
+    )
+    assert not any(
+        item.characteristics is not None
+        and item.characteristics.name == "Lightning Bolt"
+        for item in env.observation_for_player(0).stack_objects
+    )
+    _choose(env, "(Wind Drake)")
+    [copy] = env.observation_for_player(0).stack_objects
+    assert copy.is_copy and copy.characteristics.name == "Lightning Bolt"
+    for _ in range(2):
+        _choose(env, "Pass priority")
+    assert all(
+        permanent.characteristics.name != "Wind Drake"
+        for permanent in env.observation_for_player(0).agent_permanents
+    )
 
 
 def test_savage_ventmaw_end_of_turn_mana_renders_in_text_and_academy() -> None:

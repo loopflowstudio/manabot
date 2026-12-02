@@ -4515,6 +4515,67 @@
       "title": "RestrictionView",
       "type": "object"
     },
+    "RetargetCopyView": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "copy",
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "original": {
+          "anyOf": [
+            {
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Original"
+        }
+      },
+      "required": [
+        "kind",
+        "label"
+      ],
+      "title": "RetargetCopyView",
+      "type": "object"
+    },
+    "RetargetStackView": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maximum": 18446744073709551615,
+          "minimum": 0,
+          "title": "Id",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "stack",
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "label"
+      ],
+      "title": "RetargetStackView",
+      "type": "object"
+    },
     "RetargetView": {
       "additionalProperties": false,
       "properties": {
@@ -4542,9 +4603,28 @@
             }
           ],
           "default": null
+        },
+        "subject": {
+          "discriminator": {
+            "mapping": {
+              "copy": "#/$defs/RetargetCopyView",
+              "stack": "#/$defs/RetargetStackView"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RetargetStackView"
+            },
+            {
+              "$ref": "#/$defs/RetargetCopyView"
+            }
+          ],
+          "title": "Subject"
         }
       },
       "required": [
+        "subject",
         "chosen"
       ],
       "title": "RetargetView",

@@ -47,6 +47,14 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
         ? `Pay ${context.mana_cost}${source ? ` for ${source}` : ''}`
         : `Pay the cost${source ? ` of ${source}` : ''}, or decline`;
     case 'CHOOSE_TARGET':
+      if (context?.retarget) {
+        const { subject, chosen } = context.retarget;
+        const id = subject.kind === 'stack' ? subject.id : subject.original;
+        const duplicate = view.stack.some(item => item.entry.id !== id
+          && item.entry.label.split(' — ')[0] === subject.label);
+        const label = duplicate && id != null ? `${subject.label} · #${id}` : subject.label;
+        return `Choose target ${chosen.length + 1} for ${subject.kind === 'copy' ? 'a copy of ' : ''}${label}`;
+      }
       return `Choose a target${source ? ` for ${source}` : ''}`;
     case 'DECLARE_ATTACKER':
       return creature ? `Attack with ${creature}?` : 'Choose attackers';

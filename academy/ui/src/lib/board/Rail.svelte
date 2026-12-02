@@ -109,6 +109,17 @@
   const choosers = (placed: PlacedOffer): string => [isChosen(placed) ? 'you' : '', isFirst(placed) ? 'its choice' : ''].filter(Boolean).join(' · ');
 
   const context = $derived(frame.projection.decision_context);
+  const retargetStackIds = $derived.by(() => {
+    const ids = new Set<number>();
+    const assignment = context?.retarget;
+    if (!assignment) return ids;
+    const subject = assignment.subject.kind === 'stack' ? assignment.subject.id : assignment.subject.original;
+    if (subject != null) ids.add(subject);
+    for (const target of [...assignment.chosen, assignment.keep?.target, ...frame.offers.flatMap(offer => offer.subjects?.map(({ object }) => object) ?? [])]) {
+      if (target?.subject.kind === 'stack') ids.add(target.subject.id);
+    }
+    return ids;
+  });
   const paid = $derived(context?.paid ?? []);
   const battlefield = $derived([...view.you.player.battlefield, ...view.opponent.player.battlefield]);
   const detail = $derived(context?.instruction ?? frame.prompt?.instruction ?? '');
@@ -127,6 +138,7 @@
   });
 
   let logList = $state<HTMLElement | null>(null);
+  let stackList = $state<HTMLOListElement | null>(null);
   let expanded = $state<Set<string>>(new Set());
   let choicesOpen = $state(true);
   const hasChoicesBlock = $derived((!over && !recording) || frame.offers.length > 0);
@@ -322,8 +334,9 @@
     {#if stack.length}
       <section use:region={{ across: !onjump }} class="stack" aria-label="Stack">
         <h3><span class="type-heading stack-heading">On the stack · {stack.length}</span></h3>
-        <ol>
+        <ol bind:this={stackList}>
           {#each stack as item, index (item.entry.id)}
+            {@const referenced = retargetStackIds.has(item.entry.id)}
             {@const hitPlayers = item.entry.combat_damage_to_players?.map(seat => mine(seat) ? 'you' : opponentName).join(' and ')}
             {@const damageHistory = hitPlayers ? `Source dealt combat damage to ${hitPlayers} this turn` : ''}
             {@const provenance = stackProvenance(item.entry)}
@@ -337,13 +350,14 @@
                 data-travel-source={item.entry.source_permanent !== undefined ? `perm:${item.entry.source_permanent}` : undefined}
                 data-travel-side={mine(item.entry.controller) ? 'you' : 'opponent'}
                 data-travel-name={item.card?.name ?? item.entry.label.split(' — ')[0]}
-                aria-label={`${item.entry.label}${provenance.map(tag => `, ${tag}`).join('')}${targets.length ? `, targeting ${targets.join(' and ')}` : ''}${damageHistory ? `. ${damageHistory}` : ''}, ${mine(item.entry.controller) ? 'yours' : opponentName + "'s"}${item.offers.length ? ` — ${item.offers.map(placed => placed.offer.label).join('; ')}` : ''}`}
+                aria-label={`${item.entry.label}${referenced ? ` · #${item.entry.id}` : ''}${provenance.map(tag => `, ${tag}`).join('')}${targets.length ? `, targeting ${targets.join(' and ')}` : ''}${damageHistory ? `. ${damageHistory}` : ''}, ${mine(item.entry.controller) ? 'yours' : opponentName + "'s"}${item.offers.length ? ` — ${item.offers.map(placed => placed.offer.label).join('; ')}` : ''}`}
                 onclick={event => onstack(item, event.currentTarget)}
                 {...hover(item.card?.name ?? item.entry.label)}>
                 <Thumb name={item.card?.name ?? item.entry.label} />
                 <span class="entry-text">
                   <span class="entry-title">
                     <span class="truncate entry-name"><ManaText text={stackName(item.entry)} size={13} /></span>
+                    {#if referenced}<span class="tag type-caption">#{item.entry.id}</span>{/if}
                     {#each provenance as tag (tag)}<span class="tag type-caption" data-testid="stack-provenance">{tag}</span>{/each}
                   </span>
                   {#if targets.length}<span class="type-caption targets" data-testid="stack-targets">→ {targets.join(', ')}</span>{/if}
@@ -413,6 +427,17 @@
           {#snippet targetReference(target: DecisionObjectView | null)}
             {#if !target}
               <span>Target unavailable</span>
+            {:else if target.subject.kind === 'stack'}
+              {@const id = target.subject.id}
+              {@const label = `${target.label} · #${id}`}
+              {#if stack.some(item => item.entry.id === id)}
+                <button type="button" class="card-ref" onclick={() => stackList?.querySelector<HTMLElement>(`[data-stack-entry="${id}"]`)?.focus()}
+                  aria-label={`Inspect ${label} on the stack`}>
+                  <ManaText text={label} size={13} />
+                </button>
+              {:else}
+                <ManaText text={label} size={13} />
+              {/if}
             {:else if target.subject.kind === 'object' && battlefield.some(permanent => permanent.id === target.display_id)}
               {@const sameName = battlefield.some(permanent => permanent.name === target.label && permanent.id !== target.display_id)}
               {@render inspectPermanent(target.display_id, sameName ? `${target.label} · #${target.display_id}` : target.label)}
@@ -448,22 +473,15 @@
               </ol>
             </div>
           {/if}
-          {#if context?.retarget}
-            {#if context.retarget.chosen.length}
-              <div class="target-order" data-testid="retarget-chosen">
-                <h3 class="type-caption text-ink-3">Selected targets</h3>
-                <ol>
-                  {#each context.retarget.chosen as target, slot (slot)}
-                    <li class="type-body text-ink">{@render targetReference(target)}</li>
-                  {/each}
-                </ol>
-              </div>
-            {/if}
-            {#if context.retarget.keep}
-              <p class="type-caption text-ink-3" data-testid="retarget-keep">
-                Decline keeps target {context.retarget.chosen.length + 1} · {@render targetReference(context.retarget.keep.target)}
-              </p>
-            {/if}
+          {#if context?.retarget?.chosen.length}
+            <div class="target-order" data-testid="retarget-chosen">
+              <h3 class="type-caption text-ink-3">Selected targets</h3>
+              <ol>
+                {#each context.retarget.chosen as target, slot (slot)}
+                  <li class="type-body text-ink">{@render targetReference(target)}</li>
+                {/each}
+              </ol>
+            </div>
           {/if}
           {#if hint}<p class="type-caption text-ink-3 hint" data-testid="decision-hint">{hint}</p>{/if}
         {/if}

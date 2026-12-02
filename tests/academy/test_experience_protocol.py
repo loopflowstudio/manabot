@@ -62,6 +62,7 @@ ENUM_MODELS = (
 )
 
 UNION_VARIANTS = {
+    "RetargetSubjectView": ("RetargetStackView", "RetargetCopyView"),
     "SubjectRef": ("ObjectSubject", "StackSubject", "PlayerSubject"),
     "CandidateValue": (
         "SubjectCandidateValue",

@@ -313,7 +313,12 @@ export interface KeepTargetView {
   target: DecisionObjectView | null;
 }
 
+export type RetargetSubjectView =
+  | { kind: 'stack'; id: number; label: string }
+  | { kind: 'copy'; label: string; original?: number | null };
+
 export interface RetargetView {
+  subject: RetargetSubjectView;
   /** Chosen slots in order, including slots without a live reference. */
   chosen: (DecisionObjectView | null)[];
   keep?: KeepTargetView | null;

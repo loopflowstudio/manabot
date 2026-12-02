@@ -191,7 +191,27 @@ class KeepTargetView(ProtocolModel):
     target: DecisionObjectView | None
 
 
+class RetargetStackView(ProtocolModel):
+    kind: Literal["stack"]
+    id: UInt64
+    label: str
+
+
+class RetargetCopyView(ProtocolModel):
+    kind: Literal["copy"]
+    label: str
+    original: UInt64 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
+RetargetSubjectView: TypeAlias = Annotated[
+    RetargetStackView | RetargetCopyView, Field(discriminator="kind")
+]
+
+
 class RetargetView(ProtocolModel):
+    subject: RetargetSubjectView
     chosen: list[DecisionObjectView | None]
     keep: KeepTargetView | None = Field(
         default=None, exclude_if=lambda value: value is None

@@ -283,6 +283,7 @@ describe('experience protocol v1 conformance', () => {
 
     for (const name of [
       'SubjectRef',
+      'RetargetSubjectView',
       'CandidateValue',
       'ChoiceStep',
       'ChoiceAnswer',

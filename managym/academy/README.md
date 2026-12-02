@@ -170,10 +170,11 @@ the creatures you have selected to tap at finish. If two creatures share
 a name, their board numbers distinguish them. Select a creature on the rail
 to inspect that exact permanent. While ordering spell copies, the rail lists
 the committed recipients in resolution order. When changing a spell or
-ability's targets, the rail lists selected targets in slot order and shows
-which target the current Keep choice inherits. An unavailable target retains
-its slot. These details return on reconnect for the player making the choice.
-A copy that lets you change its targets appears on the stack after you finish
+ability's targets, the prompt names the spell, ability, or pending copy. The
+rail lists selected targets in slot order. The Keep choice names the target
+it keeps, and stack targets use the numbers beside their entries on the stack.
+An unavailable target retains its slot. These details return on reconnect for
+the player making the choice. A pending copy joins the stack after you finish
 choosing.
 
 Academy uses native trivial-decision skipping, like every game runner: the

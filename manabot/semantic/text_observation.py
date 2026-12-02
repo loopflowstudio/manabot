@@ -658,6 +658,10 @@ class _Renderer:
 
     def action(self, action: managym.Action) -> str:
         kind = self.action_verb(action)
+        retarget = self.capture.continuation.retarget
+        if kind == "decline" and retarget is not None and retarget.keep is not None:
+            target = retarget.keep.target
+            return f"Keep {self.decision_object(target) if target else 'unavailable target'}"
         focus = [self.name(identity) for identity in action.focus]
         first = focus[0] if focus else ""
         if (
@@ -1517,6 +1521,16 @@ class _Renderer:
             )
         if context.retarget is not None:
             chosen = context.retarget.chosen
+            subject = context.retarget.subject
+            if subject.kind == "stack":
+                label = self.name(subject.id)
+                if "(" not in label:
+                    label = f"{label} ({subject.label})"
+            else:
+                label = f"a copy of {subject.label}"
+                if subject.original is not None:
+                    label += f" (original {self.name(subject.original)})"
+            lines.append(f"Choose target {len(chosen) + 1} for {label}.")
             if chosen:
                 lines.append(
                     "New targets chosen so far: "
@@ -1526,10 +1540,6 @@ class _Renderer:
                     )
                     + "."
                 )
-            if context.retarget.keep is not None:
-                target = context.retarget.keep.target
-                label = self.decision_object(target) if target else "unavailable"
-                lines.append(f"Decline keeps target {len(chosen) + 1}: {label}.")
         if context.chosen_mode is not None:
             lines.append(f"Chosen mode: {context.chosen_mode + 1}.")
         if context.targets:

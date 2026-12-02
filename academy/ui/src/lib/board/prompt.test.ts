@@ -84,6 +84,16 @@ describe('promptLine', () => {
     frame.projection.turn.active_player_id = frame.projection.opponent.id;
     expect(promptLine(frame, boardView(frame, PLAYERS))).not.toMatch(/Play a land/);
   });
+
+  it('asks about the original stack entry or the pending copy', () => {
+    const frame = structuredClone(frames.find(candidate => candidate.action_space === 'CHOOSE_TARGET')!);
+    const context = frame.projection.decision_context!;
+    const line = (): string => promptLine(frame, boardView(frame, PLAYERS));
+    context.retarget = { subject: { kind: 'stack', label: 'Arc Trail', id: 291 }, chosen: [null] };
+    expect(line()).toBe('Choose target 2 for Arc Trail');
+    context.retarget = { subject: { kind: 'copy', label: 'Lightning Bolt' }, chosen: [] };
+    expect(line()).toBe('Choose target 1 for a copy of Lightning Bolt');
+  });
 });
 
 describe('stack names in the prompt', () => {

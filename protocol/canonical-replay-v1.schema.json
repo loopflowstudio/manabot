@@ -3421,6 +3421,59 @@
         "kind"
       ]
     },
+    "RetargetSubjectView": {
+      "description": "The object whose targets are changing. A copy receives its own stack ID\nonly when it is published.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "stack"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id",
+            "label"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "copy"
+            },
+            "label": {
+              "type": "string"
+            },
+            "original": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "label"
+          ]
+        }
+      ]
+    },
     "RetargetView": {
       "description": "Slot order comes from the suspended target assignment. A target without a\nvisible live reference still occupies its slot.",
       "type": "object",
@@ -3447,10 +3500,14 @@
               "type": "null"
             }
           ]
+        },
+        "subject": {
+          "$ref": "#/$defs/RetargetSubjectView"
         }
       },
       "additionalProperties": false,
       "required": [
+        "subject",
         "chosen"
       ]
     },

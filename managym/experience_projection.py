@@ -573,11 +573,28 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
     context = json.loads(env.decision_context_json(viewer))
     if context is not None:
         data["decision_context"] = context
+    names = definition_names(env)
     data["definition_names"] = {
-        str(definition): name for definition, name in definition_names(env).items()
+        str(definition): name for definition, name in names.items()
     }
+    data["stack_objects"] = stack_entries(env, observation, names)
+    # The manifest covers both decklists, so a closed opponent narrows it.
+    if observation.opponent.main_counts is None:
+        data["definition_names"] = {
+            str(definition): names[definition]
+            for definition in _definitions_known_to_viewer(observation)
+            if definition in names
+        }
+    redact_observation(data)
+    return LegacyHeroObservation.model_validate(data).model_dump(mode="json")
+
+
+def stack_entries(
+    env: managym.Env, observation: managym.Observation, names: dict[int, str]
+) -> list[dict[str, Any]]:
+    """Public stack rows with the native IDs used in decision references."""
     subjects = json.loads(env.presentation_subjects_json())
-    data["stack_objects"] = [
+    return [
         {
             "combat_damage_to_players": list(entry.combat_damage_to_players),
             "ability_resolutions": entry.ability_resolutions,
@@ -591,7 +608,7 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
             or (
                 entry.characteristics.name
                 if entry.characteristics is not None
-                else data["definition_names"][str(entry.source_card_registry_key)]
+                else names[entry.source_card_registry_key]
             ),
             "source_permanent": entry.source_permanent_id,
             "ability_index": entry.ability_index,
@@ -603,15 +620,38 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
         }
         for entry in observation.stack_objects
     ]
-    # The manifest covers both decklists, so a closed opponent narrows it.
-    if observation.opponent.main_counts is None:
-        data["definition_names"] = {
-            str(definition): name
-            for definition in _definitions_known_to_viewer(observation)
-            if (name := data["definition_names"].get(str(definition))) is not None
-        }
-    redact_observation(data)
-    return LegacyHeroObservation.model_validate(data).model_dump(mode="json")
+
+
+def label_retarget_offers(
+    offers: list[dict[str, Any]], context: dict[str, Any] | None
+) -> None:
+    """Name each stack choice and Keep offer in place, preserving its binding."""
+    if context is None or (assignment := context.get("retarget")) is None:
+        return
+    for offer in offers:
+        if offer["action_type"] == "DECLINE_CHOICE" and (
+            keep := assignment.get("keep")
+        ):
+            target = keep["target"]
+            verb = "Keep"
+        elif offer["action_type"] == "CHOOSE_TARGET":
+            target = next(
+                (
+                    subject["object"]
+                    for subject in offer.get("subjects", ())
+                    if subject["object"]["subject"]["kind"] == "stack"
+                ),
+                None,
+            )
+            if target is None:
+                continue
+            verb = "Target"
+        else:
+            continue
+        label = "unavailable target" if target is None else target["label"]
+        if target is not None and target["subject"]["kind"] == "stack":
+            label += f" · #{target['subject']['id']}"
+        offer["label"] = offer["confirm_label"] = f"{verb} {label}"
 
 
 def stack_target_subjects(
