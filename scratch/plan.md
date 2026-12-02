@@ -12,9 +12,15 @@ From Jack Heart (2026-12-01):
 Passes 1–11 are committed. The ninth review (`ad1b8da6b`,
 `scratch/concept-review.page.html`) confirmed the defaults, explicit
 records, admitted setup and missing-pointer refusal, and found three further
-admission gaps in operator-manipulated recovery. As the plan directed, they
-are filed as MTG-650 and this loop stops; no implementation work remains
-here. The full acceptance command remains for CI.
+admission gaps in operator-manipulated recovery. They are filed as MTG-650.
+
+Publication verification against `main` at `8a44f87b9` covered all 921
+training cases. The sweep had 900 passes and seven skips. All 14 failures
+passed after fixing test expectations for explicit defaults and z-loss and
+making the forward KL penalty measurable in the float32 loss comparison.
+The four affected test files passed together (94 cases). The model and API
+suite passed 182 cases, with one skip, including the pinned pilot. The public
+API snapshot matched and Ruff passed on the changed Python files.
 
 ## User-visible outcome
 
@@ -276,7 +282,7 @@ Torch-free MLX path. Ruff and the public API check passed. A local Etude CLI
 run trained to update 1 and resumed to 2 with matching config, attempt and
 save setups and the same digest bound by the saved counts.
 
-The full acceptance command remains for CI.
+Focused acceptance command:
 
 ```bash
 uv run python scripts/public_api.py check && \
