@@ -147,3 +147,6 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     instruction owns the CR 701.24b exclusion and exposure boundary) are
     recorded for the follow-on library Task, not built here. Reversible:
     a thirteenth pass could take finding 1 if review wants it in this PR.
+32. **Compression scope.** Use `bbf0d6740` as the previous pass. Follow
+    MTG-588 edits and their callers across the intervening main merges.
+    The eighth review's library findings stay with the follow-on Task.

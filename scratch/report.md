@@ -434,6 +434,13 @@ The historical public-commitment verifier still expects authority digest
 starting commit `27ead93ca`. Verification exits before replaying any
 Commands. The historical receipt stays at its recording revision.
 
+## Compression after Pass 12
+
+At `7e5fa966f`, all 16 focused debug tests passed. They exercised public
+and private library tops, pile choices, chosen and random ordering, hidden
+world sampling, resuming payment after bonus mana, and locked loyalty costs.
+All seven edited Rust files passed their formatting check.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under

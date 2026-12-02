@@ -1,4 +1,4 @@
-at: af919fd7ce1a0f5474e291ac1c7368bc50da7e16
+at: 7e5fa966f4a6cdc9d9a780d9adb7932bccadebda
 first:
   - path: managym/README.md
     why: Ledger statuses, test paths and guard commands
@@ -16,34 +16,34 @@ first:
     why: Affordability of the combined loyalty cost
   - path: managym/state/src/predicate.rs
     why: Color exclusion, ability presence and mana value
+  - path: managym/src/state/knowledge.rs
+    why: Public appearances and remembered library definitions
   - path: managym/src/flow/knowledge.rs
-    why: Operation-owned concealment and exposure reconciliation
-  - path: managym/src/flow/zones.rs
-    why: Rules shuffles and placements retire revealed library objects
-  - path: managym/src/flow/proposed_event.rs
-    why: Replacement reveals use the shared shuffle retirement
-  - path: managym/src/flow/play.rs
-    why: Cast admission, loyalty cost adjustment and X bounds
-  - path: managym/src/flow/mana.rs
-    why: Mana costs close their announcement before output choices
+    why: When each player sees or remembers the top
   - path: managym/src/flow/decision.rs
-    why: Ordered placements and nested payment completions
+    why: Inspected cards, chooser visibility and completed library orders
+  - path: managym/src/flow/zones.rs
+    why: Shuffles and placements retire revealed library objects
+  - path: managym/state/src/zone.rs
+    why: Renew an appearance in its existing library slot
+  - path: managym/src/flow/proposed_event.rs
+    why: Replacement reveals expire at shuffle
   - path: managym/src/flow/selection_sampling.rs
-    why: Shared exposure pins for both hidden-world samplers
+    why: Viewer evidence constrains both hidden-world samplers
   - path: managym/src/state/hash.rs
     why: Hashing concealment of changed tops
   - path: managym/src/flow/statics.rs
     why: Evaluated static rules and viewer access
-  - path: managym/src/state/knowledge.rs
-    why: Physical exposures and remembered library definitions
-  - path: managym/state/src/zone.rs
-    why: Renew an appearance in its existing library slot
-  - path: managym/src/flow/action.rs
-    why: Priority offers reuse admitted casts and their costs
   - path: managym/src/agent/observation.rs
     why: Public and privately visible library cards
+  - path: managym/src/flow/play.rs
+    why: Cast admission, loyalty cost adjustment and X bounds
+  - path: managym/src/flow/action.rs
+    why: Priority offers reuse admitted casts and their costs
   - path: managym/src/flow/payment.rs
-    why: Lock and pay one signed loyalty cost
+    why: Locked loyalty and counter payments produce cost events
+  - path: managym/src/flow/mana.rs
+    why: Bonus mana choices resume the enclosing payment
   - path: managym/src/flow/layers.rs
     why: Ability predicates and hand-size dependencies
   - path: managym/src/flow/block_requirements.rs
