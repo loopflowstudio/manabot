@@ -1,6 +1,6 @@
 //! Group a fact suffix and project its commit boards into viewer-relative rows.
 
-use super::{Game, Observation, PlayerId, PublicBoard, PublicFact, PublicFactKind, PublicPass};
+use super::{Game, Observation, PlayerId, PublicBoard, PublicFact, PublicFactKind};
 use crate::agent::{
     observation_encoder::{object_coordinates, ObservationEncodeError},
     observation_limits::ObservationLimits,
@@ -15,45 +15,6 @@ pub(super) enum PublicGroupKind {
     DeclareBlockers,
     Choice,
     PassRun,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct PublicGroup<'a> {
-    pub(super) fact: &'a PublicFact,
-    pub(super) last_fact: u32,
-    pub(super) passes: Vec<PublicPass>,
-}
-
-pub(super) fn group_facts<'a>(
-    facts: impl IntoIterator<Item = &'a PublicFact>,
-) -> Vec<PublicGroup<'a>> {
-    let mut groups: Vec<PublicGroup<'_>> = Vec::new();
-    for fact in facts {
-        let mut passes = Vec::new();
-        if fact.kind == PublicFactKind::Passed {
-            let pass = PublicPass {
-                actor: fact.actor,
-                step: fact.step,
-            };
-            // Board reuse already requires an equal turn number, so the
-            // same board cannot fold passes across turns.
-            if let Some(prior) = groups
-                .last_mut()
-                .filter(|prior| prior.fact.board == fact.board)
-            {
-                prior.passes.push(pass);
-                prior.last_fact = fact.id;
-                continue;
-            }
-            passes.push(pass);
-        }
-        groups.push(PublicGroup {
-            fact,
-            last_fact: fact.id,
-            passes,
-        });
-    }
-    groups
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,11 +35,13 @@ pub(crate) struct PublicGroupHeader {
     pub(crate) board: usize,
 }
 
-impl PublicGroup<'_> {
-    fn header(&self, viewer: PlayerId, turn: u32, passers: u8, board: usize) -> PublicGroupHeader {
+impl PublicGroupHeader {
+    fn new(group: &[PublicFact], viewer: PlayerId, turn: u32, passers: u8, board: usize) -> Self {
         use PublicGroupKind as Kind;
 
-        let (kind, choice, amount, amount2, definition) = match self.fact.kind {
+        let first = &group[0];
+        let last = group.last().expect("nonempty fact group");
+        let (kind, choice, amount, amount2, definition) = match first.kind {
             PublicFactKind::Passed => (Kind::PassRun, 0, 0, 0, 0),
             PublicFactKind::LandPlayed => (Kind::PlayLand, 0, 0, 0, 0),
             PublicFactKind::AttackersDeclared => (Kind::DeclareAttackers, 0, 0, 0, 0),
@@ -101,17 +64,17 @@ impl PublicGroup<'_> {
         };
         PublicGroupHeader {
             kind: kind as i32,
-            actor: self.fact.actor.0 ^ viewer.0,
+            actor: first.actor.0 ^ viewer.0,
             passers,
-            first_step: self.fact.step as i32,
-            last_step: self.passes.last().map_or(self.fact.step, |pass| pass.step) as i32,
+            first_step: first.step as i32,
+            last_step: last.step as i32,
             turn,
             choice,
             amount,
             amount2,
             definition,
-            first_fact: self.fact.id,
-            last_fact: self.last_fact,
+            first_fact: first.id,
+            last_fact: last.id,
             board,
         }
     }
@@ -161,70 +124,71 @@ impl Game {
             .as_deref()
             .ok_or(PublicGroupError::CaptureDisabled)?;
         let cursor = log.cursor();
-        if since > cursor {
-            return Err(PublicGroupError::CursorPastEnd);
-        }
-        let current = PublicBoard::capture(self);
-        let groups = group_facts(&log.facts[since as usize..]);
+        let facts = log
+            .facts
+            .get(since as usize..)
+            .ok_or(PublicGroupError::CursorPastEnd)?;
         let game_over = self.is_game_over();
-        let tail_closed = !groups.is_empty()
-            && (game_over
-                || log.boards.last().is_some_and(|tail| {
-                    current.observation.turn.turn_number != tail.observation.turn.turn_number
-                }));
-        let first_board = groups
-            .first()
-            .map_or(log.boards.len(), |group| group.fact.board);
-        let commit_boards = &log.boards[first_board..];
-        let (boards, lands_played) = commit_boards
-            .iter()
-            .map(|board| (board.observation.clone(), board.lands_played))
-            .chain(std::iter::once((current.observation, current.lands_played)))
-            .map(|(board, lands)| (board.public_for_viewer(viewer), lands))
-            .unzip();
         let mut slice = PublicGroupSlice {
             cursor,
-            boards,
-            lands_played,
             game_over,
-            tail_closed,
+            tail_closed: facts.last().is_some_and(|last| {
+                game_over
+                    || self.state.turn.turn_number
+                        != log.boards[last.board].observation.turn.turn_number
+            }),
             won: self.winner_index() == Some(viewer.0),
             role_offsets: vec![0],
             pass_offsets: vec![0],
             ..Default::default()
         };
-        let mut joins = vec![None; commit_boards.len()];
-        for group in groups {
-            let fact = group.fact;
-            let row = fact.board - first_board;
-            let board = &slice.boards[row];
-            let mut passers = 0;
-            for pass in &group.passes {
-                let seat = pass.actor.0 ^ viewer.0;
-                passers |= 1 << seat;
-                slice.passes.push((pass.step as i32, seat));
-            }
-            slice.pass_offsets.push(slice.passes.len());
-            slice
-                .group_header
-                .push(group.header(viewer, board.turn.turn_number, passers, row));
-            if !fact.roles.is_empty() {
-                let coordinates = match &mut joins[row] {
-                    Some(coordinates) => coordinates,
-                    slot @ None => slot.insert(
-                        object_coordinates(board, limits).map_err(PublicGroupError::Encode)?,
-                    ),
-                };
-                for role in &fact.roles {
+        for board_facts in facts.chunk_by(|left, right| left.board == right.board) {
+            let stored = &log.boards[board_facts[0].board];
+            let board = stored.observation.clone().public_for_viewer(viewer);
+            let row = slice.boards.len();
+            let coordinates = if board_facts.iter().any(|fact| !fact.roles.is_empty()) {
+                object_coordinates(&board, limits).map_err(PublicGroupError::Encode)?
+            } else {
+                Default::default()
+            };
+            // On one board a pass extends the preceding group. A commitment
+            // always starts its own, even when it reuses the same board.
+            for group in board_facts.chunk_by(|_, next| next.kind == PublicFactKind::Passed) {
+                let first = &group[0];
+                let mut passers = 0;
+                for pass in group
+                    .iter()
+                    .filter(|fact| fact.kind == PublicFactKind::Passed)
+                {
+                    let seat = pass.actor.0 ^ viewer.0;
+                    passers |= 1 << seat;
+                    slice.passes.push((pass.step as i32, seat));
+                }
+                slice.pass_offsets.push(slice.passes.len());
+                slice.group_header.push(PublicGroupHeader::new(
+                    group,
+                    viewer,
+                    board.turn.turn_number,
+                    passers,
+                    row,
+                ));
+                for role in &first.roles {
                     if let Some(&index) = coordinates.get(&(role.object.0 as i32)) {
                         slice
                             .group_roles
                             .push((index + 1, role.role as i32, role.ordinal));
                     }
                 }
+                slice.role_offsets.push(slice.group_roles.len());
             }
-            slice.role_offsets.push(slice.group_roles.len());
+            slice.boards.push(board);
+            slice.lands_played.push(stored.lands_played);
         }
+        let current = PublicBoard::capture(self);
+        slice
+            .boards
+            .push(current.observation.public_for_viewer(viewer));
+        slice.lands_played.push(current.lands_played);
         Ok(slice)
     }
 }

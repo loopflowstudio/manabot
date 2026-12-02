@@ -62,8 +62,6 @@ rebuilt release extension.
 - **PR 4 / `0.(Y+1).0`:** Detached `Z` in `ActorCritic` (append with `-4` bias vs. head-only readout) + legacy `DecisionLog` / `MemoryStore` / `policy_history` deletion.
 - **Academy `presentation_passed` dispatch-dependent pass line:** separate bug Task.
 - **f4 naming (review `bb4bd37a8`):** per-choice fields (`Scried { looked, bottomed }`, `Kept { mulligans }`, `Revealed { definition }`, `CostPaid { mana }`) and one kind enum; line-neutral, fold into PR 2 if its wrapper wants it.
-- **`PublicBoard::contains` vs `public_card_zone`:** may reduce to the rule check for payment roles; unproven for every cost — compress-pass item.
 - **Capture enabled after reset loses keep/mulligan facts:** setup flag belongs with PR 3 `VectorEnv` batching.
 - **Lands played this turn in v11 (review `fcd8f15f1` f2):** append `lands_played` to `TurnData` and the v11 turn columns with LLM text, tokens and the observability guard, via the pinned-pilot record; then the log stores `Observation` directly and `PublicBoard` plus the `lands_played` side list go. Its own Task (recommended 2a; not filed headless). Does not block PR 1 or PR 2.
-- **`same_pass_position` name** is narrower than its use (it also dedupes non-pass boards); behaviour is right, rename optional.
 - **`GameEnded` fact:** only when a standalone stored-log reader without a live `Game` exists.

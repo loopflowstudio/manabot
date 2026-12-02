@@ -1606,21 +1606,19 @@ impl Game {
                         {
                             ability.source_object = source;
                         }
-                        self.emit_permanents_targeted(
-                            &ability.targets,
-                            Target::StackAbility(ability.id),
-                            ability.controller,
-                        );
+                        let target = Target::StackAbility(ability.id);
+                        let controller = ability.controller;
+                        self.emit_permanents_targeted(&ability.targets, target, controller);
                         let loyalty = ability.loyalty_change.map(|change| {
                             GameEvent::LoyaltyAbilityActivated {
-                                player: ability.controller,
+                                player: controller,
                                 source_object: ability.source_object,
                                 counters_removed: (-change).max(0) as u32,
                             }
                         });
                         let cycled = cycling.then_some(GameEvent::CardCycled {
                             object: ability.source_object,
-                            player: ability.controller,
+                            player: controller,
                         });
                         let ability =
                             crate::state::stack_object::StackObject::ActivatedAbility(ability);
@@ -1634,7 +1632,7 @@ impl Game {
                             self.emit_trigger_event(event);
                         }
                         self.complete_announcement(Announcement::Ability);
-                        self.record_public_activation();
+                        self.record_public_stack(controller, target);
                     }
                     FrameCompletion::TurnFaceUp(object) => {
                         if self.state.permanent_of(object).is_some() {

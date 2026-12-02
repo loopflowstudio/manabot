@@ -358,9 +358,9 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   re-enabling starts a fresh stream at the current board. Play the same
   seeded game with `skip_trivial=True` and `False`, stepping index 0 on
   every one-action decision and drawing the RNG only on the others. Compare
-  group headers, positions, roles, passes, tail status and every packed board
-  table per viewer. `state_digest()` can differ across these dispatch settings,
-  so check the outcome with `is_game_over()` and `winner_index()`. For hidden
+  group headers, role and pass columns and offsets, land-play counts, tail
+  status and every packed board table per viewer. Dispatch settings can change
+  `state_digest()`, so check `is_game_over()` and `winner_index()`. For hidden
   cards, the native `public_facts_passes_ignore_hidden_legality_and_dispatch`
   fixture exchanges passes with a castable instant and a dead card, keeping
   public play fixed. The public stream must match in both cases. The last

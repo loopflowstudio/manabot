@@ -27,9 +27,9 @@ use crate::{
 /// outside the existing policy layout.
 #[derive(Debug)]
 #[cfg_attr(test, derive(PartialEq, Eq))]
-pub(crate) struct PublicBoard {
-    pub(crate) observation: Observation,
-    pub(crate) lands_played: u32,
+struct PublicBoard {
+    observation: Observation,
+    lands_played: u32,
 }
 
 impl PublicBoard {
@@ -61,7 +61,7 @@ impl PublicBoard {
             })
     }
 
-    fn same_pass_position(&self, other: &Self) -> bool {
+    fn same_position(&self, other: &Self) -> bool {
         let a = &self.observation;
         let b = &other.observation;
         // Phase and step travel on the pass descriptors. Everything here is
@@ -82,14 +82,8 @@ impl PublicBoard {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct PublicPass {
-    pub(crate) actor: PlayerId,
-    pub(crate) step: StepKind,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
-pub(crate) enum PublicRole {
+enum PublicRole {
     Subject = 1,
     Target,
     Paid,
@@ -99,10 +93,10 @@ pub(crate) enum PublicRole {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct RoleBinding {
-    pub(crate) object: PublicId,
-    pub(crate) role: PublicRole,
-    pub(crate) ordinal: u32,
+struct RoleBinding {
+    object: PublicId,
+    role: PublicRole,
+    ordinal: u32,
 }
 
 impl RoleBinding {
@@ -128,7 +122,7 @@ pub(crate) enum PublicChoice {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PublicFactKind {
+enum PublicFactKind {
     Passed,
     LandPlayed,
     Stack {
@@ -146,13 +140,13 @@ pub(crate) enum PublicFactKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PublicFact {
-    pub(crate) id: u32,
-    pub(crate) board: usize,
-    pub(crate) actor: PlayerId,
-    pub(crate) step: StepKind,
-    pub(crate) kind: PublicFactKind,
-    pub(crate) roles: Vec<RoleBinding>,
+struct PublicFact {
+    id: u32,
+    board: usize,
+    actor: PlayerId,
+    step: StepKind,
+    kind: PublicFactKind,
+    roles: Vec<RoleBinding>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -164,7 +158,7 @@ pub(crate) struct PublicFactLog {
 }
 
 impl PublicFactLog {
-    pub(crate) fn cursor(&self) -> u32 {
+    fn cursor(&self) -> u32 {
         self.facts
             .len()
             .try_into()
@@ -175,14 +169,11 @@ impl PublicFactLog {
         if self
             .boards
             .last()
-            .is_some_and(|last| last.same_pass_position(&board))
+            .is_none_or(|last| !last.same_position(&board))
         {
-            self.boards.len() - 1
-        } else {
-            let index = self.boards.len();
             self.boards.push(Arc::new(board));
-            index
         }
+        self.boards.len() - 1
     }
 
     fn commit(
@@ -228,9 +219,7 @@ fn paid_roles(game: &Game, receipt: &PaymentReceipt, board: &PublicBoard) -> Vec
 
 impl Game {
     pub(crate) fn enable_public_facts(&mut self) {
-        if self.public_facts.is_none() {
-            self.public_facts = Some(Box::default());
-        }
+        self.public_facts.get_or_insert_default();
     }
 
     fn record_public_commit(
@@ -298,24 +287,6 @@ impl Game {
         }
     }
 
-    fn public_target_roles(
-        &self,
-        subject: Option<PublicId>,
-        targets: &[Target],
-    ) -> Vec<RoleBinding> {
-        subject
-            .map(|id| RoleBinding::new(id, PublicRole::Subject, 0))
-            .into_iter()
-            .chain(targets.iter().enumerate().filter_map(|(ordinal, &target)| {
-                Some(RoleBinding::new(
-                    self.public_target_id(target)?,
-                    PublicRole::Target,
-                    ordinal,
-                ))
-            }))
-            .collect()
-    }
-
     pub(crate) fn record_public_attackers(&mut self, actor: PlayerId, first: usize) {
         if self.public_facts.is_none() {
             return;
@@ -364,24 +335,39 @@ impl Game {
         self.record_public_commit(actor, PublicFactKind::BlockersDeclared, roles);
     }
 
-    pub(crate) fn record_public_activation(&mut self) {
+    /// Read the committed object's targets and its payment from the stack.
+    pub(crate) fn record_public_stack(&mut self, actor: PlayerId, target: Target) {
         if self.public_facts.is_none() {
             return;
         }
-        let Some(StackObject::ActivatedAbility(ability)) = self.state.stack_objects.last() else {
-            unreachable!("just activated")
-        };
-        let kind = PublicFactKind::Stack {
-            mana: u32::from(ability.paid.total()),
-            x: ability.x,
-        };
+        let index = self
+            .stack_index_of(target)
+            .expect("committed object on stack");
+        let object = &self.state.stack_objects[index];
         let board = PublicBoard::capture(self);
-        let mut roles = self.public_target_roles(Some(ability.id), &ability.targets);
-        roles.extend(paid_roles(self, &ability.paid, &board));
-        self.public_facts
-            .as_mut()
-            .unwrap()
-            .commit(ability.controller, kind, board, roles);
+        let mut roles = vec![RoleBinding::new(object.id(), PublicRole::Subject, 0)];
+        for (ordinal, &target) in object.targets().iter().enumerate() {
+            if let Some(id) = self.public_target_id(target) {
+                roles.push(RoleBinding::new(id, PublicRole::Target, ordinal));
+            }
+        }
+        let (receipt, x) = match object {
+            StackObject::Spell(spell) => (Some(&spell.spent), i32::from(spell.x)),
+            StackObject::ActivatedAbility(ability) => (Some(&ability.paid), ability.x),
+            StackObject::TriggeredAbility(_) => (None, 0),
+        };
+        let mana = if let Some(receipt) = receipt {
+            roles.extend(paid_roles(self, receipt, &board));
+            u32::from(receipt.total())
+        } else {
+            0
+        };
+        self.public_facts.as_mut().unwrap().commit(
+            actor,
+            PublicFactKind::Stack { mana, x },
+            board,
+            roles,
+        );
     }
 
     pub(crate) fn record_public_resolution_payment(
@@ -413,39 +399,14 @@ impl Game {
             GameEvent::SpellCast {
                 caster, object_id, ..
             } => {
-                let spell = self
-                    .spell_on_stack(*object_id)
-                    .expect("cast spell on stack");
-                let kind = PublicFactKind::Stack {
-                    mana: u32::from(spell.spent.total()),
-                    x: i32::from(spell.x),
-                };
-                let board = PublicBoard::capture(self);
-                let mut roles = self.public_target_roles(Some(spell.id), &spell.targets);
-                roles.extend(paid_roles(self, &spell.spent, &board));
-                self.public_facts
-                    .as_mut()
-                    .unwrap()
-                    .commit(*caster, kind, board, roles);
+                self.record_public_stack(*caster, Target::StackSpell(*object_id));
             }
             GameEvent::AbilityTriggered {
                 controller,
                 ability,
                 ..
             } => {
-                let targets = self
-                    .state
-                    .stack_objects
-                    .iter()
-                    .find(|object| object.id() == *ability)
-                    .expect("trigger just placed")
-                    .targets();
-                let roles = self.public_target_roles(Some(*ability), targets);
-                self.record_public_commit(
-                    *controller,
-                    PublicFactKind::Stack { mana: 0, x: 0 },
-                    roles,
-                );
+                self.record_public_stack(*controller, Target::StackAbility(*ability));
             }
             GameEvent::LibrarySearched { player } => {
                 self.record_public_choice(*player, PublicChoice::Searched, 0, 0);

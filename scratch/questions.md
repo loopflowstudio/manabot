@@ -109,3 +109,9 @@
 
 - Took 1a: name `group_roles` and `passes` columns in this PR. Alternative 1b: leave tuples for PR 2's wrapper.
 - 2 (file a Task for lands played in v11 policy input): recommended 2a, recorded under the plan's deferred findings rather than filed from a headless step; ship-review decides.
+
+## Compression decision
+
+Payment roles still require a row on the captured board. The zone predicate
+accepts the command zone, while the public projection visits its emblems.
+Testing membership on the board keeps both checks aligned as costs evolve.
