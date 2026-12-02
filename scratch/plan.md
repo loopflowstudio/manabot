@@ -1,6 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01. Passes 1–21 are built. Release acceptance and PR CI are next.
+Status 2026-12-01. Passes 1–21 are built. Pass 22 (eighteenth review) is next,
+then release acceptance and PR CI.
 Choices are marked **[review]**.
 
 ## Done when
@@ -232,6 +233,30 @@ Choices are marked **[review]**.
   scoped pass against `2d939137d` rebuilt the extension and passed 119 Python
   tests in 53.41 wall s (72.89 CPU-s, load 18.91 to 24.88).
 
+### Pass 22 — Next (eighteenth concept review, `86f41d641`)
+Both findings are `Fix here`; one 30–50 minute pass.
+1. **Rust checks carry their Cargo features** (review Q1 → 1a **[review]**;
+   *passed over* 1b, a manual-only check that drops the advertised local route).
+   `RustCheck` (`scripts/verify_plan.py:33`) gains `features: tuple[str, ...] = ()`
+   used by preview, `command()` (via `card_tests.nextest_command`) and the receipt.
+   Editing `managym/tests/content_pack_clone_allocations.rs` selects that binary with
+   `benchmark`, matching CI (`.github/workflows/ci.yml:110`); the footprint example
+   stays CI-only. Ordinary card/rule/vector checks keep default features. Keep the
+   no-tests failure. Test: a small real-nextest fixture with an ignored-unless-feature
+   test exits 4 without the feature and passes with it; a broken assertion fails and
+   leaves no receipt, the repair passes on the same base; an ordinary check's command
+   has no `--features`.
+2. **Benchmark measures in the verifier's Cargo workspace** (review Q2 → 2a
+   **[review]**; *passed over* 2b, labelling a benchmark-only target). Inventory and
+   timed commands in `scripts/bench_card_rebuild.py` run from `managym/` like the
+   verifier and card guard, and the seed cohort binds its claimed target to
+   `cargo metadata`'s `target_directory` before starting; a mismatch (e.g.
+   `managym/.cargo/config.toml` `target-dir`) marks the seed cohort unavailable
+   rather than injecting a target. Test: disposable workspace with that override.
+   Recorded cohorts stay tied to their setup; no re-measurement.
+- Teaches: whether every planned Rust check is runnable as previewed. After this,
+  run the Release check (Deferred) and advance.
+
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
   `status`/`seed`/`register`, Loopflow `install`, `managym/target/.loopflow-seed`,
@@ -256,7 +281,7 @@ reserve, remove disposable worktrees at once. Don't change the sccache cap, rent
 machines, or modify `mini-heart`.
 
 ## Deferred findings
-- **Release check** after Pass 21: acceptance commands above, then CI on PR #696.
+- **Release check** after Pass 22: acceptance commands above, then CI on PR #696.
 - **Split 2 `managym-agent`** (own stacked Task after Pass 3 is measured): extract
   upper `agent/` (`env`, `vector_env`, `rollout_pool`, `heuristic`,
   `observation_{encoder,layout,json,rows,limits,extents}`, `effect_execution`, ~21k
@@ -269,12 +294,12 @@ machines, or modify `mini-heart`.
 - **PyO3 feature transition** (review Q3 → 3a, deferred): before any Split 1 step 2,
   measure a paired test-to-`maturin develop` workload that rebuilds the engine's
   Python feature variant. Own Task if wanted.
-- **LOO-1142** (reviews 3–15, File Task; unstarted at review 15) owns nested target discovery, a multi-workspace `status` schema and
-  target overrides. After it merges, reinstall the hook and check `status --json`
+- **LOO-1142** (reviews 3–18, File Task) owns nested target discovery, a multi-workspace `status` schema and
+  target overrides, including seeding a configured alternate `target-dir` (review 18). After it merges, reinstall the hook and check `status --json`
   for `seed.target == "managym/target"` and Cargo reuse on a fresh checkout.
 - **Ubuntu `Rust Tests` 480 s budget**: CI on PR #696 (preflight pending at
   `be60551d2`, 2026-12-01).
-- **Router coverage beyond Pass 21**: observation-adjacent paths the planner
+- **Router coverage beyond Pass 22**: observation-adjacent paths the planner
   still sends to the fallback; CI's full suites catch them. File a Task if a
   review shows the fallback missing a promised check.
 - **MTG-264 per-pass wait before/after**: needs comparable implement-pass timings from

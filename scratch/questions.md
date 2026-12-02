@@ -170,3 +170,9 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     MTG-264's identical-tree reuse resolves to warm artifacts plus fresh checks each
     run (3a, not passing-result reuse). All three are Pass 21. Later router gaps go
     to Deferred unless they break promised behavior.
+
+42. **Eighteenth concept review** (`86f41d641`): a named Rust check carries the Cargo
+    features it needs, `benchmark` for the allocation regression (1a, not a manual-only
+    check); the benchmark resolves Cargo's workspace target from `managym/` and marks
+    the seed cohort unavailable when it differs from the seeded target (2a, not a
+    benchmark-only target). Both are Pass 22; alternate-target seeding stays with LOO-1142.
