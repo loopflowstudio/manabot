@@ -1,3 +1,5 @@
+# Engine
+
 ## Objective
 
-Improve engine throughput and latency on representative consumer workloads while preserving rules, complete choices, observations, replay identities and debug invariants; compare on the same hardware and retain measured tradeoffs.
+Keep `managym` faithful to the Comprehensive Rules, crash-free, composable, and fast on real training, search, and Academy workloads—preserving complete legal choices, viewer privacy, and deterministic replay identities. Use `--graph engine-performance` for benchmark-driven speed work; card-set closures live in `coverage`.
