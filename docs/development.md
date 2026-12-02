@@ -186,8 +186,8 @@ lockfile and either feature manifest (`managym/Cargo.toml`, `managym/src/Cargo.t
 The Rust CI job runs both targets in one nextest invocation with Cargo's
 `benchmark` feature. The local verifier runs the targets affected by the diff
 with the same feature and honors the `ci` profile's default filter. Each run
-checks that the required allocation or footprint test passed in its owning
-binary in a fresh JUnit report. Any executed test failure fails the run. The
+checks a fresh JUnit report for every required test declared for each selected
+target. Any executed test failure fails the run. The
 preview and passing receipt show the features and required test names by binary.
 Lockfiles, shared types and paths outside the focused mappings add
 representative rules, conformance and Python checks.

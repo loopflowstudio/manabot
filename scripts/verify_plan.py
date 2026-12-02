@@ -167,30 +167,32 @@ FOOTPRINT_PATHS = {
 
 
 @dataclass(frozen=True)
-class BenchmarkTest:
+class BenchmarkTarget:
     kind: Literal["test", "example"]
     target: str
-    name: str
     paths: set[str]
+    required_tests: tuple[str, ...]
 
     def binary_id(self) -> str:
         prefix = "example/" if self.kind == "example" else ""
         return f"managym::{prefix}{self.target}"
 
 
-BENCHMARK_TESTS = (
-    BenchmarkTest(
-        "test", "content_pack_clone_allocations", ALLOCATION_TEST, ALLOCATION_PATHS
+BENCHMARK_TARGETS = (
+    BenchmarkTarget(
+        "test", "content_pack_clone_allocations", ALLOCATION_PATHS, (ALLOCATION_TEST,)
     ),
-    BenchmarkTest("example", "bench_footprint", FOOTPRINT_TEST, FOOTPRINT_PATHS),
+    BenchmarkTarget("example", "bench_footprint", FOOTPRINT_PATHS, (FOOTPRINT_TEST,)),
 )
 
 
-def benchmark_check(tests: tuple[BenchmarkTest, ...]) -> RustCheck:
+def benchmark_check(targets: tuple[BenchmarkTarget, ...]) -> RustCheck:
     return RustCheck(
         "managym",
-        tuple(arg for test in tests for arg in (f"--{test.kind}", test.target)),
-        required_tests={test.binary_id(): (test.name,) for test in tests},
+        tuple(arg for target in targets for arg in (f"--{target.kind}", target.target)),
+        required_tests={
+            target.binary_id(): target.required_tests for target in targets
+        },
         features=("benchmark",),
     )
 
@@ -411,9 +413,9 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             wider.append(path)
 
     benchmarks = tuple(
-        test
-        for test in BENCHMARK_TESTS
-        if shared_test_config or not test.paths.isdisjoint(changed)
+        target
+        for target in BENCHMARK_TARGETS
+        if shared_test_config or not target.paths.isdisjoint(changed)
     )
     if benchmarks:
         rust.add(benchmark_check(benchmarks))
@@ -727,7 +729,7 @@ def main() -> int:
             output = os.environ.get("GITHUB_OUTPUT")
             check: RustCheck | Command
             if args.action == "benchmark-check":
-                check = benchmark_check(BENCHMARK_TESTS)
+                check = benchmark_check(BENCHMARK_TARGETS)
             else:
                 check = Command(
                     CARGO_CWD,
