@@ -58,3 +58,12 @@
   no other global turn state, and a new record feature would change the
   memory model's input width for stored memory checkpoints. Revisit if a
   memory-model study needs past day/night per choice.
+
+## Overturned by the second concept review (2915ccbb4); see plan Slices 11–12
+- Day/night reconciled only at stabilization → also at each event-batch
+  boundary and before suspending an instruction (F1).
+- Night entry face from printed keywords → from prospective characteristics (F2).
+- Decision-history day/night kept out of `decision_records` → appended named
+  columns for fresh memory-enabled models, old widths unchanged (F6).
+- `GraveyardExileCost` excluding nothing but filtering stale reservations →
+  stale reservation invalidates the payment (F5).
