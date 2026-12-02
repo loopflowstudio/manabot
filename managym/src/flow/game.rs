@@ -1116,6 +1116,29 @@ impl TrackedState {
             .zones
             .move_object(&self.state.objects, object, holder, to_zone)
     }
+
+    /// The appearance `mint_appearance` just made, to show the face it
+    /// entered with. Off the battlefield the revisions minting advanced are
+    /// all that face can feed: characteristics are cached per permanent, and
+    /// hand and graveyard readers follow the `hand` and `characteristics`
+    /// advances already made. A battlefield face advances every revision.
+    pub(crate) fn entered_object_mut(
+        &mut self,
+        object: ObjectId,
+    ) -> &mut crate::state::game_object::Object {
+        if self.state.zones.zone_of(object) == Some(ZoneType::Battlefield) {
+            return &mut (**self)[object];
+        }
+        self.state.entry_object_mut(object)
+    }
+
+    /// The terms a spell being announced is cast with. Only the casting
+    /// route reads them (`grant_by_key`); no cached derivation does.
+    pub(crate) fn announcing_mut(
+        &mut self,
+    ) -> &mut Option<crate::flow::cast_permission::PlayGrant> {
+        &mut self.state.cast_permissions.announcing
+    }
 }
 
 /// Formats as the state alone: the revisions are bookkeeping, not game state.

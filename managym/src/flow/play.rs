@@ -861,7 +861,7 @@ impl Game {
     ) -> ObjectId {
         let grant = cast.grant(self, object).cloned();
         let spell = self.push_spell_to_stack(object, player, Vec::new(), Vec::new(), cast);
-        self.state.cast_permissions.announcing = grant.map(|grant| PlayGrant {
+        *self.state.announcing_mut() = grant.map(|grant| PlayGrant {
             object: spell,
             ..grant
         });

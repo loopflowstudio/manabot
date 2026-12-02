@@ -1233,7 +1233,7 @@ impl Game {
             .mint_appearance(prior_object, holder, to_zone, entry.entry_copy);
         match entry.profile {
             crate::state::card::SpellProfile::BackFace => self.show_back_face(object_id),
-            profile => self.state[object_id].show_inset(profile),
+            profile => self.state.entered_object_mut(object_id).show_inset(profile),
         }
         if let Some(player) = entry.adventure_player {
             if self.state[object_id].is_card() {
@@ -1388,7 +1388,9 @@ impl Game {
             .transforming_faces(&self.state[object])
             .expect("offered back face");
         debug_assert!(!faces.back_up);
-        self.state[object].show_transforming_face(faces.turned_over());
+        self.state
+            .entered_object_mut(object)
+            .show_transforming_face(faces.turned_over());
     }
 
     /// Transform a double-faced permanent (CR 701.27a): it turns over and
