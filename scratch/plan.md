@@ -2,9 +2,9 @@
 
 Status: Passes 1–9 build native join metadata, archive compatibility,
 retained programs and reference joins, parent and asking-frame context, and
-printed ability, mode and targeting-clause slices. Pass 9 responds to the
-concept review at `2a4aaa275` (`scratch/concept-review.html`) by preserving
-selectors on a miss and joining repriced activations and stacked profiles.
+printed ability, mode and targeting-clause slices. The concept review of
+`0cad647cc` (`scratch/concept-review.html`) found five in-scope defects and
+the unmet preparation target. Pass 10 fixes them.
 
 ## Docs
 
@@ -271,6 +271,69 @@ to flipping the fresh default in this PR at ship-review.
 7. **One hold-or-miss rule and printed program slices**: `b44a25972` (native offers and frames, host joins, Torch and MLX).
 8. **Combined parity and public API verification**: `a92c395ea`. Timing and packed costs below.
 9. **Preserved selectors on missed joins and joined repriced abilities and stacked spell profiles** (`4e3db6454`).
+10. **Next: joins that survive capture and recovery** (review of `0cad647cc`;
+    sync with `origin/main` first: `ea3c1fffa` changes catalog row
+    registration and back-face lookup). In priority order:
+    - *Stack rows join their program by identity, not order* (finding 1).
+      `slices.rs:125-142` assigns frame programs to successive stack rows, so
+      viewer JSON for Abrade with Lightning Bolt's continuation JSON validates
+      and reads Bolt's slice (856 instead of 1221). Give stack frames
+      (spell, activated, triggered) the stack object's identity (append-only
+      `ContinuationFrame` field, omitted when absent), resolve it to a stack
+      row at encoding, carry that host-only row join through packed capture,
+      and have `Observation.from_json(..., continuation_json=)` raise naming
+      the stack association when kind, source definition or selector
+      disagree. Older JSON without the field keeps the stack row's own
+      selectors. Tests: swapped Abrade/Bolt capture raises; two abilities of
+      one permanent on the stack bind to their own rows; native → packed
+      round trip unchanged.
+    - *Exact recovery goes through packed captures* (finding 2, ship-review
+      Q1a taken). `manabot/verify/decision_memory.py:76-86` currently fails
+      `AssertionError: actions` (repriced Kellan offers read slices 818/819
+      live, 0 after viewer JSON). Keep viewer JSON canonical and unhashed
+      fields unchanged; make the demo check exact `actions`/`action_focus`
+      equality through a packed policy capture and check the viewer JSON
+      round trip only on the columns JSON represents. Do not drop the check.
+      The demo must pass.
+    - *Clause references are joins* (finding 3). Earth Rumble's retained
+      reflexive program serializes `ClauseTarget(0)`/`ClauseTarget(1)` as
+      plain integers. Mark them like execution references: append
+      `program_role` code 5 (clause reference) with recorded positions, and
+      resolve on the host to that clause's eligible targets (empty or
+      several allowed; mean of the bound rows, zero when empty). Test:
+      relabeling clauses and their references together leaves the encoding
+      equal; a literal amount stays fixed; an empty clause reads zero.
+      Kind-8 remembered rows stay a separate outcome (Deferred findings).
+    - *Mask a selector only where its replacement binds* (findings 4, 6).
+      Actions and relations mask `ability`/`mode`/`active_clause`/`clause`
+      from frame kinds and flags before slice binding
+      (`projection/objects.rs:348-379`). Bind slices once and drive every
+      mask from the bound result, as the stack already does. Historical
+      Earth Rumble JSON without `program_clause_positions` must keep its
+      `active_clause` reading. This removes the separate relations scan for
+      printed-mode masking.
+    - *Legacy readers keep their original fact view and capacity* (finding
+      5, ship-review Q2a taken, reverses question 17). On the prepared Soul
+      Tether + Codie copy, live observations now add 20 continuation fact
+      rows that the base path did not write; a legacy policy with fact
+      output weight 0.1 × identity read value −0.01385 instead of −0.02050,
+      and the rows count against saved `max_facts`. Write the new retained
+      spell and inline program rows only for readers that request them
+      (recommended: a native encoding option chosen from the model's
+      `explicit_joins`, kept off published configs if possible; alternative
+      passed over: dropping rows in legacy preparation, which leaves capacity
+      accounting changed) **[review]**. Continuation facts that predate the
+      Task stay. Test with a nonzero fact head and a saved `max_facts`
+      between the two row counts.
+    - *Re-measure the TLA control* (finding 6, ship-review Q3a): repeat the
+      pass 8 post-sync control (8 positions × 8, calling-thread CPU prep,
+      Torch CPU and MLX Metal forward) on this pass's revision. Target <5%
+      preparation. If it still misses, record the numbers; the default flip
+      then goes to ship-review as Q3b.
+    Delivers: the swapped-capture and decision-memory failures fixed, Earth
+    Rumble's fight read through joins, legacy inputs byte-identical to base
+    on the Soul Tether fixture. Teaches whether single binding meets the
+    preparation budget.
 
 Pass 2 verified slot permutation, live permanent and player references, departed
 definitions and gradients, typed relation overflow, and refusal of missing
@@ -467,21 +530,21 @@ is `managym/src/flow/resolution.rs::catalog_join_misses`.
 
 ## Deferred findings
 
-- **Kind-2 target and kind-8 remembered relation rows also carry `ordinal`.**
-  Not checked whether any `frame.program` token refers to them by number.
-  Separate outcome (reviews `fb4df61dd` and `2a4aaa275`: file a Task): read the token streams and either show
-  none exist or join them as a sixth, append-only `program_role` code.
+- **Kind-8 remembered relation rows also carry `ordinal`.** Review
+  `0cad647cc` found clause targets referenced by number (pass 10 joins them)
+  and no per-object ordinal behind `Remembered` selectors. File a Task to
+  audit the remaining kind-8 token streams.
 - **Placement `asks` codes read the action-space kind** (review finding 5,
   dropped): with no pending choice or suspension, `OrderTriggers` and
   `ChooseTarget` are the only decisions a placement raises, so the kind is
   the fact.
-- **Program weight in frame context** (review finding 5: file a Task).
-  A frame's context is the mean of its relation rows plus the sum of its
-  program token outputs. Pass 8's Omen probe produced a context change 7.1
-  times the initial context norm with the fact output projection at
-  0.1 × identity. After pass 9 removes repriced and stacked-profile misses,
-  train one short run with the flag on, read the fact output weight and
-  context norms, then choose between a mean and a learned scale.
+- **Program weight in frame context** (reviews `2a4aaa275` finding 5 and
+  `0cad647cc` finding 7: file a Task). A frame's context is the mean of its
+  relation rows plus the sum of its program token outputs. Retained prepared
+  spells change context by 7.03 L2 per 10 tokens at 0.1 × identity versus
+  2.88 at initialization (pass 9 removed the Omen case). Train one short run
+  with the flag on, read the fact output weight and context norms on actual
+  misses, then choose between a mean and a learned scale.
 
 ## Exclusions
 

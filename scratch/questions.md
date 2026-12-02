@@ -71,8 +71,11 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     program marker.
 16. Every inline trigger frame carries its retained effects (Q2a), so an empty
     program with `reads_own_program` always means "does nothing".
-17. Q4: spell and inline programs add fact rows for every model now; pass 8
-    measures the cost rather than gating the change on it.
+17. Superseded by review `0cad647cc` finding 5 (pass 10): new retained spell
+    and inline program rows are written only for explicit-join readers, so
+    legacy policies keep their original inputs and `max_facts` accounting.
+    Alternative passed over: legacy preparation drops them (capacity still
+    changes).
 18. Activation equality supplies the printed ability with the offer's
     spending context before comparing. Fabled Passage exposed that layers
     attach this payment metadata even to an unchanged, cost-free ability.
@@ -94,3 +97,11 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     the announcement from the front definition. Stack selector masking
     reads the bound slice row, so a capture with retained program tokens
     still keeps its selectors when it predates the miss flag.
+24. Review `0cad647cc` ship-review questions, taken as recommended in pass 10:
+    exact recovery uses packed captures and viewer JSON stays canonical (Q1a;
+    alternative: a bound JSON policy sidecar); the 0.3.x path preserves saved
+    policy inputs and capacity (Q2a); the fresh default flips only if the TLA
+    control meets <5% preparation on the merge revision (Q3a; else Q3b,
+    ship with cost documented, goes to ship-review).
+25. Stack frames name their stack object (append-only field, irreversible
+    once shipped). Clause references take `program_role` code 5.
