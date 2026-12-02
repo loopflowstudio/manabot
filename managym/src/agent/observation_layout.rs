@@ -673,6 +673,7 @@ columns! { fact {
     10: SOURCE_DEFINITION => ("source_definition", ValueLayout::DEFINITION),
     11: VALID => ("valid", ValueLayout::FLAG),
     12: PROGRAM_ROLE => ("program_role", ValueLayout::new(ValueKind::Category { size: 5 }, "Continuation token role: 1 source program, 2 clause start, 3 execution, 4 execution reference slot, 5 clause reference", "0..5; 0 outside continuation programs")),
+    13: REFERENCE_STACK => ("reference_stack", ValueLayout::new(ValueKind::Reference, "Stack row + 1 for an execution operand targeting an ability", "nonnegative integers; 0 absent")),
 } }
 
 pub(crate) mod fact_program_role {
@@ -771,6 +772,10 @@ columns! { relation {
     52: ASKS => ("asks", ValueLayout::new(ValueKind::Category { size: 2 }, "0 inactive, 1 asking, 2 asking for a printed mode of this frame", "0..2")),
     53: READS_OWN_PROGRAM => ("reads_own_program", ValueLayout::FLAG),
     54: STACK => ("stack", ValueLayout::new(ValueKind::Selector, "Stack row + 1 for the frame's stack object or targeted ability", "nonnegative integers; 0 absent")),
+    55: RESOLUTION_DEFINITION => ("resolution_definition", ValueLayout::DEFINITION),
+    56: RESOLUTION_ABILITY => ("resolution_ability", ValueLayout::SELECTOR),
+    57: RESOLUTION_MODE => ("resolution_mode", ValueLayout::SELECTOR),
+    58: RESOLUTION_TRIGGERED => ("resolution_triggered", ValueLayout::FLAG),
 } }
 
 #[derive(Clone, Debug)]
@@ -1207,8 +1212,8 @@ mod tests {
                     },
                     if policy_history { 12 } else { 7 },
                 ),
-                ("relations", super::super::continuation::RELATION_DIM, 55),
-                ("facts", FACT_DIM, 13),
+                ("relations", super::super::continuation::RELATION_DIM, 59),
+                ("facts", FACT_DIM, 14),
                 ("effects", effect::WIDTH, 18),
                 ("effect_details", detail::WIDTH, 3),
                 ("effect_members", member::WIDTH, 2),

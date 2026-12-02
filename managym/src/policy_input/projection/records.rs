@@ -233,6 +233,9 @@ impl Batch<'_> {
         ]
         .map(|name| schema.field(name));
         let program_role = config.explicit_joins.then(|| schema.field("program_role"));
+        let reference_stack = schema.field("reference_stack");
+        let reference_stack = (config.explicit_joins && reference_stack.offset < rows.stride)
+            .then_some(reference_stack);
         let frame_cap = self.capacity("relations");
         let mut live = 0;
         let mut program_tokens = Vec::new();
@@ -273,6 +276,10 @@ impl Batch<'_> {
                 let continuation =
                     config.explicit_joins && k == FactKind::ContinuationProgram as i32;
                 let role = program_role.map_or(0, |field| field.integer(record));
+                let stack = reference_stack.map_or(0, |field| field.integer(record));
+                if stack != 0 && role != fact_program_role::REFERENCE_SLOT {
+                    return Err("invalid execution stack target role".into());
+                }
                 let occurrence = match (continuation, role) {
                     (
                         true,
@@ -391,8 +398,13 @@ impl Batch<'_> {
                                 .get_mut(&(word, detail))
                                 .ok_or("effect execution token has no matching reference slot")?;
                             slot.marked = true;
+                            let (object, definition) = if stack != 0 {
+                                (self.stack_target(row, stack)?, 0)
+                            } else {
+                                (slot.object, slot.definition)
+                            };
                             let (object, live, definition) =
-                                self.program_reference(row, slot.object, slot.definition)?;
+                                self.program_reference(row, object, definition)?;
                             reference_tokens.push((token, object, live, definition, 1));
                         } else {
                             let clause = detail

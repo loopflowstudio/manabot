@@ -3,13 +3,13 @@
 //! All indexing below follows layout-derived widths and bounds checked on borrowed bytes.
 use super::{FrozenTable, ObservationBatch, ObservationLayout, PackedTableLayout};
 use crate::agent::{
-    continuation::require_complete_stack_association,
+    continuation::{is_stack_ability, require_complete_stack_association, stack_frame_kind},
     observation_encoder::{ActionOverflow, FactKind},
     observation_extents::{joins, Join},
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
-        detail, effect, fact, history, member, name, relation, stack, ArrayLayout,
-        ObservationLayoutConfig, Storage,
+        detail, effect, fact, fact_program_role, history, member, name, relation, stack,
+        ArrayLayout, ObservationLayoutConfig, Storage,
     },
     observation_limits::ObservationLimits,
 };
@@ -344,7 +344,7 @@ impl<'a> Table<'a> {
         word(&self.offsets[group * 4..]) as usize..word(&self.offsets[(group + 1) * 4..]) as usize
     }
 
-    fn rows(&self, group: usize) -> impl ExactSizeIterator<Item = &[u8]> {
+    fn rows(&self, group: usize) -> std::slice::ChunksExact<'_, u8> {
         let range = self.range(group);
         self.values[range.start * self.stride..range.end * self.stride].chunks_exact(self.stride)
     }
@@ -495,6 +495,15 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
     let mut stack_frames = std::collections::BTreeSet::new();
     let stack = &tables["stack"];
     let stack_count = stack.rows(game).len();
+    let stack_row = |slot: i32| stack.rows(game).nth((i64::from(slot) - 1) as usize);
+    let stack_kind = |row: &[u8]| {
+        let flag = |column: usize| i32::from(row[stack.columns[column]]);
+        stack_frame_kind(
+            flag(stack::SPELL),
+            flag(stack::ACTIVATED_ABILITY),
+            flag(stack::TRIGGERED_ABILITY),
+        )
+    };
 
     for row in relations.rows(game) {
         let frame = relations.integer(row, relation::FRAME);
@@ -503,20 +512,22 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
             let slot = relations.integer(row, relation::STACK);
             require(
                 slot == 0
-                    || (slot > 0
-                        && slot as usize <= stack_count
-                        && match kind {
-                            1 => {
-                                (1..=3).contains(&relations.integer(row, relation::FRAME_KIND))
-                                    && stack_frames.insert(slot)
-                            }
-                            2 => {
-                                let object = stack.rows(game).nth(slot as usize - 1).unwrap();
-                                object[stack.columns[stack::ACTIVATED_ABILITY]] == 1
-                                    || object[stack.columns[stack::TRIGGERED_ABILITY]] == 1
-                            }
-                            _ => false,
-                        }),
+                    || stack_row(slot).is_some_and(|object| match kind {
+                        1 => {
+                            stack_kind(object) != 0
+                                && stack_kind(object)
+                                    == relations.integer(row, relation::FRAME_KIND)
+                                && stack.integer(object, stack::DEFINITION)
+                                    == relations.integer(row, relation::SOURCE_DEFINITION)
+                                && stack.integer(object, stack::ABILITY)
+                                    == relations.integer(row, relation::ABILITY)
+                                && stack.integer(object, stack::MODE)
+                                    == relations.integer(row, relation::MODE)
+                                && stack_frames.insert(slot)
+                        }
+                        2 => is_stack_ability(stack_kind(object)),
+                        _ => false,
+                    }),
                 "invalid packed continuation stack association",
             )?;
         }
@@ -566,6 +577,18 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
                 .find(|k| **k as i32 == code)
                 .ok_or_else(|| PyValueError::new_err("invalid fact kind"))?;
             let id = facts.integer(row, fact::ID_HIGH);
+            if facts.columns.len() > fact::REFERENCE_STACK {
+                let slot = facts.integer(row, fact::REFERENCE_STACK);
+                require(
+                    slot == 0
+                        || (*kind == FactKind::ContinuationProgram
+                            && facts.integer(row, fact::PROGRAM_ROLE)
+                                == fact_program_role::REFERENCE_SLOT
+                            && stack_row(slot)
+                                .is_some_and(|object| is_stack_ability(stack_kind(object)))),
+                    "invalid execution stack target",
+                )?;
+            }
             if matches!(
                 kind,
                 FactKind::EffectProgram | FactKind::ContinuationProgram

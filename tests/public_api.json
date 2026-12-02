@@ -1694,6 +1694,9 @@
           "effect_execution_references": {
             "kind": "attribute"
           },
+          "effect_execution_stack_targets": {
+            "kind": "attribute"
+          },
           "effect_execution_summary": {
             "kind": "attribute"
           },
@@ -1743,6 +1746,9 @@
             "kind": "attribute"
           },
           "remembered": {
+            "kind": "attribute"
+          },
+          "resolution_ability": {
             "kind": "attribute"
           },
           "resolutions_this_turn": {
@@ -3567,6 +3573,23 @@
           },
           "viewer": {
             "kind": "property"
+          }
+        }
+      },
+      "ResolutionAbility": {
+        "kind": "class",
+        "members": {
+          "ability": {
+            "kind": "attribute"
+          },
+          "definition": {
+            "kind": "attribute"
+          },
+          "mode": {
+            "kind": "attribute"
+          },
+          "triggered": {
+            "kind": "attribute"
           }
         }
       },

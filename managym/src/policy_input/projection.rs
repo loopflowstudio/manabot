@@ -359,8 +359,18 @@ impl<'a> Batch<'a> {
     }
 
     fn stack_target(&self, row: usize, slot: i32) -> Result<i32, String> {
+        use crate::agent::continuation::{is_stack_ability, stack_frame_kind};
+
         let stack = self.tables["stack"];
-        if slot < 1 || slot as usize > stack.count(row) {
+        let object = stack.group(row).nth((i64::from(slot) - 1) as usize);
+        let schema = &self.plan.schema["stack"];
+        if !object.is_some_and(|object| {
+            is_stack_ability(stack_frame_kind(
+                schema.field("spell").integer(object),
+                schema.field("activated_ability").integer(object),
+                schema.field("triggered_ability").integer(object),
+            ))
+        }) {
             return Err("invalid continuation target stack row".into());
         }
         Ok((self.original_objects - stack.capacity) as i32 + slot)

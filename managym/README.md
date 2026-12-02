@@ -999,7 +999,11 @@ viewer-safe reference slot. The corresponding fact rows carry
 2 marking each `ContinuationFrame.program_clause_positions` entry) from
 execution (3, with the reference positions marked 4). Other fact kinds carry 0.
 The frame's kind-10 relation row supplies the slot's object or card-definition
-join. A frame with no retained work emits no occurrence. `ContinuationFrame.asks`
+join. When an execution token refers to a live stack ability,
+`ContinuationFrame.effect_execution_stack_targets` records the public stack
+identity by token position and `facts.reference_stack` joins that token to
+the packed stack row. The legacy slot still identifies the ability's source.
+A frame with no retained work emits no occurrence. `ContinuationFrame.asks`
 and `relations.asks` mark the frame asking the acting viewer for a decision
 (0 inactive, 1 general decision, 2 printed mode of this frame).
 `ContinuationFrame.reads_own_program` and its relation column mark when the
@@ -1007,6 +1011,9 @@ printed coordinates cannot identify the program, even if it is empty.
 Stacked spell frames include the printed `spell_profile`, including for
 Adventure, Omen and back-face spells. Changes to an activation's mana price
 leave the activation's printed program join intact.
+After an ability leaves the stack, its resolution frame retains the printed
+coordinate in `ContinuationFrame.resolution_ability` or carries the retained
+program. Spells that suspend during resolution keep their stack program.
 Targeted inline triggers carry their own clause starts through placement and
 on the stack. Earth Rumble's reflexive trigger uses those starts for its two
 fight targets.

@@ -180,12 +180,9 @@ pub struct EffectFrame {
     /// Original dynamically granted program, retained across branch selection.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub program: Vec<Effect>,
-    /// An activation program introduced by explicit-join policy input.
+    /// The originating ability program, independent of the remaining queue.
     #[serde(skip)]
-    pub(crate) retained_activation_program: Option<Vec<Effect>>,
-    /// The displayed trigger program wraps its target clauses in a condition.
-    #[serde(skip)]
-    pub(crate) program_has_intervening_if: bool,
+    pub(crate) resolution_program: Option<ResolutionProgram>,
     /// The current instruction owns this batch through replacement and child choices.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) batch: Option<EventBatch>,
@@ -313,6 +310,18 @@ pub struct EffectFrame {
     pub completion: FrameCompletion,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ResolutionProgram {
+    Printed(crate::agent::continuation::ResolutionAbility),
+    Retained {
+        effects: Box<[Effect]>,
+        intervening_if: bool,
+    },
+    Legacy {
+        intervening_if: bool,
+    },
+}
+
 /// Runtime progress through one authored `ForEachTarget`, not another program.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct TargetIteration {
@@ -354,8 +363,7 @@ impl EffectFrame {
     pub(crate) fn new(controller: PlayerId, effects: Vec<Effect>) -> Self {
         Self {
             program: Vec::new(),
-            retained_activation_program: None,
-            program_has_intervening_if: false,
+            resolution_program: None,
             batch: None,
             iteration: None,
             remembered: Vec::new(),
@@ -398,8 +406,14 @@ impl EffectFrame {
         Self {
             resolving_controller: self.resolving_controller,
             program: self.program.clone(),
-            retained_activation_program: self.retained_activation_program.clone(),
-            program_has_intervening_if: self.program_has_intervening_if,
+            // Child scopes inherit the root's context through their parent join.
+            // Keep the historical per-scope program in the legacy fact stream.
+            resolution_program: match self.resolution_program {
+                Some(ResolutionProgram::Legacy { intervening_if }) => {
+                    Some(ResolutionProgram::Legacy { intervening_if })
+                }
+                _ => None,
+            },
             selected: self.selected.clone(),
             unselected: self.unselected.clone(),
             selected_revealed: self.selected_revealed,

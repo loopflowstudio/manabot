@@ -128,8 +128,9 @@ def test_named_layout_describes_tagged_rows_and_history() -> None:
     raw = managym.observation_layout()
     history = managym.observation_layout(policy_history=True)
     assert raw["agent_cards"]["columns"]["valid"]["index"] == 55
-    assert raw["facts"]["shape"] == [None, 13]
+    assert raw["facts"]["shape"] == [None, 14]
     assert raw["facts"]["columns"]["program_role"]["index"] == 12
+    assert raw["facts"]["columns"]["reference_stack"]["index"] == 13
     assert set(raw["facts"]["row_kinds"]) == set(range(1, 21)) - {6}
     assert raw["facts"]["row_kind_names"]["keyword"] == 17
     assert raw["effect_details"]["shape"] == [None, 3]

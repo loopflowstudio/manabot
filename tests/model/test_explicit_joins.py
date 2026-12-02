@@ -283,6 +283,60 @@ def test_stack_programs_follow_object_identity() -> None:
     with pytest.raises(ValueError, match="continuation stack association"):
         restore(mismatched)
 
+    kind, stack, valid = columns("relations", "kind", "stack", "valid")
+    relations = observation_arrays(space, obs)["relations"][None]
+    headers = (relations[..., kind] == 1) & (relations[..., stack] != 0)
+    relations[..., stack][headers] = relations[..., stack][headers][::-1]
+    mismatched_batch = packed_batch(
+        batch,
+        {
+            "relations": pack_rows(
+                space, "relations", relations, relations[..., valid] == 1
+            )
+        },
+    )
+    with pytest.raises(
+        ValueError, match="invalid packed continuation stack association"
+    ):
+        model.prepare(mismatched_batch)
+    with pytest.raises(
+        ValueError, match="invalid packed continuation stack association"
+    ):
+        managym.ObservationBatch.from_bytes(mismatched_batch.to_bytes())
+
+
+def test_resolving_activation_keeps_its_printed_slice(
+    fetch_choice: managym.Observation,
+) -> None:
+    actions = managym.ActionEnum
+    env = priority_root((), ("Fabled Passage", "Mountain"))
+    stacked = _step_offer(
+        env, env.scenario_refresh(), actions.PRIORITY_ACTIVATE_ABILITY
+    )
+    model = _model()
+    space = model.observation_space
+    prepared = model.prepare(encode_policy_batch(space, [stacked]))
+    assert prepared.stack_slices is not None
+    program = prepared.stack_slices[0, 0]
+    assert program > 0
+    assert not fetch_choice.stack_objects
+    restored = managym.Observation.from_json(
+        fetch_choice.toJSON(), continuation_json=fetch_choice.continuation_json()
+    )
+    for obs in (fetch_choice, restored):
+        [owner] = [frame for frame in obs.continuation if frame.resolution_ability]
+        assert owner.kind == 5 and not owner.program and owner.stack_object_id is None
+        batch = encode_policy_batch(space, [obs])
+        for rows in (batch, managym.ObservationBatch.from_bytes(batch.to_bytes())):
+            resolved = model.prepare(rows)
+            assert resolved.relation_slices is not None
+            np.testing.assert_array_equal(
+                resolved.relation_slices[0, :, 0][
+                    resolved.relation_slices[0, :, 0] != 0
+                ],
+                [program],
+            )
+
 
 def test_observation_rejects_a_different_spell_continuation() -> None:
     actions = managym.ActionEnum
@@ -355,7 +409,9 @@ def test_granted_activation_preserves_the_legacy_fact_budget() -> None:
     )
     obs = env.scenario_refresh()
     ogre = next(
-        row.id for row in obs.agent_permanents if row.characteristics.name == "Gray Ogre"
+        row.id
+        for row in obs.agent_permanents
+        if row.characteristics.name == "Gray Ogre"
     )
     for action in (
         actions.PRIORITY_ACTIVATE_ABILITY,
@@ -411,7 +467,9 @@ def test_targeted_abilities_on_one_source_join_distinct_stack_rows(
 ) -> None:
     actions = managym.ActionEnum
     env = priority_root(
-        ("Bolt Bend",), ("Wildheart Invoker", "Mountain", *("Forest",) * 16)
+        ("Bolt Bend",),
+        ("Wildheart Invoker", "Mountain", *("Forest",) * 16),
+        opponent=("Gray Ogre",),
     )
     obs = env.scenario_refresh()
     for _ in range(2):
@@ -520,6 +578,86 @@ def test_targeted_abilities_on_one_source_join_distinct_stack_rows(
     ]
     historical = render_decision(capture_with(incomplete))
     assert "targets clause 1: P1 (Wildheart Invoker)." in stack_lines(historical.text)
+
+    retarget = stacked
+    for _ in range(8):
+        retarget = _step_offer(env, retarget, actions.PRIORITY_PASS_PRIORITY)
+        if any(
+            frame.asks and frame.effect_execution_stack_targets
+            for frame in retarget.continuation
+        ):
+            break
+    asking = next(frame for frame in retarget.continuation if frame.asks)
+    assert asking.kind == 6
+    [(position, identity)] = asking.effect_execution_stack_targets
+    assert identity == selected
+    token_kind, slot = asking.effect_execution[position]
+    assert token_kind == INTEGER
+    assert (
+        asking.effect_execution_references[slot - 1].object == target.reference.object
+    )
+    retarget_text = capture_text_decision(env)
+    assert render_decision(retarget_text.capture_json).text == retarget_text.text
+
+    retarget_batch = encode_policy_batch(space, [retarget])
+    arrays = observation_arrays(space, retarget)
+    stack_column, valid_fact = columns("facts", "reference_stack", "valid")
+    [fact] = np.flatnonzero(arrays["facts"][:, stack_column])
+    assert arrays["facts"][fact, stack_column] == stack_slot + 2
+    # The resolving Bolt Bend is still the topmost stack entry.
+    assert retarget.stack_objects[stack_slot + 1].stack_object_id == selected
+    assert f"E{slot} at execution token {position + 1}: {alias}" in retarget_text.text
+    retarget_restored = managym.Observation.from_json(
+        retarget.toJSON(), continuation_json=retarget.continuation_json()
+    )
+    for rows in (
+        retarget_batch,
+        managym.ObservationBatch.from_bytes(retarget_batch.to_bytes()),
+        encode_policy_batch(space, [retarget_restored]),
+    ):
+        programs = model.prepare(rows).facts.programs
+        assert programs is not None and programs.joins is not None
+        joins = programs.joins
+        [reference] = np.flatnonzero(joins.reference_tokens == programs.positions[fact])
+        assert joins.reference_objects[reference] == target_row
+        assert joins.reference_object_mask[reference]
+        legacy_programs = legacy.prepare(rows).facts.programs
+        assert legacy_programs is not None
+        assert legacy_programs.numbers[legacy_programs.positions[fact]] == slot
+
+    if stack_slot == 0:
+        facts = arrays["facts"][None]
+        facts[0, fact, stack_column] = 1  # The resolving spell is not an ability.
+        invalid = packed_batch(
+            retarget_batch,
+            {"facts": pack_rows(space, "facts", facts, facts[..., valid_fact] == 1)},
+        )
+        with pytest.raises(ValueError, match="invalid continuation target stack row"):
+            model.prepare(invalid)
+        with pytest.raises(ValueError, match="invalid execution stack target"):
+            managym.ObservationBatch.from_bytes(invalid.to_bytes())
+
+        # Two exact operands can reuse one legacy source slot in one program.
+        frames = json.loads(retarget.continuation_json())
+        asking_json = next(frame for frame in frames if frame.get("asks"))
+        other = len(asking_json["effect_execution"])
+        asking_json["effect_execution"].append([INTEGER, slot])
+        asking_json["effect_execution_reference_positions"].append(other)
+        asking_json["effect_execution_stack_targets"].append(
+            [other, retarget.stack_objects[2].stack_object_id]
+        )
+        both = managym.Observation.from_json(
+            retarget.toJSON(), continuation_json=json.dumps(frames)
+        )
+        arrays = observation_arrays(space, both)
+        exact_facts = np.flatnonzero(arrays["facts"][:, stack_column])
+        programs = model.prepare(encode_policy_batch(space, [both])).facts.programs
+        assert programs is not None and programs.joins is not None
+        joins = programs.joins
+        references = np.isin(joins.reference_tokens, programs.positions[exact_facts])
+        np.testing.assert_array_equal(
+            joins.reference_objects[references], [target_row, target_row + 1]
+        )
 
 
 def test_saved_policy_reads_archived_inline_trigger(tmp_path: Path) -> None:
@@ -851,7 +989,8 @@ def test_printed_spell_joins_offers_stack_and_target_clause(tmp_path: Path) -> N
     assert np.count_nonzero(missed.stack[0, 0] != stack.stack[0, 0]) == 1
 
 
-def test_printed_trigger_mode_joins_after_source_departs() -> None:
+@pytest.mark.parametrize("mode_index", (1, 2))
+def test_printed_trigger_mode_joins_after_source_departs(mode_index: int) -> None:
     name = "Momo, Playful Pet"
     env = priority_root(("Lightning Bolt",), ("Mountain", name, "Gray Ogre"))
     obs = env.scenario_refresh()
@@ -880,11 +1019,35 @@ def test_printed_trigger_mode_joins_after_source_departs() -> None:
     assert batch.action_slices is not None
     assert batch.action_slices.min() > 0 and len(set(batch.action_slices)) == 3
     target_mode = next(
-        i for i, offer in enumerate(obs.action_space.actions) if offer.mode_index == 1
+        i
+        for i, offer in enumerate(obs.action_space.actions)
+        if offer.mode_index == mode_index
     )
     selected = batch.action_slices[target_mode]
 
     obs = env.step(target_mode)[0]
+    if mode_index == 2:  # Scry suspends after the modal trigger leaves the stack.
+        stacked = model.prepare(encode_policy_batch(space, [obs]))
+        assert (
+            stacked.stack_slices is not None and stacked.stack_slices[0, 0] == selected
+        )
+        while obs.stack_objects:
+            obs = _step_offer(env, obs, actions.PRIORITY_PASS_PRIORITY)
+        [owner] = [
+            frame.resolution_ability
+            for frame in obs.continuation
+            if frame.resolution_ability
+        ]
+        assert (
+            owner.triggered
+            and owner.mode == mode_index
+            and owner.definition == definition
+        )
+        resolved = model.prepare(encode_policy_batch(space, [obs]))
+        assert resolved.relation_slices is not None
+        assert np.count_nonzero(resolved.relation_slices[0, :, 0] == selected) == 1
+        return
+
     batch = model.prepare(encode_policy_batch(space, [obs]))
     assert batch.action_slices is not None and batch.relation_slices is not None
     [clause] = batch.relation_slices[0, batch.relation_slices[0, :, 0] == selected, 1]

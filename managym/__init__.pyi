@@ -1481,10 +1481,18 @@ class ClauseTarget:
     clause: int
     division: int
 
+class ResolutionAbility:
+    definition: int
+    ability: int
+    mode: int | None
+    triggered: bool
+
 class ContinuationFrame:
     stack_object_id: int | None
+    resolution_ability: ResolutionAbility | None
     effect_execution: list[tuple[int, int]]
     effect_execution_references: list[VisibleReference]
+    effect_execution_stack_targets: list[tuple[int, int]]
     effect_execution_reference_positions: list[int]
     effect_execution_description: str | None
     effect_execution_summary: list[str]

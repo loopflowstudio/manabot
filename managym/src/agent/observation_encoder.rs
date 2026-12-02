@@ -497,12 +497,20 @@ pub fn encode_rows(
         row[stack::SOURCE] = link(object.source_permanent_id);
         out.write(Table::Stack, 0, slot, &row)?;
     }
-    encode_facts(obs, &objects, &ranks, limits.facts, out)?;
+    let stack_associations = super::continuation::stack_associations(obs)
+        .map_err(ObservationEncodeError::Unrepresentable)?;
+    encode_facts(
+        obs,
+        &objects,
+        &ranks,
+        &stack_associations,
+        limits.facts,
+        out,
+    )?;
     super::shared_effects::encode(obs, &objects, &ranks, limits, out)?;
     let continuation_rows = super::continuation::write_rows(
         &obs.continuation,
-        &super::continuation::stack_associations(obs)
-            .map_err(ObservationEncodeError::Unrepresentable)?,
+        &stack_associations,
         obs.agent.player_index as usize,
         &objects,
         limits.relations,
@@ -927,12 +935,17 @@ struct Fact {
     values: [i64; 2],
     effect: Option<(i64, i32, Option<i32>)>,
     program_role: i32,
+    reference_stack: i64,
 }
 
 /// The facts `PlayerData`, `CardData` and `PermanentData` state as open
 /// vocabularies, in object order (agent, opponent, agent cards, opponent
 /// cards, agent permanents, opponent permanents).
-fn facts(obs: &Observation, retained: &mut Vec<Fact>) -> Vec<Fact> {
+fn facts(
+    obs: &Observation,
+    stack: &super::continuation::StackAssociations,
+    retained: &mut Vec<Fact>,
+) -> Vec<Fact> {
     let mut out = Vec::new();
     let mut push = |object: i32, kind: FactKind, id: i32, value: i64| {
         out.push(Fact {
@@ -943,6 +956,7 @@ fn facts(obs: &Observation, retained: &mut Vec<Fact>) -> Vec<Fact> {
             values: [value, 0],
             effect: None,
             program_role: 0,
+            reference_stack: 0,
         })
     };
     for player in [&obs.agent, &obs.opponent] {
@@ -1124,7 +1138,15 @@ fn facts(obs: &Observation, retained: &mut Vec<Fact>) -> Vec<Fact> {
             };
             let mut positions = positions.iter().copied().peekable();
             let mut clause_references = clause_references.iter().copied().peekable();
+            let mut stack_targets = frame.effect_execution_stack_targets.iter().peekable();
             for (ordinal, &(kind, value)) in program.iter().enumerate() {
+                let reference_stack = if role == fact_program_role::EXECUTION {
+                    stack_targets
+                        .next_if(|(position, _)| *position == ordinal)
+                        .map_or(0, |(_, id)| stack.ability_rows[id] as i64 + 1)
+                } else {
+                    0
+                };
                 rows.push(Fact {
                     object: controller,
                     kind: FactKind::ContinuationProgram,
@@ -1132,6 +1154,7 @@ fn facts(obs: &Observation, retained: &mut Vec<Fact>) -> Vec<Fact> {
                     detail: value,
                     values: [kind as i64, ordinal as i64],
                     effect: None,
+                    reference_stack,
                     program_role: if positions.next_if_eq(&ordinal).is_some() {
                         marked_role
                     } else if clause_references.next_if_eq(&ordinal).is_some() {
@@ -1151,6 +1174,7 @@ fn facts(obs: &Observation, retained: &mut Vec<Fact>) -> Vec<Fact> {
                 values: [0; 2],
                 effect: None,
                 program_role: 0,
+                reference_stack: 0,
             });
         }
     }
@@ -1166,6 +1190,7 @@ fn facts(obs: &Observation, retained: &mut Vec<Fact>) -> Vec<Fact> {
             values: [0; 2],
             effect: Some((2, permanent.timestamp(), Some(copy.registry_key))),
             program_role: 0,
+            reference_stack: 0,
         });
         for exception in &copy.exceptions {
             copy_exception_facts(permanent.id, exception, &mut out);
@@ -1181,6 +1206,7 @@ fn facts(obs: &Observation, retained: &mut Vec<Fact>) -> Vec<Fact> {
                 values: [0; 2],
                 effect: Some((0, timestamp, None)),
                 program_role: 0,
+                reference_stack: 0,
             });
         }
     }
@@ -1195,6 +1221,7 @@ fn facts(obs: &Observation, retained: &mut Vec<Fact>) -> Vec<Fact> {
                 values: [kind as i64, ordinal as i64],
                 effect: None,
                 program_role: 0,
+                reference_stack: 0,
             });
         }
     }
@@ -1218,6 +1245,7 @@ fn facts(obs: &Observation, retained: &mut Vec<Fact>) -> Vec<Fact> {
                     ],
                     effect: None,
                     program_role: 0,
+                    reference_stack: 0,
                 });
             }
         }
@@ -1235,6 +1263,7 @@ fn facts(obs: &Observation, retained: &mut Vec<Fact>) -> Vec<Fact> {
                     values: [kind as i64, ordinal as i64],
                     effect: None,
                     program_role: 0,
+                    reference_stack: 0,
                 });
             }
         }
@@ -1371,6 +1400,7 @@ fn permission_facts(obs: &Observation, out: &mut Vec<Fact>) {
                 values: [i64::from(kind), ordinal as i64],
                 effect: None,
                 program_role: 0,
+                reference_stack: 0,
             });
         }
     };
@@ -1436,6 +1466,7 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             values: [token_kind as i64, ordinal as i64],
             effect: Some((duration, effect.timestamp, effect.source_registry_key)),
             program_role: 0,
+            reference_stack: 0,
         });
     }
     for detail in if details.is_empty() { vec![0] } else { details } {
@@ -1447,6 +1478,7 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             values,
             effect: Some((duration, effect.timestamp, effect.source_registry_key)),
             program_role: 0,
+            reference_stack: 0,
         });
     }
 }
@@ -1481,11 +1513,12 @@ fn encode_facts(
     obs: &Observation,
     object_to_index: &HashMap<i32, i32>,
     ranks: &BTreeMap<i32, i64>,
+    stack: &super::continuation::StackAssociations,
     capacity: usize,
     out: &mut impl RowWriter,
 ) -> Result<(), ObservationEncodeError> {
     let mut retained = Vec::new();
-    let facts = facts(obs, &mut retained);
+    let facts = facts(obs, stack, &mut retained);
     check_capacity("facts", facts.len(), capacity)?;
     // The join reader checks the combined count against its fact budget.
     // Retained programs have a complete occurrence in the separate span.
@@ -1512,6 +1545,7 @@ fn encode_facts(
             }
             row[fact::VALID] = Integer(1);
             row[fact::PROGRAM_ROLE] = Integer(i64::from(fact.program_role));
+            row[fact::REFERENCE_STACK] = Integer(fact.reference_stack);
             out.write(table, 0, slot, &row)?;
         }
     }

@@ -293,10 +293,13 @@ this decision.**
   reference token (`facts.program_role` = 4), preparation follows the 1-based slot
   to the frame's kind-10 relation row. The program GRU receives the joined
   object's embedding or the available card-definition embedding for a departed
-  object. The slot integer and the relation `ordinal` read zero. Swapping slot
-  ordinals leaves the program encoding unchanged, while changing the referenced
-  object's state or departed definition changes the encoding and propagates
-  gradients back to objects and definitions. Plain numeric tokens (`kept on
+  object. An operand that targets a live stack ability reads the exact stack
+  entry in `facts.reference_stack`. This join is per token, so two activations
+  from the same source can share a legacy reference slot and still supply
+  distinct embeddings. The slot integer and the relation `ordinal` read zero.
+  Swapping slot ordinals leaves the program encoding unchanged, while changing
+  the referenced object's state or departed definition changes the encoding
+  and propagates gradients back to objects and definitions. Plain numeric tokens (`kept on
   top: 2`, `X: 1`, `frame.program` amounts) remain numeric. Source-program
   clause references receive the mean embedding of the clause's eligible
   targets for an object selector and the first eligible player for a player
@@ -322,13 +325,16 @@ this decision.**
   frames join packed stack rows through the stack object's public identity.
   A capture with frame identities must associate every stack entry exactly
   once. Viewer JSON recovery checks the identity, kind, source definition and
-  selectors. Packed preparation and archive recovery check that the joins
-  cover the stack. Text capture recovery uses the association in public stack
-  order. Target relations and text name the particular stack entry, including
-  copies or repeated activations on the same source. Historical frames without
-  identities keep positional text recovery and the stack row's numeric
-  selectors. Text targets without a stack identity and legacy policies use
-  the ability's source.
+  selectors. Packed preparation and archive recovery check the same program
+  coordinates and coverage. Text capture recovery uses the association in
+  public stack order. Target relations and text name the particular stack
+  entry, including copies or repeated activations on the same source.
+  Historical frames without identities keep positional text recovery and the stack row's numeric
+  selectors. Historical execution tokens without an exact operand and legacy
+  policies use the ability's source. A resolving ability that leaves the stack
+  keeps its original printed coordinate or retained rules on its resolution frame.
+  Child scopes inherit context through their parent join. A resolving spell
+  keeps its program on its existing stack frame while it is still on the stack.
 - **Retained programs.** Spells with different effective rules, triggers with
   inline or composed effects, and activations whose non-mana costs, effects or
   origin differ from their printed row carry the effects they run.

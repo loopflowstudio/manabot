@@ -17,7 +17,10 @@ use crate::{
         observation::{spell_profile_code, KeywordData, KEYWORD_COUNT},
     },
     flow::{
-        decision::{Decision, EffectFrame, ManaProduction, ResolutionRef, SuspendedResolution},
+        decision::{
+            Decision, EffectFrame, ManaProduction, ResolutionProgram, ResolutionRef,
+            SuspendedResolution,
+        },
         game::{ActivationSource, Game, PendingChoice},
         payment::{AnnouncedSpell, CostComponent, Operation},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
@@ -139,6 +142,18 @@ pub struct ManaOutput {
     pub lesson: [u8; 6],
 }
 
+/// The printed program of a resolving ability after it leaves the stack.
+/// Its printed source may differ from the current face of the source object.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
+#[serde(deny_unknown_fields)]
+pub struct ResolutionAbility {
+    pub definition: u32,
+    pub ability: u32,
+    pub mode: Option<u32>,
+    pub triggered: bool,
+}
+
 /// Public stack entries precede the viewer's private announcement/resolution
 /// frames; public waiting delayed triggers follow them. Parent indices retain
 /// interrupted payment relationships.
@@ -172,6 +187,10 @@ pub struct ContinuationFrame {
     /// Zero-based token positions of one-based slots in the frame's reference table.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effect_execution_reference_positions: Vec<usize>,
+    /// Execution token positions and the exact public stack abilities they name.
+    /// Distinct operands can share a legacy source slot.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effect_execution_stack_targets: Vec<(usize, i32)>,
     /// Every retained fact as `name: value` text. Filled only by
     /// `Game::describe_effect_execution` (decision context and capture); a policy
     /// observation leaves it absent.
@@ -209,6 +228,8 @@ pub struct ContinuationFrame {
     /// Public identity of the stack object represented by this frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stack_object_id: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolution_ability: Option<ResolutionAbility>,
     /// Kind 6: the obligation's `decision_code`. Kinds 7 and 8: trigger
     /// ordering class (1 ordinary, 2 ability-triggered). Kind 9: placement
     /// group plus one. Kind 10: delayed event code. Zero otherwise.
@@ -676,7 +697,7 @@ impl Game {
             .collect()
     }
 
-    fn targeted_stack_ability(&self, target: Target) -> Option<i32> {
+    pub(crate) fn targeted_stack_ability(&self, target: Target) -> Option<i32> {
         let Target::StackAbility(id) = target else {
             return None;
         };
@@ -1296,14 +1317,26 @@ impl Game {
             context: effect.context.map(|t| self.target_reference(t, viewer)),
             ..ContinuationFrame::default()
         };
-        if let Some(program) = &effect.retained_activation_program {
-            frame.own_program(program);
-            frame.program_requires_joins = true;
-        } else if !effect.program.is_empty() {
-            frame.set_program(ProgramProjection::with_clause_layout(
-                &effect.program,
-                effect.program_has_intervening_if,
-            ));
+        match &effect.resolution_program {
+            Some(ResolutionProgram::Printed(ability)) => frame.resolution_ability = Some(*ability),
+            Some(ResolutionProgram::Retained {
+                effects,
+                intervening_if,
+            }) => {
+                frame.set_program(ProgramProjection::with_clause_layout(
+                    effects,
+                    *intervening_if,
+                ));
+                frame.program_requires_joins = true;
+            }
+            Some(ResolutionProgram::Legacy { intervening_if }) => {
+                frame.set_program(ProgramProjection::with_clause_layout(
+                    &effect.program,
+                    *intervening_if,
+                ));
+            }
+            None if !effect.program.is_empty() => frame.own_program(&effect.program),
+            None => {}
         }
         super::effect_execution::project_frame(self, effect, viewer, &mut frame, false);
         frame
@@ -1601,7 +1634,7 @@ pub(super) fn write_rows(
 #[derive(Default)]
 pub(crate) struct StackAssociations {
     pub(crate) frame_rows: Vec<Option<usize>>,
-    ability_rows: std::collections::HashMap<i32, usize>,
+    pub(crate) ability_rows: std::collections::HashMap<i32, usize>,
 }
 
 /// Historical captures have no stack frame joins. A witnessed stack is complete.
@@ -1616,14 +1649,59 @@ pub(crate) fn require_complete_stack_association(
     }
 }
 
+#[cfg(feature = "python")]
+pub(crate) fn stack_frame_kind(spell: i32, activated: i32, triggered: i32) -> i32 {
+    match (spell, activated, triggered) {
+        (1, 0, 0) => i32::from(kind::SPELL),
+        (0, 1, 0) => i32::from(kind::ACTIVATED_ABILITY),
+        (0, 0, 1) => i32::from(kind::TRIGGERED_ABILITY),
+        _ => 0,
+    }
+}
+
+#[cfg(feature = "python")]
+pub(crate) fn is_stack_ability(kind: i32) -> bool {
+    kind == i32::from(kind::ACTIVATED_ABILITY) || kind == i32::from(kind::TRIGGERED_ABILITY)
+}
+
 /// Check that separately captured frames describe the same public stack.
 pub(crate) fn stack_associations(
     obs: &super::observation::Observation,
 ) -> Result<StackAssociations, String> {
     use super::observation::StackObjectKindData;
     let mut associations = StackAssociations::default();
-    for target in obs.continuation.iter().flat_map(|frame| &frame.targets) {
-        if let Some(id) = target.stack_object_id {
+    for frame in &obs.continuation {
+        let mut last_position = None;
+        for &(position, _) in &frame.effect_execution_stack_targets {
+            let valid_slot = frame
+                .effect_execution
+                .get(position)
+                .is_some_and(|&(kind, slot)| {
+                    kind == crate::cards::tokens::TokenKind::Integer as u16
+                        && (1..=frame.effect_execution_references.len()).contains(&(slot as usize))
+                });
+            if last_position.is_some_and(|last| last >= position)
+                || !valid_slot
+                || frame
+                    .effect_execution_reference_positions
+                    .binary_search(&position)
+                    .is_err()
+            {
+                return Err("invalid execution stack target position".into());
+            }
+            last_position = Some(position);
+        }
+        for id in frame
+            .targets
+            .iter()
+            .filter_map(|target| target.stack_object_id)
+            .chain(
+                frame
+                    .effect_execution_stack_targets
+                    .iter()
+                    .map(|&(_, id)| id),
+            )
+        {
             let slot = obs
                 .stack_objects
                 .iter()
@@ -1748,6 +1826,12 @@ fn relation_rows(
         header[relation::DIVISION] = i64::from(frame.division_remaining);
         header[relation::ASKS] = i64::from(frame.asks);
         header[relation::READS_OWN_PROGRAM] = i64::from(frame.reads_own_program);
+        if let Some(ability) = frame.resolution_ability {
+            header[relation::RESOLUTION_DEFINITION] = i64::from(ability.definition) + 1;
+            header[relation::RESOLUTION_ABILITY] = ability.ability as i64 + 1;
+            header[relation::RESOLUTION_MODE] = ability.mode.map_or(0, |mode| mode as i64 + 1);
+            header[relation::RESOLUTION_TRIGGERED] = i64::from(ability.triggered);
+        }
         header[relation::STACK] = stack
             .frame_rows
             .get(index)

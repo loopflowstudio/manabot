@@ -33,8 +33,8 @@ use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
         continuation::{
-            delayed_event_code, ClauseTarget, ContinuationFrame, ManaOutput, VisibleReference,
-            RELATION_DIM,
+            delayed_event_code, ClauseTarget, ContinuationFrame, ManaOutput, ResolutionAbility,
+            VisibleReference, RELATION_DIM,
         },
         observation::{
             ActionOption, ActionSpaceData, CardData, CardTypeData, CastPermissionData,
@@ -3898,10 +3898,12 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         effect_execution => [FactOccurrence(FactKind::ContinuationProgram)],
         effect_execution_references => [Rows("v8 effect execution reference slots, relation kind 10")],
         effect_execution_reference_positions => [column(Facts, fact::PROGRAM_ROLE)],
+        effect_execution_stack_targets => [Join(Facts, fact::REFERENCE_STACK)],
         effect_execution_description => [Definition],
         effect_execution_summary => [Definition],
         program => [Fact(FactKind::ContinuationProgram)],
         stack_object_id => [Join(Relation, relation::STACK)],
+        resolution_ability => [Rows("ResolutionAbility below")],
         program_clause_reference_positions => [column(Facts, fact::PROGRAM_ROLE)],
         program_clause_positions => [column(Facts, fact::PROGRAM_ROLE)],
         program_description => [Definition],
@@ -3940,6 +3942,12 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         this_turn => [column(Relation, relation::THIS_TURN)],
         until_next_turn => [column(Relation, relation::UNTIL_NEXT_TURN)],
         delayed_frequency => [Rows("v5/v6 delayed frequency relation kind 9, code in column 28")],
+    }));
+    fields.extend(encoding!(ResolutionAbility {
+        definition => [Join(Relation, relation::RESOLUTION_DEFINITION)],
+        ability => [column(Relation, relation::RESOLUTION_ABILITY)],
+        mode => [column(Relation, relation::RESOLUTION_MODE)],
+        triggered => [column(Relation, relation::RESOLUTION_TRIGGERED)],
     }));
     fields.extend(encoding!(ClauseTarget {
         reference => [Rows("VisibleReference below")],

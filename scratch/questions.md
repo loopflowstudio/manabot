@@ -145,3 +145,13 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     field. Alternative passed over: build it in pass 13 as recommended,
     which commits the field before the capture contract is reviewed.
     Findings 1–3 go to pass 13.
+
+34. Store the retarget operand by execution token position. The same legacy
+    slot can denote two activations from one source in one occurrence. Each
+    token's packed fact row owns its stack join while the kind-10 row keeps
+    the source. Adding exact slots would change saved policies' token values
+    and relation counts. Include the optional position map and packed column
+    in the capture contract at ship review.
+35. The resolving ability owns its printed coordinate or retained program at
+    the root scope. Child scopes receive context through their parent join.
+    Keep the legacy per-scope facts for the programs saved models already see.

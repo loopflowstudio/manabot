@@ -873,6 +873,11 @@ class _Renderer:
             details.append(f"effect execution: {relation.effect_execution_description}")
         for slot, reference in enumerate(relation.effect_execution_references, 1):
             details.append(f"E{slot}: {self.fact_reference(reference)}")
+        for position, identity in relation.effect_execution_stack_targets:
+            slot = relation.effect_execution[position][1]
+            details.append(
+                f"E{slot} at execution token {position + 1}: {self.name(identity)}"
+            )
         if relation.attackers is not None:
             details.append(f"only {relation.attackers} may attack")
         if relation.trigger_damage:

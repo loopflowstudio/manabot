@@ -310,6 +310,7 @@ struct Projection<'a> {
     /// execution occurrence at all: no marker, holder or relation row.
     started: bool,
     references: Vec<VisibleReference>,
+    stack_targets: Vec<(usize, i32)>,
     text: Option<Text>,
     last_known: Vec<ObjectId>,
 }
@@ -322,6 +323,7 @@ impl<'a> Projection<'a> {
             tokens: TokenWriter::new(default_content_pack()),
             started: false,
             references: Vec::new(),
+            stack_targets: Vec::new(),
             text: text.then(Text::default),
             last_known: Vec::new(),
         }
@@ -479,6 +481,10 @@ impl<'a> Projection<'a> {
 
     fn target(&mut self, name: &str, target: Target) {
         self.reference(name, self.game.target_reference(target, self.viewer));
+        if let Some(id) = self.game.targeted_stack_ability(target) {
+            self.stack_targets
+                .push((self.tokens.last_execution_reference(), id));
+        }
     }
 
     fn objects(&mut self, name: &str, objects: &[ObjectId]) {
@@ -561,6 +567,7 @@ impl<'a> Projection<'a> {
         frame.effect_execution = tokens;
         frame.effect_execution_references = self.references;
         frame.effect_execution_reference_positions = positions;
+        frame.effect_execution_stack_targets = self.stack_targets;
         if let Some(text) = self.text {
             frame.effect_execution_summary = text.summary;
             frame.effect_execution_description = Some(text.notes.join("; "));

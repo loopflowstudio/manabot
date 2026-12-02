@@ -3,12 +3,13 @@
 // resolution can suspend on a mid-resolution decision (see decision.rs).
 
 use crate::{
+    agent::continuation::ResolutionAbility,
     cards::content_pack::default_content_pack,
     flow::{
         cast_permission::PlayGrant,
         decision::{
-            Decision, EffectFrame, FrameCompletion, ResolutionCastOffer, ResolutionTarget,
-            TargetIteration,
+            Decision, EffectFrame, FrameCompletion, ResolutionCastOffer, ResolutionProgram,
+            ResolutionTarget, TargetIteration,
         },
         event::GameEvent,
         game::Game,
@@ -794,17 +795,40 @@ impl Game {
         targets: Vec<ResolutionTarget>,
     ) {
         let effects = ability.effects;
-        let program = if ability.program {
-            effects.clone()
+        let (program, resolution_program) = if ability.program_requires_joins {
+            (
+                Vec::new(),
+                Some(ResolutionProgram::Retained {
+                    effects: effects.clone().into_boxed_slice(),
+                    intervening_if: false,
+                }),
+            )
+        } else if ability.program {
+            (
+                effects.clone(),
+                Some(ResolutionProgram::Legacy {
+                    intervening_if: false,
+                }),
+            )
         } else {
-            Vec::new()
+            (
+                Vec::new(),
+                ability.source_definition_id.catalog_id().map(|definition| {
+                    ResolutionProgram::Printed(ResolutionAbility {
+                        definition: definition.0,
+                        ability: ability.ability_index as u32,
+                        mode: None,
+                        triggered: false,
+                    })
+                }),
+            )
         };
         // CR 113.7a: an activated ability exists independently of its source.
         // Source-relative effects still require the original battlefield object;
         // independent effects (such as drawing) resolve after that object leaves.
         let frame = EffectFrame {
             program,
-            retained_activation_program: ability.program_requires_joins.then(|| effects.clone()),
+            resolution_program,
             source_identity: Some(source),
             inherited_from: ability.inherited_from,
             source_transforms: ability.source_transforms,
@@ -823,14 +847,37 @@ impl Game {
         triggered: TriggeredAbilityOnStack,
         targets: Vec<ResolutionTarget>,
     ) {
-        let program_rule = (triggered.inline_effects.is_none() || triggered.program)
-            .then(|| stacked_trigger_program(&triggered))
-            .flatten();
-        let program_has_intervening_if =
-            program_rule.is_some_and(|rule| rule.intervening_if.is_some());
-        let program = program_rule
-            .map(|rule| rule.shown(Some(&triggered.chosen_modes)).into_owned())
-            .unwrap_or_default();
+        let (program, resolution_program) = if let Some(rule) = stacked_trigger_program(&triggered)
+        {
+            let effects = rule.shown(Some(&triggered.chosen_modes)).into_owned();
+            let intervening_if = rule.intervening_if.is_some();
+            if triggered.inline_effects.is_some() && !triggered.program {
+                (
+                    Vec::new(),
+                    Some(ResolutionProgram::Retained {
+                        effects: effects.into_boxed_slice(),
+                        intervening_if,
+                    }),
+                )
+            } else {
+                (effects, Some(ResolutionProgram::Legacy { intervening_if }))
+            }
+        } else {
+            (
+                Vec::new(),
+                triggered
+                    .source_definition_id
+                    .catalog_id()
+                    .map(|definition| {
+                        ResolutionProgram::Printed(ResolutionAbility {
+                            definition: definition.0,
+                            ability: triggered.ability_index as u32,
+                            mode: stacked_trigger_mode(&triggered).map(|mode| mode as u32),
+                            triggered: true,
+                        })
+                    }),
+            )
+        };
         let source_controller = triggered
             .source_lki
             .as_ref()
@@ -849,7 +896,7 @@ impl Game {
 
         let mut frame = EffectFrame {
             program,
-            program_has_intervening_if,
+            resolution_program,
             remembered: triggered.remembered,
             source_identity: Some(triggered.source_identity),
             inherited_from: triggered

@@ -428,6 +428,13 @@ impl<'p> TokenWriter<'p> {
         (self.into_rules_tokens(), positions)
     }
 
+    pub(crate) fn last_execution_reference(&self) -> usize {
+        *self
+            .execution_references
+            .last()
+            .expect("a written reference")
+    }
+
     fn span(self) -> Span {
         Span {
             tokens: self.tokens,

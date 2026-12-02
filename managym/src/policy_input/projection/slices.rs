@@ -1,7 +1,7 @@
 //! Bind printed coordinates and retained clause markers while all IDs are on the host.
 
 use super::{Batch, Prepared, OBJECTS};
-use crate::agent::continuation::{kind, require_complete_stack_association};
+use crate::agent::continuation::{kind, require_complete_stack_association, stack_frame_kind};
 use crate::cards::tokens::printed_programs::{
     CatalogSliceKey, ACTIVATION_SLICE, SPELL_SLICE, TRIGGER_SLICE,
 };
@@ -68,6 +68,25 @@ impl Batch<'_> {
         let a = &self.plan.schema["actions"];
         let stack = r.field("stack");
         let stack_link = (stack.offset < relations.stride).then_some(stack);
+        let resolution_definition = r.field("resolution_definition");
+        let resolution = (r.field("resolution_triggered").offset < relations.stride).then(|| {
+            [
+                resolution_definition,
+                r.field("resolution_ability"),
+                r.field("resolution_mode"),
+                r.field("resolution_triggered"),
+            ]
+        });
+        let [spell_flag, activated_flag, triggered_flag, stack_definition, stack_ability, stack_mode] =
+            [
+                "spell",
+                "activated_ability",
+                "triggered_ability",
+                "definition",
+                "ability",
+                "mode",
+            ]
+            .map(|name| self.plan.schema["stack"].field(name));
         let [relation_kind, frame_kind, frame, definition, ability, mode, profile, reads_own_program, asks, active_clause, target_clause] =
             [
                 "kind",
@@ -106,17 +125,15 @@ impl Batch<'_> {
             for (slot, relation) in relations.group(row).enumerate() {
                 let relation_kind = relation_kind.integer(relation);
                 let id = frame.integer(relation);
-                let frame_kind = frame_kind.integer(relation) as u8;
+                let frame_kind = frame_kind.integer(relation);
                 let clauses = self.program_clauses.get(&(row, id));
                 if matches!(relation_kind, 1 | 11) {
                     let ability = ability.integer(relation);
                     let profile = profile.integer(relation);
                     let mode = mode.integer(relation);
-                    let definition = self
-                        .admission
-                        .definition_row(i64::from(definition.integer(relation)))?
-                        as i32;
-                    let coordinates = match frame_kind {
+                    let source_definition = definition.integer(relation);
+                    let mut program_definition = source_definition;
+                    let coordinates = match frame_kind as u8 {
                         kind::ACTIVATED_ABILITY | kind::ANNOUNCEMENT if ability > 0 => {
                             Some((ACTIVATION_SLICE, ability - 1, 0))
                         }
@@ -126,15 +143,36 @@ impl Batch<'_> {
                             Some((TRIGGER_SLICE, ability - 1, mode))
                         }
                         kind::SPELL | kind::ANNOUNCEMENT => Some((SPELL_SLICE, profile, mode)),
+                        kind::RESOLUTION => resolution.and_then(|fields| {
+                            let [definition, ability, mode, triggered] =
+                                fields.map(|field| field.integer(relation));
+                            program_definition = definition;
+                            (ability > 0).then(|| {
+                                (
+                                    if triggered != 0 {
+                                        TRIGGER_SLICE
+                                    } else {
+                                        ACTIVATION_SLICE
+                                    },
+                                    ability - 1,
+                                    mode,
+                                )
+                            })
+                        }),
                         _ => None,
                     };
-                    let key = coordinates
-                        .filter(|_| {
-                            definition > 0
-                                && reads_own_program.integer(relation) == 0
-                                && clauses.is_none()
-                        })
-                        .map(|(kind, selector, mode)| [definition, kind, selector, mode, 0]);
+                    let key = if let Some((kind, selector, mode)) = coordinates.filter(|_| {
+                        program_definition > 0
+                            && reads_own_program.integer(relation) == 0
+                            && clauses.is_none()
+                    }) {
+                        let definition = self
+                            .admission
+                            .definition_row(i64::from(program_definition))?;
+                        Some([definition as i32, kind, selector, mode, 0])
+                    } else {
+                        None
+                    };
                     let asks = asks.integer(relation);
                     if asks != 0 {
                         asking = Some(frames.len());
@@ -148,11 +186,19 @@ impl Batch<'_> {
                     });
                     let stack = stack_link.map_or(0, |link| link.integer(relation));
                     if stack != 0 {
-                        if stack < 1
-                            || stack as usize > stack_count
-                            || stack as usize > stack_cap
-                            || !stack_frames.insert(stack)
-                        {
+                        let object = stacks.group(row).nth((i64::from(stack) - 1) as usize);
+                        if !object.is_some_and(|object| {
+                            frame_kind != 0
+                                && stack_frame_kind(
+                                    spell_flag.integer(object),
+                                    activated_flag.integer(object),
+                                    triggered_flag.integer(object),
+                                ) == frame_kind
+                                && stack_definition.integer(object) == source_definition
+                                && stack_ability.integer(object) == ability
+                                && stack_mode.integer(object) == mode
+                                && stack_frames.insert(stack)
+                        }) {
                             return Err("invalid packed continuation stack association".into());
                         }
                         out.indexes[stack_rows + row * stack_cap + stack as usize - 1] = slice;

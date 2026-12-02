@@ -454,7 +454,6 @@ fn conditional_trigger_retains_the_placed_clauses_through_suspension() {
         assert_eq!(frame.program[player], (TokenKind::Integer as u16, 0));
     };
     game.state.pending_triggers.push(PendingTrigger {
-        program: true,
         intervening_if: Some(Box::new(Condition::Always)),
         ..trigger(source, effects, 0)
     });
@@ -473,6 +472,7 @@ fn conditional_trigger_retains_the_placed_clauses_through_suspension() {
     let stacked = Observation::for_player(&game, player);
     let frame = &stacked.continuation[0];
     verify_program(frame);
+    assert!(frame.program_requires_joins);
     assert_eq!(
         frame
             .targets
@@ -491,6 +491,7 @@ fn conditional_trigger_retains_the_placed_clauses_through_suspension() {
         .find(|frame| frame.kind == 5)
         .unwrap();
     verify_program(frame);
+    assert!(frame.program_requires_joins);
     assert_eq!(game.state.players[1].life, 19);
 }
 
