@@ -8,6 +8,8 @@ import subprocess
 
 import pytest
 
+from scripts import card_tests
+
 ROOT = Path(__file__).resolve().parents[2]
 SELECTOR = ROOT / ".github/ci/select-tests.sh"
 JOBS = {
@@ -108,7 +110,7 @@ def selected(
         (".github/workflows/engine-budget.yml", {"python_unit", "engine_budget"}),
         ("managym/examples/bench_search.rs", {"rust", "engine_budget"}),
         ("managym/examples/bench_footprint.rs", {"rust"}),
-        ("managym/examples/bench_steps.rs", {"engine_budget"}),
+        ("managym/examples/bench_steps.rs", {"rust", "engine_budget"}),
         ("managym/examples/curated/mod.rs", {"engine_budget"}),
         ("managym/perf/baseline.json", {"engine_budget"}),
         ("managym/examples/export_study_index.rs", JOBS),
@@ -121,6 +123,17 @@ def selected(
 )
 def test_dependency_selection(path: str, expected: set[str]) -> None:
     assert selected([path]) == expected
+
+
+def test_every_cargo_tested_example_selects_rust_tests() -> None:
+    metadata = card_tests.cargo_metadata(ROOT)
+    examples = card_tests.tested_targets(
+        metadata, ROOT / "managym/Cargo.toml", "example"
+    )
+    assert examples
+    for example in examples:
+        source = Path(example["src_path"]).relative_to(ROOT).as_posix()
+        assert "rust" in selected([source]), source
 
 
 def test_packaged_academy_selection() -> None:
@@ -302,9 +315,7 @@ def test_rust_job_checks_suite_junit_and_uploads_both_reports() -> None:
         "      - name: Upload Rust benchmark test results\n"
     )
     benchmark_upload = benchmark_upload.split("\n      - name:", 1)[0]
-    benchmark = producer.split(
-        "      - name: Check clone allocations and snapshot footprint\n", 1
-    )[1]
+    benchmark = producer.split("      - name: Run benchmark feature tests\n", 1)[1]
     benchmark = benchmark.split("\n      - name:", 1)[0]
 
     assert "id: rust-tests" in producer

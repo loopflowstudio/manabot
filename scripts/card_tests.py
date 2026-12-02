@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 from xml.etree import ElementTree
 
 CARGO_WORKSPACE = Path("managym")
@@ -86,11 +86,16 @@ class CardTestSelection:
         return f"({binary} & test(/^({names})::/))"
 
 
-class CargoTarget(TypedDict):
-    name: str
-    src_path: str
-    kind: list[str]
-    test: bool
+CargoTarget = TypedDict(
+    "CargoTarget",
+    {
+        "name": str,
+        "src_path": str,
+        "kind": list[str],
+        "test": bool,
+        "required-features": NotRequired[list[str]],
+    },
+)
 
 
 class CargoPackage(TypedDict):
@@ -113,15 +118,26 @@ def cargo_metadata(root: Path, *, env: dict[str, str] | None = None) -> CargoMet
     )
 
 
-def card_test_sources(root: Path) -> dict[str, Path]:
-    manifest = root / CARD_ROOT / "Cargo.toml"
-    metadata = cargo_metadata(root)
-    return {
-        target["name"]: Path(os.path.normpath(target["src_path"]))
+def tested_targets(
+    metadata: CargoMetadata, manifest: Path, kind: Literal["test", "example"]
+) -> tuple[CargoTarget, ...]:
+    return tuple(
+        target
         for package in metadata["packages"]
         if Path(package["manifest_path"]) == manifest
         for target in package["targets"]
-        if target["kind"] == ["test"] and target["test"]
+        if target["kind"] == [kind] and target["test"]
+    )
+
+
+def card_test_sources(
+    root: Path, *, metadata: CargoMetadata | None = None
+) -> dict[str, Path]:
+    if metadata is None:
+        metadata = cargo_metadata(root)
+    return {
+        target["name"]: Path(os.path.normpath(target["src_path"]))
+        for target in tested_targets(metadata, root / CARD_ROOT / "Cargo.toml", "test")
     }
 
 

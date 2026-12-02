@@ -93,7 +93,7 @@ jobs:
         run: |
           uv run --no-project python scripts/verify_plan.py rust-suite
 
-      - name: Check clone allocations and snapshot footprint
+      - name: Run benchmark feature tests
         id: rust-benchmark
         run: uv run --no-project python scripts/verify_plan.py benchmark-check
 

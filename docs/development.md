@@ -179,19 +179,22 @@ and binding edits select the native replay divergence test and the Python game
 snapshot tests, including forced-action rejection and signed-record validation.
 Edits to the content-pack clone allocation test, `managym/src/flow/game.rs`,
 `managym/state/src/game_object.rs` or `managym/src/allocator.rs` select the
-allocation test target. Edits to `managym/examples/bench_footprint.rs` or
-`managym/src/benchmark_footprint.rs` select the footprint example target.
-The footprint files and allocation harness select only their benchmark target.
-Shared engine inputs also select the ordinary rules and card checks. Shared Cargo
-and nextest configuration selects both benchmark targets, including edits to the
-workspace lockfile and either feature manifest (`managym/Cargo.toml`,
-`managym/src/Cargo.toml`).
-The Rust CI job runs both targets in one nextest invocation with Cargo's
-`benchmark` feature. The local verifier runs the targets affected by the diff
-with the same feature. Each run checks a fresh JUnit report for every required
-test declared for each selected target. Any selected test failure fails the run.
-The preview and passing receipt show the features and required test names by
-binary.
+allocation test target. Shared engine inputs also select the ordinary rules and
+card checks. Cargo metadata supplies the source path and required features of
+each `managym` example declared with `test = true`. Editing that source selects
+the example locally. Editing `managym/src/benchmark_footprint.rs` also selects
+the footprint example. Shared Cargo and nextest configuration selects all of
+these targets, including edits to the workspace lockfile and either feature
+manifest (`managym/Cargo.toml`, `managym/src/Cargo.toml`).
+
+Rust Tests runs examples with no required features in the ordinary suite. A
+second nextest invocation runs feature-gated examples and the allocation test
+with their required features. Measurement-only examples stay outside the test
+roster. The local verifier groups the targets affected by the diff the same
+way. The feature invocation in CI and the local example checks each require
+a passing test per target in fresh JUnit. The allocation and footprint targets
+must report their named witnesses. The preview and passing receipt show the
+features and required passes by binary.
 Lockfiles, shared types and paths outside the focused mappings add
 representative rules, conformance and Python checks.
 The full suites run at the CI gate.
@@ -507,7 +510,7 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 
 | Job | Runs |
 |---|---|
-| Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The full suite and selected benchmark targets bypass the `ci` profile's default filter and keep its timeouts. |
+| Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The ordinary suite and feature-gated targets bypass the `ci` profile's default filter and keep its timeouts. |
 | Python Unit Tests | `tests/infra/`, clean-machine verifier, website |
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
 | Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay/study contracts, play, recovery, game records and card art) |
@@ -518,9 +521,9 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 | Engine Budget | `engine-budget.yml` (release `bench_search` and `bench_steps`, candidate against the reference commit of `managym/perf/baseline.json` on one runner) |
 
 The card test ownership check reads the full suite's JUnit report. Rust Tests
-uploads that report as `rust-test-junit` and the combined content-pack clone
-allocation and snapshot footprint report as `rust-benchmark-junit`. Each report
-is uploaded when nextest writes it, including when a test fails.
+uploads that report as `rust-test-junit` and the feature-gated report as
+`rust-benchmark-junit`. Each report is uploaded when nextest writes it,
+including when a test fails.
 
 Semantic-kernel conformance is recorded as manifest seeds plus a per-case
 `trace_sha256` in `evidence.json` ([conformance](../conformance/README.md)). A
@@ -585,6 +588,7 @@ neither skipped nor succeeded.
 | `managym/tests/` | Rust, semantic conformance |
 | `managym/.config/nextest.toml` | Rust |
 | `managym/examples/bench_footprint.rs` | Rust |
+| Other `managym/examples/bench_*.rs` | Rust, engine budget |
 | `protocol/` | Rust, protocol, UI, semantic conformance |
 | Curated packs and UI fixtures | All but Python unit |
 | UI dependency, build config, scripts, static assets, card art | UI, clean-machine |
@@ -599,7 +603,7 @@ neither skipped nor succeeded.
 | `manabot/infra/`, `tests/infra/test_external_consumer.py` | Python unit, integration |
 | `scripts/verify_plan.py`, `scripts/card_tests.py` | Rust, Python unit |
 | `scripts/bench_card_rebuild.py` | Python unit |
-| `engine-budget.yml`, `managym/examples/bench_*.rs`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `bench_search.rs` also Rust digest tests; `scripts/engine_budget.py` also Python unit) |
+| `engine-budget.yml`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
 | `website/`, `tests/infra/`, rules audit | Python unit |
 | Docs, Markdown, `.lf/`, `paper/`, `scratch/`, other workflows | Detection and aggregate only |
 

@@ -53,6 +53,7 @@ class RustCheck:
     package: str
     target: tuple[str, ...]
     filterset: str | None = None
+    # An empty tuple requires a pass from the binary without naming a test.
     required_tests: dict[str, tuple[str, ...]] = field(default_factory=dict, hash=False)
     features: tuple[str, ...] = ()
 
@@ -153,14 +154,17 @@ def engine_tests(filterset: str, *, required_tests: tuple[str, ...] = ()) -> Rus
 
 ALLOCATION_TEST = "content_pack_clone_allocations_do_not_scale_with_definition_bytes"
 FOOTPRINT_TEST = "tests::bank_admission_includes_both_roots_and_inline_storage"
+FOOTPRINT_EXAMPLE = "bench_footprint"
+WORKSPACE_MANIFEST = Path(CARGO_CWD) / "Cargo.toml"
 
 
 @dataclass(frozen=True)
-class BenchmarkTarget:
+class RustTestTarget:
     kind: Literal["test", "example"]
     target: str
-    required_tests: tuple[str, ...]
-    benchmark_only_inputs: tuple[str, ...]
+    inputs: tuple[str, ...]
+    features: tuple[str, ...]
+    required_tests: tuple[str, ...] = ()
     shared_inputs: tuple[str, ...] = ()
 
     def binary_id(self) -> str:
@@ -168,39 +172,61 @@ class BenchmarkTarget:
         return f"managym::{prefix}{self.target}"
 
 
-BENCHMARK_TARGETS = (
-    BenchmarkTarget(
-        "test",
-        "content_pack_clone_allocations",
-        (ALLOCATION_TEST,),
-        benchmark_only_inputs=("managym/tests/content_pack_clone_allocations.rs",),
-        shared_inputs=(
-            "managym/src/flow/game.rs",
-            "managym/state/src/game_object.rs",
-            "managym/src/allocator.rs",
-        ),
-    ),
-    BenchmarkTarget(
-        "example",
-        "bench_footprint",
-        (FOOTPRINT_TEST,),
-        benchmark_only_inputs=(
-            "managym/examples/bench_footprint.rs",
-            "managym/src/benchmark_footprint.rs",
-        ),
+ALLOCATION_TARGET = RustTestTarget(
+    "test",
+    "content_pack_clone_allocations",
+    inputs=("managym/tests/content_pack_clone_allocations.rs",),
+    features=("benchmark",),
+    required_tests=(ALLOCATION_TEST,),
+    shared_inputs=(
+        "managym/src/flow/game.rs",
+        "managym/state/src/game_object.rs",
+        "managym/src/allocator.rs",
     ),
 )
 
 
-def benchmark_check(targets: tuple[BenchmarkTarget, ...]) -> RustCheck:
+def tested_examples(
+    root: Path, metadata: card_tests.CargoMetadata
+) -> tuple[RustTestTarget, ...]:
+    examples = []
+    for target in card_tests.tested_targets(
+        metadata, root / WORKSPACE_MANIFEST, "example"
+    ):
+        name = target["name"]
+        source = Path(os.path.normpath(target["src_path"])).relative_to(root)
+        example = RustTestTarget(
+            "example",
+            name,
+            (source.as_posix(),),
+            tuple(target.get("required-features", ())),
+        )
+        if name == FOOTPRINT_EXAMPLE:
+            example = replace(
+                example,
+                inputs=(*example.inputs, "managym/src/benchmark_footprint.rs"),
+                required_tests=(FOOTPRINT_TEST,),
+            )
+        examples.append(example)
+    return tuple(examples)
+
+
+def target_check(targets: tuple[RustTestTarget, ...]) -> RustCheck:
     return RustCheck(
         "managym",
         tuple(arg for target in targets for arg in (f"--{target.kind}", target.target)),
         required_tests={
             target.binary_id(): target.required_tests for target in targets
         },
-        features=("benchmark",),
+        features=tuple(
+            sorted({feature for target in targets for feature in target.features})
+        ),
     )
+
+
+def require_footprint(examples: tuple[RustTestTarget, ...]) -> None:
+    if not any(example.target == FOOTPRINT_EXAMPLE for example in examples):
+        raise ValueError(f"Cargo must test {FOOTPRINT_EXAMPLE} with required features")
 
 
 VECTOR_SLOT_TESTS = (
@@ -326,27 +352,31 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     wider = []
     card_sources: dict[str, Path] = {}
     cargo_metadata = None
-    benchmark_only_inputs = {
-        path for target in BENCHMARK_TARGETS for path in target.benchmark_only_inputs
-    }
-    ordinary_paths = tuple(
-        path for path in changed if path not in benchmark_only_inputs
-    )
     changed_set = set(changed)
     shared_test_config = not SHARED_TEST_CONFIG.isdisjoint(changed_set)
+    examples: tuple[RustTestTarget, ...] = ()
+    if (root / WORKSPACE_MANIFEST).is_file() and (
+        shared_test_config
+        or any(
+            path.endswith(".rs")
+            or path.startswith(("managym/state/", "managym/tests/support/"))
+            or Path(path).is_relative_to(card_tests.CARD_ROOT)
+            for path in changed
+            if path not in ALLOCATION_TARGET.inputs
+        )
+    ):
+        cargo_metadata = Command(CARGO_CWD, card_tests.CARGO_METADATA_ARGS)
+        metadata = card_tests.cargo_metadata(root)
+        examples = tested_examples(root, metadata)
+        if (root / card_tests.CARD_ROOT / "Cargo.toml").is_file():
+            card_sources = card_tests.card_test_sources(root, metadata=metadata)
+    targets = (ALLOCATION_TARGET, *examples)
+    target_inputs = {path for target in targets for path in target.inputs}
+    ordinary_paths = tuple(path for path in changed if path not in target_inputs)
     all_card_targets = shared_test_config or any(
         path.startswith("managym/tests/support/") or is_rules_input(path)
         for path in ordinary_paths
     )
-    if (root / card_tests.CARD_ROOT / "Cargo.toml").is_file() and (
-        all_card_targets
-        or any(
-            path.endswith(".rs") or Path(path).is_relative_to(card_tests.CARD_ROOT)
-            for path in ordinary_paths
-        )
-    ):
-        cargo_metadata = Command(CARGO_CWD, card_tests.CARGO_METADATA_ARGS)
-        card_sources = card_tests.card_test_sources(root)
     active_roots = set(card_sources.values())
     for path in ordinary_paths:
         file = Path(path)
@@ -422,16 +452,22 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             # a focused mapping get cross-layer checks.
             wider.append(path)
 
-    benchmarks = tuple(
+    selected_targets = tuple(
         target
-        for target in BENCHMARK_TARGETS
+        for target in targets
         if shared_test_config
-        or not changed_set.isdisjoint(
-            (*target.benchmark_only_inputs, *target.shared_inputs)
-        )
+        or not changed_set.isdisjoint((*target.inputs, *target.shared_inputs))
     )
-    if benchmarks:
-        rust.add(benchmark_check(benchmarks))
+    if ordinary_examples := tuple(
+        target for target in selected_targets if not target.features
+    ):
+        rust.add(target_check(ordinary_examples))
+    if feature_targets := tuple(
+        target for target in selected_targets if target.features
+    ):
+        if shared_test_config:
+            require_footprint(feature_targets)
+        rust.add(target_check(feature_targets))
     if wider:
         rust.update(BROAD_RUST)
         python.update(BROAD_PYTHON)
@@ -614,6 +650,8 @@ def execute_rust_check(
                         raise ValueError(
                             f"Missing exact Rust tests in {binary}: {', '.join(missing)}"
                         )
+                    if not tests.get(binary):
+                        raise ValueError(f"No passing Rust tests in {binary}")
     return command
 
 
@@ -739,7 +777,14 @@ def main() -> int:
             output = os.environ.get("GITHUB_OUTPUT")
             check: RustCheck | Command
             if args.action == "benchmark-check":
-                check = benchmark_check(BENCHMARK_TARGETS)
+                metadata = card_tests.cargo_metadata(root)
+                examples = tuple(
+                    example
+                    for example in tested_examples(root, metadata)
+                    if example.features
+                )
+                require_footprint(examples)
+                check = target_check((ALLOCATION_TARGET, *examples))
             else:
                 check = Command(
                     CARGO_CWD,

@@ -232,6 +232,25 @@ def card_checkout(checkout: Path) -> Path:
     return checkout
 
 
+@pytest.fixture
+def benchmark_checkout(card_checkout: Path) -> Path:
+    manifest = card_checkout / "managym/Cargo.toml"
+    manifest.write_text(
+        manifest.read_text()
+        + '\n[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
+        "[features]\nbenchmark = []\n" + FOOTPRINT_EXAMPLE
+    )
+    write_source(
+        card_checkout,
+        ALLOCATION_SOURCE,
+        f"#[test]\nfn {verify_plan.ALLOCATION_TEST}() {{}}\n",
+    )
+    write_source(card_checkout, FOOTPRINT_SOURCE, FOOTPRINT_HARNESS)
+    verify_plan.git(card_checkout, "add", ".")
+    commit(card_checkout)
+    return card_checkout
+
+
 def selected_cards(plan: verify_plan.VerificationPlan) -> verify_plan.CardCheck:
     (check,) = (
         check for check in plan.rust if isinstance(check, verify_plan.CardCheck)
@@ -407,9 +426,7 @@ def test_benchmark_check_runs_selected_targets_and_requires_named_passes(
     receipt = checkout / ".cache/verify-plan.json"
     repo = Path(verify_plan.__file__).resolve().parents[1]
     workflow = (repo / ".github/workflows/ci.yml").read_text()
-    step = workflow.split(
-        "      - name: Check clone allocations and snapshot footprint\n", 1
-    )[1]
+    step = workflow.split("      - name: Run benchmark feature tests\n", 1)[1]
     gate = shlex.split(step.split("        run: ", 1)[1].splitlines()[0])
     second_required = "second_footprint_test"
     script = "scripts/verify_plan.py"
@@ -537,6 +554,105 @@ def test_benchmark_check_runs_selected_targets_and_requires_named_passes(
     assert shlex.join(argv) + " " in ci.stdout
     assert executed["argv"][-1] not in failed_local.stdout
     assert executed["argv"][-1] not in ci.stdout
+
+
+@pytest.mark.usefixtures("require_nextest")
+def test_cargo_examples_run_locally_and_in_their_ci_suite(
+    benchmark_checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = benchmark_checkout
+    workspace = root / "managym"
+    manifest = workspace / "Cargo.toml"
+    manifest.write_text(
+        manifest.read_text()
+        + '\n[[example]]\nname = "bench_states"\npath = "examples/state_cases.rs"\n'
+        'test = true\nrequired-features = ["benchmark"]\n'
+        '\n[[example]]\nname = "bench_search"\ntest = true\n'
+        '\n[[example]]\nname = "bench_measure"\ntest = false\n'
+        'required-features = ["benchmark"]\n'
+    )
+    states = "managym/examples/state_cases.rs"
+    search = "managym/examples/bench_search.rs"
+    measure = "managym/examples/bench_measure.rs"
+    states_binary = "managym::example/bench_states"
+    search_binary = "managym::example/bench_search"
+    witness = "#[test]\nfn states_witness() { assert_eq!(1, 1); }\n"
+    broken = witness.replace("1, 1", "1, 2")
+    write_source(root, states, witness)
+    write_source(root, search, "#[test]\nfn search_witness() {}\n")
+    write_source(root, measure, "#[test]\nfn measurement() { panic!(); }\n")
+    subprocess.run(
+        ("cargo", "generate-lockfile", "--offline"), cwd=workspace, check=True
+    )
+    verify_plan.git(root, "add", ".")
+    commit(root)
+
+    monkeypatch.setenv("CARGO_BUILD_JOBS", "2")
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(workspace / "target"))
+    runner_temp = root / ".cache/runner-temp"
+    runner_temp.mkdir(parents=True)
+    output = root / ".cache/github-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv("RUNNER_TEMP", str(runner_temp))
+    monkeypatch.setattr(verify_plan, "__file__", str(root / "scripts/verify_plan.py"))
+    monkeypatch.setattr(sys, "argv", ["verify_plan.py", "benchmark-check"])
+
+    receipt = root / ".cache/verify-plan.json"
+    write_source(root, states, broken)
+    plan = verify_plan.build_plan(root, (states,))
+    assert verify_plan.changed_paths(root, "HEAD") == plan.changed == (states,)
+    assert plan.wider == plan.python == ()
+    (check,) = plan.rust
+    assert check.target == ("--example", "bench_states")
+    assert check.features == ("benchmark",)
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        verify_plan.run(root, "HEAD")
+    assert failure.value.returncode == 100
+    assert not receipt.exists()
+
+    assert verify_plan.main() == 100
+    failed = published_junit(output, runner_temp, "junit.xml")
+    assert not card_tests.junit_passes(failed)[states_binary]
+    assert not receipt.exists()
+
+    write_source(root, states, "#[ignore]\n" + witness)
+    output.unlink()
+    assert verify_plan.main() == 1
+    ignored = published_junit(output, runner_temp, "junit.xml")
+    assert not card_tests.junit_passes(ignored).get(states_binary)
+
+    write_source(root, states, witness + "// repaired\n")
+    verify_plan.run(root, "HEAD")
+    passed = json.loads(receipt.read_text())
+    assert passed["plan"]["changed"] == [states]
+    assert passed["result"] == "passed"
+    output.unlink()
+    assert verify_plan.main() == 0
+    feature_report = published_junit(output, runner_temp, "junit.xml")
+    assert feature_report != failed
+    assert card_tests.junit_passes(feature_report) == {
+        **{binary: set(tests) for binary, tests in BENCHMARK_REQUIREMENTS.items()},
+        states_binary: {"states_witness"},
+    }
+
+    ordinary = verify_plan.build_plan(root, (search,))
+    (check,) = ordinary.rust
+    assert ordinary.wider == ordinary.python == check.features == ()
+    assert check.target == ("--example", "bench_search")
+    assert check.required_tests == {search_binary: ()}
+    measurement = verify_plan.build_plan(root, (measure,))
+    assert measurement.rust == tuple(
+        sorted(verify_plan.BROAD_RUST, key=lambda check: check.command().argv)
+    )
+    output.unlink()
+    monkeypatch.setattr(sys, "argv", ["verify_plan.py", "rust-suite"])
+    assert verify_plan.main() == 0
+    ordinary_report = published_junit(output, runner_temp, "junit.xml")
+    ordinary_passes = card_tests.junit_passes(ordinary_report)
+    assert ordinary_passes[search_binary] == {"search_witness"}
+    assert {binary for binary in ordinary_passes if "::example/" in binary} == {
+        search_binary
+    }
 
 
 @pytest.mark.usefixtures("require_nextest")
@@ -699,8 +815,9 @@ def test_config_edits_apply_ci_policy_before_writing_a_receipt(
 
 
 def test_allocation_check_rejects_a_passing_report_without_its_witness(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch
+    benchmark_checkout: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    checkout = benchmark_checkout
     write_source(checkout, ALLOCATION_SOURCE, "// edit\n")
     monkeypatch.setenv("CARGO_BUILD_JOBS", "7")
     build_jobs = []
@@ -793,9 +910,9 @@ def test_card_root_and_registration_edits_check_the_whole_owning_binary(
     ),
 )
 def test_shared_card_changes_require_all_active_roots(
-    card_checkout: Path, path: str
+    benchmark_checkout: Path, path: str
 ) -> None:
-    plan = verify_plan.build_plan(card_checkout, (path,))
+    plan = verify_plan.build_plan(benchmark_checkout, (path,))
     assert selected_cards(plan).selections == ALL_CARD_SELECTIONS
     if path.startswith("managym/tests/support/"):
         assert set(plan.rust) == {selected_cards(plan), *verify_plan.BROAD_RUST}
@@ -1273,9 +1390,9 @@ def test_rules_inputs_include_all_card_targets_and_shared_checks(
     ),
 )
 def test_clone_inputs_and_shared_config_add_the_named_benchmark_checks(
-    card_checkout: Path, path: str
+    benchmark_checkout: Path, path: str
 ) -> None:
-    plan = verify_plan.build_plan(card_checkout, (path,))
+    plan = verify_plan.build_plan(benchmark_checkout, (path,))
 
     assert plan.wider == (path,)
     assert selected_cards(plan).selections == ALL_CARD_SELECTIONS
@@ -1302,9 +1419,9 @@ def test_clone_inputs_and_shared_config_add_the_named_benchmark_checks(
     ),
 )
 def test_benchmark_edits_select_only_the_affected_check(
-    card_checkout: Path, path: str, binary: str
+    benchmark_checkout: Path, path: str, binary: str
 ) -> None:
-    plan = verify_plan.build_plan(card_checkout, (path,))
+    plan = verify_plan.build_plan(benchmark_checkout, (path,))
 
     assert plan.wider == plan.python == ()
     (benchmark,) = plan.rust
@@ -1320,19 +1437,18 @@ def test_benchmark_only_inputs_need_no_ordinary_route(
     implementation = "managym/src/additional_benchmark.rs"
     write_source(card_checkout, harness, "#[test]\nfn required_test() {}\n")
     write_source(card_checkout, implementation, "// Feature-only implementation\n")
-    target = verify_plan.BenchmarkTarget(
+    target = verify_plan.RustTestTarget(
         "test",
         "additional_benchmark",
-        ("required_test",),
-        benchmark_only_inputs=(harness, implementation),
+        inputs=(harness, implementation),
+        features=("benchmark",),
+        required_tests=("required_test",),
     )
-    monkeypatch.setattr(
-        verify_plan, "BENCHMARK_TARGETS", (*verify_plan.BENCHMARK_TARGETS, target)
-    )
+    monkeypatch.setattr(verify_plan, "ALLOCATION_TARGET", target)
 
     plan = verify_plan.build_plan(card_checkout, (harness, implementation))
 
-    assert plan.rust == (verify_plan.benchmark_check((target,)),)
+    assert plan.rust == (verify_plan.target_check((target,)),)
     assert plan.wider == plan.python == ()
     assert plan.cargo_metadata is None
 
