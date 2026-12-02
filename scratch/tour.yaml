@@ -1,7 +1,9 @@
-at: 47099345f14236ebea367dce312d2341f247c9d1
+at: 208e60ac7e8eee16d6977ad94672e1ca3e32577c
 first:
   - path: docs/training.md
     why: Run record contract and continuation behavior
+  - path: manabot/training/state/run_record.py
+    why: Resolved settings, attempt history, and portable inputs
   - path: manabot/infra/config.py
     why: Explicit model fields and legacy checkpoint defaults
   - path: manabot/model/architecture.py
@@ -9,11 +11,15 @@ first:
   - path: manabot/training/learning.py
     why: Default z-loss and serialized learning settings
   - path: manabot/training/loops/self_play.py
-    why: Learning record capture and resume admission
+    why: Saved settings and records at collector admission
+  - path: manabot/training/rollout/collection.py
+    why: Native roster and run record share one digest
   - path: manabot/training/state/continuation.py
     why: Semantic comparison of saved observation settings
   - path: tests/training/test_self_play_loop.py
-    why: Etude resume and training default coverage
+    why: Run reconstruction, resume, and continued child coverage
+  - path: tests/training/test_mlx_continuation.py
+    why: Failed root replay preserves the previous records
   - path: tests/model/test_attention_stabilization.py
     why: New default and historical identity checks
 hide: []

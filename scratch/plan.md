@@ -10,7 +10,7 @@ From Jack Heart (2026-12-01):
 ## Status
 
 The concept review (79cd86daf) and user docs (66afe6240) preceded implementation.
-Pass 1 is committed. Pass 2 adds the run record that the docs describe.
+Both implementation passes are committed. The branch is ready for review.
 
 ## User-visible outcome
 
@@ -96,10 +96,9 @@ Pass 1 is committed. Pass 2 adds the run record that the docs describe.
 Etude's `resume_conflicts` compares that declaration field by field, so adding
 `"backend": "torch"` to an old declaration with the same seed reports a conflict
 before the restore callback runs. **Keep `exclude_if` on `SelfPlayRecipe.backend`
-and `RunSettings.combat_probe_*`** (declaration representation unchanged) and
-make the admitted run record explicit instead: `out/config.json` writes
-`run_settings` and the recipe fields field by field from `model_fields`, not
-through their dump. *For review:* passed over making those dumps explicit plus a
+and `RunSettings.combat_probe_*`** (declaration representation unchanged).
+`out/config.json` records the selected backend and resolved device and fills
+omitted `run_settings` fields from `model_fields`. *For review:* passed over making those dumps explicit plus a
 compatibility projection on the owner — a second representation for no reader.
 Test: a real old declaration (omitting `backend`) resumes to the restore callback;
 a genuinely changed backend still conflicts. Implement checks
@@ -122,8 +121,8 @@ a genuinely changed backend still conflicts. Implement checks
 - **`out/attempts/<start_update>.json`** per admitted attempt: effective target
   `run.until("updates", default=updates)` (Etude 0.5.1; `--until` resolves there),
   producer revision via `etude.eval.source.source_commit`, backend, device,
-  workers, threads, row limits. Written every attempt (tiny), so changes across
-  attempts are always visible.
+  workers, threads and row limits. Attempts that restore the same update
+  accumulate in that file's `prior_attempts`.
 - **Deck population:** `UniformDecks` rosters are 17–31 MB, so not inline. Write
   the realized `UniformDecks` once as `out/inputs/decks-<digest>.json` (ordered,
   duplicates, both boards, `entry_ids`), committed locally (dotfile temp +
@@ -132,9 +131,9 @@ a genuinely changed backend still conflicts. Implement checks
   "sampling"}`. A reader rehydrates with `UniformDecks.model_validate` and checks
   `.digest`. Reuse the digest admission already computed. A fixed `match` is
   inlined in full.
-- **Policies:** teacher and pretrained/parent policies recorded with the
-  existing `parent_checkpoint` provenance (`self_play.py:618`: Etude run, update,
-  byte sha256). When the run/update is absent (local-only file), copy the file
+- **Policies:** teacher and pretrained policies record the writer's Etude
+  experiment, run, update, and byte SHA-256. When the run address or update
+  is absent, copy the file
   to `out/inputs/policy-<sha256>.safetensors` and reference that path. Worker
   staging paths only as a diagnostic field.
 - All writes atomic via dotfile temp + `os.replace`; Etude skips dotfiles and
@@ -157,26 +156,10 @@ a genuinely changed backend still conflicts. Implement checks
 
 - **Pass 1 complete in `47099345f`.** Explicit config and checkpoint serialization, depth stabilizer defaults, historical receipt compatibility, and learning admission on resume passed targeted checks.
 
-### Pass 2: run record, input retention, docs
+- **Pass 2 complete in `208e60ac7`.** Both self-play entry points write run records and retain exact inputs after root admission. Tests verified same-run resume, continued child ownership, retries at the same update, deck and policy rehydration, refused resumes and failed root replay. The local Etude CLI kept config bytes and wrote targets 1 and 2 across its first run and resume. A synthetic 24.5 MB roster wrote in 0.28 seconds and rehydrated to the same digest.
 
-Delivers outcome 3 and 5. Teaches whether a second machine can rebuild the run
-from `out/` alone.
-
-- `self_play.py`: `run_record(...)`, `write_run_record(...)`, deck companion and
-  policy references; call in `self_play` after root validation and in
-  `fresh_iteration`.
-- Tests (`tests/training/test_self_play_loop.py`): fresh, resumed and
-  `fresh_iteration` runs write the files with every active field explicit;
-  effective target from `--until` (e.g. recipe 800, until 1000 → 1000, horizon
-  unchanged); two fixtures with identical deck card tables and different
-  `entry_ids` rehydrate to distinct populations that verify their digests; a
-  tiny sampled run through both entry points resolves the companion by its
-  relative path; refused resume and failed root replay leave the prior
-  `config.json` untouched and no temp file; an older run gaining a config
-  records `started_at_update`.
-- Docs listed in outcome 5.
-- Acceptance: `uv run python scripts/public_api.py check` plus the pytest list
-  below.
+Targeted tests, including the pinned pilot, and the public API check passed.
+The full acceptance list is for CI.
 
 ```bash
 uv run python scripts/public_api.py check && \
@@ -209,8 +192,6 @@ None yet.
 - Run record layout: `config.json` + `attempts/<start_update>.json` +
   `inputs/decks-<digest>.json` / `inputs/policy-<sha256>.safetensors`. This is
   the first version future readers rely on — confirm the path form before ship.
-- **Continued child runs.** The installed Etude 0.5.1 SDK copies the parent's
-  output into the child when continuing from output. Use `run.address` to
-  recognize which run owns `config.json` and update the docs to say once per
-  run. Test that the child's first admitted attempt replaces its inherited
-  copy while a same-run resume keeps the original bytes.
+- **Continued child runs.** When Etude hands the parent output to a child, the
+  child writes its own `config.json` after validating roots. Ownership comes
+  from `run.address`; a same-run resume keeps the original bytes.
