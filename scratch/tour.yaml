@@ -1,11 +1,11 @@
-at: 3c5b4c8ea7b8812f660eba917aa1b2402e6bb674
+at: c6b6deb454e4b5cef0ad541b0c0ff6de52087581
 first:
   - path: scratch/report.md
     why: Coverage totals, first runs, and proposed follow-on work
   - path: managym/README.md
     why: Ledger classifications and shared rules vocabulary
   - path: docs/engine.md
-    why: Transform predicates and the previous turn's cast counts
+    why: Written costs, in-place copies, and transform predicates
   - path: managym/tests/fixtures/cr_examples.jsonl
     why: Find each example's witness or missing mechanic
   - path: managym/tests/rules/cr_examples_ledger.rs
@@ -19,17 +19,21 @@ first:
   - path: docs/observation-and-model.md
     why: Previous-turn casts, orientation, and naming scopes
   - path: managym/state/src/ability.rs
-    why: Shared selectors, turn history, costs, and effects
+    why: Copy selectors, cast target filters, and turn history
+  - path: managym/state/src/card.rs
+    why: One entry copy replacement with two scopes
   - path: managym/cards/shared/src/lib.rs
     why: Both upkeep wordings share one cast record
   - path: managym/state/src/stack_object.rs
-    why: Associate announced target slots with their clauses
+    why: Keep written copy text and announced target clauses
+  - path: managym/src/flow/play.rs
+    why: Capture the written ability before payment
   - path: managym/src/flow/retarget.rs
     why: Check assignments and publish a copy with final targets
   - path: managym/src/flow/resolution.rs
     why: Resolve targeting clauses, copy spells, and apply effects
   - path: managym/src/flow/triggers.rs
-    why: Evaluate transform predicates on the resulting permanent
+    why: Match cast targets and the resulting transformed permanent
   - path: managym/src/flow/proposed_event.rs
     why: Reevaluate entry replacements after each choice
   - path: managym/src/flow/payment.rs
@@ -70,6 +74,8 @@ first:
     why: Verify only the completed copy joins the stack
   - path: managym/cards/tests/cards/dka.rs
     why: Split casts and single-caster turns affect Huntmaster differently
+  - path: managym/cards/tests/cards/dmc.rs
+    why: A discounted activation still copies the written cost
   - path: managym/cards/tests/cards/lea.rs
     why: Restore Fork and keep an expired target
   - path: managym/cards/tests/cards/emn.rs

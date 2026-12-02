@@ -746,6 +746,31 @@ four tests took 0.51s. The already-built trigger witness took 0.27s. The
 native and Python catalog-wide name guards, full Rust suite and Academy
 verification remain for the final Pass 11 validation.
 
+## Pass 11 copy convergence
+
+The 'Dane keeps the ability as written under CR 707.9b. Announcement
+captures its unpriced definition before a choice or payment changes the
+board. The finalized ability still supplies the costs and effects for
+that activation. The regression pays zero with an injected power-based
+reduction, sacrifices Aegis Turtle, and reads the acquired ability's
+written `{1}` cost on the resulting zero-power Turtle.
+
+`BecomeCopy` now selects which permanents copy a captured model. Clone and
+Essence of the Wild share the entry copy replacement and its prospective
+counter handling. Frontline Heroism and Gnarlback Rhino use one cast
+target filter for the two wordings. The filter also accepts a player
+subject for the two Danitha cards on MTG-542. The timed layer-1 copy
+record and its duration stay together on MTG-543.
+
+All 15 focused debug nextest checks passed across five card test roots
+(`fe7d46d5-f692-4c4c-b7aa-57847bae2ad9`). The checks included the new 'Dane
+regression, both entry copy orders, Altered Ego's superseded counters,
+Frontline Heroism's choice, Gnarlback Rhino with a multi-target spell,
+Unstable Shapeshifter and three learning-token witnesses. The build took
+10m 09s and test execution took 3.4s. The previous active seat, refreshed
+semantic receipts, catalog-wide guards, full Rust suite, and Python and
+Academy checks remain for Pass 11.
+
 ## Remaining mechanics
 
 The 84 `needs` rows reference 70 mechanics. The 52 MTG-589 rows reference

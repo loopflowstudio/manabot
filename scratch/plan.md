@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-02).** Passes 1–10 are complete. All 278 ledger rows are classified (138 tested, 84 needs, 56 out-of-scope). Pass 11 follows ship review. The main sync and Werewolf rules are in place. Copy convergence, the remaining CI fixes, and verification are still open. The decision memory and Academy Keep rail findings from `f85e4a4d1` remain deferred.
+**Status (2026-12-02).** Passes 1–10 are complete. All 278 ledger rows are classified (138 tested, 84 needs, 56 out-of-scope). Pass 11 has synced main and implemented Werewolf and copy convergence. The preceding active seat, remaining CI fixes, and verification are open. The decision memory and Academy Keep rail findings from `f85e4a4d1` remain deferred.
 
 ## User-visible outcome
 
@@ -199,16 +199,13 @@ Rule for convergence: this PR lands first. Where it introduces a hashed name tha
 
 1. **Main sync** (`0178bbaac`) combined the token names, Academy opening fixtures, stack inspection API and v38 conformance receipts. Semantic Kernel Conformance passed at that commit.
 2. **CI failures (f1)** — read each before re-recording anything: `named_layout_matches_every_encoder_width` (agent_permanents 63≠62), `card_names_in_programs_are_definition_references_never_text`, `test_named_observation_layout`, `test_input_scales` (26≠24), world pool 1317≠1249, learning token holding 286565959 (`test_tokens_are_the_engine_definition_without_identity_or_printed_text` — possible identity leak), `test_action_cutoff` (64≤35), Academy decision-surface digest, Academy UI strict-mode `[data-object-id="87"]` duplicate. Run the full Rust nextest (debug) and the affected Python/Academy suites, not selected targets.
-3. **CR 707.9b (f5)**: a retained copied ability ("except it has this ability") takes the source's unfinalized ability, so a cost reduction active at activation does not persist; add a test that reduces 'Dane's {1}.
-4. **Convergence, changed here:**
-   - Werewolf transform predicates and `TurnHistory` counts landed in `3c5b4c8ea`. See [Pass 11 verification](report.md#pass-11-werewolf-convergence). Add `last_turn_player` with the observation layout and archive fixes so MTG-577 can read the preceding turn's active player's casts from `TurnCasts`.
-   - `Effect::BecomeCopy`: take MTG-543's field shape `{ what, of, exceptions, retain_ability, duration }`, our cards `what: This`, `duration: Indefinite`. If the layer-1 copy record is small to adopt, prefer it (CLAUDE.md: a lasting change is an effect record); otherwise keep the mechanism and leave the record to MTG-543.
-   - `ReplacementEffect::EntersAsCopyOfThis` folds into `EntersAsCopy` with a field for what enters, not a second variant.
-   - `SpellTargetFilter::Only(TriggerSubject)` and MTG-542's `TargetsMatching { player, permanent }`: one variant both can express (e.g. `Targets { quantifier: Any|Every, subject }`, `TargetsThis` as `subject: This`). Coordinate the exact shape by reading MTG-542's uses.
-   - Rename `ActivatedAbilityOnStack.copy_ability` → `copiable_ability` (MTG-611 adds `copy: bool` beside it).
+3. **Werewolf convergence** (`3c5b4c8ea`) unified transform predicates and `TurnHistory` counts. See [Pass 11 Werewolf verification](report.md#pass-11-werewolf-convergence).
+4. **Copy convergence and CR 707.9b** (`c6b6deb45`) bound the 'Dane's written ability at announcement, added `BecomeCopy.what`, and unified entry replacements and cast target filters. See [Pass 11 copy verification](report.md#pass-11-copy-convergence).
+   - Next, add `last_turn_player` with the observation layout and archive fixes so MTG-577 can read the preceding active player's casts from `TurnCasts`. Start with `flow/turn.rs`, `agent/observation_layout.rs`, `agent/observation_encoder.rs`, and `src/python/observation_batch/archive.rs`.
+   - The copy vocabulary changes the catalog digest. Verify and version the active semantic receipts with the remaining turn changes before landing.
 5. **Before landing**: delete `scratch/` entirely in the final commit.
 
-Left to other branches (steered to them): MTG-577 drops its `PermanentTransformed`/`Transforms` duplicates, `previous_turn_spells`, renumbers `CARDS_DISCARDED`, hashes only `day_night`; MTG-542 renumbers its turn-state and permanent columns after ours and adapts the target filter; MTG-543 converts our `UseToughnessIfGreater` combat use to `CombatRule`, `RevealOr` to `Pay(AnyOf[Reveal, Mana])`, `LayerCount::ChosenPlayerControls` to `EffectValue`, rebases onto `CopySpell`, and retires `WasDealtNoncombatDamageThisTurn` for MTG-542's condition; MTG-611 settles copy-publication order (ours: publish after targets) against announce-on-stack and bumps the hash after 38.
+Left to other branches (steered to them): MTG-577 drops its `PermanentTransformed`/`Transforms` duplicates, `previous_turn_spells`, renumbers `CARDS_DISCARDED`, hashes only `day_night`; MTG-542 renumbers its turn-state and permanent columns after ours and uses `SpellTargetFilter::Matches` with `SpellTargetQuantifier::Any` for both Danithas; MTG-543 converts our `UseToughnessIfGreater` combat use to `CombatRule`, `RevealOr` to `Pay(AnyOf[Reveal, Mana])`, `LayerCount::ChosenPlayerControls` to `EffectValue`, rebases onto `CopySpell`, adds copy durations with its layer-1 records, and retires `WasDealtNoncombatDamageThisTurn` for MTG-542's condition; MTG-611 settles copy-publication order (ours: publish after targets) against announce-on-stack and takes the next state-hash version.
 
 ## Deferred findings
 

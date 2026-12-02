@@ -269,3 +269,18 @@ retained ability from the source's unfinalized layer view.
 - For the retained-copy witness, Training Grounds cannot reduce a generic
   `{1}` cost below one. Use an injected self-cost reduction for the exact
   `{1}` case, or an increased fixture cost with a registered reducer.
+
+## Pass 11 copy convergence
+
+- Use a source-power reduction and Aegis Turtle for the exact `{1}` witness.
+  The reduction takes the 'Dane's activation to zero and the Turtle's zero
+  power leaves the acquired text's cost visible.
+- Use one entry copy replacement scoped to either the entrant choosing a
+  model or another creature copying the replacement's source. Both apply
+  through the same prospective entry and copy-counter code.
+- Use one cast target filter with player and permanent subjects and an
+  explicit quantifier. “Only” requires a single distinct target and still
+  permits that same target in multiple clauses.
+- Take MTG-543's affected-object selector now. Keep indefinite copies in the
+  existing object form. The layer-1 record and durations move together in
+  MTG-543, which also updates copy ordering, observations, and state identity.
