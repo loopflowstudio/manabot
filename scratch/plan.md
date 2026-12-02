@@ -223,14 +223,13 @@ pinned pilot, LLM field coverage, schemas, public API pass.
   payloads, weak interning, stream-local ownership
   (`manabot/env/memory_store.py`).
 
-### Slice 14 — transform and day/night rules (R3, R4, R5, R7): next
-One pass in the engine: entry-characteristics query replaces
-`daybound_losses`; transform occurrences matched after each complete
-transform with one eligibility check; previous-turn count captured where
-`spells_cast` clears; target-authority test compiles. Directed tests in
-`vow.rs` for both Curtains probes and the Villager/Gray Ogre probe; rebuild
-the extension and refresh fixtures if digests move. Teaches whether the layer
-evaluator can answer a prospective-face query without a second list.
+### Slice 14 — transform and day/night rules (R3, R4, R5, R7): built (`69492f6eb`)
+Entry face reads a probe clone's layer view (no second list); instruction
+transforms match at once; count captured at `spells_cast` clear and consumed
+by the untap check (zero at decisions, so day/night state digests can move);
+vow root 59 pass in debug, lib `state_edit`/target-authority pass. Extension
+rebuild and fixture refresh deferred to Slice 15's release check. card-perf:
+the probe clones `Game` once per transforming card entering at night.
 
 ### Slice 15 — payment and history (R1, R2, R6, R8)
 Forage reserves then asks the delve-aware payer; graveyard-exile mana
