@@ -83,7 +83,7 @@ impl SlotLoadResult {
     }
 }
 
-pub(super) struct SlotReplacement {
+struct SlotReplacement {
     setup: Option<GameSetup>,
     result: SlotLoadResult,
     env: Env,
@@ -92,6 +92,12 @@ pub(super) struct SlotReplacement {
     state: SlotState,
     next_seed: u64,
     recording: GameRecording,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SlotWriteOrder {
+    Request,
+    Slot,
 }
 
 struct SlotLoadContext<'a> {
@@ -163,17 +169,19 @@ impl VectorEnv {
         mut validate: impl FnMut(usize, &Observation) -> Result<(), ObservationWriteError>,
         mut write: impl FnMut(usize, &Observation, bool) -> Result<(), ObservationWriteError>,
     ) -> Result<Vec<(SlotLoadResult, InfoDict)>, ObservationWriteError> {
-        let prepared = self.prepare_slots(requests, false, |slot, obs| {
-            validate(slot, obs.expect("strict slot load"))
-        })?;
-        self.publish_slots(prepared, |slot, obs, terminal| {
-            write(slot, obs.expect("strict slot load"), terminal)
-        })
+        self.load_slots(
+            requests,
+            false,
+            SlotWriteOrder::Request,
+            |slot, obs| validate(slot, obs.expect("strict slot load")),
+            |slot, obs, terminal| write(slot, obs.expect("strict slot load"), terminal),
+        )
+        .map_err(Into::into)
     }
 
     /// Admit an entire load before writing its rows in slot order.
     /// The returned results follow the callers' request order.
-    #[cfg(feature = "python")]
+    #[cfg(any(feature = "python", test))]
     pub fn load_slots_checked_into(
         &mut self,
         requests: &[SlotLoad],
@@ -181,19 +189,41 @@ impl VectorEnv {
         validate: impl FnMut(usize, Option<&Observation>) -> Result<(), ObservationWriteError>,
         write: impl FnMut(usize, Option<&Observation>, bool) -> Result<(), ObservationWriteError>,
     ) -> Result<Vec<(SlotLoadResult, InfoDict)>, SlotLoadError> {
-        let prepared = self.prepare_slots(requests, isolated, validate)?;
-        let mut by_slot: Vec<_> = prepared.into_iter().enumerate().collect();
-        by_slot.sort_unstable_by_key(|(_, replacement)| replacement.result.slot);
-        let (order, replacements): (Vec<_>, Vec<_>) = by_slot.into_iter().unzip();
-        let loaded = self
-            .publish_slots(replacements, write)
-            .map_err(SlotLoadError::Write)?;
-        let mut loaded: Vec<_> = order.into_iter().zip(loaded).collect();
-        loaded.sort_unstable_by_key(|(index, _)| *index);
+        self.load_slots(requests, isolated, SlotWriteOrder::Slot, validate, write)
+    }
+
+    fn load_slots(
+        &mut self,
+        requests: &[SlotLoad],
+        isolated: bool,
+        write_order: SlotWriteOrder,
+        validate: impl FnMut(usize, Option<&Observation>) -> Result<(), ObservationWriteError>,
+        mut write: impl FnMut(usize, Option<&Observation>, bool) -> Result<(), ObservationWriteError>,
+    ) -> Result<Vec<(SlotLoadResult, InfoDict)>, SlotLoadError> {
+        let replacements = self.prepare_slots(requests, isolated, validate)?;
+        let mut replacements: Vec<_> = replacements.into_iter().enumerate().collect();
+        if write_order == SlotWriteOrder::Slot {
+            replacements.sort_unstable_by_key(|(_, next)| next.result.slot);
+        }
+        let mut loaded = Vec::with_capacity(replacements.len());
+        for (index, next) in replacements {
+            let slot = next.result.slot;
+            write(slot, next.obs.as_ref(), next.result.terminal).map_err(SlotLoadError::Write)?;
+            self.envs[slot].replace_slot(next.env, next.recording);
+            if let Some(setup) = next.setup {
+                self.player_configs[slot] = setup;
+            }
+            self.slots[slot] = next.state;
+            self.next_seeds[slot] = next.next_seed;
+            loaded.push((index, (next.result, next.info)));
+        }
+        if write_order == SlotWriteOrder::Slot {
+            loaded.sort_unstable_by_key(|(index, _)| *index);
+        }
         Ok(loaded.into_iter().map(|(_, result)| result).collect())
     }
 
-    pub(super) fn prepare_slots(
+    fn prepare_slots(
         &mut self,
         requests: &[SlotLoad],
         isolated: bool,
@@ -278,26 +308,6 @@ impl VectorEnv {
             .into_iter()
             .map(|(index, next)| admit(&requests[index], next))
             .collect()
-    }
-
-    pub(super) fn publish_slots(
-        &mut self,
-        prepared: Vec<SlotReplacement>,
-        mut write: impl FnMut(usize, Option<&Observation>, bool) -> Result<(), ObservationWriteError>,
-    ) -> Result<Vec<(SlotLoadResult, InfoDict)>, ObservationWriteError> {
-        let mut results = Vec::with_capacity(prepared.len());
-        for next in prepared {
-            let slot = next.result.slot;
-            write(slot, next.obs.as_ref(), next.result.terminal)?;
-            self.envs[slot].replace_slot(next.env, next.recording);
-            if let Some(setup) = next.setup {
-                self.player_configs[slot] = setup;
-            }
-            self.slots[slot] = next.state;
-            self.next_seeds[slot] = next.next_seed;
-            results.push((next.result, next.info));
-        }
-        Ok(results)
     }
 }
 

@@ -1293,6 +1293,50 @@ mod tests {
     }
 
     #[test]
+    fn slot_load_adapters_preserve_write_and_result_order() {
+        let mut vector = VectorEnv::new(2, 10, true, [PlayerPolicy::Agent; 2]);
+        vector.reset_all(sample_player_configs()).unwrap();
+        let requests = [
+            SlotLoad::Fresh(1, None, None, None),
+            SlotLoad::Fresh(0, None, None, None),
+        ];
+        let mut visited = Vec::new();
+        let loaded = vector
+            .load_slots_into(
+                &requests,
+                |_, _| Ok(()),
+                |slot, _, _| {
+                    visited.push(slot);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!(visited, [1, 0]);
+        assert_eq!(
+            loaded.iter().map(|(row, _)| row.slot).collect::<Vec<_>>(),
+            [1, 0]
+        );
+
+        visited.clear();
+        let loaded = vector
+            .load_slots_checked_into(
+                &requests,
+                false,
+                |_, _| Ok(()),
+                |slot, _, _| {
+                    visited.push(slot);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!(visited, [0, 1]);
+        assert_eq!(
+            loaded.iter().map(|(row, _)| row.slot).collect::<Vec<_>>(),
+            [1, 0]
+        );
+    }
+
+    #[test]
     fn disabled_profiler_stays_disabled_across_root_replacements() {
         let mut vector = VectorEnv::new(2, 10, true, [PlayerPolicy::Agent; 2]);
         vector.reset_all(sample_player_configs()).unwrap();
@@ -1340,17 +1384,17 @@ mod tests {
         assert_eq!(vector.current_player_policies()[0], policies);
 
         FAIL_CONSTRUCTION.set(Some(50));
-        let prepared = vector
-            .prepare_slots(
+        let loaded = vector
+            .load_slots_checked_into(
                 &[
                     SlotLoad::Fresh(0, None, Some(50), Some(policies)),
                     SlotLoad::Fresh(1, None, Some(51), None),
                 ],
                 true,
                 |_, _| Ok(()),
+                |_, _, _| Ok(()),
             )
             .unwrap();
-        let loaded = vector.publish_slots(prepared, |_, _, _| Ok(())).unwrap();
         assert_eq!(loaded[0].0.seed, 50);
         assert!(loaded[0].1.contains_key("game_error"));
         assert!(!loaded[1].1.contains_key("game_error"));
@@ -1361,10 +1405,11 @@ mod tests {
             .deck
             .main
             .insert("Unknown card".into(), 1);
-        let rejected = vector.prepare_slots(
+        let rejected = vector.load_slots_checked_into(
             &[SlotLoad::Fresh(1, Some(invalid), Some(60), None)],
             true,
-            |_, _| panic!("invalid deck reached the writer"),
+            |_, _| panic!("invalid deck reached admission"),
+            |_, _, _| panic!("invalid deck reached the writer"),
         );
         assert!(rejected.is_err());
         assert_eq!(vector.current_game_seeds(), [50, 51]);
@@ -1410,10 +1455,9 @@ mod tests {
             SlotLoad::Fresh(0, None, None, Some([bad, PlayerPolicy::Agent])),
             SlotLoad::Fresh(1, None, None, None),
         ];
-        let prepared = vector
-            .prepare_slots(&requests, true, |_, _| Ok(()))
+        let loaded = vector
+            .load_slots_checked_into(&requests, true, |_, _| Ok(()), |_, _, _| Ok(()))
             .unwrap();
-        let loaded = vector.publish_slots(prepared, |_, _, _| Ok(())).unwrap();
         assert_eq!(loaded[0].0.acting_player, None);
         assert!(!loaded[0].0.terminal);
         assert_eq!(loaded[0].1["game_error_seat"], InfoValue::Int(0));
