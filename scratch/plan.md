@@ -136,6 +136,97 @@ NOTE: Into the Night's discard is `Move(Selected, Graveyard)` from hand, which t
 ### Slice 7 — Catalog freeze: done (registered `damaged` execution field, public API record, fixtures b80f7a48d)
 Python checks pass (pinned pilot, record vocabulary/coverage, named layout, public API, text observation); tour written.
 
+## Concept review of 60acc9277 (`scratch/concept-review.html`, commit 540a6e887) — fix passes
+
+All eight findings are this Task's; each was reproduced by a native probe. The
+review ran debug Rust suites (1,186 pass, 2 fail: findings 5 and 8) and targeted
+Python (193 pass, 1 fail: Academy experience schema parity, finding 5).
+Earlier `scratch/questions.md` choices overturned by it: day/night set only at
+entry (F1), Arsonist as three sequential damage clauses (F2), graveyard-exile
+cost moving each card immediately (F3), linked play matched on the current
+printed set (F4).
+
+### Slice 8 — sync main, day/night boundary, wire values, conformance (next pass)
+Sync first: main is at `cbcfcdc92` (grouped card test binaries, VOW behind a set
+crate, inherited trigger placement changed at `8dac75d0f`). Register VOW tests
+in the right grouped binary; drop formatting-only hunks in
+`flow/mana/autotapper.rs`, `agent/env.rs`, `agent/heuristic/choices.rs`.
+- **F1 daybound boundary.** Repro: manifest Fearful Villager, turn it face up at
+  neither → `day_night == None` (should be day). Repro: at night with an
+  opposing "Humans enter tapped" static, cast Villager → enters as Fearsome
+  Werewolf *tapped* (replacement read the front face). Repro: phased-out
+  front-face Piper phases in at night before a two-spell turn → stays Piper,
+  transform count 0 (should flip to Howler at phase-in, back at day, Howler
+  trigger at upkeep). Fix: choose the nocturnal face in the prospective entry
+  shared by replacements and commit (re-evaluate after entry-copy choice);
+  replace `start_day_night_on_entry` with reconciliation whenever effective
+  keywords change (face-up, batch entry, phase-in before the untap check); at
+  neither, daybound beats nightbound; transform the eligible set together; keep
+  entering-transformed distinct from a transform event; retain the outgoing
+  active player's cast count where the first designation can arise in untap.
+  `can_transform(id, DayNight)` must itself check daybound/nightbound
+  eligibility; consolidate the physical-face checks in `disagrees_with`,
+  `can_transform`, `turn_over`. Scan one layer view, keep only IDs needing a
+  change (no persistent candidate index unless measured). Fix the test that
+  expects neither with a forced daybound permanent. CR 726 refs → CR 732.
+  Files: `flow/day_night.rs`, `zones.rs::battlefield_entry_face`,
+  `proposed_event.rs::choose_entry_copy`, `tick.rs`, `turn.rs`,
+  `decision.rs::FrameCompletion::TurnFaceUp`.
+- **F5 one designation vocabulary.** `"dusk"` passes the generated schema but
+  fails Python; the Python `Turn.day_night` setter accepts it and `validate()`
+  panics; native JSON omits the key at neither while
+  `experience_projection.serialize_observation` emits `null`. Reuse native
+  `DayNight` (lowercase wire) in `LegacyTurnView`/`PresentationKind`, validate
+  the setter with `ValueError`, same absent shape in both serializers, add
+  `DayNightPresentation` to `tests/academy/test_experience_protocol.py` parity
+  and a rejected third value. Register `TriggerCondition::DayNightChanges` in
+  `agent/record_vocabulary.rs` (fails
+  `observability::every_trigger_condition_and_ability_reaches_the_learning_tokens`)
+  and exercise a granted day/night trigger through the v11 program reader. LLM
+  history: render the committed transition in the viewer's decision history,
+  keep "It is night." in position text; test two successive night positions and
+  a replay fork so only the transition gets the event.
+- **F8 conformance.** `every_registered_real_card_matches_scryfall` fails: 52
+  missing face rows in `managym/tests/fixtures/scryfall_cards.json`. Append via
+  the refresh path (append text, never re-dump); add Daybound/Nightbound to the
+  per-face keyword checks.
+
+### Slice 9 — one damage batch, batched exile cost, linked sets, damaged binding, prompt
+- **F2 Arsonist.** Lifelink Arsonist hitting Hill Giant + player gains 1 twice
+  (should be 2 once; Exemplar of Light sees two triggers). Keep three
+  independent up-to-one clauses; resolve one damage batch over surviving
+  bindings (same permanent in two roles allowed). `lifelink_gains` already
+  groups per source per batch.
+- **F3 Wolfrider.** Three Gray Ogres + a `CardsLeaveYourGraveyard` gain-1
+  listener → 3 life (should be one occurrence; receipt still lists three).
+  Reserve exact objects in the pending payment, commit one `EventBatch`;
+  expose remaining count in `project_pending_payment`/Academy prompt/v11
+  continuation; draft survives reconnect; stale Command moves nothing. Move
+  eligibility into shared payment admission: `priority_card_ability_actions`
+  offers the cost from hand with an empty graveyard → empty non-terminal
+  `LookAndSelect`. Don't exclude the source unconditionally; count without
+  sorting the graveyard each priority scan, fold only when emitting offers.
+  Same batch semantics for forage's three-card branch (keep Food option, delve
+  per-mana). Preserve the review's mana checks (restricted red floats on
+  manual, used on auto; three units + three exact exiles in receipts).
+- **F4 Visionary/Koh.** Koh acquiring Visionary's pair: play the exiled
+  Mountain → zero triggers (should trigger). Pass the firing ability's
+  `LinkedAbilitySource { creator, set }` into the link comparison; carry the
+  activation-time face from `ActivatedAbilityOnStack` into
+  `resolve_activated_ability`. Re-grant control: an exile from an old grant
+  stays unlinked (Boiling Rock Rioter/Koh test).
+- **F7 DamagedThisWay.** Ping own Gray Ogre, then 1 to a player, then "can't
+  block" DamagedThisWay → Ogre can't block (stale binding). Each damage
+  instruction starts empty (`DealDamageToPlayer` uses `EventBinding::None`;
+  Fight's early return). Test player-only, prevented and skipped instructions
+  after a permanent hit.
+- **F6 Revealing Eye prompt.** `decision_context.rs::DiscardFromRevealedHand`
+  reads `optional` (Duress stays mandatory); `agent/effect_execution.rs` keeps
+  `optional` in the obligation projection.
+
+After Slice 9: rerun the catalog freeze checks (pinned pilot, record
+vocabulary, public API, Academy fixtures) and the two failing debug suites.
+
 ---
 
 ## 4. Cross-Batch Synergies & Interaction Checks

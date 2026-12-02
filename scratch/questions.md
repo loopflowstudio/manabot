@@ -34,3 +34,9 @@
 - Slice 5: `cards_discarded` pushed `Game` 8 bytes past its 5248 inline ceiling; `Game::card_capture` (opt-in recording, ~150 bytes inline) is now `Option<Box<CardCapture>>` instead of raising the ceiling.
 - Odious Witch's "defending player" is `PlayerSelector::EachOpponent` (two players; planeswalker attacks still have the opponent as defending player). No `DefendingPlayer` selector exists; add one with a multiplayer world.
 - "Another Wolf or Werewolf" is `Condition::compare(each_other_you_control(..).count(), Ge, 1)`: `Each`'s `except: This` leaves the source out by identity. Once the source has left the battlefield nothing is excluded (Packsong Pup's intervening-if then has nothing to put a counter on).
+
+## Overturned by the concept review (540a6e887); see plan Slices 8–9
+- Day/night at entry only → reconcile on every effective-keyword change.
+- Arsonist sequential damage clauses → one damage batch.
+- Graveyard-exile cost moving each card at once → reserve, then one batch.
+- `PlaysExiledWithThis` on the current printed set → the firing ability's linked set.
