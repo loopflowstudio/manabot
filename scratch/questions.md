@@ -184,3 +184,10 @@
 - R7: CR references follow the 2026-11-06 text (701.27d non-DFC, 701.27e
   instant/sorcery face, 701.27f "transforms into", 712.11a transformed
   entry). Other files still cite the older numbering; not swept.
+
+## Realign after review of eab0f64ce (decision pass 6)
+- Advanced with F1–F6 deferred (plan "Fifth concept review"): none breaks an
+  installed VOW card; F1/F3/F5 need a synthetic graveyard-exiling mana
+  ability, F2 a synthetic daybound copy-entrant, F4 is pre-existing on main
+  (bargain branch identical there). Reversible; flagged for ship-review.
+  Alternative: one more spot-fix pass for F2/F4 (small) here.

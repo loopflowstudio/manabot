@@ -155,156 +155,113 @@ graveyard-exile mana abilities `38c575e6d`; extension rebuilt, fixtures
 ### Slice 18 — one payer for graveyard-exile mana (old F1–F3): built (`0b0415cb4`)
 Engine lib 608 pass (debug). Slice 18b (Food feeding delve) dropped; see R2.
 
-## Concept review of 7a4f81f1d (`scratch/concept-review.html`, commit e7b0cffd2)
+### Slices 19–20c — fourth review (e7b0cffd2) R1, R3–R9 and release check: built
+R1/R6–R9 `21cad2c6d`; R3 payer allocation (`Obligation::Delve`, forage as
+`Exile`) `4747d6a83`; R4/R5 coupled withholding and post-exile output
+pricing `e9fc4f998`. Release check (20c, debug): engine lib 614, vow 61,
+blb 77, tdm 21; extension rebuilt; public API and pinned pilot pass;
+Academy fixture refresh changed only match ids/frame hashes (discarded).
+R2 deferred (below).
 
-Supersedes the feaca97d8 review: its F1–F3 are built (Slice 18,
-`0b0415cb4`); F5–F8 recur below as R6–R9. Passing controls to keep:
-Bolt admitted on graveyard-exile mana alone; reserved-tap Ogre excluded
-then completed by a Mountain; Think Twice flashback with Hill Giant exiled
-for {U} matches across restore; manual/auto Human-restricted red with a
-three-unit receipt; day/night designation, cast count and public history;
-Arsonist/Loner/Avenger/Wielder recipients; Ridgewolf/Pup self-exclusion;
-closed-deck Curtains/Visionary reveal, decline and linked play; Wolfrider
-restore rejects the repeated Command; debug engine, card roots, catalog,
-observability, rules, conformance, scenarios; rebuilt extension passed
-pinned pilot, readings, state edits, LLM text, Academy schema, public API;
-retained demo prefixes and navigation positions reproduced.
+## Fifth concept review of eab0f64ce (`scratch/concept-review.html`, 0f9459f78)
 
-The "Ogre" below is a test-fixture Gray Ogre given a synthetic
-"{T}, exile a card from your graveyard: Add …" ability. No installed card
-has a graveyard-exile mana ability (Slice 16/18 notes in questions.md).
+Passing controls: day/night designation, cast count, Piper/Caretaker
+turning together, copied spells not counted, history; Arsonist/Loner/
+Avenger/Wielder recipients; Ridgewolf/Pup self-exclusion; closed-deck
+Curtains/Visionary; Wolfrider manual/auto mana with exact receipt and
+restored Command parity; standalone two-card mana activation restore;
+public designation in Play, replay, LLM text, v11 flags, archive rows;
+debug engine/rules/conformance/scenarios/VOW/catalog/observability, pinned
+pilot, Academy schema, public API, demo prefixes and navigation positions.
 
-- **R1 Spell pays for its own flashback (panic).** Two Forests, Think Twice
-  alone in graveyard, Ogre for {U}: cast offered, "Exile Think Twice"
-  offered and accepted, finish panics `flow/play.rs:1681` "current object
-  appearance: Stale". Exclude the announced spell from
-  `payment.rs::graveyard_payers` / `mana_graveyard_exile_candidates` as
-  delve already does; check the cast offer before mana floats, nested card
-  offers, and a restored choice with two eligible copies and distinct links.
-- **R2 Mana window vs cost payment order** (incl. old F4). Ogre exiling a
-  card discarded to Thrill of Possibility's cost in the earlier mana
-  window; Teval + Mountain + Thrill + Hill Giant (printed cards) not
-  castable though discard-then-delve is legal; Feed the Cycle + nontoken
-  Food (old F4). → Deferred (see below).
-- **R3 Competing costs over named graveyard cards.** Delve creature {1}{R},
-  Ogre sole red source: graveyard 0/1/2 → admission false/true/true, only 2
-  finishes. Forage (Feed the Cycle, Forest, Ogre exiling an instant for {B},
-  three creatures + Bolt in graveyard): picking Bolt → empty LookAndSelect.
-  Replace the unconditional discount in `mana/help.rs::cost_after_delve` and
-  `withheld: usize` in `payable_after_forage` with the candidate ownership
-  `Obligation::Exile` uses; test `delve_payment_objects`, `forage_objects`
-  and admission with each proposed object fixed. Fold the repeated exile
-  obligation construction (`own_exile_obligation`, `announced_cost_payable`,
-  `payment_obligations_up_to`) into one, and represent an absent cost
-  directly so ordinary sources store no candidates.
-- **R4 Coupled boards ignore the chosen outer card.** Hill Giant "{R}, exile
-  a card from your graveyard: gain 1 life", Ogre must exile an instant,
-  Gray Ogre + Bolt in graveyard, plus an unused tapped-Forest-discount
-  ability: Bolt offered, selecting it → empty LookAndSelect. Remove the
-  whole-cost fallback in `mana.rs::graveyard_exile_choice_payable`; carry the
-  chosen object, outstanding picks and enclosing reservation into
-  `CoupledPayment::plan`; extend
-  `tap_dependent_discount_plans_graveyard_mana_natively` to completion.
-- **R5 Mana output read before the exile.** Ogre "add {R}{R} if your
-  graveyard contains a card, otherwise {R}", one card, {R}{R} spell:
-  admitted, exile → empty Modal. Treat the graveyard change as a mutation in
-  `mana/profile.rs::ActivationFacts` / `activation_mutates` for sources whose
-  output reads that zone and use `complete_mana_output` on the resulting
-  board; also test the opposite conditional.
-- **R6 (old F5) Entry face before other entry replacements.** Night; Ogre
-  grants other creatures "enter with a +1/+1 counter" and "with a counter,
-  daybound"; cast Curtains → should enter as Revealing Eye, zero transforms,
-  no reveal trigger. Re-check `day_night.rs::night_entry_face` as
-  `proposed_event.rs::apply_replacement` changes the entrant (CR 614.12,
-  616.1b–f, 702.145b). Keep front-face token-copy and printed daybound
-  controls.
-- **R7 (old F6) Both bound keywords.** Front-up Villager granted nightbound
-  by day becomes Fearsome Werewolf at night. Apply each keyword's "can't"
-  to the causing ability in `zones.rs::transforms_for`; mirror on the back
-  face; fix rule references in touched comments (712.14 is face-down exile;
-  transformed entry is 712.11a; instant/sorcery back face 701.27e).
-- **R8 (old F7) Reconnect loses a mana ability's pending picks.** Two-card
-  exile cost, pick Hill Giant, restore: offer correct, context pending [],
-  paid [], source null. Project `Decision::ManaUpfront.exiled` and source in
-  `decision_context.rs::decision_context_from_frames` and
-  `agent/continuation.rs`; reserved until commit, then in payment evidence.
-  Compare Wolfrider, two noninterchangeable copies, a duplicate Command and
-  the other viewer.
-- **R9 (old F8) Archive and restore share ndarray headers.** Reshape the
-  restored array to (76, 1) → archive changes too, `chunk_key` mismatch.
-  Independent headers over shared immutable bytes in `memory_store.py`
-  `archive_memory`, `restore_memory`, `frozen_rows`; assert shared storage,
-  independent shape, live source and legacy-width restore; relax
-  `test_interning_freezes_rows_once_and_shares_them` to shared storage.
+"Ogre" = test-fixture Gray Ogre with a synthetic graveyard-exiling mana
+ability; no installed card has one.
 
-**Review choice (mark for ship-review): R2 deferred, Slice 18b dropped.**
-The reviewer: "A spell-specific exclusion fixes the panic alone. A pending
-Food-to-delve field fixes one order alone. Neither handles the Thrill of
-Possibility cases" and "The consequential compatibility choice is the
-timing of recorded zone moves." Giving the announced spell its stack
-appearance from 601.2a and paying costs along actual zone transitions
-rewrites every cast's recorded move timing, and the printed-card failures
-(Teval/Thrill, Feed the Cycle/Food) are in delve/forage, not in a VOW
-card. It becomes its own Task. Alternative passed over: build Slice 18b's
-pending-delve receipt here (fixes only the sacrifice order; the reverted
-immediate-sacrifice trial broke tap-then-sacrifice). Not checked whether
-Teval/Thrill also fails on main; the forage+delve admission it extends
-came from Slice 15.
+- **F1 Outer reservations while producing mana.** Wolfrider + two Forests +
+  Ogre (red if ≥2 graveyard cards remain after its own exile): with 4–5
+  graveyard cards Wolfrider is not offered (6 offers it); pre-floating the
+  Ogre's red recovers it. Same cutoff for Feed the Cycle. Targets
+  `CoupledSearch::visit`/`after`, `graveyard_exile_choice_payable`,
+  `payable_after_forage`.
+- **F2 Copy question before the night face.** Daybound entrant with a
+  (synthetic) optional `EntersAsCopy`: by day the copy prompt appears; at
+  night Fearsome Werewolf enters with no prompt. `zone_move_proposal` sets
+  the back face before `entry_question` reads the copy effect (CR
+  616.1c before 616.1d). Fix: face decision as a `member_question`
+  replacement, re-evaluated after each replacement.
+- **F3 Zone readers ignore the announced position.** Think Twice flashback
+  + Forest + Ogre (two blue if graveyard holds a card): with only Hill Giant
+  beside it, the cast is offered and completes; the graveyard is empty
+  after the exile, so it should not be. `reserved_graveyard_cards` hides the
+  spell from candidates while the output still reads it.
+- **F4 Bargain ignores cost permissions (pre-existing on main).** Teval +
+  Howling Moon + one Plains + Hill Giant in graveyard, Archon's Glory with a
+  fixture {1}{W}: bargain not offered (two Plains offers it).
+  `play.rs::can_pay_cast_with_targets`' bargain branch returns through
+  `can_pay_mana_and_life` before `spell_help`; main has the same branch.
+- **F5 Nested mana prompt names the spell.** Bolt announced, Ogre with a
+  two-card exile cost mid-payment, restore after the first pick: context
+  shows Bolt's source/cost/target with the Ogre's pick under paid.
+  `decision_context_from_frames` lets the announcement outrank
+  `MANA_UPFRONT`.
+- **F6 Consolidate graveyard reservations.** `PaymentModel::reserve_cards`,
+  `help::withdraw_card`, `coupled::withhold` subtract the same ids at
+  different times; `ManaActivation` stores empty candidate lists for
+  ordinary sources. Also: duplicate intro comment on `arsonist_attack`,
+  stale CR 712.14 citation on `battlefield_entry_face`.
 
-### Slice 19 — R1, R6–R9: built (`21cad2c6d`)
-Engine lib 610, vow 61, observability 98 (debug); extension rebuilt; pinned
-pilot, memory archive and interning tests pass. R8 checked live and on a
-clone, not through a cold native restore. R1's bargain branch of
-`can_pay_cast_with_targets` still builds its model without the casting
-reservation (Slice 20 may fold it into the R3 obligation rework).
-
-### Slice 20a — R3 payer allocation: built (`4747d6a83`)
-`Obligation::Delve` (search chooses how many cards delve takes, competing
-with graveyard-mana exiles; lowered to the old discount when nothing
-competes), forage as an `Exile` obligation via `Forage`, per-class delve
-and forage picks, one `activation_exile_obligation`. Engine lib 612,
-blb/tdm 30, vow 61 (debug). Not done in 20a: `ManaActivation` still stores
-an empty candidate list for ordinary sources; coupled boards still discount
-delve natively (graveyard less later `Exile` counts) and do not withhold a
-chosen forage card from the native delve — both are R4 work.
-
-### Slice 20b — R4, R5: built (`e9fc4f998`)
-Coupled search withholds reserved graveyard cards (`CoupledPayment.cards`,
-fed by `reserve_cards` and the game's pending reservations before the fork
-drops them) from exile, delve and mana-exile picks; whole-cost fallback in
-`graveyard_exile_choice_payable` removed. `ActivationFacts.exiles` makes a
-graveyard-exiling mana ability a mutator when its output or a stateful rule
-reads the board. Tests: `coupled_board_leaves_the_card_a_graveyard_mana_ability_needs`,
-`graveyard_exile_prices_the_output_after_the_exile` (both fail before the
-fix), discount test extended to completion. Engine lib debug: 614 passed
-(possibly compiled before the `withhold` tidy; rerun the new tests).
-
-### Slice 20c — release check: built (no code change)
-Debug: engine lib 614, vow 61, a_c (blb) 77, tdm 21. Extension rebuilt;
-Academy fixture refresh changed only per-run match ids/frame hashes (digests
-identical), so discarded. Public API check and pinned pilot pass. Leftovers
-for review: `ManaActivation` still stores empty candidate lists for ordinary
-sources; R1 bargain branch of `can_pay_cast_with_targets` lacks the casting
-reservation.
+**Disposition (mark for ship-review): advance; all six deferred.** Every
+VOW card's promised behavior passed the review's controls and the Slice 20c
+release check. F1, F3 and F5 need a graveyard-exiling mana ability, which
+no installed card has; F2 needs a daybound card with its own copy-entry
+replacement, which none has; F4 is main's bargain branch. F1/F3/F6 are the
+reviewer's own recommendation — "Model announcement, the mana-ability
+window, and ordered payment once for offers and execution" — i.e. the
+cast-sequence Task already deferred as R2, and five review rounds of
+spot-fixes to the payer have each surfaced the next ordering case.
+Alternatives passed over: (a) another spot-fix pass for F1/F2/F4/F5 here
+(F4 and F2 are small, but the payer fixes would repeat the non-converging
+pattern); (b) retract graveyard-exiling mana abilities (Slices 16/18) to
+shrink the system — reversible but large, and CR 605.1a makes them mana
+abilities.
 
 ## Deferred findings
-- **Cast sequence ownership (R2).** New Task: the announcing operation owns
-  the spell's stack appearance and origin (CR 601.2a; keep cast-from zone
-  and Visionary links), the mana-ability window precedes cost payment, and
-  cost payment follows actual zone transitions in a legal order (CR
-  601.2g–h, 111.8, 702.66) so a discarded or sacrificed card can be delved
-  but cannot fund an earlier mana activation. Reproductions: Teval +
-  Mountain + Thrill + Hill Giant (should cast); Feed the Cycle + one Swamp
-  + nontoken Food, empty graveyard (should cast; token and exile-redirected
-  sacrifice must not delve); Thrill + Ogre exiling the discarded card
-  (must not). Keep tap-then-sacrifice (waterbend test). Exercise saved
-  Commands, viewer frames, triggers and fork witnesses before changing move
-  timing. Prior art: Phase composite regression T3, Forge CostExile, XMage
+- **Cast sequence ownership (R2, review F1, F3, F5, F6).** New Task: the
+  announcing operation owns the spell's stack appearance and origin (CR
+  601.2a; keep cast-from zone and Visionary links), the mana-ability window
+  precedes cost payment, and cost payment follows actual zone transitions in
+  a legal order (CR 601.2g–h, 602.2b, 605.3a, 111.8, 702.66), shared by
+  search and live play. Reproductions: Teval + Mountain + Thrill + Hill
+  Giant (should cast); Feed the Cycle + one Swamp + nontoken Food, empty
+  graveyard (should cast; token and exile-redirected sacrifice must not
+  delve); Thrill + Ogre exiling the discarded card (must not); F1 four-card
+  Wolfrider and Feed positions (should offer, inline and pre-floated); F3
+  Think Twice flashback (should not). Fold F6's one reservation
+  representation and F5's active-frame decision context (source/cost/picks
+  from the active mana frame, enclosing spell kept as caller; both viewers,
+  across a snapshot) into it. Keep tap-then-sacrifice (waterbend test),
+  token disappearance, redirected sacrifices; exercise saved Commands,
+  viewer frames, triggers and fork witnesses before changing move timing.
+  Prior art: Phase composite regression T3, Forge CostExile, XMage
   DelveTest.
+- **Copy before night face (F2).** Small Task: move the entering-face
+  choice into `member_question` at CR 616.1d precedence after copy
+  (616.1c), re-evaluate after each replacement; test choose-Ogre,
+  decline-→-Fearsome-Werewolf with zero transforms, counter-granted
+  daybound, native restore at the copy prompt. Forge orders copy before
+  transform. Also fix the stale CR 712.14 citation on
+  `battlefield_entry_face` and the duplicate `arsonist_attack` comment.
+- **Bargain cost permissions (F4, pre-existing on main).** Bug Task: pass
+  the proposed sacrifice with the ordinary cast's `spell_help` permissions
+  and casting reservation in `can_pay_cast_with_targets`; reproduce with
+  Teval + Howling Moon + Plains + Hill Giant in graveyard.
 - §5 stress states (card-perf, `managym/examples/bench_states.rs`), including
   the no-bound-permanent board beside 4/8/16 Werewolves (F1 cost) and
   recipient aggregation's per-hit vector search (measure distinct vs repeated
   recipients before changing it). No throughput comparison has been run.
+  Also from the fifth review: Weaver board with 4/8/16 graveyard cards
+  shared by differently restricted producers, the night-entry layer probe,
+  and the candidate-list allocation on mana abilities with no graveyard cost.
 
 ---
 
