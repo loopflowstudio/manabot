@@ -13,8 +13,9 @@ for broken or missing promised behavior and advance once the check passes.
 
 **Keep the plan short.** Every later step reads all of `scratch/plan.md`.
 Collapse a finished slice to one line with its commit; its detail is in git.
-Keep remaining slices, open defects with their reproductions, and what people
-said.
+Keep remaining slices, open defects with their reproductions, what people
+said, and `## Shared mechanisms` until review and `card-perf` have used its
+design notes and workloads.
 
 **Reuse what implement ran.** Read the slice's commits and recorded test
 results; don't rerun checks or reread finished slices.

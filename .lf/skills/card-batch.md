@@ -36,9 +36,11 @@ two spellings.
    `Game` and `ManaCost` layouts, low decision branching under `skip_trivial`,
    and learnable append-only v11 observations. Adopt a pattern only after
    you can explain why it fits those priorities. Give each changed shared
-   mechanism one design note in `scratch/plan.md`: the engine source or
-   regression test it cites, why you adopt or diverge, and the directed Rust
-   test that covers it (skip parser, IR or storage rewrites). State direct Comprehensive Rules ownership and
+   mechanism one design note under a `## Shared mechanisms` section of
+   `scratch/plan.md`, outside the slice summaries: the engine source or
+   regression test it cites, why you adopt or diverge, the directed Rust
+   test that covers it and the workload it changes (skip parser, IR or storage
+   rewrites). State direct Comprehensive Rules ownership and
    wire/observation shapes up front.
 3. Cut the buildable cards into mechanism-ordered slices sized for roughly
    30–50 minutes of implementation each (one shared primitive with every card

@@ -39,12 +39,16 @@ Mark `File Task` or `Drop` only with one of these reasons on the finding:
 Apply this rule regardless of PR size or immediate player-visible gain.
 
 **Cite prior art for shared rules mechanisms.** Each one the branch adds or
-reshapes has one design note in the plan citing its source in Phase
-(`phase-rs/phase`), Forge or XMage, why it adopts or diverges, and its directed
-Rust test. Verify that citation against the actual behavior; consult another
-engine only when a rules or scaling question stays open. When the note is
-missing or unchecked, supply a checked, source-cited one in the finding; an
-unchecked placeholder is not a review.
+reshapes has one design note under `## Shared mechanisms` in the plan citing
+its source in [Phase (`phase-rs/phase`)](https://github.com/phase-rs/phase),
+[Forge](https://github.com/Card-Forge/forge) or
+[XMage](https://github.com/magefree/mage), why it adopts or diverges, and its
+directed Rust test. Verify that citation against what the cited engine actually
+does and confirm the test exercises the cited scenario; consult another engine
+only when a rules or scaling question stays open. When the note is missing,
+first recover it from the slice commit that introduced the mechanism; if no
+commit has one, inspect the closest precedent and supply a checked,
+source-cited note in the finding. An unchecked placeholder is not a review.
 
 **Skip a pass that adds no concept.** Review and rewrite the page to match
 `HEAD` if work since the last review added a unification slice to the plan,

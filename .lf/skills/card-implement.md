@@ -8,9 +8,13 @@ cohort slice or the batched review fixes. Return `iterate` if slices remain.
 Treat engine clarity, simplicity, elegance and performance as goals alongside
 faithful card behavior: leave each owner you touch cleaner and simpler than you
 found it. Performance stays a goal of every slice. When the slice changes what
-executes, name the affected workload in `scratch/plan.md` so the base
+executes, name the affected workload in the mechanism's note so the base
 comparison and `card-perf` [stress states](../../docs/development.md#stress-states)
 judge it; claim a speedup only when it is measured.
+
+**Keep mechanism notes through review.** Collapse a finished slice to one line
+with its commit, but leave `## Shared mechanisms` in `scratch/plan.md` whole
+until review and `card-perf` have used its notes and workloads.
 
 **Compose orthogonal, CR-faithful primitives.** Reshape cramped types before
 adding multi-axis variants, and model rules state directly. When a new card
@@ -18,7 +22,7 @@ reuses an effect helper, check that its verb describes the action for every
 caller. If it only fits the original use, rename it across callers in this slice.
 When the slice adds to a split vocabulary or edits a cramped owner, unify it
 in this slice or add a unification slice to the plan. Each changed shared
-mechanism has one design note in `scratch/plan.md` (see
+mechanism has one design note under `## Shared mechanisms` (see
 [`card-batch`](card-batch.md)): its cited engine source or regression, why it
 adopts or diverges, and its directed Rust test. For a mechanism first
 identified during implementation, write that note before finishing the slice.
