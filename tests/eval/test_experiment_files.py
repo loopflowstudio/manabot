@@ -164,6 +164,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "collection_overlap",
         "elemental",
         "etude_execution",
+        "g4_value_lambda",
         "mana_taps",
         "opponent_memory",
         "seat_comparison",
