@@ -849,162 +849,184 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <h1>Standing TLA recipe and frozen comparisons</h1>
-<p>MTG-628 changes what a fresh TLA trophy run trains. This review follows that choice through trial setup, evaluation, saved runs, and recovery. It compares the promotion plan at <code>604f72dbe</code> with <code>ea3c1fffa</code> on <code>origin/main</code>. The recipe changes shown in the plan are proposed.</p>
+<p>This review follows a TLA trophy trial from choosing training settings to reopening its report after a promotion. It reviews the built change at <code>0df732ee9</code> against the Task base <code>8857f06e5</code>. The evaluator, pool helpers, and resume path also match <code>origin/main</code> at <code>ea3c1fffa</code>.</p>
 
 <h2>Do the concepts line up?</h2>
 <table>
   <thead><tr><th scope="col">What the researcher does</th><th scope="col">What the code uses</th><th scope="col">Fits?</th></tr></thead>
   <tbody>
-    <tr><td>Start with the standing hero recipe</td><td><code>tla_trophy.settings(Config)</code> builds <code>SelfPlay</code>. The plan switches to one-epoch <code>w384l8</code> with QK-RMSNorm and z-loss. The existing precision selector chooses the execution dtype.</td><td><strong>Yes.</strong> One entry point chooses model and learning settings.</td></tr>
-    <tr><td>Choose a run size</td><td><code>Preset</code> and <code>training_job</code> bind limits, seeds, and the checkpoint grid. <code>MEDIUM</code> has 400 updates, a 50-update interval, and seeds 40901 and 40902.</td><td><strong>Yes.</strong> Run size and model settings can vary independently.</td></tr>
-    <tr><td>Measure the effect of changing one setting</td><td>The trial template changes epochs from one to two on <code>w384l8</code>. Its proposed <code>tla-v3</code> comparison would seat that candidate against retained two-epoch <code>w160l8</code> checkpoints.</td><td><strong>No.</strong> The edited factor and the measured difference answer different questions.</td></tr>
-    <tr><td>Use the same opponents when reopening a result</td><td><code>ControlRun</code> pins the bytes and training clock. <code>cohort(version)</code> resolves the opponent list, and the same version names report seatings.</td><td><strong>No.</strong> Replacing the retained pins under the same version can change what an existing report selects.</td></tr>
-    <tr><td>Compare with the champion or use it as a teacher</td><td><code>anchors</code> seats the historical champion. <code>teacher_input()</code> binds the last anchor as a digest-checked input when a job opts into kickstarting.</td><td><strong>Yes.</strong> The same published <code>u2000</code> policy serves both roles for this promotion.</td></tr>
-    <tr><td>Reproduce or resume a historical run</td><td>Etude continues the recorded launch source and state. Manabot checks the saved model and readings. A trial’s literal <code>VERSION</code> controls evaluation and report lookup.</td><td><strong>Yes</strong> for continuation. <strong>No</strong> for recreating training from a copied file alone. Its <code>settings()</code> still imports the standing recipe at the checkout in use.</td></tr>
+    <tr><td>Train the standing hero</td><td><code>tla_trophy.settings(Config)</code> builds <code>SelfPlay</code> with one-epoch <code>w384l8</code>, QK-RMSNorm, and logit z-loss. The backend and device determine precision.</td><td><strong>Yes.</strong> One entry point owns the training settings.</td></tr>
+    <tr><td>Choose a budget and checkpoint grid</td><td><code>Preset</code> and <code>training_job</code> bind limits, seeds, and the grid. <code>MEDIUM</code> has 400 updates, a 50-update interval, and seeds 40901 and 40902.</td><td><strong>Yes.</strong> The training recipe can advance independently of the grid.</td></tr>
+    <tr><td>Choose the opponents for a trial</td><td>The template’s <code>VERSION</code> is passed to evaluation and reporting. It defaults to <code>RECIPE_VERSION</code>. The ledger test requires a cohort for every recipe row and a recipe row for every cohort.</td><td><strong>No.</strong> The same version names the training recipe and the report’s opponent selection. They can change on different dates.</td></tr>
+    <tr><td>Compare the full candidate recipe with past runs</td><td><code>ControlRun</code> and <code>ControlCheckpoint</code> pin the opponents, bytes, and training clocks. The template explains what its two-epoch candidate measures against the retained pins.</td><td><strong>Yes.</strong> The example compares the whole candidate with the retained two-epoch <code>w160l8</code> controls. A one-factor experiment needs a matched arm.</td></tr>
+    <tr><td>Use the champion as a kickstart teacher</td><td><code>teacher_input()</code> binds a digest-checked checkpoint from the chosen cohort. Its default follows the same <code>RECIPE_VERSION</code> as trial evaluation.</td><td><strong>No.</strong> A fresh report’s choice of opponents can also switch the default teacher for a future training job. The current entries happen to share the same champion.</td></tr>
+    <tr><td>Resume a historical run and recover its report</td><td>Etude carries the launch source, learner line, and checkpoint records. Manabot checks saved model settings and input readings. The report resolves fixed per-deal seating names.</td><td><strong>Yes.</strong> A run resumes from its recorded source and state. Rebuilding its report uses the original comparison identifier. A new training launch from a copied trial uses the selected source revision.</td></tr>
   </tbody>
 </table>
 
-<h2>The biggest mismatch is what a trial can claim</h2>
-<p>Promote the stabilized recipe now and keep the retained controls available as named references. A fresh recipe is a training choice. A frozen comparison specifies which runs answer a question about it. The current template teaches researchers that changing one setting also isolates it in the report.</p>
+<h2>The biggest mismatch is the shared version</h2>
+<p>A researcher can train <code>tla-v3</code> today and compare it with the same opponents as yesterday. When new controls arrive, the researcher can choose them and keep training the same recipe. The checkout revision and Etude launch identify the training settings. The comparison identifier selects the frozen pins and names the report’s seatings.</p>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>What the plan would inherit</h3>
-    <p>The template changes epochs on today’s recipe and passes a version only to evaluation and reporting. The plan moves the recipe and this version together. With the inherited cohort, both candidate and controls use two epochs and differ in architecture and stabilizers.</p>
-    <div class="lf-codeblock" data-path="experiments/tla_trial_template.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_trial_template.py:16-29</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="16"><td class="lf-ln lf-ln-single">16</td><td>NAME = &quot;epochs-2&quot;</td></tr>
-<tr class="lf-code-row" data-line="17"><td class="lf-ln lf-ln-single">17</td><td>VERSION = RECIPE_VERSION  # Freeze this as a literal when copying.</td></tr>
-<tr class="lf-code-row" data-line="18"><td class="lf-ln lf-ln-single">18</td><td>PRESET = MEDIUM</td></tr>
-<tr class="lf-code-row" data-line="19"><td class="lf-ln lf-ln-single">19</td><td></td></tr>
+    <h3>On the branch</h3>
+    <p>The promotion registers a second comparison with the same pins. One default still advances the trial and the teacher, and the ledger test ties the set of recipe rows to the set of comparison entries.</p>
+    <div class="lf-codeblock" data-path="manabot/recipes/tla_trophy_cohort.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/recipes/tla_trophy_cohort.py:498-523</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -495,28 +495,30 @@ V2_MEDIUM_40902 = ControlRun(</td></tr>
+<tr class="lf-add lf-code-row" data-line="498"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">498</td><td class="lf-sign">+</td><td>TLA_V1 = Cohort(</td></tr>
+<tr class="lf-add lf-code-row" data-line="499"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">499</td><td class="lf-sign">+</td><td>    version=&quot;tla-v1&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="500"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">500</td><td class="lf-sign">+</td><td>    medium=(MEDIUM_40901, MEDIUM_40902),</td></tr>
+<tr class="lf-add lf-code-row" data-line="501"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">501</td><td class="lf-sign">+</td><td>    large=(LARGE_40902,),</td></tr>
+<tr class="lf-add lf-code-row" data-line="502"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">502</td><td class="lf-sign">+</td><td>    anchors=(LARGE_40902.player(2000),),</td></tr>
+<tr class="lf-add lf-code-row" data-line="503"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">503</td><td class="lf-sign">+</td><td>    # Worst medium control seed&#39;s u351–400 mean, per combat probe.</td></tr>
+<tr class="lf-add lf-code-row" data-line="504"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">504</td><td class="lf-sign">+</td><td>    saturation_ceiling=CombatSaturationCeiling(attack=0.151, block=0.111),</td></tr>
+<tr class="lf-add lf-code-row" data-line="505"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">505</td><td class="lf-sign">+</td><td>    heuristic_version=&quot;native-v3&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="506"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">506</td><td class="lf-sign">+</td><td>)</td></tr>
+<tr class="lf-add lf-code-row" data-line="507"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">507</td><td class="lf-sign">+</td><td>TLA_V2 = Cohort(</td></tr>
+<tr class="lf-add lf-code-row" data-line="508"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">508</td><td class="lf-sign">+</td><td>    version=&quot;tla-v2&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="509"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">509</td><td class="lf-sign">+</td><td>    medium=(V2_MEDIUM_40901, V2_MEDIUM_40902),</td></tr>
+<tr class="lf-add lf-code-row" data-line="510"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">510</td><td class="lf-sign">+</td><td>    # The tla-v1 u2000 champion supplies the LARGE baseline and kickstart</td></tr>
+<tr class="lf-add lf-code-row" data-line="511"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">511</td><td class="lf-sign">+</td><td>    # teacher. Its native-v3 heuristic tournaments cannot overlay native-v4.</td></tr>
+<tr class="lf-add lf-code-row" data-line="512"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">512</td><td class="lf-sign">+</td><td>    large=(replace(LARGE_40902, heuristic_tournaments=()),),</td></tr>
+<tr class="lf-add lf-code-row" data-line="513"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">513</td><td class="lf-sign">+</td><td>    anchors=(LARGE_40902.player(2000),),</td></tr>
+<tr class="lf-add lf-code-row" data-line="514"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">514</td><td class="lf-sign">+</td><td>    # Worst medium control seed&#39;s u351–400 mean (screen-ep2@40901: 9.3% / 4.6%).</td></tr>
+<tr class="lf-add lf-code-row" data-line="515"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">515</td><td class="lf-sign">+</td><td>    saturation_ceiling=CombatSaturationCeiling(attack=0.093, block=0.046),</td></tr>
+<tr class="lf-add lf-code-row" data-line="516"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">516</td><td class="lf-sign">+</td><td>    heuristic_version=&quot;native-v4&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="517"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">517</td><td class="lf-sign">+</td><td>)</td></tr>
+<tr class="lf-add lf-code-row" data-line="518"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">518</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="498" data-line="519"><td class="lf-ln lf-ln-old">498</td><td class="lf-ln lf-ln-new">519</td><td class="lf-sign"> </td><td>COHORTS = {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="499"><td class="lf-ln lf-ln-old">499</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    &quot;tla-v1&quot;: Cohort(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="500"><td class="lf-ln lf-ln-old">500</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        version=&quot;tla-v1&quot;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="501"><td class="lf-ln lf-ln-old">501</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        medium=(MEDIUM_40901, MEDIUM_40902),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="502"><td class="lf-ln lf-ln-old">502</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        large=(LARGE_40902,),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="503"><td class="lf-ln lf-ln-old">503</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        anchors=(LARGE_40902.player(2000),),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="504"><td class="lf-ln lf-ln-old">504</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        # Worst medium control seed&#39;s u351–400 mean, per combat probe.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="505"><td class="lf-ln lf-ln-old">505</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        saturation_ceiling=CombatSaturationCeiling(attack=0.151, block=0.111),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="506"><td class="lf-ln lf-ln-old">506</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        heuristic_version=&quot;native-v3&quot;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="507"><td class="lf-ln lf-ln-old">507</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    ),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="508"><td class="lf-ln lf-ln-old">508</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    &quot;tla-v2&quot;: Cohort(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="509"><td class="lf-ln lf-ln-old">509</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        version=&quot;tla-v2&quot;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="510"><td class="lf-ln lf-ln-old">510</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        medium=(V2_MEDIUM_40901, V2_MEDIUM_40902),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="511"><td class="lf-ln lf-ln-old">511</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        # Retains the tla-v1 u2000 champion as the LARGE baseline and kickstart</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="512"><td class="lf-ln lf-ln-old">512</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        # teacher until the first 2,000-update tla-v2 run completes. Clear its</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="513"><td class="lf-ln lf-ln-old">513</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        # native-v3 heuristic tournaments so native-v4 reports never overlay them.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="514"><td class="lf-ln lf-ln-old">514</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        large=(replace(LARGE_40902, heuristic_tournaments=()),),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="515"><td class="lf-ln lf-ln-old">515</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        anchors=(LARGE_40902.player(2000),),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="516"><td class="lf-ln lf-ln-old">516</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        # Worst medium control seed&#39;s u351–400 mean (screen-ep2@40901: 9.3% / 4.6%).</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="517"><td class="lf-ln lf-ln-old">517</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        saturation_ceiling=CombatSaturationCeiling(attack=0.093, block=0.046),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="518"><td class="lf-ln lf-ln-old">518</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        heuristic_version=&quot;native-v4&quot;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="519"><td class="lf-ln lf-ln-old">519</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    ),</td></tr>
+<tr class="lf-add lf-code-row" data-line="520"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">520</td><td class="lf-sign">+</td><td>    cohort.version: cohort</td></tr>
+<tr class="lf-add lf-code-row" data-line="521"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">521</td><td class="lf-sign">+</td><td>    for cohort in (TLA_V1, TLA_V2, replace(TLA_V2, version=&quot;tla-v3&quot;))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="520" data-line="522"><td class="lf-ln lf-ln-old">520</td><td class="lf-ln lf-ln-new">522</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="521" data-line="523"><td class="lf-ln lf-ln-old">521</td><td class="lf-ln lf-ln-new">523</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="522" data-line="524"><td class="lf-ln lf-ln-old">522</td><td class="lf-ln lf-ln-new">524</td><td class="lf-sign"> </td><td></td></tr>
+</tbody></table></div></div>
+    <div class="lf-codeblock" data-path="experiments/tla_trial_template.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_trial_template.py:14-23</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="14"><td class="lf-ln lf-ln-single">14</td><td>from manabot.eval.tla_control import control_evaluations, control_report</td></tr>
+<tr class="lf-code-row" data-line="15"><td class="lf-ln lf-ln-single">15</td><td>from manabot.recipes import tla_trophy</td></tr>
+<tr class="lf-code-row" data-line="16"><td class="lf-ln lf-ln-single">16</td><td>from manabot.recipes.tla_trophy_cohort import MEDIUM, RECIPE_VERSION</td></tr>
+<tr class="lf-code-row" data-line="17"><td class="lf-ln lf-ln-single">17</td><td></td></tr>
+<tr class="lf-code-row" data-line="18"><td class="lf-ln lf-ln-single">18</td><td>if TYPE_CHECKING:</td></tr>
+<tr class="lf-code-row" data-line="19"><td class="lf-ln lf-ln-single">19</td><td>    from manabot.training.loops.self_play import SelfPlay</td></tr>
 <tr class="lf-code-row" data-line="20"><td class="lf-ln lf-ln-single">20</td><td></td></tr>
-<tr class="lf-code-row" data-line="21"><td class="lf-ln lf-ln-single">21</td><td>class Config(tla_trophy.Config):</td></tr>
-<tr class="lf-code-row" data-line="22"><td class="lf-ln lf-ln-single">22</td><td>    epochs: int = Field(default=2, ge=1)</td></tr>
-<tr class="lf-code-row" data-line="23"><td class="lf-ln lf-ln-single">23</td><td></td></tr>
-<tr class="lf-code-row" data-line="24"><td class="lf-ln lf-ln-single">24</td><td></td></tr>
-<tr class="lf-code-row" data-line="25"><td class="lf-ln lf-ln-single">25</td><td>def settings(config: Config) -&gt; &quot;SelfPlay&quot;:</td></tr>
-<tr class="lf-code-row" data-line="26"><td class="lf-ln lf-ln-single">26</td><td>    base = tla_trophy.settings(config)</td></tr>
-<tr class="lf-code-row" data-line="27"><td class="lf-ln lf-ln-single">27</td><td>    return base.model_copy(</td></tr>
-<tr class="lf-code-row" data-line="28"><td class="lf-ln lf-ln-single">28</td><td>        update={&quot;learning&quot;: base.learning.model_copy(update={&quot;epochs&quot;: config.epochs})}</td></tr>
-<tr class="lf-code-row" data-line="29"><td class="lf-ln lf-ln-single">29</td><td>    )</td></tr>
+<tr class="lf-code-row" data-line="21"><td class="lf-ln lf-ln-single">21</td><td>NAME = &quot;epochs-2&quot;</td></tr>
+<tr class="lf-code-row" data-line="22"><td class="lf-ln lf-ln-single">22</td><td>VERSION = RECIPE_VERSION  # Freeze this as a literal when copying.</td></tr>
+<tr class="lf-code-row" data-line="23"><td class="lf-ln lf-ln-single">23</td><td>PRESET = MEDIUM</td></tr>
 </tbody></table></div></div>
-    <div class="lf-codeblock" data-path="experiments/tla_trial_template.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_trial_template.py:49-54</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="49"><td class="lf-ln lf-ln-single">49</td><td>def eval_jobs(state: ExperimentState) -&gt; list[EvalJob]:</td></tr>
-<tr class="lf-code-row" data-line="50"><td class="lf-ln lf-ln-single">50</td><td>    return control_evaluations(state, name=NAME, preset=PRESET, version=VERSION)</td></tr>
-<tr class="lf-code-row" data-line="51"><td class="lf-ln lf-ln-single">51</td><td></td></tr>
-<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td></td></tr>
-<tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td>def report() -&gt; Report:</td></tr>
-<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>    return control_report(NAME, PRESET, version=VERSION)</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="scratch/plan.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scratch/plan.md:44-54</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,147 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="44"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign">+</td><td>- Standing recipe settings: `manabot/recipes/tla_trophy.py` (`DEFAULT_MINIBATCH_ROWS = 256`, `DEFAULT_EPOCHS = 1`, `DEFAULT_LOGIT_Z_LOSS = 1e-4`, `settings()`).</td></tr>
-<tr class="lf-add lf-code-row" data-line="45"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">45</td><td class="lf-sign">+</td><td>- Standing version, presets, and control cohorts: `manabot/recipes/tla_trophy_cohort.py` (`RECIPE_VERSION = &quot;tla-v3&quot;`, `COHORTS[&quot;tla-v3&quot;]`).</td></tr>
-<tr class="lf-add lf-code-row" data-line="46"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">46</td><td class="lf-sign">+</td><td>- Promotion history and guard status: `manabot/recipes/tla_trophy.md`.</td></tr>
-<tr class="lf-add lf-code-row" data-line="47"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="48"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign">+</td><td>## Affected surfaces and consumers</td></tr>
-<tr class="lf-add lf-code-row" data-line="49"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="50"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign">+</td><td>- `manabot/recipes/tla_trophy.py`: `settings()` constructs `w384l8` (`6×64`, `ffn=1536`, `attention_qk_norm=True`), `epochs=1`, `logit_z_loss=1e-4`, `precision=recommended_training_precision(...)`. `teacher_input()` continues to default to `RECIPE_VERSION` (`&quot;tla-v3&quot;`), resolving the retained `u2000` champion teacher.</td></tr>
-<tr class="lf-add lf-code-row" data-line="51"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign">+</td><td>- `manabot/recipes/tla_trophy_cohort.py`: `RECIPE_VERSION = &quot;tla-v3&quot;`; adds `COHORTS[&quot;tla-v3&quot;]` inheriting `V2_MEDIUM_40901`, `V2_MEDIUM_40902`, `LARGE_40902` (with cleared `heuristic_tournaments`), `LARGE_40902.player(2000)`, `CombatSaturationCeiling(attack=0.093, block=0.046)`, and `heuristic_version=&quot;native-v4&quot;`. `COHORTS[&quot;tla-v1&quot;]` and `COHORTS[&quot;tla-v2&quot;]` stay unchanged.</td></tr>
-<tr class="lf-add lf-code-row" data-line="52"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign">+</td><td>- `manabot/recipes/tla_trophy.md`: adds the `tla-v3` ledger row (naming all retained control run IDs in column 7 so `test_ledger_names_each_version_and_its_control_runs` holds), `## Guard status (tla-v3)`, and `## Notes on tla-v3` (documenting the direct promotion from `l4_depth_stabilizers`, `l4_ceiling_s2`, and `g4_kickstart_scale`, the retained control cohort pending dedicated `tla-v3` runs, and that larger stack/permanent strides remain deferred).</td></tr>
-<tr class="lf-add lf-code-row" data-line="53"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign">+</td><td>- `experiments/tla_trial_template.py`: no code change required; automatically inherits `tla-v3` settings and `VERSION = RECIPE_VERSION` (`&quot;tla-v3&quot;`), and its example `epochs=2` factor once again differs from the standing `epochs=1` default.</td></tr>
-<tr class="lf-add lf-code-row" data-line="54"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign">+</td><td>- `manabot/eval/tla_control.py`: no code change required; `control_evaluations()` and `control_report()` read `cohort(RECIPE_VERSION)` (`&quot;tla-v3&quot;`) and keep the exact evaluation `Environment.files` digest (`tla_trophy_cohort.py` is excluded from the digest).</td></tr>
+    <div class="lf-codeblock" data-path="tests/training/test_tla_trophy_cohort.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/training/test_tla_trophy_cohort.py:66-81</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="66"><td class="lf-ln lf-ln-single">66</td><td>def test_ledger_names_each_version_and_its_control_runs() -&gt; None:</td></tr>
+<tr class="lf-code-row" data-line="67"><td class="lf-ln lf-ln-single">67</td><td>    ledger = Path(tla_trophy_cohort.__file__).with_name(&quot;tla_trophy.md&quot;).read_text()</td></tr>
+<tr class="lf-code-row" data-line="68"><td class="lf-ln lf-ln-single">68</td><td>    rows = {</td></tr>
+<tr class="lf-code-row" data-line="69"><td class="lf-ln lf-ln-single">69</td><td>        cells[1].strip().strip(&quot;`&quot;): cells</td></tr>
+<tr class="lf-code-row" data-line="70"><td class="lf-ln lf-ln-single">70</td><td>        for row in ledger.splitlines()</td></tr>
+<tr class="lf-code-row" data-line="71"><td class="lf-ln lf-ln-single">71</td><td>        if row.startswith(&quot;| `tla-v&quot;)</td></tr>
+<tr class="lf-code-row" data-line="72"><td class="lf-ln lf-ln-single">72</td><td>        for cells in (row.split(&quot;|&quot;),)</td></tr>
+<tr class="lf-code-row" data-line="73"><td class="lf-ln lf-ln-single">73</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="74"><td class="lf-ln lf-ln-single">74</td><td>    assert RECIPE_VERSION in rows</td></tr>
+<tr class="lf-code-row" data-line="75"><td class="lf-ln lf-ln-single">75</td><td>    assert set(rows) == set(COHORTS)</td></tr>
+<tr class="lf-code-row" data-line="76"><td class="lf-ln lf-ln-single">76</td><td>    for version, selected in COHORTS.items():</td></tr>
+<tr class="lf-code-row" data-line="77"><td class="lf-ln lf-ln-single">77</td><td>        control_runs = rows[version][7]</td></tr>
+<tr class="lf-code-row" data-line="78"><td class="lf-ln lf-ln-single">78</td><td>        assert all(</td></tr>
+<tr class="lf-code-row" data-line="79"><td class="lf-ln lf-ln-single">79</td><td>            f&quot;`{run.experiment}/{run.run}`&quot; in control_runs</td></tr>
+<tr class="lf-code-row" data-line="80"><td class="lf-ln lf-ln-single">80</td><td>            for run in (*selected.medium, *selected.large)</td></tr>
+<tr class="lf-code-row" data-line="81"><td class="lf-ln lf-ln-single">81</td><td>        )</td></tr>
 </tbody></table></div></div>
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>Proposed for this promotion</h3>
-    <p>Describe the template’s report as a comparison with the retained <code>tla-v2</code> MEDIUM controls and the <code>tla-v1</code> LARGE reference. A trial claiming an epoch effect needs a one-epoch <code>w384l8</code> arm on the same settings and hardware. The first launch can still use the existing pins, clocks, and evaluator.</p>
-    <p>Give the retained pins one definition and reuse it in the new registration. Once a result uses a comparison version, preserve that mapping. A future <code>w384l8</code> control cohort needs a distinct comparison version before new reports use it.</p>
-    <div class="lf-codeblock" data-path="manabot/recipes/tla_trophy_cohort.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/recipes/tla_trophy_cohort.py:498-526</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="498"><td class="lf-ln lf-ln-single">498</td><td>COHORTS = {</td></tr>
-<tr class="lf-code-row" data-line="499"><td class="lf-ln lf-ln-single">499</td><td>    &quot;tla-v1&quot;: Cohort(</td></tr>
-<tr class="lf-code-row" data-line="500"><td class="lf-ln lf-ln-single">500</td><td>        version=&quot;tla-v1&quot;,</td></tr>
-<tr class="lf-code-row" data-line="501"><td class="lf-ln lf-ln-single">501</td><td>        medium=(MEDIUM_40901, MEDIUM_40902),</td></tr>
-<tr class="lf-code-row" data-line="502"><td class="lf-ln lf-ln-single">502</td><td>        large=(LARGE_40902,),</td></tr>
-<tr class="lf-code-row" data-line="503"><td class="lf-ln lf-ln-single">503</td><td>        anchors=(LARGE_40902.player(2000),),</td></tr>
-<tr class="lf-code-row" data-line="504"><td class="lf-ln lf-ln-single">504</td><td>        # Worst medium control seed&#39;s u351–400 mean, per combat probe.</td></tr>
-<tr class="lf-code-row" data-line="505"><td class="lf-ln lf-ln-single">505</td><td>        saturation_ceiling=CombatSaturationCeiling(attack=0.151, block=0.111),</td></tr>
-<tr class="lf-code-row" data-line="506"><td class="lf-ln lf-ln-single">506</td><td>        heuristic_version=&quot;native-v3&quot;,</td></tr>
-<tr class="lf-code-row" data-line="507"><td class="lf-ln lf-ln-single">507</td><td>    ),</td></tr>
-<tr class="lf-code-row" data-line="508"><td class="lf-ln lf-ln-single">508</td><td>    &quot;tla-v2&quot;: Cohort(</td></tr>
-<tr class="lf-code-row" data-line="509"><td class="lf-ln lf-ln-single">509</td><td>        version=&quot;tla-v2&quot;,</td></tr>
-<tr class="lf-code-row" data-line="510"><td class="lf-ln lf-ln-single">510</td><td>        medium=(V2_MEDIUM_40901, V2_MEDIUM_40902),</td></tr>
-<tr class="lf-code-row" data-line="511"><td class="lf-ln lf-ln-single">511</td><td>        # Retains the tla-v1 u2000 champion as the LARGE baseline and kickstart</td></tr>
-<tr class="lf-code-row" data-line="512"><td class="lf-ln lf-ln-single">512</td><td>        # teacher until the first 2,000-update tla-v2 run completes. Clear its</td></tr>
-<tr class="lf-code-row" data-line="513"><td class="lf-ln lf-ln-single">513</td><td>        # native-v3 heuristic tournaments so native-v4 reports never overlay them.</td></tr>
-<tr class="lf-code-row" data-line="514"><td class="lf-ln lf-ln-single">514</td><td>        large=(replace(LARGE_40902, heuristic_tournaments=()),),</td></tr>
-<tr class="lf-code-row" data-line="515"><td class="lf-ln lf-ln-single">515</td><td>        anchors=(LARGE_40902.player(2000),),</td></tr>
-<tr class="lf-code-row" data-line="516"><td class="lf-ln lf-ln-single">516</td><td>        # Worst medium control seed&#39;s u351–400 mean (screen-ep2@40901: 9.3% / 4.6%).</td></tr>
-<tr class="lf-code-row" data-line="517"><td class="lf-ln lf-ln-single">517</td><td>        saturation_ceiling=CombatSaturationCeiling(attack=0.093, block=0.046),</td></tr>
-<tr class="lf-code-row" data-line="518"><td class="lf-ln lf-ln-single">518</td><td>        heuristic_version=&quot;native-v4&quot;,</td></tr>
-<tr class="lf-code-row" data-line="519"><td class="lf-ln lf-ln-single">519</td><td>    ),</td></tr>
-<tr class="lf-code-row" data-line="520"><td class="lf-ln lf-ln-single">520</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="521"><td class="lf-ln lf-ln-single">521</td><td></td></tr>
-<tr class="lf-code-row" data-line="522"><td class="lf-ln lf-ln-single">522</td><td></td></tr>
-<tr class="lf-code-row" data-line="523"><td class="lf-ln lf-ln-single">523</td><td>def cohort(version: str = RECIPE_VERSION) -&gt; Cohort:</td></tr>
-<tr class="lf-code-row" data-line="524"><td class="lf-ln lf-ln-single">524</td><td>    if version not in COHORTS:</td></tr>
-<tr class="lf-code-row" data-line="525"><td class="lf-ln lf-ln-single">525</td><td>        raise ValueError(f&quot;no TLA trophy control cohort for {version!r}&quot;)</td></tr>
-<tr class="lf-code-row" data-line="526"><td class="lf-ln lf-ln-single">526</td><td>    return COHORTS[version]</td></tr>
+    <h3>Proposed</h3>
+    <p>Give the trial a literal <code>COMPARISON_VERSION</code> and pass it to both evaluation and reporting. Keep the recipe version in the promotion ledger and the standing teacher default with the training recipe. Validate that a recipe row names the controls it used. A later comparison can then add pins without adding a recipe row or changing a training input.</p>
+    <p>Keep the registered comparison identifiers and their seating names. <code>tla-v3</code> can still select the retained pins. Add a distinct comparison identifier when fresh controls first enter a report. The evaluator hashes its own file, so check that any declaration-only cleanup preserves the evaluation environment digest as well as the seating names.</p>
+    <div class="lf-codeblock" data-path="experiments/tla_trial_template.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_trial_template.py:41-59</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="41"><td class="lf-ln lf-ln-single">41</td><td>def training_jobs(revision: str | None = None) -&gt; list[TrainingJob[Config]]:</td></tr>
+<tr class="lf-code-row" data-line="42"><td class="lf-ln lf-ln-single">42</td><td>    return [</td></tr>
+<tr class="lf-code-row" data-line="43"><td class="lf-ln lf-ln-single">43</td><td>        tla_trophy.training_job(</td></tr>
+<tr class="lf-code-row" data-line="44"><td class="lf-ln lf-ln-single">44</td><td>            NAME,</td></tr>
+<tr class="lf-code-row" data-line="45"><td class="lf-ln lf-ln-single">45</td><td>            preset=PRESET,</td></tr>
+<tr class="lf-code-row" data-line="46"><td class="lf-ln lf-ln-single">46</td><td>            train=train,</td></tr>
+<tr class="lf-code-row" data-line="47"><td class="lf-ln lf-ln-single">47</td><td>            config=tla_trophy.preset_config(PRESET, Config),</td></tr>
+<tr class="lf-code-row" data-line="48"><td class="lf-ln lf-ln-single">48</td><td>            smoke=tla_trophy.smoke_config(Config),</td></tr>
+<tr class="lf-code-row" data-line="49"><td class="lf-ln lf-ln-single">49</td><td>            revision=revision,</td></tr>
+<tr class="lf-code-row" data-line="50"><td class="lf-ln lf-ln-single">50</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="51"><td class="lf-ln lf-ln-single">51</td><td>    ]</td></tr>
+<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td></td></tr>
+<tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td></td></tr>
+<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>def eval_jobs(state: ExperimentState) -&gt; list[EvalJob]:</td></tr>
+<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td>    return control_evaluations(state, name=NAME, preset=PRESET, version=VERSION)</td></tr>
+<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td></td></tr>
+<tr class="lf-code-row" data-line="57"><td class="lf-ln lf-ln-single">57</td><td></td></tr>
+<tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>def report() -&gt; Report:</td></tr>
+<tr class="lf-code-row" data-line="59"><td class="lf-ln lf-ln-single">59</td><td>    return control_report(NAME, PRESET, version=VERSION)</td></tr>
 </tbody></table></div></div>
-    <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:253-275</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="253"><td class="lf-ln lf-ln-single">253</td><td>    def job(</td></tr>
-<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td>        family: Family,</td></tr>
-<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>        opponent: Code | CheckpointPlayer,</td></tr>
-<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>        held: Sequence[CheckpointRecord],</td></tr>
-<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>        deals: range,</td></tr>
-<tr class="lf-code-row" data-line="258"><td class="lf-ln lf-ln-single">258</td><td>    ) -&gt; EvalJob:</td></tr>
-<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td>        tag = family_tag(version, preset, name, family)</td></tr>
-<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>        label = tag</td></tr>
-<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>        if isinstance(opponent, CheckpointPlayer):</td></tr>
-<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>            label += &quot;-&quot; + opponent.name.replace(&quot;/&quot;, &quot;-&quot;)</td></tr>
-<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>        if deals.start == DEALS:</td></tr>
-<tr class="lf-code-row" data-line="264"><td class="lf-ln lf-ln-single">264</td><td>            label += &quot;-endpoint&quot;</td></tr>
-<tr class="lf-code-row" data-line="265"><td class="lf-ln lf-ln-single">265</td><td>        seatings = tuple(</td></tr>
-<tr class="lf-code-row" data-line="266"><td class="lf-ln lf-ln-single">266</td><td>            Seating(</td></tr>
-<tr class="lf-code-row" data-line="267"><td class="lf-ln lf-ln-single">267</td><td>                name=f&quot;Held-out pair {index + 1}&quot;</td></tr>
-<tr class="lf-code-row" data-line="268"><td class="lf-ln lf-ln-single">268</td><td>                if family == &quot;heuristic&quot;</td></tr>
-<tr class="lf-code-row" data-line="269"><td class="lf-ln lf-ln-single">269</td><td>                else deal_name(tag, index),</td></tr>
-<tr class="lf-code-row" data-line="270"><td class="lf-ln lf-ln-single">270</td><td>                players=(CheckpointSlot(), opponent),</td></tr>
-<tr class="lf-code-row" data-line="271"><td class="lf-ln lf-ln-single">271</td><td>                config=held_out_deal(index),</td></tr>
-<tr class="lf-code-row" data-line="272"><td class="lf-ln lf-ln-single">272</td><td>                games=games,</td></tr>
-<tr class="lf-code-row" data-line="273"><td class="lf-ln lf-ln-single">273</td><td>                tags=(tag,),</td></tr>
-<tr class="lf-code-row" data-line="274"><td class="lf-ln lf-ln-single">274</td><td>                seeds=&quot;every&quot;,</td></tr>
-<tr class="lf-code-row" data-line="275"><td class="lf-ln lf-ln-single">275</td><td>            )</td></tr>
+    <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:192-212</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="192"><td class="lf-ln lf-ln-single">192</td><td>def family_tag(version: str, preset: Preset, name: str, family: Family) -&gt; str:</td></tr>
+<tr class="lf-code-row" data-line="193"><td class="lf-ln lf-ln-single">193</td><td>    return f&quot;{version}-{preset.name}-{name}-{family}&quot;</td></tr>
+<tr class="lf-code-row" data-line="194"><td class="lf-ln lf-ln-single">194</td><td></td></tr>
+<tr class="lf-code-row" data-line="195"><td class="lf-ln lf-ln-single">195</td><td></td></tr>
+<tr class="lf-code-row" data-line="196"><td class="lf-ln lf-ln-single">196</td><td>def deal_name(tag: str, index: int) -&gt; str:</td></tr>
+<tr class="lf-code-row" data-line="197"><td class="lf-ln lf-ln-single">197</td><td>    return f&quot;{tag}-deal-{index + 1}&quot;</td></tr>
+<tr class="lf-code-row" data-line="198"><td class="lf-ln lf-ln-single">198</td><td></td></tr>
+<tr class="lf-code-row" data-line="199"><td class="lf-ln lf-ln-single">199</td><td></td></tr>
+<tr class="lf-code-row" data-line="200"><td class="lf-ln lf-ln-single">200</td><td>def control_evaluations(</td></tr>
+<tr class="lf-code-row" data-line="201"><td class="lf-ln lf-ln-single">201</td><td>    state: ExperimentState,</td></tr>
+<tr class="lf-code-row" data-line="202"><td class="lf-ln lf-ln-single">202</td><td>    *,</td></tr>
+<tr class="lf-code-row" data-line="203"><td class="lf-ln lf-ln-single">203</td><td>    name: str,</td></tr>
+<tr class="lf-code-row" data-line="204"><td class="lf-ln lf-ln-single">204</td><td>    preset: Preset,</td></tr>
+<tr class="lf-code-row" data-line="205"><td class="lf-ln lf-ln-single">205</td><td>    version: str = RECIPE_VERSION,</td></tr>
+<tr class="lf-code-row" data-line="206"><td class="lf-ln lf-ln-single">206</td><td>) -&gt; list[EvalJob]:</td></tr>
+<tr class="lf-code-row" data-line="207"><td class="lf-ln lf-ln-single">207</td><td>    &quot;&quot;&quot;Seat a job&#39;s learner lines against the cohort for its declared preset.&quot;&quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="208"><td class="lf-ln lf-ln-single">208</td><td>    from etude.jobs import EvalJob</td></tr>
+<tr class="lf-code-row" data-line="209"><td class="lf-ln lf-ln-single">209</td><td></td></tr>
+<tr class="lf-code-row" data-line="210"><td class="lf-ln lf-ln-single">210</td><td>    selected = cohort(version)</td></tr>
+<tr class="lf-code-row" data-line="211"><td class="lf-ln lf-ln-single">211</td><td>    controls = selected.controls(preset)</td></tr>
+<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td>    stride = 2 * preset.checkpoint_every</td></tr>
+</tbody></table></div></div>
+    <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:238-249</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="238"><td class="lf-ln lf-ln-single">238</td><td>    pools = corpus_input()</td></tr>
+<tr class="lf-code-row" data-line="239"><td class="lf-ln lf-ln-single">239</td><td>    environment = Environment(</td></tr>
+<tr class="lf-code-row" data-line="240"><td class="lf-ln lf-ln-single">240</td><td>        name=&quot;tla-trophy-standing&quot;,</td></tr>
+<tr class="lf-code-row" data-line="241"><td class="lf-ln lf-ln-single">241</td><td>        files=digest_files(</td></tr>
+<tr class="lf-code-row" data-line="242"><td class="lf-ln lf-ln-single">242</td><td>            (</td></tr>
+<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>                Path(__file__),</td></tr>
+<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>                ROOT / &quot;manabot/eval/pairing.py&quot;,</td></tr>
+<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>                ROOT / &quot;manabot/eval/batch_play.py&quot;,</td></tr>
+<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td>                ROOT / &quot;manabot/recipes/tla_trophy_pools.py&quot;,</td></tr>
+<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>            )</td></tr>
+<tr class="lf-code-row" data-line="248"><td class="lf-ln lf-ln-single">248</td><td>        ),</td></tr>
+<tr class="lf-code-row" data-line="249"><td class="lf-ln lf-ln-single">249</td><td>        config={&quot;pools&quot;: pools.sha256, &quot;heuristic_version&quot;: HEURISTIC_VERSION},</td></tr>
 </tbody></table></div></div>
   </div>
 </div>
 
 
-<h2>Launch, interruption, and recovery</h2>
+<h2>One trial through launch, interruption, and recovery</h2>
 <ol>
-  <li><strong>Fresh launch.</strong> For a MEDIUM trial, the training job uses the selected recipe revision and the existing seed and checkpoint grid. The worker resolves the device and builds the learner. Evaluation reads each learner line’s checkpoints, seats the retained controls by their pinned digests, and chooses equal-time opponents within 15% of the longer training time. An empty state yields no evaluation jobs.</li>
-  <li><strong>Failure.</strong> Before any checkpoint, a Colab capacity refusal is recorded by Etude. A failure after a checkpoint leaves its recorded learner state and policy bytes available. Trying a saved 160-wide model with the proposed 384-wide settings raises a model-settings error before restoring learner tensors. The local model admission probe reproduced this refusal.</li>
-  <li><strong>Recovery.</strong> Continue from the recorded Etude launch and checkpoint or use that run’s revision for a local resume. The old model passed admission with its own settings in the same probe. For the queued promotion trial, its committed declaration is at <code>688105579</code>. If Etude has saved state, continuation retains the parent’s launch source. The existing learner-line test already demonstrates that parent checkpoints remain eligible after a child completes.</li>
+  <li><strong>Launch.</strong> Copy the template and select <code>MEDIUM</code>. The frozen source builds two <code>w384l8</code> learner lines with two epochs. Once the checkpoints exist, evaluation chooses the closest clock from each retained <code>tla-v2</code> control, within 15% of the longer time. Equal-update games also run where both sides hold the update. The delta describes the whole candidate recipe, with architecture, stabilizers, and observation settings among the differences from the old pins.</li>
+  <li><strong>Interruption.</strong> The earlier promotion trial recorded a Colab refusal before its first checkpoint. At that recorded state there were no training or evaluation results to recover. Once a checkpoint exists, its saved model settings and readings govern resume. Resuming a saved 160-wide learner with the 384-wide recipe raises a model-settings error before learner tensors are restored.</li>
+  <li><strong>Recovery.</strong> Continue an interrupted run with its recorded source and state, or use its recorded commit for a fresh reproduction. The continued learner line keeps parent and child checkpoints eligible. For the earlier promotion trial, the declaration at <code>688105579</code> already names <code>tla-v2</code> as its comparison. Reopen that report with its own declaration. If fresh controls later become available, a new report can choose them under a new identifier.</li>
+  <li><strong>Counterexample.</strong> Replacing the pins under an existing comparison identifier leaves the same per-deal seating names in both sets of tournaments. The report pools by seating across tournaments. The earlier offline review added synthetic opponents scoring 60% to results scoring 70% under one identifier, and the curve moved to 65%. A regression check for the proposed design should publish synthetic records under two comparison identifiers, reopen the original report, and verify that its opponents and scores still match the original while both trials can share a training revision.</li>
 </ol>
-<div class="lf-codeblock" data-path="manabot/training/loops/self_play.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/loops/self_play.py:660-681</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="660"><td class="lf-ln lf-ln-single">660</td><td>def resume_model(saved: dict[str, Any] | None, model: ModelConfig) -&gt; dict[str, Any]:</td></tr>
-<tr class="lf-code-row" data-line="661"><td class="lf-ln lf-ln-single">661</td><td>    &quot;&quot;&quot;Return the model settings to save, refusing a change to the learner.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="662"><td class="lf-ln lf-ln-single">662</td><td>    if saved is not None:</td></tr>
-<tr class="lf-code-row" data-line="663"><td class="lf-ln lf-ln-single">663</td><td>        previous = ModelConfig.from_checkpoint(saved)</td></tr>
-<tr class="lf-code-row" data-line="664"><td class="lf-ln lf-ln-single">664</td><td>        changed = [</td></tr>
-<tr class="lf-code-row" data-line="665"><td class="lf-ln lf-ln-single">665</td><td>            f&quot;{key}: {getattr(previous, key)!r} -&gt; {getattr(model, key)!r}&quot;</td></tr>
-<tr class="lf-code-row" data-line="666"><td class="lf-ln lf-ln-single">666</td><td>            for key in ModelConfig.model_fields</td></tr>
-<tr class="lf-code-row" data-line="667"><td class="lf-ln lf-ln-single">667</td><td>            if getattr(previous, key) != getattr(model, key)</td></tr>
-<tr class="lf-code-row" data-line="668"><td class="lf-ln lf-ln-single">668</td><td>        ]</td></tr>
-<tr class="lf-code-row" data-line="669"><td class="lf-ln lf-ln-single">669</td><td>        if changed:</td></tr>
-<tr class="lf-code-row" data-line="670"><td class="lf-ln lf-ln-single">670</td><td>            raise ValueError(</td></tr>
-<tr class="lf-code-row" data-line="671"><td class="lf-ln lf-ln-single">671</td><td>                f&quot;resumed model settings differ from the saved run ({&#39;, &#39;.join(changed)}); &quot;</td></tr>
-<tr class="lf-code-row" data-line="672"><td class="lf-ln lf-ln-single">672</td><td>                &quot;resume with the run&#39;s model settings or from the revision &quot;</td></tr>
-<tr class="lf-code-row" data-line="673"><td class="lf-ln lf-ln-single">673</td><td>                &quot;that started the run&quot;</td></tr>
-<tr class="lf-code-row" data-line="674"><td class="lf-ln lf-ln-single">674</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="675"><td class="lf-ln lf-ln-single">675</td><td>    return model.checkpoint_payload()</td></tr>
-<tr class="lf-code-row" data-line="676"><td class="lf-ln lf-ln-single">676</td><td></td></tr>
-<tr class="lf-code-row" data-line="677"><td class="lf-ln lf-ln-single">677</td><td></td></tr>
-<tr class="lf-code-row" data-line="678"><td class="lf-ln lf-ln-single">678</td><td>def resume_readings(</td></tr>
-<tr class="lf-code-row" data-line="679"><td class="lf-ln lf-ln-single">679</td><td>    counts: Counts, readings: Readings, space: ObservationSpace</td></tr>
-<tr class="lf-code-row" data-line="680"><td class="lf-ln lf-ln-single">680</td><td>) -&gt; dict[str, list[str]]:</td></tr>
-<tr class="lf-code-row" data-line="681"><td class="lf-ln lf-ln-single">681</td><td>    &quot;&quot;&quot;Return the model&#39;s readings for run state, refusing incompatible saved weights.&quot;&quot;&quot;</td></tr>
-</tbody></table></div></div>
 <div class="lf-codeblock" data-path="tests/eval/test_tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/eval/test_tla_control.py:410-439</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="410"><td class="lf-ln lf-ln-single">410</td><td>def test_same_preset_etude_continue_preserves_checkpoints_in_the_learner_line(</td></tr>
 <tr class="lf-code-row" data-line="411"><td class="lf-ln lf-ln-single">411</td><td>    tmp_path: Path,</td></tr>
@@ -1037,69 +1059,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <tr class="lf-code-row" data-line="438"><td class="lf-ln lf-ln-single">438</td><td>        400: child.name,</td></tr>
 <tr class="lf-code-row" data-line="439"><td class="lf-ln lf-ln-single">439</td><td>    }</td></tr>
 </tbody></table></div></div>
-
-<h2>Findings</h2>
-<div class="lf-decision" data-decision-id="f1">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Name what the retained-control comparison measures</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><code>docs/experiments.md</code> promises a one-change comparison against the incumbent and describes verification as the path to promotion. The template opens with the same one-change promise. Update both alongside the ledger to describe this direct promotion from exploratory evidence, identify the actual opponents, and say how to test one factor. Keep the immediate switch. Leaving the cohort empty would remove working historical comparisons, and requiring new controls would delay the requested promotion.</p>
-  <div class="lf-codeblock" data-path="docs/experiments.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/experiments.md:255-274</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>## The standing TLA recipe</td></tr>
-<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td></td></tr>
-<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>TLA trophy trials test one change at a time against one versioned incumbent</td></tr>
-<tr class="lf-code-row" data-line="258"><td class="lf-ln lf-ln-single">258</td><td>([`manabot/recipes/tla_trophy.py`](../manabot/recipes/tla_trophy.py), starting</td></tr>
-<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td>at `tla-v1`) without re-training a baseline. Versions, presets, frozen control</td></tr>
-<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>checkpoints and anchors live in</td></tr>
-<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>[`manabot/recipes/tla_trophy_cohort.py`](../manabot/recipes/tla_trophy_cohort.py),</td></tr>
-<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>with the version history in the [promotion ledger](../manabot/recipes/tla_trophy.md).</td></tr>
-<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>The [head-to-head evaluator](../manabot/eval/tla_control.py) hashes its playing</td></tr>
-<tr class="lf-code-row" data-line="264"><td class="lf-ln lf-ln-single">264</td><td>code and the shared pool and deck helpers in</td></tr>
-<tr class="lf-code-row" data-line="265"><td class="lf-ln lf-ln-single">265</td><td>[`manabot/recipes/tla_trophy_pools.py`](../manabot/recipes/tla_trophy_pools.py).</td></tr>
-<tr class="lf-code-row" data-line="266"><td class="lf-ln lf-ln-single">266</td><td>Updating the recipe and cohort preserves this evaluation environment identity.</td></tr>
-<tr class="lf-code-row" data-line="267"><td class="lf-ln lf-ln-single">267</td><td></td></tr>
-<tr class="lf-code-row" data-line="268"><td class="lf-ln lf-ln-single">268</td><td>### Running a trial</td></tr>
-<tr class="lf-code-row" data-line="269"><td class="lf-ln lf-ln-single">269</td><td></td></tr>
-<tr class="lf-code-row" data-line="270"><td class="lf-ln lf-ln-single">270</td><td>Copy [`experiments/tla_trial_template.py`](../experiments/tla_trial_template.py)</td></tr>
-<tr class="lf-code-row" data-line="271"><td class="lf-ln lf-ln-single">271</td><td>to `experiments/&lt;name&gt;.py`. Set `NAME`, `PRESET`, and a literal `VERSION`</td></tr>
-<tr class="lf-code-row" data-line="272"><td class="lf-ln lf-ln-single">272</td><td>(such as `&quot;tla-v1&quot;`) so the trial keeps its control cohort after a promotion.</td></tr>
-<tr class="lf-code-row" data-line="273"><td class="lf-ln lf-ln-single">273</td><td>The template sets `epochs=2` in its config and applies that change in</td></tr>
-<tr class="lf-code-row" data-line="274"><td class="lf-ln lf-ln-single">274</td><td>`settings`. Replace those two pieces with the factor you want to test.</td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="docs/experiments.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/experiments.md:443-456</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="443"><td class="lf-ln lf-ln-single">443</td><td>### Promotion, top-up, and pruning</td></tr>
-<tr class="lf-code-row" data-line="444"><td class="lf-ln lf-ln-single">444</td><td></td></tr>
-<tr class="lf-code-row" data-line="445"><td class="lf-ln lf-ln-single">445</td><td>- **Screen, then verify.** The exploratory/finding distinction above applies</td></tr>
-<tr class="lf-code-row" data-line="446"><td class="lf-ln lf-ln-single">446</td><td>  unchanged:</td></tr>
-<tr class="lf-code-row" data-line="447"><td class="lf-ln lf-ln-single">447</td><td>  - A `MEDIUM` trial is **exploratory**. If its pooled equal-time interval</td></tr>
-<tr class="lf-code-row" data-line="448"><td class="lf-ln lf-ln-single">448</td><td>    excludes 50% in its favour, it loses on no individual seed (seeds are the</td></tr>
-<tr class="lf-code-row" data-line="449"><td class="lf-ln lf-ln-single">449</td><td>    unit of evidence), and every guard holds, the change joins `tla-v(N+1)-rc`.</td></tr>
-<tr class="lf-code-row" data-line="450"><td class="lf-ln lf-ln-single">450</td><td>  - Promotion is a **finding** with its committed paragraph before scoring.</td></tr>
-<tr class="lf-code-row" data-line="451"><td class="lf-ln lf-ln-single">451</td><td>    Train `tla-v(N+1)-rc`—the stack of every joined change—fresh at `MEDIUM` on</td></tr>
-<tr class="lf-code-row" data-line="452"><td class="lf-ln lf-ln-single">452</td><td>    3 seeds (`training_job(..., seeds=...)`) and once at `LARGE`, in one</td></tr>
-<tr class="lf-code-row" data-line="453"><td class="lf-ln lf-ln-single">453</td><td>    experiment file per preset. When the rc</td></tr>
-<tr class="lf-code-row" data-line="454"><td class="lf-ln lf-ln-single">454</td><td>    clears the objective and every guard against `tla-vN`, those verification</td></tr>
-<tr class="lf-code-row" data-line="455"><td class="lf-ln lf-ln-single">455</td><td>    runs become the `tla-v(N+1)` control cohort so a bump trains no separate</td></tr>
-<tr class="lf-code-row" data-line="456"><td class="lf-ln lf-ln-single">456</td><td>    baseline; top up to 3–5 `MEDIUM` seeds in the same PR if fewer finished.</td></tr>
-</tbody></table></div></div>
-</div>
-  <div data-choice="f1" data-label="Name what the retained-control comparison measures">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-<div class="lf-decision" data-decision-id="f2">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Keep a trial’s opponent selection stable when fresh controls arrive</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>Register the retained <code>tla-v3</code> comparison once, share the immutable pin data with <code>tla-v2</code>, and use <code>Cohort.version</code> to key the registry. If a later change replaces pins in place, tournament names include the new opponent while seating names keep the same family and deal. The report selects equal-update and equal-time matches by seating across tournaments. In an offline Etude fixture, an equal-update curve with a synthetic 70% score moved to 65% at every checkpoint after opponents scoring 60% were added under the same version. The resulting curve included both sets of matches. Preserve the version boundary now so published reports stay reproducible.</p>
-  <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:382-403</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:382-403</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="382"><td class="lf-ln lf-ln-single">382</td><td>    def comparison_seatings(family: Family) -&gt; tuple[str, ...]:</td></tr>
 <tr class="lf-code-row" data-line="383"><td class="lf-ln lf-ln-single">383</td><td>        tag = family_tag(version, preset, name, family)</td></tr>
 <tr class="lf-code-row" data-line="384"><td class="lf-ln lf-ln-single">384</td><td>        return tuple(deal_name(tag, index) for index in range(ENDPOINT_DEALS))</td></tr>
@@ -1123,128 +1083,201 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <tr class="lf-code-row" data-line="402"><td class="lf-ln lf-ln-single">402</td><td>            ),</td></tr>
 <tr class="lf-code-row" data-line="403"><td class="lf-ln lf-ln-single">403</td><td>        ),</td></tr>
 </tbody></table></div></div>
-  <div class="lf-codeblock" data-path="manabot/training/report.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/report.py:64-72</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="64"><td class="lf-ln lf-ln-single">64</td><td>def head_to_head(title: str, seatings: Sequence[str]) -&gt; Curve:</td></tr>
-<tr class="lf-code-row" data-line="65"><td class="lf-ln lf-ln-single">65</td><td>    &quot;&quot;&quot;One line: the first seat&#39;s score where its checkpoint stood.</td></tr>
-<tr class="lf-code-row" data-line="66"><td class="lf-ln lf-ln-single">66</td><td></td></tr>
-<tr class="lf-code-row" data-line="67"><td class="lf-ln lf-ln-single">67</td><td>    `seatings` are the names `eval_jobs(state)` gave the pairs. An empty sequence</td></tr>
-<tr class="lf-code-row" data-line="68"><td class="lf-ln lf-ln-single">68</td><td>    raises `ValueError`.</td></tr>
-<tr class="lf-code-row" data-line="69"><td class="lf-ln lf-ln-single">69</td><td>    &quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="70"><td class="lf-ln lf-ln-single">70</td><td>    if not seatings:</td></tr>
-<tr class="lf-code-row" data-line="71"><td class="lf-ln lf-ln-single">71</td><td>        raise ValueError(&quot;head-to-head needs at least one seating&quot;)</td></tr>
-<tr class="lf-code-row" data-line="72"><td class="lf-ln lf-ln-single">72</td><td>    return Curve(title=title, matches=tuple(Matches(seating=name) for name in seatings))</td></tr>
+
+<h2>Findings</h2>
+<div class="lf-decision" data-decision-id="f1">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Let recipes, comparisons, and teacher selection advance independently</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>The branch adds a second namespace for identical pins and tests that recipe and comparison versions stay in lockstep. A fresh <code>w384l8</code> cohort would either force a recipe bump or fail the ledger test. Make the trial’s comparison literal, record each recipe’s comparison explicitly in the ledger, and bind the standing teacher by the training recipe’s chosen checkpoint. Prefer this over reassigning an old cohort or renaming stored matches. Once a comparison has scored games, its identifier and pins are part of the evidence.</p>
+  <div class="lf-codeblock" data-path="docs/experiments.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/experiments.md:489-504</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -454,6 +486,22 @@ from one Etude job and policy role.</td></tr>
+<tr class="lf-add lf-code-row" data-line="489"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">489</td><td class="lf-sign">+</td><td>- **Direct promotion with retained controls.** When exploratory studies already</td></tr>
+<tr class="lf-add lf-code-row" data-line="490"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">490</td><td class="lf-sign">+</td><td>  establish a clear win and the team chooses to turn it on immediately without</td></tr>
+<tr class="lf-add lf-code-row" data-line="491"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">491</td><td class="lf-sign">+</td><td>  waiting for fresh verification runs (as with `tla-v3`, promoted directly from</td></tr>
+<tr class="lf-add lf-code-row" data-line="492"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">492</td><td class="lf-sign">+</td><td>  the exploratory `w384l8` scaling and stabilizer studies), a promotion PR may</td></tr>
+<tr class="lf-add lf-code-row" data-line="493"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">493</td><td class="lf-sign">+</td><td>  bump `RECIPE_VERSION` and register a new `Cohort` reusing the retained</td></tr>
+<tr class="lf-add lf-code-row" data-line="494"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">494</td><td class="lf-sign">+</td><td>  incumbent control pins. Leave the direct head-to-head delta and full-run</td></tr>
+<tr class="lf-add lf-code-row" data-line="495"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">495</td><td class="lf-sign">+</td><td>  guard readings open in the ledger until dedicated runs finish, and cite each</td></tr>
+<tr class="lf-add lf-code-row" data-line="496"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">496</td><td class="lf-sign">+</td><td>  supporting observation with its own metric and workload.</td></tr>
+<tr class="lf-add lf-code-row" data-line="497"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">497</td><td class="lf-sign">+</td><td>- **Comparison versions are immutable.** Register each `Cohort` once in</td></tr>
+<tr class="lf-add lf-code-row" data-line="498"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">498</td><td class="lf-sign">+</td><td>  `COHORTS` keyed by `Cohort.version`, and never replace a version&#39;s control</td></tr>
+<tr class="lf-add lf-code-row" data-line="499"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">499</td><td class="lf-sign">+</td><td>  pins in place once any report uses that version. `control_report()` selects</td></tr>
+<tr class="lf-add lf-code-row" data-line="500"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">500</td><td class="lf-sign">+</td><td>  equal-update and equal-time matches by per-deal seating names</td></tr>
+<tr class="lf-add lf-code-row" data-line="501"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">501</td><td class="lf-sign">+</td><td>  (`{version}-{preset}-{name}-equal-updates-deal-N`) across tournaments, so</td></tr>
+<tr class="lf-add lf-code-row" data-line="502"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">502</td><td class="lf-sign">+</td><td>  swapping pins under an existing version mixes old and new opponents into the</td></tr>
+<tr class="lf-add lf-code-row" data-line="503"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">503</td><td class="lf-sign">+</td><td>  same curve. When fresh controls complete for a directly promoted recipe, pin</td></tr>
+<tr class="lf-add lf-code-row" data-line="504"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">504</td><td class="lf-sign">+</td><td>  them under a new comparison version.</td></tr>
+</tbody></table></div></div>
+  <div class="lf-codeblock" data-path="manabot/recipes/tla_trophy.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/recipes/tla_trophy.py:67-84</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="67"><td class="lf-ln lf-ln-single">67</td><td>def teacher_input(version: str = RECIPE_VERSION, *, name: str = &quot;teacher&quot;) -&gt; Input:</td></tr>
+<tr class="lf-code-row" data-line="68"><td class="lf-ln lf-ln-single">68</td><td>    &quot;&quot;&quot;Etude input binding for the standing cohort&#39;s default kickstart teacher.</td></tr>
+<tr class="lf-code-row" data-line="69"><td class="lf-ln lf-ln-single">69</td><td></td></tr>
+<tr class="lf-code-row" data-line="70"><td class="lf-ln lf-ln-single">70</td><td>    Swap to `TrainingJob(..., parents={name: ...})` once the next Etude release</td></tr>
+<tr class="lf-code-row" data-line="71"><td class="lf-ln lf-ln-single">71</td><td>    ships parent checkpoint bindings.</td></tr>
+<tr class="lf-code-row" data-line="72"><td class="lf-ln lf-ln-single">72</td><td>    &quot;&quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="73"><td class="lf-ln lf-ln-single">73</td><td>    artifact = cohort(version).teacher.checkpoint.artifact</td></tr>
+<tr class="lf-code-row" data-line="74"><td class="lf-ln lf-ln-single">74</td><td>    if artifact.sha256 is None or artifact.size_bytes is None:</td></tr>
+<tr class="lf-code-row" data-line="75"><td class="lf-ln lf-ln-single">75</td><td>        raise ValueError(</td></tr>
+<tr class="lf-code-row" data-line="76"><td class="lf-ln lf-ln-single">76</td><td>            f&quot;standing teacher for {version!r} is missing digest or byte size&quot;</td></tr>
+<tr class="lf-code-row" data-line="77"><td class="lf-ln lf-ln-single">77</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="78"><td class="lf-ln lf-ln-single">78</td><td>    return Input(</td></tr>
+<tr class="lf-code-row" data-line="79"><td class="lf-ln lf-ln-single">79</td><td>        name=name,</td></tr>
+<tr class="lf-code-row" data-line="80"><td class="lf-ln lf-ln-single">80</td><td>        key=f&quot;sha256/{artifact.sha256}&quot;,</td></tr>
+<tr class="lf-code-row" data-line="81"><td class="lf-ln lf-ln-single">81</td><td>        sha256=artifact.sha256,</td></tr>
+<tr class="lf-code-row" data-line="82"><td class="lf-ln lf-ln-single">82</td><td>        size_bytes=artifact.size_bytes,</td></tr>
+<tr class="lf-code-row" data-line="83"><td class="lf-ln lf-ln-single">83</td><td>        uri=artifact.uri,</td></tr>
+<tr class="lf-code-row" data-line="84"><td class="lf-ln lf-ln-single">84</td><td>    )</td></tr>
 </tbody></table></div></div>
 </div>
-  <div data-choice="f2" data-label="Keep a trial’s opponent selection stable when fresh controls arrive">
+  <div data-choice="f1" data-label="Let recipes, comparisons, and teacher selection advance independently">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
+
+
+<div class="lf-decision" data-decision-id="f2">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Bring the promotion claim back to the recorded evidence</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>The ledger cites the later <code>+9.4 ± 8.8</code> pp, <code>55.5%</code> head-to-head, and <code>56.3%</code> pooled figures to PR #691. The linked report at <code>12d3f9acb</code> documents an interim 8-layer heuristic delta of <code>+7.0 ± 8.6</code> points at u200 and lists the full evaluation as queued. Use the interim receipt and its interval, or cite the completed evaluation with its run and match selection. The G4 two-epoch <code>−10.9 ± 6.5</code> pp is a difference between epoch arms on the same teacher deals. Keep that comparison and the memory readings tied to their workloads. The direct <code>tla-v3</code> versus <code>tla-v2</code> score and full-run guards are still pending in this branch’s ledger.</p>
+  <p><a href="https://github.com/loopflowstudio/manabot/pull/691">Interim depth and stabilizers report</a> · <a href="https://github.com/loopflowstudio/manabot/pull/692">G4 epoch report</a> · <a href="https://github.com/loopflowstudio/manabot/pull/693">L4 width report</a></p>
+  <div class="lf-codeblock" data-path="manabot/recipes/tla_trophy.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/recipes/tla_trophy.md:19-38</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -14,6 +14,28 @@ ledger names the current `RECIPE_VERSION` and every control run ID in</td></tr>
+<tr class="lf-add lf-code-row" data-line="19"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">19</td><td class="lf-sign">+</td><td>## Guard status (`tla-v3`)</td></tr>
+<tr class="lf-add lf-code-row" data-line="20"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="21"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign">+</td><td>Full-run `tla-v3` guard readings on a two-slot Colab L4 are pending.</td></tr>
+<tr class="lf-add lf-code-row" data-line="22"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="23"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign">+</td><td>- **Numerics.** In the single-seed kickstarted `l4_depth_stabilizers` screen (`u200`, PR #691), `w384l8-qk` recorded zero rejected steps. Logged logit z-loss was about `5–6` for the stabilized arm and `44–109` for the base arm.</td></tr>
+<tr class="lf-add lf-code-row" data-line="24"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign">+</td><td>- **Combat saturation:** Retained `tla-v2` ceilings are pinned in [`tla_trophy_cohort.py`](tla_trophy_cohort.py) (attack ≤ 9.3%, block ≤ 4.6%, from the worst `tla-v2` medium control seed&#39;s `u351–400` means). `tla-v3` `u351–400` saturation is pending dedicated `w384l8` `MEDIUM` runs.</td></tr>
+<tr class="lf-add lf-code-row" data-line="25"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign">+</td><td>- **Memory (2-slot Colab L4).** The per-process limits are 24 GiB RSS (`coordinates/rss_bytes`) and 11 GiB allocator-reserved peak VRAM (`coordinates/vram_peak_bytes`). The from-scratch base `w384l8` arm in `l4_ceiling_s2` (PR #693) recorded `3.0 GB` allocator-reserved VRAM on a two-slot L4. The single-seed kickstarted `l4_depth_stabilizers` screen (PR #691) measured an `8–11%` increase in peak CUDA allocated memory with QK-RMSNorm. [Reading peak VRAM](../../docs/training.md#peak-vram)</td></tr>
+<tr class="lf-add lf-code-row" data-line="26"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign">+</td><td>- **Behavior log-ratio:** Standing pre-step `behavior_log_ratio_*` check stays active; full-run `tla-v3` range is pending.</td></tr>
+<tr class="lf-add lf-code-row" data-line="27"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="28"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign">+</td><td>## Notes on `tla-v3`</td></tr>
+<tr class="lf-add lf-code-row" data-line="29"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="30"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign">+</td><td>- **Direct promotion from exploratory studies:** `tla-v3` turns on stabilized `w384l8` (`6×64`, `ffn=1536`, `24.62M` params, `attention_qk_norm=True`, `logit_z_loss=1e-4`, `epochs=1`) immediately based on three exploratory studies:</td></tr>
+<tr class="lf-add lf-code-row" data-line="31"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign">+</td><td>  - `l4_depth_stabilizers` @ `u200` (PR #691; 256/256 matches, 32 held-out deals, 128 games/cell, 95% deal-clustered `t=2.040`): `w384l8-qk` beat `w384l8-base` by `+9.4 ± 8.8 pp` vs `native-v4` (`51.6%` vs `42.2%`, CI `[+0.6, +18.2]`) and `55.5% ± 7.1` H2H (`71–57`); pooled across 8L+12L `144–112` (`56.3%`) H2H.</td></tr>
+<tr class="lf-add lf-code-row" data-line="32"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign">+</td><td>  - `l4_ceiling_s2` (PR #693): `w384l8` (`6×64`, `ffn=1536`, `bf16`) was strongest and cheapest per dollar across `w384l8`/`w512l8`/`w512l12`/`w768l8`, reaching `46.1% ± 6.5` vs `w160l8@u2000` in 800 from-scratch updates (`67.2% ± 8.4` vs own `u400`).</td></tr>
+<tr class="lf-add lf-code-row" data-line="33"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign">+</td><td>  - `g4_kickstart_scale` (PR #692): `epochs=2` on `w384l8` halved pre-fade speed (`205.8` vs `101.7 s/update`) and lost strength (`-10.9 ± 6.5 pp` vs teacher, `44.5% ± 5.9` H2H), motivating `DEFAULT_EPOCHS = 1`.</td></tr>
+<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td>- **Retained controls.** `tla-v3` shares the frozen `tla-v2` `MEDIUM` controls (`w160l8`, two epochs, `native-v4` heuristic) and the `tla-v1` `LARGE` baseline (`w160l8` at `u2000`). Candidate-only trials compare the full recipe against those pins. A future `w384l8` control set needs its own comparison version. [Running a trial](../../docs/experiments.md#running-a-trial)</td></tr>
+<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>- **Previous standing recipe.** The final `tla-v2` training settings are at `5e09a7cc1626b`.</td></tr>
+<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>- **Earlier promotion trial.** The two `MEDIUM` runs, `tla_w384l8_promotion/w384l8-qk@40901` and `tla_w384l8_promotion/w384l8-qk@40902`, were declared at `68810557954e`. The report at `e699c4fc8:experiments/reports/tla_w384l8_promotion.md` records the Colab capacity refusal and the queued runs. If they finish, transcribe their pins into a new comparison version using the [control pin command](../../docs/experiments.md#promotion-top-up-and-pruning).</td></tr>
+<tr class="lf-add lf-code-row" data-line="37"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign">+</td><td>- **Precision by backend:** `recommended_training_precision` selects `bf16` on Torch CUDA and MLX/MPS, and `float32` on Torch CPU and Torch MPS.</td></tr>
+<tr class="lf-add lf-code-row" data-line="38"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign">+</td><td>- **Observation strides:** `max_facts=2048` carries over from `tla-v2`; larger stack (`32`) and permanent (`96`) strides remain deferred.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="19" data-line="41"><td class="lf-ln lf-ln-old">19</td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign"> </td><td></td></tr>
+</tbody></table></div></div>
+</div>
+  <div data-choice="f2" data-label="Bring the promotion claim back to the recorded evidence">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Separate training revision from comparison version in the trial instructions</span>
+    <span class="lf-decision-title">Tie single-factor claims to matching settings</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>A copied trial’s literal version preserves its comparison mapping. Its settings are loaded from the checkout, so running that copy after a promotion can silently choose a different model for a fresh launch. Use the recorded revision to rerun an earlier recipe and the explicit comparison version to reconstruct its report. Point recovery at the recorded source and run, with the queued trial declaration identified in the ledger or PR description. Git already carries the full historical definitions.</p>
-  <div class="lf-codeblock" data-path="docs/experiments.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/experiments.md:406-416</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="406"><td class="lf-ln lf-ln-single">406</td><td>Each trial file declares one preset, and `control_report` draws one preset.</td></tr>
-<tr class="lf-code-row" data-line="407"><td class="lf-ln lf-ln-single">407</td><td>To follow a `MEDIUM` screen through `u2000`, copy the trial to a new experiment</td></tr>
-<tr class="lf-code-row" data-line="408"><td class="lf-ln lf-ln-single">408</td><td>file (for example `experiments/&lt;name&gt;_large.py`) with `PRESET = LARGE` and</td></tr>
-<tr class="lf-code-row" data-line="409"><td class="lf-ln lf-ln-single">409</td><td>leave the finished `MEDIUM` file untouched. Budget roughly USD 1 for</td></tr>
-<tr class="lf-code-row" data-line="410"><td class="lf-ln lf-ln-single">410</td><td>retraining the first 400 updates. Evaluation starts at the first checkpoint on the</td></tr>
-<tr class="lf-code-row" data-line="411"><td class="lf-ln lf-ln-single">411</td><td>`LARGE` grid, and a failed run can still have an equal-time overlap endpoint.</td></tr>
-<tr class="lf-code-row" data-line="412"><td class="lf-ln lf-ln-single">412</td><td></td></tr>
-<tr class="lf-code-row" data-line="413"><td class="lf-ln lf-ln-single">413</td><td>Use `etude continue` to carry an interrupted run to its preset&#39;s endpoint.</td></tr>
-<tr class="lf-code-row" data-line="414"><td class="lf-ln lf-ln-single">414</td><td>Checkpoints along that learner line remain eligible, and equal-time endpoint</td></tr>
-<tr class="lf-code-row" data-line="415"><td class="lf-ln lf-ln-single">415</td><td>deals are added when the line ends. Each evaluation call takes checkpoints</td></tr>
-<tr class="lf-code-row" data-line="416"><td class="lf-ln lf-ln-single">416</td><td>from one Etude job and policy role.</td></tr>
+  <p>The new template now identifies its comparison correctly. The standing-recipe guide still promises that a candidate-only <code>tla-v2</code> trial tests one change. The <code>tla-v2</code> label covered a later increase from 512 to 2,048 fact rows that its frozen controls did not train with. Apply the same rule throughout the guide. An isolated claim depends on matching actual settings and workload, even when the version names agree.</p>
+  <div class="lf-codeblock" data-path="docs/experiments.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/experiments.md:255-272</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -254,12 +254,23 @@ transitions, exposures or dollars.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="255" data-line="255"><td class="lf-ln lf-ln-old">255</td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign"> </td><td>## The standing TLA recipe</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="256" data-line="256"><td class="lf-ln lf-ln-old">256</td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="257"><td class="lf-ln lf-ln-old">257</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>TLA trophy trials test one change at a time against one versioned incumbent</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="258"><td class="lf-ln lf-ln-old">258</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>([`manabot/recipes/tla_trophy.py`](../manabot/recipes/tla_trophy.py), starting</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="259"><td class="lf-ln lf-ln-old">259</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>at `tla-v1`) without re-training a baseline. Versions, presets, frozen control</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="260"><td class="lf-ln lf-ln-old">260</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>checkpoints and anchors live in</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="261"><td class="lf-ln lf-ln-old">261</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>[`manabot/recipes/tla_trophy_cohort.py`](../manabot/recipes/tla_trophy_cohort.py),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="262"><td class="lf-ln lf-ln-old">262</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>with the version history in the [promotion ledger](../manabot/recipes/tla_trophy.md).</td></tr>
+<tr class="lf-add lf-code-row" data-line="257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign">+</td><td>The standing TLA trophy recipe, `tla-v3`, trains a `w384l8` model with 6×64</td></tr>
+<tr class="lf-add lf-code-row" data-line="258"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign">+</td><td>attention heads, FFN width 1,536, QK-RMSNorm, policy logit z-loss `1e-4`,</td></tr>
+<tr class="lf-add lf-code-row" data-line="259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign">+</td><td>and one epoch. Training uses `bf16` on Torch CUDA and MLX/MPS, and `float32`</td></tr>
+<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td>on Torch CPU and MPS. [Recipe](../manabot/recipes/tla_trophy.py)</td></tr>
+<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign">+</td><td>The cohort module defines launch presets, frozen control checkpoints, and</td></tr>
+<tr class="lf-add lf-code-row" data-line="263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign">+</td><td>anchors. The ledger records the recipe&#39;s version history, guard readings, and</td></tr>
+<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td>promotion evidence.</td></tr>
+<tr class="lf-add lf-code-row" data-line="265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign">+</td><td>[Cohorts](../manabot/recipes/tla_trophy_cohort.py) · [Promotion ledger](../manabot/recipes/tla_trophy.md)</td></tr>
+<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="267"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign">+</td><td>When a version has its own matched control cohort (`tla-v1` and `tla-v2` at</td></tr>
+<tr class="lf-add lf-code-row" data-line="268"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign">+</td><td>`MEDIUM`), a candidate-only trial tests one change against that incumbent.</td></tr>
+<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>`tla-v3` retains the `tla-v2` `MEDIUM` controls (`w160l8`, two epochs,</td></tr>
+<tr class="lf-add lf-code-row" data-line="270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign">+</td><td>QK-RMSNorm and logit z-loss disabled) and the `tla-v1` `LARGE` baseline</td></tr>
+<tr class="lf-add lf-code-row" data-line="271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign">+</td><td>(`w160l8`). A candidate-only trial measures its full recipe against those</td></tr>
+<tr class="lf-add lf-code-row" data-line="272"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign">+</td><td>controls. Include a matched `tla-v3` baseline job to isolate a single factor.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="263" data-line="274"><td class="lf-ln lf-ln-old">263</td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign"> </td><td>The [head-to-head evaluator](../manabot/eval/tla_control.py) hashes its playing</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="264" data-line="275"><td class="lf-ln lf-ln-old">264</td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign"> </td><td>code and the shared pool and deck helpers in</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="265" data-line="276"><td class="lf-ln lf-ln-old">265</td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign"> </td><td>[`manabot/recipes/tla_trophy_pools.py`](../manabot/recipes/tla_trophy_pools.py).</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -269,9 +280,19 @@ Updating the recipe and cohort preserves this evaluation environment identity.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="269" data-line="280"><td class="lf-ln lf-ln-old">269</td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="270" data-line="281"><td class="lf-ln lf-ln-old">270</td><td class="lf-ln lf-ln-new">281</td><td class="lf-sign"> </td><td>Copy [`experiments/tla_trial_template.py`](../experiments/tla_trial_template.py)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="271" data-line="282"><td class="lf-ln lf-ln-old">271</td><td class="lf-ln lf-ln-new">282</td><td class="lf-sign"> </td><td>to `experiments/&lt;name&gt;.py`. Set `NAME`, `PRESET`, and a literal `VERSION`</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="272"><td class="lf-ln lf-ln-old">272</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>(such as `&quot;tla-v1&quot;`) so the trial keeps its control cohort after a promotion.</td></tr>
+</tbody></table></div></div>
+  <div class="lf-codeblock" data-path="manabot/recipes/tla_trophy.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/recipes/tla_trophy.md:60-77</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>## Notes on `tla-v2`</td></tr>
+<tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td></td></tr>
+<tr class="lf-code-row" data-line="62"><td class="lf-ln lf-ln-single">62</td><td>- `tla-v2` was promoted directly from the exploratory two-seed Colab L4 screen</td></tr>
+<tr class="lf-code-row" data-line="63"><td class="lf-ln lf-ln-single">63</td><td>  ([tla_aligned_bf16.md](../../experiments/reports/tla_aligned_bf16.md)); top up</td></tr>
+<tr class="lf-code-row" data-line="64"><td class="lf-ln lf-ln-single">64</td><td>  a 3rd `MEDIUM` seed and run the first 2,000-update `LARGE` verification to</td></tr>
+<tr class="lf-code-row" data-line="65"><td class="lf-ln lf-ln-single">65</td><td>  replace the retained `tla-v1` `LARGE` baseline (`tla_trophies_colab_500k_v2/w160l8@40902`).</td></tr>
+<tr class="lf-code-row" data-line="66"><td class="lf-ln lf-ln-single">66</td><td>- `tla-v2` medium controls were scored against `native-v4`, matching</td></tr>
+<tr class="lf-code-row" data-line="67"><td class="lf-ln lf-ln-single">67</td><td>  `HEURISTIC_VERSION`, so `tla-v2` trial reports automatically overlay their</td></tr>
+<tr class="lf-code-row" data-line="68"><td class="lf-ln lf-ln-single">68</td><td>  heuristic curves (`50.55% ± 2.93` at `u400`, 160 deals).</td></tr>
+<tr class="lf-code-row" data-line="69"><td class="lf-ln lf-ln-single">69</td><td>- **2026-12-01** — `tla-v2` raises `max_facts` from 512 to 2,048. This covers</td></tr>
+<tr class="lf-code-row" data-line="70"><td class="lf-ln lf-ln-single">70</td><td>  all 19 fact overflows in the 439,498-game census at `9187912ab`. The peak of</td></tr>
+<tr class="lf-code-row" data-line="71"><td class="lf-ln lf-ln-single">71</td><td>  599 facts fits the 1,024-row bucket (3.36 GB of bf16 saved tensors). Batches</td></tr>
+<tr class="lf-code-row" data-line="72"><td class="lf-ln lf-ln-single">72</td><td>  with at most 512 facts cost the same. Existing controls and the default</td></tr>
+<tr class="lf-code-row" data-line="73"><td class="lf-ln lf-ln-single">73</td><td>  teacher remain compatible for vector evaluation and kickstarting.</td></tr>
+<tr class="lf-code-row" data-line="74"><td class="lf-ln lf-ln-single">74</td><td>  `architecture_identity` includes `max_facts`, so new runs record a distinct</td></tr>
+<tr class="lf-code-row" data-line="75"><td class="lf-ln lf-ln-single">75</td><td>  identity. The cohort&#39;s strides of 32 stack objects and 96 permanents per</td></tr>
+<tr class="lf-code-row" data-line="76"><td class="lf-ln lf-ln-single">76</td><td>  player still account for 11 and 65 census stops respectively. Larger strides</td></tr>
+<tr class="lf-code-row" data-line="77"><td class="lf-ln lf-ln-single">77</td><td>  are deferred to `tla-v3`. [Fact memory costs](../../docs/observation-and-model.md#memory-cost-of-fact-rows)</td></tr>
 </tbody></table></div></div>
 </div>
-  <div data-choice="f3" data-label="Separate training revision from comparison version in the trial instructions">
+  <div data-choice="f3" data-label="Tie single-factor claims to matching settings">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
+
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Record observations in the units and workload actually measured</span>
+    <span class="lf-decision-title">Describe the direct promotion on PR #697</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>Leave the direct <code>tla-v3</code> versus <code>tla-v2</code> score and full-run guard measurements open. The available depth screen report is single-seed and kickstarted. Its memory table measures peak CUDA allocation, while the guard uses allocator-reserved bytes. Multiplying the ceiling study’s reserved figure by the depth screen’s allocated-memory increase would produce an estimate across two workloads. Cite each observation with its metric and setting. Use <code>bf16</code> on Torch CUDA and report the selected precision by backend. The local probe returned <code>float32</code> on Torch CPU and MPS and <code>bf16</code> on MLX/MPS.</p>
-  <div class="lf-codeblock" data-path="docs/experiments.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/experiments.md:418-439</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="418"><td class="lf-ln lf-ln-single">418</td><td>### Objective and guards</td></tr>
-<tr class="lf-code-row" data-line="419"><td class="lf-ln lf-ln-single">419</td><td></td></tr>
-<tr class="lf-code-row" data-line="420"><td class="lf-ln lf-ln-single">420</td><td>- **Objective.** Held-out head-to-head score against the frozen `tla-vN`</td></tr>
-<tr class="lf-code-row" data-line="421"><td class="lf-ln lf-ln-single">421</td><td>  controls at **equal active L4 hours**, read at each seed&#39;s overlap endpoint</td></tr>
-<tr class="lf-code-row" data-line="422"><td class="lf-ln lf-ln-single">422</td><td>  and pooled over seeds and deals. Include the equal-update score beside it in</td></tr>
-<tr class="lf-code-row" data-line="423"><td class="lf-ln lf-ln-single">423</td><td>  the written report. Candidate and controls must train on</td></tr>
-<tr class="lf-code-row" data-line="424"><td class="lf-ln lf-ln-single">424</td><td>  the same machine class (2-slot Colab L4). If the machine class differs,</td></tr>
-<tr class="lf-code-row" data-line="425"><td class="lf-ln lf-ln-single">425</td><td>  mark the equal-time result void in the experiment&#39;s written report. Etude</td></tr>
-<tr class="lf-code-row" data-line="426"><td class="lf-ln lf-ln-single">426</td><td>  still plots the scheduled comparisons.</td></tr>
-<tr class="lf-code-row" data-line="427"><td class="lf-ln lf-ln-single">427</td><td>- **Guards.** Every guard must hold; a guard failure rejects a candidate</td></tr>
-<tr class="lf-code-row" data-line="428"><td class="lf-ln lf-ln-single">428</td><td>  regardless of playing strength:</td></tr>
-<tr class="lf-code-row" data-line="429"><td class="lf-ln lf-ln-single">429</td><td>  - `numerical/rejected_steps == 0` and `numerical/nonfinite_count == 0` over</td></tr>
-<tr class="lf-code-row" data-line="430"><td class="lf-ln lf-ln-single">430</td><td>    the full run.</td></tr>
-<tr class="lf-code-row" data-line="431"><td class="lf-ln lf-ln-single">431</td><td>  - Combat-probe saturation averaged over the final 50 updates no higher than</td></tr>
-<tr class="lf-code-row" data-line="432"><td class="lf-ln lf-ln-single">432</td><td>    the cohort&#39;s ceiling, read separately for `combat/attack/saturated` and</td></tr>
-<tr class="lf-code-row" data-line="433"><td class="lf-ln lf-ln-single">433</td><td>    `combat/block/saturated` (the worst control seed&#39;s mean of each over its</td></tr>
-<tr class="lf-code-row" data-line="434"><td class="lf-ln lf-ln-single">434</td><td>    final 50 updates; `tla-v1`: attack 15.1%, block 11.1%).</td></tr>
-<tr class="lf-code-row" data-line="435"><td class="lf-ln lf-ln-single">435</td><td>  - Memory fits two concurrent processes on one Colab L4: per-process</td></tr>
-<tr class="lf-code-row" data-line="436"><td class="lf-ln lf-ln-single">436</td><td>    `coordinates/rss_bytes` at most 24 GiB and allocator-reserved peak VRAM</td></tr>
-<tr class="lf-code-row" data-line="437"><td class="lf-ln lf-ln-single">437</td><td>    (`coordinates/vram_peak_bytes`, excluding the per-process CUDA context)</td></tr>
-<tr class="lf-code-row" data-line="438"><td class="lf-ln lf-ln-single">438</td><td>    at most 11 GiB. Use the maximum of each metric in the run&#39;s update rows.</td></tr>
-<tr class="lf-code-row" data-line="439"><td class="lf-ln lf-ln-single">439</td><td>    [Reading peak VRAM](training.md#peak-vram)</td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="manabot/training/learning.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/learning.py:254-278</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td>def recommended_training_precision(</td></tr>
-<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>    device: TrainingDevice,</td></tr>
-<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>    model: ModelConfig,</td></tr>
-<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>    *,</td></tr>
-<tr class="lf-code-row" data-line="258"><td class="lf-ln lf-ln-single">258</td><td>    backend: TrainingBackend = &quot;torch&quot;,</td></tr>
-<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td>) -&gt; Precision:</td></tr>
-<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>    &quot;&quot;&quot;Choose training precision from backend, device family, and model shape.</td></tr>
-<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td></td></tr>
-<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>    Never selects `&quot;tf32&quot;` (always explicit) and returns `&quot;float32&quot;` on CPU so</td></tr>
-<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>    `SelfPlay.valid_settings` accepts it. Raises `ValueError` for invalid</td></tr>
-<tr class="lf-code-row" data-line="264"><td class="lf-ln lf-ln-single">264</td><td>    backend/device pairs such as `backend=&quot;mlx&quot;, device=&quot;cuda&quot;`.</td></tr>
-<tr class="lf-code-row" data-line="265"><td class="lf-ln lf-ln-single">265</td><td>    &quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="266"><td class="lf-ln lf-ln-single">266</td><td>    if backend not in (&quot;torch&quot;, &quot;mlx&quot;):</td></tr>
-<tr class="lf-code-row" data-line="267"><td class="lf-ln lf-ln-single">267</td><td>        raise ValueError(f&quot;unsupported training backend: {backend!r}&quot;)</td></tr>
-<tr class="lf-code-row" data-line="268"><td class="lf-ln lf-ln-single">268</td><td>    if device not in (&quot;cpu&quot;, &quot;mps&quot;, &quot;cuda&quot;):</td></tr>
-<tr class="lf-code-row" data-line="269"><td class="lf-ln lf-ln-single">269</td><td>        raise ValueError(f&quot;unsupported training device: {device!r}&quot;)</td></tr>
-<tr class="lf-code-row" data-line="270"><td class="lf-ln lf-ln-single">270</td><td>    if backend == &quot;mlx&quot;:</td></tr>
-<tr class="lf-code-row" data-line="271"><td class="lf-ln lf-ln-single">271</td><td>        if device == &quot;cuda&quot;:</td></tr>
-<tr class="lf-code-row" data-line="272"><td class="lf-ln lf-ln-single">272</td><td>            raise ValueError(&quot;MLX training does not support CUDA&quot;)</td></tr>
-<tr class="lf-code-row" data-line="273"><td class="lf-ln lf-ln-single">273</td><td>        if device == &quot;mps&quot; and model.hidden_dim &gt;= BF16_MIN_HIDDEN_DIM:</td></tr>
-<tr class="lf-code-row" data-line="274"><td class="lf-ln lf-ln-single">274</td><td>            return &quot;bf16&quot;</td></tr>
-<tr class="lf-code-row" data-line="275"><td class="lf-ln lf-ln-single">275</td><td>        return &quot;float32&quot;</td></tr>
-<tr class="lf-code-row" data-line="276"><td class="lf-ln lf-ln-single">276</td><td>    if device == &quot;cuda&quot; and cuda_bf16_model_supported(model):</td></tr>
-<tr class="lf-code-row" data-line="277"><td class="lf-ln lf-ln-single">277</td><td>        return &quot;bf16&quot;</td></tr>
-<tr class="lf-code-row" data-line="278"><td class="lf-ln lf-ln-single">278</td><td>    return &quot;float32&quot;</td></tr>
-</tbody></table></div></div>
+  <p>The open PR is titled “Hold the w384l8 TLA promotion trial until Colab capacity clears.” Its branch already turns on <code>tla-v3</code>. At publication, describe the standing recipe, retained controls, and pending direct comparison. Keep the capacity refusal and original declaration as recovery evidence in the ledger.</p>
+  <p><a href="https://github.com/loopflowstudio/manabot/pull/697">Promotion PR</a></p>
 </div>
-  <div data-choice="f4" data-label="Record observations in the units and workload actually measured">
+  <div data-choice="f4" data-label="Describe the direct promotion on PR #697">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 
+
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Keep library defaults and saved config compatibility in MTG-629</span>
+    <span class="lf-decision-title">Keep saved config migration in MTG-629</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p>MTG-629 is already open and changes <code>ModelConfig</code> and <code>DampedPolicyLearning</code>. Keep the promoted values explicit in the standing recipe so its behavior is independent of merge order. Cover the separately changing legacy defaults in that Task and verify frozen experiment settings by their own values here.</p>
+  <p>MTG-629 is already changing <code>ModelConfig</code>, <code>DampedPolicyLearning</code>, and continuation records. Keep the promoted QK-RMSNorm and z-loss values explicit in this recipe. That Task owns reading old saved values when library defaults change.</p>
 </div>
-  <div data-choice="f5" data-label="Keep library defaults and saved config compatibility in MTG-629">
+  <div data-choice="f5" data-label="Keep saved config migration in MTG-629">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1254,11 +1287,11 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <h2>Questions</h2>
 <ol>
-  <li><div data-question="q1" data-label="First trial example"><p>Should the first-launch example demonstrate a comparison with the retained incumbent, or demonstrate an isolated epoch experiment with its own matched <code>w384l8</code> arm? Demonstrating the retained-control comparison lets the first launch proceed with the existing pins.</p><textarea></textarea></div></li>
-  <li><div data-question="q2" data-label="Version for fresh controls"><p>When fresh <code>w384l8</code> control runs arrive, should selecting them get its own version while the training recipe stays at <code>tla-v3</code>, or wait for the next recipe version? Assigning a version when the new controls are first used keeps each report’s opponents explicit.</p><textarea></textarea></div></li>
+  <li><div data-question="q1" data-label="Fresh control identity"><p>When scored <code>w384l8</code> controls arrive, should they get a distinct comparison identifier while the recipe stays at <code>tla-v3</code>? The recommendation is to assign the identifier when those controls first enter a report.</p><textarea></textarea></div></li>
+  <li><div data-question="q2" data-label="Stabilizer receipt"><p>Which stored evaluation supports the later stabilizer scores in the ledger? The linked interim report supports publishing the promotion with its preliminary reading today.</p><textarea></textarea></div></li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-628"},"directory":"/Users/jack/src/manabot.mtg-628-promote-w384l8-with","base":"ea3c1fffa","head":"604f72dbe","path":"scratch/concept-review.html","build_id":"befd9b9f5529cac0","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-628"},"directory":"/Users/jack/src/manabot.mtg-628-promote-w384l8-with","base":"8857f06e5","head":"0df732ee9","path":"scratch/concept-review.html","build_id":"cf4602cc99aa9f55","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
