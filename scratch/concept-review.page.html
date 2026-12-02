@@ -1,107 +1,82 @@
 <h1>MTG-588 concept review</h1>
-<p>This review covers worked rules examples and the engine operations they exercise, from card authoring and the coverage ledger through legal offers, viewer projections, search and replay. It reviews <code>9f24b1236</code> against the integrated base <code>1549f0bed</code>. The current <code>origin/main</code> has the same engine and state source as that base.</p>
+<p>This review covers how a Comprehensive Rules example becomes an executable witness, from the ledger and authored cards through native decisions, viewer observations, search and replay. It reviews <code>143d6edb6</code> against the integrated base <code>1549f0bed</code>. Current <code>origin/main</code> at <code>8a44f87b9</code> has the same engine and state sources as that base.</p>
 
-<p><strong>The biggest mismatch is when a mana ability finishes being activated.</strong> The engine treats paying for the activation and choosing its output during resolution as one concealment window. A player who has already paid the last cost can reach a color choice with a library top that the rules let both players see. The same review found that a loyalty ability can carry several separate loyalty counter payments where CR 606.5 defines one combined payment.</p>
+<p><strong>A shuffle can leave the previously revealed library object alive.</strong> The engine now knows when a paid activation should expose the top and when an interruption in a standing reveal should renew it. A real shuffle forgets the order but leaves object identity to a later top comparison. That comparison misses a returned top and leaves the old object live below the top.</p>
 
-<h2>One interaction from payment to the next choice</h2>
+<h2>One interaction from search to the next choice</h2>
 <ol>
-  <li><strong>Normal.</strong> During Yue's resolving ability, a player accepts Altar's Reap and sacrifices Darksteel Colossus. Melek's new library top waits until Reap becomes cast. The front-face selection reaches the same <code>begin_cast</code> as an ordinary cast, and the reveal follows <code>SpellCast</code> before Yue resumes.</li>
-  <li><strong>Failure.</strong> Use the review fixture's mana ability that sacrifices Darksteel Colossus and produces one mana of any color. The sacrifice replacement shuffles it into the library. At priority, both viewers still see no library card at the pending color choice even though all activation costs are paid. The reveal arrives after choosing the color.</li>
-  <li><strong>Recovery.</strong> End concealment at the paid activation. Refresh the new top before publishing any resolution choice. In an exact fork or a replay, the same color decision names the same publicly revealed object. A stale or illegal submission leaves both the current decision and the viewer's knowledge available.</li>
-  <li><strong>Counterexample.</strong> Use the same mana ability to pay Prophetic Prism's activation cost. Its inner color choice must keep the new top hidden while the Prism is still being activated. When the Prism finishes paying, both viewers can see the top at the Prism's own color choice. If the payment instead serves a spell, concealment survives until that spell becomes cast.</li>
+  <li><strong>Normal.</strong> Melek keeps the defender's top card public. The caster resolves Bribery and inspects the defender's library. The defender still sees only the public top. When the caster finishes the search without taking a card, Bribery shuffles the library.</li>
+  <li><strong>Failure.</strong> In a five-card library at seed 1, the same physical card lands on top. Both players still see viewer ID 26 and the shuffle records no new reveal. At seed 3 a different card reaches the top and is correctly revealed. The original exact object remains live below it.</li>
+  <li><strong>Recovery.</strong> End the affected reveal and retire its object at the shuffle. After it completes, Melek reveals the resulting top, even if the same physical card comes back. Either viewer uses the fresh appearance. A stale Command still fails at the native frame boundary. An exact fork restored before the shuffle must reproduce the resulting appearance and reveal event once.</li>
+  <li><strong>Counterexamples.</strong> Removing one of two public reveal grants leaves the top public under the other grant. Changing the top while a surrounding spell is still being paid leaves it hidden until that spell becomes cast. Sampling an alternate library order changes the hypothetical world and does not count as a rules shuffle.</li>
 </ol>
-<p><a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Wizards Comprehensive Rules, CR 401.5–6, 601.2i, 602.2b, 605.1a, 605.3b and 608.2d</a></p>
+<p><a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Wizards Comprehensive Rules, CR 401.5–6, 608.2d, 701.20d and 701.24</a></p>
 
 <h2>Do the concepts line up?</h2>
 <table>
-<thead><tr><th>What a player or rules author works with</th><th>Types, records and APIs</th><th>Match</th><th>What happens</th></tr></thead>
+<thead><tr><th>What players or authors work with</th><th>Engine records and APIs</th><th>Match</th><th>What the review found</th></tr></thead>
 <tbody>
-<tr><td>A worked example has an executable witness or a reason it is waiting.</td><td><code>cr_examples.jsonl</code>, <code>Status</code>, and the Rust test with its ignore reason</td><td>Yes</td><td>The pinned edition and ledger have the same 278 rule-and-ordinal keys in order. Missing mechanics, known bugs and unreviewed rows have distinct meanings. The Carth example's printed scenario passes, with a gap in its adjacent payment witness below.</td></tr>
-<tr><td>A cast uses the permitted face and proposal choices.</td><td><code>CastChoices</code>, <code>CastProhibition</code> and <code>begin_cast</code></td><td>Yes</td><td>Void Winnower filters the payable values of X with the imposing source. Melek and Garruk's Horde exercise different Adventure faces through payment and the stack.</td></tr>
-<tr><td>A new top stays concealed until the operation reaches its rules boundary.</td><td><code>LibraryTopAnnouncement</code>, <code>FrameCompletion</code>, <code>Decision::ManaChoice</code></td><td>No</td><td>Priority and resolution casts open at the same rules entry. Mana activation closes at output or bonus selection, which belongs to resolution.</td></tr>
-<tr><td>A remembered printing and a current public appearance are different facts.</td><td><code>LibraryKnowledge</code>, <code>LibraryTopExposure</code>, <code>ObjectId</code>, and <code>exposed_library</code></td><td>Yes</td><td>Loss and return of public access renew the appearance while retaining the card and rank. Observation shows the visible object, and sampling pins it while it is exposed. A remembered position constrains the printing.</td></tr>
-<tr><td>A creature cannot block, and the player can see the permanent imposing the rule.</td><td><code>Restriction::CantBlock</code>, <code>block_prohibition_sources</code>, <code>PermanentDetails</code></td><td>Yes</td><td>Native block offers and Academy read the same scoped rule. Pairwise eligibility stays with the particular attacker, and the declaration respects the menace restriction and any mandatory blocks together.</td></tr>
-<tr><td>A trigger sees the creatures in a completed blocker declaration.</td><td><code>BlocksAssigned</code>, <code>Blocks</code>, <code>BecomesBlocked</code> and <code>TriggerMember::Combatant</code></td><td>Yes</td><td>The occurrence binds its matching creature at declaration. Wall of Tears follows the object through a later type change. Effects that directly introduce a block still need producers.</td></tr>
-<tr><td>Cycling pays its own cost and can produce a separate targeted trigger.</td><td><code>ActivatedAbilityDefinition.cycling</code>, <code>CardCycled</code>, <code>YouCycleThis</code></td><td>Yes</td><td>The activation binds the discarded card's new object. The trigger gets its own targets. Casting the sorcery follows its own offer.</td></tr>
-<tr><td>A loyalty ability has one signed loyalty-counter payment that locks before mana.</td><td><code>CostComponent::Loyalty</code>, <code>AddCounters</code>, <code>RemoveSourceCounters</code>, <code>loyalty_change</code></td><td>No</td><td>Carth's adjustment joins the printed symbol. The rest of the same-source loyalty costs remain separate, so the offer, paid events and activation trigger can disagree about the price.</td></tr>
-<tr><td>Maro's power and toughness track its controller's hand size.</td><td><code>LayerCount::CardsInHand</code>, <code>EffectValue::CardsInHand</code>, <code>Game::hand_size</code></td><td>Yes</td><td>The layer and resolution evaluators share the quantity and dependency. Each evaluator retains the expressions it can evaluate.</td></tr>
+<tr><td>A worked example has a witness or a reason it is waiting.</td><td><code>cr_examples.jsonl</code>, <code>Status</code>, and executable Rust tests</td><td>Yes</td><td>The pinned edition and ledger have the same 278 rule-and-ordinal keys in order. The guard checks that tested and known-bug rows refer to registered tests with the right ignore status.</td></tr>
+<tr><td>Cast the permitted face with legal choices and pay for it.</td><td><code>CastChoices</code>, <code>CastProhibition</code>, <code>begin_cast</code></td><td>Yes</td><td>Void Winnower allows the odd X values of Rolling Thunder. Melek and Garruk's Horde take their respective Adventure faces through payment to the stack.</td></tr>
+<tr><td>Finish paying before revealing a changed top. Mana output can require a further choice.</td><td><code>LibraryTopAnnouncement</code>, <code>FrameCompletion::ManaOutput</code>, <code>Decision::ManaChoice</code></td><td>Yes</td><td>The standalone activation exposes the top before its color choice. Prophetic Prism keeps it hidden through the inner payment choice and exposes it before its own choice. A spell paying for mana keeps its own concealment until it becomes cast.</td></tr>
+<tr><td>A remembered printing and the currently revealed card are different facts.</td><td><code>LibraryKnowledge</code>, <code>LibraryTopExposure</code>, <code>exposed_library</code></td><td>Yes</td><td>A standing reveal can lapse while its remembered definition and rank survive. Both sampling paths pin the currently visible object and use viewer facts for the remaining order.</td></tr>
+<tr><td>A revealed card that gets shuffled becomes a new object.</td><td><code>shuffle_library</code>, <code>LibraryTopExposure.current</code>, <code>ObjectId</code></td><td>No</td><td>Forgetting the order and retiring the revealed object have separate entry points. The ordinary shuffle only does the first. The same object below the top remains live, and a same-card result bypasses the reveal entirely.</td></tr>
+<tr><td>Declare the whole block, respecting prohibitions and satisfying as many requirements as possible.</td><td><code>Restriction::CantBlock</code>, layered blocker options, <code>BlocksAssigned</code>, <code>PermanentDetails</code></td><td>Yes</td><td>The menace witness requires the second blocker. Native offers and Academy share the scoped prohibition with its source. The completed declaration supplies the counterpart for Wall of Tears even if its type later changes.</td></tr>
+<tr><td>Cycling pays its own cost and can produce a separate targeted trigger.</td><td><code>ActivatedAbilityDefinition.cycling</code>, <code>CardCycled</code>, <code>YouCycleThis</code></td><td>Yes</td><td>The activation binds the discarded card's new object. Its triggered ability chooses its targets independently of casting the sorcery.</td></tr>
+<tr><td>A loyalty ability has one signed counter cost that locks before mana.</td><td><code>loyalty_cost_adjustment</code>, <code>CostComponent::Loyalty</code>, <code>loyalty_change</code></td><td>Yes</td><td>The offer, X bounds and locked amount use the combined cost. Way of the Mind Sculptor reads the amount removed. Paying zero still uses the permanent's loyalty activation.</td></tr>
+<tr><td>Maro's power and toughness track its controller's hand size.</td><td><code>LayerCount::CardsInHand</code>, <code>EffectValue::CardsInHand</code>, <code>Game::hand_size</code></td><td>Yes</td><td>Layers and resolution share the value. The layer evaluator keeps its own explicit dependencies.</td></tr>
 </tbody>
 </table>
 
-<h2>Finding 1 · Reveal the top when the mana activation is paid</h2>
-<p><strong>Fix here.</strong> Retire the activation's concealment at the transition from paid costs to output, before building <code>ManaChoice</code> or running any resolution effects. A nested activation retires only its own boundary. The outer spell, activation or special action still owns concealment until its payment finishes. At this transition, reconcile the exposed object once and let the existing observation, presentation and sampling readers consume it.</p>
+<h2>Finding 1 · Retire revealed objects at the library reorder</h2>
+<p><strong>Fix in MTG-588.</strong> The completed CR 401.5 announcement determines when a new top can be seen. The CR 701.20d shuffle or reorder determines when a revealed object stops existing. They are separate rules transitions, and the actual library instruction already knows which cards it reorders. The reveal-then-shuffle event path implements an immediate renewal for its explicit subject. Bribery, ordinary shuffles and ordered effects such as scry use other paths.</p>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p><strong>Current</strong></p>
-    <lf-file path="managym/src/flow/mana.rs" lines="5449-5476"></lf-file>
-    <lf-diff path="managym/src/flow/decision.rs" lines="2605-2617"></lf-diff>
+    <p><strong>As built</strong></p>
+    <lf-file path="managym/src/flow/zones.rs" lines="188-196"></lf-file>
+    <lf-diff path="managym/src/flow/knowledge.rs" lines="266-297"></lf-diff>
   </slot>
   <slot name="after">
-    <p><strong>Proposed</strong></p>
-    <pre><code>Pay the activation, including cost replacements
-  Finish that activation's concealment
-  Reconcile visible tops under any enclosing operation
-Resolve the mana ability
-  Offer a color, apply the output and resolve bonuses
-  Resume the caller</code></pre>
+    <p><strong>Proposed rules transition</strong></p>
+    <pre><code>Commit the actual library shuffle or ordered placement
+  Identify the affected revealed appearances
+  Retire them while preserving the physical cards and final ranks
+  Apply the operation's positional knowledge changes
+At the existing information boundary
+  Expose the resulting top if its grant and announcement allow it</code></pre>
+    <p>Reuse the existing in-place generation and viewer-ID transition for the affected slots. The next public observation, the presentation event, the legal cast offer and both samplers then read the same current object.</p>
   </slot>
 </lf-component>
+<lf-file path="managym/src/flow/proposed_event.rs" lines="1275-1284"></lf-file>
+<lf-file path="managym/src/flow/decision.rs" lines="4309-4323"></lf-file>
+<lf-file path="managym/state/src/zone.rs" lines="327-336"></lf-file>
 
+<p>The directed probe submitted Bribery's native decline, compared both viewers after resolution, and repeated the command from an exact snapshot. At both seeds the fork reproduced the live result, including the stale appearance. It counted new reveal events in the committed rules ledger.</p>
+<p>The caster started with ten Islands and three Briberies. The defender started with six Islands, three Bear Cubs and three Meleks. The fixture kept both opening hands, moved one Melek to the defender's battlefield, then cast Bribery during the first main phase.</p>
 <table>
-<thead><tr><th>Decision after the sacrifice</th><th>Observed in both seats</th><th>Expected in both seats</th></tr></thead>
+<thead><tr><th>Result after a five-card shuffle</th><th>Observed</th><th>Expected</th></tr></thead>
 <tbody>
-<tr><td>Standalone Colossus color</td><td>Hidden</td><td>Visible</td></tr>
-<tr><td>Colossus color while paying for Prism</td><td>Hidden</td><td>Hidden</td></tr>
-<tr><td>Prism color after its cost is paid</td><td>Hidden</td><td>Visible</td></tr>
+<tr><td>Seed 1, the same physical card returns to the top</td><td>Old object remains live. Both viewers see ID 26. No reveal is recorded.</td><td>Old object is retired. Both viewers see a fresh ID for the same physical card. One reveal is recorded.</td></tr>
+<tr><td>Seed 3, another physical card becomes the top</td><td>Old object remains live below the top. The new top has ID 22. One reveal is recorded.</td><td>Old object is retired even below the top. The new top is visible to both viewers. One reveal is recorded.</td></tr>
 </tbody>
 </table>
 
-<p>Closing at <code>ChooseMode</code> or at the final triggered bonus makes resolution keep information that the player should have before choosing. Opening after the sacrifice would reveal the changed top too early if a replacement or another cost choice still needs input. The paid activation already identifies the transition. Keep the library-top regression with separate expectations at each choice. Confirm that exact forks and viewer projections agree, and that both samplers retain the now-visible object and leave the still-concealed one subject to the viewer's actual knowledge.</p>
-<lf-file path="managym/cards/tests/cards/dgm.rs" lines="331-352"></lf-file>
-<lf-file path="managym/src/flow/selection_sampling.rs" lines="432-445"></lf-file>
-
-<h2>Finding 2 · Combine loyalty costs before admission and locking</h2>
-<p><strong>Fix here.</strong> Use one signed loyalty delta from the printed symbol, continuous cost modifiers and all additional loyalty costs on the same source. Use its minimum for offer feasibility and X bounds. Lock its exact value at payment, apply one counter-change event, and use the paid delta for the stack record and loyalty activation trigger. Keep zero as an activated loyalty ability. Non-loyalty counter costs keep their own events.</p>
-
-<p>With Carth, a synthetic Chandra ability with <code>[-3]</code> and additional costs to add two and remove one should pay <code>[-1]</code>. The live run went from five loyalty to four but recorded two removed and let Way of the Mind Sculptor draw a card. With <code>[-1]</code>, Carth and equal add-two/remove-two additional costs, the activation owes zero loyalty. The live offer rejected it at one loyalty. These cases expose the same split in admission and in the record consumed by triggers. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Wizards Comprehensive Rules, CR 601.2f and 606.4–6</a></p>
-
-<lf-component name="before-after">
-  <slot name="before">
-    <p><strong>Current</strong></p>
-    <lf-file path="managym/state/src/permanent.rs" lines="298-321"></lf-file>
-    <lf-diff path="managym/src/flow/payment.rs" lines="1464-1487"></lf-diff>
-  </slot>
-  <slot name="after">
-    <p><strong>Proposed</strong></p>
-    <pre><code>[-3] + Carth's [+1] + [+2] + [-1] = [-1]
-  Offer at one or more loyalty
-  Lock and pay one removal
-  Stay below Way of the Mind Sculptor's threshold
-
-[-1] + Carth's [+1] + [+2] + [-2] = [0]
-  Offer with zero loyalty owed
-  Record the loyalty activation once</code></pre>
-  </slot>
-</lf-component>
-
-<p>Netting only the completion event would still reject affordable activations and emit independent counter changes that replacement effects can see. Calculate the amount once from rules terms, and use the same calculation in the native offer label and when locking the cost. Preserve the existing leave and control-change witnesses for Carth. Replace the regression's symbol-only expectation with the combined amount and check that the actual Way trigger crosses its threshold only when enough counters were paid. Coordinate the authored cost reader with MTG-543's payment-cost migration so each loyalty term is consumed once. <a href="https://github.com/loopflowstudio/manabot/pull/670">MTG-543</a></p>
-<lf-file path="managym/src/flow/decision.rs" lines="1649-1659"></lf-file>
-<lf-file path="managym/cards/src/fra.rs" lines="1802-1816"></lf-file>
-<lf-file path="managym/cards/tests/cards/mh2.rs" lines="138-152"></lf-file>
+<p>Refreshing only at the next decision could repair the displayed top while leaving an old exact object live below it. Putting the rules transition at the reorder lets later instructions and exact object checks see the correct state. Applying it to all in-place library mutations would change viewer IDs during determinization and exact-world materialization. Those paths are hypothetical placements and must preserve the exposure the viewer already has.</p>
 
 <h2>Execution and compatibility</h2>
-<p>The focused debug tests and the ledger guard pass as written. The two review reproductions use injected ability definitions with registered cards and submit native actions. The ledger comparison used the saved November 6 Wizards text. The existing fixed-tap path and the exact search continuation should keep their current shape. Derive the reveal from the paid transition and reuse <code>CostComponent::Loyalty</code> for the combined value. These changes can affect command and frame hashes for games that reach the corrected rules. Preserve old receipts and verify the active ones, the pinned pilot and Academy reconnection. The published Linux Engine Budget remains the comparison for the hot path.</p>
-<lf-file path="scratch/report.md" lines="357-373"></lf-file>
+<p>Keep the rules transition local to actual shuffles and reorders. The common path has no active reveal and needs neither a scan of the library nor a new allocation. Use the existing per-game state, cached static grant and seeded order. A rollback must restore the original identities and knowledge. A replay after a corrected reveal may get a different command or frame digest for the affected game. Preserve historical receipts and check active receipts against the new engine. The published Linux Engine Budget remains the hot-path gate.</p>
+<p>Retain witnesses for the same card returning, another card reaching the top, and a revealing static remaining active during a deliberate reorder such as scry. Check one shuffle inside an enclosing announcement, and a no-permutation search sample. After the shared transition, both viewer projections should agree on the public result and a new top offer should bind its fresh object.</p>
+<lf-file path="managym/src/flow/selection_sampling.rs" lines="432-445"></lf-file>
 
 <h2>Separate outcomes</h2>
 <ul>
-  <li><strong>New block producers.</strong> Forced blocks and creatures put onto the battlefield blocking need their own rules occurrences. Those actions need to distinguish an attacker that becomes blocked by a creature from one that becomes blocked by a direct effect.</li>
-  <li><strong>Already tracked.</strong> The faithful ignored examples still cover transient state triggers and unnamed token names. Their repairs involve state checks within resolution and a catalog-wide naming migration. <a href="https://linear.app/loopflow/issue/MTG-611/detect-state-triggers-during-resolution-under-cr-6038">MTG-611</a> and <a href="https://linear.app/loopflow/issue/MTG-612/derive-unnamed-token-names-under-cr-1114">MTG-612</a></li>
+  <li>Forced blocks and creatures put onto the battlefield blocking need their own rules occurrences. They need to distinguish a creature becoming blocked by a blocker from a direct effect that makes it blocked.</li>
+  <li>Transient empty-hand triggers during resolution and the catalog-wide naming rule for unnamed tokens already have ignored witnesses and tracked repairs. <a href="https://linear.app/loopflow/issue/MTG-611/detect-state-triggers-during-resolution-under-cr-6038">MTG-611</a> and <a href="https://linear.app/loopflow/issue/MTG-612/derive-unnamed-token-names-under-cr-1114">MTG-612</a></li>
 </ul>
 
 <h2>Review questions</h2>
 <ol>
-  <li><strong>Which prompt first shows the new top?</strong> Use the first resolution prompt after the last enclosing announcement is paid. Test priority, nested mana payment and a cast suspended for mana.</li>
-  <li><strong>What is the loyalty amount that survives a fork?</strong> Store the combined signed cost once it is locked, and let the completed activation and its trigger read that payment.</li>
+  <li><strong>Where should the old object expire?</strong> The recommendation is the completed real shuffle or reorder. That covers later instructions even if the card stays hidden.</li>
+  <li><strong>What must the next offer and an exact replay agree on?</strong> Both should use the fresh public appearance once the enclosing announcement permits it. A hypothetical placement should retain the appearance the viewer already knows.</li>
 </ol>
