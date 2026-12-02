@@ -221,18 +221,31 @@ the coupled fork (`PaymentCandidate::Exile`); an activation's own exile
 cost competes at admission and at its card choice. Slice 16's rescan and
 flag deleted. Engine lib 608 pass (debug).
 
-### Slice 18b — F4 forage Food feeding delve: next, needs the sacrifice timing
-Finding: payment records forage's (and every) sacrifice in the receipt and
-moves it in the final cost batch (`pay_with_object`: "so no departure
-trigger sees a half-paid cost"), so the Food card is never in the graveyard
-while delve chooses. Fixing admission alone would offer casts with no
-completion. Assumed (questions.md): pay sacrifice costs when chosen through
-the event path, as discard costs already are (`pay_discard_cost`,
-`FrameCompletion::DiscardPayment`), so a redirected sacrifice or a token
-simply leaves no graveyard card; then replace `payable_after_forage`'s
-pre-sacrifice count with a fork witness that performs the sacrifice.
-Covers Bone Splinters-style sacrifice + Teval delve too. Touches forage,
-bargain and `CostComponent::Sacrifice`; refresh fixtures after.
+### Slice 18b — F4 forage Food feeding delve: redesign (immediate sacrifice refuted)
+Tried (reverted, not committed): pay sacrifice costs when chosen via a
+`SacrificePayment` frame, plus a fork witness in `payable_after_forage`.
+F4 passed (Hill Giant-as-Food delved; token and Progenitus-as-Food refused;
+Progenitus shuffled away with a spare card delved), but it **breaks the
+other legal order** (CR 601.2h, any order): engine lib
+`manual_payment::non_x_activation_can_waterbend_with_either_sacrifice_branch`
+failed (tap a creature for waterbend, then sacrifice it), and the deferred
+model deliberately lets a creature reserved for sacrifice still tap for
+mana (`SourceReservation::owed(.., tap: false, ..)`): "tap Elves for {G},
+then sacrifice Elves" for an activation. Owed order puts Sacrifice before
+Mana, so immediate sacrifice loses that common real-card play.
+Design to build instead (keeps the deferred batch): delve may name a
+permanent the receipt already reserves for sacrifice when the sacrifice
+would put a card into the payer's graveyard (fork witness: perform the
+sacrifice event on a clone, check `successor` is a card in that graveyard;
+tokens and redirects fail). Record it in the receipt as a pending delve
+exile; at completion run the sacrifice batch, then a follow-up batch
+exiling `ZoneManager::successor(reserved)` (fail if it moved). Count those
+cards in admission (`payable_after_forage`, sacrifice-cost spells with
+delve such as Teval + a sacrifice-cost spell, coupled `DelveExile`) and
+offer them at the delve step. Also: `graveyard_payers` must keep tokens
+out (a sacrificed token sits in the graveyard until SBA, CR 111.7/704.5d).
+Tests: the F4 test above, the waterbend test unchanged, tap-for-mana then
+sacrifice the same creature with delving it too.
 
 ### Slice 19 — entry face, bound restriction, reconnect, memory (F5–F8): next
 Same pass if time allows. Then refresh Academy fixtures and rerun the

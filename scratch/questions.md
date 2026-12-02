@@ -156,7 +156,8 @@
 - Exiling graveyard cards for a mana ability is not an `ActivationFacts`
   mutation, so a mana source whose output reads graveyard size is planned
   on the pure path. None installed.
-- F4 (Slice 18b): assumed sacrifice costs will be paid when chosen, like
-  discard costs, reversing the deferred sacrifice batch. Reversible: the
-  alternative is letting delve name the reserved Food and exiling its
-  successor after the sacrifice event.
+- F4 (Slice 18b): the assumption that sacrifice costs could be paid when
+  chosen was refuted (it forbids tapping the sacrificed creature for mana
+  or waterbend first, both legal under CR 601.2h). Taking the alternative:
+  delve names the reserved Food and exiles its successor after the
+  sacrifice event.
