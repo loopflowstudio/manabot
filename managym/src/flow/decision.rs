@@ -31,7 +31,7 @@ use crate::{
     },
     state::{
         ability::{DistinctSearchEnd, Effect, LibraryEnd, LinkedGrant},
-        card::{ActivatedAbilityDefinition, TapCost},
+        card::{ActivatedAbilityDefinition, GraveyardExileCost, TapCost},
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         knowledge::LibraryKnowledge,
         mana::ManaCost,
@@ -53,6 +53,8 @@ pub struct ManaUpfrontActivation {
     pub(crate) add_counters: Option<(CounterKind, u16)>,
     pub(crate) life_cost: u32,
     pub(crate) sacrifice_source: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) exile_from_graveyard: Option<GraveyardExileCost>,
     pub(crate) output: Effect,
     pub(crate) suffix: Vec<Effect>,
 }
@@ -68,9 +70,17 @@ impl ManaUpfrontActivation {
             add_counters: raw.add_counters,
             life_cost: raw.life_cost,
             sacrifice_source: raw.sacrifice_source,
+            exile_from_graveyard: raw.graveyard_exile().cloned(),
             output: output.clone(),
             suffix: suffix.to_vec(),
         }
+    }
+
+    /// How many more graveyard cards the cost exiles after `exiled`.
+    pub(crate) fn exile_remaining(&self, exiled: &[ObjectId]) -> usize {
+        self.exile_from_graveyard.as_ref().map_or(0, |cost| {
+            usize::from(cost.count).saturating_sub(exiled.len())
+        })
     }
 }
 
@@ -718,6 +728,11 @@ pub enum Decision {
         activation: Box<ManaUpfrontActivation>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         tap_remaining: usize,
+        /// Graveyard cards chosen for the exile cost, in choice order. They
+        /// stay in the graveyard, reserved, until the costs commit together.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        exiled: Vec<ObjectId>,
         resume: Option<Box<Decision>>,
     },
     /// A choice of mana to add during a mana production: the mana ability's
@@ -2051,12 +2066,19 @@ impl Game {
             Decision::ManaUpfront {
                 player,
                 tap_remaining,
+                activation,
+                exiled,
                 ..
             } => {
                 let (kind, actions) = if *tap_remaining > 0 {
                     (
                         ActionSpaceKind::LookAndSelect,
                         self.mana_tap_cost_actions(*player),
+                    )
+                } else if activation.exile_remaining(exiled) > 0 {
+                    (
+                        ActionSpaceKind::LookAndSelect,
+                        self.mana_exile_cost_actions(*player),
                     )
                 } else {
                     (
@@ -2686,15 +2708,25 @@ impl Game {
             Decision::ManaUpfront {
                 player,
                 tap_remaining: 0,
+                activation,
+                exiled,
                 ..
             },
             Action::PayCost { .. },
         ) = (&suspended.decision, action)
         {
+            if activation.exile_remaining(exiled) > 0 {
+                return Err(AgentError("the graveyard exile cost is unpaid".into()));
+            }
             return self.pay_mana_upfront(*player);
         }
         if let (
-            Decision::ManaUpfront { tap_remaining, .. },
+            Decision::ManaUpfront {
+                tap_remaining,
+                activation,
+                exiled,
+                ..
+            },
             Action::SelectCard {
                 player,
                 object: object_id,
@@ -2703,6 +2735,9 @@ impl Game {
         {
             if *tap_remaining > 0 {
                 return self.pay_mana_tap_cost(*player, *object_id);
+            }
+            if activation.exile_remaining(exiled) > 0 {
+                return self.pay_mana_exile_cost(*player, *object_id);
             }
         }
         if let (Decision::ManaSpend { .. }, Action::ChooseMode { mode, .. }) =

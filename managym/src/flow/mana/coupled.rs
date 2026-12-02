@@ -1023,11 +1023,15 @@ fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> 
         permanent,
         activation,
         tap_remaining: 0,
+        exiled,
         ..
     } = &caller.decision
     else {
         return None;
     };
+    if activation.exile_remaining(exiled) > 0 {
+        return None;
+    }
     if game.state.permanents[*permanent].is_none()
         || !game.life_budget(*player).can_pay(activation.life_cost)
     {

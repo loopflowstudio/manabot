@@ -3497,6 +3497,88 @@ impl Game {
         Some(fork.state.players[player.0].life.saturating_sub(life))
     }
 
+    /// `permanent`'s mana abilities `player` may activate now, as payment
+    /// activations in ability order: those whose cost exiles graveyard cards
+    /// (`graveyard`), or the rest. The payment model plans only the rest; the
+    /// graveyard cards are the player's pick, made on the activation's own
+    /// choice step, never a planned resource.
+    fn permanent_mana_activations<'a>(
+        &'a self,
+        player: PlayerId,
+        permanent: PermanentId,
+        raw: &'a Characteristics,
+        characteristics: &'a Characteristics,
+        triggers: &'a [ManaTrigger],
+        graveyard: bool,
+    ) -> impl Iterator<Item = ManaActivation> + 'a {
+        let source = self.state.permanents[permanent].as_ref().unwrap();
+        let can_tap = !source.tapped
+            && (!source.summoning_sick || !characteristics.restricted_by_summoning_sickness());
+        let prohibited = self.activations_prohibited(permanent);
+        characteristics
+            .activated_abilities
+            .iter()
+            .enumerate()
+            .filter(move |(index, ability)| {
+                ability.graveyard_exile().is_some() == graveyard
+                    && !prohibited
+                    && (!ability.tap_source || can_tap)
+                    && self.check_activation_terms(player, ability).is_ok()
+                    && !source.activation_used(*index, ability)
+                    && source.can_pay_counters(ability)
+            })
+            .filter_map(move |(index, ability)| {
+                let (output, suffix) = ability.mana_parts()?;
+                let mut outputs = mana_output_choices(output)?;
+                let mut automatic = ability.is_simple_mana_tap();
+                if ability.tap_source {
+                    let bonuses = self.tap_bonuses(&triggers, player, permanent);
+                    automatic &= bonuses.is_empty();
+                    outputs = production_alternatives(outputs, &bonuses);
+                }
+                let life_delta = self.mana_suffix_life_delta(player, source.object, suffix);
+                Some(ManaActivation {
+                    kind: ManaActivationKind::Activated(index),
+                    automatic,
+                    tap_source: ability.tap_source,
+                    tap_count: ability.tap_cost.as_ref().map_or(0, |cost| cost.count),
+                    tap_candidates: ability.tap_cost.as_ref().map_or_else(
+                        Default::default,
+                        |cost| {
+                            self.tap_candidates(
+                                player,
+                                &cost.predicate,
+                                Asker::Source(source.object),
+                            )
+                            .into()
+                        },
+                    ),
+                    limited: ability.is_use_limited() || ability.remove_counters.is_some(),
+                    sacrifice_source: ability.sacrifice_source,
+                    counter_cost: ability
+                        .remove_counters
+                        .map(|(kind, amount)| ManaCounterCost {
+                            kind,
+                            amount,
+                            available: source.counter_count(kind),
+                        }),
+                    cost: ability.mana_cost.clone(),
+                    outputs: outputs.into(),
+                    life_cost: ability.life_cost,
+                    life_delta: life_delta.unwrap_or(0),
+                    facts: ActivationFacts {
+                        counters: ability.remove_counters.is_some()
+                            || ability.add_counters.is_some(),
+                        life: ability.life_cost > 0 || !suffix.is_empty(),
+                        sacrifices: ability.sacrifice_source,
+                        rule_source: self.supplies_payment_rules(source.object, raw),
+                        unverified_suffix: life_delta.is_none(),
+                        reads: profile::ability_reads_board(&raw.activated_abilities[index]),
+                    },
+                })
+            })
+    }
+
     /// Every permanent `player` controls as a mana source, before any
     /// reservation: a function of the game alone.
     fn payment_sources(&self, player: PlayerId) -> Vec<ManaSource> {
@@ -3519,69 +3601,15 @@ impl Game {
                     } else {
                         (None, None)
                     };
-                let abilities = characteristics
-                    .activated_abilities
-                    .iter()
-                    .enumerate()
-                    .filter(|(index, ability)| {
-                        !prohibited
-                            && (!ability.tap_source || can_tap)
-                            && self.check_activation_terms(player, ability).is_ok()
-                            && !source.activation_used(*index, ability)
-                            && source.can_pay_counters(ability)
-                    })
-                    .filter_map(|(index, ability)| {
-                        let (output, suffix) = ability.mana_parts()?;
-                        let mut outputs = mana_output_choices(output)?;
-                        let mut automatic = ability.is_simple_mana_tap();
-                        if ability.tap_source {
-                            let bonuses = self.tap_bonuses(&triggers, player, permanent);
-                            automatic &= bonuses.is_empty();
-                            outputs = production_alternatives(outputs, &bonuses);
-                        }
-                        let life_delta = self.mana_suffix_life_delta(player, source.object, suffix);
-                        Some(ManaActivation {
-                            kind: ManaActivationKind::Activated(index),
-                            automatic,
-                            tap_source: ability.tap_source,
-                            tap_count: ability.tap_cost.as_ref().map_or(0, |cost| cost.count),
-                            tap_candidates: ability.tap_cost.as_ref().map_or_else(
-                                Default::default,
-                                |cost| {
-                                    self.tap_candidates(
-                                        player,
-                                        &cost.predicate,
-                                        Asker::Source(source.object),
-                                    )
-                                    .into()
-                                },
-                            ),
-                            limited: ability.is_use_limited() || ability.remove_counters.is_some(),
-                            sacrifice_source: ability.sacrifice_source,
-                            counter_cost: ability.remove_counters.map(|(kind, amount)| {
-                                ManaCounterCost {
-                                    kind,
-                                    amount,
-                                    available: source.counter_count(kind),
-                                }
-                            }),
-                            cost: ability.mana_cost.clone(),
-                            outputs: outputs.into(),
-                            life_cost: ability.life_cost,
-                            life_delta: life_delta.unwrap_or(0),
-                            facts: ActivationFacts {
-                                counters: ability.remove_counters.is_some()
-                                    || ability.add_counters.is_some(),
-                                life: ability.life_cost > 0 || !suffix.is_empty(),
-                                sacrifices: ability.sacrifice_source,
-                                rule_source: self.supplies_payment_rules(source.object, raw),
-                                unverified_suffix: life_delta.is_none(),
-                                reads: profile::ability_reads_board(
-                                    &raw.activated_abilities[index],
-                                ),
-                            },
-                        })
-                    })
+                let abilities = self
+                    .permanent_mana_activations(
+                        player,
+                        permanent,
+                        raw,
+                        &characteristics,
+                        &triggers,
+                        false,
+                    )
                     .chain(fixed_choice)
                     .collect();
                 Some(ManaSource {
@@ -3823,6 +3851,25 @@ impl Game {
         ability_index: usize,
     ) -> bool {
         let base = self.payment_model(player, None);
+        if let Some(activation) =
+            self.graveyard_mana_activations(player)
+                .into_iter()
+                .find(|(source, activation)| {
+                    *source == permanent
+                        && activation.kind == ManaActivationKind::Activated(ability_index)
+                })
+        {
+            let pool = self.pooled_mana(player);
+            let pending = self.payment_obligations_for(player, &base);
+            return self.graveyard_mana_activation_payable(
+                player,
+                &base,
+                activation.0,
+                &activation.1,
+                &pool,
+                &pending,
+            );
+        }
         let Some(source_index) = base
             .sources
             .iter()
@@ -3867,7 +3914,7 @@ impl Game {
                 .any(|a| include_simple_taps || !a.automatic)
         });
         if active_sources.next().is_none() {
-            return Vec::new();
+            return self.graveyard_mana_ability_actions(base, player);
         }
         let pending_obligations = self.payment_obligations_for(player, base);
         let independent_pips = base
@@ -3969,7 +4016,179 @@ impl Game {
                 }
             }
         }
+        actions.extend(self.graveyard_mana_ability_actions(base, player));
         actions
+    }
+
+    /// Mana abilities whose cost exiles graveyard cards, after the planned
+    /// sources' offers. Each is offered while enough matching cards remain
+    /// unreserved and the rest of its cost and every pending obligation keep
+    /// a witness without it.
+    fn graveyard_mana_ability_actions(
+        &self,
+        base: &PaymentModel<'_>,
+        player: PlayerId,
+    ) -> Vec<Action> {
+        let activations = self.graveyard_mana_activations(player);
+        if activations.is_empty() {
+            return Vec::new();
+        }
+        let pool = self.pooled_mana(player);
+        let pending = self.payment_obligations_for(player, base);
+        activations
+            .into_iter()
+            .filter(|(permanent, activation)| {
+                self.graveyard_mana_activation_payable(
+                    player, base, *permanent, activation, &pool, &pending,
+                )
+            })
+            .filter_map(|(permanent, activation)| activation.kind.step(permanent).action(player))
+            .collect()
+    }
+
+    /// `player`'s activatable mana abilities whose cost exiles graveyard
+    /// cards, in source and ability order. The payment model never plans
+    /// them (`permanent_mana_activations`).
+    fn graveyard_mana_activations(&self, player: PlayerId) -> Vec<(PermanentId, ManaActivation)> {
+        let _scan = self.board_scan();
+        let board = self.layer_board();
+        let mut triggers = None;
+        let mut activations = Vec::new();
+        for permanent in self.iter_battlefield_permanents(player) {
+            let Some(raw) = board.get(permanent) else {
+                continue;
+            };
+            if raw
+                .activated_abilities
+                .iter()
+                .all(|ability| ability.graveyard_exile().is_none())
+            {
+                continue;
+            }
+            let triggers = triggers.get_or_insert_with(|| self.mana_triggers());
+            let characteristics = self.finalized_view(&board, player, permanent, raw);
+            activations.extend(
+                self.permanent_mana_activations(
+                    player,
+                    permanent,
+                    raw,
+                    &characteristics,
+                    triggers,
+                    true,
+                )
+                .map(|activation| (permanent, activation)),
+            );
+        }
+        activations
+    }
+
+    /// Whether `player` can activate this graveyard-exile mana ability now:
+    /// enough unreserved matching cards, and a witness for its mana cost and
+    /// output beside every pending obligation, its own source reserved.
+    fn graveyard_mana_activation_payable(
+        &self,
+        player: PlayerId,
+        base: &PaymentModel<'_>,
+        permanent: PermanentId,
+        activation: &ManaActivation,
+        pool: &Mana,
+        pending: &[Obligation],
+    ) -> bool {
+        let ManaActivationKind::Activated(index) = activation.kind else {
+            unreachable!("a graveyard-exile cost belongs to an activated ability")
+        };
+        let raw = self.layer_view(permanent);
+        let ability = &raw.activated_abilities[index];
+        let cost = ability
+            .graveyard_exile()
+            .expect("a graveyard-exile mana ability");
+        if self
+            .mana_graveyard_exile_candidates(player, permanent, ability, cost)
+            .len()
+            < usize::from(cost.count)
+        {
+            return false;
+        }
+        // Coupled planning is off whenever a non-simple mana ability is on
+        // the battlefield (`CoupledPayment::new`).
+        debug_assert!(base.coupled.is_none());
+        let mut model = base.clone();
+        model.reserve_mana_activation(
+            permanent,
+            activation.tap_source,
+            activation.sacrifice_source,
+            activation.counter_cost.map(|cost| (cost.kind, cost.amount)),
+        );
+        let mut obligations = PaymentModel::activation_obligations(activation);
+        obligations.extend_from_slice(pending);
+        model.payable(pool.clone(), obligations, SourcePolicy::All)
+    }
+
+    /// The graveyard cards the pending mana activation may exile next,
+    /// grouped by definition. Nothing unless enough remain for the whole
+    /// cost and its mana and output keep a witness.
+    pub(crate) fn mana_exile_cost_actions(&self, player: PlayerId) -> Vec<Action> {
+        let Some(SuspendedResolution {
+            decision:
+                Decision::ManaUpfront {
+                    permanent,
+                    ability_index,
+                    activation,
+                    exiled,
+                    ..
+                },
+            ..
+        }) = &self.state.suspended_decision
+        else {
+            return Vec::new();
+        };
+        let Some(cost) = &activation.exile_from_graveyard else {
+            return Vec::new();
+        };
+        let raw = self.layer_view(*permanent);
+        let mut candidates = self.mana_graveyard_exile_candidates(
+            player,
+            *permanent,
+            &raw.activated_abilities[*ability_index],
+            cost,
+        );
+        let model = self.payment_model(player, None);
+        if candidates.len() < activation.exile_remaining(exiled)
+            || !model.payable(
+                self.pooled_mana(player),
+                self.payment_obligations_for(player, &model),
+                SourcePolicy::All,
+            )
+        {
+            return Vec::new();
+        }
+        candidates.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
+        candidates
+            .into_iter()
+            .map(|object| Action::SelectCard { player, object })
+            .collect()
+    }
+
+    /// Reserve one graveyard card for the pending mana activation's cost.
+    pub(crate) fn pay_mana_exile_cost(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+    ) -> Result<(), AgentError> {
+        if !self
+            .mana_exile_cost_actions(player)
+            .contains(&Action::SelectCard { player, object })
+        {
+            return Err(AgentError("illegal graveyard exile selection".into()));
+        }
+        if let Some(SuspendedResolution {
+            decision: Decision::ManaUpfront { exiled, .. },
+            ..
+        }) = self.state.suspended_decision_mut()
+        {
+            exiled.push(object);
+        }
+        self.advance_mana_upfront()
     }
 
     /// Append fixed sources after the ordinary offers. A committed payment
@@ -5214,6 +5433,7 @@ impl Game {
                 permanent,
                 ability_index,
                 tap_remaining: activation.tap_cost.as_ref().map_or(0, |cost| cost.count),
+                exiled: Vec::new(),
                 activation,
                 resume,
             },
@@ -5303,12 +5523,13 @@ impl Game {
             player,
             ref activation,
             tap_remaining,
+            ref exiled,
             ..
         } = suspended.decision
         else {
             return Ok(());
         };
-        if tap_remaining > 0 {
+        if tap_remaining > 0 || activation.exile_remaining(exiled) > 0 {
             return Ok(());
         }
         // With taps on, a mana-costed activation waits for the payer's taps
@@ -5337,8 +5558,8 @@ impl Game {
     pub(crate) fn pay_mana_upfront(&mut self, player: PlayerId) -> Result<(), AgentError> {
         if matches!(
             self.state.suspended_decision.as_ref().map(|s| &s.decision),
-            Some(Decision::ManaUpfront { activation, tap_remaining: 0, .. })
-                if activation.mana_cost.mana_value == 0
+            Some(Decision::ManaUpfront { activation, tap_remaining: 0, exiled, .. })
+                if activation.mana_cost.mana_value == 0 && activation.exile_remaining(exiled) == 0
         ) {
             let caller = self.state.suspended_decision_mut().take().unwrap();
             self.complete_mana_upfront(caller);
@@ -5377,6 +5598,7 @@ impl Game {
             player,
             permanent,
             activation,
+            exiled,
             resume,
             ..
         } = caller.decision
@@ -5415,14 +5637,20 @@ impl Game {
                 .map(|(kind, count)| (kind, i32::from(count))),
         ];
         let has_counter_cost = counter_costs.iter().any(Option::is_some);
-        if !has_counter_cost && !activation.sacrifice_source {
+        if !has_counter_cost && exiled.is_empty() && !activation.sacrifice_source {
             self.complete_mana_output(output);
             return;
         }
         let mut costs = EffectFrame::new(player, Vec::new());
         costs.bind_source(output.source, output.source);
-        if has_counter_cost {
-            let events = output.source.into_iter().flat_map(|target| {
+        if has_counter_cost || !exiled.is_empty() {
+            // No player gets priority while a mana ability is activated, so
+            // the reserved cards are still the objects chosen (CR 605.3a).
+            let exiles = exiled.iter().map(|&object| {
+                debug_assert_eq!(self.state.zones.zone_of(object), Some(ZoneType::Graveyard));
+                self.zone_move_proposal(object, ZoneType::Exile, Default::default())
+            });
+            let counters = output.source.into_iter().flat_map(|target| {
                 counter_costs
                     .into_iter()
                     .flatten()
@@ -5434,6 +5662,7 @@ impl Game {
                         by: Some(player),
                     })
             });
+            let events: Vec<_> = exiles.chain(counters).collect();
             costs.batch = Some(self.event_batch(EventBinding::None, events));
         }
         if activation.sacrifice_source {

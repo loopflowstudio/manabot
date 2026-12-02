@@ -132,3 +132,14 @@
   cards left after forage (as `cost_after_delve` does) rather than letting
   the stateful-delve coupled planner choose; a board whose mana depends on
   graveyard size may be judged conservatively.
+
+## Slice 16 (R2) — graveyard-exile mana abilities
+- Assumed: the payment planner never plans a mana ability whose cost exiles
+  graveyard cards (the cards are the player's pick, like delve). Such an
+  ability is offered at priority (floats on) and inside any payment's mana
+  step, but castability/activation checks at priority do not count it, so a
+  spell payable only through it is not offered until its mana floats.
+  Reversible: teach the planner a graveyard-card budget if a card needs it.
+- Only the unsupported-cost exclusion for graveyard exile was lifted from
+  `mana_parts`; sacrifice-another, discard, waterbend etc. still make an
+  ability non-mana (pre-existing; no installed card hits them).

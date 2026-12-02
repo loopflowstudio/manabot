@@ -1140,12 +1140,19 @@ impl Game {
                 ability_index,
                 activation,
                 tap_remaining,
+                exiled,
                 ..
             } => {
                 frame.source = self.target_reference(Target::Permanent(*permanent), viewer);
                 frame.ability = Some(*ability_index);
-                if *tap_remaining > 0 {
-                    frame.mode = Some(*tap_remaining);
+                // The unpaid count of the cost being chosen: taps, then
+                // graveyard exiles.
+                let unpaid = match *tap_remaining {
+                    0 => activation.exile_remaining(exiled),
+                    taps => taps,
+                };
+                if unpaid > 0 {
+                    frame.mode = Some(unpaid);
                 }
                 frame.cost(&activation.mana_cost);
             }
@@ -1649,6 +1656,7 @@ mod tests {
                     },
                 )),
                 tap_remaining: 0,
+                exiled: Vec::new(),
                 resume: None,
             },
             Decision::ManaChoice {

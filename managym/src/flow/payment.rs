@@ -22,7 +22,7 @@ use crate::{
     },
     state::{
         ability::{Effect, PaymentCost},
-        card::{ActivatedAbilityDefinition, CardType, SacrificeCost, TapCost},
+        card::{ActivatedAbilityDefinition, CardType, GraveyardExileCost, SacrificeCost, TapCost},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, Mana, ManaCost},
         payment::{How, PaymentReceipt, Toward},
@@ -718,11 +718,68 @@ impl Game {
                 .zone_cards(ZoneType::Hand, player)
                 .next()
                 .is_some())
-            && ability.exile_from_graveyard.as_ref().is_none_or(|cost| {
+            && ability.graveyard_exile().is_none_or(|cost| {
                 self.graveyard_exile_matches(player, &cost.predicate, source, ability, &[])
                     .count()
                     >= usize::from(cost.count)
             })
+    }
+
+    /// The graveyard cards a mana activation's graveyard-exile cost may
+    /// still choose, in graveyard order: matches that no pending payment
+    /// or mana activation, this one included, has already chosen. A mana
+    /// ability activated while paying another cost never takes a card that
+    /// cost reserved (CR 601.2h, 605.3a).
+    pub(crate) fn mana_graveyard_exile_candidates(
+        &self,
+        player: PlayerId,
+        permanent: PermanentId,
+        ability: &ActivatedAbilityDefinition,
+        cost: &GraveyardExileCost,
+    ) -> Vec<ObjectId> {
+        let reserved = self.reserved_graveyard_cards();
+        self.graveyard_exile_matches(
+            player,
+            &cost.predicate,
+            ActivationSource::Permanent(permanent),
+            ability,
+            &reserved,
+        )
+        .collect()
+    }
+
+    /// Every graveyard card a pending cost has chosen to exile: the
+    /// announced payment, each payment in the suspended caller chain and
+    /// each mana activation's own choices.
+    fn reserved_graveyard_cards(&self) -> Vec<ObjectId> {
+        let mut reserved = Vec::new();
+        if let Some(suspended) = &self.state.suspended_decision {
+            for caller in suspended.continuation() {
+                let ResolutionRef::Decision(decision) = caller else {
+                    continue;
+                };
+                match decision {
+                    Decision::Payment(PaymentProgress { receipt, .. }) => {
+                        reserved.extend(reserved_graveyard_exiles(receipt));
+                    }
+                    Decision::ManaSpend { completion, .. } => match completion.as_ref() {
+                        SpendCompletion::Announced(Payment { receipt, .. })
+                        | SpendCompletion::Resolution(PaymentProgress { receipt, .. }) => {
+                            reserved.extend(reserved_graveyard_exiles(receipt));
+                        }
+                        SpendCompletion::Upfront(_) | SpendCompletion::Foretell(_) => {}
+                    },
+                    Decision::ManaUpfront { exiled, .. } => {
+                        reserved.extend(exiled.iter().copied());
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if let Some(PendingChoice::Pay { payment, .. }) = &self.pending_choice {
+            reserved.extend(reserved_graveyard_exiles(&payment.receipt));
+        }
+        reserved
     }
 
     /// What `player` may choose next for a pending graveyard-exile cost:
@@ -969,11 +1026,7 @@ impl Game {
                 if let Some(cost) = &ability.sacrifice {
                     owed.push(CostComponent::Sacrifice(cost.clone(), Toward::Printed));
                 }
-                if let Some(cost) = ability
-                    .exile_from_graveyard
-                    .as_ref()
-                    .filter(|c| c.count > 0)
-                {
+                if let Some(cost) = ability.graveyard_exile() {
                     owed.push(CostComponent::ExileFromGraveyard {
                         predicate: cost.predicate.clone(),
                         remaining: cost.count,
