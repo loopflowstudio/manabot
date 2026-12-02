@@ -655,9 +655,11 @@ impl Game {
             };
             if reduction.first_on_own_turn
                 && (self.active_player() != player
-                    || self.state.turn.spells_cast[player.0].iter().any(|cast| {
-                        self.recorded_cast_matches_predicate(*cast, &reduction.predicate)
-                    }))
+                    || self.state.turn.casts.this_turn[player.0]
+                        .iter()
+                        .any(|cast| {
+                            self.recorded_cast_matches_predicate(*cast, &reduction.predicate)
+                        }))
             {
                 return;
             }
@@ -1706,7 +1708,7 @@ impl Game {
         };
         // Recorded before the move, so its invalidation precedes the move's
         // board reads; the move then names the stack appearance.
-        self.state.turn.spells_cast[player.0].push(crate::flow::turn::RecordedCast {
+        self.state.turn.casts_mut().this_turn[player.0].push(crate::flow::turn::RecordedCast {
             object,
             profile: cast.profile,
         });

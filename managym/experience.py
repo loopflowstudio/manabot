@@ -484,6 +484,9 @@ class LegacyPermanentView(ProtocolModel):
         default=False, exclude_if=lambda value: not value
     )
     transforms: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    back_face_up: bool | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     exhausted_abilities: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     loyalty_activated_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
@@ -654,6 +657,7 @@ class LegacyPlayerView(ProtocolModel):
         exclude_if=lambda value: value == PlayerTurnHistoryView(),
     )
     spells_cast: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    spells_cast_last_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     hexproof: bool = Field(default=False, exclude_if=lambda value: not value)

@@ -883,6 +883,8 @@ pub(super) struct WirePermanentData {
     pub chosen: Option<crate::state::permanent::EntryChoice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub front_mana_value: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_face_up: Option<bool>,
     /// Effective colors when a layer changes the copiable colors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<Vec<String>>,
@@ -1105,6 +1107,7 @@ impl From<WirePermanentData> for PermanentData {
         Self {
             chosen: w.chosen,
             front_mana_value: w.front_mana_value,
+            back_face_up: w.back_face_up,
             colors: w.colors,
             keyword_counter_timestamps: w.keyword_counter_timestamps,
             transforms: w.transforms,
@@ -1189,6 +1192,7 @@ impl Serialize for PermanentData {
         WirePermanentData {
             chosen: self.chosen.clone(),
             front_mana_value: self.front_mana_value,
+            back_face_up: self.back_face_up,
             colors: self.colors.clone(),
             keyword_counter_timestamps: self.keyword_counter_timestamps.clone(),
             transforms: self.transforms,

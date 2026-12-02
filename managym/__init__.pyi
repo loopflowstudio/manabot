@@ -1095,6 +1095,7 @@ class Player:
     turn_history: PlayerTurnHistory
     # Spells this player cast this turn.
     spells_cast: int
+    spells_cast_last_turn: int
     # Extra turns this player will take after this one (CR 500.7).
     extra_turns: int
     # Additional combat phases still to come this turn (active player only).
@@ -1273,6 +1274,7 @@ class Permanent:
     is_token: bool
     colors: list[str] | None
     keyword_counter_timestamps: dict[str, int]
+    back_face_up: bool | None
     transforms: int
     id: int
     registry_key: int

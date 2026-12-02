@@ -193,6 +193,12 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             "When {} enters the battlefield",
             subject_description(subject, attached)
         ),
+        TriggerCondition::Transforms { subject, into, or_enters } => {
+            let who = subject_description(subject, attached);
+            let enters = if *or_enters { "enters or " } else { "" };
+            let into = into.as_ref().map(|name| format!(" into {name}")).unwrap_or_default();
+            format!("Whenever {who} {enters}transforms{into}")
+        }
         TriggerCondition::Dies { subject } => format!("When {} dies", subject_description(subject, attached)),
         TriggerCondition::Blocks { subject, attacker } => {
             let subject = subject_description(subject, attached);
@@ -967,6 +973,12 @@ fn relation_description(relation: Option<crate::state::ability::TargetRelation>)
         Some(TargetRelation::AttachedToEarlier(clause)) => {
             format!(" attached to the target of clause {}", clause + 1)
         }
+        Some(TargetRelation::SameControllerAs(clause)) => {
+            format!(
+                ", controlled by the player or permanent's controller from clause {}",
+                clause + 1
+            )
+        }
         Some(TargetRelation::DifferentControllerFrom(clause)) => {
             format!(
                 " controlled by a different player than the target of clause {}",
@@ -1011,6 +1023,7 @@ fn target_description(t: &TargetSpec) -> String {
         TargetSpec::Creature => "creature".into(),
         TargetSpec::AnyTarget => "any target".into(),
         TargetSpec::PlayerOrPlaneswalker => "player or planeswalker".into(),
+        TargetSpec::OpponentOrPlaneswalker => "opponent or planeswalker".into(),
         TargetSpec::Spell => "spell".into(),
         TargetSpec::SpellMatching { predicate } => predicate_description(predicate, "spell"),
         TargetSpec::CreatureOrSpell => "creature or spell".into(),
@@ -1056,6 +1069,7 @@ fn player_description(player: &PlayerSelector) -> String {
 
 fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> String {
     match selector {
+        ObjectSelector::AllTargets => "all targets".into(),
         ObjectSelector::ClauseTarget(index) => format!("the targets of clause {}", index + 1),
         ObjectSelector::ExactSource => "this object".into(),
         ObjectSelector::This => "this".into(),
@@ -1427,6 +1441,14 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of {} you cast before the triggering spell this turn",
             predicate_description(predicate, "spells")
         ),
+        EffectValue::SpellsCastLastTurn { by } => match by {
+            crate::state::ability::CastBy::AllPlayers => {
+                "the number of spells cast last turn".into()
+            }
+            crate::state::ability::CastBy::MostByOnePlayer => {
+                "the most spells one player cast last turn".into()
+            }
+        },
         EffectValue::SpellsCastThisTurn => "the number of spells you've cast this turn".into(),
         EffectValue::TargetDivision => "the divided amount".into(),
     }

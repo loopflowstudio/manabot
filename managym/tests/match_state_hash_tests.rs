@@ -1,12 +1,15 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use rand::{RngCore, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use managym::{
     cards::content_pack::{default_content_pack, ContentPack},
+    flow::turn::RecordedCast,
     state::{
-        card::{CardDefId, CardDefinition, Keyword, Keywords, PrintedCharacteristics},
+        card::{
+            CardDefId, CardDefinition, Keyword, Keywords, PrintedCharacteristics, SpellProfile,
+        },
         game_object::{PlayerId, PublicId},
         permanent::{CounterKind, Counters},
         stack_object::{SpellOnStack, StackObject},
@@ -182,6 +185,14 @@ fn meaningful_mutable_facts_change_the_hash() {
         CardDefId((original_id.0 + 1) % default_content_pack().len() as u32);
     assert_ne!(baseline, definition.state.deterministic_hash());
 
+    let mut previous_cast = game.clone();
+    Arc::make_mut(&mut previous_cast.state.turn.casts).last_turn[0].push(RecordedCast {
+        object,
+        profile: SpellProfile::Front,
+    });
+    assert_ne!(baseline, previous_cast.state.deterministic_hash());
+    assert_eq!(baseline, game.state.deterministic_hash());
+
     let mut rng = game.clone();
     rng.state.rng = ChaCha8Rng::seed_from_u64(0xd1ff_e2e1);
     assert_ne!(baseline, rng.state.deterministic_hash());
@@ -349,6 +360,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
 
     let mut activated = ActivatedAbilityOnStack {
         effects: Vec::new(),
+        copy_ability: None,
         program: false,
         source_transforms: 0,
         inherited_from: None,

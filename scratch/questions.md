@@ -65,3 +65,16 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
     The ledger guard uses MTG-588's module registry and MTG-589's three
     statuses, with issue references on ignored tests. The parent casting
     decision is recorded at `9b92aadc4:scratch/questions.md`.
+22. Inline vectors for both turns failed the `Game` size assertion. Share
+    one copy-on-write cast record across snapshots and rotate the two sets
+    of vectors when the next turn starts. Last-turn counts do not pin
+    objects during action folding.
+23. A transform event names one permanent. Huntmaster's single ability
+    listens to entry and transform events. Ravager uses one damage
+    instruction over the two clauses so both recipients are affected
+    together. Delver uses the existing private top-card selection and an
+    explicit reveal, including when the player chooses to reveal a land.
+24. Publish the physical face up under copies as a permanent observation
+    column. It lets the reader distinguish a double-faced copy from a
+    single-faced Clone with the same shown characteristics. Face-down
+    observations omit the field.

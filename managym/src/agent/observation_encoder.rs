@@ -565,6 +565,7 @@ fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
         Integer(i64::from(history.loyalty_abilities_activated));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
     row[turn_state::SPELLS_CAST] = Scalar(player.spells_cast as f32 / 10.0);
+    row[turn_state::SPELLS_CAST_LAST_TURN] = Scalar(player.spells_cast_last_turn as f32);
     for class in player
         .restricted_mana
         .iter()
@@ -818,6 +819,12 @@ fn encode_permanent_features(permanent: &PermanentData, is_mine: Cell, out: &mut
     out[permanent::ATTACKED_THIS_TURN] = flag(permanent.attacked_this_turn);
     out[permanent::ENTERED_THIS_TURN] = flag(permanent.entered_this_turn);
     out[permanent::MANA_VALUE] = Scalar(f32::from(permanent.mana_value()) / 10.0);
+    out[permanent::DOUBLE_FACED_ORIENTATION] =
+        Integer(
+            permanent
+                .back_face_up
+                .map_or(0, |back| if back { 2 } else { 1 }),
+        );
     out[permanent::IS_LAND] = flag(card.card_types.is_land);
     out[permanent::IS_CREATURE] = flag(card.card_types.is_creature);
     out[permanent::IS_ARTIFACT] = flag(card.card_types.is_artifact);
@@ -1811,6 +1818,7 @@ mod tests {
                 keeps_red_mana: false,
                 turn_history: Default::default(),
                 spells_cast: 0,
+                spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
                 combat_mana: 0,
@@ -1852,6 +1860,7 @@ mod tests {
                 keeps_red_mana: false,
                 turn_history: Default::default(),
                 spells_cast: 0,
+                spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
                 combat_mana: 0,

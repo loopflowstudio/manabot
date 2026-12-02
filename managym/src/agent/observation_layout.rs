@@ -281,6 +281,7 @@ columns! { turn_state {
     13: NONLAND_PERMANENTS_LEFT => ("nonland_permanents_left", ValueLayout::COUNT),
     14: WARPED_THIS_TURN => ("warped_this_turn", ValueLayout::FLAG),
     15: LOYALTY_ABILITIES_ACTIVATED => ("loyalty_abilities_activated", ValueLayout::COUNT),
+    16: SPELLS_CAST_LAST_TURN => ("spells_cast_last_turn", ValueLayout::COUNT),
 } }
 
 columns! { card {
@@ -407,6 +408,7 @@ columns! { permanent {
     59: PRINTED_LOYALTY => ("printed_loyalty", ValueLayout::COUNT),
     60: LOYALTY_ACTIVATED_THIS_TURN => ("loyalty_activated_this_turn", ValueLayout::FLAG),
     61: ATTACKED_PERMANENT => ("attacked_permanent", ValueLayout::OBJECT_REFERENCE),
+    62: DOUBLE_FACED_ORIENTATION => ("double_faced_orientation", ValueLayout::new(ValueKind::Category { size: 3 }, "Physical face up for a double-faced permanent", "0 neither, 1 front, 2 back")),
 } }
 
 // One row per spell or ability on the stack, top first (input v11). The

@@ -686,6 +686,10 @@ Historical captures whose object identity is missing or ambiguous are refused.
 Academy's retained `base_power`/`base_toughness` fields still mean effective
 P/T, matching their existing serialized meaning.
 
+A face-up double-faced permanent reports its physical orientation in
+`back_face_up`, including under a copy effect. The v11 permanent row stores
+`double_faced_orientation` as 1 for front or 2 for back. Other rows use 0.
+
 The object table is players, agent cards, opponent cards, agent permanents,
 opponent permanents, then the stack. The encoder indexes a battlefield object's
 `object_id` and a spell's `object_id` to its permanent or stack row. Selection,
@@ -694,10 +698,13 @@ holds the object's state. Unambiguous historical JSON is normalized to this
 observation shape before encoding.
 
 Turn-level state is always present in `player_turn_state` and
-`card_turn_state` (including life lost this turn, spells cast this turn and last
-turn, mana spent casting, life-gain/creature-death/departure counts, Powerstone
+`card_turn_state` (including life lost this turn, spells cast this turn,
+mana spent casting, life-gain/creature-death/departure counts, Powerstone
 mana that can't be spent on nonartifact spells, and graveyard cards put there
-from the battlefield this turn). The model appends each seat's
+from the battlefield this turn). The unscaled `spells_cast_last_turn` column
+counts each seat's casts during the preceding turn taken, including an extra
+turn. It includes spells that were countered and spells cast outside their
+caster's own turn. The model appends each seat's
 `player_turn_state` row to its player row and each `card_turn_state` value to
 its card row before embedding them.
 
@@ -714,7 +721,7 @@ dtypes).
 | --- | --- | --- |
 | `agent_player`, `opponent_player` | 1 × 76 | Player state and public game disclosure |
 | `agent_cards`, `opponent_cards` | 60 × 58 (`cards_per_player`) | Cards outside the battlefield and stack |
-| `agent_permanents`, `opponent_permanents` | 256 × 62 (`permanents_per_player`) | Permanents with their characteristics |
+| `agent_permanents`, `opponent_permanents` | 256 × 63 (`permanents_per_player`) | Permanents with their characteristics |
 | `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
 | `player_turn_state`, `card_turn_state` | 2 × 17, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
 | `relations` | 256 × 52 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |

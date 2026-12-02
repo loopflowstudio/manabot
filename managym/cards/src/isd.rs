@@ -1,7 +1,9 @@
 //! Innistrad.
+use managym_cards_shared::werewolf_upkeep;
 use managym_state::ability::{
-    Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
-    PaymentCost, Per, PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
+    ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, TargetSpec, TriggerCondition,
+    TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardDefinition, CardType,
@@ -9,7 +11,7 @@ use managym_state::card::{
     SpellCostReduction, StaticAbility, StaticScope,
 };
 use managym_state::effect::{EffectDuration, Modification};
-use managym_state::mana::ManaCost;
+use managym_state::mana::{Color, ManaCost};
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
@@ -26,6 +28,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         heartless_summoning(),
         olivia_voldaren(),
         essence_of_the_wild(),
+        delver_of_secrets(),
+        village_ironsmith(),
+        instigator_gang(),
     ]
 }
 
@@ -340,6 +345,143 @@ fn heartless_summoning() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
+        ..Default::default()
+    }
+}
+
+fn delver_of_secrets() -> CardDefinition {
+    let top = ObjectSelector::LibraryTop(Box::new(1.into()));
+    CardDefinition {
+        key: "isd.delver_of_secrets",
+        scryfall_id: "11bf83bb-c95b-4b4f-9a56-ce7a1816307a",
+        printed: PrintedCharacteristics {
+            name: "Delver of Secrets".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Wizard".into()],
+            power: Some(1),
+            toughness: Some(1),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                effects: vec![Effect::SelectCards {
+                    from: top.clone(),
+                    predicate: CardPredicate::default(),
+                    max_mana_value: None,
+                    min: 0,
+                    max: 1.into(),
+                    effects: vec![
+                        Effect::Reveal { what: top },
+                        Effect::If {
+                            condition: Condition::compare(
+                                EffectValue::Objects {
+                                    of: Box::new(ObjectSelector::Selected),
+                                    predicate: Some(CardPredicate::instant_or_sorcery()),
+                                    in_zone: None,
+                                },
+                                CompareOp::Eq,
+                                1,
+                            ),
+                            then: vec![Effect::TransformSource],
+                            otherwise: vec![],
+                        },
+                    ],
+                    if_declined: vec![],
+                }],
+            }],
+            text_box: "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.".into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Insectile Aberration".into(),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Insect".into()],
+            power: Some(3),
+            toughness: Some(2),
+            color_override: Some([Color::Blue].into()),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            text_box: "Flying".into(),
+            ..Default::default()
+        })),
+        ..Default::default()
+    }
+}
+
+fn village_ironsmith() -> CardDefinition {
+    let (front_upkeep, front_text) = werewolf_upkeep(false);
+    let (back_upkeep, back_text) = werewolf_upkeep(true);
+    CardDefinition {
+        key: "isd.village_ironsmith",
+        scryfall_id: "cd5435d0-789f-4c42-8efc-165c072404a2",
+        printed: PrintedCharacteristics {
+            name: "Village Ironsmith".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Werewolf".into()],
+            power: Some(1),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::FirstStrike]),
+            abilities: vec![front_upkeep],
+            text_box: format!("First strike\n{front_text}"),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Ironfang".into(),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Werewolf".into()],
+            power: Some(3),
+            toughness: Some(1),
+            color_override: Some([Color::Red].into()),
+            keywords: Keywords::of(&[Keyword::FirstStrike]),
+            abilities: vec![back_upkeep],
+            text_box: format!("First strike\n{back_text}"),
+            ..Default::default()
+        })),
+        ..Default::default()
+    }
+}
+
+fn instigator_gang() -> CardDefinition {
+    let (front_upkeep, front_text) = werewolf_upkeep(false);
+    let (back_upkeep, back_text) = werewolf_upkeep(true);
+    let boost_attackers = |power| {
+        StaticAbility::continuous(
+            StaticScope::YouControl(CardPredicate {
+                attacking: true,
+                ..CardPredicate::creature()
+            }),
+            None,
+            vec![Modification::pump(power, 0)],
+        )
+    };
+    CardDefinition {
+        key: "isd.instigator_gang",
+        scryfall_id: "bb90a6f1-c7f2-4c2e-ab1e-59c5c7937841",
+        printed: PrintedCharacteristics {
+            name: "Instigator Gang".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Werewolf".into()],
+            power: Some(2),
+            toughness: Some(3),
+            statics: vec![boost_attackers(1)],
+            abilities: vec![front_upkeep],
+            text_box: format!("Attacking creatures you control get +1/+0.\n{front_text}"),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Wildblood Pack".into(),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Werewolf".into()],
+            power: Some(5),
+            toughness: Some(5),
+            color_override: Some([Color::Red].into()),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            statics: vec![boost_attackers(3)],
+            abilities: vec![back_upkeep],
+            text_box: format!("Trample\nAttacking creatures you control get +3/+0.\n{back_text}"),
+            ..Default::default()
+        })),
         ..Default::default()
     }
 }

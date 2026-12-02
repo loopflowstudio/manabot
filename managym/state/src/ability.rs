@@ -226,6 +226,15 @@ pub enum TriggerCondition {
     EntersTheBattlefield {
         subject: TriggerSubject,
     },
+    /// The subject turns to its other face (CR 701.27), optionally to a named
+    /// face. Some abilities also trigger when the subject enters.
+    Transforms {
+        subject: TriggerSubject,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        into: Option<String>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        or_enters: bool,
+    },
     /// "When [subject] dies." — battlefield to graveyard (CR 700.4).
     Dies {
         subject: TriggerSubject,
@@ -1075,6 +1084,13 @@ impl Aggregate {
     }
 }
 
+/// How to count casts across seats during the previous turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum CastBy {
+    AllPlayers,
+    MostByOnePlayer,
+}
+
 /// A resolution-time quantity relative to the effect controller.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum EffectValue {
@@ -1149,6 +1165,10 @@ pub enum EffectValue {
     PermanentsSacrificedThisTurn,
     /// "The number of spells you've cast this turn."
     SpellsCastThisTurn,
+    /// Spells cast during the immediately preceding turn (CR 500.7).
+    SpellsCastLastTurn {
+        by: CastBy,
+    },
     /// Matching casts by the controller strictly before the triggering spell.
     SpellsCastBeforeTriggering(CardPredicate),
     /// The total power of the creatures tapped to pay the resolving
@@ -1319,6 +1339,8 @@ pub enum ObjectSelector {
     Target(TargetSpec),
     /// The legal targets of a specified clause, independent of the cursor.
     ClauseTarget(usize),
+    /// All eligible targets across the frame's targeting clauses.
+    AllTargets,
     /// All eligible targets of the active clause, acted on by one instruction
     /// ("put a counter on each target"). Unlike `ForEachTarget`, this does not
     /// run a separate instruction sequence or commit a separate event per slot.
@@ -1537,6 +1559,7 @@ impl ObjectSelector {
             Self::This
             | Self::ExactSource
             | Self::ClauseTarget(_)
+            | Self::AllTargets
             | Self::Triggering
             | Self::Attached
             | Self::CreatedThisWay
@@ -2425,6 +2448,8 @@ pub enum TargetSpec {
     AnyTarget,
     /// "target player or planeswalker".
     PlayerOrPlaneswalker,
+    /// "target opponent or planeswalker".
+    OpponentOrPlaneswalker,
     Spell,
     /// "target spell or ability with a single target".
     SpellOrAbilityWithSingleTarget,
@@ -2514,6 +2539,9 @@ pub enum TargetRelation {
     /// other than that of the clause's targets. At resolution both sides
     /// become illegal together, read from last known information.
     DifferentControllerFrom(usize),
+    /// A permanent controlled by the earlier target player or by the
+    /// current or last known controller of the earlier target permanent.
+    SameControllerAs(usize),
 }
 
 impl ObjectSelector {
@@ -3813,6 +3841,7 @@ impl TriggerCondition {
             | Self::Expend(_)
             | Self::SpellTargetsOnlyThis { .. }
             | Self::EntersTheBattlefield { .. }
+            | Self::Transforms { .. }
             | Self::Dies { .. }
             | Self::LeavesTheBattlefield { .. }
             | Self::Attacks { .. }

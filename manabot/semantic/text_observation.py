@@ -982,6 +982,8 @@ class _Renderer:
                 lines.append("Keeps unspent red mana until end of turn.")
             if history := _turn_history(player):
                 lines.append(f"This turn: {history}.")
+            if count := player.spells_cast_last_turn:
+                lines.append(f"Last turn: cast {count} spell{'' if count == 1 else 's'}.")
             if player.extra_turns:
                 lines.append(
                     f"Will take {player.extra_turns} extra turn(s) after this one."
@@ -1202,6 +1204,9 @@ class _Renderer:
                 parts.append(f"{ability} from {label}")
         if permanent.abilities_lost:
             parts.append("has lost all abilities")
+        if permanent.back_face_up is not None:
+            face = "back" if permanent.back_face_up else "front"
+            parts.append(f"double-faced with {face} face up")
         if permanent.transforms:
             parts.append(f"transformed {permanent.transforms} times")
         for index, count in permanent.ability_resolutions:

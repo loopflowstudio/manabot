@@ -116,9 +116,12 @@ pub struct PlayerData {
     /// What this player has done this turn (public: every event in it was).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub turn_history: PlayerTurnHistory,
-    /// Spells this player cast this turn (`TurnState::spells_cast`).
+    /// Spells this player cast this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
+    /// Spells this player cast during the preceding turn.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub spells_cast_last_turn: u32,
     /// Extra turns this player will take after this one (CR 500.7).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub extra_turns: u32,
@@ -888,6 +891,8 @@ pub struct PermanentData {
     pub chosen: Option<crate::state::permanent::EntryChoice>,
     /// Mana value from the front of a transformed permanent (CR 202.3b).
     pub front_mana_value: Option<u8>,
+    /// Which physical face is up, when the object shows one of two faces.
+    pub back_face_up: Option<bool>,
     pub characteristics: CharacteristicsData,
     /// Underlying object identity; absent only during historical decoding.
     pub object_id: Option<i32>,
@@ -1565,7 +1570,8 @@ impl Observation {
                 .collect(),
             keeps_red_mana: game.keeps_unspent_mana(player, crate::state::mana::Color::Red),
             turn_history: game.state.turn.history[player.0],
-            spells_cast: game.state.turn.spells_cast[player.0].len() as u32,
+            spells_cast: game.state.turn.casts.this_turn[player.0].len() as u32,
+            spells_cast_last_turn: game.state.turn.casts.last_turn[player.0].len() as u32,
             extra_turns: game
                 .state
                 .turn
@@ -1818,9 +1824,10 @@ impl Observation {
         let printed_abilities = (permanent.object, face, 0)..=(permanent.object, face, usize::MAX);
         let pdat = PermanentData {
             chosen: permanent.chosen.as_deref().cloned(),
-            front_mana_value: (object
-                .form_faces()
-                .is_some_and(|faces| faces.back_up && !faces.front.1.modal_back)
+            back_face_up: default_content_pack()
+                .transforming_faces(object)
+                .map(|faces| faces.back_up),
+            front_mana_value: (object.front_face_mana_cost_applies()
                 || game.state.zones.melded_card(permanent.object).is_some())
             .then(|| game.object_mana_value(permanent.object)),
             colors: (Color::bits(&characteristics.colors) != object.color_bits()).then(|| {
@@ -2535,6 +2542,7 @@ impl Observation {
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::BlocksAssigned { .. }
             | GameEvent::CardCycled { .. }
+            | GameEvent::PermanentTransformed { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
         }
     }

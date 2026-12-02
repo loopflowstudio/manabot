@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use crate::state::{
     ability::{Actor, GrantClock, PlayerControlDuration},
@@ -325,6 +325,21 @@ impl serde::Serialize for RecordedCast {
     }
 }
 
+/// Ordered casts by seat for the current and previous turns. Shared by
+/// game snapshots until a spell is cast or the turn changes.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct TurnCasts {
+    #[serde(rename = "spells_cast")]
+    pub this_turn: [Vec<RecordedCast>; 2],
+    /// The preceding turn taken, including an extra turn (CR 500.7).
+    #[serde(rename = "previous_spells_cast", skip_serializing_if = "no_casts")]
+    pub last_turn: [Vec<RecordedCast>; 2],
+}
+
+fn no_casts(casts: &[Vec<RecordedCast>; 2]) -> bool {
+    casts.iter().all(Vec::is_empty)
+}
+
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct TurnState {
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -332,8 +347,8 @@ pub struct TurnState {
     pub active_player: PlayerId,
     pub turn_number: u32,
     pub lands_played: u32,
-    /// Each player's casts this turn, in order (CR 601.2).
-    pub spells_cast: [Vec<RecordedCast>; 2],
+    #[serde(flatten)]
+    pub casts: Arc<TurnCasts>,
     /// Each player's history this turn, by player index. Resets every turn.
     pub history: [PlayerTurnHistory; 2],
     /// Graveyard objects put there this turn, paired with whether they came
@@ -388,9 +403,13 @@ pub struct TurnState {
 }
 
 impl TurnState {
+    pub(super) fn casts_mut(&mut self) -> &mut TurnCasts {
+        Arc::make_mut(&mut self.casts)
+    }
+
     /// Earlier casts by this player, bounded by the exact stack appearance.
     pub fn casts_before(&self, caster: PlayerId, spell: ObjectId) -> Option<&[RecordedCast]> {
-        let casts = &self.spells_cast[caster.0];
+        let casts = &self.casts.this_turn[caster.0];
         let index = casts.iter().position(|cast| cast.object == spell)?;
         Some(&casts[..index])
     }
@@ -435,7 +454,7 @@ impl TurnState {
             active_player,
             turn_number: 1,
             lands_played: 0,
-            spells_cast: [Vec::new(), Vec::new()],
+            casts: Default::default(),
 
             attacks_this_turn: Vec::new(),
             damage_pairs: Default::default(),
@@ -608,7 +627,9 @@ impl TurnState {
         self.attacks_this_turn.clear();
         self.history = Default::default();
         self.graveyard_arrivals.clear();
-        self.spells_cast = [Vec::new(), Vec::new()];
+        let casts = self.casts_mut();
+        std::mem::swap(&mut casts.last_turn, &mut casts.this_turn);
+        casts.this_turn.iter_mut().for_each(Vec::clear);
         self.ability_resolutions_this_turn.clear();
         self.ability_triggers_this_turn.clear();
         self.used_trigger_grants.0.clear();

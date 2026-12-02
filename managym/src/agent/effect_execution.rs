@@ -121,6 +121,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "contribution",
     "controller",
     "copy definition",
+    "copy overrides faces",
     "copy exceptions",
     "copy front face",
     "counter on decline",
@@ -1122,6 +1123,7 @@ impl<'a> Projection<'a> {
                                 definition_id,
                                 definition,
                                 faces,
+                                copy_overrides_faces,
                                 copy,
                             } = values;
                             self.reference(
@@ -1146,6 +1148,9 @@ impl<'a> Projection<'a> {
                                         ..Default::default()
                                     },
                                 );
+                            }
+                            if *copy_overrides_faces {
+                                self.field("copy overrides faces", &true);
                             }
                             self.field("copy exceptions", &(copy, exceptions));
                             self.note(|| {

@@ -484,6 +484,8 @@ pub struct LegacyPermanentView {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub transforms: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_face_up: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub types: Option<LegacyCardTypesView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_token: Option<bool>,
@@ -687,6 +689,9 @@ pub struct LegacyPlayerView {
     /// Spells this player cast this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
+    /// Spells this player cast during the preceding turn.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub spells_cast_last_turn: u32,
     /// Extra turns this player will take after this one.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub extra_turns: u32,

@@ -230,6 +230,48 @@ Scryfall shell conformance with the temporary overlay, and effect and static
 token coverage. The catalog refresh, semantic receipts, Python extension,
 and pinned pilot remain in Pass 4.
 
+## Pass 3e Werewolves and physical faces
+
+The five debut definitions are Huntmaster of the Fells, Afflicted Deserter,
+Delver of Secrets, Village Ironsmith, and Instigator Gang. Huntmaster creates
+the 2/2 green Wolf linked from its Dark Ascension printing.
+
+| Scope | Tested | Needs | Out of scope |
+| --- | ---: | ---: | ---: |
+| All 278 examples | 126 | 96 | 56 |
+| 144 examples for MTG-589 | 80 | 64 | 0 |
+
+- CR 202.3b #1–#3 compares Ravager, Clone, and Insectile Aberration. Delver's
+  optional reveal stays private on decline. Copied Insectile Aberration
+  keeps its physical orientation, uses the copied mana value of zero, and
+  restores Delver's printing on departure. The Huntmaster scenario also
+  checks linked damage targets and the last-turn counts from both seats.
+- CR 701.27c #1 keeps Village Ironsmith's pump through its transform to
+  Ironfang and clears it at turn end. CR 701.27d #1 follows both Wildblood
+  Pack and its Clone through turns with split and same-player casts.
+- CR 707.8a #1 copies both sides of Afflicted Deserter. A back-face token
+  enters without the transform trigger. Transforming into Werewolf
+  Ransacker offers destruction after targeting and deals damage only after
+  the artifact reaches a graveyard.
+
+Keeping both turns' vectors inline tripped the existing `Game` size
+assertion. The two turns now share one copy-on-write cast record. The first
+compiles also found a missing import, a missing trigger-token witness, and a
+test reading an optional name override. Shell conformance initially read a
+stale Glasspool Mimic row from the temporary snapshot. Giving committed
+fixture rows precedence fixed the overlay.
+
+All 14 focused checks passed across the runs in the registered debug
+targets. These include all six ledger scenarios, the Essence of the Wild
+entry orientation regression, shell conformance, and the observation and
+learning-token guards. The hash target exposed a stale activation fixture
+from the retained-copy pass. After restoring its missing field, five
+additional checks passed for hash sensitivity, deterministic traces,
+activation serialization, current-turn cast order, and printing IDs.
+Python files passed syntax checks. The permanent
+fixture refresh, Python extension, pinned pilot, and semantic receipts
+remain in Pass 4.
+
 ## MTG-588 split card targets
 
 The first post-sync compile found that the False Demise, Otherworldly Journey,

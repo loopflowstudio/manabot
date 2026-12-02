@@ -1118,6 +1118,8 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub spells_cast: u32,
     #[pyo3(get, set)]
+    pub spells_cast_last_turn: u32,
+    #[pyo3(get, set)]
     pub extra_turns: u32,
     #[pyo3(get, set)]
     pub additional_combats: u32,
@@ -1404,6 +1406,7 @@ impl From<PlayerData> for PyPlayer {
             keeps_red_mana: value.keeps_red_mana,
             turn_history: value.turn_history,
             spells_cast: value.spells_cast,
+            spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
             hexproof: value.hexproof,
@@ -1450,6 +1453,7 @@ impl From<PyPlayer> for PlayerData {
             keeps_red_mana: value.keeps_red_mana,
             turn_history: value.turn_history,
             spells_cast: value.spells_cast,
+            spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
             hexproof: value.hexproof,
@@ -1969,6 +1973,14 @@ impl PyPermanent {
     #[setter]
     fn set_keyword_counter_timestamps(&mut self, value: BTreeMap<String, i32>) {
         self.data.keyword_counter_timestamps = value;
+    }
+    #[getter]
+    fn back_face_up(&self) -> Option<bool> {
+        self.data.back_face_up
+    }
+    #[setter]
+    fn set_back_face_up(&mut self, value: Option<bool>) {
+        self.data.back_face_up = value;
     }
     #[getter]
     fn transforms(&self) -> u32 {

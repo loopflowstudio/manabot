@@ -586,8 +586,16 @@ impl Game {
                             .count() as i32
                     })
             }
+            EffectValue::SpellsCastLastTurn { by } => {
+                use crate::state::ability::CastBy;
+                let counts = self.state.turn.casts.last_turn.each_ref().map(Vec::len);
+                match by {
+                    CastBy::AllPlayers => counts.into_iter().sum::<usize>() as i32,
+                    CastBy::MostByOnePlayer => counts[0].max(counts[1]) as i32,
+                }
+            }
             EffectValue::SpellsCastThisTurn => {
-                self.state.turn.spells_cast[controller.0].len() as i32
+                self.state.turn.casts.this_turn[controller.0].len() as i32
             }
             EffectValue::OwnedPermanentsOpponentsControl => self
                 .iter_battlefield_permanents(PlayerId(1 - controller.0))
@@ -1190,6 +1198,14 @@ impl Game {
         }
         let slots: Option<Vec<ResolutionTarget>> = match what {
             ObjectSelector::Targets(_) => Some(frame.active_targets().collect()),
+            ObjectSelector::AllTargets => Some(
+                frame
+                    .targets
+                    .iter()
+                    .copied()
+                    .filter(|slot| slot.legal)
+                    .collect(),
+            ),
             ObjectSelector::ClauseTarget(index) => Some(
                 frame
                     .targets
@@ -2501,7 +2517,8 @@ impl Game {
                 if *retain_ability {
                     exceptions.push(frame.copy_ability.as_deref()?.clone());
                 }
-                self.state[source].become_copy_of_values(values, &exceptions);
+                let faces = default_content_pack().transforming_faces(&self.state[source]);
+                self.state[source].become_copy_of_values(values, faces, &exceptions);
                 self.refresh_control();
                 None
             }
@@ -3300,6 +3317,12 @@ impl Game {
                 .and_then(|target| self.target_object(target))
                 .into_iter()
                 .collect(),
+            ObjectSelector::AllTargets => frame
+                .targets
+                .iter()
+                .filter(|slot| slot.legal && self.target_is_present(slot.target))
+                .filter_map(|slot| self.target_object(slot.target))
+                .collect(),
             ObjectSelector::ClauseTarget(index) => frame
                 .targets
                 .iter()
@@ -3750,7 +3773,7 @@ impl Game {
                 TargetSpec::Player | TargetSpec::AnyTarget | TargetSpec::PlayerOrPlaneswalker => {
                     true
                 }
-                TargetSpec::Opponent => player != controller,
+                TargetSpec::Opponent | TargetSpec::OpponentOrPlaneswalker => player != controller,
                 _ => false,
             },
             Target::StackSpell(object_id) => {
@@ -3876,7 +3899,9 @@ impl Game {
                 let types = &self.characteristics(id).types;
                 types.is_creature() || types.is_planeswalker() || types.is_battle()
             }
-            TargetSpec::PlayerOrPlaneswalker => self.characteristics(id).types.is_planeswalker(),
+            TargetSpec::PlayerOrPlaneswalker | TargetSpec::OpponentOrPlaneswalker => {
+                self.characteristics(id).types.is_planeswalker()
+            }
             TargetSpec::Creature => self.characteristics(id).is_creature(),
             TargetSpec::CreatureYouControl => {
                 permanent.controller == controller && self.characteristics(id).is_creature()

@@ -1035,9 +1035,9 @@ impl TrackedState {
     /// Name the stack appearance of the cast `player` recorded last. The
     /// cast was recorded (through `DerefMut`) before its spell moved, so
     /// derivations already saw it; only the entry's generation changes here,
-    /// and no cached derivation reads `spells_cast`.
+    /// and no cached derivation reads the cast appearance.
     pub(crate) fn name_last_cast(&mut self, player: PlayerId, spell: ObjectId) {
-        let cast = self.state.turn.spells_cast[player.0]
+        let cast = self.state.turn.casts_mut().this_turn[player.0]
             .last_mut()
             .expect("a recorded cast");
         debug_assert_eq!(cast.object.slot(), spell.slot(), "the cast's own spell");

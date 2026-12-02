@@ -40,9 +40,9 @@
 {"rule":"201.5b","n":3,"status":"tested","test":"cards::dmc::cr_201_5b_dane_keeps_its_self_reference_as_a_copy","summary":"The Dane's retained self-reference follows the object through a name change."}
 {"rule":"202.2a","n":1,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_2a_colored_pips_define_default_colors","summary":"Colored pips determine the object's colors in the absence of another color definition."}
 {"rule":"202.3","n":1,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_3_mana_value_counts_generic_and_colored_pips","summary":"A cost of three generic and two blue has mana value five."}
-{"rule":"202.3b","n":1,"status":"needs","needs":["card-huntmaster-of-the-fells"],"summary":"Huntmaster retains its front-face mana value after transforming."}
-{"rule":"202.3b","n":2,"status":"needs","needs":["card-huntmaster-of-the-fells"],"summary":"Clone copying the Huntmaster's back face has mana value zero."}
-{"rule":"202.3b","n":3,"status":"needs","needs":["card-delver-of-secrets","card-huntmaster-of-the-fells"],"summary":"A transformed Delver loses its front-face mana value when it copies Ravager."}
+{"rule":"202.3b","n":1,"status":"tested","test":"cards::dka::cr_202_3b_huntmaster_retains_mana_value_on_its_back_face","summary":"Huntmaster retains its front-face mana value after transforming."}
+{"rule":"202.3b","n":2,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_3b_clone_of_ravager_has_no_mana_cost","summary":"Clone copying the Huntmaster's back face has mana value zero."}
+{"rule":"202.3b","n":3,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_3b_insectile_aberration_copying_ravager_keeps_its_physical_face","summary":"A transformed Delver loses its front-face mana value when it copies Ravager."}
 {"rule":"202.3f","n":1,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_3f_each_two_color_hybrid_symbol_counts_as_one","summary":"A regular hybrid symbol contributes one to mana value."}
 {"rule":"202.3f","n":2,"status":"needs","needs":["monocolored-hybrid-mana"],"summary":"A monocolored hybrid symbol with a numeric half contributes two."}
 {"rule":"202.3g","n":1,"status":"needs","needs":["phyrexian-mana"],"summary":"Phyrexian symbols each contribute one to mana value."}
@@ -153,8 +153,8 @@
 {"rule":"701.24c","n":2,"status":"tested","test":"cards::ody::cr_701_24c_recoup_exiles_zenith_and_still_shuffles","summary":"A flashbacked Black Sun's Zenith is exiled, and its library still shuffles."}
 {"rule":"701.24d","n":1,"status":"needs","needs":["card-loaming-shaman"],"summary":"Loaming Shaman shuffles even when the caster chose zero cards."}
 {"rule":"701.24g","n":1,"status":"tested","test":"cards::mir::cr_701_24g_gravebane_zombie_stays_above_the_shuffled_colossus","summary":"A shuffle replacement happens before the simultaneous move placing Gravebane Zombie on top."}
-{"rule":"701.27c","n":1,"status":"needs","needs":["card-village-ironsmith"],"summary":"A temporary bonus survives a permanent's transformation."}
-{"rule":"701.27d","n":1,"status":"needs","needs":["card-instigator-gang"],"summary":"Copying Wildblood Pack supplies no second face for Clone to transform into."}
+{"rule":"701.27c","n":1,"status":"tested","test":"cards::isd::cr_701_27c_village_ironsmith_keeps_the_same_turn_pump","summary":"A temporary bonus survives a permanent's transformation."}
+{"rule":"701.27d","n":1,"status":"tested","test":"cards::isd::cr_701_27d_clone_of_wildblood_pack_cannot_transform","summary":"Copying Wildblood Pack supplies no second face for Clone to transform into."}
 {"rule":"701.27d","n":2,"status":"needs","needs":["temporary-copy-effects"],"summary":"A double-faced card can transform beneath its temporary copy effect."}
 {"rule":"701.27j","n":1,"status":"needs","needs":["daybound-nightbound","battles"],"summary":"An Invasion copying a daybound creature at night goes to the graveyard when its back face is a sorcery."}
 {"rule":"701.42c","n":1,"status":"tested","test":"cards::emn::cr_701_42c_graf_rats_token_cannot_meld","summary":"A physical card and a token copy cannot meld."}
@@ -198,7 +198,7 @@
 {"rule":"707.5","n":1,"status":"needs","needs":["fading"],"summary":"Clone receives both Skyshroud Behemoth's entry tap and its fading counters."}
 {"rule":"707.5","n":2,"status":"tested","test":"cards::roe::cr_707_5_clone_triggers_wall_of_omens_on_entry","summary":"Clone acquires and triggers Wall of Omens's draw ability on entry."}
 {"rule":"707.6","n":1,"status":"tested","test":"cards::m12::cr_707_6_clone_makes_its_own_creature_type_choice","summary":"A copy of Adaptive Automaton makes an independent creature-type choice."}
-{"rule":"707.8a","n":1,"status":"needs","needs":["card-afflicted-deserter"],"summary":"A copying token inherits both faces and starts on the copied back face."}
+{"rule":"707.8a","n":1,"status":"tested","test":"cards::dka::cr_707_8a_afflicted_deserter_token_copies_both_faces_and_orientation","summary":"A copying token inherits both faces and starts on the copied back face."}
 {"rule":"707.8a","n":2,"status":"tested","test":"cards::lea::cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry","summary":"A token created as a copy of Clone stays single-faced even when its entry replacement copies a double-faced creature."}
 {"rule":"707.9a","n":1,"status":"tested","test":"cards::tmp::cr_707_9a_clone_inherits_shapeshifters_retained_trigger","summary":"A later Clone inherits the earlier copy's retained trigger as part of its copiable values."}
 {"rule":"707.9b","n":1,"status":"tested","test":"cards::lea::cr_707_9b_copy_artifact_adds_a_copiable_enchantment_type","summary":"Copy Artifact's type exception becomes part of its own copiable values."}

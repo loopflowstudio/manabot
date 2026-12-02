@@ -1087,14 +1087,11 @@ impl Game {
         let entered_permanent = (to_zone == ZoneType::Battlefield).then(|| {
             match entry.face {
                 EntryFace::Front => {}
-                EntryFace::ModalBack => {
+                EntryFace::ModalBack | EntryFace::Transformed => {
                     // A resolving spell copy already holds its selected face.
                     if !self.state[object_id].is_transformed() {
                         self.show_back_face(object_id);
                     }
-                }
-                EntryFace::Transformed => {
-                    self.turn_over(object_id, FormTransition::Transform);
                 }
                 EntryFace::Manifested => {
                     self.state[object_id].turn_face_down(MANIFESTED.clone());
@@ -1227,6 +1224,10 @@ impl Game {
                 .as_mut()
                 .unwrap()
                 .transforms += 1;
+            self.refresh_control();
+            self.emit(GameEvent::PermanentTransformed { permanent });
+            // Match on the resulting face while it is still showing.
+            self.process_game_events();
         }
     }
 
@@ -1244,7 +1245,9 @@ impl Game {
                 else {
                     return false;
                 };
-                if faces.shown().1.types.is_instant_or_sorcery() {
+                if !self.state[object].copy_overrides_faces()
+                    && faces.shown().1.types.is_instant_or_sorcery()
+                {
                     return false;
                 }
                 self.state[object].show_transforming_face(faces);

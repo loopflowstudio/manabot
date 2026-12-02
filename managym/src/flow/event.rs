@@ -256,6 +256,10 @@ pub enum GameEvent {
     PermanentsDied {
         objects: Vec<ObjectEventRef>,
     },
+    /// A permanent turned over without changing appearance identity (CR 701.27).
+    PermanentTransformed {
+        permanent: PermanentId,
+    },
     TurnStarted {
         player: PlayerId,
         turn_number: u32,
@@ -310,6 +314,7 @@ pub enum EventKind {
     LoyaltyAbilityActivated,
     BlocksAssigned,
     CardCycled,
+    PermanentTransformed,
 }
 
 impl GameEvent {
@@ -355,6 +360,7 @@ impl GameEvent {
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,
             GameEvent::CombatDamageTotals { .. } => EventKind::CombatDamageTotals,
             GameEvent::PermanentsDied { .. } => EventKind::PermanentsDied,
+            GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
             GameEvent::TurnStarted { .. } => EventKind::TurnStarted,
             GameEvent::StepStarted { .. } => EventKind::StepStarted,
         }

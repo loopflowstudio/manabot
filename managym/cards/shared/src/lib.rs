@@ -2,8 +2,8 @@
 
 use managym_state::{
     ability::{
-        Ability, Effect, ObjectSelector, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject,
+        Ability, Actor, CastBy, CompareOp, Condition, Effect, EffectValue, ObjectSelector,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, InsetSpell, LayerValue,
@@ -126,4 +126,35 @@ pub fn enters_prepared(spell: PrintedCharacteristics) -> PrintedCharacteristics 
         inset: Some(InsetSpell::Prepared(spell.into())),
         ..Default::default()
     }
+}
+
+/// The Innistrad Werewolf upkeep trigger and its printed text.
+pub fn werewolf_upkeep(back: bool) -> (Ability, &'static str) {
+    let (by, op, count, text) = if back {
+        (
+            CastBy::MostByOnePlayer,
+            CompareOp::Ge,
+            2,
+            "At the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.",
+        )
+    } else {
+        (
+            CastBy::AllPlayers,
+            CompareOp::Eq,
+            0,
+            "At the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+        )
+    };
+    (
+        Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer),
+            intervening_if: Some(Condition::compare(
+                EffectValue::SpellsCastLastTurn { by },
+                op,
+                count,
+            )),
+            effects: vec![Effect::TransformSource],
+        },
+        text,
+    )
 }

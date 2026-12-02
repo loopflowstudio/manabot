@@ -436,7 +436,7 @@ impl<'a> ReferenceCensus<'a> {
             active_player: _,
             turn_number: _,
             lands_played: _,
-            spells_cast,
+            casts,
             history: _,
             graveyard_arrivals: _, // per-object arrival flags compared in `same_object_pair_cheap`
             damage_pairs,
@@ -455,7 +455,8 @@ impl<'a> ReferenceCensus<'a> {
             cleanup_priority: _,
         } = turn;
 
-        for seat_casts in spells_cast {
+        // Last turn's rules read counts only, so its casts don't pin objects.
+        for seat_casts in &casts.this_turn {
             for RecordedCast { object, profile: _ } in seat_casts {
                 self.mark_object(*object);
             }
@@ -831,6 +832,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::CombatDamageDealt { .. }
             | GameEvent::PermanentsDied { .. } => {}
             GameEvent::CardCycled { object, .. } => self.mark_object(*object),
+            GameEvent::PermanentTransformed { permanent } => self.mark_permanent(*permanent),
             GameEvent::BlocksAssigned { assignments } => {
                 for (attacker, blockers) in assignments {
                     self.mark_permanent(*attacker);

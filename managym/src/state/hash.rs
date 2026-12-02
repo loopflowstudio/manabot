@@ -26,7 +26,7 @@ use crate::{
 ///
 /// Increment this before changing field inclusion, field order, ordering rules,
 /// serialization, digest algorithm, or the meaning of an encoded identity.
-pub const MATCH_STATE_HASH_VERSION: u32 = 36;
+pub const MATCH_STATE_HASH_VERSION: u32 = 37;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -84,7 +84,8 @@ struct CanonicalTurn<'a> {
     active_player: PlayerId,
     turn_number: u32,
     lands_played: u32,
-    spells_cast: [Vec<crate::flow::turn::RecordedCast>; 2],
+    #[serde(flatten)]
+    casts: &'a crate::flow::turn::TurnCasts,
     #[serde(skip_serializing_if = "crate::flow::turn::DamageHistory::is_empty")]
     damage_pairs: &'a crate::flow::turn::DamageHistory,
     #[serde(
@@ -128,7 +129,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             active_player: turn.active_player,
             turn_number: turn.turn_number,
             lands_played: turn.lands_played,
-            spells_cast: turn.spells_cast.clone(),
+            casts: &turn.casts,
             damage_pairs: &turn.damage_pairs,
             attacks_this_turn: &turn.attacks_this_turn,
 

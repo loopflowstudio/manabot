@@ -17,6 +17,7 @@ use crate::state::{
     },
 };
 use crate::{
+    cards::content_pack::default_content_pack,
     flow::{event::GameEvent, game::Game},
     state::{
         card::{CardDefId, Keyword, ReplacementEffect, StaticAbility},
@@ -1666,10 +1667,17 @@ impl Game {
         else {
             unreachable!("copy replacement belongs to a zone move");
         };
-        let source = self.state[source].clone();
+        let pack = default_content_pack();
+        let source = pack.copiable_values(&self.state[source]);
+        let mut faces = pack.transforming_faces(self.state.entry_object(*object));
+        if let Some(faces) = faces.as_mut() {
+            if matches!(entry.face, EntryFace::Transformed | EntryFace::ModalBack) {
+                faces.back_up = true;
+            }
+        }
         self.state
             .entry_object_mut(*object)
-            .become_copy_of(&source, exceptions);
+            .become_copy_of_values(source, faces, exceptions);
         if !matches!(entry.face, EntryFace::Manifested | EntryFace::Melded { .. }) {
             entry.face = EntryFace::Front;
         }

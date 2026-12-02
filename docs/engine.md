@@ -276,6 +276,8 @@ breaking across indistinguishable creatures) and `TurnState.graveyard_arrivals`.
 Version 35 stores pending announced mana activations, and version 36 stores
 announced non-mana activated ability definitions and their acquired grant keys
 across X selection, targeting and payment.
+Version 37 includes the preceding turn's cast records and committed
+transformation events.
 Destructuring the state without `..` makes every new field an explicit decision
 in the hash contract. The digest excludes pointers, capacities, timings and
 observation projections. It reads eight draws from a clone of the RNG.
@@ -1753,6 +1755,12 @@ Giant Growth's bonus, and a Clone copying the Shapeshifter inherits its
 retained trigger as a copiable ability. The Ever-Changing 'Dane reads the
 sacrificed creature's last known copiable values. Its retained activation
 still costs {1} and another creature when it has the new name.
+
+A double-faced permanent keeps the physical face that is up under a copy
+effect. Insectile Aberration copying Ravager of the Fells has mana value
+zero (CR 202.3b) and keeps the copy effect if it transforms again. A token
+created as a copy of Afflicted Deserter inherits both faces and starts with
+the source's face up (CR 707.8a). Transform triggers see the resulting face.
 
 When Zhao, the Moon Slayer has a conqueror counter, Dark Depths enters
 as a Mountain with zero ice counters. Zhao’s separate ability makes it

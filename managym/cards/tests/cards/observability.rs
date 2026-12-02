@@ -520,6 +520,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::ExactSource => "ObjectSelector::ExactSource",
         ObjectSelector::This => "ObjectSelector::This",
         ObjectSelector::ClauseTarget(_) => "ObjectSelector::ClauseTarget",
+        ObjectSelector::AllTargets => "ObjectSelector::AllTargets",
         ObjectSelector::Target(_) => "ObjectSelector::Target",
         ObjectSelector::Targets(_) => "ObjectSelector::Targets",
         ObjectSelector::TargetAndSameName(_) => "ObjectSelector::TargetAndSameName",
@@ -547,13 +548,14 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
     }
 }
 
-fn selector_witnesses() -> [ObjectSelector; 27] {
+fn selector_witnesses() -> [ObjectSelector; 28] {
     [
         ObjectSelector::ExactSource,
         ObjectSelector::This,
         ObjectSelector::Target(TargetSpec::Creature),
         ObjectSelector::Targets(TargetSpec::Creature),
         ObjectSelector::ClauseTarget(0),
+        ObjectSelector::AllTargets,
         ObjectSelector::TargetAndSameName(TargetSpec::Creature),
         ObjectSelector::Triggering,
         ObjectSelector::Attached,
@@ -649,13 +651,13 @@ fn player_selector_witnesses() -> [PlayerSelector; 9] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 35] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 36] {
     let TurnState {
         player_controls: _,
         active_player: _,
         turn_number: _,
         lands_played: _,
-        spells_cast: _,
+        casts,
         history,
         graveyard_arrivals: _,
         ability_triggers_this_turn: _,
@@ -673,6 +675,10 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 35] {
         turn_based_actions_complete: _,
         cleanup_priority: _,
     } = turn;
+    let managym::flow::turn::TurnCasts {
+        this_turn: _,
+        last_turn: _,
+    } = casts.as_ref();
     let PlayerTurnHistory {
         attacked: _,
         permanents_sacrificed: _,
@@ -704,9 +710,10 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 35] {
             Seen::Via("the land-play action is offered only while one remains"),
         ),
         (
-            "spells_cast",
+            "casts.this_turn",
             Seen::Via("player_turn_state column 1 (PlayerData.spells_cast)"),
         ),
+        ("casts.last_turn", Seen::Via("PlayerData.spells_cast_last_turn")),
         (
             "history",
             Seen::Via("each player's history columns, listed next"),
@@ -1319,6 +1326,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::FromZone { .. } => "TriggerCondition::FromZone",
         TriggerCondition::Prepared { .. } => "TriggerCondition::Prepared",
         TriggerCondition::EntersTheBattlefield { .. } => "TriggerCondition::EntersTheBattlefield",
+        TriggerCondition::Transforms { .. } => "TriggerCondition::Transforms",
         TriggerCondition::Dies { .. } => "TriggerCondition::Dies",
         TriggerCondition::Attacks { .. } => "TriggerCondition::Attacks",
         TriggerCondition::Blocks { .. } => "TriggerCondition::Blocks",
@@ -1361,6 +1369,11 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
     let enters = || Box::new(TriggerCondition::EntersTheBattlefield { subject: this() });
     vec![
         TriggerCondition::YouCycleThis,
+        TriggerCondition::Transforms {
+            subject: this(),
+            into: Some("Huntmaster of the Fells".into()),
+            or_enters: true,
+        },
         TriggerCondition::Blocks {
             subject: this(),
             attacker: None,
@@ -3685,6 +3698,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         effects => [Rows("shared-effect rows, ContinuousEffectData below")],
         turn_history => [Rows("turn history below")],
         spells_cast => [column(PlayerTurnState, turn_state::SPELLS_CAST)],
+        spells_cast_last_turn => [column(PlayerTurnState, turn_state::SPELLS_CAST_LAST_TURN)],
         extra_turns => [column(Player, player::EXTRA_TURNS)],
         additional_combats => [column(Player, player::ADDITIONAL_COMBATS)],
     }));
@@ -3843,6 +3857,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
     fields.extend(encoding!(PermanentData {
         chosen => [Fact(FactKind::ChosenColor), Fact(FactKind::ChosenSubtype), Fact(FactKind::ChosenName)],
         front_mana_value => [column(Permanent, permanent::MANA_VALUE)],
+        back_face_up => [column(Permanent, permanent::DOUBLE_FACED_ORIENTATION)],
         colors => [Fact(FactKind::EffectiveColor)],
         keyword_counter_timestamps => [Fact(FactKind::KeywordCounterTimestamp)],
         transforms => [Fact(FactKind::Transforms)],

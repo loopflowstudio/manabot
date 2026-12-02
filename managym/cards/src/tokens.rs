@@ -23,6 +23,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         ballistic_boulder(),
         bat(),
         bear(),
+        wolf(),
         cat(),
         cat_2_2_w(),
         lifelink_cat(),
@@ -1060,5 +1061,14 @@ fn cat_beast_2_2_w() -> TokenDefinition {
             2,
             [Color::White],
         ),
+    )
+}
+
+fn wolf() -> TokenDefinition {
+    let base = face("Wolf", [CardType::Creature], &["Wolf"], "");
+    token(
+        "token.wolf",
+        "a53f8031-aaa8-424c-929a-5478538a8cc6",
+        creature(base, 2, 2, [Color::Green]),
     )
 }

@@ -207,7 +207,7 @@ fn foundations_stack_copy_storm_counts_only_earlier_matching_casts() {
                 16 - prior
             );
             assert_eq!(
-                state.game().state.turn.spells_cast[0].len(),
+                state.game().state.turn.casts.this_turn[0].len(),
                 prior + 2 + usize::from(counter_original)
             );
         }

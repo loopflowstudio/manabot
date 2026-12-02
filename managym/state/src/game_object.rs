@@ -302,6 +302,9 @@ pub struct CopiableValues {
     /// transforming token (CR 707.8a).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub faces: Option<TransformingFaces>,
+    /// One copy effect supplies the copiable values of both physical faces.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub copy_overrides_faces: bool,
     pub copy: Option<crate::effect::CopyEffect>,
 }
 
@@ -750,6 +753,14 @@ impl Object {
         );
         if values.faces.is_some() || values.copy.is_some() {
             object.form = Some(Box::new(ObjectForm {
+                backing: values.copy_overrides_faces.then(|| {
+                    values
+                        .faces
+                        .as_ref()
+                        .expect("copy over two faces")
+                        .front
+                        .clone()
+                }),
                 faces: values.faces.clone(),
                 copy: values.copy.clone(),
                 ..Default::default()
@@ -758,16 +769,13 @@ impl Object {
         object
     }
 
-    /// Enter as a copy of `source` (CR 707.5): take its shown copiable values
-    /// and copy chain, then `exceptions` (CR 707.9b). The copy is backed by
-    /// this object's own single printing, so it cannot transform and its mana
-    /// value is the copied face's (CR 712.8e, 712.9). Token status is not
-    /// copiable. The printing returns at [`Object::mint_appearance`].
+    /// Copy a shown face, retaining any physical faces in this object's form.
     pub fn become_copy_of(&mut self, source: &Object, exceptions: &[crate::effect::CopyException]) {
         self.become_copy(
             source.definition_id,
             source.copiable_definition(),
             source.copy().cloned(),
+            self.form_faces().cloned(),
             exceptions,
         );
     }
@@ -777,12 +785,14 @@ impl Object {
     pub fn become_copy_of_values(
         &mut self,
         values: CopiableValues,
+        faces: Option<TransformingFaces>,
         exceptions: &[crate::effect::CopyException],
     ) {
         self.become_copy(
             values.definition_id.unwrap_or(CardDefId::ANONYMOUS),
             values.definition.printed,
             values.copy,
+            faces,
             exceptions,
         );
     }
@@ -792,6 +802,7 @@ impl Object {
         definition_id: CardDefId,
         definition: Arc<PrintedCharacteristics>,
         copy: Option<crate::effect::CopyEffect>,
+        faces: Option<TransformingFaces>,
         exceptions: &[crate::effect::CopyException],
     ) {
         let (id, row) = self.retained_definition();
@@ -801,6 +812,7 @@ impl Object {
         self.definition = definition;
         self.form = Some(Box::new(ObjectForm {
             backing: Some(backing),
+            faces,
             copy,
             ..Default::default()
         }));
@@ -973,14 +985,25 @@ impl Object {
         self.kind == ObjectKind::Card
     }
 
-    /// Mana value uses the front face of a nonmodal double-faced permanent
-    /// (CR 712.8e). A modal permanent uses its showing face.
+    /// A copy can cover both physical faces with one set of copiable values.
+    pub fn copy_overrides_faces(&self) -> bool {
+        self.form_faces().is_some() && self.backing().is_some() && self.copy().is_some()
+    }
+
+    /// The front face sets mana value for a nonmodal back face (CR 202.3b).
+    pub fn front_face_mana_cost_applies(&self) -> bool {
+        self.form_faces()
+            .is_some_and(|faces| faces.back_up && !faces.front.1.modal_back)
+            && !self.copy_overrides_faces()
+            && !self.is_face_down()
+    }
+
     pub fn mana_value_cost(&self) -> Option<&ManaCost> {
-        match self.form_faces() {
-            Some(faces) if faces.back_up && !faces.front.1.modal_back => {
-                faces.front.1.mana_cost.as_ref()
-            }
-            _ => self.mana_cost.as_ref(),
+        if self.front_face_mana_cost_applies() {
+            self.form_faces()
+                .and_then(|faces| faces.front.1.mana_cost.as_ref())
+        } else {
+            self.mana_cost.as_ref()
         }
     }
 
@@ -999,9 +1022,11 @@ impl Object {
     /// once to that raw face (CR 707.8a, 707.9b, 712.8). Whether the object
     /// may transform at all is the caller's question (CR 712.9, 712.10).
     pub fn show_transforming_face(&mut self, faces: TransformingFaces) {
-        let (id, row) = faces.shown().clone();
+        let shown = (!self.copy_overrides_faces()).then(|| faces.shown().clone());
         self.form.get_or_insert_with(Default::default).faces = Some(faces);
-        self.show(id, row);
+        if let Some((id, row)) = shown {
+            self.show(id, row);
+        }
         self.settle_form();
     }
 

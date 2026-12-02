@@ -156,6 +156,14 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::EntersTheBattlefield { .. }
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. } => EventKinds::of(EventKind::CardMoved),
+        TriggerCondition::Transforms { or_enters, .. } => {
+            let transforms = EventKinds::of(EventKind::PermanentTransformed);
+            if *or_enters {
+                transforms | EventKinds::of(EventKind::CardMoved)
+            } else {
+                transforms
+            }
+        }
         TriggerCondition::YouCycleThis => EventKinds::of(EventKind::CardCycled),
         TriggerCondition::Attacks { .. } => EventKinds::of(EventKind::AttackersDeclared),
         TriggerCondition::Blocks { .. } | TriggerCondition::BecomesBlocked { .. } => {
@@ -418,6 +426,16 @@ impl Game {
             TargetRelation::AttachedToEarlier(host) => others
                 .filter(|(other, _)| *other == host)
                 .any(|(_, chosen)| self.target_attached_to(target, chosen)),
+            TargetRelation::SameControllerAs(other_clause) => {
+                let mine = self.target_last_known_controller(target);
+                mine.is_some()
+                    && others
+                        .filter(|(other, _)| *other == other_clause)
+                        .any(|(_, chosen)| match chosen {
+                            Target::Player(player) => Some(player) == mine,
+                            _ => self.target_last_known_controller(chosen) == mine,
+                        })
+            }
             TargetRelation::DifferentControllerFrom(other_clause) => {
                 let mine = self.target_last_known_controller(target);
                 mine.is_some()
@@ -458,7 +476,8 @@ impl Game {
                         Some(TargetRelation::DistinctFromEarlier) => true,
                         Some(
                             TargetRelation::AttachedToEarlier(host)
-                            | TargetRelation::DifferentControllerFrom(host),
+                            | TargetRelation::DifferentControllerFrom(host)
+                            | TargetRelation::SameControllerAs(host),
                         ) => host == clause,
                         None => false,
                     }
@@ -959,7 +978,8 @@ impl Game {
             TargetSpec::Player
             | TargetSpec::Opponent
             | TargetSpec::AnyTarget
-            | TargetSpec::PlayerOrPlaneswalker => {
+            | TargetSpec::PlayerOrPlaneswalker
+            | TargetSpec::OpponentOrPlaneswalker => {
                 vec![Target::Player(PlayerId(0)), Target::Player(PlayerId(1))]
             }
             TargetSpec::Spell
@@ -1003,6 +1023,7 @@ impl Game {
                 | TargetSpec::Creature
                 | TargetSpec::AnyTarget
                 | TargetSpec::PlayerOrPlaneswalker
+                | TargetSpec::OpponentOrPlaneswalker
                 | TargetSpec::CreatureYouControl
                 | TargetSpec::CreatureOpponentControls
                 | TargetSpec::LandYouControl
@@ -1555,6 +1576,16 @@ impl Game {
         }
         match event {
             GameEvent::PermanentTargeted { by, .. } => Some(*by),
+            GameEvent::PermanentTransformed { permanent } if reads_triggering => {
+                Some(Target::Permanent(*permanent))
+            }
+            GameEvent::CardMoved {
+                object_id,
+                to: ZoneType::Battlefield,
+                ..
+            } if reads_triggering && matches!(condition, TriggerCondition::Transforms { .. }) => {
+                self.permanent_or_lki(*object_id).map(Target::Permanent)
+            }
             GameEvent::AbilityTriggered {
                 ability,
                 attacker: Some(_),
@@ -2400,6 +2431,36 @@ impl Game {
             ) => {
                 *caster == source_controller && spend_before < threshold && threshold <= spend_after
             }
+            (
+                TriggerCondition::Transforms { subject, into, .. },
+                GameEvent::PermanentTransformed { permanent },
+            ) => {
+                self.subject_matches_permanent(
+                    subject,
+                    source_object,
+                    source_controller,
+                    *permanent,
+                ) && into
+                    .as_ref()
+                    .is_none_or(|name| self.characteristics(*permanent).name == *name)
+            }
+            (
+                TriggerCondition::Transforms {
+                    subject,
+                    or_enters: true,
+                    ..
+                },
+                GameEvent::CardMoved {
+                    to: ZoneType::Battlefield,
+                    ..
+                },
+            ) => self.subject_matches_moved_object(
+                subject,
+                source_object,
+                source_controller,
+                source_was_on_battlefield,
+                event,
+            ),
             (TriggerCondition::YouCycleThis, GameEvent::CardCycled { object, player }) => {
                 *object == source_object && *player == source_controller
             }

@@ -79,6 +79,9 @@ fn essence_of_the_wild_replaces_saga_lore_and_preserves_instruction_counters() {
             ("Summon: Esper Maduin", 2)
         };
         assert_eq!(s.game().characteristics(permanent).name, name);
+        let appearance = crate::support::inspect::observed(&s, permanent);
+        assert_eq!(appearance.back_face_up, Some(true));
+        assert_eq!(appearance.transforms, 0);
         assert_eq!(counters_of(&s, permanent, CounterKind::Lore), lore);
         assert_eq!(counters_of(&s, permanent, CounterKind::Finality), 2);
     }
@@ -356,4 +359,77 @@ fn tribute_to_hunger_gains_the_opponents_chosen_creatures_last_toughness() {
     assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Battlefield));
     s.assert_life(0, 26);
     s.assert_life(1, 20);
+}
+
+#[test]
+fn cr_701_27c_village_ironsmith_keeps_the_same_turn_pump() {
+    use crate::support::{game::until_end_of_turn, inspect::card_of};
+    use managym::{flow::turn::StepKind, state::effect::Modification};
+
+    let mut s = five_color_setup(&["Village Ironsmith"]);
+    let smith = s.force_permanent_on_battlefield(0, "Village Ironsmith");
+    let object = card_of(&s, smith);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    until_end_of_turn(&mut s, smith, Modification::pump(2, 2));
+    assert_eq!(s.game().characteristics(smith).pt(), (3, 3));
+    settle(&mut s);
+    assert_eq!(card_of(&s, smith), object);
+    assert_eq!(s.game().state[object].name, "Ironfang");
+    assert_eq!(s.game().characteristics(smith).pt(), (5, 3));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(smith).pt(), (3, 1));
+}
+
+#[test]
+fn cr_701_27d_clone_of_wildblood_pack_cannot_transform() {
+    use crate::support::{
+        inspect::card_of,
+        play::{cast, cast_clone_as},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+
+    let mut s = five_color_setup(&["Instigator Gang", "Clone", "Gray Ogre", "Lightning Bolt"]);
+    let gang = s.force_permanent_on_battlefield(0, "Instigator Gang");
+    let original = card_of(&s, gang);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.game().state[original].name, "Wildblood Pack");
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast_clone_as(&mut s, gang);
+    let copy = permanent_of(&s, clone).unwrap();
+    let copy_object = card_of(&s, copy);
+    assert_eq!(s.game().state[copy_object].name, "Wildblood Pack");
+
+    // One cast by each player is two spells in total, but satisfies neither face.
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.game().state[original].name, "Wildblood Pack");
+    assert_eq!(s.game().state[copy_object].name, "Wildblood Pack");
+
+    s.advance_to_active_step(0, StepKind::Main);
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.game().state[original].name, "Instigator Gang");
+    assert_eq!(card_of(&s, copy), copy_object);
+    assert_eq!(s.game().state[copy_object].name, "Wildblood Pack");
+    assert_eq!(
+        s.game().state.permanents[copy].as_ref().unwrap().transforms,
+        0
+    );
 }
