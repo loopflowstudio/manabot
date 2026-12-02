@@ -1,4 +1,4 @@
-at: 9d5e14f55428a6c746086ed12527779fd7d85f1a
+at: 39dd828bfef8d23dfc1e094683c2c8f2c2fc1843
 first:
   - path: docs/development.md
     why: Worktree setup, scoped verification and CI report downloads
@@ -13,9 +13,11 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Cargo example discovery, focused routes and required JUnit passes
+    why: Cargo example discovery, curated inputs and per-example JUnit passes
   - path: .github/workflows/ci.yml
-    why: Combined benchmark gate and suite-only card ownership
+    why: Ordinary and feature-gated reports share the Rust job
+  - path: .github/ci/select-tests.sh
+    why: Curated inputs select Rust Tests and Engine Budget
   - path: managym/.config/nextest.toml
     why: Shared nextest policy and relative JUnit path
   - path: managym/Cargo.toml
@@ -27,11 +29,9 @@ first:
   - path: scripts/bench_card_rebuild.py
     why: Compare seeded and cold targets on the same edit
   - path: tests/infra/test_verify_plan.py
-    why: Local and CI example failures and fresh receipts
+    why: Shared-input failures, repaired receipts and ignored example rejection
   - path: tests/infra/test_bench_card_rebuild.py
     why: Pair the same edit and reject incompatible Cargo targets
-  - path: .github/ci/select-tests.sh
-    why: Benchmark example edits select the Rust gate
   - path: tests/infra/test_ci_selection.py
     why: Cargo inventory checks routing and Rust report sharing
   - path: .lf/skills/implement.md

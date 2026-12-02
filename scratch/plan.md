@@ -1,8 +1,8 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–34 are built; Pass 35 (review 31) is next.
-Ubuntu Rust Tests passed on the Pass 34 code head in 574 s, exceeding its
-480 s budget. The released hook check stays with LOO-1142.
+Status 2026-12-02. Passes 1–35 are built. Ubuntu Rust Tests passed on the
+Pass 35 code head in 380 s against its 480 s budget. The released hook check
+stays with LOO-1142.
 Choices are marked **[review]**.
 
 ## Done when
@@ -176,31 +176,25 @@ Choices are marked **[review]**.
   113 s measured job difference. Python Unit Tests passed.
   [Pass 34 job](https://github.com/loopflowstudio/manabot/actions/runs/46867576909/job/143413230614)
 
-### Pass 35 — Next (review 31, `c4fae15fc`)
-Review 31 findings, all Fix here (answers taken headless, reversible):
-- **Curated inputs (Q1 → 1a [review])**: `managym/examples/curated/{mod,search}.rs`
-  are mounted by `bench_search` and `bench_layers`, but a curated-only diff
-  falls back to rules/conformance/vector/Python locally and to Engine Budget
-  alone in `.github/ci/select-tests.sh`. Attach the curated directory as shared
-  inputs on the two Cargo-discovered targets in `scripts/verify_plan.py`
-  (the same record that carries footprint/allocation inputs), keep their feature
-  configurations, and route the directory to Rust Tests and Engine Budget in CI.
-  Passed over 1b (every tested example on any curated edit): unrelated checks on
-  each local edit. Prove: break a shared curated function → both focused checks
-  exit 100, no receipt; repair → receipt. Keep the release workload and baseline.
-- **Ordinary example proof (Q2 → 2a [review])**: the full gate's rust-suite
-  entry point exits 0 when every case of an ordinary example is ignored. Apply
-  the existing per-binary `required_tests` check to Cargo's tested ordinary
-  examples in the existing ordinary JUnit. Passed over 2b (a second nextest
-  invocation): repeats builds for evidence the report already holds. Prove with
-  a fixture: ignored search test + passing unrelated test fails the gate; restore → pass.
-- **Rust job budget**: push the code head once, then time the complete job and
-  record ordinary build, ordinary execution and feature step durations with the
-  cache outcome. If it again exceeds 480 s, compare against a same-base main
-  job on the same runner class before changing coverage or profiles; record the
-  result rather than iterating on it.
-Teaches: whether the verifier's routing is complete for shared benchmark code,
-and whether 574 s was runner variance (Pass 32 attempts spread 180 s at one key).
+### Pass 35 — Done (review 31, `c4fae15fc`)
+- `39dd828bf`: curated benchmark files select `bench_search` and `bench_layers`
+  locally and Rust Tests plus Engine Budget in CI **[review]**. Both example
+  checks exited 100 with no receipt when `curated::setup` failed. Removing the
+  failure passed six tests and wrote a receipt in 2.837 wall s. The full local
+  proof took 34.543 wall s and 145.323 CPU-s, with one-minute load 18.24 → 28.71.
+- The ordinary suite requires a passing case per Cargo-tested example in its
+  existing JUnit report **[review]**. The regression fixture's ignored search
+  test and passing unrelated rules test yielded exit 1. Restoring search yielded
+  exit 0. The focused verifier and selector checks passed.
+- Ubuntu Rust Tests passed in **380 s** (11:25:57–11:32:17 UTC, `ubuntu-latest`
+  image `ubuntu-26.04`), 100 s under budget. The ordinary step took 297 s
+  (Cargo reported 194 s, nextest 100.385 s for 2,703 passes). The feature step
+  took 59 s (Cargo 56.37 s, nextest 2.642 s for six passes). The job restored
+  the same exact cache key as Pass 34, `v0-rust-rust-Linux-x64-0c0b627b-a41e782e`.
+  The ordinary JUnit contains five `bench_search` passes. The feature JUnit
+  contains three `bench_states` passes and one each for `bench_layers`,
+  `bench_footprint` and allocation. Card test ownership and Python Unit Tests
+  passed. [Pass 35 Rust Tests](https://github.com/loopflowstudio/manabot/actions/runs/46871032354/job/143425268677)
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

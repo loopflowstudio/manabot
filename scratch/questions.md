@@ -252,5 +252,6 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 
 ## Review 31 (c4fae15fc), taken headless
 - Q1 curated-only diff → 1a: curated inputs recorded on `bench_search` and `bench_layers` targets; CI routes the directory to Rust Tests and Engine Budget. Passed over 1b (all tested examples): unrelated local checks. Reversible. Pass 35.
+- The verifier treats the curated directory as benchmark-only input on both targets. The allocation target's shared engine inputs still select rules and card checks alongside the allocation witness.
 - Q2 ordinary example proof → 2a: per-binary passes in the existing ordinary JUnit. Passed over 2b (extra nextest run): duplicate builds. Reversible. Pass 35.
 - Finding 3 (job timing) → Pass 35 measurement; finding 4 (released hook) stays with LOO-1142; finding 5 (Academy resume, fails on main) stays Deferred, File Task.
