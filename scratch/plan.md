@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Passes 1–6 are complete. All 278 ledger rows are classified. The concept review at `48ece0166` (reviewing `95946145c` on MTG-588 base `143d6edb6`) found three fix-here gaps in Pass 6's surfaces; Pass 7 fixes them after syncing MTG-588's `dffe296b8`. See [the report](report.md) for counts, first runs, and verification.
+**Status (2026-12-02).** Passes 1–7 are complete. All 278 ledger rows are classified. The latest verification and receipt paths are in [the report](report.md#pass-7-pending-targets-and-exact-decision-evidence).
 
 ## User-visible outcome
 
@@ -183,17 +183,9 @@ Pass 5 (`c0ca4b01c`, `af050eb51`) verified crew and saddle finish, copy order, a
 
 Pass 6 (`baea50169`) verified viewer-scoped Telepathy capture and retained deck evidence, simultaneous crew and saddle taps, and the committed Mirrorwing copy order through restore. See [Pass 6 verification](report.md#pass-6-revealed-hands-and-pending-choices).
 
-## Pass 7 (next): pending copies, copy-order evidence, reserved contributors
+Pass 7 (`c60a46f61`, `b38259148`, `a903449c9`) confirmed pending copy publication, the versioned Arena viewer frame, exact reserved contributors, and Telepathy and revealed-library identity after the MTG-588 sync.
 
-Synced through MTG-588's `dffe296b8`. Its library shuffle and reorder changes now share the engine with MTG-589's public piles and fixed library placements. Exercise both Telepathy hand evidence and revealed-library identity through restore during Pass 7.
-
-Review `48ece0166` findings, all fixed here:
-
-1. **Publish an optionally retargeted copy after its choices (CR 707.10c).** `CopyTargets::MayChooseNew` (`managym/src/flow/resolution.rs:1814-1822`) and `CopyTriggeringObject` push the copy through `copy_stack_object_with_exceptions` (`retarget.rs:357-394`) before `Decision::Retarget`, so the live stack, viewer projection and restore show the copy mid-choice. Hold the pending copy (characteristics, controller, resolved exceptions, chosen targets) in the resolution, share the target-assignment calculation between a pending copy and a live stack object, and publish once on the last choice, as `OrderSpellCopies` already does (`decision.rs:3530-3557`). Keeping an illegal inherited target stays legal. Extend the Fork witness (`managym/cards/tests/cards/lea.rs:528`) to assert stack contents during the choice, a keep of an illegal target, save/restore between choices with identical offers and one publication, and stale-reference rejection. Rebuild the extension; changed pending states need fresh receipts and fixture checks; previously issued records keep their original authority.
-2. **Bind the committed copy order in current Arena decision evidence.** `manabot/sim/frames.py:build_viewer_frame` omits the native decision context, so two Mirrorwing branches with different orders hash equal. Current recording uses the native viewer continuation's object references (viewer-authorized only); select the reader by explicit record provenance so retained receipts still verify with the historical builder. *Choice for review*: a new frame-version discriminator on the record, passed over inferring the order from the suffix (fails on the reproduced branches).
-3. **Name each reserved contributor in the cost summary.** `decision_context.rs:469-476` phrases `"{label} will tap when you finish"` with the shared printed name; derive the phrase from the paid entry's object alias, and give Academy's cost rail (`academy/ui/src/lib/board/Rail.svelte:402-406`) the exact-object inspection the copy-order list has. Test: crew-3 with two Hill Giants and a Gray Ogre, choose each Giant, restore, and the summary and board identify the same Giant.
-
-Pass 7 teaches whether the stack boundary is the last open concept mismatch; the next review should check Q1–Q3 of `48ece0166`.
+Review the three fixed surfaces against Q1–Q3 at `48ece0166`.
 
 ## Deferred findings
 

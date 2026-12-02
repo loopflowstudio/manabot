@@ -182,3 +182,15 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
   tour. MTG-588's notes are available at that revision. A single library
   inspection method covers the full pending order, and real shuffles
   retire revealed appearances before restoring fixed arrival positions.
+
+## Pass 7 review choices (2026-12-02)
+
+- Scalar evaluation carries `viewer_frame_version` in the game record's
+  evaluator context. An absent version reads the original projection. Replay
+  reads the current version's native continuation before committing the action.
+- Pending copy targets use the copied choices and face, with an identity
+  allocated at publication. The new suspended-state encoding uses hash
+  version 38. The version-37 receipts remain at their original paths.
+- The crew witness puts a +1/+1 counter on one Hill Giant so both Giants are
+  distinct legal offers. The rail uses the selected entry's public board number
+  when the battlefield contains a duplicate name.

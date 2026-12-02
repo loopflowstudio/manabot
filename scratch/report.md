@@ -548,6 +548,49 @@ schemas were regenerated. The ledger guard and the frozen
 `ur-vs-gw-5eed` semantic receipt also passed. Full debug suites remain for
 CI.
 
+## Pass 7 pending targets and exact decision evidence
+
+MTG-588 `dffe296b8` entered at `666aa489b`. Gravebane Zombie's combined
+shuffle fixture restores between casting Black Sun's Zenith and choosing X.
+The revealed library appearance survives restore, then goes stale at the
+shuffle while the placed Zombie stays on top. The native and Python
+Telepathy cases cover the same sync through exposed-hand capture and replay.
+
+Fork and the triggering-object copy path keep their targets in the suspended
+resolution. The Fork witness preserves the original spell and resolving Fork
+while the copy is pending. It restores after the first target choice, rejects
+a stale revision and a stale object reference, and keeps an illegal inherited
+target. The copy appears once with the full assignment. Redirect still swaps
+two coupled targets on a live spell. Initial checks caught an unregistered
+continuation field, and the fixture's first stack assertion omitted the
+resolving Fork. The final focused run passed 12 Rust checks.
+
+Arena's scalar frame version is recorded in evaluator context. Two restored
+Mirrorwing branches with the same remaining offer and opposite committed
+prefixes now produce different current frame hashes. The original projection
+still reproduces the same hash for both branches. The current projection
+contains the committed object references for the acting viewer.
+
+Crew's two Hill Giants differ by a +1/+1 counter so both are separate
+legal offers. Selecting either leaves it untapped through restore. The
+summary gives its board number, and the Academy rail uses that same id for
+inspection. The frontend passed the 118 prompt and rail tests and Svelte
+reported zero errors and warnings.
+
+The version-38 semantic corpus retained 14 cases, 3,161 Commands, and
+15 Phase rows. Regenerating from the final engine produced identical bytes.
+The ledger guard passed with 138 tested, 84 needs, and 56 out of scope.
+
+The rebuilt CPython 3.13 extension passed 19 focused checks across the
+pinned pilot, text and visibility, scalar and vector replay, Academy
+navigation and checked demos, and authored parity. The vector test
+passed with the locked DuckDB dependency supplied through uv. The public
+API still matches its snapshot. The authored-match and parity receipts
+kept the same 174 Commands, with 175 checkpoints and 1,050 viewer
+projections. The stale-object and stale-revision proofs passed. The
+version-37 receipts remain available for their recorded runtime. Full
+suites and workspace Clippy remain for CI.
+
 ## Remaining mechanics
 
 The 84 `needs` rows reference 70 mechanics. The 52 MTG-589 rows reference
