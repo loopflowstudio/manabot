@@ -214,10 +214,11 @@ are in the [README](../README.md#contracts-the-code-enforces).
 3. **`state/`**: the `managym-state` crate — rules vocabulary, game-state
    types (cards, zones, mana, effects) and `CardSets`, re-exported here as `managym::state`;
    **`src/state/`** adds players, decks and the canonical match-state hash
-4. **`cards/`**: the `managym-cards` crate — card set modules (one per printed set)
-   and their tests; exports the single link-time `managym_card_sets() -> CardSets`
-   provider. In `managym-engine` (`src/Cargo.toml`), `ContentPack` calls that
-   provider to register definitions and serve set and booster printing lookups.
+4. **`cards/`** holds first-printing set files in `src/<set>.rs`. Crates under
+   `sets/` compile them in place, individually or in alphabetical groups.
+   `managym-cards` collects the sets, tokens and emblems into its link-time
+   `managym_card_sets() -> CardSets` provider. The engine's `ContentPack`
+   reads the definitions and printing indexes through that provider.
    **`src/cards/`** also holds rules fixtures, authored setups, pool support and
    learning tokens
 5. **`src/format/`**: Format construction rules and card selection;
@@ -234,11 +235,17 @@ Each card is a function in the file of its first printing's set under
 `PrintedCharacteristics`) in its rules types (`Effect`, `Ability`, `TargetSpec`,
 …). Tokens are not cards: each is a `TokenDefinition` in `cards/src/tokens.rs`
 with the same `PrintedCharacteristics`, keyed `token.*` and created by that
-key, with a Scryfall id unless it has no printing. The engine registers both
-as `ObjectDefinition` rows with token status. In a game every object has a kind
-(`ObjectKind::Card`, `Token` or `SpellCopy`): a token is never a card, every
-zone change makes a new object with a new `ObjectId` while a `CardId` follows
-the physical card, and
+key, with a Scryfall id unless it has no printing. Emblems live in
+`cards/src/emblems.rs` (`emblem.*`), meld results are supplied through
+`CardSets.meld_results`, and rules fixtures live in `src/cards/fixtures.rs`.
+`ContentPack` registers every catalog row as an `ObjectDefinition` paired with
+its recorded `DefinitionKind` (`Card`, `BackFace`, `MeldResult`, `Token`,
+`Emblem`) and `fixture` flag. Read the row with `row(id)` or iterate `rows()`.
+Pool admission, state edits and Python consumers use this classification.
+In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
+`SpellCopy`): a token is never
+a card, every zone change makes a new object with a new `ObjectId` while a
+`CardId` follows the physical card, and
 each zone holds only the objects the Comprehensive Rules allow it
 ([objects and zones](../docs/engine.md#objects-and-zones)). The engine runs these values
 directly, and
@@ -246,19 +253,19 @@ the learning catalog (`src/cards/tokens.rs`, `managym.catalog_tokens`)
 derives printed policy tokens from it; runtime program tokens
 (`managym.runtime_tokens`), hashed record names (`managym.record_vocabulary`)
 and decision-memory names (`managym.decision_memory_names`) live in separate
-lists ([program-token vocabulary](../docs/engine.md#program-token-vocabulary)). `src/world.rs` owns the card/deck
-support check (defined cards, excluding tokens and rules fixtures) and the set
-filter. Known rules bugs are tracked as Tasks without revoking playability. Keep
+lists ([program-token vocabulary](../docs/engine.md#program-token-vocabulary)).
+`src/cards/pool.rs` marks non-fixture `DefinitionKind::Card` rows eligible for
+deck entry. `src/world.rs` filters the pool by set. Known rules bugs are
+tracked as Tasks without revoking playability. Keep
 decklist data separate from card behavior; see
 [the content contract](../content/semantic/README.md).
 
 Dependencies flow inside `managym-engine`: python → agent → flow → state/infra.
 Across crates, `managym` depends on both `managym-engine` (`src/`) and
 `managym-cards` (`cards/`), and both depend on `managym-state` (`state/`).
-`managym-engine` has no compile-time library dependency on `managym-cards`
-(only a dev-dependency for its unit tests); `managym-cards` dev-depends on
-`managym` for its card behavior tests. `cargo test` in this directory runs all
-four workspace members.
+The engine uses the catalog as a dev-dependency for its unit tests. Card tests
+link `managym` and share `managym-test-support` with rules tests. The support
+crate depends only on the engine, so card edits leave it fresh.
 
 Authored setups come from `AuthoredSetup::player_config` (Python:
 `managym.authored_deck_setup(setup, deck_key)`, naming the setup by preset or
@@ -289,9 +296,11 @@ active effects.
 Projection never mutates or semantically coalesces the engine’s records.
 
 Catalog naming uses `Decision::NameCard` over a shared immutable `NameVocabulary`.
-The catalog builds sorted real names once, including back faces and excluding
-tokens and rules fixtures. Decisions/forks share that allocation; canonical state
-records its digest. A decision holds a `NameScope`; a scope over
+The catalog builds sorted names once, including printed card faces and meld
+results. It also retains the fixture back faces Kelp Warden and Tidal Haven to
+preserve recorded name-choice indices. Decisions and forks share that
+allocation, and canonical state records its digest. A decision holds a
+`NameScope`. A scope over
 `NAME_BRANCHING` (64) names offers a deterministic balanced partition into
 contiguous groups, and choosing one only narrows the scope. Selecting a name
 constructs one `ExileNamed` effect, then enters the existing private search
@@ -301,13 +310,22 @@ group spans in `name_candidates[A,4]` at ordinary action capacity.
 See [policy inputs](../docs/observation-and-model.md#catalog-naming-input).
 
 Spell-level modes are announced before targets and payment. Independent target
-clauses use `Effect::TargetClause`; effects within a clause share its targets.
+clauses use `Effect::TargetClause` directly in the spell or ability program,
+or directly in a mode chosen before placement. Effects within a clause share
+its targets. A reflexive or delayed trigger starts its own program and chooses
+its own targets when it goes on the stack.
 Repeated specs in separate clauses may choose the same object. A resolving
 frame retains its active clause and each chosen slot's resolution-start eligibility
 across suspended decisions (CR 608.2b). Effects use those retained results; live
 presence checks separately prevent following departed objects (CR 400.7).
-A trigger's mode and target choices, changes of target, and resolution all
-check source-relative restrictions. A power bound reads the live source's
+A trigger's controller chooses its modes before their targets as it goes on
+the stack, including for inherited and delayed abilities. The stack shows
+the chosen modes. An intervening "if" must hold both when the ability
+triggers and when it resolves (CR 603.4). When a trigger needs an explicit
+program in the observation, it includes that condition during placement,
+on the stack, and in a suspended resolution.
+Mode and target choices, changes of target, and resolution all check
+source-relative restrictions. A power bound reads the live source's
 effective power or its last battlefield power after departure. “Another”
 excludes both graveyard arrivals of a departed melded source until each
 changes zones again. Illegal slots remain positional, and zero optional
@@ -394,21 +412,23 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 ```
 
-For a card edit, run its directed test from this directory:
+For a card edit, run these from `managym/`.
 
 ```bash
-cargo test -p managym-cards --test cards lea::ancestral_recall_draws_three -- --exact
+cargo check -p managym-cards
+CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
-The engine library stays fresh between card edits in the same target directory.
-[Card test filtering and rebuild behavior](cards/tests/cards/README.md)
+Pass all affected `--test <root>` flags to one invocation. Add directed
+engine or rules tests when `state/` or `src/` changes. CI runs the full suite.
+[Card test roots, filtering and rebuild behavior](cards/tests/cards/README.md)
 
-**CI runs `cargo test` in debug — validate in debug before landing.** The
-engine guards its invariants with `debug_assert!`, which compiles out of
-release entirely, so a test can pass green in `--release` and still fail CI.
+**CI runs the Rust suite in debug.** The engine guards its invariants with
+`debug_assert!`, which compiles out of release. A test can pass in
+`--release` and still fail CI.
 
 New registered real cards also need their Scryfall shell and Oracle text in
-`tests/fixtures/scryfall_cards.json`; `cargo test --test conformance_tests`
+`tests/fixtures/scryfall_cards.json`. The CI suite `conformance_tests`
 checks every registration against that snapshot. For an accepted rules-world
 change, record a new versioned conformance corpus and update the CI/test root
 without rewriting earlier receipts. The current corpus is

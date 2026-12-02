@@ -688,6 +688,7 @@ impl<'a> ReferenceCensus<'a> {
                     spent,
                     chosen_modes: _,
                     inline_effects: _,
+                    intervening_if: _,
                     acquired,
                 } = trigger;
                 for binding in remembered {
@@ -763,6 +764,7 @@ impl<'a> ReferenceCensus<'a> {
             chosen_modes: _,
             modes_chosen: _,
             inline_effects: _,
+            intervening_if: _,
             acquired,
         } = trigger;
         for binding in remembered {

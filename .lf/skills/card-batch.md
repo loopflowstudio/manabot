@@ -3,7 +3,9 @@ requires: a card or mechanic cohort and the interactions it must support
 produces: a slice-ordered implementation plan in `scratch/plan.md`
 action_style: procedural
 ---
-Plan a card batch in `scratch/plan.md`: what each card needs, which shared mechanism it rides on, and the order to build them in.
+Plan the batch in `scratch/plan.md`. Faithful card behavior, engine clarity,
+simplicity, elegance and performance are all goals. Plan a unification slice
+when the batch extends a split rules vocabulary or edits a cramped owner.
 
 1. Read the cohort, its interaction examples and the set ledger. Check each
    card against the native rules types (`managym/state/`) and catalog
@@ -40,14 +42,19 @@ Plan a card batch in `scratch/plan.md`: what each card needs, which shared mecha
    build order, riskiest primitive first.
 4. Read the same engines' regression and edge-case tests. Turn relevant cases
    into planned directed Rust tests using managym's fixtures and record the
-   source scenario and expected rules outcome. Give each slice its focused
-   `cargo test` filter, the interactions that show its cards working together,
-   and any native, Python, LLM-text or learning-token surfaces it changes.
+   source scenario and expected rules outcome. List each slice's focused
+   `cargo test` filters and the
+   [card test roots](../../managym/cards/tests/cards/README.md) for changed set
+   files. Name the interactions that show its cards working together and any
+   native, Python, LLM-text or learning-token surfaces it changes.
    Preserve complete offers, replay and fork identity, viewer privacy and
    frozen input versions.
    Name the large-board shapes that could make the new cards expensive (which
    new cards, many copies or many distinct choices) so `card-perf` runs them as
    [stress states](../../docs/development.md#stress-states).
+   Identify cache ownership and the work that grows with board size. Include
+   the [handoff checks](../../docs/development.md#card-batch-handoff-checks)
+   in the final slice.
 5. List obsolete symbols each slice deletes (no invented deletion for a pure
    addition) and record the author's synergies and interaction checks in
    `scratch/plan.md`. Card authors don't choose experiment decks or launch

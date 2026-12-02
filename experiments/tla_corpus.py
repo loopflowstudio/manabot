@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 import gzip
 from pathlib import Path
 from typing import Literal
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from pydantic import Field
 
@@ -28,6 +28,14 @@ SOURCE_URL = (
     "https://17lands-public.s3.amazonaws.com/analysis_data/game_data/"
     "game_data_public.TLA.PremierDraft.csv.gz"
 )
+PUBLIC_DATA_HOST = "https://data.17landscapes.com/analysis_data/game_data"
+
+
+def source_url(expansion: str) -> str:
+    """Public 17Lands PremierDraft game dump URL for an expansion."""
+    if expansion == "TLA":
+        return SOURCE_URL
+    return f"{PUBLIC_DATA_HOST}/game_data_public.{expansion}.PremierDraft.csv.gz"
 
 
 class Source(StrictModel):
@@ -90,7 +98,7 @@ class Corpus(StrictModel):
         return canonical_sha256(self.model_dump(mode="json"))
 
 
-def prefetch(directory: Path) -> Source:
+def prefetch(directory: Path, url: str = SOURCE_URL) -> Source:
     """Fetch once with bounded I/O; existing bytes must match the saved receipt."""
     directory.mkdir(parents=True, exist_ok=True)
     receipt = directory / "source.json"
@@ -103,7 +111,8 @@ def prefetch(directory: Path) -> Source:
     if destination.exists():
         raise ValueError("source bytes exist without provenance; use a new directory")
     partial = directory / "games.csv.gz.partial"
-    with urlopen(SOURCE_URL, timeout=30) as response, partial.open("wb") as output:
+    request = Request(url, headers={"User-Agent": "manabot/0.3.0"})
+    with urlopen(request, timeout=60) as response, partial.open("wb") as output:
         expected = int(response.headers["Content-Length"])
         if expected > 256 * 1024 * 1024:
             raise ValueError("source exceeds the pilot's 256 MiB fetch budget")
@@ -116,6 +125,7 @@ def prefetch(directory: Path) -> Source:
         if total != expected:
             raise ValueError("incomplete public game dump")
         source = Source(
+            url=url,
             retrieved_at=datetime.now(timezone.utc).isoformat(),
             etag=response.headers.get("ETag"),
             last_modified=response.headers.get("Last-Modified"),
@@ -159,7 +169,9 @@ def admit_trophy(
     )
 
 
-def build_corpus(path: Path, source: Source, target: int | None = 1000) -> Corpus:
+def build_corpus(
+    path: Path, source: Source, target: int | None = 1000, *, expansion: str = "TLA"
+) -> Corpus:
     """Freeze whole-deck admission, including sideboards; never repair a list.
 
     One event contributes once, even if it used several builds. Identical lists
@@ -200,7 +212,7 @@ def build_corpus(path: Path, source: Source, target: int | None = 1000) -> Corpu
         for scanned, row in enumerate(reader, 1):
             if None in row or any(value is None for value in row.values()):
                 raise ValueError(f"malformed CSV row {scanned}")
-            if row["expansion"] != "TLA" or row["event_type"] != "PremierDraft":
+            if row["expansion"] != expansion or row["event_type"] != "PremierDraft":
                 raise ValueError(f"unexpected population in row {scanned}")
             if row["game_number"] != "1" or row["won"] not in ("True", "False"):
                 raise ValueError(f"unexpected game result in row {scanned}")
@@ -274,6 +286,15 @@ def main() -> None:
         type=Path,
         help="Directory containing the retained source receipt and dump",
     )
+    parser.add_argument(
+        "--expansion",
+        default="TLA",
+        help="17Lands set code to validate and fetch (default: TLA)",
+    )
+    parser.add_argument(
+        "--url",
+        help="Override 17Lands public game dump URL when prefetching",
+    )
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--target", type=int, default=1000)
     selection.add_argument(
@@ -288,12 +309,15 @@ def main() -> None:
     if snapshot.exists():
         raise ValueError("corpus is frozen; choose a new version directory")
     directory = args.source_dir or args.out
+    url = args.url or source_url(args.expansion)
     source = (
         Source.model_validate_json((directory / "source.json").read_bytes())
         if args.source_dir is not None
-        else prefetch(directory)
+        else prefetch(directory, url=url)
     )
-    corpus = build_corpus(directory / "games.csv.gz", source, args.target)
+    corpus = build_corpus(
+        directory / "games.csv.gz", source, args.target, expansion=args.expansion
+    )
     args.out.mkdir(parents=True, exist_ok=True)
     atomic_json(snapshot, corpus.model_dump(mode="json"))
     print(

@@ -1,4 +1,5 @@
 //! Foundations behavior through ordinary activation, payment and combat.
+use crate::assert_raid;
 use crate::support::game::{five_color_setup, move_card, until_end_of_turn, Scenario};
 use crate::support::inspect::{card_of, keywords, observed, permanent_named, permanent_of};
 use crate::support::play::{
@@ -1377,30 +1378,6 @@ fn second_draw_listeners_share_the_ordinal_and_resolve_independently() {
     resolve_until_priority(&mut s);
     assert_eq!(counters_of(&s, late, PlusOnePlusOne), 1);
     assert_eq!(counters_of(&s, wizard, PlusOnePlusOne), 2);
-}
-
-pub(crate) fn assert_raid(s: &crate::support::game::Scenario, attacker: Option<usize>) {
-    use managym::agent::{
-        observation::Observation, observation_encoder::ObservationEncoderConfig,
-        observation_layout::player::ATTACKED, observation_rows::InputRows,
-    };
-    for viewer in 0..2 {
-        let obs = Observation::for_player(s.game(), PlayerId(viewer));
-        let encoded = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
-        assert_eq!(
-            encoded.row("agent_player", 0)[ATTACKED],
-            f32::from(attacker == Some(viewer))
-        );
-        assert_eq!(
-            encoded.row("opponent_player", 0)[ATTACKED],
-            f32::from(attacker == Some(1 - viewer))
-        );
-        assert_eq!(obs.agent.turn_history.attacked, attacker == Some(viewer));
-        assert_eq!(
-            obs.opponent.turn_history.attacked,
-            attacker == Some(1 - viewer)
-        );
-    }
 }
 
 #[test]

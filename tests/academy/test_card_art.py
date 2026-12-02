@@ -18,6 +18,20 @@ JPEG = b"\xff\xd8test-image"
 NAME = "Aang's Iceberg"
 
 
+def test_printings_prefers_the_card_when_a_token_shares_its_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pool = managym.content_pool(managym.WORLD_SETUP)
+    rows = {row["key"]: row for row in pool["definitions"]}
+    card = rows["m11.ajanis_pridemate"]
+    token = rows["token.ajanis_pridemate"]
+    monkeypatch.setattr(
+        managym, "content_pool", lambda _: {**pool, "definitions": [token, card]}
+    )
+
+    assert printings.__wrapped__()[art_slug("Ajani's Pridemate")] == card["scryfall_id"]
+
+
 def _fetch(url: str, accept: str) -> bytes:
     if accept == "application/json":
         return json.dumps({"artist": "Test Artist"}).encode()

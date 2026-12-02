@@ -3,8 +3,14 @@ extends: concept-review
 ---
 ## Card coverage
 
-Record every finding with narrowest reproductions and file/symbol targets on
-`scratch/concept-review.html` so `realign` can plan one batched fix pass.
+Record each finding, its narrow reproduction and the affected file or symbol
+on the review page for `realign`. When the inherited concept pass skips,
+run the cross-consumer checks below and rewrite the page only if one fails.
+
+For the prior-art check, verify the adopt/diverge note in `scratch/plan.md`
+against the implementation and cite it. If the note is missing or unchecked,
+inspect the relevant precedent and put a checked note in the finding for
+`realign` to carry into the plan.
 
 1. **Outward contracts and rules.** Check new or changed rules types, wire/JSON
    fields, v11 observation columns, learning tokens, Commands, offer shapes and
@@ -15,10 +21,11 @@ Record every finding with narrowest reproductions and file/symbol targets on
    keeps meaningful choices, receipt separates committed contributions from
    floating mana).
 2. **Inward composability.** Trace at least two cards through each new or
-   changed mechanism. Flag card-specific engine dispatch, duplicated rules
-   state, adapters, fused multi-axis variants and surviving obsolete
-   predecessors. Every new variant should let the next 20 cards of its kind be
-   card-file edits, not new engine code.
+   changed mechanism. Identify who owns its caches and where work grows with
+   board size. Check that the plan names stress shapes for `card-perf` to measure.
+   Flag card-specific engine dispatch, duplicated rules state, adapters,
+   fused multi-axis variants and obsolete predecessors. The next 20 cards of
+   the same kind should need only card-file edits.
 3. **Prior art in other MTG engines.** When adding or reshaping a shared
    mechanism, inspect how [Phase (`phase-rs/phase`)](https://github.com/phase-rs/phase)
    — Rust peer (`crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`,
@@ -38,8 +45,15 @@ Record every finding with narrowest reproductions and file/symbol targets on
 4. **Simplification and deletion.** Check the branch diff for duplicated
    helpers, dead code, unnecessary indirection, leftover scaffolding and stale
    tests, listing the deepest obsolete owner first.
-5. **Workspace cross-consumer checks.** Compile and run affected debug Rust
-   tests (`conformance_tests`, `rules_tests`, `scenario_tests` and touched card
-   suites), plus `tests/model/test_pinned_pilot.py`, LLM-text observation
-   coverage, Academy fixture/schema parity and `tests/public_api.json` when
-   those surfaces changed. Skip full games and training checks.
+   Apply the inherited disposition rule to cost flag bags, parallel value
+   or layer algebras, duplicate cast-free verbs and hand-paired keyword lists.
+5. **Workspace cross-consumer checks.** Read the recorded
+   [card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks)
+   and run only the missing or stale checks from that list. Run the affected
+   [card test roots](../../managym/cards/tests/cards/README.md) together with
+   `CARGO_BUILD_JOBS=2`. For engine or state changes, run the relevant rules,
+   conformance or scenario filters. CI runs the full debug suite.
+
+   Also check `tests/model/test_pinned_pilot.py`, Academy fixture/schema parity and
+   `uv run python scripts/public_api.py check` when those surfaces changed.
+   Skip full games and training checks.

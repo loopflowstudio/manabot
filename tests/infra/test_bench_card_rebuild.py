@@ -6,107 +6,204 @@ import pytest
 from scripts import bench_card_rebuild as bench
 
 
+def test_workspace_sample_records_the_target_it_built(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = bench.Cache(tmp_path / "sccache", {}, tmp_path / "cache.log")
+    cache.log.touch()
+    monkeypatch.setattr(bench, "cache_counters", lambda cache: {})
+    run = bench.run
+
+    def build_workspace(
+        command: list[str], *, cwd: Path, env: dict[str, str] | None = None
+    ) -> str:
+        if command != bench.SUITE:
+            return run(command, cwd=cwd, env=env)
+        assert env is not None
+        target = Path(env["CARGO_TARGET_DIR"])
+        assert target == tmp_path / "workspace-target"
+        (target / "debug/incremental/catalog-hash").mkdir(parents=True)
+        timing = target / "cargo-timings/cargo-timing.html"
+        timing.parent.mkdir()
+        timing.write_text("const UNIT_DATA = [];")
+        return ""
+
+    monkeypatch.setattr(bench, "run", build_workspace)
+    sample = bench.measure(
+        cache, tmp_path, 0, "candidate", "workspace_test_build", bench.SUITE
+    )
+    assert sample.debug_target is not None
+    assert sample.debug_target.incremental_targets == ["catalog"]
+
+
 def test_edit_always_starts_from_committed_text(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    path = bench.card_source("lea")
+    original = (
+        '    let text_box = "Draw \\"three\\" cards.";\n'
+        '    let text_box = "Another card.";'
+    )
+
     def committed_text(command: list[str], *, cwd: Path) -> str:
-        assert command == ["git", "show", f"HEAD:{bench.CARD_SOURCE}"]
+        assert command == ["git", "show", f"HEAD:{path}"]
         assert cwd == tmp_path
-        return bench.CARD_TEXT
+        return original
 
     monkeypatch.setattr(bench, "run", committed_text)
-    source = tmp_path / bench.CARD_SOURCE
+    source = tmp_path / path
     source.parent.mkdir(parents=True)
-    bench.edit_card(tmp_path, "edit 1")
-    bench.edit_card(tmp_path, "edit 2")
-    assert "cards. (edit 2)" in source.read_text()
-    assert "edit 1" not in source.read_text()
+    bench.edit_source(tmp_path, path, "edit 1")
+    bench.edit_source(tmp_path, path, "edit 2")
+    assert source.read_text() == original.replace('cards."', 'cards. (edit 2)"') + "\n"
 
 
-@pytest.mark.parametrize("copies", [0, 2])
-def test_edit_rejects_missing_or_ambiguous_card_text(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, copies: int
+def test_state_edit_touches_the_type_declaration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    path = bench.STATE_SOURCE
+
     def committed_text(command: list[str], *, cwd: Path) -> str:
-        return "\n".join([bench.CARD_TEXT] * copies)
+        assert command == ["git", "show", f"HEAD:{path}"]
+        assert cwd == tmp_path
+        return "pub enum CardType {\n    Instant,\n}"
 
     monkeypatch.setattr(bench, "run", committed_text)
-    with pytest.raises(RuntimeError, match="expected one Ancestral Recall text box"):
-        bench.edit_card(tmp_path, "edit 1")
+    source = tmp_path / path
+    source.parent.mkdir(parents=True)
+    bench.edit_source(tmp_path, path, "state edit")
+    assert source.read_text() == "// state edit\npub enum CardType {\n    Instant,\n}\n"
+
+
+def test_multi_set_targets_cover_the_same_modules(tmp_path: Path) -> None:
+    roots = tmp_path / "managym/cards/tests"
+    roots.mkdir(parents=True)
+    for root, modules in {
+        "d_g": ("dka", "gtc", "jou"),
+        "n_r": ("pjou",),
+        "h_l": ("lea",),
+        "sos": ("sos",),
+        "tla": ("tla",),
+    }.items():
+        (roots / f"{root}.rs").write_text(
+            "".join(
+                f'#[path = "cards/{module}.rs"]\nmod {module};\n' for module in modules
+            )
+        )
+
+    split = bench.test_mounts(tmp_path)
+    monolith = dict.fromkeys(split, "cards")
+    assert bench.multi_test(split, split) == [
+        *bench.TEST,
+        "--test",
+        "d_g",
+        "--test",
+        "h_l",
+        "--test",
+        "sos",
+    ]
+    assert bench.multi_test(monolith, split) == [
+        *bench.TEST,
+        "--test",
+        "cards",
+        "--",
+        "dka::",
+        "gtc::",
+        "jou::",
+        "lea::",
+        "sos::",
+        "--skip",
+        "pjou::",
+    ]
 
 
 def test_directed_test_must_run_once() -> None:
-    result = f"test {bench.CARD_TEST} ... ok\ntest result: ok. 1 passed; 0 failed"
-    assert bench.test_count(result) == 1
+    test = bench.CARD_TESTS["lea"]
+    command = bench.test_command(["h_l"], filters=[test], exact=True)
+    result = f"test {test} ... ok\ntest result: ok. 1 passed; 0 failed"
+    assert bench.test_count(command, result) == 1
     with pytest.raises(RuntimeError, match="counted .*0"):
-        bench.test_count("test result: ok. 0 passed; 0 failed")
+        bench.test_count(command, "test result: ok. 0 passed; 0 failed")
     with pytest.raises(RuntimeError, match="directed test"):
-        bench.test_count(result.replace(bench.CARD_TEST, "lea::another_card"))
+        bench.test_count(command, result.replace(test, "lea::another_card"))
 
 
-@pytest.fixture
-def fresh_edit() -> bench.Sample:
-    artifact: bench.Artifact = {
-        "manifest": "managym/src/Cargo.toml",
-        "target": bench.ENGINE,
-        "kinds": ["lib"],
-        "features": [],
-        "fresh": False,
-    }
-    return bench.Sample(
+def test_multi_set_test_requires_passes_from_each_root() -> None:
+    command = bench.test_command(["h_l", "sos"])
+    lea_result = "test result: ok. 15 passed; 0 failed\n"
+    sos_result = "test result: ok. 6 passed; 0 failed\n"
+    assert bench.test_count(command, lea_result + sos_result) == 21
+    with pytest.raises(RuntimeError, match="2 test roots"):
+        bench.test_count(command, lea_result)
+
+
+def test_rebuild_verification_checks_each_untouched_crate() -> None:
+    engine = "managym_engine"
+    support = "managym_test_support"
+    untouched = "managym_cards_tla"
+    edited = "managym_cards_h_l"
+    artifacts: list[bench.Artifact] = [
+        {
+            "manifest": "Cargo.toml",
+            "target": target,
+            "kinds": ["lib"],
+            "features": [],
+            "fresh": False,
+        }
+        for target in (engine, support, untouched, edited, "managym", "h_l")
+    ]
+    hits = {target: ["cache hit"] for target in (engine, support, untouched)}
+    sample = bench.Sample(
         cohort=1,
         arm="candidate",
-        case="fresh_worktree_card_edit",
-        command=bench.TEST,
+        case="first_card_edit",
+        command=bench.test_command(["h_l"]),
         edit="edit 1",
+        edited_paths=(bench.card_source("lea"),),
         wall_seconds=3,
         load_before=(1, 1, 1),
         load_after=(1, 1, 1),
         tests_passed=1,
-        cache_delta={"rust_hits": 3},
-        cache_results={"managym_state": ["cache hit"]},
-        cargo_artifacts=[artifact],
+        cache_delta={"rust_hits": 30},
+        cache_results=hits,
+        cargo_artifacts=artifacts,
         cargo_units=[],
     )
+    required = {engine, support, untouched}
+    bench.verify_rebuild(sample, {edited}, fresh_target=True, required_targets=required)
+    with pytest.raises(RuntimeError, match=f"cache hit.*{support}"):
+        bench.verify_rebuild(
+            replace(sample, cache_results={**hits, support: ["cache miss"]}),
+            {edited},
+            fresh_target=True,
+            required_targets=required,
+        )
+    with pytest.raises(RuntimeError, match=f"did not report.*{untouched}"):
+        bench.verify_rebuild(
+            replace(
+                sample,
+                cargo_artifacts=[
+                    artifact
+                    for artifact in artifacts
+                    if artifact["target"] != untouched
+                ],
+            ),
+            {edited},
+            fresh_target=True,
+            required_targets=required,
+        )
 
-
-def test_engine_hit_requires_attribution_to_engine(fresh_edit: bench.Sample) -> None:
-    with pytest.raises(RuntimeError, match="expected engine cache results"):
-        bench.verify_engine(fresh_edit, fresh=False)
-    bench.verify_engine(
-        replace(fresh_edit, cache_results={bench.ENGINE: ["cache hit"]}), fresh=False
+    repeat = replace(sample, case="repeat_card_edit", cache_results={})
+    with pytest.raises(RuntimeError, match=f"freshness for {engine}"):
+        bench.verify_rebuild(repeat, {edited}, required_targets=required)
+    bench.verify_rebuild(
+        replace(
+            repeat,
+            cargo_artifacts=[
+                {**artifact, "fresh": artifact["target"] in required}
+                for artifact in artifacts
+            ],
+        ),
+        {edited},
+        required_targets=required,
     )
-
-    repeat = replace(
-        fresh_edit, case="repeat_card_edit", edit="edit 2", cache_results={}
-    )
-    with pytest.raises(RuntimeError, match="expected engine freshness True"):
-        bench.verify_engine(repeat, fresh=True)
-    bench.verify_engine(
-        replace(repeat, cargo_artifacts=[{**repeat.cargo_artifacts[0], "fresh": True}]),
-        fresh=True,
-    )
-
-
-def test_selective_profile_enables_incremental_for_cards_and_tests(
-    fresh_edit: bench.Sample,
-) -> None:
-    cards: bench.Artifact = {
-        "manifest": "managym/cards/Cargo.toml",
-        "target": bench.CARDS,
-        "kinds": ["lib"],
-        "features": [],
-        "fresh": False,
-    }
-    sample = replace(
-        fresh_edit,
-        arm="cards_and_top",
-        cargo_artifacts=[*fresh_edit.cargo_artifacts, cards],
-        cache_results={bench.ENGINE: ["cache hit"]},
-    )
-    targets = [bench.CARDS, "managym", "cards"]
-    bench.verify_profile(sample, bench.DebugTarget(120, targets))
-    with pytest.raises(RuntimeError, match="incremental targets"):
-        bench.verify_profile(sample, bench.DebugTarget(120, targets[:-1]))
-    with pytest.raises(RuntimeError, match="incremental targets"):
-        bench.verify_profile(sample, bench.DebugTarget(120, [*targets, bench.ENGINE]))
