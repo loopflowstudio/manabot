@@ -69,6 +69,7 @@ def test_slot_admission_selects_rust_slot_and_python_snapshot_checks(
 ) -> None:
     for path in (
         "managym/src/agent/vector_env.rs",
+        "managym/src/agent/vector_env/slots.rs",
         "managym/src/python/vector_env_bindings.rs",
     ):
         plan = verify_plan.build_plan(card_checkout, (path,))
@@ -77,7 +78,10 @@ def test_slot_admission_selects_rust_slot_and_python_snapshot_checks(
         assert slots.package == "managym-engine"
         assert slots.target == ("--lib",)
         assert slots.required_tests == verify_plan.VECTOR_SLOT_TESTS
-        assert verify_plan.VECTOR_SNAPSHOTS in plan.python
+        assert plan.python == (
+            verify_plan.VECTOR_SNAPSHOTS,
+            verify_plan.NATIVE_CAPACITIES,
+        )
         assert plan.extension_command() is not None
         assert plan.wider == ()
 
@@ -126,10 +130,16 @@ CATALOG_TEST = "managym/cards/tests/cards/definitions.rs"
 SCRYFALL_TEST = "managym/cards/tests/cards/scryfall.rs"
 OBSERVABILITY_TARGET = "managym/cards/tests/observability.rs"
 OBSERVABILITY_TEST = "managym/cards/tests/cards/observability.rs"
+EFFECT_WITNESS = "observability::every_effect_variant_reaches_the_learning_tokens"
+EFFECT_WITNESS_SOURCE = f"#[test]\nfn {EFFECT_WITNESS.split('::')[1]}() {{}}\n"
+EFFECT_PYTHON_CHECKS = (
+    "tests/model/test_admission.py",
+    "tests/model/test_effect_vocabulary.py",
+)
 SHARED_CARD_SOURCE = "managym/cards/shared/src/lib.rs"
 TEST_SUPPORT_SOURCE = "managym/tests/support/cards.rs"
 RULES_SOURCE = "managym/src/flow/decision.rs"
-PROJECTION_SOURCE = "managym/src/agent/effect_execution.rs"
+CONTINUATION_SOURCE = "managym/src/agent/continuation.rs"
 ALL_CARD_SELECTIONS = (
     card_tests.CardTestSelection("catalog", ("definitions", "scryfall"), whole=True),
     card_tests.CardTestSelection("h_l", ("ice", "lea"), whole=True),
@@ -192,9 +202,9 @@ def card_checkout(checkout: Path) -> Path:
         CARD_TEST.replace("lea", "ice"),
         CATALOG_TEST,
         SCRYFALL_TEST,
-        OBSERVABILITY_TEST,
     ):
         write_source(checkout, path, "#[test]\nfn behavior_test() {}\n")
+    write_source(checkout, OBSERVABILITY_TEST, EFFECT_WITNESS_SOURCE)
     verify_plan.git(checkout, "add", ".")
     commit(checkout)
     return checkout
@@ -218,7 +228,7 @@ def write_card_report(root: Path, *, observability: bool = True) -> Path:
     if observability:
         suites += (
             '<testsuite name="managym-cards::observability">'
-            '<testcase name="observability::behavior_test"/></testsuite>'
+            f'<testcase name="{EFFECT_WITNESS}"/></testsuite>'
         )
     report = ".cache/junit.xml"
     write_source(root, report, f"<testsuites>{suites}</testsuites>")
@@ -271,8 +281,8 @@ def test_card_edits_run_the_mounted_target(
         Path(verify_plan.__file__).resolve().parents[1], paths
     )
 
-    assert selected_cards(plan).selections == (
-        card_tests.CardTestSelection("h_l", modules),
+    assert plan.rust == (
+        verify_plan.CardCheck((card_tests.CardTestSelection("h_l", modules),)),
     )
     assert plan.wider == plan.python == ()
     assert plan.extension_command() is None
@@ -430,11 +440,11 @@ def test_observability_failure_leaves_no_receipt(
         + '\n[package]\nname = "managym-engine"\nversion = "0.1.0"\nedition = "2021"\n'
     )
     write_source(
-        root, "managym/src/lib.rs", "pub mod agent { pub mod effect_execution; }\n"
+        root, "managym/src/lib.rs", "pub mod agent { pub mod continuation; }\n"
     )
     write_source(
         root,
-        PROJECTION_SOURCE,
+        CONTINUATION_SOURCE,
         "pub fn projected_value() -> i32 { 3 }\n"
         "#[test]\nfn builds_projection() { assert!(projected_value() > 0); }\n",
     )
@@ -446,12 +456,14 @@ def test_observability_failure_leaves_no_receipt(
     write_source(
         root,
         OBSERVABILITY_TEST,
-        "use managym_engine::agent::effect_execution::projected_value;\n"
-        "#[test]\nfn runtime_projection() { assert_eq!(projected_value(), 3); }\n",
+        "use managym_engine::agent::continuation::projected_value;\n"
+        "#[test]\nfn runtime_projection() { assert_eq!(projected_value(), 3); }\n"
+        + EFFECT_WITNESS_SOURCE,
     )
     for test in (
         "tests/env/test_named_observation_layout.py",
         verify_plan.NATIVE_CAPACITIES,
+        *EFFECT_PYTHON_CHECKS,
     ):
         write_source(root, test, "def test_observation() -> None:\n    assert True\n")
     subprocess.run(
@@ -460,7 +472,7 @@ def test_observability_failure_leaves_no_receipt(
     verify_plan.git(root, "add", ".")
     commit(root)
 
-    source = root / PROJECTION_SOURCE
+    source = root / CONTINUATION_SOURCE
     original = source.read_text()
     source.write_text(original.replace("{ 3 }", "{ 4 }"))
     if with_set_edit:
@@ -473,9 +485,13 @@ def test_observability_failure_leaves_no_receipt(
 
     source.write_text(original + "// projection repaired\n")
     verify_plan.run(root, "HEAD")
+    assert "agent::continuation::builds_projection" in capfd.readouterr().err
     result = json.loads(receipt.read_text())
     assert result["result"] == "passed"
     assert len(result["commands"]) == 4
+    assert all(
+        result["python_files"][path] == "passed" for path in EFFECT_PYTHON_CHECKS
+    )
 
 
 def test_plan_preview_shows_commands_and_rust_requirements(
@@ -484,7 +500,9 @@ def test_plan_preview_shows_commands_and_rust_requirements(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     checkout = card_checkout
-    (checkout / CARD_TARGET).write_text((checkout / CARD_TARGET).read_text() + "\n")
+    for target in (CARD_TARGET, OBSERVABILITY_TARGET):
+        path = checkout / target
+        path.write_text(path.read_text() + "\n")
     rules = "managym/tests/rules_tests.rs"
     write_source(checkout, rules, "")
     monkeypatch.setattr(
@@ -494,13 +512,26 @@ def test_plan_preview_shows_commands_and_rust_requirements(
 
     assert verify_plan.main() == 0
     preview = json.loads(capsys.readouterr().out)
-    rules_check, card = verify_plan.build_plan(checkout, (CARD_TARGET, rules)).rust
+    rules_check, card = verify_plan.build_plan(
+        checkout, (CARD_TARGET, OBSERVABILITY_TARGET, rules)
+    ).rust
     assert preview["rust"] == [
         {"commands": [list(rules_check.command())], "required_tests": []},
         {
             "commands": [list(card.command())],
             "card_targets": [
-                {"target": "h_l", "modules": ["ice", "lea"], "whole": True}
+                {
+                    "target": "h_l",
+                    "modules": ["ice", "lea"],
+                    "whole": True,
+                    "required_tests": [],
+                },
+                {
+                    "target": "observability",
+                    "modules": ["observability"],
+                    "whole": True,
+                    "required_tests": [EFFECT_WITNESS],
+                },
             ],
         },
     ]
@@ -553,6 +584,63 @@ def test_required_witness_cannot_disappear(
     assert not (card_checkout / ".cache/verify-plan.json").exists()
 
 
+@pytest.mark.usefixtures("require_nextest")
+@pytest.mark.parametrize("excluded", ("removed", "ignored", "filtered"))
+def test_exact_effect_witness_must_pass_in_local_and_ci_reports(
+    card_checkout: Path, monkeypatch: pytest.MonkeyPatch, excluded: str
+) -> None:
+    root = card_checkout
+    workspace = root / "managym"
+    target = workspace / "target"
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(target))
+    monkeypatch.setenv("CARGO_BUILD_JOBS", "2")
+    source = root / OBSERVABILITY_TEST
+    behavior = "#[test]\nfn other_observability_test() {}\n"
+    config = root / NEXTEST_CONFIG
+    original_config = config.read_text()
+    if excluded == "filtered":
+        config.write_text(
+            f"[profile.default]\ndefault-filter = 'not test(={EFFECT_WITNESS})'\n"
+            + original_config
+        )
+    subprocess.run(
+        ("cargo", "generate-lockfile", "--offline"), cwd=workspace, check=True
+    )
+    verify_plan.git(root, "add", "managym/Cargo.lock", NEXTEST_CONFIG)
+    commit(root)
+    witness = {"removed": "", "ignored": "#[ignore]\n" + EFFECT_WITNESS_SOURCE}
+    source.write_text(behavior + witness.get(excluded, EFFECT_WITNESS_SOURCE))
+
+    receipt = root / ".cache/verify-plan.json"
+    write_source(root, ".cache/verify-plan.json", '{"result": "passed"}')
+    error = (
+        f"Missing required card tests in managym-cards::observability: {EFFECT_WITNESS}"
+    )
+    with pytest.raises(ValueError, match=error):
+        verify_plan.run(root, "HEAD")
+    assert not receipt.exists()
+
+    command = card_tests.card_command("run", ALL_CARD_SELECTIONS)
+    report = target / "nextest/ci/junit.xml"
+    subprocess.run(command, cwd=workspace, check=True)
+    assert card_tests.junit_passes(report)["managym-cards::observability"] == {
+        "observability::other_observability_test"
+    }
+    with pytest.raises(ValueError, match=error):
+        card_tests.check_catalog(root, report)
+
+    if excluded == "filtered":
+        config.write_text(original_config)
+        verify_plan.git(root, "add", NEXTEST_CONFIG)
+        commit(root)
+    source.write_text(behavior + EFFECT_WITNESS_SOURCE)
+    verify_plan.run(root, "HEAD")
+    assert json.loads(receipt.read_text())["result"] == "passed"
+    report.unlink()
+    subprocess.run(command, cwd=workspace, check=True)
+    card_tests.check_catalog(root, report)
+
+
 def test_required_witness_may_move_with_its_cargo_target(card_checkout: Path) -> None:
     alternate = "managym/active/observability.rs"
     root = card_checkout / OBSERVABILITY_TARGET
@@ -601,17 +689,19 @@ def test_whole_observability_binary_keeps_card_module_requirement() -> None:
 
 
 @pytest.mark.parametrize(
-    "path",
+    ("path", "effect_projection"),
     (
-        "managym/src/agent/observation.rs",
-        "managym/src/agent/observation_rows.rs",
-        PROJECTION_SOURCE,
-        "managym/src/agent/record_vocabulary.rs",
+        ("managym/src/agent/observation.rs", False),
+        ("managym/src/agent/observation_rows.rs", False),
+        (CONTINUATION_SOURCE, True),
+        ("managym/src/agent/shared_effects.rs", True),
+        ("managym/src/agent/effect_execution.rs", True),
+        ("managym/src/agent/record_vocabulary.rs", True),
     ),
 )
 @pytest.mark.parametrize("with_set_edit", (False, True))
 def test_shared_observation_edits_select_the_card_witness(
-    card_checkout: Path, path: str, with_set_edit: bool
+    card_checkout: Path, path: str, effect_projection: bool, with_set_edit: bool
 ) -> None:
     paths = (CARD_SOURCE, path) if with_set_edit else (path,)
     plan = verify_plan.build_plan(card_checkout, paths)
@@ -624,10 +714,13 @@ def test_shared_observation_edits_select_the_card_witness(
         selections = (card_tests.CardTestSelection("h_l", ("lea",)), *selections)
     assert card.selections == selections
     assert set(plan.rust) == {card, verify_plan.OBSERVATION}
-    assert plan.python == (
+    expected_python = {
         "tests/env/test_named_observation_layout.py",
         verify_plan.NATIVE_CAPACITIES,
-    )
+    }
+    if effect_projection:
+        expected_python.update(EFFECT_PYTHON_CHECKS)
+    assert set(plan.python) == expected_python
     assert plan.wider == ()
 
 
@@ -886,7 +979,7 @@ def test_catalog_and_verifier_agree_on_relocated_root(
                 "scryfall::behavior_test": False,
             },
             "h_l": {"ice::behavior_test": False, "lea::behavior_test": False},
-            "observability": {"observability::behavior_test": False},
+            "observability": {EFFECT_WITNESS: False},
         },
     )
     verify_plan.run(checkout, "HEAD")

@@ -63,7 +63,9 @@ From the repository root, run the catalog guard with
 registration, file mounts and runnable tests in Cargo's active targets.
 The catalog's `definitions.rs` and `scryfall.rs` and the observability
 witness `observability.rs` each require a file and their owning target.
-CI checks the same obligations using its nextest JUnit report.
+The observability target must include the runnable
+`observability::every_effect_variant_reaches_the_learning_tokens` test.
+Local verification and CI require that test to pass in their nextest JUnit reports.
 
 - File a test with the set of the card it is about, even when its scenario uses
   cards from other sets (basics, removal, filler creatures).

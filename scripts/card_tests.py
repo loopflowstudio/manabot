@@ -20,6 +20,11 @@ CATALOG_MODULES = {
     "scryfall": "catalog",
     "observability": "observability",
 }
+EXACT_CARD_TESTS = {
+    "observability": (
+        "observability::every_effect_variant_reaches_the_learning_tokens",
+    ),
+}
 
 # Test roots declare imports and unconditional, top-level behavior mounts.
 # Read whole items so cfg attributes, inline modules and commented-out mounts
@@ -50,6 +55,12 @@ class CardTestSelection:
     target: str
     modules: tuple[str, ...]
     whole: bool = False
+
+    @property
+    def required_tests(self) -> tuple[str, ...]:
+        return tuple(
+            name for module in self.modules for name in EXACT_CARD_TESTS.get(module, ())
+        )
 
     def filterset(self) -> str:
         binary = f"binary(={self.target})"
@@ -194,6 +205,10 @@ def require_card_tests(
     for select in selections:
         binary = f"{CARD_PACKAGE}::{select.target}"
         selected = tests.get(binary, set())
+        if missing := sorted(set(select.required_tests) - selected):
+            raise ValueError(
+                f"Missing required card tests in {binary}: {', '.join(missing)}"
+            )
         modules = {name.split("::", 1)[0] for name in selected if "::" in name}
         if missing := sorted(set(select.modules) - modules):
             raise ValueError(

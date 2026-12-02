@@ -159,7 +159,9 @@ select all card test targets. Rules, state and test-support edits also select
 the representative rules and cross-layer checks. Shared observation
 construction, encoding, effect projection and runtime vocabulary edits
 select the observability card target and the focused observation Rust and
-Python checks. Binding, policy input and other agent edits follow their own routes.
+Python checks. Continuation, shared-effect, effect-execution and runtime
+vocabulary edits also select the Python effect-token and admission checks.
+Binding, policy input and other agent edits follow their own routes.
 Edits to printing data
 (`reprints.tsv` and `boosters.tsv`) select the catalog target. The catalog guard
 and verifier resolve each target through Cargo and require it to mount the
@@ -167,8 +169,9 @@ actual behavior file under its canonical module name. The definitions, Scryfall
 and observability witnesses each require an active target and a mounted file.
 A missing or conditional mount fails before execution. The verifier
 batches the affected card targets into one nextest run. Each target must
-report a passing test for each required module it owns. The JSON preview
-shows commands you can run directly and the requirements by target.
+report a passing test for each required module it owns. When observability is
+selected, its `every_effect_variant_reaches_the_learning_tokens` test must pass.
+The JSON preview shows commands you can run directly and the requirements by target.
 Card-only plans run Rust checks.
 [Card test roots](../managym/cards/tests/cards/README.md#test-roots)
 

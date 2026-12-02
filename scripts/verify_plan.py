@@ -120,9 +120,24 @@ VECTOR = engine_tests(
     "test(~agent::vector_env::tests::)",
     required_tests=VECTOR_SLOT_TESTS,
 )
-OBSERVATION = engine_tests(
-    "test(/^agent::(observation_|observation::|effect_execution::|record_vocabulary::)/)"
+AGENT_SOURCE = Path("managym/src/agent")
+EFFECT_PROJECTION_MODULES = (
+    "continuation",
+    "effect_execution",
+    "record_vocabulary",
+    "shared_effects",
 )
+OBSERVATION_MODULES = (
+    "observation",
+    "observation_encoder",
+    "observation_extents",
+    "observation_json",
+    "observation_layout",
+    "observation_limits",
+    "observation_rows",
+    *EFFECT_PROJECTION_MODULES,
+)
+OBSERVATION = engine_tests(f"test(/^agent::({'|'.join(OBSERVATION_MODULES)})::/)")
 VECTOR_SNAPSHOTS = "tests/env/test_vector_snapshot_slots.py"
 NATIVE_CAPACITIES = "tests/verify/test_native_buffer_capacities.py"
 BROAD_RUST = (rust_binary("rules_tests"), rust_binary("conformance_tests"), VECTOR)
@@ -245,16 +260,23 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             python.update((VECTOR_SNAPSHOTS, NATIVE_CAPACITIES))
         elif path == "managym/src/python/bindings.rs":
             python.update((VECTOR_SNAPSHOTS, "tests/env/test_game_snapshot.py"))
-        elif path.startswith("managym/src/agent/observation_") or path in {
-            "managym/src/agent/observation.rs",
-            "managym/src/agent/effect_execution.rs",
-            "managym/src/agent/record_vocabulary.rs",
-        }:
+        elif (
+            file.parent == AGENT_SOURCE
+            and file.suffix == ".rs"
+            and file.stem in OBSERVATION_MODULES
+        ):
             rust.add(OBSERVATION)
             card_binaries.add("observability")
             python.update(
                 ("tests/env/test_named_observation_layout.py", NATIVE_CAPACITIES)
             )
+            if file.stem in EFFECT_PROJECTION_MODULES:
+                python.update(
+                    (
+                        "tests/model/test_effect_vocabulary.py",
+                        "tests/model/test_admission.py",
+                    )
+                )
         elif path == "manabot/env/observation.py":
             python.update(
                 (
@@ -542,7 +564,10 @@ def main() -> int:
                                 **(
                                     {
                                         "card_targets": [
-                                            asdict(select)
+                                            {
+                                                **asdict(select),
+                                                "required_tests": select.required_tests,
+                                            }
                                             for select in check.selections
                                         ]
                                     }
