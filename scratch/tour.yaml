@@ -1,7 +1,7 @@
-at: 608a6229ff23cf9d3b70eb2f12061d811507ab0d
+at: 19e97a5c02b26f70b1d1c11e1ff504e147d2fcb5
 first:
   - path: docs/experiments.md
-    why: How trials choose, score, and reproduce a comparison
+    why: Trial workflow and endpoint scoring receipts
   - path: manabot/recipes/tla_trophy.md
     why: Promotion evidence, retained controls, and pending measurements
   - path: manabot/recipes/tla_trophy.py
@@ -14,6 +14,10 @@ first:
     why: Digest-verified split order and pool support checks
   - path: manabot/eval/tla_trophy_deals.py
     why: Corpus positions, selected-pool admission, and scoring identity
+  - path: experiments/eval_throughput.py
+    why: Shared pairing in local and managed throughput runs
+  - path: experiments/tla_trophies.py
+    why: Filtered pairing for historical schedules
   - path: manabot/eval/agents.py
     why: Resident cache binds to the selected inference target
   - path: manabot/eval/batch_play.py
@@ -28,6 +32,8 @@ first:
     why: Ledger checks, registration conflicts, and control scheduling
   - path: tests/eval/test_tla_control.py
     why: Deal identity, execution receipts, and compiled report scope
+  - path: tests/eval/test_eval_throughput.py
+    why: Managed and local runners agree on pairing
   - path: tests/eval/test_card_evaluation.py
     why: Shared card evidence handoff still verifies and delivers
 hide:

@@ -46,12 +46,7 @@ Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin 
 
 Settled: passes 5–13 (`3eb8b9049` … `608a6229f`). Review confirms recipe, comparison, teacher, equal-time qualification, archive registry, standing worker's corpus-position resolution and its execution receipts.
 
-## Pass 14 (next): one fixed-deal resolver and receipt-checked strength readout
-
-1. **One corpus-position resolver** (review finding 1, Fix here). `held_out_pairing` (`manabot/eval/tla_trophy_deals.py:61`) still accepts any pool tuple, so `experiments/eval_throughput.py:119,136,519` resolves the same `Deal` against `playable("held_out")` (filtered order). Review probe: with only the first pool unsupported, deal 2 got `6c0ded60`/`793a5715` from the standing worker but `793a5715`/`9ff05977` from throughput. Change: the resolver reads the verified held-out split itself (corpus path + pinned digest at its boundary), rejects negative and out-of-range positions, and checks selected-pool support; throughput's count check and pairing use it (count against `read_pools`, not `playable`). Frozen callers that deliberately use filtered schedules (`experiments/tla_trophies.py:162`, `fdn_vs_fdn_tla.py:360`, `native_heuristic_v4.py:199`, `tla_trophies_floor.py:212`) keep their recorded semantics through an explicitly named filtered-population helper; don't change their keys. Tests: real pinned schedules resolve unchanged; same fresh deal through standing worker and throughput gives the same pools with a preceding pool unsupported; selected unsupported pool fails before play; restoring support recovers the decks; negative position rejected.
-2. **Strength readout checks receipts** (review finding 2, Fix here). In `docs/experiments.md` (strength workflow near `#objective-and-guards`, ~L451–482) add a step: read `MatchRecord.execution` for the exact endpoint matches, state backend/device with declared precision and achieved deal coverage; a finding uses one known target unless a parity check covers both targets and policies; mixed or unknown targets are diagnostic. If a small helper in `manabot/eval/tla_control.py` reads the endpoint receipts, test it on a same-target continuation and a mixed-target recovery of one stored comparison (fixture already stores Torch/CPU and MLX/MPS for one key). No match-key or deal-config change.
-
-Teaches: whether any remaining fresh entry point gives a held-out position a second meaning. Environment identity will move (worker/pool bytes); record new digests and keep frozen ones at their revisions.
+Pass 14 `19e97a5c0` settles review findings 1–2. Standing and throughput share verified held-out positions, historical schedules declare filtered pairing, and the strength workflow checks receipts for endpoint matches.
 
 ## Source of truth
 
@@ -167,6 +162,12 @@ Results at `608a6229f`:
 
 - 51 focused tests passed. The worker rejected reordered corpus bytes from both checkout and delivery, kept each match's pool positions when a preceding pool was unsupported, and failed an unsupported selected pool without affecting another match. All 192 scheduled deals resolved to the same pools in the pinned 873-pool held-out split. Etude accepted both candidate seeds. Ruff lint and format and `git diff --check` passed. The full acceptance suite goes to CI.
 - The receipt fixture stored Torch/CPU and simulated MLX/MPS for the same match key. A real Etude worker played one pinned-teacher match in 29 seconds and persisted the Torch/CPU receipt and engine fingerprint. Source digest is `d74a204f10b90284c31ee9eabc9f24a4b19206824502a7488c1f3e3f16908cc0` and environment identity is `d7134ee670e349ce08d183821156168e53200f1386a54187305cca1cb19489b6` for the pinned corpus and loaded catalog.
+
+Results at `19e97a5c0`:
+
+- 44 focused tests passed. Checkout and delivered fixtures retain the same decks in standing and throughput when an earlier pool is unsupported. Both reject a selected unsupported pool, recover its decks when supported, and reject reordered bytes. The resolver rejects negative and out-of-range positions. All 192 pinned pairings match the historical decks. Ruff lint, format for the changed resolver and consumers apart from pre-existing FDN formatting, `git diff --check`, and the Etude declaration check passed. Full acceptance goes to CI.
+- The CPU vector and managed Torch/MPS throughput CLI smokes each completed one deal with generated weights and verified all four replays. Strength parity remains unmeasured.
+- Standing scorer source digest is `07800e71fea0f57da82c790f124f265acc5d155aae51bd497de66d6a22f3cf2c` and environment identity is `e56d32a8804110a6d7b3ad048556b053155a24fc438cd6c98c1dc44ac5ee9501`. Fresh managed throughput uses that scorer digest under `eval-throughput`, with float32 environment identity `b51ef0f8b1f12a470dad3ac0ccc4bdfa66722a5bb874d26857b225b93de6dd1c`. Resuming older evidence uses its recorded revision.
 
 ## Done when
 

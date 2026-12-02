@@ -18,3 +18,4 @@
 - Pass 13 (realign after `a9c64ca90`): deals resolve against the verified held-out corpus order and admit only selected pools (passed over: pool IDs on `Deal`, whole-corpus rejection). Receipts record actual backend/device (passed over: inferring from engine binary). Open: should resumed strength scoring require one inference backend or pool after a parity check?
 - Pass 13 uses `mps` for the selected MLX GPU, matching `MLXActorCritic.device_type`.
 - Pass 14 (realign after `02fb17572`): fresh fixed deals resolve only through the verified held-out split; frozen filtered schedules stay explicit at their callers (passed over: pool IDs on `Deal`, which change match keys). Strength findings read execution receipts rather than fixing a backend per deal.
+- Pass 14 puts the receipt check in the written workflow. It uses the records supplying the score, where Etude resolves reused matches across tournament families.
