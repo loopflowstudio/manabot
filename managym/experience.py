@@ -701,8 +701,8 @@ class StackEntryView(ProtocolModel):
     source_permanent: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
-    # An ability's source while that exact appearance is in a public zone
-    # other than the stack: the `id` the board draws for it.
+    # An ability's source while that exact appearance is in a public zone,
+    # a spell on the stack included: the `id` the board draws for it.
     source_object: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

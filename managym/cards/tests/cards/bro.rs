@@ -60,6 +60,49 @@ fn cityscape_leveler_cast_trigger_destroys_and_pays_the_controller_a_tapped_powe
     );
 }
 
+/// Academy links a cast trigger to its source spell while that spell is on
+/// the stack, by the object id its stack entry shows, and drops the link once
+/// the spell has left (CR 400.7).
+#[test]
+fn cityscape_leveler_cast_trigger_names_its_spell_on_the_stack_as_source() {
+    use crate::support::game::move_card;
+    use managym::agent::observation::Observation;
+    use managym::experience::SubjectRef;
+    use managym::state::stack_object::StackObject;
+    let mut s = five_color_setup(&["Cityscape Leveler"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Cityscape Leveler");
+    spend_colorless(&mut s);
+    for _ in 0..8 {
+        if s.game().state.stack_objects.len() == 2 {
+            break;
+        }
+        s.step_action(0);
+    }
+    let stack = &s.game().state.stack_objects;
+    let (StackObject::Spell(spell), trigger) = (&stack[0], &stack[1]) else {
+        panic!("the spell is under its cast trigger");
+    };
+    let spell = spell.object;
+    let key = format!("stack_source:{}", trigger.id().0);
+    let observation = Observation::for_player(s.game(), PlayerId(0));
+    let shown = observation
+        .stack_objects
+        .iter()
+        .find_map(|entry| entry.spell.as_ref())
+        .expect("the spell's stack entry")
+        .object_id as u32;
+    let Some(SubjectRef::Object { id }) = s.game().presentation_subjects().get(&key).cloned()
+    else {
+        panic!("the spell source is named");
+    };
+    assert_eq!(id.entity, shown);
+
+    move_card(&mut s, spell, ZoneType::Graveyard);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(!s.game().presentation_subjects().contains_key(&key));
+}
+
 #[test]
 fn cityscape_leveler_attack_trigger_declined_leaves_itself_and_makes_no_powerstone() {
     use crate::support::{game::clear_summoning_sickness, play::settle};

@@ -203,9 +203,11 @@ impl Game {
     /// are public to every viewer.
     ///
     /// `stack_source:<stack id>` names an ability's source while that exact
-    /// appearance is still in a public zone other than the stack (a permanent,
+    /// appearance is still in a public zone (a permanent, a spell on the stack,
     /// or a card in a graveyard, exile or the command zone), so a board can
     /// show it without joining a later appearance of the same card (CR 400.7).
+    /// A spell source carries the spell's own object id, the id its stack entry
+    /// shows, and the link ends when the spell resolves or is countered.
     pub fn presentation_subjects(&self) -> std::collections::BTreeMap<String, SubjectRef> {
         let mut subjects = std::collections::BTreeMap::new();
         for (index, _) in self.state.players.iter().enumerate() {
@@ -251,9 +253,11 @@ impl Game {
                 continue;
             }
             let source = stacked.source_object();
-            let public = self.state.zones.zone_of(source).is_some_and(|zone| {
-                zone.is_public() && zone != crate::state::zone::ZoneType::Stack
-            });
+            let public = self
+                .state
+                .zones
+                .zone_of(source)
+                .is_some_and(|zone| zone.is_public());
             let Some(identity) = public.then(|| self.observed_identity(source)).flatten() else {
                 continue;
             };

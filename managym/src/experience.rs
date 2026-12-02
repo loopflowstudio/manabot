@@ -751,8 +751,8 @@ pub struct StackEntryView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_permanent: Option<u32>,
     /// The `id` the board draws for an ability's source while that exact
-    /// appearance is in a public zone other than the stack. Omitted once it has
-    /// left, for spells, and in frames recorded before it was carried.
+    /// appearance is in a public zone, a spell on the stack included. Omitted once
+    /// it has left, for spells, and in frames recorded before it was carried.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_object: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
