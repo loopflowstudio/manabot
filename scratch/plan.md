@@ -42,11 +42,19 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin comparison literal, teacher, ledger citations) · 3 `d1ff3452a` (helpers require a comparison) · 4 `c1b384bbd` (split ledger tables; three-control fixture under `tla-v3`).
 
-## Concept review 02fb17572 (of `763af661f`)
+## Concept review 320ffd2a7 (of `61c58267e`)
 
-Settled: passes 5–13 (`3eb8b9049` … `608a6229f`). Review confirms recipe, comparison, teacher, equal-time qualification, archive registry, standing worker's corpus-position resolution and its execution receipts.
+Settled: passes 5–14 (`3eb8b9049` … `19e97a5c0`). Review confirms recipe, comparison, teacher, equal-time qualification, archive registry, shared held-out resolver (standing and throughput) and archived trial recovery.
 
-Pass 14 `19e97a5c0` settles review findings 1–2. Standing and throughput share verified held-out positions, historical schedules declare filtered pairing, and the strength workflow checks receipts for endpoint matches.
+### Pass 15 (next) — complete-deal endpoint readout, throughput identity, dated digests
+
+Fix here, all three in one pass:
+
+1. **Endpoint readout counts complete crossed deals.** Reproduction (review, temporary store, standing MEDIUM scheduler): one control's deal delivered four candidate losses, the other three wins and a timeout; both had Torch/CPU receipts; Etude reported delivered for both and the equal-time chart plotted 50%, though only one deal had four valid legs. Add one function beside the scheduler in `manabot/eval/tla_control.py` that takes the standing schedule's exact endpoint match keys, follows Etude's delivered match to its supplying run (not whichever run contains the key), and returns per seed × control: scheduled, delivered and complete deals (four valid scored legs, the arena's `EvaluationResult` whole-deal rule), the paired score over complete deals only, and the execution receipts of those same deals. Partial rows stay inspectable and never count. Tests: a same-target continuation with one delivered invalid leg; a pending match delivered from a different target. Replace the hand workflow in `docs/experiments.md#objective-and-guards` ("Scoring receipts") with this function, and document recovering an incomplete deal with original pins and seed. Do not change shared `pairing_result()` (other consumers keep replay-backed diagnostics). Review chart stays as progress diagnostic.
+2. **Managed throughput identity covers its callback.** `experiments/eval_throughput.py` builds the pairing and forwards it but borrows `trophy_environment`'s digest, which omits it. Give the throughput environment `scoring_sources()` plus `experiments/eval_throughput.py`; standing identity stays independent of throughput-only edits. Test: editing the throughput file's bytes moves throughput identity and leaves standing identity.
+3. **Date ledger digests by revision.** `manabot/recipes/tla_trophy.md` "Extending scored trials" lists `d7134ee6…` unqualified, but `19e97a5c0` changed it (standing now `e56d32a8…`). Label every retained digest with its revision and name the trial's own Etude declaration as authority for resuming; drop any unqualified "current" copy.
+
+Convergence rule for later passes: the promotion itself landed in pass 1; passes 5–15 harden the evaluation it reports with. After pass 15, a review finding on evaluation infrastructure becomes Fix here only if it breaks promised behavior of this branch; otherwise it goes under Deferred.
 
 ## Source of truth
 
@@ -181,6 +189,7 @@ Recipe defaults to stabilized `w384l8` at `tla-v3`; cohort registered once with 
 - **Dedicated `w384l8` controls.** When `w384l8` MEDIUM runs exist (e.g. harvested `tla_w384l8_promotion/w384l8-qk@4090{1,2}`), pin them under a new comparison version. Needs Colab runs and a small PR.
 - **Direct `tla-v3` vs `tla-v2` score and full-run guards** (RSS, reserved VRAM, saturation at u351–400). Needs the above runs.
 - **Long-horizon saturation ceiling** for LARGE verification — needs matching LARGE runs; until then the ledger labels ceilings MEDIUM-derived.
+- **Which interrupted-game reasons let standing scoring retry the same four-leg deal** (review 320ffd2a7 question). Pass 15 counts and documents recovery; automatic retry policy is a separate design.
 - **Fixed scoring backend per comparison** — open question (Pass 13/14): pool local and rented targets only after a parity check; a comparison that needs one backend declares it before scoring under a fresh environment (passed over: hard-coding a target into `Deal`, which strands pending keys).
 - **Etude passes the declared Environment to batch callbacks** (File Task; review 0bfb31aba finding 1). Lets `tla_trophy_deals.play_batch` admit source bundle, loaded catalog, corpus and rules-build provenance before any scorer call; fixture should reject a same-catalog stale-rules worker and accept a corrected one under the same pending key. Keep extension bytes as evidence only (platform builds differ).
 - **Etude learner identity includes experiment** (File Task; review a9c64ca90 finding 4). Temporary-store probe: candidate and archived control both trained as `screen-ep2@40901`, scored at u100; compiled data held both scores, one training run, zero curve marks. Carry experiment through SDK tournament selections and placement keys; fixture draws both. Unique job names across experiments rejected (leaks an Etude constraint into every trial).
