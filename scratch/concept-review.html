@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Does a token’s name identify the object you inspected?</title>
+<title>When you inspect a token, whose rules text do you see?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,43 +848,125 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Does a token’s name identify the object you inspected?</h1>
-<p>I reviewed the path from a creating effect to the battlefield, through a replacement decision, and into Academy inspection and replay. A player can point at a particular permanent even when two permanents have the same name. Academy loses that distinction for Ajani’s Pridemate and shows its token the card’s mana cost and artwork.</p>
-<p>MTG-612 at <code>a34c2e41c</code>, against its integrated MTG-588 base <code>7edee4648</code>.</p>
+<h1>When you inspect a token, whose rules text do you see?</h1>
+<p>I reviewed token creation, replacement choices, and inspection in Play and replay. A token’s rules name survives all three. The sharpest mismatch is in history: two Beasts share a name, and inspecting the creation of the 3/3 can show the 4/4’s trample.</p>
+<p>MTG-612 at <code>2198a3528</code>, reviewed against <code>4433cd324</code>, also the current remote main.</p>
 
-<h2>Two Pridemates on the same battlefield</h2>
-<p>Ajani Resolute’s −4 makes a named white 2/2 Cat Soldier with no mana cost. You can also play the card Ajani’s Pridemate for {1}{W}. I put one of each onto the battlefield with the native state-edit API at seed 42, serialized the viewer’s position, and ran the lookups used by Board and Inspect. Both objects survived a snapshot JSON round trip with the same IDs and state digest. Reopening the position reproduced the display error.</p>
-<table><thead><tr><th>Permanent</th><th>Viewer observation</th><th>Definition’s cost and printing</th><th>Academy lookup</th></tr></thead><tbody>
-<tr><td>82 · card</td><td>Ajani’s Pridemate · row 33</td><td>{1}{W} · M11 card</td><td>{1}{W} · M11 card</td></tr>
-<tr><td>84 · token</td><td>Ajani’s Pridemate · row 34</td><td>No mana cost · token printing</td><td>{1}{W} · M11 card</td></tr>
+<h2>One name, two Beasts</h2>
+<p>At first-main priority on seed 23, I used journaled state edits to create <code>token.beast_4_4_g_trample</code> followed by <code>token.beast_3_3_g</code>. I serialized the acting viewer’s board, restored the snapshot from replay JSON, and compared the rows. Direct inspection has the selected permanent’s own text in both positions.</p>
+<table><thead><tr><th>Permanent</th><th>Name in the viewer’s frame</th><th>Power and rules text, live and restored</th></tr></thead><tbody>
+<tr><td>83</td><td>Beast Token</td><td>4 power · Trample</td></tr>
+<tr><td>85</td><td>Beast Token</td><td>3 power · empty rules text</td></tr>
 </tbody></table>
-
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>Both inspected objects ask the same question</h3>
-<p>The face index overwrites the token entry with the card. The art index does the same for its slug. Both UI caches use the name. The current test requests the bare name and verifies the card answer, so it misses the second row above.</p>
-<div class="lf-codeblock" data-path="managym/academy/card_faces.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/academy/card_faces.py:148-159</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -94,24 +98,65 @@ def type_line(definition: dict[str, Any]) -&gt; str:</td></tr>
-<tr class="lf-add lf-code-row" data-line="148"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">148</td><td class="lf-sign">+</td><td>    cards: dict[str, CardFace] = {}</td></tr>
-<tr class="lf-add lf-code-row" data-line="149"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">149</td><td class="lf-sign">+</td><td>    tokens: dict[str, list[CardFace]] = {}</td></tr>
-<tr class="lf-add lf-code-row" data-line="150"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign">+</td><td>    for definition in json.loads(managym.card_definitions_json()):</td></tr>
-<tr class="lf-add lf-code-row" data-line="151"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">151</td><td class="lf-sign">+</td><td>        if definition[&quot;is_token&quot;]:</td></tr>
-<tr class="lf-add lf-code-row" data-line="152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign">+</td><td>            tokens.setdefault(definition[&quot;name&quot;], []).append(face(definition))</td></tr>
-<tr class="lf-add lf-code-row" data-line="153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">153</td><td class="lf-sign">+</td><td>        else:</td></tr>
-<tr class="lf-add lf-code-row" data-line="154"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">154</td><td class="lf-sign">+</td><td>            cards.setdefault(definition[&quot;name&quot;], face(definition))</td></tr>
-<tr class="lf-add lf-code-row" data-line="155"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">155</td><td class="lf-sign">+</td><td>    out = {name: shared_face(matches) for name, matches in tokens.items()}</td></tr>
-<tr class="lf-add lf-code-row" data-line="156"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">156</td><td class="lf-sign">+</td><td>    out.update(cards)</td></tr>
-<tr class="lf-add lf-code-row" data-line="157"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">157</td><td class="lf-sign">+</td><td>    for old, current in renamed_token_names().items():</td></tr>
-<tr class="lf-add lf-code-row" data-line="158"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">158</td><td class="lf-sign">+</td><td>        if current in out:</td></tr>
-<tr class="lf-add lf-code-row" data-line="159"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">159</td><td class="lf-sign">+</td><td>            out.setdefault(old, out[current])</td></tr>
+    <h3>Hover the second creation in history</h3>
+<p>The native event has object references. <code>tell</code> turns them into names. The rail forwards “Beast Token” and <code>textOf</code> takes the first visible match. On the restored rows above that expression returns “Trample”. After the first Beast leaves, the same lookup can give a different answer for the same event.</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/tell.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/tell.ts:355-372</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -344,18 +355,20 @@ export function tell(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="344" data-line="355"><td class="lf-ln lf-ln-old">344</td><td class="lf-ln lf-ln-new">355</td><td class="lf-sign"> </td><td>    case &#39;token_created&#39;: {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="345" data-line="356"><td class="lf-ln lf-ln-old">345</td><td class="lf-ln lf-ln-new">356</td><td class="lf-sign"> </td><td>      const who = subjectName(kind.player, players);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="346" data-line="357"><td class="lf-ln lf-ln-old">346</td><td class="lf-ln lf-ln-new">357</td><td class="lf-sign"> </td><td>      const names = kind.objects.map(id =&gt; eventObjectName(event, id, fallbackLabels));</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="353" data-line="358"><td class="lf-ln lf-ln-old">353</td><td class="lf-ln lf-ln-new">358</td><td class="lf-sign"> </td><td>      const first = names[0];</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="355"><td class="lf-ln lf-ln-old">355</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        return [txt(`${who} created ${names.length} `), cardSeg(first), txt(&#39; tokens&#39;)];</td></tr>
+<tr class="lf-add lf-code-row" data-line="359"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">359</td><td class="lf-sign">+</td><td>      if (names.length &gt; 1 &amp;&amp; first &amp;&amp; names.every(name =&gt; name === first)) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="360"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">360</td><td class="lf-sign">+</td><td>        return [txt(`${who} created ${names.length} `), ...tokenNoun(first, names.length)];</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="356" data-line="361"><td class="lf-ln lf-ln-old">356</td><td class="lf-ln lf-ln-new">361</td><td class="lf-sign"> </td><td>      }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="357"><td class="lf-ln lf-ln-old">357</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>      const tokens = joinSegments(names.map(name =&gt; cardOr(name, &#39;a token&#39;)));</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="358"><td class="lf-ln lf-ln-old">358</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>      return [txt(`${who} created `), ...tokens, txt(&#39; tokens&#39;)];</td></tr>
+<tr class="lf-add lf-code-row" data-line="362"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">362</td><td class="lf-sign">+</td><td>      const created: Segment[] = [txt(`${who} created `)];</td></tr>
+<tr class="lf-add lf-code-row" data-line="363"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">363</td><td class="lf-sign">+</td><td>      names.forEach((name, index) =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="364"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">364</td><td class="lf-sign">+</td><td>        if (index &gt; 0) created.push(txt(index === names.length - 1 ? &#39; and &#39; : &#39;, &#39;));</td></tr>
+<tr class="lf-add lf-code-row" data-line="365"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">365</td><td class="lf-sign">+</td><td>        if (!name) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="366"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">366</td><td class="lf-sign">+</td><td>          created.push(txt(&#39;a token&#39;));</td></tr>
+<tr class="lf-add lf-code-row" data-line="367"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">367</td><td class="lf-sign">+</td><td>          return;</td></tr>
+<tr class="lf-add lf-code-row" data-line="368"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">368</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="369"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">369</td><td class="lf-sign">+</td><td>        created.push(txt(/^[aeiou]/i.test(name) ? &#39;an &#39; : &#39;a &#39;), ...tokenNoun(name, 1));</td></tr>
+<tr class="lf-add lf-code-row" data-line="370"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">370</td><td class="lf-sign">+</td><td>      });</td></tr>
+<tr class="lf-add lf-code-row" data-line="371"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">371</td><td class="lf-sign">+</td><td>      return created;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="359" data-line="372"><td class="lf-ln lf-ln-old">359</td><td class="lf-ln lf-ln-new">372</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="360" data-line="373"><td class="lf-ln lf-ln-old">360</td><td class="lf-ln lf-ln-new">373</td><td class="lf-sign"> </td><td>    case &#39;pt_changed&#39;: {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="361" data-line="374"><td class="lf-ln lf-ln-old">361</td><td class="lf-ln lf-ln-new">374</td><td class="lf-sign"> </td><td>      const targets = joinSegments(kind.objects.map(id =&gt; obj(id, &#39;a creature&#39;)));</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="academy/ui/src/lib/board/Inspect.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/Inspect.svelte:30-41</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="30"><td class="lf-ln lf-ln-single">30</td><td>  let { name, text, permanent = null, card = null, castTerms = [], blocks = null, enteredUnder = null, art = 128 }: Props = $props();</td></tr>
-<tr class="lf-code-row" data-line="31"><td class="lf-ln lf-ln-single">31</td><td></td></tr>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/Board.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/Board.svelte:1182-1194</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1182"><td class="lf-ln lf-ln-single">1182</td><td>  function previewName(name: string | null, element: HTMLElement | null): void {</td></tr>
+<tr class="lf-code-row" data-line="1183"><td class="lf-ln lf-ln-single">1183</td><td>    show(name ? { name, text: textOf(name), permanent: null, card: null } : null, element);</td></tr>
+<tr class="lf-code-row" data-line="1184"><td class="lf-ln lf-ln-single">1184</td><td>  }</td></tr>
+<tr class="lf-code-row" data-line="1185"><td class="lf-ln lf-ln-single">1185</td><td>  function onStack(item: StackItem, element: HTMLElement): void {</td></tr>
+<tr class="lf-code-row" data-line="1186"><td class="lf-ln lf-ln-single">1186</td><td>    activate(item.entry.label, item.offers, element);</td></tr>
+<tr class="lf-code-row" data-line="1187"><td class="lf-ln lf-ln-single">1187</td><td>  }</td></tr>
+<tr class="lf-code-row" data-line="1188"><td class="lf-ln lf-ln-single">1188</td><td></td></tr>
+<tr class="lf-code-row" data-line="1189"><td class="lf-ln lf-ln-single">1189</td><td>  /** Rules text for a name in the log, from any card of that name this viewer can see. */</td></tr>
+<tr class="lf-code-row" data-line="1190"><td class="lf-ln lf-ln-single">1190</td><td>  function textOf(name: string): string | null {</td></tr>
+<tr class="lf-code-row" data-line="1191"><td class="lf-ln lf-ln-single">1191</td><td>    const card = [...cards.values()].find(candidate =&gt; candidate.name === name);</td></tr>
+<tr class="lf-code-row" data-line="1192"><td class="lf-ln lf-ln-single">1192</td><td>    const permanent = [...permanents.values()].find(candidate =&gt; candidate.name === name);</td></tr>
+<tr class="lf-code-row" data-line="1193"><td class="lf-ln lf-ln-single">1193</td><td>    return card?.text_box ?? permanent?.text_box ?? null;</td></tr>
+<tr class="lf-code-row" data-line="1194"><td class="lf-ln lf-ln-single">1194</td><td>  }</td></tr>
+</tbody></table></div></div>
+  </div>
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">After</div>
+    <h3>Inspect what the event identifies</h3>
+<p>Use the event’s viewer-safe subject and its board at that stop when available. An old label-only event, a departed object with no retained text, or a plural link covering unlike Beasts can show the recorded name and omit disputed text. A surviving namesake supplies no evidence about the earlier event.</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/Board.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/Board.svelte:1168-1175</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1168"><td class="lf-ln lf-ln-single">1168</td><td>  function previewPermanent(item: PermanentItem | null, element: HTMLElement | null): void {</td></tr>
+<tr class="lf-code-row" data-line="1169"><td class="lf-ln lf-ln-single">1169</td><td>    point(item?.offers ?? null);</td></tr>
+<tr class="lf-code-row" data-line="1170"><td class="lf-ln lf-ln-single">1170</td><td>    show(item ? { name: item.permanent.name ?? &#39;Permanent&#39;, text: item.permanent.text_box ?? null, permanent: item.permanent.id, card: null } : null, element);</td></tr>
+<tr class="lf-code-row" data-line="1171"><td class="lf-ln lf-ln-single">1171</td><td>  }</td></tr>
+<tr class="lf-code-row" data-line="1172"><td class="lf-ln lf-ln-single">1172</td><td>  function previewCard(card: CardState | null, element: HTMLElement | null): void {</td></tr>
+<tr class="lf-code-row" data-line="1173"><td class="lf-ln lf-ln-single">1173</td><td>    point(card ? [...board.you.hand, ...topSide.hand].find(item =&gt; item.card.id === card.id)?.offers ?? null : null);</td></tr>
+<tr class="lf-code-row" data-line="1174"><td class="lf-ln lf-ln-single">1174</td><td>    show(card ? { name: card.name, text: card.text_box ?? null, permanent: null, card: card.id } : null, element);</td></tr>
+<tr class="lf-code-row" data-line="1175"><td class="lf-ln lf-ln-single">1175</td><td>  }</td></tr>
+</tbody></table></div></div>
+<p>Direct inspection already carries the subject and its text together. The history path can use that distinction without changing a native Command or rewriting an old recording.</p>
+  </div>
+</div>
+
+
+<h2>Do the concepts people use match the records?</h2>
+<table><thead><tr><th>Action</th><th>Owner in code</th><th>Match</th></tr></thead><tbody>
+<tr><td>Create a Dwarf Berserker, name Boo, or copy Cadet</td><td><code>face</code>, <code>named_face</code>, <code>PrintedCharacteristics</code> and <code>CopiableValues</code></td><td>Yes. Dwarven Reinforcements gives both Dwarves the derived name. Minsc’s Hamster keeps Boo when it gains Giant. Rite of Replication preserves Cadet and its Wizard Soldier subtypes. The catalog derives 55 of 64 token names. Creation keys and printing IDs distinguish definitions sharing a name. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">CR 111.4, 111.10–11 and 707.2</a></td></tr>
+<tr><td>Choose a replacement before anything enters</td><td><code>ProposedEvent::CreateTokens</code> and <code>DecisionContextView.pending</code></td><td>No for entry conditions. Rite’s pending copy names Cadet and both replacement orders resolve. Revenge of the Rats loses “tapped” on the pending line.</td></tr>
+<tr><td>Inspect a visible card in hand, a token on the table, or a creation in history</td><td><code>CardState</code>, <code>PermanentState</code>, history segments and <code>name_match</code></td><td>No. The hand view drops evidence it has. History borrows text it cannot establish. The frame also loses a known color when type lines disagree.</td></tr>
+<tr><td>Look up a printing or reopen Academy after an upgrade</td><td>Native catalog row, <code>definitions_by_name</code>, Scryfall disk cache and browser image URL</td><td>No. The native row identifies its printing. The Python index rediscovers the pair by name, and the browser can reuse an obsolete match.</td></tr>
+<tr><td>Spend a Treasure, reconnect, or recover a saved pilot</td><td>Object-bound offer and Command, receipt, native rename ledger, checkpoint binding</td><td>Yes. Payment and recovery use the selected object. The pinned pilot still reproduces its recorded policy. A writer’s old name text seeds the new spelling only when the writer lacks a learned row for it. Old curated manifests retain their original labels and bytes.</td></tr>
+</tbody></table>
+<p>Names derive at catalog construction. Search forks share printed characteristics. Proposed-copy prose is built only when text is requested. The catalog lookup and art cache belong to Academy, outside the learning loop. A catalog index can cache each request’s answer once per process. Viewer-specific text belongs to the frame that authorized it. No throughput estimate was made in this review.</p>
+
+<h2>Findings</h2>
+<ol>
+<li><p><strong>This work · Keep the history subject through inspection.</strong> Use Beasts 83 and 85 above as the regression. Exercise keyboard focus on the later creation with both present, after the other Beast leaves, and in a restored viewer track. Also cover a coalesced creation where equal names have different rules text. The minimal safe recovery for a name-only segment is to omit the text unless it can be established for that subject. Targets are <code>tell.ts::tokenNoun</code>, <code>Rail.svelte::hover</code> and <code>Board.svelte::previewName</code>.</p></li>
+
+<li><p><strong>This work · Give object artwork a fresh browser address.</strong> Main served the M11 Pridemate at <code>/api/card-art/art/ajani-s-pridemate.jpg</code> with a one-year immutable lifetime. HEAD uses exactly that URL for an ambiguous permanent and intends to return HTTP 204. I reproduced the upgrade in Chromium with a loopback image fixture, the old response headers, and HEAD’s actual <code>artUrl</code>. I closed the first tab and opened a fresh one in the same browser context. The image loaded from cache without contacting the new handler. An explicit <code>?of=object</code> reached the new handler and correctly failed to load an image. The credits lookup on HEAD has no credit for that ambiguous object.</p>
+<p>Include the request kind on both browser URLs. Require revalidation for a mutable name-to-printing URL, or give an immutable response a printing-specific URL. The existing server disk cache already uses the printing ID. Changing only the new response header cannot recall a fresh response that an older browser already cached. Keep a warm-cache upgrade regression beside the fresh-cache server test.</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/card-art.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/card-art.ts:14-17</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1,24 +1,30 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="14"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">14</td><td class="lf-sign">+</td><td>export function artUrl(name: string, kind: &#39;art&#39; | &#39;full&#39; = &#39;art&#39;, of: NameRequest = &#39;object&#39;): string {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="9" data-line="15"><td class="lf-ln lf-ln-old">9</td><td class="lf-ln lf-ln-new">15</td><td class="lf-sign"> </td><td>  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, &#39;-&#39;).replace(/^-|-$/g, &#39;&#39;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="16"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">16</td><td class="lf-sign">+</td><td>  return `/api/card-art/${kind}/${slug}.jpg${of === &#39;card&#39; ? &#39;?of=card&#39; : &#39;&#39;}`;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="11" data-line="17"><td class="lf-ln lf-ln-old">11</td><td class="lf-ln lf-ln-new">17</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="14" data-line="20"><td class="lf-ln lf-ln-old">14</td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign"> </td><td>  const existing = requests.get(url);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="15" data-line="21"><td class="lf-ln lf-ln-old">15</td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign"> </td><td>  if (existing &amp;&amp; existing.expires &gt; Date.now()) return existing.promise;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="16" data-line="22"><td class="lf-ln lf-ln-old">16</td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign"> </td><td>  const entry = { expires: Infinity, promise: Promise.resolve(false) };</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="17" data-line="23"><td class="lf-ln lf-ln-old">17</td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign"> </td><td>  entry.promise = new Promise&lt;boolean&gt;(resolve =&gt; {</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/academy/server.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/academy/server.py:4252-4258</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4252"><td class="lf-ln lf-ln-single">4252</td><td>    if path is None:</td></tr>
+<tr class="lf-code-row" data-line="4253"><td class="lf-ln lf-ln-single">4253</td><td>        return Response(status_code=204, headers={&quot;Cache-Control&quot;: &quot;no-store&quot;})</td></tr>
+<tr class="lf-code-row" data-line="4254"><td class="lf-ln lf-ln-single">4254</td><td>    return FileResponse(</td></tr>
+<tr class="lf-code-row" data-line="4255"><td class="lf-ln lf-ln-single">4255</td><td>        path,</td></tr>
+<tr class="lf-code-row" data-line="4256"><td class="lf-ln lf-ln-single">4256</td><td>        media_type=&quot;image/jpeg&quot;,</td></tr>
+<tr class="lf-code-row" data-line="4257"><td class="lf-ln lf-ln-single">4257</td><td>        headers={&quot;Cache-Control&quot;: &quot;public, max-age=31536000, immutable&quot;},</td></tr>
+<tr class="lf-code-row" data-line="4258"><td class="lf-ln lf-ln-single">4258</td><td>    )</td></tr>
+</tbody></table></div></div></li>
+
+<li><p><strong>This work · Use the known hand card for face, image, and credit.</strong> With seed 23 and decks of 20 Plains and 20 Ajani’s Pridemates, I kept the hands and created the Pridemate token with a journaled edit. The acting hand held card IDs 10, 11 and 13 with mana value 2. Permanent 83 was the token. Replay restored those same IDs. <code>BoardCard</code> and <code>Inspect</code> receive the hand card, yet both ask for the default object match. That match omits cost, type line and printing. The card match supplies {1}{W}, Creature — Cat Soldier, and M11 art. Tarmogoyf likewise loses its type line and image in hand.</p>
+<p>Carry <code>of=card</code> from a known hand card through face batching, the client cache, image loading, and credit tracking. Keep label-only and unresolved permanent requests on the object path. A stack copy is a counterexample to treating every <code>CardState</code> as a deck card. Test a hand and permanent together in both lookup orders, then after replay. <code>Board.svelte</code> already knows which object the player focused.</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/Inspect.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/Inspect.svelte:32-41</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="32"><td class="lf-ln lf-ln-single">32</td><td>  const face = $derived(cardFace(permanent?.copy_of?.name ?? name));</td></tr>
 <tr class="lf-code-row" data-line="33"><td class="lf-ln lf-ln-single">33</td><td>  const badges: Badge[] = $derived(permanent ? badgesOf(permanent, face, blocks, enteredUnder) :</td></tr>
-<tr class="lf-code-row" data-line="34"><td class="lf-ln lf-ln-single">34</td><td>    (face?.keywords ?? []).map(keyword =&gt; ({ kind: &#39;ability&#39;, label: labelText(keyword) })));</td></tr>
+<tr class="lf-code-row" data-line="34"><td class="lf-ln lf-ln-single">34</td><td>    (face?.keywords ?? []).map(keyword =&gt; ({ kind: &#39;ability&#39;, label: labelText(keyword), printed: true })));</td></tr>
 <tr class="lf-code-row" data-line="35"><td class="lf-ln lf-ln-single">35</td><td>  const abilities = $derived(badges.filter(badge =&gt; badge.kind === &#39;ability&#39; || badge.kind === &#39;status&#39;));</td></tr>
 <tr class="lf-code-row" data-line="36"><td class="lf-ln lf-ln-single">36</td><td>  const facts = $derived(badges.filter(badge =&gt; badge.kind !== &#39;ability&#39; &amp;&amp; badge.kind !== &#39;status&#39;).map(badgeReading).join(&#39; · &#39;));</td></tr>
 <tr class="lf-code-row" data-line="37"><td class="lf-ln lf-ln-single">37</td><td>  const pt = $derived(permanent ? ptProvenance(permanent, face) : null);</td></tr>
@@ -892,83 +974,94 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <tr class="lf-code-row" data-line="39"><td class="lf-ln lf-ln-single">39</td><td>  const plain = $derived(!permanent &amp;&amp; card?.types.is_creature ? `${card.power}/${card.toughness}` : face?.power != null &amp;&amp; !permanent ? `${face.power}/${face.toughness}` : null);</td></tr>
 <tr class="lf-code-row" data-line="40"><td class="lf-ln lf-ln-single">40</td><td>  const url = $derived(artUrl(name));</td></tr>
 <tr class="lf-code-row" data-line="41"><td class="lf-ln lf-ln-single">41</td><td>  let loaded = $state&lt;string | null&gt;(null);</td></tr>
-</tbody></table></div></div>
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    <h3>Answer from the evidence in the view</h3>
-<p>Keep the card lookup for an explicit deck-card request. For an inspected permanent whose printed face is unresolved, return only what the possible faces agree on. Here the player sees the recorded name, white color and 2/2. Omit disputed cost, type line, image and credit. Apply the same lookup to Board, Inspect and image credits. A known card request still gets its exact face.</p>
-<div class="lf-codeblock" data-path="managym/experience_projection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/experience_projection.py:171-190</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="171"><td class="lf-ln lf-ln-single">171</td><td>def _serialize_permanent(</td></tr>
-<tr class="lf-code-row" data-line="172"><td class="lf-ln lf-ln-single">172</td><td>    permanent: managym.Permanent,</td></tr>
-<tr class="lf-code-row" data-line="173"><td class="lf-ln lf-ln-single">173</td><td>    *,</td></tr>
-<tr class="lf-code-row" data-line="174"><td class="lf-ln lf-ln-single">174</td><td>    include_details: bool = False,</td></tr>
-<tr class="lf-code-row" data-line="175"><td class="lf-ln lf-ln-single">175</td><td>) -&gt; dict[str, Any]:</td></tr>
-<tr class="lf-code-row" data-line="176"><td class="lf-ln lf-ln-single">176</td><td>    characteristics = permanent.characteristics</td></tr>
-<tr class="lf-code-row" data-line="177"><td class="lf-ln lf-ln-single">177</td><td>    details: dict[str, Any] = {}</td></tr>
-<tr class="lf-code-row" data-line="178"><td class="lf-ln lf-ln-single">178</td><td>    if include_details:</td></tr>
-<tr class="lf-code-row" data-line="179"><td class="lf-ln lf-ln-single">179</td><td>        types = _serialize_types(characteristics.card_types)</td></tr>
-<tr class="lf-code-row" data-line="180"><td class="lf-ln lf-ln-single">180</td><td>        details = {&quot;types&quot;: types, &quot;is_token&quot;: bool(permanent.is_token)}</td></tr>
-<tr class="lf-code-row" data-line="181"><td class="lf-ln lf-ln-single">181</td><td>    if characteristics.printed_loyalty is not None:</td></tr>
-<tr class="lf-code-row" data-line="182"><td class="lf-ln lf-ln-single">182</td><td>        details[&quot;printed_loyalty&quot;] = characteristics.printed_loyalty</td></tr>
-<tr class="lf-code-row" data-line="183"><td class="lf-ln lf-ln-single">183</td><td>    if permanent.loyalty_activated_this_turn:</td></tr>
-<tr class="lf-code-row" data-line="184"><td class="lf-ln lf-ln-single">184</td><td>        details[&quot;loyalty_activated_this_turn&quot;] = True</td></tr>
-<tr class="lf-code-row" data-line="185"><td class="lf-ln lf-ln-single">185</td><td>    return {</td></tr>
-<tr class="lf-code-row" data-line="186"><td class="lf-ln lf-ln-single">186</td><td>        **details,</td></tr>
-<tr class="lf-code-row" data-line="187"><td class="lf-ln lf-ln-single">187</td><td>        &quot;id&quot;: int(permanent.id),</td></tr>
-<tr class="lf-code-row" data-line="188"><td class="lf-ln lf-ln-single">188</td><td>        &quot;name&quot;: characteristics.name,</td></tr>
-<tr class="lf-code-row" data-line="189"><td class="lf-ln lf-ln-single">189</td><td>        &quot;text_box&quot;: characteristics.text_box,</td></tr>
-<tr class="lf-code-row" data-line="190"><td class="lf-ln lf-ln-single">190</td><td>        &quot;exile_if_dies_this_turn&quot;: bool(permanent.exile_if_dies_this_turn),</td></tr>
-</tbody></table></div></div>
-<p>The detailed frame already carries token status. A token can also copy the actual {1}{W} card, so a token flag alone cannot select the registered token printing. Keep that case beside the created token in the regression.</p>
-  </div>
-</div>
-
-
-<h2>Do the concepts line up?</h2>
-<table><thead><tr><th>Player or author action</th><th>Code that owns it</th><th>Aligned?</th></tr></thead><tbody>
-<tr><td>Create a token, change its subtypes, or copy it</td><td><code>face</code>, <code>named_face</code>, <code>PrintedCharacteristics</code>, <code>Object::token_with_copiable_values</code></td><td>Yes. Dwarven Reinforcements creates two Dwarf Berserker Tokens. Minsc’s named Hamster keeps Boo as it becomes a Giant. Rite of Replication copies Cadet’s name and Wizard Soldier subtypes. The catalog derives 55 names and preserves nine specified names. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">CR 111.4, 111.11 and 707.2</a></td></tr>
-<tr><td>Read what will happen before choosing a replacement</td><td><code>ProposedEvent::CreateTokens</code>, <code>Projection::summary</code>, <code>DecisionContextView.pending</code></td><td>No. The registered Soldier has a counted summary. When copying Cadet, the count reaches diagnostic notes only.</td></tr>
-<tr><td>Spend one Treasure, then reconnect or retry</td><td>Offer subject, object reference, Command and receipt</td><td>Yes. The Precision fixture binds the target to the chosen object. Forced payment spends the Treasure. The browser regression checks its absence after reload and duplicate delivery.</td></tr>
-<tr><td>Inspect a permanent or read an older viewer track</td><td><code>card_faces</code>, <code>printings</code>, <code>badgesOf</code></td><td>No. The three Beasts now share only agreed printed fields and have no inferred printing. Card/token collisions and a historical keyword tooltip still make unsupported claims.</td></tr>
-<tr><td>Load a saved pilot or a frozen pack</td><td>Native rename ledger, checkpoint binding, typed pack identities</td><td>Yes. A writer’s old Ally text seeds the new spelling while its stored program keeps its learned vector. A writer that learned both keeps both. Historical pack labels resolve through token entries. The pinned pilot and public API checks passed.</td></tr>
-<tr><td>Verify which Spirit a set produces</td><td>TLA allocation fixture, keyed token definitions and Scryfall printing IDs</td><td>No. The set audit accepts the first Spirit by name. The 63 catalog tokens with printing IDs did pass the Scryfall title and token-layout checks when fetched by ID.</td></tr>
-</tbody></table>
-
-<p>The engine builds names with the catalog and shares printed characteristics across search forks. Academy computes common faces once per process. The proposed fallback can use that catalog cache, keyed by the kind of request, and keeps viewer-specific evidence in its frame. It adds no per-permanent scan to a policy step. The release throughput comparison for <code>duplicate-tokens</code> and <code>collector-food</code> belongs to the scheduled card-perf step.</p>
-
-<h2>Findings for the next pass</h2>
-<ol>
-<li><p><strong>This work · Stop assigning card metadata to an unresolved permanent.</strong> Use the two Pridemates above and Disa’s Tarmogoyf token, which shares its card’s characteristics but has its own printing. Cover a real card lookup, token inspection, a token copying a card, and a historical name-only view. Keep a single match decision behind faces, images and credits. Keep credit requests limited to images actually shown. The regression should distinguish the token printing <code data-no-check>b0819e8e-fb7e-43c7-a7cf-d768f43193ac</code> from the card printing <code data-no-check>f70d1452-6b61-4c63-841f-4256ac498e9f</code>.</p>
-<p>Phase tests equal-bodied Goblins with different rules text and withholds an ambiguous image. Forge stores the name and image key separately. XMage distinguishes a copied card’s image from that of a created token. Use those distinctions at the existing Academy catalog boundary. <a href="https://github.com/phase-rs/phase/blob/main/crates/engine/tests/integration/issue_7552_role_token_image_ref.rs">Phase regression</a> · <a href="https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/card/token/TokenInfo.java">Forge TokenInfo</a> · <a href="https://github.com/magefree/mage/blob/master/Mage/src/main/java/mage/game/permanent/token/TokenImpl.java">XMage TokenImpl</a></p></li>
-<li><p><strong>This work · Show the proposed copy while ordering replacements.</strong> With two Doubling Seasons, cast an unkicked Rite of Replication targeting Cadet. At <code>order_replacement</code> both offers describe doubling tokens. <code>decision_context_json(0)</code> names Rite and its target and omits <code>pending</code>. I restored the decision from replay JSON and took each order. Both produced four new Cadets alongside the original. Put “Pending: create 1 token copy of Cadet.” in the viewer-safe summary. Show copy exceptions the viewer can see when they change the outcome. Exercise both orders through resolution and verify the names and distinct objects.</p>
-<div class="lf-codeblock" data-path="managym/src/agent/effect_execution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/effect_execution.rs:1145-1157</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1145"><td class="lf-ln lf-ln-single">1145</td><td>                                        ..Default::default()</td></tr>
-<tr class="lf-code-row" data-line="1146"><td class="lf-ln lf-ln-single">1146</td><td>                                    },</td></tr>
-<tr class="lf-code-row" data-line="1147"><td class="lf-ln lf-ln-single">1147</td><td>                                );</td></tr>
-<tr class="lf-code-row" data-line="1148"><td class="lf-ln lf-ln-single">1148</td><td>                            }</td></tr>
-<tr class="lf-code-row" data-line="1149"><td class="lf-ln lf-ln-single">1149</td><td>                            self.field(&quot;copy exceptions&quot;, &amp;(copy, exceptions));</td></tr>
-<tr class="lf-code-row" data-line="1150"><td class="lf-ln lf-ln-single">1150</td><td>                            self.note(|| {</td></tr>
-<tr class="lf-code-row" data-line="1151"><td class="lf-ln lf-ln-single">1151</td><td>                                format!(</td></tr>
-<tr class="lf-code-row" data-line="1152"><td class="lf-ln lf-ln-single">1152</td><td>                                    &quot;Create {count} token copies of {} with {exceptions:?}&quot;,</td></tr>
-<tr class="lf-code-row" data-line="1153"><td class="lf-ln lf-ln-single">1153</td><td>                                    definition.name</td></tr>
-<tr class="lf-code-row" data-line="1154"><td class="lf-ln lf-ln-single">1154</td><td>                                )</td></tr>
-<tr class="lf-code-row" data-line="1155"><td class="lf-ln lf-ln-single">1155</td><td>                            });</td></tr>
-<tr class="lf-code-row" data-line="1156"><td class="lf-ln lf-ln-single">1156</td><td>                        }</td></tr>
-<tr class="lf-code-row" data-line="1157"><td class="lf-ln lf-ln-single">1157</td><td>                    }</td></tr>
 </tbody></table></div></div></li>
-<li><p><strong>This work · Keep an unknown keyword source unknown.</strong> Give <code>token.beast_4_4_g</code> trample with Garruk’s Uprising. Native details identify the enchantment. The sparse recording shape contains effective trample and omits grant provenance. With <code>shared_face.keywords = null</code>, the actual <code>badgesOf</code> result had no source, and Inspect’s tooltip read “Printed”. Show “Trample” alone there. Test it alongside a current detailed frame with the named grant and a Beast with intrinsic trample. Targets are <code>board/badges.ts::abilitiesOf</code> and the ability tooltip in <code>Inspect.svelte</code>.</p></li>
-<li><p><strong>This work · Audit the TLA token template by identity.</strong> <code>definitions.rs::tla_allocation_has_every_face_and_fixed_token_in_the_catalog</code> accepts the first of four “Spirit Token” definitions in key order. That selects <code>token.flying_spirit</code>, a white flyer. Realm of Koh and Foggy Swamp Spirit Keeper create <code>token.spirit</code>, a colorless Spirit with blocking restrictions. Bind the allocation’s template to the intended definition key and check it against its producers. Removing or substituting that template should fail even while the other Spirits remain registered. The allocation’s historical face title can stay “Spirit”.</p></li>
-<li><p><strong>This work · Preserve entry conditions in token descriptions.</strong> <code>ability_description.rs::effect_description</code> drops <code>tapped</code> from the variable-count arm. Pass it Revenge of the Rats’ effect or Dread Summons’ final effect. Each creates tapped creatures, and the generated description omits that condition. The singleton shortcut in <code>flow/action.rs::mode_description</code> also discards both entry flags. Share the entry wording across count forms, and test the displayed tapped status for a variable count and a singleton modal choice. Keep the existing Food and Treasure singleton labels.</p></li>
-<li><p><strong>This work · Repair the live pool contract test.</strong> The rebuilt extension failed <code>tests/semantic/test_current_content.py::test_world_pool_reports_registered_kind_and_fixture</code> with <code>KeyError: 'Ally'</code>. The current row is “Ally Token”. The next assertion also expects Ragnarok at 1218, while the rebuilt catalog reports 1249. MTG-588 already carries the second correction in <code>7873b46a9</code>, alongside its capture-footprint fix. Sync that parent and fix the Ally assertion here. The checked remote main, <code>ea3c1fffa</code>, is in the reviewed base.</p></li>
+
+<li><p><strong>This work · Draw the colors all candidate faces share.</strong> <code>name_match("Ajani's Pridemate", "object")</code> returns white with an unknown type line. Disa’s Tarmogoyf likewise returns green. <code>frameColors</code> erases both because its first guard requires a type line, and <code>BoardCard</code> selects the colorless bar. Return known nonempty colors directly. Consult the type line when deriving basic-land frame colors. Cover both shared names and a basic Forest.</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/card-faces.svelte.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/card-faces.svelte.ts:67-71</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -61,7 +65,7 @@ const BASIC_COLORS: Record&lt;string, string&gt; = { Plains: &#39;W&#39;, Island: &#39;U&#39;, Swamp:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="63" data-line="67"><td class="lf-ln lf-ln-old">63</td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign"> </td><td>export function frameColors(face: CardFace | null): string[] {</td></tr>
+<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>  if (!face?.colors || !face.type_line) return [];</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="65" data-line="69"><td class="lf-ln lf-ln-old">65</td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign"> </td><td>  if (face.colors.length) return face.colors;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="66" data-line="70"><td class="lf-ln lf-ln-old">66</td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign"> </td><td>  if (!/\bLand\b/.test(face.type_line)) return [];</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="67" data-line="71"><td class="lf-ln lf-ln-old">67</td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign"> </td><td>  const subtypes = face.type_line.split(&#39;—&#39;)[1]?.trim().split(/\s+/) ?? [];</td></tr>
+</tbody></table></div></div></li>
+
+<li><p><strong>This work · Join the catalog by its existing definition ID.</strong> <code>definitions_by_name</code> documents that the two native tables share no key. In fact <code>card_definitions_json()</code> is in <code>CardDefId</code> order and every pool row carries that index. I checked all 1,250 rows. The three Beast rows are 102–104, each with its own key and Scryfall ID. Four emblems have an empty rules name and distinct registry labels. Grouping first by rules name loses those labels. Treating every non-token as a deck card also makes <code>name_match("Avatar Kuruk", "card")</code> succeed for a back face.</p>
+<p>Pair each pool row with its printed face at that index, then group by registry label for public lookups. Use the pool’s kind and eligibility for deck entries. Compute the common object answer after pairing. Keep definition IDs local to the running catalog. This removes the parallel name-grouping tables and first-match heuristic while preserving conservative results for ambiguous names. Cover a Beast group, an emblem’s registry label, and a back face requested as a deck entry.</p>
+<div class="lf-codeblock" data-path="managym/academy/card_faces.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/academy/card_faces.py:180-198</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -94,27 +102,127 @@ def type_line(definition: dict[str, Any]) -&gt; str:</td></tr>
+<tr class="lf-add lf-code-row" data-line="180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">180</td><td class="lf-sign">+</td><td>    faces: dict[tuple[str, bool], list[CardFace]] = {}</td></tr>
+<tr class="lf-add lf-code-row" data-line="181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">181</td><td class="lf-sign">+</td><td>    for definition in json.loads(managym.card_definitions_json()):</td></tr>
+<tr class="lf-add lf-code-row" data-line="182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign">+</td><td>        faces.setdefault((definition[&quot;name&quot;], definition[&quot;is_token&quot;]), []).append(</td></tr>
+<tr class="lf-add lf-code-row" data-line="183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign">+</td><td>            face(definition)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="114" data-line="184"><td class="lf-ln lf-ln-old">114</td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign">+</td><td>    printings: dict[tuple[str, bool], list[str | None]] = {}</td></tr>
+<tr class="lf-add lf-code-row" data-line="186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign">+</td><td>    for row in managym.content_pool(managym.WORLD_SETUP)[&quot;definitions&quot;]:</td></tr>
+<tr class="lf-add lf-code-row" data-line="187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign">+</td><td>        key = (row[&quot;registry_name&quot;], row[&quot;kind&quot;] == &quot;token&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="188"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign">+</td><td>        printings.setdefault(key, []).append(row[&quot;scryfall_id&quot;])</td></tr>
+<tr class="lf-add lf-code-row" data-line="189"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">189</td><td class="lf-sign">+</td><td>    out: dict[str, NamedDefinitions] = {}</td></tr>
+<tr class="lf-add lf-code-row" data-line="190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign">+</td><td>    for (name, is_token), matches in faces.items():</td></tr>
+<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td>        ids = printings.get((name, is_token), [])</td></tr>
+<tr class="lf-add lf-code-row" data-line="192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign">+</td><td>        entry = out.setdefault(name, NamedDefinitions())</td></tr>
+<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>        if is_token:</td></tr>
+<tr class="lf-add lf-code-row" data-line="194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign">+</td><td>            printing = ids[0] if len(ids) == 1 else None</td></tr>
+<tr class="lf-add lf-code-row" data-line="195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign">+</td><td>            entry.tokens = [NameMatch(match, printing) for match in matches]</td></tr>
+<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>        else:</td></tr>
+<tr class="lf-add lf-code-row" data-line="197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign">+</td><td>            entry.card = NameMatch(matches[0], next(filter(None, ids), None))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="115" data-line="198"><td class="lf-ln lf-ln-old">115</td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign"> </td><td>    return out</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/python/bindings.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/python/bindings.rs:5035-5043</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="5035"><td class="lf-ln lf-ln-single">5035</td><td>/// Every catalog definition as the JSON its learning tokens serialize, in</td></tr>
+<tr class="lf-code-row" data-line="5036"><td class="lf-ln lf-ln-single">5036</td><td>/// `CardDefId` order. A read-only view of the engine&#39;s card definitions for</td></tr>
+<tr class="lf-code-row" data-line="5037"><td class="lf-ln lf-ln-single">5037</td><td>/// Python consumers such as the heuristic player.</td></tr>
+<tr class="lf-code-row" data-line="5038"><td class="lf-ln lf-ln-single">5038</td><td>#[cfg(feature = &quot;python&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="5039"><td class="lf-ln lf-ln-single">5039</td><td>#[pyfunction]</td></tr>
+<tr class="lf-code-row" data-line="5040"><td class="lf-ln lf-ln-single">5040</td><td>fn card_definitions_json() -&gt; PyResult&lt;String&gt; {</td></tr>
+<tr class="lf-code-row" data-line="5041"><td class="lf-ln lf-ln-single">5041</td><td>    let content = crate::cards::content_pack::default_content_pack();</td></tr>
+<tr class="lf-code-row" data-line="5042"><td class="lf-ln lf-ln-single">5042</td><td>    let definitions = content.definitions().collect::&lt;Vec&lt;_&gt;&gt;();</td></tr>
+<tr class="lf-code-row" data-line="5043"><td class="lf-ln lf-ln-single">5043</td><td>    serde_json::to_string(&amp;definitions).map_err(|error| PyValueError::new_err(error.to_string()))</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/python/bindings.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/python/bindings.rs:5193-5206</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="5193"><td class="lf-ln lf-ln-single">5193</td><td>    for row in rows {</td></tr>
+<tr class="lf-code-row" data-line="5194"><td class="lf-ln lf-ln-single">5194</td><td>        let item = PyDict::new_bound(py);</td></tr>
+<tr class="lf-code-row" data-line="5195"><td class="lf-ln lf-ln-single">5195</td><td>        item.set_item(&quot;card_def_id&quot;, row.card_def_id.0)?;</td></tr>
+<tr class="lf-code-row" data-line="5196"><td class="lf-ln lf-ln-single">5196</td><td>        item.set_item(&quot;key&quot;, &amp;row.key)?;</td></tr>
+<tr class="lf-code-row" data-line="5197"><td class="lf-ln lf-ln-single">5197</td><td>        item.set_item(&quot;scryfall_id&quot;, &amp;row.scryfall_id)?;</td></tr>
+<tr class="lf-code-row" data-line="5198"><td class="lf-ln lf-ln-single">5198</td><td>        item.set_item(&quot;registry_name&quot;, &amp;row.registry_name)?;</td></tr>
+<tr class="lf-code-row" data-line="5199"><td class="lf-ln lf-ln-single">5199</td><td>        item.set_item(</td></tr>
+<tr class="lf-code-row" data-line="5200"><td class="lf-ln lf-ln-single">5200</td><td>            &quot;kind&quot;,</td></tr>
+<tr class="lf-code-row" data-line="5201"><td class="lf-ln lf-ln-single">5201</td><td>            match row.kind {</td></tr>
+<tr class="lf-code-row" data-line="5202"><td class="lf-ln lf-ln-single">5202</td><td>                DefinitionKind::Card =&gt; &quot;card&quot;,</td></tr>
+<tr class="lf-code-row" data-line="5203"><td class="lf-ln lf-ln-single">5203</td><td>                DefinitionKind::BackFace =&gt; &quot;back_face&quot;,</td></tr>
+<tr class="lf-code-row" data-line="5204"><td class="lf-ln lf-ln-single">5204</td><td>                DefinitionKind::MeldResult =&gt; &quot;meld_result&quot;,</td></tr>
+<tr class="lf-code-row" data-line="5205"><td class="lf-ln lf-ln-single">5205</td><td>                DefinitionKind::Token =&gt; &quot;token&quot;,</td></tr>
+<tr class="lf-code-row" data-line="5206"><td class="lf-ln lf-ln-single">5206</td><td>                DefinitionKind::Emblem =&gt; &quot;emblem&quot;,</td></tr>
+</tbody></table></div></div></li>
+
+<li><p><strong>This work · Show the resolved entry condition at replacement order.</strong> Cast Revenge of the Rats with one Gray Ogre in your graveyard, four Swamps and two Doubling Seasons. At <code>order_replacement</code>, the actual pending list was <code>["Pending: create 1 Rat token."]</code>. I cloned the choice and took both orders. Each created four tapped Rat Tokens. The effect description already says “tapped”, and the proposed event records the entry term, but <code>Projection::entry</code> sends it to diagnostic notes while the summary rebuilds the noun and count.</p>
+<p>Render the pending sentence from the resolved count and entry terms. Expect “Pending: create 1 tapped Rat token.” Keep the existing Cadet copy wording and singular Soldier control. Cityscape Leveler’s tapped Powerstone gives a second witness with a fixed count and a different controller.</p>
+<div class="lf-codeblock" data-path="managym/src/agent/effect_execution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/effect_execution.rs:1115-1119</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1112,8 +1112,11 @@ impl&lt;&#39;a&gt; Projection&lt;&#39;a&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1115"><td class="lf-ln lf-ln-old">1115</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            let name = content.token_name(key);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1116"><td class="lf-ln lf-ln-old">1116</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            self.summary(|| format!(&quot;Pending: create {count} {name} tokens.&quot;));</td></tr>
+<tr class="lf-add lf-code-row" data-line="1115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1115</td><td class="lf-sign">+</td><td>                            self.summary(|| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1116</td><td class="lf-sign">+</td><td>                                let noun = content.token_noun(key);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1117</td><td class="lf-sign">+</td><td>                                let plural = if *count == 1 { &quot;&quot; } else { &quot;s&quot; };</td></tr>
+<tr class="lf-add lf-code-row" data-line="1118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1118</td><td class="lf-sign">+</td><td>                                format!(&quot;Pending: create {count} {noun}{plural}.&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1119</td><td class="lf-sign">+</td><td>                            });</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1117" data-line="1120"><td class="lf-ln lf-ln-old">1117</td><td class="lf-ln lf-ln-new">1120</td><td class="lf-sign"> </td><td>                        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1118" data-line="1121"><td class="lf-ln lf-ln-old">1118</td><td class="lf-ln lf-ln-new">1121</td><td class="lf-sign"> </td><td>                        TokenSource::Copy { values, exceptions } =&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1119" data-line="1122"><td class="lf-ln lf-ln-old">1119</td><td class="lf-ln lf-ln-new">1122</td><td class="lf-sign"> </td><td>                            let CopiableValues {</td></tr>
+</tbody></table></div></div></li>
 </ol>
-<p><strong>Separate outcome · Exact art for ambiguous objects.</strong> To show the exact 4/4 Beast printing in future recordings, resolve the viewer-authorized native definition in its own catalog and retain a stable, optional reference for the shown face. Account for copies, exceptions, and face-down objects before persisting it. Older name-only tracks can keep the conservative fallback. Persisting a hidden backing identity in an exported viewer track would disclose it permanently.</p>
+
+<p><strong>Separate outcome · Exact printing for an ambiguous historical permanent.</strong> To show the particular Beast’s art, retain an optional, stable reference to the face the viewer was authorized to see at that stop. Handle copies, copy exceptions and face-down objects before exporting it. Once a hidden backing identity enters a distributed recording, a later UI fix cannot retract it. Forge stores a token’s name and image identity separately. XMage retains a copied card as a distinct source. Academy can use that distinction at its catalog boundary. <a href="https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/card/token/TokenInfo.java">Forge TokenInfo</a> · <a href="https://github.com/magefree/mage/blob/master/Mage/src/main/java/mage/game/permanent/token/TokenImpl.java">XMage TokenImpl</a></p>
 
 <h2>Questions</h2>
-<div data-question="q1" data-label="1. Shared-name inspection"><p>1. Ship conservative object inspection for ambiguous names and keep exact-printing enrichment separate? I recommend this split. Always preferring the card gives the token a false cost. Always preferring the token also misidentifies a copy of the card.</p><textarea></textarea></div>
-<div data-question="q2" data-label="2. Saved policy weights"><p>2. Keep seeding the current name text from the old vector when the writer learned only the old spelling? I recommend keeping it. Initializing from the mean loses learned signal. A writer that has trained both vectors must retain them independently.</p><textarea></textarea></div>
+<div data-question="q1" data-label="1. Historical inspection"><p>1. When a historical link retained only a shared name, should it omit disputed rules text? I recommend that fallback. It keeps old viewer tracks readable and avoids assigning a later permanent’s abilities to an earlier event.</p><textarea></textarea></div>
+<div data-question="q2" data-label="2. Art cache ownership"><p>2. Should name-based image requests revalidate while the server keeps images by Scryfall ID? I recommend this smaller change together with explicit request-kind URLs. A public printing-ID image route would also support immutable caching, but would need a caller that knows the authorized printing.</p><textarea></textarea></div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-612"},"directory":"/Users/jack/src/manabot.mtg-612-derive-unnamed-token","base":"7edee4648","head":"a34c2e41c","path":"scratch/concept-review.html","build_id":"022eba28bf9bf6a9","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-612"},"directory":"/Users/jack/src/manabot.mtg-612-derive-unnamed-token","base":"4433cd324","head":"2198a3528","path":"scratch/concept-review.html","build_id":"372a6368b57f4a3b","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
