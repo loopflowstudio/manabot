@@ -377,3 +377,16 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     frames parse with `deny_unknown_fields` and retained captures encode the
     relation row, so removal would break reading old evidence. New frames
     leave them empty; the field says so.
+
+30. **Concept review 12 questions 1–3 (2026-12-02, `c982a806c`).** Headless,
+    taken as recommended, reversible until shipped: (1) every payment offer
+    guarantees a complete legal continuation and every distinguishable first
+    choice is offered (alternative: one preferred reservation; it hid a
+    marked Treasure and admitted Ramos at six counters). (2) Manual and
+    automatic production both end in the pool; the payer orders components
+    after the window (alternative: keep early commit; it changes the
+    six-Forest result). (3) Nonmana activations get a stack appearance at
+    announcement in this Task (alternative: defer to a separate Task and move
+    the sacrifice back to the end; that loses the transient state Feed the
+    Cycle now observes). Once shipped, Command meanings and saved tokens
+    become compatibility obligations — ship-review should confirm (3).
