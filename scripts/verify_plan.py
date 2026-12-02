@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 import fcntl
 import hashlib
 import json
@@ -53,13 +53,8 @@ class RustCheck:
     package: str
     target: tuple[str, ...]
     filterset: str
-    required_tests: tuple[str, ...] = ()
+    required_tests: dict[str, tuple[str, ...]] = field(default_factory=dict, hash=False)
     features: tuple[str, ...] = ()
-
-    def binary_id(self) -> str:
-        if self.target[0] == "--test":
-            return f"{self.package}::{self.target[1]}"
-        return self.package
 
     def command(self) -> Command:
         return Command(
@@ -148,7 +143,12 @@ def rust_binary(name: str) -> RustCheck:
 
 
 def engine_tests(filterset: str, *, required_tests: tuple[str, ...] = ()) -> RustCheck:
-    return RustCheck("managym-engine", ("--lib",), filterset, required_tests)
+    return RustCheck(
+        "managym-engine",
+        ("--lib",),
+        filterset,
+        {"managym-engine": required_tests} if required_tests else {},
+    )
 
 
 ALLOCATION_TEST = "content_pack_clone_allocations_do_not_scale_with_definition_bytes"
@@ -159,13 +159,45 @@ ALLOCATION_PATHS = {
     "managym/state/src/game_object.rs",
     "managym/src/allocator.rs",
 }
-ALLOCATION = RustCheck(
-    "managym",
-    ("--test", "content_pack_clone_allocations"),
-    f"test(={ALLOCATION_TEST})",
-    required_tests=(ALLOCATION_TEST,),
-    features=("benchmark",),
+FOOTPRINT_TEST = "tests::bank_admission_includes_both_roots_and_inline_storage"
+FOOTPRINT_PATHS = {
+    "managym/examples/bench_footprint.rs",
+    "managym/src/benchmark_footprint.rs",
+}
+
+
+@dataclass(frozen=True)
+class BenchmarkTest:
+    kind: Literal["test", "example"]
+    target: str
+    name: str
+    paths: set[str]
+
+    def binary_id(self) -> str:
+        prefix = "example/" if self.kind == "example" else ""
+        return f"managym::{prefix}{self.target}"
+
+
+BENCHMARK_TESTS = (
+    BenchmarkTest(
+        "test", "content_pack_clone_allocations", ALLOCATION_TEST, ALLOCATION_PATHS
+    ),
+    BenchmarkTest("example", "bench_footprint", FOOTPRINT_TEST, FOOTPRINT_PATHS),
 )
+
+
+def benchmark_check(tests: tuple[BenchmarkTest, ...]) -> RustCheck:
+    return RustCheck(
+        "managym",
+        tuple(arg for test in tests for arg in (f"--{test.kind}", test.target)),
+        " | ".join(
+            f"(binary_id(={test.binary_id()}) & test(={test.name}))" for test in tests
+        ),
+        required_tests={test.binary_id(): (test.name,) for test in tests},
+        features=("benchmark",),
+    )
+
+
 VECTOR_SLOT_TESTS = (
     "agent::vector_env::tests::slot_load_preserves_write_and_result_order",
     "agent::vector_env::tests::fresh_setups_commit_only_after_admission_and_persist_on_the_slot",
@@ -274,6 +306,7 @@ def is_rules_input(path: str) -> bool:
     return path.startswith("managym/state/") or (
         path.startswith("managym/src/")
         and path.endswith(".rs")
+        and path not in FOOTPRINT_PATHS
         and path != "managym/src/extension.rs"
         and not path.startswith(
             ("managym/src/python/", "managym/src/policy_input/", "managym/src/agent/")
@@ -308,7 +341,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         file = Path(path)
         if path.startswith("scratch/") or path == "docs/development.md":
             continue
-        if path == ALLOCATION_SOURCE:
+        if path == ALLOCATION_SOURCE or path in FOOTPRINT_PATHS:
             continue
         if file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
@@ -380,8 +413,13 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             # a focused mapping get cross-layer checks.
             wider.append(path)
 
-    if shared_test_config or not ALLOCATION_PATHS.isdisjoint(changed):
-        rust.add(ALLOCATION)
+    benchmarks = tuple(
+        test
+        for test in BENCHMARK_TESTS
+        if shared_test_config or not test.paths.isdisjoint(changed)
+    )
+    if benchmarks:
+        rust.add(benchmark_check(benchmarks))
     if wider:
         rust.update(BROAD_RUST)
         python.update(BROAD_PYTHON)
@@ -558,12 +596,12 @@ def execute_rust_check(
             tests = card_tests.junit_passes(report)
             if isinstance(check, CardCheck):
                 card_tests.require_card_tests(tests, check.selections)
-            elif missing := sorted(
-                set(check.required_tests) - tests.get(check.binary_id(), set())
-            ):
-                raise ValueError(
-                    f"Missing exact Rust tests in {check.binary_id()}: {', '.join(missing)}"
-                )
+            else:
+                for binary, required in check.required_tests.items():
+                    if missing := sorted(set(required) - tests.get(binary, set())):
+                        raise ValueError(
+                            f"Missing exact Rust tests in {binary}: {', '.join(missing)}"
+                        )
     return command
 
 
@@ -636,7 +674,7 @@ def run(root: Path, base: str | None) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "action", choices=("plan", "run", "allocation-check", "rust-suite")
+        "action", choices=("plan", "run", "benchmark-check", "rust-suite")
     )
     parser.add_argument(
         "--base",
@@ -687,11 +725,9 @@ def main() -> int:
             run(root, args.base)
         else:
             output = os.environ.get("GITHUB_OUTPUT")
-            env = dict(os.environ)
             check: RustCheck | Command
-            if args.action == "allocation-check":
-                check = ALLOCATION
-                env["CARGO_BUILD_JOBS"] = "2"
+            if args.action == "benchmark-check":
+                check = benchmark_check(BENCHMARK_TESTS)
             else:
                 check = Command(
                     CARGO_CWD,
@@ -707,7 +743,7 @@ def main() -> int:
             execute_rust_check(
                 root,
                 check,
-                env,
+                dict(os.environ),
                 github_output=Path(output) if output else None,
             )
     except subprocess.CalledProcessError as error:

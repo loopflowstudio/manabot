@@ -298,22 +298,23 @@ def test_rust_job_checks_suite_junit_and_uploads_both_reports() -> None:
     rust = workflow_job_blocks((ROOT / ".github/workflows/ci.yml").read_text())["rust"]
     producer, consumers = rust.split("      - name: Check card test ownership\n")
     guard, upload = consumers.split("      - name: Upload Rust test timings\n")
-    suite_upload, allocation_upload = upload.split(
-        "      - name: Upload content-pack clone allocation results\n"
+    suite_upload, benchmark_upload = upload.split(
+        "      - name: Upload Rust benchmark test results\n"
     )
-    allocation_upload = allocation_upload.split("\n      - name:", 1)[0]
-    allocation = producer.split(
-        "      - name: Check content-pack clone allocations\n", 1
+    benchmark_upload = benchmark_upload.split("\n      - name:", 1)[0]
+    benchmark = producer.split(
+        "      - name: Check clone allocations and snapshot footprint\n", 1
     )[1]
-    allocation = allocation.split("\n      - name:", 1)[0]
+    benchmark = benchmark.split("\n      - name:", 1)[0]
 
     assert "id: rust-tests" in producer
-    assert "id: rust-allocation" in allocation
+    assert "id: rust-benchmark" in benchmark
+    assert "scripts/verify_plan.py benchmark-check" in benchmark
     assert "JUNIT: ${{ steps.rust-tests.outputs.junit }}" in guard
     assert 'scripts/card_tests.py --junit "$JUNIT"' in guard
     for step, artifact, block in (
         ("rust-tests", "rust-test-junit", suite_upload),
-        ("rust-allocation", "rust-allocation-junit", allocation_upload),
+        ("rust-benchmark", "rust-benchmark-junit", benchmark_upload),
     ):
         report = f"steps.{step}.outputs.junit"
         assert f"if: ${{{{ always() && {report} != '' }}}}" in block

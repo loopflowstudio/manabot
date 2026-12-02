@@ -79,7 +79,7 @@ def test_slot_admission_selects_rust_slot_and_python_snapshot_checks(
         (slots,) = plan.rust
         assert slots.package == "managym-engine"
         assert slots.target == ("--lib",)
-        assert slots.required_tests == verify_plan.VECTOR_SLOT_TESTS
+        assert slots.required_tests == {"managym-engine": verify_plan.VECTOR_SLOT_TESTS}
         assert plan.python == (
             verify_plan.VECTOR_SNAPSHOTS,
             verify_plan.NATIVE_CAPACITIES,
@@ -144,6 +144,23 @@ RULES_SOURCE = "managym/src/flow/decision.rs"
 GAME_SOURCE = "managym/src/flow/game.rs"
 GAME_OBJECT_SOURCE = "managym/state/src/game_object.rs"
 ALLOCATION_SOURCE = "managym/tests/content_pack_clone_allocations.rs"
+FOOTPRINT_SOURCE = "managym/examples/bench_footprint.rs"
+ALLOCATION_BINARY = "managym::content_pack_clone_allocations"
+FOOTPRINT_BINARY = "managym::example/bench_footprint"
+BENCHMARK_REQUIREMENTS = {
+    ALLOCATION_BINARY: [verify_plan.ALLOCATION_TEST],
+    FOOTPRINT_BINARY: [verify_plan.FOOTPRINT_TEST],
+}
+FOOTPRINT_EXAMPLE = (
+    '\n[[example]]\nname = "bench_footprint"\ntest = true\n'
+    'required-features = ["benchmark"]\n'
+)
+FOOTPRINT_HARNESS = (
+    "#[cfg(test)]\nmod tests {\n"
+    "    #[test]\n"
+    f"    fn {verify_plan.FOOTPRINT_TEST.removeprefix('tests::')}() {{ assert_eq!(1, 1); }}\n"
+    "}\n"
+)
 CONTINUATION_SOURCE = "managym/src/agent/continuation.rs"
 ALL_CARD_SELECTIONS = (
     card_tests.CardTestSelection("catalog", ("definitions", "scryfall"), whole=True),
@@ -352,7 +369,7 @@ def test_rust_workflow_runs_filtered_replay_and_publishes_fresh_junit(
 
 
 @pytest.mark.usefixtures("require_nextest")
-def test_allocation_check_requires_the_regression_locally_and_in_ci(
+def test_benchmark_check_requires_both_exact_passes_locally_and_in_ci(
     card_checkout: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -372,21 +389,11 @@ def test_allocation_check_requires_the_regression_locally_and_in_ci(
     manifest.write_text(
         manifest.read_text()
         + '\n[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
-        "[features]\nbenchmark = []\n",
+        "[features]\nbenchmark = []\n" + FOOTPRINT_EXAMPLE
     )
-    target = checkout / ALLOCATION_SOURCE
-    harness = 'include!("../src/flow/game.rs");\n'
-    write_source(checkout, ALLOCATION_SOURCE, harness)
-    # The fixture has card targets and the allocation binary.
-    monkeypatch.setattr(verify_plan, "BROAD_RUST", ())
-    monkeypatch.setattr(verify_plan, "BROAD_PYTHON", ())
-    source = checkout / GAME_SOURCE
-    witness = verify_plan.ALLOCATION_TEST
-    test = (
-        '#[test]\n#[cfg_attr(not(feature = "benchmark"), ignore)]\n'
-        f"fn {witness}() {{ assert_eq!(1, 1); }}\n"
-    )
-    write_source(checkout, GAME_SOURCE, test)
+    allocation = f"#[test]\nfn {verify_plan.ALLOCATION_TEST}() {{}}\n"
+    write_source(checkout, ALLOCATION_SOURCE, allocation)
+    write_source(checkout, FOOTPRINT_SOURCE, FOOTPRINT_HARNESS)
     subprocess.run(
         ("cargo", "generate-lockfile", "--offline"),
         cwd=checkout / "managym",
@@ -395,7 +402,9 @@ def test_allocation_check_requires_the_regression_locally_and_in_ci(
     receipt = checkout / ".cache/verify-plan.json"
     repo = Path(verify_plan.__file__).resolve().parents[1]
     workflow = (repo / ".github/workflows/ci.yml").read_text()
-    step = workflow.split("      - name: Check content-pack clone allocations\n", 1)[1]
+    step = workflow.split(
+        "      - name: Check clone allocations and snapshot footprint\n", 1
+    )[1]
     gate = shlex.split(step.split("        run: ", 1)[1].splitlines()[0])
     for script in ("scripts/verify_plan.py", "scripts/card_tests.py"):
         write_source(checkout, script, (repo / script).read_text())
@@ -403,81 +412,77 @@ def test_allocation_check_requires_the_regression_locally_and_in_ci(
     commit(checkout)
     base = verify_plan.resolve_revision(checkout, "HEAD")
 
-    ordinary = verify_plan.rust_binary("content_pack_clone_allocations").command()
-    assert "--features" not in ordinary.argv
-    result = subprocess.run(ordinary.argv, cwd=checkout / ordinary.cwd, check=False)
-    assert result.returncode == 4
-
-    source.write_text(test.replace("1, 1", "1, 2"))
+    (checkout / ALLOCATION_SOURCE).write_text(allocation + "// touched\n")
+    footprint = checkout / FOOTPRINT_SOURCE
+    footprint.write_text(FOOTPRINT_HARNESS.replace("1, 1", "1, 2"))
     monkeypatch.setattr(
         verify_plan, "__file__", str(checkout / "scripts/verify_plan.py")
     )
     monkeypatch.setattr(sys, "argv", ["verify_plan.py", "plan", "--base", base])
     assert verify_plan.main() == 0
     plan = json.loads(capsys.readouterr().out)
-    assert plan["changed"] == [GAME_SOURCE]
-    (preview,) = (check for check in plan["rust"] if check.get("required_tests"))
+    assert plan["changed"] == [FOOTPRINT_SOURCE, ALLOCATION_SOURCE]
+    (preview,) = plan["rust"]
     assert preview["features"] == ["benchmark"]
-    assert preview["required_tests"] == [witness]
+    assert preview["required_tests"] == BENCHMARK_REQUIREMENTS
     (planned,) = preview["commands"]
     assert planned["cwd"] == "managym"
-    command = planned["argv"]
-    assert command[command.index("--features") + 1] == "benchmark"
-    assert command[command.index("-E") + 1] == f"test(={witness})"
+    argv = planned["argv"]
+    assert argv[argv.index("--features") + 1] == "benchmark"
+    assert argv[argv.index("--test") + 1] == "content_pack_clone_allocations"
+    assert argv[argv.index("--example") + 1] == "bench_footprint"
 
-    for candidate, status in (
-        ("// regression removed\n", 4),
-        ("#[ignore]\n" + test, 4),
-        (test.replace(witness, "another_test"), 4),
-        (test.replace("1, 1", "1, 2"), 100),
-    ):
-        source.write_text(candidate)
-        with pytest.raises(subprocess.CalledProcessError) as failure:
-            verify_plan.run(checkout, base)
-        assert failure.value.returncode == status
-        assert not receipt.exists()
-        output.unlink(missing_ok=True)
-        assert subprocess.run(gate, cwd=checkout, check=False).returncode == status
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        verify_plan.run(checkout, base)
+    assert failure.value.returncode == 100
+    assert not receipt.exists()
 
+    assert subprocess.run(gate, cwd=checkout, check=False).returncode == 100
     failed_report = published_junit(output, runner_temp, report_name)
-    binary = "managym::content_pack_clone_allocations"
+    failed_passes = card_tests.junit_passes(failed_report)
+    assert failed_passes[ALLOCATION_BINARY] == {verify_plan.ALLOCATION_TEST}
+    footprint_case = (
+        f".//testsuite[@name='{FOOTPRINT_BINARY}']"
+        f"/testcase[@name='{verify_plan.FOOTPRINT_TEST}']"
+    )
     assert (
-        ElementTree.parse(failed_report).find(
-            f".//testsuite[@name='{binary}']/testcase[@name='{witness}']/failure"
-        )
-        is not None
+        ElementTree.parse(failed_report).find(f"{footprint_case}/failure") is not None
     )
 
-    target.unlink()
-    with pytest.raises(subprocess.CalledProcessError):
+    footprint.write_text(FOOTPRINT_HARNESS.replace("#[test]", "#[test]\n    #[ignore]"))
+    with pytest.raises(ValueError, match=verify_plan.FOOTPRINT_TEST):
         verify_plan.run(checkout, base)
     assert not receipt.exists()
-    assert subprocess.run(gate, cwd=checkout, check=False).returncode != 0
 
-    target.write_text(harness)
-    source.write_text(test + "// repaired clone implementation\n")
+    output.unlink()
+    ignored = subprocess.run(gate, cwd=checkout, capture_output=True, text=True)
+    assert ignored.returncode == 1
+    assert f"Missing exact Rust tests in {FOOTPRINT_BINARY}" in ignored.stderr
+    ignored_report = published_junit(output, runner_temp, report_name)
+    ignored_passes = card_tests.junit_passes(ignored_report)
+    assert ignored_passes[ALLOCATION_BINARY] == {verify_plan.ALLOCATION_TEST}
+    assert not ignored_passes.get(FOOTPRINT_BINARY)
+
+    footprint.write_text(FOOTPRINT_HARNESS + "// repaired footprint implementation\n")
     verify_plan.run(checkout, base)
     output.unlink()
     ci = subprocess.run(gate, cwd=checkout, check=True, capture_output=True, text=True)
     repaired_report = published_junit(output, runner_temp, report_name)
-    assert failed_report != repaired_report
-    assert card_tests.junit_passes(repaired_report)[binary] == {witness}
+    assert len({failed_report, ignored_report, repaired_report}) == 3
+    assert card_tests.junit_passes(repaired_report) == {
+        binary: set(tests) for binary, tests in BENCHMARK_REQUIREMENTS.items()
+    }
     passed = json.loads(receipt.read_text())
     assert passed["base"] == base
     assert passed["result"] == "passed"
-    assert passed["plan"]["changed"] == [GAME_SOURCE]
-    (allocation,) = (
-        check for check in passed["plan"]["rust"] if check.get("required_tests")
-    )
-    assert allocation["features"] == ["benchmark"]
-    (executed,) = (
-        invocation
-        for invocation in passed["commands"]
-        if f"test(={witness})" in invocation["argv"]
-    )
+    assert passed["plan"]["changed"] == [FOOTPRINT_SOURCE, ALLOCATION_SOURCE]
+    (benchmark,) = passed["plan"]["rust"]
+    assert benchmark["required_tests"] == BENCHMARK_REQUIREMENTS
+    (executed,) = passed["commands"]
     assert executed["cwd"] == planned["cwd"]
+    assert executed["argv"][:-2] == argv
     assert executed["argv"][-2] == "--tool-config-file"
-    assert shlex.join(executed["argv"][:-1]) + " " in ci.stdout
+    assert shlex.join(argv) + " " in ci.stdout
     assert executed["argv"][-1] not in ci.stdout
 
 
@@ -498,7 +503,7 @@ def test_manifest_edit_with_broken_benchmark_wiring_leaves_no_receipt(
     wired = manifest.read_text() + (
         '\n[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
         '\n[dependencies]\nmanagym-engine = { path = "src" }\n'
-        '\n[features]\nbenchmark = ["managym-engine/benchmark"]\n'
+        '\n[features]\nbenchmark = ["managym-engine/benchmark"]\n' + FOOTPRINT_EXAMPLE
     )
     manifest.write_text(wired)
     write_source(
@@ -513,6 +518,7 @@ def test_manifest_edit_with_broken_benchmark_wiring_leaves_no_receipt(
         '#[cfg(feature = "benchmark")]\npub fn allocation_count() -> usize { 0 }\n',
     )
     write_source(root, "managym/tests/rules_tests.rs", "#[test]\nfn rules() {}\n")
+    write_source(root, FOOTPRINT_SOURCE, FOOTPRINT_HARNESS)
     witness = verify_plan.ALLOCATION_TEST
     write_source(
         root,
@@ -543,7 +549,10 @@ def test_manifest_edit_with_broken_benchmark_wiring_leaves_no_receipt(
     assert result["base"] == base
     assert result["plan"]["changed"] == [manifest_path]
     assert result["result"] == "passed"
-    assert any(f"test(={witness})" in command["argv"] for command in result["commands"])
+    assert any(
+        check.get("required_tests") == BENCHMARK_REQUIREMENTS
+        for check in result["plan"]["rust"]
+    )
 
 
 @pytest.mark.usefixtures("require_nextest")
@@ -561,9 +570,10 @@ def test_config_edits_apply_ci_policy_before_writing_a_receipt(
     manifest.write_text(
         manifest.read_text()
         + '\n[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
-        "[features]\nbenchmark = []\n"
+        "[features]\nbenchmark = []\n" + FOOTPRINT_EXAMPLE
     )
     write_source(root, "managym/tests/rules_tests.rs", "#[test]\nfn rules() {}\n")
+    write_source(root, FOOTPRINT_SOURCE, FOOTPRINT_HARNESS)
     witness = verify_plan.ALLOCATION_TEST
     write_source(
         root,
@@ -584,7 +594,7 @@ def test_config_edits_apply_ci_policy_before_writing_a_receipt(
     env = {**os.environ, "CARGO_BUILD_JOBS": "2"}
 
     for policy, status in (
-        (f"[profile.ci]\ndefault-filter = 'not test(={witness})'\n", 4),
+        (f"[profile.ci]\ndefault-filter = 'not test(={witness})'\n", 1),
         (
             "[[profile.ci.overrides]]\n"
             f"filter = 'test(={witness})'\n"
@@ -598,9 +608,13 @@ def test_config_edits_apply_ci_policy_before_writing_a_receipt(
         verify_plan.execute_rust_check(
             root, verify_plan.CardCheck(ALL_CARD_SELECTIONS), env
         )
-        with pytest.raises(subprocess.CalledProcessError) as failure:
-            verify_plan.run(root, base)
-        assert failure.value.returncode == status
+        if status == 1:
+            with pytest.raises(ValueError, match=witness):
+                verify_plan.run(root, base)
+        else:
+            with pytest.raises(subprocess.CalledProcessError) as failure:
+                verify_plan.run(root, base)
+            assert failure.value.returncode == status
         assert not receipt.exists()
 
     report_name = "reports/rust-checks.xml"
@@ -612,7 +626,8 @@ def test_config_edits_apply_ci_policy_before_writing_a_receipt(
     assert result["plan"]["changed"] == [NEXTEST_CONFIG]
     assert result["result"] == "passed"
     assert any(
-        check.get("required_tests") == [witness] for check in result["plan"]["rust"]
+        check.get("required_tests") == BENCHMARK_REQUIREMENTS
+        for check in result["plan"]["rust"]
     )
 
     config.write_text(renamed + '\n[store]\ndir = "target/nextest"\n')
@@ -642,11 +657,14 @@ def test_allocation_check_rejects_a_passing_report_without_its_witness(
     checkout: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     write_source(checkout, ALLOCATION_SOURCE, "// edit\n")
+    monkeypatch.setenv("CARGO_BUILD_JOBS", "7")
+    build_jobs = []
 
     def report_other_pass(
         root: Path, command: verify_plan.Command, env: dict[str, str]
     ) -> None:
         assert root == checkout
+        build_jobs.append(env["CARGO_BUILD_JOBS"])
         write_nextest_report(
             nextest_report(command.argv),
             {
@@ -663,8 +681,9 @@ def test_allocation_check_rejects_a_passing_report_without_its_witness(
         verify_plan, "__file__", str(checkout / "scripts/verify_plan.py")
     )
     monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
-    monkeypatch.setattr(sys, "argv", ["verify_plan.py", "allocation-check"])
+    monkeypatch.setattr(sys, "argv", ["verify_plan.py", "benchmark-check"])
     assert verify_plan.main() == 1
+    assert build_jobs == ["2", "7"]
 
 
 @pytest.mark.parametrize(
@@ -1213,31 +1232,45 @@ def test_rules_inputs_include_all_card_targets_and_shared_checks(
         "managym/.cargo/config",
     ),
 )
-def test_clone_inputs_and_shared_config_add_the_named_allocation_check(
+def test_clone_inputs_and_shared_config_add_the_named_benchmark_checks(
     card_checkout: Path, path: str
 ) -> None:
     plan = verify_plan.build_plan(card_checkout, (path,))
 
     assert plan.wider == (path,)
     assert selected_cards(plan).selections == ALL_CARD_SELECTIONS
-    assert set(plan.rust) == {
-        selected_cards(plan),
-        *verify_plan.BROAD_RUST,
-        verify_plan.ALLOCATION,
+    (benchmark,) = set(plan.rust) - {selected_cards(plan), *verify_plan.BROAD_RUST}
+    assert isinstance(benchmark, verify_plan.RustCheck)
+    assert benchmark.features == ("benchmark",)
+    expected = (
+        BENCHMARK_REQUIREMENTS
+        if path in verify_plan.SHARED_TEST_CONFIG
+        else {ALLOCATION_BINARY: [verify_plan.ALLOCATION_TEST]}
+    )
+    assert benchmark.required_tests == {
+        binary: tuple(tests) for binary, tests in expected.items()
     }
-    assert verify_plan.ALLOCATION.features == ("benchmark",)
     assert set(plan.python) == set(verify_plan.BROAD_PYTHON)
 
 
-def test_allocation_test_edit_selects_only_the_named_allocation_check(
-    card_checkout: Path,
+@pytest.mark.parametrize(
+    ("path", "binary"),
+    (
+        (ALLOCATION_SOURCE, ALLOCATION_BINARY),
+        (FOOTPRINT_SOURCE, FOOTPRINT_BINARY),
+        ("managym/src/benchmark_footprint.rs", FOOTPRINT_BINARY),
+    ),
+)
+def test_benchmark_edits_select_only_the_affected_check(
+    card_checkout: Path, path: str, binary: str
 ) -> None:
-    write_source(card_checkout, ALLOCATION_SOURCE, "#[test]\nfn allocation() {}\n")
-
-    plan = verify_plan.build_plan(card_checkout, (ALLOCATION_SOURCE,))
+    plan = verify_plan.build_plan(card_checkout, (path,))
 
     assert plan.wider == plan.python == ()
-    assert plan.rust == (verify_plan.ALLOCATION,)
+    (benchmark,) = plan.rust
+    assert isinstance(benchmark, verify_plan.RustCheck)
+    assert benchmark.features == ("benchmark",)
+    assert benchmark.required_tests == {binary: tuple(BENCHMARK_REQUIREMENTS[binary])}
 
 
 def test_binding_edit_selects_only_snapshot_checks(card_checkout: Path) -> None:
@@ -1281,7 +1314,7 @@ def test_snapshot_edits_select_native_divergence_and_python_snapshot_checks(
     (native,) = plan.rust
     assert isinstance(native, verify_plan.RustCheck)
     witness = "agent::env::snapshot::replay::tests::checked_replay_reports_the_first_divergent_boundary"
-    assert native.required_tests == (witness,)
+    assert native.required_tests == {"managym-engine": (witness,)}
     assert native.command().argv[-1] == f"test(={witness})"
     assert plan.python == ("tests/env/test_game_snapshot.py",)
 

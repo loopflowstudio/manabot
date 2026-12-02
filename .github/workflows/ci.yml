@@ -93,13 +93,9 @@ jobs:
         run: |
           uv run --no-project python scripts/verify_plan.py rust-suite
 
-      - name: Check content-pack clone allocations
-        id: rust-allocation
-        run: uv run --no-project python scripts/verify_plan.py allocation-check
-
-      - name: Check snapshot footprint example
-        working-directory: managym
-        run: cargo test --locked -p managym --features benchmark --example bench_footprint
+      - name: Check clone allocations and snapshot footprint
+        id: rust-benchmark
+        run: uv run --no-project python scripts/verify_plan.py benchmark-check
 
       - name: Check card test ownership
         env:
@@ -114,12 +110,12 @@ jobs:
           path: ${{ steps.rust-tests.outputs.junit }}
           if-no-files-found: ignore
 
-      - name: Upload content-pack clone allocation results
-        if: ${{ always() && steps.rust-allocation.outputs.junit != '' }}
+      - name: Upload Rust benchmark test results
+        if: ${{ always() && steps.rust-benchmark.outputs.junit != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: rust-allocation-junit
-          path: ${{ steps.rust-allocation.outputs.junit }}
+          name: rust-benchmark-junit
+          path: ${{ steps.rust-benchmark.outputs.junit }}
           if-no-files-found: ignore
 
       - name: Preserve regenerated conformance cases
