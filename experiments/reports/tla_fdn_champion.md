@@ -7,3 +7,7 @@ At u400 (end of kickstarting) and u1000 (half the target), play 32 held-out deal
 Training uses Colab under a cumulative ceiling of 250 CU ($25 at the launcher’s $0.10/CU), including retries. Use `colab-g4-s4` or `colab-l4-4x-s2` as capacity and the remaining budget permit. Resume the same learner across Colab windows, counting each attempt against that limit. Evaluations run on the owned `mini-r2` pool. If the budget runs out, report the last completed milestone and its actual update.
 
 Set the shared limit with `uv run etude limit set tla_fdn_champion --max-usd 25`. Select `--job w384l8 --seed 65501` for the Colab training launch and `--stage evaluate --pool mini-r2` for the evaluation launch.
+
+## Run record
+
+2026-12-02 18:20 UTC — Etude admitted `tla_fdn_champion/w384l8@65501` from `0625cde56f225a8bd3a97f8d9c982ea4aceffcf9` to the `colab-l4-4x-s2` queue with a 16-hour window. The revision includes the per-seat sampler from PR #707. Two earlier launch requests ended before training started. The L4 was busy and Colab returned HTTP 503 for the G4.
