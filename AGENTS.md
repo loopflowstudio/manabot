@@ -154,6 +154,10 @@ it.
 
 ### Experiments
 
+- Etude's launcher-backed smoke training can publish Git source refs. For a
+  local smoke that needs no GitHub publication, run `uv run etude train` with
+  the job's smoke config in a temporary `ETUDE_TRACK_DIR`, then pass that
+  directory to `uv run etude smoke --step eval --step report --source`.
 - Base training, learnability and performance trials on `experiments/tla_frontier.py`
   and its model sizes. TLA games are comparable to Elemental in size and length.
   When a recipe chooses a new architecture, call
