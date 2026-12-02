@@ -30,8 +30,8 @@ def _agent(seed: int, film: bool) -> ActorCritic:
     return ActorCritic(ObservationSpace(), ModelConfig(**SPEC, policy_film=film))
 
 
-def test_disabled_film_preserves_serialized_spec() -> None:
-    assert "policy_film" not in ModelConfig(**SPEC).model_dump()
+def test_disabled_film_serializes_explicitly() -> None:
+    assert ModelConfig(**SPEC).model_dump()["policy_film"] is False
     assert ModelConfig(**SPEC, policy_film=True).model_dump()["policy_film"] is True
     with pytest.raises(ValueError, match="no longer executable"):
         ModelConfig.model_validate({"compound_decisions": True, "policy_film": True})

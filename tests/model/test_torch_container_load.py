@@ -93,7 +93,12 @@ def test_container_preserves_general_policy_and_metadata(
     tmp_path: Path, configuration: str
 ) -> None:
     torch.set_num_threads(1)
-    model = ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP)
+    model = ModelConfig(
+        hidden_dim=8,
+        num_attention_heads=2,
+        world=managym.WORLD_SETUP,
+        attention_on=configuration != "no-attention",
+    )
     observation = ObservationConfig()
     if configuration == "hashed":
         model.record_vocabulary = "hashed"
@@ -106,8 +111,6 @@ def test_container_preserves_general_policy_and_metadata(
         model.value_kind = "categorical_wdl"
     elif configuration == "film":
         model.policy_film = True
-    elif configuration == "no-attention":
-        model.attention_on = False
     space = ObservationSpace(observation)
     agent = ActorCritic(space, model)
     path = tmp_path / "policy.safetensors"
@@ -119,6 +122,10 @@ def test_container_preserves_general_policy_and_metadata(
     save_checkpoint(agent, space, path, player_configs=Match().to_rust(), extra=extra)
     loaded, loaded_space = load_checkpoint(str(path))
     metadata = read_metadata(path)
+    assert metadata["hypers"]["agent_hypers"] == model.model_dump(mode="json")
+    assert metadata["hypers"]["observation_hypers"] == observation.model_dump(
+        mode="json"
+    )
     assert metadata["hypers"]["training_setup"] == {
         "mana_payment": ["manual", "manual"],
         "mana_floats": ["off", "off"],
