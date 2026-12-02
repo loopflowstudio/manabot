@@ -84,3 +84,16 @@ Each was the review's recommendation; the alternative is named so ship-review ca
 ## Open choices for ship-review
 
 Decisions 1, 3, 5 above are the ones that are expensive to reverse once siblings consume logs; all were taken as the review recommended. Spend: transcription via `claude -p` is this Task's real cost — Pass 1 states the per-game figure; it is not "$0".
+
+## Docs written (read by Pass 1)
+
+- `docs/pro-games.md`: corpus layout (`content/pro_games/`), 10-player roster, CLI (`catalog`, `transcribe`, `compile`, `validate`, `report`), state-authoritative transcript model, `cards.json` negative IDs, prerequisites and caching.
+- `docs/arena-export.md`: shared `managym.arena_log` state record (`ArenaGame`, `ArenaPlayer`, `ArenaState`, `ArenaZone`, `ArenaObject`, `write_log`), native `%Y-%m-%d %H:%M:%S` timestamps, `viewer_seats`, card ID conventions, `managym.export_arena` routing, and pinned-reader limits.
+- `README.md`: added `arena-export.md` and `pro-games.md` to Guides and map; noted `content/pro_games/` in the `content/` row.
+- `docs/evaluation.md`: reverted to `2ca9c41b8` (removed the rejected prototype's `## Tactics ingestion` section).
+
+### Details settled / open questions from writing docs
+
+- **Nested paths for slash-separated `<game_id>` (settled):** `<game_id>` maps verbatim to nested paths (`content/pro_games/transcripts/pt-phyrexia-2023/qf/duke-steuer/g5.json`, `readable/.../g5.md`, `.runs/pro-games/.../g5.arena.log`) with no filename escaping.
+- **Both decks in `ArenaGame` vs `ConnectResp` (confirm with MTG-666 in Pass 1):** `GREMessageType_ConnectResp` carries one `deckMessage` (seat 1 / primary viewer for `mtga_follower.py`), while `matchGameRoomStateChangedEvent` carries both players' names and seat IDs. Does Academy (MTG-666) need seat 2's full 75-card decklist inside the `.arena.log` itself, or are visible cards plus `content/pro_games/cards.json` (or sidecar transcript metadata) sufficient?
+- **Two-viewer logs (`viewer_seats=(1, 2)`) in `mtga_follower.py` (verify in Pass 1):** `mtga_follower.py` sets `self.seat_id = systemSeatIds[0]` while tracking `objects_by_owner` for both seats; Pass 1's conformance test should confirm a two-viewer compiled pro-game log passes `arena_log_harness.py` cleanly.

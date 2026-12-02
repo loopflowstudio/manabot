@@ -461,13 +461,15 @@ know and where the code lives.
 | [workflows.md](docs/workflows.md) | Wave responsibilities, Coverage loops and experiment execution boundaries |
 | [development.md](docs/development.md) | Environment, validation by change area, CI, releases, clean-machine play, retained evidence |
 | [academy.md](docs/academy.md) | The browser UI: installing and launching it, playing and replays, launch troubleshooting, the shared decision surface, presentation, trained challengers, the proof gate |
+| [arena-export.md](docs/arena-export.md) | Shared MTG Arena GRE log writer (`managym.arena_log`), engine recording export, card ID conventions, and pinned-reader limits |
+| [pro-games.md](docs/pro-games.md) | Premiere on-camera pro-game catalog, chatter, state-authoritative transcripts, and Arena log compilation (`content/pro_games/`, `manabot.pro_games`) |
 
 | Path | What it is |
 |---|---|
 | `managym/` | Rust rules engine, vectorized env, and PyO3 bindings ([README](managym/README.md)) |
 | `manabot/` | Agents: models, training, search, beliefs, evaluation, verification ([README](manabot/README.md)) |
 | `experiments/` | Experiment modules, their reports, and data |
-| `content/` | Deck lists and card content notes |
+| `content/` | Deck lists, card content notes, and the premiere pro-game corpus (`content/pro_games/`) |
 | `conformance/` | Active rules and replay fixtures; [historical corpora in S3](docs/development.md#retained-evidence-and-archived-corpora) |
 | `docs/` | The guides above and their diagrams |
 | `paper/` | A working paper draft |
