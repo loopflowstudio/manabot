@@ -221,7 +221,7 @@ and instruction boundaries, `Transforms { into }`, turn-1 skip, bite binds
 Not yet done: Python extension rebuild (Slice 12 does it once); throughput on
 bound-free boards unmeasured (card-perf).
 
-### Slice 12 — reservations and memory rows (F5, F6): built (`5d2aa410d`, F6 commit below)
+### Slice 12 — reservations and memory rows (F5, F6): built (`5d2aa410d`, `03a539b43`)
 One graveyard-payment set (`graveyard_payers`, `graveyard_exile_matches`),
 stale reservation fails the payment, "chosen for exile" receipts; appended
 `decision_records` `day`/`night` flags read only by policies whose saved prefix
