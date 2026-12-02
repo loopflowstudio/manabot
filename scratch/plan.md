@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-02).** All 278 ledger rows are classified (138 tested, 84 needs, 56 out-of-scope). Pass 11 synced main, converged the Werewolf and copy rules, recorded the preceding active seat, and refreshed the v39 receipts. Pass 12 unified cast counts, preserved the two-field learning token form, and reduced archive decoding to the retained v11 layouts. The decision memory and Academy Keep rail findings from `f85e4a4d1` remain deferred.
+**Status (2026-12-02).** All 278 ledger rows are classified (138 tested, 84 needs, 56 out-of-scope). Pass 11 synced main, converged the Werewolf and copy rules, recorded the preceding active seat, and refreshed the v39 receipts. Pass 12 unified cast counts, preserved the two-field learning token form, and reduced archive decoding to the retained v11 layouts; its concept review found nothing to change. No implementation work remains; next is ship-review and landing (delete `scratch/` first). The decision memory and Academy Keep rail findings from `f85e4a4d1` remain deferred.
 
 ## User-visible outcome
 
@@ -205,6 +205,8 @@ Rule for convergence: this PR lands first. Where it introduces a hashed name tha
 6. **Before landing**: delete `scratch/` entirely in the final commit.
 
 Pass 12 (`6b84334d9`) unified cast counts, verified the two-field `TurnHistory` token form, removed the intermediate v11 decoder, and refreshed the active v39 receipts. See [Pass 12 verification](report.md#pass-12-shared-cast-counts-and-archive-compatibility).
+
+Concept review `3333b5cee` of Pass 12: "The concepts now line up. There is nothing to change before landing." Its three findings are dropped: the `f0096d010` comment in `tests/env/test_observation_batch_archive.py:104` (comment only, the fingerprint guards the layout); the one turn-taken record (already deferred below); and `SpellTargetQuantifier::Any` naming, kept as `Any` (questions.md Q3; passed over `AtLeastOne`, since MTG-542 already uses `Any` — ship-review surfaces it as the last free rename).
 
 Ship-review records the compact serialization choice and the completed checks. Delete `scratch/` before landing PR #703.
 
