@@ -1,4 +1,4 @@
-at: 7d47b14c71d3c80effa5ab9b9f5a781dbc848124
+at: 333a6d42f800f23a918be9f720c1950cc89c3628
 first:
   - path: docs/development.md
     why: Worktree setup, local verification and integrated budget checks
@@ -9,7 +9,7 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Python build prerequisite and required Rust names
+    why: Card test ownership, vector inventory and Python receipt reuse
   - path: .lf/skills/implement.md
     why: Focused verification during each implementation pass
   - path: managym/src/extension.rs
@@ -31,7 +31,7 @@ first:
   - path: tests/infra/test_bench_card_rebuild.py
     why: Both build commands exercise the same lifecycle
   - path: tests/infra/test_verify_plan.py
-    why: Build failure, embedded data, widened inventory and receipt reuse
+    why: Mounted cards, missing slot regressions and external Python edits
 hide:
   - path: docs/benchmarks/engine-rebuild.json
     why: Generated Cargo profile samples

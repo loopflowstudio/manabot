@@ -68,3 +68,6 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     its mounted test root (1a); an outside Python root on `PYTHONPATH` or an editable
     install disables Python receipt reuse (2a, not hashing external sources); slot
     regression names attach to every vector check. All three are Pass 9.
+20. **Pass 9 selection**: shared card inputs such as `reprints.tsv` select the
+    catalog binary. An external Python root reruns a mixed plan in full because
+    the receipt covers the whole plan.

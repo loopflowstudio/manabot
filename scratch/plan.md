@@ -1,8 +1,8 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–8 are built. The fifth concept review of `7b798cbec`
-(`scratch/concept-review.page.html`, committed `390d7aa3d`) found three verifier
-defects; Pass 9 fixes them. Choices are marked **[review]**.
+Status 2026-12-01: Passes 1–9 are built. Pass 9 addresses the three verifier
+defects from the fifth concept review (`390d7aa3d`). Next is realignment
+followed by the release check. Choices are marked **[review]**.
 
 ## Done when
 
@@ -146,33 +146,8 @@ defects; Pass 9 fixes them. Choices are marked **[review]**.
 ### Pass 8 — Done
 - `7d47b14c7`: every Python selection builds the dev extension before receipt lookup; widened vector filter keeps both required names. 26 verifier tests passed; real build 46.657 s, warm reuse 1.075 s (single observations, different selections).
 
-### Pass 9 — Next: verifier ownership and reuse (fifth review, `390d7aa3d`)
-Fixes in `scripts/verify_plan.py` with cases in `tests/infra/test_verify_plan.py`:
-1. **Card files reach their real test root.** A probe on either tracked `lea.rs`
-   (`managym/cards/src/lea.rs`, `managym/cards/tests/cards/lea.rs`) selected rules,
-   conformance, vector and four Python files plus a dev build, and omitted
-   `managym-cards --test h_l`. Read the existing set crates and test-root mounts
-   (no hand-kept set list): a module edit runs `lea::` in `h_l` (review Q1 → 1a);
-   a root edit runs the whole binary and subsumes module selections; a definition
-   and regression edit for one set yield one entry. A test file with no mount selects
-   the catalog registration check and reports the missing target. Card-only diffs
-   stay Rust-only; state+card edits still widen to rules and conformance. Cases:
-   mounted source-only, test-only, both, and an unmounted new set test.
-2. **Slot regression names belong to the vector check.** A diff touching only
-   `managym/src/agent/vector_env.rs` (where both slot tests live) gets `VECTOR` with
-   zero required names. Attach `VECTOR_SLOT_TESTS` to every vector check, validate
-   against its selected inventory and run the binary once; drop the
-   `VECTOR`/`VECTOR_SLOTS` merge. Case: defining-file-only diff, one regression
-   removed, another vector test present → fails at inventory.
-3. **External Python roots disable Python reuse.** With a mutable companion on
-   `PYTHONPATH`, editing only the companion printed `Reused pass` while direct pytest
-   failed: the key hashes the path string and distribution versions. When
-   `PYTHONPATH` or an editable install points outside the checkout, run the Python
-   selection again and still record results (review Q2 → 2a). **[review]** *Passed
-   over:* 2b hashing external source contents (file ownership for arbitrary
-   directories in this runner). Case: fixture with an outside root reruns pytest.
-Teaches: whether the verifier is complete enough to be implement-pass evidence for
-card work, the Task's dominant edit shape. Afterwards: realign, then the release check.
+### Pass 9 — Done
+- `333a6d42f`: card changes run their mounted test modules, vector checks require both slot regressions, and Python plans rerun for external import roots. The real verifier rebuilt the dev extension and passed 39 tests in 14.123 s. Nextest passed all 11 LEA tests in one `h_l` run and all 35 vector tests after inventory. The catalog guard rejected a temporary unmounted test and passed after removal. The Python fixture detected a companion-only edit despite the unchanged receipt key.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
