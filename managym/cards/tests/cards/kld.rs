@@ -140,7 +140,7 @@ fn cultivators_caravan_mana_names_the_caravan_and_crew_names_the_tapped_creature
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
         inspect::{card_of, offered_cards, top_activation},
-        play::{activate, cast_card, select_card},
+        play::{activate, cast_card, choose, select_card},
     };
     use managym::{
         agent::action::Action,
@@ -238,9 +238,10 @@ fn cultivators_caravan_mana_names_the_caravan_and_crew_names_the_tapped_creature
                 .is_empty(),
             "the opponent is not told the acting player's payment"
         );
-        // A fork at the second crew choice: either creature left finishes it.
+        // Either second tap is enough. Stop there and keep the third untapped.
         for chosen in [card_of(&s, giant), elves_object] {
-            let fork = crate::support::play::fork_selecting(&s, chosen);
+            let mut fork = crate::support::play::fork_selecting(&s, chosen);
+            choose(&mut fork, |a| matches!(a, Action::PayCost { .. }));
             let ability = top_activation(&fork);
             assert_eq!(
                 ability
@@ -252,6 +253,7 @@ fn cultivators_caravan_mana_names_the_caravan_and_crew_names_the_tapped_creature
             );
         }
         select_card(&mut s, elves_object);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
         let crew = [ogre, elves];
         let ability = top_activation(&s);
         assert_eq!(ability.paid.contributions(), tapped_by(&s, &crew));
@@ -402,32 +404,185 @@ fn foundations_5f_cloudblazer() {
 fn cr_208_3a_veteran_motorist_pumps_a_noncreature_vehicle() {
     use crate::support::{
         game::five_color_unfunded_setup,
-        inspect::{card_of, tapped},
-        play::{activate, resolve_top, select_card},
+        inspect::{card_of, offered_cards, top_activation},
+        play::{activate, resolve_top, selection_command},
     };
-    use managym::state::effect::{Affected, Modification};
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        decision::SemanticError,
+        search_state::witness,
+        state::{
+            effect::{Affected, Modification},
+            game_object::PlayerId,
+            payment::{How, Toward},
+            stack_object::StackObject,
+        },
+    };
 
     let mut s = five_color_unfunded_setup(&["Veteran Motorist", "Cultivator's Caravan"]);
-    let motorist = s.force_permanent_on_battlefield(0, "Veteran Motorist");
+    let mut motors =
+        std::array::from_fn::<_, 2, _>(|_| s.force_permanent_on_battlefield(0, "Veteran Motorist"));
     let caravan = s.force_permanent_on_battlefield(0, "Cultivator's Caravan");
-    let motorist_object = card_of(&s, motorist);
     let caravan_object = card_of(&s, caravan);
 
     activate(&mut s, caravan, 1);
-    select_card(&mut s, motorist_object);
-    assert!(tapped(&s, motorist));
-    assert_eq!(s.game().state.stack_objects.len(), 2, "crew and Motorist");
-    assert!(!s.game().characteristics(caravan).is_creature());
-    resolve_top(&mut s);
-    assert_eq!(s.game().state.stack_objects.len(), 1, "crew still pending");
-    assert!(!s.game().characteristics(caravan).is_creature());
-    assert!(s.game().state.effects.as_slice().iter().any(|record| {
-        record.affected == Affected::Object(caravan_object)
-            && record.modification == Modification::pump(1, 1)
-    }));
+    // Identical untapped Motorists may share the first offer.
+    let first_offered = offered_cards(&s)[0];
+    motors.sort_by_key(|&motorist| card_of(&s, motorist) != first_offered);
+    let [first, second] = motors.map(|motorist| card_of(&s, motorist));
+    let premature = Action::PayCost {
+        player: PlayerId(0),
+    };
+    assert!(!s.action_space().actions.contains(&premature));
+    let mut forged = s.clone();
+    let index = forged.action_space().actions.len();
+    forged
+        .game_mut()
+        .action_space_mut()
+        .unwrap()
+        .actions
+        .push(premature);
+    let before = witness(forged.game());
+    assert!(forged
+        .game_mut()
+        .step(index)
+        .unwrap_err()
+        .0
+        .contains("more power"));
+    assert_eq!(witness(forged.game()), before);
 
-    resolve_top(&mut s);
-    let view = s.game().characteristics(caravan);
-    assert!(view.is_creature());
-    assert_eq!(view.pt(), (6, 6));
+    let first_tap = selection_command(&s, first);
+    let root = s.snapshot();
+    let mut replay = s.clone();
+    replay.restore(&root);
+    for line in [&mut s, &mut replay] {
+        line.game_mut()
+            .execute_semantic_command(&first_tap)
+            .unwrap();
+    }
+    assert_eq!(witness(s.game()), witness(replay.game()));
+    let before = witness(s.game());
+    assert!(matches!(
+        s.game_mut().execute_semantic_command(&first_tap),
+        Err(SemanticError::StaleRevision { .. })
+    ));
+    assert_eq!(witness(s.game()), before);
+    assert!(tapped(&s, motors[0]));
+    assert!(s.game().state.stack_objects.is_empty());
+    let offers = s.game().semantic_decision_frame().unwrap().offers;
+    assert!(offers.iter().any(|offer| offer.label == "Finish crewing"));
+    assert!(offers
+        .iter()
+        .any(|offer| offer.label == "Tap Veteran Motorist to crew"));
+
+    for count in [1, 2] {
+        let mut line = s.clone();
+        if count == 1 {
+            crate::support::play::choose(&mut line, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            let last_tap = selection_command(&line, second);
+            line.game_mut().execute_semantic_command(&last_tap).unwrap();
+        }
+        assert_eq!(tapped(&line, motors[1]), count == 2);
+        while line.action_space().kind == ActionSpaceKind::OrderTriggers {
+            line.step_action(0);
+        }
+        assert_eq!(line.game().state.stack_objects.len(), count + 1);
+        let Some(StackObject::ActivatedAbility(crew)) = line.game().state.stack_objects.first()
+        else {
+            panic!("crew is below the Motorist triggers")
+        };
+        assert_eq!(
+            crew.paid
+                .contributed(How::Tapped, Toward::Crew)
+                .collect::<Vec<_>>(),
+            [first, second][..count]
+        );
+        for _ in 0..count {
+            assert!(!line.game().characteristics(caravan).is_creature());
+            resolve_top(&mut line);
+        }
+        assert_eq!(line.game().state.stack_objects.len(), 1);
+        top_activation(&line);
+        assert!(!line.game().characteristics(caravan).is_creature());
+        assert_eq!(
+            line.game()
+                .state
+                .effects
+                .as_slice()
+                .iter()
+                .filter(|record| {
+                    record.affected == Affected::Object(caravan_object)
+                        && record.modification == Modification::pump(1, 1)
+                })
+                .count(),
+            count
+        );
+        resolve_top(&mut line);
+        let view = line.game().characteristics(caravan);
+        assert!(view.is_creature());
+        let power = 5 + count as i32;
+        assert_eq!(view.pt(), (power, power));
+    }
+}
+
+#[test]
+fn crew_accepts_zero_and_negative_power_if_the_total_can_still_reach_the_cost() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, has_action, offered_cards, top_activation},
+        play::{activate, select_card},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            effect::{Affected, EffectDuration, Modification},
+            game_object::PlayerId,
+            payment::{How, Toward},
+        },
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Cultivator's Caravan",
+        "Hill Giant",
+        "Youthful Knight",
+        "Gray Ogre",
+        "Llanowar Elves",
+    ]);
+    let caravan = s.force_permanent_on_battlefield(0, "Cultivator's Caravan");
+    let first = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let second = s.force_permanent_on_battlefield(0, "Youthful Knight");
+    let zero = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let negative = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let too_negative = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    for (creature, change) in [(zero, -2), (negative, -2), (too_negative, -4)] {
+        let object = card_of(&s, creature);
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [Affected::Object(object)],
+            Modification::pump(change, 0),
+            EffectDuration::EndOfTurn,
+        );
+    }
+    let contributors = [zero, negative, first, second].map(|id| card_of(&s, id));
+    activate(&mut s, caravan, 1);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), contributors.len());
+    assert!(contributors.iter().all(|id| offered.contains(id)));
+    assert!(!offered.contains(&card_of(&s, too_negative)));
+    for object in &contributors[..3] {
+        select_card(&mut s, *object);
+        assert!(!has_action(&s, |action| matches!(
+            action,
+            Action::PayCost { .. }
+        )));
+    }
+    select_card(&mut s, contributors[3]);
+    assert_eq!(
+        top_activation(&s)
+            .paid
+            .contributed(How::Tapped, Toward::Crew)
+            .collect::<Vec<_>>(),
+        contributors
+    );
 }

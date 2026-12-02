@@ -278,6 +278,13 @@ impl Game {
                 }
                 Some(PendingChoice::Pay { payment, .. }) => {
                     let (or_mana, instead) = match &payment.owed[0] {
+                        CostComponent::TapPower { toward, .. } => {
+                            return Some(if *toward == Toward::Saddle {
+                                "Finish saddling".into()
+                            } else {
+                                "Finish crewing".into()
+                            });
+                        }
                         CostComponent::Sacrifice(cost, _) => {
                             (cost.or_mana.as_ref()?, "sacrificing")
                         }
@@ -358,6 +365,10 @@ impl Game {
                                 LibraryEnd::Bottom => "bottom",
                             }
                         )),
+                        Decision::OrderSpellCopies { .. } => {
+                            let recipient = self.observed_object_name(*object_id);
+                            Some(format!("Resolve the copy targeting {recipient} next"))
+                        }
                         Decision::ManifestDread { .. } => {
                             Some(format!("Manifest {}", self.state[*object_id].name))
                         }
@@ -885,7 +896,7 @@ impl Game {
                     continue;
                 }
                 if ability.tap_power().is_some_and(|(power, _)| {
-                    self.crew_power_available(player, permanent_id) < power
+                    self.crew_power_available(player, permanent_id) < i64::from(power)
                 }) {
                     continue;
                 }
@@ -1277,19 +1288,17 @@ impl Game {
             }
         };
         let (kind, actions, focus) = match &payment.owed[0] {
-            CostComponent::TapPower { .. } => {
-                let Operation::Activation {
-                    source: ActivationSource::Permanent(vehicle),
-                    ..
-                } = payment.operation
-                else {
-                    unreachable!("a permanent's ability taps creatures for power")
-                };
-                (
-                    ActionSpaceKind::LookAndSelect,
-                    select(permanents(self.crew_candidates(player, vehicle))),
-                    Vec::new(),
-                )
+            CostComponent::TapPower { power, .. } => {
+                let mut actions = select(permanents(
+                    self.crew_candidates(player, payment, *power)
+                        .into_iter()
+                        .map(|(id, _)| id)
+                        .collect(),
+                ));
+                if *power <= 0 {
+                    actions.push(Action::PayCost { player });
+                }
+                (ActionSpaceKind::LookAndSelect, actions, Vec::new())
             }
             CostComponent::Tap(cost, toward) => (
                 ActionSpaceKind::LookAndSelect,

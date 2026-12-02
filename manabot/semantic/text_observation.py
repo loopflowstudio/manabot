@@ -156,6 +156,7 @@ _STAGES = frozenset(
         "surveil",
         "order_library_bottom",
         "order_library_top",
+        "order_spell_copies",
     )
 )
 
@@ -253,6 +254,7 @@ _OBLIGATIONS = (
     "partition piles",
     "choose a pile",
     "choose what an entering attacker attacks",
+    "order spell copies",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (

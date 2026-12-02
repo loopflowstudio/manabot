@@ -67,6 +67,7 @@ pub(crate) mod obligation {
     pub(crate) const CHOOSE_TO_EXILE: u8 = 26;
     pub(crate) const ORDER_LIBRARY_TOP: u8 = 27;
     pub(crate) const ASSIGN_COMBAT_DAMAGE: u8 = 32;
+    pub(crate) const ORDER_SPELL_COPIES: u8 = 40;
 }
 
 pub(crate) mod opening {
@@ -1253,7 +1254,7 @@ impl Game {
 
 /// Highest obligation code `decision_code` assigns. Captured continuation
 /// frames are validated against it; raise it with each new code.
-pub const MAX_DECISION_CODE: u8 = 39;
+pub const MAX_DECISION_CODE: u8 = obligation::ORDER_SPELL_COPIES;
 
 /// A suspended obligation's stable code in `ContinuationFrame::decision`
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
@@ -1302,6 +1303,7 @@ pub fn decision_code(decision: &Decision) -> u8 {
             ..
         } => obligation::ORDER_LIBRARY_TOP,
         Decision::ChooseToExile { .. } => obligation::CHOOSE_TO_EXILE,
+        Decision::OrderSpellCopies { .. } => obligation::ORDER_SPELL_COPIES,
     }
 }
 
@@ -1724,6 +1726,13 @@ mod tests {
                 object_ids: vec![],
                 next: 0,
                 end: LibraryEnd::Top,
+            },
+            Decision::OrderSpellCopies {
+                player,
+                spell: Target::StackSpell(game.state.zones.latest().next().unwrap()),
+                exceptions: vec![],
+                recipients: vec![],
+                next: 0,
             },
             Decision::LookAndSelect {
                 to_battlefield: false,

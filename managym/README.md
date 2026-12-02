@@ -1509,6 +1509,15 @@ qualified hexproof on permanents and hexproof on players.
 
 ### Interactive decisions (single and grouped)
 
+Crew and saddle let the player keep tapping eligible creatures after reaching
+the required total power. Choose **Finish crewing** or **Finish saddling** to
+commit the cost and put the ability on the stack. When no further tap is legal,
+the cost completes automatically.
+
+When a spell produces a copy for each eligible target, the player who controls
+the copies chooses which target's copy resolves next. The copies go onto the
+stack together after the order is complete.
+
 Multi-part decisions such as combat declarations and library arrangements still
 execute as sequential native `Action`s (`Game::step`, `Env.step(action: int)`),
 keeping RL/search action spaces, observations and replay digests unchanged.

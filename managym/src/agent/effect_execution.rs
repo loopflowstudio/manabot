@@ -123,6 +123,9 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "copy definition",
     "copy overrides faces",
     "copy exceptions",
+    "spell being copied",
+    "ordered copy recipients",
+    "remaining copy recipients",
     "copy front face",
     "counter on decline",
     "counter placement",
@@ -1772,6 +1775,20 @@ pub(crate) fn project_decision(
             out.object_ids("library order", object_ids);
             out.field("ordered prefix", next);
             out.field("library end", end);
+        }
+        Decision::OrderSpellCopies {
+            spell,
+            exceptions,
+            recipients,
+            next,
+            ..
+        } => {
+            out.target("spell being copied", *spell);
+            if !exceptions.is_empty() {
+                out.field("copy exceptions", exceptions);
+            }
+            out.object_ids("ordered copy recipients", &recipients[..*next]);
+            out.object_ids("remaining copy recipients", &recipients[*next..]);
         }
         Decision::LookAndSelect {
             random_order,

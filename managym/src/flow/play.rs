@@ -1936,10 +1936,9 @@ impl Game {
             });
             return Ok(());
         }
-        if ability
-            .tap_power()
-            .is_some_and(|(power, _)| self.crew_power_available(player, permanent_id) < power)
-        {
+        if ability.tap_power().is_some_and(|(power, _)| {
+            self.crew_power_available(player, permanent_id) < i64::from(power)
+        }) {
             return Err(AgentError("not enough power to crew or saddle".into()));
         }
         let source = ActivationSource::Permanent(permanent_id);

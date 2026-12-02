@@ -32,6 +32,7 @@ use crate::{
     state::{
         ability::{DistinctSearchEnd, Effect, LibraryEnd, LinkedGrant},
         card::{ActivatedAbilityDefinition, TapCost},
+        effect::CopyException,
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         knowledge::LibraryKnowledge,
         mana::ManaCost,
@@ -842,6 +843,15 @@ pub enum Decision {
         next: usize,
         end: LibraryEnd,
     },
+    /// Each recipient gets a copy (CR 707.10d). The prefix is the chosen
+    /// resolution order. The copies enter the stack after the last choice.
+    OrderSpellCopies {
+        player: PlayerId,
+        spell: Target,
+        exceptions: Vec<CopyException>,
+        recipients: Vec<ObjectId>,
+        next: usize,
+    },
     /// Search for up to `remaining` more [predicate] cards with names
     /// different from every one already `selected`, revealing each. The
     /// revealed cards stay in the library until `end` places them; an
@@ -1001,6 +1011,7 @@ impl Decision {
             | Decision::ManifestDread { player, .. }
             | Decision::Surveil { player, .. }
             | Decision::OrderLibrary { player, .. }
+            | Decision::OrderSpellCopies { player, .. }
             | Decision::LookAndSelect { player, .. }
             | Decision::Modal { player, .. }
             | Decision::Learn { player }
@@ -1132,6 +1143,7 @@ impl Decision {
                 ..
             } => std::slice::from_ref(object),
             Decision::OrderMeldedCards { .. }
+            | Decision::OrderSpellCopies { .. }
             | Decision::AssignCombatDamage { .. }
             | Decision::OrderReplacement { .. }
             | Decision::EnterAttacking { .. }
@@ -2390,6 +2402,12 @@ impl Game {
                 object_ids,
                 next,
                 ..
+            }
+            | Decision::OrderSpellCopies {
+                player,
+                recipients: object_ids,
+                next,
+                ..
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::LookAndSelect,
@@ -3495,6 +3513,36 @@ impl Game {
                 }
                 self.remember_library_objects(*player, &object_ids[..*next]);
                 if *next == object_ids.len() {
+                    self.run_frame(suspended.frame);
+                } else {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                }
+                Ok(())
+            }
+            (
+                Decision::OrderSpellCopies {
+                    player,
+                    spell,
+                    exceptions,
+                    recipients,
+                    next,
+                },
+                Action::SelectCard { object, .. },
+            ) => {
+                let Some(offset) = recipients[*next..].iter().position(|id| id == object) else {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("card is not a remaining copy recipient".into()));
+                };
+                recipients[*next..=*next + offset].rotate_right(1);
+                *next += 1;
+                if *next == recipients.len() {
+                    let targets: Vec<_> = recipients
+                        .iter()
+                        .rev()
+                        .filter_map(|object| self.state.permanent_of(*object))
+                        .map(Target::Permanent)
+                        .collect();
+                    self.publish_spell_copies(*spell, *player, exceptions, targets);
                     self.run_frame(suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);

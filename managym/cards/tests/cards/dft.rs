@@ -70,7 +70,7 @@ fn alacrian_jaguar_gets_plus_two_only_when_it_attacks_saddled() {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_unfunded_setup},
         inspect::{card_of, has_action, tapped, top_activation},
-        play::{activate, attack_with, fork_selecting},
+        play::{activate, attack_with, choose, fork_selecting},
     };
     use managym::{
         agent::action::Action,
@@ -118,7 +118,8 @@ fn alacrian_jaguar_gets_plus_two_only_when_it_attacks_saddled() {
             let rider = card_of(&s, elves);
             // Either creature saddles, each in its own line of play.
             for chosen in [rider, card_of(&s, ogre)] {
-                let fork = fork_selecting(&s, chosen);
+                let mut fork = fork_selecting(&s, chosen);
+                choose(&mut fork, |action| matches!(action, Action::PayCost { .. }));
                 let ability = top_activation(&fork);
                 assert_eq!(
                     ability
@@ -129,6 +130,14 @@ fn alacrian_jaguar_gets_plus_two_only_when_it_attacks_saddled() {
                 );
             }
             select_card(&mut s, rider);
+            assert!(s
+                .game()
+                .semantic_decision_frame()
+                .unwrap()
+                .offers
+                .iter()
+                .any(|offer| offer.label == "Finish saddling"));
+            choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
             let ability = top_activation(&s);
             assert_eq!(
                 ability

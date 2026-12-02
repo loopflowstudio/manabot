@@ -394,6 +394,30 @@ impl Game {
         Some(target)
     }
 
+    /// Put each prescribed-target copy on the stack, bottom first.
+    pub(super) fn publish_spell_copies(
+        &mut self,
+        spell: Target,
+        controller: PlayerId,
+        exceptions: &[CopyException],
+        targets: impl IntoIterator<Item = Target>,
+    ) {
+        for target in targets {
+            let Some(copy) = self.copy_stack_object_with_exceptions(spell, controller, exceptions)
+            else {
+                break;
+            };
+            let count = self
+                .state
+                .stack_objects
+                .last()
+                .expect("new stack copy")
+                .targets()
+                .len();
+            self.publish_targets(copy, vec![target; count], true);
+        }
+    }
+
     /// A prescribed target must fit every announced slot under the
     /// copy's controller and characteristics, even for a departed spell.
     pub(super) fn legal_spell_copy_targets(

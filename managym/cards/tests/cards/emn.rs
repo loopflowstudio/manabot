@@ -89,6 +89,124 @@ fn mirrorwing_dragon_redirects_copies_onto_the_casters_creatures() {
     s.assert_life(1, 17);
 }
 
+/// CR 707.10d. The caster orders the copies even though the opponent controls
+/// the Dragon. Choosing a recipient leaves the stack intact until the order is complete.
+#[test]
+fn mirrorwing_dragon_copies_resolve_in_the_casters_chosen_order() {
+    use crate::support::{
+        inspect::{card_of, offered_cards},
+        play::{resolve_top, selection_command},
+    };
+    use managym::{
+        agent::action::Action, decision::SemanticError, flow::event::GameEvent,
+        search_state::witness, state::game_object::PlayerId,
+    };
+
+    let mut s = five_color_setup(&["Mirrorwing Dragon", "Lightning Bolt", "Gray Ogre"]);
+    let dragon = s.force_permanent_on_battlefield(1, "Mirrorwing Dragon");
+    let mine = [
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+    ];
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    resolve_top(&mut s); // Mirrorwing trigger resolves until it needs the order.
+    let frame = s.game().semantic_decision_frame().unwrap();
+    assert_eq!(frame.actor, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(
+        s.game().decision_context(PlayerId(0)).unwrap().stage,
+        "order_spell_copies"
+    );
+    assert!(frame
+        .offers
+        .iter()
+        .all(|offer| { offer.label == "Resolve the copy targeting Gray Ogre next" }));
+    assert_eq!(
+        frame.offers.len(),
+        2,
+        "identical recipients have distinct offers"
+    );
+    let prior_events = s.game().state.events.len();
+    for first in [0, 1] {
+        let mut line = s.clone();
+        let first_object = card_of(&line, mine[first]);
+        let last_object = card_of(&line, mine[1 - first]);
+        let first_choice = selection_command(&line, first_object);
+        line.game_mut()
+            .execute_semantic_command(&first_choice)
+            .unwrap();
+        assert_eq!(offered_cards(&line), [last_object]);
+        assert_eq!(line.game().state.events.len(), prior_events);
+        assert_eq!(
+            line.game().state.stack_objects.len(),
+            1,
+            "no copy published yet"
+        );
+        let before = witness(line.game());
+        assert!(matches!(
+            line.game_mut().execute_semantic_command(&first_choice),
+            Err(SemanticError::StaleRevision { .. })
+        ));
+        assert_eq!(witness(line.game()), before);
+
+        let mut forged = line.clone();
+        let index = forged.action_space().actions.len();
+        forged
+            .game_mut()
+            .action_space_mut()
+            .unwrap()
+            .actions
+            .push(Action::SelectCard {
+                player: PlayerId(0),
+                object: first_object,
+            });
+        let before = witness(forged.game());
+        assert!(forged
+            .game_mut()
+            .step(index)
+            .unwrap_err()
+            .0
+            .contains("remaining copy recipient"));
+        assert_eq!(witness(forged.game()), before);
+
+        let last_choice = selection_command(&line, last_object);
+        let partial = line.snapshot();
+        let mut fork = line.clone();
+        fork.restore(&partial);
+        for branch in [&mut line, &mut fork] {
+            branch
+                .game_mut()
+                .execute_semantic_command(&last_choice)
+                .unwrap();
+            assert_eq!(branch.game().state.stack_objects.len(), 3);
+            let stack = &branch.game().state.stack_objects;
+            assert_eq!(stack[2].targets(), [Target::Permanent(mine[first])]);
+            assert_eq!(stack[1].targets(), [Target::Permanent(mine[1 - first])]);
+            let targeted: Vec<_> = branch
+                .game()
+                .state
+                .events
+                .iter()
+                .skip(prior_events)
+                .filter_map(|event| match event {
+                    GameEvent::PermanentTargeted {
+                        permanent,
+                        by_controller: PlayerId(0),
+                        ..
+                    } => Some(*permanent),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(targeted, [mine[1 - first], mine[first]]);
+            resolve_top(branch);
+            assert!(branch.game().state.permanents[mine[first]].is_none());
+            assert!(branch.game().state.permanents[mine[1 - first]].is_some());
+        }
+        assert_eq!(witness(line.game()), witness(fork.game()));
+    }
+}
+
 /// Cemetery Recruitment returns a creature card and draws only when the
 /// card it returned to the hand is a Zombie.
 #[test]

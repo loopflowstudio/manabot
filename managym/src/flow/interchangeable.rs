@@ -1683,6 +1683,14 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(object);
                 }
             }
+            Decision::OrderSpellCopies {
+                spell, recipients, ..
+            } => {
+                self.mark_target(*spell);
+                for &object in recipients {
+                    self.mark_object(object);
+                }
+            }
             Decision::SearchDistinctNames {
                 player: _,
                 predicate: _,
@@ -2577,6 +2585,7 @@ impl Game {
             | Decision::Surveil { .. }
             | Decision::LookAndSelect { .. }
             | Decision::OrderLibrary { .. }
+            | Decision::OrderSpellCopies { .. }
             | Decision::SearchDistinctNames { .. }
             | Decision::PartitionPiles { .. }
             | Decision::ChoosePile { .. }

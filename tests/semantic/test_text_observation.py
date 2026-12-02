@@ -56,6 +56,58 @@ def test_every_native_decision_code_has_a_label() -> None:
     assert len(_OBLIGATIONS) == managym.MAX_DECISION_CODE + 1
 
 
+def test_crew_finish_is_visible_next_to_further_taps() -> None:
+    env = priority_root((), ("Cultivator's Caravan", "Hill Giant", "Gray Ogre"))
+    _choose(env, "Activate ability of")
+    _choose(env, "Tap Hill Giant to crew")
+    actor = env.current_agent_index()
+    decision = env.decision(actor)
+    assert decision is not None
+    assert {offer.label for offer in decision.offers} == {
+        "Finish crewing",
+        "Tap Gray Ogre to crew",
+    }
+    _choose(env, "Finish crewing")
+    obs = env.observation_for_player(actor)
+    assert len(obs.stack_objects) == 1
+    assert [p.characteristics.name for p in obs.agent_permanents if p.tapped] == [
+        "Hill Giant"
+    ]
+
+
+def test_copy_order_reaches_text_and_packed_policy_input() -> None:
+    env = priority_root(
+        ("Lightning Bolt",),
+        ("Mountain", "Gray Ogre", "Hill Giant"),
+        opponent=("Mirrorwing Dragon",),
+    )
+    _choose(env, "Cast ")
+    _choose(env, "Mirrorwing Dragon")
+    for _ in range(4):
+        decision = capture_text_decision(env)
+        if "Stage: order spell copies." in decision.text:
+            break
+        if any("Pay the cost" in a.description for a in decision.actions):
+            _choose(env, "Pay the cost")
+        else:
+            _choose(env, "Pass priority")
+    else:
+        raise AssertionError("copy order was not offered")
+    assert "order spell copies" in decision.text
+    assert "Resolve the copy targeting Gray Ogre next" in decision.text
+    assert "Resolve the copy targeting Hill Giant next" in decision.text
+    _choose(env, "Resolve the copy targeting Hill Giant next")
+    partial = capture_text_decision(env)
+    assert "ordered copy recipients" in partial.text
+    assert len(partial.actions) == 1
+    obs = env.observation_for_player(env.current_agent_index())
+    batch = managym.encode_observation_batch([obs], managym.ObservationLayout())
+    assert batch.action_counts == [1]
+    assert (
+        managym.ObservationBatch.from_bytes(batch.to_bytes()).tables() == batch.tables()
+    )
+
+
 def test_native_decision_demo_retains_all_alternatives_and_collision(
     tmp_path: Path,
 ) -> None:

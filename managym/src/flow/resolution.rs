@@ -1851,21 +1851,19 @@ impl Game {
                         if_declined: Vec::new(),
                     });
                 }
-                for target in legal {
-                    let Some(copy) =
-                        self.copy_stack_object_with_exceptions(spell, frame.controller, &resolved)
-                    else {
-                        break;
-                    };
-                    let count = self
-                        .state
-                        .stack_objects
-                        .last()
-                        .expect("new stack copy")
-                        .targets()
-                        .len();
-                    self.publish_targets(copy, vec![target; count], true);
+                if legal.len() > 1 {
+                    return Some(Decision::OrderSpellCopies {
+                        player: frame.controller,
+                        spell,
+                        exceptions: resolved,
+                        recipients: legal
+                            .into_iter()
+                            .map(|target| self.target_object(target).expect("live copy recipient"))
+                            .collect(),
+                        next: 0,
+                    });
                 }
+                self.publish_spell_copies(spell, frame.controller, &resolved, legal);
                 None
             }
             Effect::WinGame => {
