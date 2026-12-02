@@ -942,12 +942,21 @@ impl Game {
         if card.discard_cost() && self.discard_candidates(player).is_empty() {
             return false;
         }
-        if cast.route == Some(PlayRoute::PrintedGraveyard)
-            && card
-                .graveyard_counter_cast()
-                .is_some_and(|count| self.removable_counters(player) < u32::from(count))
+        let help = self.spell_help(player, object, cast, cost);
+        if let Some(count) = card
+            .graveyard_counter_cast()
+            .filter(|_| cast.route == Some(PlayRoute::PrintedGraveyard))
         {
-            return false;
+            // The counters are removed after the mana-ability window, so a
+            // creature whose counters are needed can't leave to make mana.
+            if self.removable_counters(player) < u32::from(count) {
+                return false;
+            }
+            if help == Help::default() {
+                return self.can_pay_mana_and_life_holding(player, cost, life, |may_leave| {
+                    self.counter_holds(player, count, may_leave)
+                });
+            }
         }
         if cast.kicked && card.bargain() {
             return self
@@ -959,7 +968,6 @@ impl Game {
             return self.can_forage(player, cost, life)
                 || self.can_pay_mana_and_life(player, &cost.plus(or_mana), None, life);
         }
-        let help = self.spell_help(player, object, cast, cost);
         if help != Help::default() {
             let pool = self.pooled_mana(player);
             self.payable_with_help_and_life(

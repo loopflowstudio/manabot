@@ -76,17 +76,27 @@ fn selected_sacrifice_cannot_also_fund_the_announced_spell() {
             &mut s,
             |a| matches!(a, Action::CastSpell { object, .. } if *object == dispute),
         );
-        let offers_treasure =
-            s.action_space().actions.iter().any(
-                |a| matches!(a, Action::SelectCard { object, .. } if *object == treasure_card),
-            );
-        assert_eq!(offers_treasure, mode == 1);
+        let offers_treasure = |s: &crate::support::game::Scenario| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == treasure_card))
+        };
         if mode == 1 {
+            // The pool pays the mana, so the window holds nothing and the
+            // Treasure is the sacrifice chosen after it.
+            crate::support::play::close_mana_window(&mut s);
+            assert!(offers_treasure(&s));
             choose(
                 &mut s,
                 |a| matches!(a, Action::SelectCard { object, .. } if *object == treasure_card),
             );
         } else {
+            // The window comes first (CR 601.2g): the Treasure makes the
+            // {1}; the Inspector is then the only sacrifice left.
+            activate_named(&mut s, "Treasure Token", 0);
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+            assert!(!offers_treasure(&s));
             let inspector = permanent_named(&s, "Callous Inspector");
             let inspector_card = s.game().state.permanents[inspector]
                 .as_ref()
@@ -96,8 +106,6 @@ fn selected_sacrifice_cannot_also_fund_the_announced_spell() {
                 &mut s,
                 |a| matches!(a, Action::SelectCard { object, .. } if *object == inspector_card),
             );
-            activate_named(&mut s, "Treasure Token", 0);
-            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
         }
         assert!(s.game().state.permanents[treasure].is_none());
         assert_eq!(zone_of(&s, dispute), Some(ZoneType::Stack));

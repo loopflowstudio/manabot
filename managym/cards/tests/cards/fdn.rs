@@ -187,14 +187,13 @@ fn sire_of_seven_deaths_ward_is_paid_in_life_or_counters_the_spell() {
     }
 }
 
-/// A mana ability's own cost, paid inside Hungry Ghoul's payment, suspends a
-/// decision of its own; the Ghoul's chosen sacrifice is still what has paid.
+/// A mana ability's own cost, paid inside Hungry Ghoul's mana-ability
+/// window, suspends a decision of its own. The window comes before the
+/// sacrifice (CR 601.2g-h), so nothing has paid yet and the Ogre is still
+/// on the battlefield.
 #[test]
-fn hungry_ghoul_sacrifice_stays_named_while_a_mana_ability_is_being_paid() {
-    use crate::support::{
-        game::five_color_unfunded_setup,
-        play::{choose, select_card},
-    };
+fn hungry_ghoul_runs_a_mana_ability_before_its_sacrifice() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::zone_of, play::choose};
     use managym::agent::action::Action;
 
     let mut s = five_color_unfunded_setup(&["Hungry Ghoul", "Gray Ogre", "Prophetic Prism"]);
@@ -207,16 +206,15 @@ fn hungry_ghoul_sacrifice_stays_named_while_a_mana_ability_is_being_paid() {
     let ogre_object = card_of(&s, ogre);
 
     activate(&mut s, ghoul, 0);
-    select_card(&mut s, ogre_object);
     // The Prism's own {1} is a decision inside the Ghoul's payment.
     choose(
         &mut s,
         |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == prism),
     );
     assert!(s.game().state.suspended_decision.is_some());
-    let context = serde_json::to_value(s.game().decision_context(PlayerId(0)).unwrap()).unwrap();
-    assert_eq!(context["paid"].as_array().unwrap().len(), 1, "{context}");
-    assert_eq!(context["paid"][0]["object"]["label"], "Gray Ogre");
+    let context = s.game().decision_context(PlayerId(0)).unwrap();
+    assert!(context.paid.is_empty(), "{:?}", context.paid);
+    assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Battlefield));
 }
 
 /// With nothing left to tap, the Ghoul's {1} is paid from the pool, and which
@@ -256,14 +254,16 @@ fn hungry_ghoul_sacrifice_stays_named_while_a_pooled_unit_is_chosen() {
 }
 
 /// The payment preview reads the cost being paid. Hungry Ghoul's "{1},
-/// Sacrifice another creature" has no preview until the creature is chosen;
-/// at the mana it forecasts the land that would be tapped, and the pending
-/// decision names the creature already sacrificed and where it still is.
+/// Sacrifice another creature" opens its mana-ability window first (CR
+/// 601.2g), so the activation and the window both forecast the land that
+/// would be tapped; the creature is chosen after the window and sacrificed
+/// at once (CR 601.2h), and the pending ability names it.
 #[test]
-fn hungry_ghoul_pending_payment_names_the_creature_already_sacrificed() {
+fn hungry_ghoul_sacrifices_its_creature_after_the_mana_window() {
     use crate::support::{
         game::{five_color_unfunded_setup, Scenario},
-        play::select_card,
+        inspect::{offered_cards, zone_of},
+        play::{choose, select_card},
     };
     use managym::agent::action::Action;
 
@@ -288,14 +288,7 @@ fn hungry_ghoul_pending_payment_names_the_creature_already_sacrificed() {
         &s,
         &|a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == ghoul),
     );
-    assert_eq!(announced["state"], "needs_choice");
-    assert!(s
-        .game()
-        .decision_context(PlayerId(0))
-        .unwrap()
-        .paid
-        .is_empty());
-
+    assert_eq!(announced["state"], "exact", "{announced}");
     activate(&mut s, ghoul, 0);
     assert!(s
         .game()
@@ -303,36 +296,21 @@ fn hungry_ghoul_pending_payment_names_the_creature_already_sacrificed() {
         .unwrap()
         .paid
         .is_empty());
-    select_card(&mut s, ogre_object);
-    let context = serde_json::to_value(s.game().decision_context(PlayerId(0)).unwrap()).unwrap();
-    assert_eq!(context["paid"].as_array().unwrap().len(), 1, "{context}");
-    // Chosen, and still there: it leaves as the payment completes.
-    assert_eq!(
-        context["paid"][0]["phrase"],
-        "Gray Ogre, sacrificed when the payment completes"
-    );
-    assert!(
-        context["instruction"]
-            .as_str()
-            .unwrap()
-            .contains("A chosen sacrifice leaves when the payment completes"),
-        "{context}"
-    );
-    // The sacrifice is reserved until the mana is paid: the Ogre is still
-    // the battlefield permanent the board draws.
-    assert_eq!(context["paid"][0]["object"]["label"], "Gray Ogre");
-    assert_eq!(
-        context["paid"][0]["object"]["display_id"],
-        s.game().state.permanents[ogre].as_ref().unwrap().id.0
-    );
+    assert!(offered_cards(&s).is_empty(), "the window comes first");
     let paying = preview(&s, &|a| matches!(a, Action::PayCost { .. }));
     assert_eq!(paying["state"], "exact", "{paying}");
     assert_eq!(paying["sources"][0]["label"], "Swamp");
     assert_eq!(paying["sources"].as_array().unwrap().len(), 1);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
 
-    // Once the payment completes the Ogre has left, and the ability's frame
-    // says so in the past tense.
-    crate::support::play::choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    // The window is closed: only the sacrifice is left, and it happens as
+    // the creature is chosen.
+    assert_eq!(offered_cards(&s), [ogre_object]);
+    select_card(&mut s, ogre_object);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, ogre_object)),
+        Some(ZoneType::Graveyard)
+    );
     let context = s.game().decision_context(PlayerId(0)).unwrap();
     assert!(context.paid.is_empty(), "{:?}", context.paid);
     assert!(
@@ -357,7 +335,7 @@ fn hungry_ghoul_receipt_names_the_sacrificed_creature_after_it_has_left() {
         play::{choose, select_card},
     };
     use managym::{
-        agent::{action::Action, observation::Observation},
+        agent::action::Action,
         state::{
             payment::{Contribution, How, Toward},
             player::ManaPayment,
@@ -377,6 +355,19 @@ fn hungry_ghoul_receipt_names_the_sacrificed_creature_after_it_has_left() {
         }
         let (ogre_object, giant_object) = (card_of(&s, ogre), card_of(&s, giant));
         activate(&mut s, ghoul, 0);
+        if !auto {
+            // The mana-ability window comes first (CR 601.2g): either land.
+            for land in [swamp, forest] {
+                assert!(crate::support::inspect::has_action(&s, |a| {
+                    matches!(a, Action::TapForMana { permanent, .. } if *permanent == land)
+                }));
+            }
+            assert!(offered_cards(&s).is_empty());
+            choose(
+                &mut s,
+                |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == swamp),
+            );
+        }
 
         // "Another creature": each other creature is offered, never the Ghoul.
         let mut offered = offered_cards(&s);
@@ -408,28 +399,6 @@ fn hungry_ghoul_receipt_names_the_sacrificed_creature_after_it_has_left() {
         }
 
         select_card(&mut s, ogre_object);
-        if !auto {
-            // The chosen creature is committed, not yet gone, while the mana
-            // is paid: the acting player sees it as the reserved sacrifice.
-            assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Battlefield));
-            let frame = Observation::for_player(s.game(), PlayerId(0))
-                .continuation
-                .into_iter()
-                .find(|frame| frame.kind == 4)
-                .expect("the announcement being paid");
-            assert!(frame.sacrifice.is_some());
-            assert!(!frame.effect_execution.is_empty());
-            for land in [swamp, forest] {
-                assert!(crate::support::inspect::has_action(&s, |a| {
-                    matches!(a, Action::TapForMana { permanent, .. } if *permanent == land)
-                }));
-            }
-            choose(
-                &mut s,
-                |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == swamp),
-            );
-        }
-
         let ability = crate::support::inspect::top_activation(&s);
         assert_eq!(
             ability.paid.contributions(),
@@ -437,7 +406,9 @@ fn hungry_ghoul_receipt_names_the_sacrificed_creature_after_it_has_left() {
                 object: ogre_object,
                 how: How::Sacrificed,
                 toward: Toward::Printed,
-                after_mana: 0,
+                // A tap in the window pays as it is made; automatic
+                // payment spends the pool after the sacrifice.
+                after_mana: u16::from(!auto),
             }],
             "auto={auto}"
         );
@@ -7113,12 +7084,14 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
 }
 
 /// Quilled Greatwurm's six counters are removed together once all six are
-/// chosen (CR 601.2h). Its payer pays the total in either order: counters
-/// before the mana, so a state trigger watching for no +1/+1 counters while
-/// mana is unspent sees that state once (CR 603.8), or the mana first, so
-/// it never does.
+/// chosen (CR 601.2h), after the mana-ability window, and its payer pays the
+/// total in either order. A state trigger watching for six +1/+1 counters
+/// while no mana is unspent tells the orders apart (CR 603.8): spending the
+/// mana first shows it that state once, as the spend completes; removing
+/// the counters first never does. The payment preview of spending first is
+/// exact.
 #[test]
-fn quilled_greatwurm_removes_its_six_counters_at_once() {
+fn quilled_greatwurm_pays_its_mana_or_its_counters_first() {
     use crate::support::{
         game::{five_color_unfunded_setup, inject_ability, move_from_library},
         inspect::has_action,
@@ -7142,11 +7115,11 @@ fn quilled_greatwurm_removes_its_six_counters_at_once() {
         ogre_object,
         Ability::Triggered {
             condition: TriggerCondition::State(Condition::AllOf(vec![
-                Condition::Not(Box::new(Condition::SourceCountersAtLeast {
+                Condition::SourceCountersAtLeast {
                     kind: CounterKind::PlusOnePlusOne,
-                    count: 1,
-                })),
-                Condition::UnspentManaAtLeast { count: 1 },
+                    count: 6,
+                },
+                Condition::Not(Box::new(Condition::UnspentManaAtLeast { count: 1 })),
             ])),
             intervening_if: None,
             effects: vec![Effect::gain_life(1)],
@@ -7154,25 +7127,13 @@ fn quilled_greatwurm_removes_its_six_counters_at_once() {
     );
     s.set_player_mana_pool(0, "4GG");
     s.game_mut().scenario_refresh_priority().unwrap();
-    // Its own route is the only one, so it names none.
     choose(
         &mut s,
         |a| matches!(a, Action::CastSpell { object, .. } if *object == wurm),
     );
-    // CR 601.2a: the card left the graveyard as the cast began, so its own
-    // counters-from-graveyard cost is paid by a spell already on the stack.
-    assert_eq!(
-        crate::support::inspect::zone_of(&s, wurm),
-        Some(ZoneType::Stack)
-    );
-    let counters = |s: &Scenario| {
-        s.game().state.permanents[ogre]
-            .as_ref()
-            .unwrap()
-            .counters
-            .get(CounterKind::PlusOnePlusOne)
-    };
-    // CR 601.2h: the mana may go first, offered beside the first counter.
+    // The pool pays the mana, so the window closes at once; the counters
+    // and the spend are offered side by side.
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 6);
     let description = |s: &Scenario| {
         let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
         s.action_space()
@@ -7183,23 +7144,44 @@ fn quilled_greatwurm_removes_its_six_counters_at_once() {
             .and_then(|(_, option)| option.description.clone())
     };
     assert_eq!(description(&s).as_deref(), Some("Pay {4}{G}{G} first"));
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::PayCost { .. }))
+        .unwrap();
+    let preview = s
+        .game()
+        .payment_preview(PlayerId(0), frame.revision, &frame.fingerprint, index)
+        .unwrap();
+    let preview = serde_json::to_value(&preview).unwrap();
+    assert_eq!(preview["state"], "exact", "{preview}");
+    assert!(preview["sources"].as_array().unwrap().is_empty());
+
+    let counters = |s: &Scenario| {
+        s.game().state.permanents[ogre]
+            .as_ref()
+            .unwrap()
+            .counters
+            .get(CounterKind::PlusOnePlusOne)
+    };
+    let pick_all = |s: &mut Scenario| {
+        for picked in 0..6 {
+            assert_eq!(counters(s), 6, "after {picked} picks");
+            choose(
+                s,
+                |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre_object),
+            );
+            if picked < 5 {
+                assert!(!has_action(s, |a| matches!(a, Action::PayCost { .. })));
+            }
+        }
+    };
     let mut mana_first = fork_choosing(&s, |a| matches!(a, Action::PayCost { .. }));
     assert_eq!(mana_first.game().state.players[0].mana_pool.total(), 0);
-    assert_eq!(
-        crate::support::inspect::zone_of(&mana_first, wurm),
-        Some(ZoneType::Stack)
-    );
-    for picked in 0..6 {
-        assert_eq!(counters(&mana_first), 6, "after {picked} picks");
-        assert!(!has_action(&mana_first, |a| matches!(
-            a,
-            Action::PayCost { .. }
-        )));
-        choose(
-            &mut mana_first,
-            |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre_object),
-        );
-    }
+    assert_eq!(mana_first.game().state.pending_triggers.len(), 1);
+    pick_all(&mut mana_first);
     assert_eq!(counters(&mana_first), 0);
     settle(&mut mana_first);
     assert_eq!(
@@ -7208,22 +7190,75 @@ fn quilled_greatwurm_removes_its_six_counters_at_once() {
             .len(),
         1
     );
-    assert_eq!(mana_first.life(0), 20);
+    assert_eq!(mana_first.life(0), 21);
 
-    for picked in 0..6 {
-        assert_eq!(counters(&s), 6, "after {picked} picks");
-        choose(
-            &mut s,
-            |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre_object),
-        );
-    }
+    pick_all(&mut s);
     assert_eq!(counters(&s), 0);
+    assert!(s.game().state.pending_triggers.is_empty());
     settle(&mut s);
     assert_eq!(
         s.battlefield_permanents_named(0, "Quilled Greatwurm").len(),
         1
     );
-    assert_eq!(s.life(0), 21);
+    assert_eq!(s.life(0), 20);
+}
+
+/// The counters are removed after the mana-ability window (CR 601.2g-h), so
+/// a Treasure made a creature that holds all six can't also be sacrificed
+/// for mana. With {4}{G} floating and no other green source the cast is not
+/// offered; with an untapped Forest it is, the window offers the Forest and
+/// not the Treasure, and the Treasure's counters pay.
+#[test]
+fn quilled_greatwurm_keeps_the_creature_whose_counters_it_needs() {
+    use crate::support::{
+        game::{animate, five_color_unfunded_setup, move_from_library},
+        inspect::{can_cast, has_action},
+        play::{choose, close_mana_window, settle},
+    };
+    use managym::agent::action::Action;
+    for forest in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Quilled Greatwurm"]);
+        let wurm = move_from_library(&mut s, 0, "Quilled Greatwurm", ZoneType::Graveyard);
+        let treasure = s
+            .game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        animate(&mut s, treasure);
+        s.game_mut().state.permanents[treasure]
+            .as_mut()
+            .unwrap()
+            .counters
+            .change(CounterKind::PlusOnePlusOne, 6);
+        let forest = forest.then(|| s.force_permanent_on_battlefield(0, "Forest"));
+        s.set_player_mana_pool(0, "4G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, wurm), forest.is_some());
+        let Some(forest) = forest else { continue };
+        choose(
+            &mut s,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == wurm),
+        );
+        assert!(!has_action(&s, |a| matches!(
+            a,
+            Action::ActivateAbility { permanent, .. } if *permanent == treasure
+        )));
+        close_mana_window(&mut s);
+        assert!(crate::support::inspect::tapped(&s, forest));
+        let treasure_object = card_of(&s, treasure);
+        for _ in 0..6 {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::SelectCard { object, .. } if *object == treasure_object),
+            );
+        }
+        // Its counters paid, the animated Treasure is a 0/0 and dies.
+        assert!(s.game().state.permanents[treasure].is_none());
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Quilled Greatwurm").len(),
+            1
+        );
+    }
 }
 
 /// "Whenever a creature you control deals combat damage during your turn,

@@ -70,11 +70,12 @@ impl From<&Mana> for PreviewPool {
     }
 }
 
-/// Whether `owed` still asks its payer for something other than mana: a
-/// component ahead of the mana (a sacrifice, discard, exile or forage). The
-/// preview does not make those choices for the player.
+/// Whether `owed` asks its payer for something before the mana-ability
+/// window: a tap cost or a choice between sacrificing or foraging and paying
+/// more mana. The preview does not make those choices for the player; the
+/// components chosen after the window do not change its mana route.
 fn owes_a_choice(owed: &[CostComponent]) -> bool {
-    !matches!(owed[0], CostComponent::Mana { .. })
+    owed[0].before_window()
 }
 
 /// Whether a cost not yet being paid would ask its payer for more than mana.
@@ -87,7 +88,8 @@ fn will_owe_a_choice(owed: &[CostComponent]) -> bool {
 
 /// Whether convoke, improvise or delve may pay part of the mana `owed`.
 fn keyword_help(owed: &[CostComponent]) -> bool {
-    matches!(&owed[0], CostComponent::Mana { help, .. } if help.keyworded())
+    owed.iter()
+        .any(|component| matches!(component, CostComponent::Mana { help, .. } if help.keyworded()))
 }
 
 impl PaymentPreview {
@@ -111,13 +113,8 @@ impl PaymentPreview {
 }
 
 impl Game {
-    /// What casting `object` with `cast` would owe.
-    fn spell_owed(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: CastChoices,
-    ) -> Vec<CostComponent> {
+    /// The payment casting `object` with `cast` would begin.
+    fn spell_payment(&self, player: PlayerId, object: ObjectId, cast: CastChoices) -> Payment {
         let operation: Operation = Operation::Spell(AnnouncedSpell {
             object,
             cast,
@@ -127,7 +124,8 @@ impl Game {
             target_divisions: Vec::new(),
             target_shares: Vec::new(),
         });
-        self.cost_components(player, &operation)
+        let owed = self.cost_components(player, &operation);
+        Payment::new(operation, owed)
     }
 
     /// Query one legal action at its exact semantic authority address.
@@ -225,23 +223,30 @@ impl Game {
                         "Choose the optional or alternative cost before previewing payment.",
                     ));
                 };
-                let owed = position.spell_owed(player, object, cast);
-                if will_owe_a_choice(&owed) {
+                let payment = position.spell_payment(player, object, cast);
+                if will_owe_a_choice(&payment.owed) {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
-                helped = keyword_help(&owed);
+                helped = keyword_help(&payment.owed);
                 if card.cost_reduction_if_targets().is_some() {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose targets before previewing this target-dependent cost.",
                     ));
                 }
+                // The window keeps what the components after it need.
+                position.pending_choice = Some(PendingChoice::Pay {
+                    player,
+                    payment: Box::new(payment),
+                });
                 position.effective_spell_cost(player, object, cast, None)
             }
             Action::ChooseTarget { target, .. } => match &self.pending_choice {
                 Some(PendingChoice::ChooseTargets { targeting, .. }) => {
                     let card = targeting.cast.spell(self, targeting.object);
-                    let owed = self.spell_owed(player, targeting.object, targeting.cast);
+                    let owed = self
+                        .spell_payment(player, targeting.object, targeting.cast)
+                        .owed;
                     if will_owe_a_choice(&owed) {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
@@ -334,11 +339,7 @@ impl Game {
                 let cost = ability.mana_cost.clone();
                 position.to_mut().pending_choice = Some(PendingChoice::Pay {
                     player,
-                    payment: Box::new(Payment {
-                        owed,
-                        operation,
-                        receipt: Default::default(),
-                    }),
+                    payment: Box::new(Payment::new(operation, owed)),
                 });
                 Some(cost)
             }

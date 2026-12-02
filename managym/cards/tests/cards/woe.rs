@@ -84,17 +84,19 @@ fn archons_glory_gains_flying_and_lifelink_only_when_bargained() {
         assert!(s.choose_target(Target::Permanent(ogre)));
         if bargain {
             let token = token.unwrap();
+            // The mana-ability window comes first (CR 601.2g) and keeps the
+            // only Treasure for the bargain: it is not offered for mana.
+            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+            let held = s.game().state.permanent_of(token).unwrap();
+            assert!(!has_action(&s, |a| matches!(
+                a,
+                Action::ActivateAbility { permanent, .. } if *permanent == held
+            )));
+            crate::support::play::close_mana_window(&mut s);
             assert_eq!(offered_cards(&s), [token]);
             let frame = s.game().semantic_decision_frame().unwrap();
             assert_eq!(frame.offers[0].label, "Sacrifice Treasure Token (bargain)");
             select_card(&mut s, token);
-            // Chosen and still on the battlefield until the mana is paid.
-            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-            let context = s.game().decision_context(PlayerId(0)).unwrap();
-            assert_eq!(
-                context.paid[0].phrase,
-                "Treasure Token, sacrificed to bargain when the payment completes"
-            );
         }
         if s.action_space().kind == ActionSpaceKind::PayOrNot {
             pay_rest(&mut s);

@@ -405,7 +405,8 @@ impl Game {
                         completion = next;
                     }
                     let retains_payment = match completion {
-                        FrameCompletion::DiscardPayment(_) => frame.controller == opponent,
+                        FrameCompletion::DiscardPayment(_)
+                        | FrameCompletion::SacrificePayment(_) => frame.controller == opponent,
                         FrameCompletion::Paid { player, .. } => *player == opponent,
                         FrameCompletion::Activated { ability, .. } => {
                             ability.controller == opponent

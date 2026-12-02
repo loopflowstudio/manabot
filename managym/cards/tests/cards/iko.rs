@@ -140,11 +140,18 @@ fn fiend_artisan_cannot_spend_its_only_sacrifice_for_mana() {
     assert_eq!(activation_x_offers(&s), [0, 1]);
     choose_mode(&mut s, 1);
     let fodder = card_of(&s, ogre);
+    // The window comes first (CR 601.2g): the Treasure makes mana, so the
+    // Ogre is the only sacrifice left after it.
+    crate::support::play::choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == treasure),
+    );
+    crate::support::play::choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+    crate::support::play::close_mana_window(&mut s);
+    assert!(s.game().state.permanents[treasure].is_none());
     assert_eq!(offered_cards(&s), [fodder]);
     select_card(&mut s, fodder);
-    assert!(s.game().state.stack_objects.is_empty());
-    crate::support::play::pay_rest(&mut s);
-    assert!(s.game().state.permanents[treasure].is_none());
+    assert_eq!(s.game().state.stack_objects.len(), 1);
     assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
 }
 

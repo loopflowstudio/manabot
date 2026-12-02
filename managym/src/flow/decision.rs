@@ -114,6 +114,9 @@ pub enum FrameCompletion {
     EndTurn,
     /// Resume the interrupted announced cost with the discarded arrival.
     DiscardPayment(Box<Payment>),
+    /// Resume the announced cost after a sacrifice chosen to pay it, which
+    /// its receipt already names (CR 601.2h).
+    SacrificePayment(Box<Payment>),
     /// A discard paid during resolution belongs to this saved caller.
     DiscardDuringResolution(Box<SuspendedResolution>),
     /// The spell's whole cost is paid; `payment.receipt` is what it actually
@@ -1123,6 +1126,7 @@ impl SuspendedResolution {
                 }
                 FrameCompletion::StateBased { next } => completion_chain(next, out),
                 FrameCompletion::DiscardPayment(_)
+                | FrameCompletion::SacrificePayment(_)
                 | FrameCompletion::Paid { .. }
                 | FrameCompletion::Activated { .. }
                 | FrameCompletion::EndTurn
@@ -1576,6 +1580,9 @@ impl Game {
                             How::Discarded,
                             Toward::Printed,
                         );
+                        return self.advance_payment(frame.controller, *payment);
+                    }
+                    FrameCompletion::SacrificePayment(payment) => {
                         return self.advance_payment(frame.controller, *payment);
                     }
                     FrameCompletion::DiscardDuringResolution(caller) => {

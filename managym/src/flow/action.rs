@@ -290,20 +290,19 @@ impl Game {
                     }
                 }
                 Some(PendingChoice::Pay { payment, .. }) => {
-                    let (or_mana, instead) = match &payment.owed[0] {
-                        CostComponent::Sacrifice(cost, _) => {
-                            (cost.or_mana.as_ref()?, "sacrificing")
-                        }
-                        CostComponent::Forage { or_mana, .. } => (or_mana, "foraging"),
-                        CostComponent::RemoveCounters { .. }
-                        | CostComponent::Discard
-                        | CostComponent::ExileFromHand => {
-                            let (cost, _) = payment.mana();
-                            return Some(format!("Pay {} first", cost_label(cost)));
-                        }
+                    if payment.unstarted_after_window() {
+                        let (cost, _) = payment.mana();
+                        return Some(format!("Pay {} first", cost_label(cost)));
+                    }
+                    let instead = match &payment.owed[0] {
+                        CostComponent::Sacrifice(..) => "sacrificing",
+                        CostComponent::Forage { .. } => "foraging",
                         _ => return None,
                     };
-                    Some(format!("Pay {} instead of {instead}", cost_label(or_mana)))
+                    Some(format!(
+                        "Pay {} instead of {instead}",
+                        cost_label(payment.or_mana()?)
+                    ))
                 }
                 _ => None,
             },
@@ -410,6 +409,15 @@ impl Game {
                 ) =>
             {
                 Some("Pay the mana cost".into())
+            }
+            Action::Decline { .. }
+                if let Some(PendingChoice::Pay { payment, .. }) = &self.pending_choice =>
+            {
+                let or_mana = cost_label(payment.or_mana()?);
+                Some(match &payment.owed[0] {
+                    CostComponent::Forage { .. } => format!("Forage rather than pay {or_mana}"),
+                    _ => format!("Sacrifice rather than pay {or_mana}"),
+                })
             }
             Action::Decline { .. } => match &self.state.suspended_decision.as_ref()?.decision {
                 Decision::SearchNamed { .. } => {
@@ -1344,13 +1352,29 @@ impl Game {
             }
         };
         // The total cost is paid in any order (CR 601.2h): `PayCost` spends
-        // the mana before this component.
-        let mana_first = |mut actions: Vec<Action>| -> Vec<Action> {
-            if self.offers_mana_first(player, payment) {
+        // the locked mana before this component.
+        let spend_first = |mut actions: Vec<Action>| -> Vec<Action> {
+            if self.offers_spend_first(payment) {
                 actions.push(Action::PayCost { player });
             }
             actions
         };
+        if payment.or_mana().is_some() {
+            let (keep, pay) = self.or_mana_branches(player, payment);
+            let mut actions = Vec::new();
+            if pay {
+                actions.push(Action::PayCost { player });
+            }
+            if keep {
+                actions.push(Action::Decline { player });
+            }
+            return ActionSpace {
+                player: Some(player),
+                kind: ActionSpaceKind::PayOrNot,
+                actions,
+                focus: Vec::new(),
+            };
+        }
         let (kind, actions, focus) = match &payment.owed[0] {
             CostComponent::TapPower { .. } => {
                 let Operation::Activation {
@@ -1380,39 +1404,28 @@ impl Game {
             ),
             CostComponent::Discard => (
                 ActionSpaceKind::Discard,
-                mana_first(select(self.discard_candidates(player))),
+                spend_first(select(self.discard_candidates(player))),
                 Vec::new(),
             ),
             CostComponent::ExileFromHand => (
                 ActionSpaceKind::LookAndSelect,
-                mana_first(select(self.exile_payment_objects(player, payment))),
+                spend_first(select(self.exile_payment_objects(player, payment))),
                 Vec::new(),
             ),
-            CostComponent::Forage { or_mana, exiling } => {
-                let mut actions = select(self.forage_objects(player, payment));
-                if exiling.is_empty()
-                    && self.can_pay_with_mana_abilities(
-                        player,
-                        &payment.mana().0.plus(or_mana),
-                        None,
-                    )
-                {
-                    actions.push(Action::PayCost { player });
-                }
-                (ActionSpaceKind::LookAndSelect, actions, Vec::new())
-            }
-            CostComponent::Sacrifice(cost, _) => {
-                let actions = self
-                    .sacrifice_payment_choices(player, payment, cost, None)
-                    .filter_map(|choice| match choice {
-                        Some(permanent) => self
-                            .permanent_object(permanent)
-                            .map(|object| Action::SelectCard { player, object }),
-                        None => Some(Action::PayCost { player }),
-                    })
-                    .collect();
-                (ActionSpaceKind::LookAndSelect, actions, Vec::new())
-            }
+            CostComponent::Forage { .. } => (
+                ActionSpaceKind::LookAndSelect,
+                spend_first(select(self.forage_objects(player, payment))),
+                Vec::new(),
+            ),
+            CostComponent::Sacrifice(cost, _) => (
+                ActionSpaceKind::LookAndSelect,
+                spend_first(select(permanents(self.payment_candidates(
+                    player,
+                    &payment.operation,
+                    cost,
+                )))),
+                Vec::new(),
+            ),
             CostComponent::Mana { .. } => {
                 let actions = self.take_announced_mana_actions(player, payment);
                 if payment.waterbends() {
@@ -1427,7 +1440,7 @@ impl Game {
                 ..
             } => (
                 ActionSpaceKind::LookAndSelect,
-                mana_first(select(self.counter_removal_candidates(player, removing))),
+                spend_first(select(self.counter_removal_candidates(player, removing))),
                 Vec::new(),
             ),
             // Each mode is a kind of counter on the creature chosen
@@ -1701,6 +1714,7 @@ impl Game {
                     Some(PendingChoice::KickerChoice { .. }) => {
                         self.kicker_choice_action(*player, false)
                     }
+                    Some(PendingChoice::Pay { .. }) => self.keep_cost_action(*player),
                     Some(PendingChoice::ChooseTargets { .. }) => {
                         self.finish_targets_action(*player)
                     }

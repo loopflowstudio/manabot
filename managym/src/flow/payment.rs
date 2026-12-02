@@ -118,9 +118,11 @@ impl<A> Operation<A> {
     }
 }
 
-/// One part of a total cost. The payer chooses how to pay each component up
-/// to and including `Mana`; the ones after it (life and what the source
-/// itself pays) have no choice and are paid as the payment completes.
+/// One part of a total cost. Tap costs and "or pay" branches are chosen
+/// before the mana-ability window (`before_window`); `Mana` is that window;
+/// the components the payer pays by choosing objects come after it
+/// (`chosen_after_window`); the rest (life and what the source itself pays)
+/// have no choice and are paid as the payment completes.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum CostComponent {
     /// Tap other untapped creatures until their total power reaches `power`
@@ -142,12 +144,13 @@ pub enum CostComponent {
     /// second value is the part of the cost the sacrifice pays.
     Sacrifice(SacrificeCost, Toward),
     /// Forage (CR 701.61a) or pay `or_mana`: sacrifice a Food, or exile
-    /// three cards from the payer's graveyard. `exiling` holds the cards
-    /// chosen so far: the first commits to that branch, and all three move
-    /// to exile together once the third is chosen (CR 601.2h), so no state
-    /// trigger sees part of the cost (CR 603.8).
+    /// three cards from the payer's graveyard. `or_mana` is `None` once the
+    /// payer has chosen to forage. `exiling` holds the cards chosen so far:
+    /// the first commits to that branch, and all three move to exile
+    /// together once the third is chosen (CR 601.2h), so no state trigger
+    /// sees part of the cost (CR 603.8).
     Forage {
-        or_mana: ManaCost,
+        or_mana: Option<ManaCost>,
         exiling: Vec<ObjectId>,
     },
     /// The mana still owed, and how its payer may pay part of it without
@@ -227,21 +230,43 @@ impl CostComponent {
         }
     }
 
-    /// Whether its payer chooses how this component is paid, object by
-    /// object. `Mana` has its own step; the rest are paid as the payment
-    /// completes.
-    fn chosen(&self) -> bool {
-        !matches!(
-            self,
-            Self::Mana { .. }
-                | Self::Life(_)
-                | Self::RemoveSourceCounters(..)
-                | Self::AddCounters(..)
-                | Self::Loyalty(_)
-                | Self::Source(_)
-                | Self::ExileGrantor(_)
-                | Self::TapGrantor(_)
-        )
+    /// Whether this is decided before the mana-ability window (CR 601.2g):
+    /// a tap cost, the payment a convoke or waterbend tap makes, or a choice
+    /// between sacrificing or foraging and paying more mana, which fixes the
+    /// mana owed.
+    pub fn before_window(&self) -> bool {
+        match self {
+            Self::TapPower { .. } | Self::Tap(..) | Self::TapPays { .. } => true,
+            Self::Sacrifice(cost, _) => cost.or_mana.is_some(),
+            Self::Forage { or_mana, .. } => or_mana.is_some(),
+            _ => false,
+        }
+    }
+
+    /// Whether its payer pays it after the mana-ability window by choosing
+    /// objects (CR 601.2h): a sacrifice, forage, discard, exile from hand or
+    /// counters to remove.
+    pub fn chosen_after_window(&self) -> bool {
+        match self {
+            Self::Discard | Self::ExileFromHand | Self::RemoveCounters { .. } => true,
+            Self::Sacrifice(cost, _) => cost.or_mana.is_none(),
+            Self::Forage { or_mana, .. } => or_mana.is_none(),
+            _ => false,
+        }
+    }
+
+    /// Whether some of this component is already chosen, so it is paid
+    /// before anything else (its picks are paid together).
+    fn started(&self) -> bool {
+        match self {
+            Self::RemoveCounters {
+                choosing_from,
+                removing,
+                ..
+            } => choosing_from.is_some() || !removing.is_empty(),
+            Self::Forage { exiling, .. } => !exiling.is_empty(),
+            _ => false,
+        }
     }
 }
 
@@ -375,15 +400,21 @@ impl TapPayment {
 }
 
 /// One cast or activation being paid for (CR 601.2f-h): the announced
-/// operation, the cost components still owed in the order they are paid, and
-/// the receipt of what has been paid so far. The total cost is fixed when
-/// `Game::cost_components` builds `owed`; payment reads `owed`, never the
-/// definition again. There is exactly one `Mana` component: it stays until
-/// the payment completes, and what follows it then is paid as it does. The
-/// total is paid in any order (CR 601.2h): before choosing a counter, a
-/// discard or a card to exile, the payer may spend the mana first
-/// (`pay_mana_first`), and the step returns, settled, behind the choices
-/// still owed (`mana_spent`).
+/// operation, the cost components still owed and the receipt of what has
+/// been paid so far. The total cost is fixed when `Game::cost_components`
+/// builds `owed`; payment reads `owed`, never the definition again. `owed[0]`
+/// is always the component being paid. There is exactly one `Mana`
+/// component. Payment runs in three parts:
+///
+/// 1. The components `before_window`: tap costs and "or pay" choices.
+/// 2. The mana-ability window (CR 601.2g), with `Mana` in front: mana
+///    abilities, convoke, improvise, delve and waterbend taps. It closes
+///    when the payer pays the cost: what mana abilities still must make is
+///    made, and the payment is `locked`.
+/// 3. Locked (CR 601.2h): the components `chosen_after_window` come first,
+///    then `Mana`, then life and the source's own costs. The mana is spent
+///    as its own step, which the payer may take before any component not
+///    yet started (`Game::offers_spend_first`); once spent it owes nothing.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Payment<A = Box<ActivatedAbilityDefinition>> {
     #[serde(bound(serialize = "A: Borrow<ActivatedAbilityDefinition>"))]
@@ -391,9 +422,23 @@ pub struct Payment<A = Box<ActivatedAbilityDefinition>> {
     pub owed: Vec<CostComponent>,
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub receipt: PaymentReceipt,
+    /// The mana-ability window has closed (CR 601.2g): the mana owed is in
+    /// the pool or already paid, and no mana ability is activated for it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 impl<A> Payment<A> {
+    /// A payment of `owed` for `operation`, nothing paid yet.
+    pub fn new(operation: Operation<A>, owed: Vec<CostComponent>) -> Self {
+        Self {
+            operation,
+            owed,
+            receipt: PaymentReceipt::default(),
+            locked: false,
+        }
+    }
+
     fn mana_component(&self) -> (&ManaCost, Help) {
         self.owed
             .iter()
@@ -404,9 +449,16 @@ impl<A> Payment<A> {
             .expect("a payment has its mana component")
     }
 
-    /// Whether every choice before the mana is made: the step is the mana.
+    /// Whether the mana-ability window is open: every choice before it is
+    /// made and the mana is not yet locked.
     pub fn paying_mana(&self) -> bool {
-        matches!(self.owed[0], CostComponent::Mana { .. })
+        !self.locked && matches!(self.owed[0], CostComponent::Mana { .. })
+    }
+
+    /// Whether the components chosen after the window are all paid and the
+    /// mana is next: spent if any is owed, otherwise the payment completes.
+    pub fn spending(&self) -> bool {
+        self.locked && matches!(self.owed[0], CostComponent::Mana { .. })
     }
 
     /// The life this payment takes as it completes.
@@ -475,57 +527,60 @@ impl<A> Payment<A> {
         (cost, help, &mut self.receipt)
     }
 
-    /// Whether the payer may spend the mana before the component in front
-    /// (CR 601.2h): mana is owed and none of that component is chosen yet.
-    /// A state trigger can tell the orders apart (CR 603.8), such as one
-    /// watching for unspent mana as counters leave. Sacrifice and forage
-    /// already offer their own "pay instead" branch, and taps can pay the
-    /// mana themselves, so they keep their order.
-    pub fn mana_can_go_first(&self) -> bool {
-        let unchosen = match &self.owed[0] {
-            CostComponent::RemoveCounters {
-                choosing_from: None,
-                removing,
-                ..
-            } => removing.is_empty(),
-            CostComponent::Discard | CostComponent::ExileFromHand => true,
-            _ => false,
-        };
-        unchosen && self.mana().0.mana_value > 0
-    }
-
-    /// Spend the mana next, before the components still chosen.
-    pub(crate) fn pay_mana_first(&mut self) {
-        let index = self
+    /// Close the mana-ability window: the components chosen after it go
+    /// in front of the mana, in the order announced.
+    pub(crate) fn lock(&mut self) {
+        debug_assert!(self.paying_mana(), "the window closes from the mana step");
+        self.locked = true;
+        let mana = self.owed.remove(0);
+        let after = self
             .owed
             .iter()
-            .position(|component| matches!(component, CostComponent::Mana { .. }))
-            .expect("a payment has its mana component");
-        let mana = self.owed.remove(index);
-        self.owed.insert(0, mana);
+            .position(|component| !component.chosen_after_window())
+            .unwrap_or(self.owed.len());
+        self.owed.insert(after, mana);
     }
 
-    /// The mana has been spent. When it went first, its step, now owing
-    /// nothing, returns behind the components still chosen; whether one is
-    /// still owed.
-    pub(crate) fn mana_spent(&mut self) -> bool {
-        let Some(last) = self.owed.iter().rposition(CostComponent::chosen) else {
-            return false;
-        };
-        let index = self
-            .owed
-            .iter()
-            .position(|component| matches!(component, CostComponent::Mana { .. }))
-            .expect("a payment has its mana component");
-        let CostComponent::Mana { mut cost, help } = self.owed.remove(index) else {
-            unreachable!("found the mana component")
-        };
-        cost = ManaCost {
-            purpose: cost.purpose,
+    /// The mana has been spent: its step owes nothing.
+    pub(crate) fn mana_paid(&mut self) {
+        let (cost, _, _) = self.mana_step();
+        *cost = ManaCost {
+            purpose: cost.purpose.clone(),
             ..ManaCost::default()
         };
-        self.owed.insert(last, CostComponent::Mana { cost, help });
-        true
+    }
+
+    /// The payer sacrifices or forages rather than paying the component's
+    /// "or pay" mana: it is paid after the window, ahead of the components
+    /// already there.
+    pub(crate) fn keep_without_mana(&mut self) {
+        let mut component = self.owed.remove(0);
+        match &mut component {
+            CostComponent::Sacrifice(cost, _) => cost.or_mana = None,
+            CostComponent::Forage { or_mana, .. } => *or_mana = None,
+            _ => unreachable!("only a sacrifice or forage has an \"or pay\" branch"),
+        }
+        let mana = self
+            .owed
+            .iter()
+            .position(|component| matches!(component, CostComponent::Mana { .. }))
+            .expect("a payment has its mana component");
+        self.owed.insert(mana + 1, component);
+    }
+
+    /// The "or pay" mana of the component in front, if it has that branch.
+    pub fn or_mana(&self) -> Option<&ManaCost> {
+        match &self.owed[0] {
+            CostComponent::Sacrifice(cost, _) => cost.or_mana.as_ref(),
+            CostComponent::Forage { or_mana, exiling } if exiling.is_empty() => or_mana.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Whether the component in front is chosen after the window and none
+    /// of it is chosen yet, so the mana owed could be spent before it.
+    pub fn unstarted_after_window(&self) -> bool {
+        self.locked && self.owed[0].chosen_after_window() && !self.owed[0].started()
     }
 
     /// Owe `extra` mana as well (a sacrifice cost's "or pay" branch).
@@ -713,30 +768,26 @@ impl Game {
         self.exile_alternative_objects(player, object, cast)
     }
 
-    /// What `player` may choose to forage with for `payment`: a Food to
-    /// sacrifice, or a graveyard card to exile while three can be. Once a
-    /// card is chosen only the other cards are offered. A Food whose mana
-    /// the rest of the cost needs is left out.
+    /// What `player` may choose to forage with for `payment`, after the
+    /// mana-ability window: a Food to sacrifice, or a graveyard card to exile
+    /// while three can be. Once a card is chosen only the other cards are
+    /// offered.
     pub(crate) fn forage_objects(&self, player: PlayerId, payment: &Payment) -> Vec<ObjectId> {
         let CostComponent::Forage { exiling, .. } = &payment.owed[0] else {
             return Vec::new();
         };
-        let mana = payment.mana().0;
         let mut objects = Vec::new();
         if exiling.is_empty() {
             objects.extend(
                 self.sacrifice_candidates(player, &food(), Asker::Rules)
                     .into_iter()
-                    .filter(|id| self.can_pay_with_mana_abilities(player, mana, Some(*id)))
                     .filter_map(|id| self.permanent_object(id)),
             );
         }
         let mut graveyard = self.graveyard_payers(player);
         graveyard.retain(|object| !exiling.contains(object));
         graveyard.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
-        if graveyard.len() >= FORAGE_CARDS - exiling.len()
-            && self.can_pay_with_mana_abilities(player, mana, None)
-        {
+        if graveyard.len() >= FORAGE_CARDS - exiling.len() {
             objects.extend(graveyard);
         }
         objects
@@ -787,6 +838,84 @@ impl Game {
             .filter_map(|id| self.state.permanents[id].as_ref().map(|p| p.object))
             .filter(|object| self.unchosen_counters(*object, removing).next().is_some())
             .collect()
+    }
+
+    /// The permanents that must stay through the mana-ability window so the
+    /// components in `owed` chosen after it stay payable (CR 601.2g-h), given
+    /// which could leave by one of their own mana abilities. A sacrifice or
+    /// forage keeps its first candidate when every candidate could leave; a
+    /// counter removal keeps creatures whose counters could leave with
+    /// them, most counters first, until enough remain. One witness is kept,
+    /// not every alternative, so a line that needs a different candidate
+    /// kept is not offered.
+    pub(crate) fn window_holds<A>(
+        &self,
+        player: PlayerId,
+        operation: &Operation<A>,
+        owed: &[CostComponent],
+        may_leave: impl Fn(PermanentId) -> bool,
+    ) -> Vec<PermanentId> {
+        let keep_one = |candidates: Vec<PermanentId>| -> Option<PermanentId> {
+            (!candidates.iter().any(|id| !may_leave(*id)))
+                .then(|| candidates.first().copied())
+                .flatten()
+        };
+        let mut holds = Vec::new();
+        for component in owed.iter().filter(|c| c.chosen_after_window()) {
+            match component {
+                CostComponent::Sacrifice(cost, _) => {
+                    holds.extend(keep_one(self.payment_candidates(player, operation, cost)));
+                }
+                CostComponent::Forage { exiling, .. }
+                    if exiling.is_empty() && self.graveyard_payers(player).len() < FORAGE_CARDS =>
+                {
+                    holds.extend(keep_one(self.sacrifice_candidates(
+                        player,
+                        &food(),
+                        Asker::Rules,
+                    )));
+                }
+                CostComponent::RemoveCounters { remaining, .. } => {
+                    holds.extend(self.counter_holds(player, *remaining, &may_leave));
+                }
+                _ => {}
+            }
+        }
+        holds
+    }
+
+    /// The creatures whose counters must stay for `player` to remove
+    /// `remaining` of them, given which could leave first.
+    pub(crate) fn counter_holds(
+        &self,
+        player: PlayerId,
+        remaining: u8,
+        may_leave: &dyn Fn(PermanentId) -> bool,
+    ) -> Vec<PermanentId> {
+        let mut fragile = Vec::new();
+        let mut kept = 0u32;
+        for object in self.counter_removal_candidates(player, &[]) {
+            let count: u32 = self
+                .counters_on(object)
+                .map(|(_, count)| count.max(0) as u32)
+                .sum();
+            let permanent = self.state.permanent_of(object).expect("on the battlefield");
+            if may_leave(permanent) {
+                fragile.push((count, permanent));
+            } else {
+                kept += count;
+            }
+        }
+        fragile.sort_by(|a, b| b.0.cmp(&a.0));
+        let mut holds = Vec::new();
+        for (count, permanent) in fragile {
+            if kept >= u32::from(remaining) {
+                break;
+            }
+            kept += count;
+            holds.push(permanent);
+        }
+        holds
     }
 
     /// The counters, of any kinds, on creatures `player` controls.
@@ -905,9 +1034,10 @@ impl Game {
             .find(|kind| *kind as usize == mode)
     }
 
-    /// The parts of `operation`'s total cost its payer chooses how to pay,
-    /// in the order they are paid, ending with its mana. The total is fixed
-    /// here, once announcement is over (CR 601.2f, 602.2b).
+    /// The parts of `operation`'s total cost, in the order they are paid
+    /// (`Payment`): the choices before the mana-ability window, its mana, the
+    /// components chosen after it, then the rest. The total is fixed here,
+    /// once announcement is over (CR 601.2f, 602.2b).
     pub(crate) fn cost_components(
         &self,
         player: PlayerId,
@@ -933,7 +1063,7 @@ impl Game {
                 }
                 if let Some(or_mana) = card.forage_or() {
                     owed.push(CostComponent::Forage {
-                        or_mana: or_mana.clone(),
+                        or_mana: Some(or_mana.clone()),
                         exiling: Vec::new(),
                     });
                 }
@@ -1027,6 +1157,17 @@ impl Game {
                 }
             }
         }
+        owed.sort_by_key(|component| {
+            if component.before_window() {
+                0
+            } else if matches!(component, CostComponent::Mana { .. }) {
+                1
+            } else if component.chosen_after_window() {
+                2
+            } else {
+                3
+            }
+        });
         owed
     }
 
@@ -1037,31 +1178,63 @@ impl Game {
         operation: Operation,
     ) -> Result<(), AgentError> {
         let owed = self.cost_components(player, &operation);
-        self.advance_payment(
-            player,
-            Payment {
-                operation,
-                owed,
-                receipt: PaymentReceipt::default(),
-            },
-        )
+        self.advance_payment(player, Payment::new(operation, owed))
     }
 
-    /// Offer the next owed component. The payment is over once its mana
-    /// step owes no mana, whatever else could still be tapped: surplus or
-    /// unusable mana stays in the pool for the priority that follows. While
-    /// mana is owed and no source, mana-ability or help choice remains, pay
-    /// it from the pool and finish. A waterbend cost always offers its taps
-    /// beside paying with mana, until a plain one (no convoke, improvise or
-    /// delve) owes no more waterbend: then, unless the player floats extra
-    /// mana by hand, it pays the rest when it can. A remaining colored cost
-    /// that needs a mana ability, such as sacrificing Treasure, stays open.
+    /// Offer the next owed component. Once locked, the mana is spent when
+    /// it comes up and the payment completes when it owes nothing. An "or
+    /// pay" choice with one payable branch takes it. In the window: once the
+    /// mana step owes no mana, whatever else could still be tapped, the
+    /// window closes; surplus or unusable mana stays in the pool for the
+    /// priority that follows. While mana is owed and no source, mana-ability
+    /// or help choice remains, it closes too. A waterbend cost always offers
+    /// its taps beside paying with mana, until a plain one (no convoke,
+    /// improvise or delve) owes no more waterbend: then, unless the player
+    /// floats extra mana by hand, it closes when the rest is payable. A
+    /// remaining colored cost that needs a mana ability, such as sacrificing
+    /// Treasure, stays open.
     pub(crate) fn advance_payment(
         &mut self,
         player: PlayerId,
-        payment: Payment,
+        mut payment: Payment,
     ) -> Result<(), AgentError> {
         self.clear_staged_announced_actions();
+        if payment.spending() {
+            if payment.mana().0.mana_value == 0 {
+                return self.complete_announced_payment(player, payment);
+            }
+            self.pending_choice = Some(PendingChoice::Pay {
+                player,
+                payment: Box::new(payment),
+            });
+            return self.spend_announced_mana(player);
+        }
+        let or_mana = payment.or_mana().cloned();
+        self.pending_choice = Some(PendingChoice::Pay {
+            player,
+            payment: Box::new(payment),
+        });
+        if let Some(extra) = or_mana {
+            let (keep, pay) = self.or_mana_branches(player, self.pending_payment(player)?);
+            if keep == pay {
+                return Ok(());
+            }
+            let Some(PendingChoice::Pay {
+                payment: pending, ..
+            }) = self.pending_choice.take()
+            else {
+                unreachable!("installed above")
+            };
+            payment = *pending;
+            if keep {
+                payment.keep_without_mana();
+            } else {
+                payment.owed.remove(0);
+                payment.owe_mana(&extra);
+            }
+            return self.advance_payment(player, payment);
+        }
+        let payment = self.pending_payment(player)?;
         let paying = payment.paying_mana();
         let paid = paying && payment.mana().0.mana_value == 0;
         let chooses = !paying || payment.waterbends();
@@ -1071,22 +1244,46 @@ impl Game {
             && payment.mana().1 == 0
             && !self.offers_extra_payment_taps(player)
             && self.can_pay_mana_cost(player, payment.mana().0);
-        self.pending_choice = Some(PendingChoice::Pay {
-            player,
-            payment: Box::new(payment),
-        });
         if paid || waterbent {
-            return self.finish_mana_payment(player);
+            return self.close_mana_window(player);
         }
         if !chooses {
             let actions =
                 self.compute_announced_mana_actions(player, self.pending_payment(player)?);
             if matches!(actions.as_slice(), [Action::PayCost { .. }]) {
-                return self.finish_mana_payment(player);
+                return self.close_mana_window(player);
             }
             self.stage_announced_mana_actions(player, actions);
         }
         Ok(())
+    }
+
+    /// Whether the front component's "or pay" choice can sacrifice or forage
+    /// (`keep`) and whether it can pay the extra mana instead (`pay`), each
+    /// with the rest of the cost still payable.
+    pub(crate) fn or_mana_branches(&self, player: PlayerId, payment: &Payment) -> (bool, bool) {
+        match &payment.owed[0] {
+            CostComponent::Sacrifice(cost, _) => {
+                let choices: Vec<_> = self
+                    .sacrifice_payment_choices(player, payment, cost, None)
+                    .collect();
+                (
+                    choices.iter().any(Option::is_some),
+                    choices.iter().any(Option::is_none),
+                )
+            }
+            CostComponent::Forage {
+                or_mana: Some(or_mana),
+                ..
+            } => {
+                let (mana, _) = payment.mana();
+                (
+                    self.can_forage(player, mana, payment.life()),
+                    self.can_pay_with_mana_abilities(player, &mana.plus(or_mana), None),
+                )
+            }
+            _ => (false, false),
+        }
     }
 
     /// The payment in progress and the component being paid.
@@ -1257,10 +1454,9 @@ impl Game {
         })
     }
 
-    /// Pay the component being paid with `object`: tap it, discard it, exile
-    /// it, or commit to sacrificing it. Taps, discards and exiles happen now;
-    /// a sacrifice is recorded and happens as the whole cost completes, so no
-    /// departure trigger sees a half-paid cost.
+    /// Pay the component being paid with `object`: tap, discard, exile or
+    /// sacrifice it now (CR 601.2h), or choose it as one of several picks
+    /// paid together.
     pub(crate) fn pay_with_object(
         &mut self,
         player: PlayerId,
@@ -1351,14 +1547,16 @@ impl Game {
                 payment.owed.remove(0);
             }
             CostComponent::Sacrifice(cost, toward) => {
-                if !permanent.is_some_and(|id| {
-                    self.payment_candidates(player, &payment.operation, &cost)
-                        .contains(&id)
-                }) {
+                if cost.or_mana.is_some()
+                    || !permanent.is_some_and(|id| {
+                        self.payment_candidates(player, &payment.operation, &cost)
+                            .contains(&id)
+                    })
+                {
                     return Err(AgentError("illegal sacrifice cost".into()));
                 }
-                payment.receipt.contribute(object, How::Sacrificed, toward);
                 payment.owed.remove(0);
+                return self.pay_by_sacrifice(player, object, toward, payment);
             }
             CostComponent::Forage { .. } => {
                 if !self.forage_objects(player, &payment).contains(&object) {
@@ -1367,10 +1565,8 @@ impl Game {
                     ));
                 }
                 if permanent.is_some() {
-                    payment
-                        .receipt
-                        .contribute(object, How::Sacrificed, Toward::Forage);
                     payment.owed.remove(0);
+                    return self.pay_by_sacrifice(player, object, Toward::Forage, payment);
                 } else {
                     self.pending_choice = None;
                     let CostComponent::Forage { exiling, .. } = &mut payment.owed[0] else {
@@ -1450,6 +1646,27 @@ impl Game {
         self.advance_payment(player, payment)
     }
 
+    /// Sacrifice `object` toward `payment` now, as its own event, so a state
+    /// trigger sees the cost paid this far (CR 601.2h, 603.8); then go on.
+    fn pay_by_sacrifice(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        toward: Toward,
+        mut payment: Payment,
+    ) -> Result<(), AgentError> {
+        self.pending_choice = None;
+        payment.receipt.contribute(object, How::Sacrificed, toward);
+        self.run_payment_frame(EffectFrame {
+            batch: Some(self.event_batch(
+                EventBinding::None,
+                [ProposedEvent::Sacrifice { target: object }],
+            )),
+            completion: FrameCompletion::SacrificePayment(Box::new(payment)),
+            ..EffectFrame::new(player, Vec::new())
+        })
+    }
+
     /// Mana `player` just produced while paying an announced cost's mana
     /// pays toward it at once (CR 601.2g-h): the pool's units from `start`
     /// on, in the order produced. Each unit is committed to the cost, not to
@@ -1524,42 +1741,59 @@ impl Game {
             .filter(|rest| left.other_than(unit).spendable_units(&cost.less(rest)) == 0)
     }
 
-    /// Whether `PayCost` spends `payment`'s mana before the component in
-    /// front (`Payment::mana_can_go_first`): only when the mana can be paid
-    /// now, from the pool and mana abilities.
-    pub(crate) fn offers_mana_first(&self, player: PlayerId, payment: &Payment) -> bool {
-        payment.mana_can_go_first()
-            && self.can_pay_with_mana_abilities(player, payment.mana().0, None)
+    /// Whether `PayCost` spends the locked mana before the component in
+    /// front, none of which is chosen yet (CR 601.2h). Only a state trigger
+    /// can tell the two orders apart (CR 603.8): without one on the
+    /// battlefield the components are paid first, unasked.
+    pub(crate) fn offers_spend_first(&self, payment: &Payment) -> bool {
+        payment.unstarted_after_window()
+            && payment.mana().0.mana_value > 0
+            && self.has_state_triggers()
     }
 
-    /// `PayCost` while a cost is being paid: take a sacrifice cost's mana
-    /// branch, pay the mana still owed, or pay it before choosing the
-    /// component in front.
+    /// `PayCost` while a cost is being paid: pay the extra mana rather than
+    /// sacrificing or foraging, close the mana-ability window, or spend the
+    /// locked mana before the component in front.
     pub(crate) fn pay_cost_action(&mut self, player: PlayerId) -> Result<(), AgentError> {
         let payment = self.pending_payment(player)?;
-        let extra = match &payment.owed[0] {
-            CostComponent::Sacrifice(cost, _) => cost
-                .or_mana
-                .as_ref()
-                .ok_or_else(|| AgentError("sacrifice required".into()))?,
-            CostComponent::Forage { or_mana, exiling } if exiling.is_empty() => or_mana,
-            CostComponent::Mana { .. } => return self.finish_mana_payment(player),
-            _ if self.offers_mana_first(player, payment) => {
-                let mut payment = payment.clone();
-                payment.pay_mana_first();
-                return self.advance_payment(player, payment);
+        if let Some(extra) = payment.or_mana().cloned() {
+            if !self.or_mana_branches(player, payment).1 {
+                return Err(AgentError("the extra mana cannot be paid".into()));
             }
-            _ => return Err(AgentError("this cost is not paid with mana".into())),
-        };
+            let mut payment = payment.clone();
+            payment.owed.remove(0);
+            payment.owe_mana(&extra);
+            return self.advance_payment(player, payment);
+        }
+        if payment.paying_mana() {
+            return self.close_mana_window(player);
+        }
+        if self.offers_spend_first(payment) {
+            return self.spend_announced_mana(player);
+        }
+        Err(AgentError("this cost is not paid with mana".into()))
+    }
+
+    /// `Decline` at an "or pay" choice: sacrifice or forage rather than pay
+    /// the extra mana.
+    pub(crate) fn keep_cost_action(&mut self, player: PlayerId) -> Result<(), AgentError> {
+        let payment = self.pending_payment(player)?;
+        if payment.or_mana().is_none() {
+            return Err(AgentError("nothing to decline".into()));
+        }
+        if !self.or_mana_branches(player, payment).0 {
+            return Err(AgentError(
+                "this cost cannot be paid without its mana".into(),
+            ));
+        }
         let mut payment = payment.clone();
-        payment.owed.remove(0);
-        payment.owe_mana(extra);
+        payment.keep_without_mana();
         self.advance_payment(player, payment)
     }
 
-    /// Pay the mana the pending payment still owes, then cast the spell or
-    /// activate the ability.
-    fn finish_mana_payment(&mut self, player: PlayerId) -> Result<(), AgentError> {
+    /// Close the mana-ability window (CR 601.2g): mana abilities make what
+    /// the pool still lacks, and the payment is locked.
+    fn close_mana_window(&mut self, player: PlayerId) -> Result<(), AgentError> {
         let payment = self.pending_payment(player)?;
         if !payment.paying_mana() {
             return Err(AgentError("no mana payment pending".into()));
@@ -1568,11 +1802,21 @@ impl Game {
         // The solver reads the pending payment, so leave it installed until
         // production succeeds.
         self.produce_mana(player, &cost)?;
-        // Commit the complete announced cost once, before sacrifice triggers
-        // can observe a departing permanent or a spell reaches the stack.
         let Some(PendingChoice::Pay { payment, .. }) = self.pending_choice.take() else {
             unreachable!("automatic mana production does not replace the pending payment")
         };
+        let mut payment = *payment;
+        payment.lock();
+        self.advance_payment(player, payment)
+    }
+
+    /// Spend the locked mana from the pool (CR 601.2h); the payment
+    /// continues once it is spent (`Game::advance_mana_spend`).
+    fn spend_announced_mana(&mut self, player: PlayerId) -> Result<(), AgentError> {
+        let Some(PendingChoice::Pay { payment, .. }) = self.pending_choice.take() else {
+            return Err(AgentError("no cost payment is pending".into()));
+        };
+        let cost = payment.mana().0.clone();
         self.begin_mana_spend(
             player,
             cost,
@@ -1581,18 +1825,14 @@ impl Game {
         )
     }
 
-    /// The whole announced cost is paid: pay what `owed` holds after the
-    /// mana (life and the source's own costs), sacrifice what was chosen or
-    /// is owed, then cast the spell or put the ability on the stack with the
-    /// receipt.
+    /// The whole announced cost is paid but for what `owed` holds after the
+    /// mana: pay it (life and the source's own costs), then cast the spell
+    /// or put the ability on the stack with the receipt.
     pub(crate) fn complete_announced_payment(
         &mut self,
         player: PlayerId,
         mut payment: Payment,
     ) -> Result<(), AgentError> {
-        if payment.mana_spent() {
-            return self.advance_payment(player, payment);
-        }
         if payment.waterbends() {
             self.record_bending(player, crate::flow::turn::Bending::Water);
         }

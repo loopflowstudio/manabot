@@ -70,8 +70,8 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
         game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
         inspect::{can_cast, has_action, now, offer_labels, offered_cards, top_spell},
         play::{
-            cast_card, choose, fork_choosing, fork_selecting, pass_until, pay_rest, select_card,
-            settle,
+            cast_card, choose, close_mana_window, fork_choosing, fork_selecting, pass_until,
+            pay_rest, select_card, settle,
         },
     };
     use managym::{
@@ -113,26 +113,35 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
             pass_until(&mut s, ActionSpaceKind::ChooseTarget);
             assert!(s.choose_target(Target::Permanent(victim)));
 
-            assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
-            assert_eq!(offered_cards(&s).len(), 2);
-            let mut offered = crate::support::inspect::offered_cards_with_aliases(&s);
+            // Forage or pay {B} is chosen before the mana-ability window,
+            // since it fixes the mana owed (CR 601.2f-g).
+            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+            let labels = offer_labels(&s);
+            for label in ["Forage rather than pay {B}", "Pay {B} instead of foraging"] {
+                assert!(labels.iter().any(|offer| offer == label), "{labels:?}");
+            }
+            let mut forage = fork_choosing(&s, |a| matches!(a, Action::Decline { .. }));
+            close_mana_window(&mut forage);
+            assert_eq!(forage.action_space().kind, ActionSpaceKind::LookAndSelect);
+            assert_eq!(offered_cards(&forage).len(), 2);
+            let mut offered = crate::support::inspect::offered_cards_with_aliases(&forage);
             offered.sort();
             let mut expected = cards.clone();
             expected.push(food);
             expected.sort();
             assert_eq!(offered, expected);
-            assert!(has_action(&s, |a| matches!(a, Action::PayCost { .. })));
-            let labels = offer_labels(&s);
-            for label in [
-                "Sacrifice Food Token (forage)",
-                "Exile Hill Giant (forage)",
-                "Pay {B} instead of foraging",
-            ] {
+            // No state trigger could tell the orders apart, so the mana is
+            // spent after the forage, unasked.
+            assert!(!has_action(&forage, |a| matches!(
+                a,
+                Action::PayCost { .. }
+            )));
+            let labels = offer_labels(&forage);
+            for label in ["Sacrifice Food Token (forage)", "Exile Hill Giant (forage)"] {
                 assert!(labels.iter().any(|offer| offer == label), "{labels:?}");
             }
 
-            // A fork at the forage choice: each way to pay is its own line,
-            // and the cost leaves when its payment completes.
+            // A fork at the forage choice: each way to pay is its own line.
             let finished = |mut fork: crate::support::game::Scenario| {
                 if fork.action_space().kind == ActionSpaceKind::PayOrNot {
                     pay_rest(&mut fork);
@@ -142,8 +151,8 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
                     fork.zone_size(0, ZoneType::Exile),
                 )
             };
-            assert_eq!(finished(fork_selecting(&s, food)), (false, 0));
-            let mut fork = fork_selecting(&s, cards[0]);
+            assert_eq!(finished(fork_selecting(&forage, food)), (false, 0));
+            let mut fork = fork_selecting(&forage, cards[0]);
             select_card(&mut fork, cards[1]);
             select_card(&mut fork, cards[2]);
             assert_eq!(finished(fork), (true, 3));
@@ -152,6 +161,9 @@ fn feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black() {
             assert!(s.game().state.permanent_of(food).is_some());
             assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
 
+            if branch != "mana" {
+                s = forage;
+            }
             match branch {
                 "food" => select_card(&mut s, food),
                 "cards" => {
@@ -215,7 +227,7 @@ fn feed_the_cycle_exiles_its_three_forage_cards_at_once() {
             five_color_unfunded_setup, force_new_card_in_hand, inject_ability, plant_in_graveyard,
         },
         inspect::{card_of, now},
-        play::{cast_card, pass_until, pay_rest, select_card, settle},
+        play::{cast_card, close_mana_window, pass_until, pay_rest, select_card, settle},
     };
     use managym::{
         agent::action::ActionSpaceKind,
@@ -259,6 +271,8 @@ fn feed_the_cycle_exiles_its_three_forage_cards_at_once() {
     cast_card(&mut s, feed);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(victim)));
+    // Only foraging is payable; the window comes first.
+    close_mana_window(&mut s);
     for (picked, card) in cards.iter().enumerate() {
         assert_eq!(
             s.zone_size(0, ZoneType::Graveyard),
@@ -274,6 +288,85 @@ fn feed_the_cycle_exiles_its_three_forage_cards_at_once() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     assert_eq!(s.life(0), 20);
+}
+
+/// A forage's Food is sacrificed as it is chosen (CR 601.2h), and the payer
+/// pays the forage and the mana in either order. Hill Giant watches for no
+/// Food while mana is unspent (CR 603.8): sacrificing first shows it that
+/// state, spending first never does.
+#[test]
+fn feed_the_cycle_sacrifices_its_food_when_chosen() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, inject_ability},
+        inspect::{card_of, has_action},
+        play::{cast_card, choose, fork_choosing, fork_selecting, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            ability::{Ability, Condition, Effect, TriggerCondition},
+            game_object::{PlayerId, Target},
+            predicate::CardPredicate,
+        },
+    };
+    let mut s = five_color_unfunded_setup(&["Feed the Cycle", "Gray Ogre", "Hill Giant"]);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let food = s
+        .game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    let food = s.game().state.permanents[food].as_ref().unwrap().object;
+    let giant_object = card_of(&s, giant);
+    inject_ability(
+        &mut s,
+        giant_object,
+        Ability::Triggered {
+            condition: TriggerCondition::State(Condition::AllOf(vec![
+                Condition::Not(Box::new(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    count: 1,
+                    predicate: CardPredicate {
+                        subtype: Some("Food".into()),
+                        ..Default::default()
+                    },
+                })),
+                Condition::UnspentManaAtLeast { count: 1 },
+            ])),
+            intervening_if: None,
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
+    s.set_player_mana_pool(0, "1B");
+    let feed = force_new_card_in_hand(&mut s, 0, "Feed the Cycle");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, feed);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    // Only foraging is payable, and the pool pays the window: the Food and
+    // the spend are offered side by side.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert!(has_action(&s, |a| matches!(a, Action::PayCost { .. })));
+
+    let mut food_first = fork_selecting(&s, food);
+    assert!(food_first.game().state.permanent_of(food).is_none());
+    settle(&mut food_first);
+    assert!(food_first
+        .battlefield_permanents_named(1, "Gray Ogre")
+        .is_empty());
+    assert_eq!(food_first.life(0), 21);
+
+    let mut spend_first = fork_choosing(&s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(spend_first.game().state.players[0].mana_pool.total(), 0);
+    choose(
+        &mut spend_first,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == food),
+    );
+    settle(&mut spend_first);
+    assert!(spend_first
+        .battlefield_permanents_named(1, "Gray Ogre")
+        .is_empty());
+    assert_eq!(spend_first.life(0), 20);
 }
 
 /// Targets are declared before costs are paid (CR 601.2c, h). While the

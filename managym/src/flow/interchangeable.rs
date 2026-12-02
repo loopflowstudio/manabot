@@ -1081,6 +1081,7 @@ impl<'a> ReferenceCensus<'a> {
             operation,
             owed,
             receipt,
+            locked: _,
         } = payment;
         match operation {
             Operation::Spell(spell) => self.walk_announced_spell(spell),
@@ -1271,7 +1272,8 @@ impl<'a> ReferenceCensus<'a> {
             | FrameCompletion::EndTurn => {}
             FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
             FrameCompletion::StateBased { next } => self.walk_frame_completion(next),
-            FrameCompletion::DiscardPayment(payment) => self.walk_payment(payment),
+            FrameCompletion::DiscardPayment(payment)
+            | FrameCompletion::SacrificePayment(payment) => self.walk_payment(payment),
             FrameCompletion::DiscardDuringResolution(caller) => self.walk_suspended(caller, false),
             FrameCompletion::Paid { player: _, payment } => self.walk_payment(payment),
             FrameCompletion::Activated {

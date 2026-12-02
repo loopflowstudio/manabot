@@ -63,6 +63,7 @@ fn announce_activation(game: &mut Game, player: PlayerId, source: PermanentId) {
         owed: game.cost_components(player, &operation),
         operation,
         receipt: Default::default(),
+        locked: false,
     };
     game.pending_choice = Some(PendingChoice::Pay {
         player,
@@ -179,17 +180,14 @@ fn non_x_activation_can_waterbend_with_either_sacrifice_branch() {
         };
         assert!(!game.action_space().unwrap().actions.contains(&activate));
 
-        let (choice, helper) = if sacrifice {
-            let other = game
-                .scenario_force_battlefield(player, "Gray Ogre", true)
-                .unwrap();
-            let object = game.permanent_object(other).unwrap();
-            (Action::SelectCard { player, object }, other)
+        let helper = if sacrifice {
+            game.scenario_force_battlefield(player, "Gray Ogre", true)
+                .unwrap()
         } else {
             game.state
                 .mana_pool_mut(player)
                 .add(&Mana::parse("R"), None);
-            (Action::PayCost { player }, source)
+            source
         };
         game.scenario_refresh_priority().unwrap();
         let helper_card = game
@@ -197,8 +195,15 @@ fn non_x_activation_can_waterbend_with_either_sacrifice_branch() {
             .card_of(game.permanent_object(helper).unwrap())
             .unwrap();
         step_action(&mut game, activate).unwrap();
-        assert_eq!(game.action_space().unwrap().actions, [choice.clone()]);
-        step_action(&mut game, choice).unwrap();
+        // Only one branch of "sacrifice or pay {R}" is payable, so it is
+        // taken unasked and the mana-ability window opens (CR 601.2g); a
+        // sacrifice follows the window.
+        assert!(game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .all(|a| matches!(a, Action::WaterbendTap { .. })));
         step_action(
             &mut game,
             Action::WaterbendTap {

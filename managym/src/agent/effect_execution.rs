@@ -624,6 +624,11 @@ impl<'a> Projection<'a> {
                 self.receipt(&payment.receipt, None);
                 self.payment(payment);
             }
+            FrameCompletion::SacrificePayment(payment) => {
+                self.field("return", &"resume sacrifice payment");
+                self.receipt(&payment.receipt, None);
+                self.payment(payment);
+            }
             FrameCompletion::Paid { player, payment } => {
                 self.paid_summary();
                 // Unfinished: the source's own printed cost is paid last.

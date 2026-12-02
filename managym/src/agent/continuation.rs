@@ -964,11 +964,6 @@ impl Game {
                 self.payment_frame(&payment.operation, viewer, &mut frame);
                 match &payment.owed[0] {
                     CostComponent::Mana { .. } => {
-                        frame.sacrifice = payment
-                            .receipt
-                            .paid_as(How::Sacrificed)
-                            .find_map(|object| self.state.permanent_of(object))
-                            .map(|id| self.target_reference(Target::Permanent(id), viewer));
                         frame.waterbend = payment.waterbends();
                         frame.cost(payment.mana().0);
                     }

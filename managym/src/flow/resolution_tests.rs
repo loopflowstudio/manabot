@@ -2748,6 +2748,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         }),
         owed: Vec::new(),
         receipt: Default::default(),
+        locked: false,
     };
     let payment = announce(spell);
     let activated = source
@@ -7843,6 +7844,7 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                         ),
                         owed: Vec::new(),
                         receipt: Default::default(),
+                        locked: false,
                     };
                     game.commit_spell_payment(player, payment);
                     game.collect_waiting_triggers();

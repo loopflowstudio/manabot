@@ -2228,6 +2228,12 @@ impl Game {
             .expect("enqueued trigger")
     }
 
+    /// Whether any source watches for a game state (CR 603.8), so the order
+    /// in which a cost's parts are paid can matter.
+    pub(crate) fn has_state_triggers(&self) -> bool {
+        self.trigger_index().has_state_triggers
+    }
+
     /// CR 603.8: state triggers of battlefield sources whose state holds,
     /// unless that exact source's occurrence is still waiting or on the
     /// stack (a resolving ability stays there until it finishes, CR 608.2n).

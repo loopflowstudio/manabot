@@ -3486,14 +3486,11 @@ fn treasure_completes_an_announced_cost_without_a_priority_window() {
         |a| matches!(a,Action::ChooseTarget {target:Target::Permanent(p),..} if *p==target),
     );
     assert_choice_contract(&s);
-    select_card(&mut s, victim);
+    // The mana-ability window comes before the sacrifice (CR 601.2g-h).
     let context = s.game().decision_context(PlayerId(0)).unwrap();
     assert_eq!(context.stage, "payment");
     assert_eq!(context.mana_cost.0.as_deref(), Some("{B}"));
-    assert_eq!(
-        context.reserved_sacrifice.0.unwrap().entity_id,
-        victim.slot() as u32
-    );
+    assert!(context.reserved_sacrifice.0.is_none());
     assert_eq!(context.targets[0].clause, 0);
     let public = s.game().decision_context(PlayerId(1)).unwrap();
     assert_eq!(public.actor, 0);
@@ -3512,6 +3509,9 @@ fn treasure_completes_an_announced_cost_without_a_priority_window() {
     assert_eq!(frame.offers[0].label, "Add {B}");
     assert_choice_contract(&s);
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+    // Paid: the Inspector is the sacrifice left, made as it is chosen.
+    assert_choice_contract(&s);
+    select_card(&mut s, victim);
     assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
     assert!(s
         .battlefield_permanents_named(0, "Treasure Token")

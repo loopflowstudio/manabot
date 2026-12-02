@@ -515,9 +515,9 @@ impl Game {
         let (stage, instruction) = match &self.pending_choice {
             Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
                 CostComponent::Mana { help, .. } if *help != Help::default() =>
-                    ("payment", "Produce mana, pay part of the cost another way, or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed."),
+                    ("payment", "Produce mana, pay part of the cost another way, or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. Mana abilities are activated for this cost only now; what it still asks for afterwards (a sacrifice, discard, exile or counters) is paid once the payment finishes producing mana, so a permanent that needs to stay is not offered for mana. Activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed."),
                 CostComponent::Mana { .. } =>
-                    ("payment", "Produce mana or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. The payment ends once no mana is owed."),
+                    ("payment", "Produce mana or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. Mana abilities are activated for this cost only now; what it still asks for afterwards (a sacrifice, discard, exile or counters) is paid once the payment finishes producing mana, so a permanent that needs to stay is not offered for mana. Activated mana abilities commit their own costs immediately. The payment ends once no mana is owed."),
                 CostComponent::ExileFromHand =>
                     ("additional_cost", "Choose a card in hand to exile instead of paying the spell's mana cost."),
                 CostComponent::Discard if payment.operation.spell().is_some() =>
@@ -528,10 +528,14 @@ impl Game {
                     ("additional_cost", "Choose another untapped creature to tap to station. The ability puts charge counters equal to that creature's power on its source as it resolves."),
                 CostComponent::Tap(..) =>
                     ("additional_cost", "Choose an untapped permanent to tap as an activation cost."),
+                CostComponent::Sacrifice(cost, _) if cost.or_mana.is_some() =>
+                    ("additional_cost", "Choose whether to sacrifice or pay the stated mana instead, before producing mana for the cost."),
                 CostComponent::Sacrifice(..) =>
-                    ("additional_cost", "Choose an additional cost. A sacrifice selection is reserved until the announced payment completes."),
+                    ("additional_cost", "Choose what to sacrifice; it is sacrificed at once. Where offered, paying the cost spends its mana first."),
+                CostComponent::Forage { or_mana: Some(_), .. } =>
+                    ("additional_cost", "Choose whether to forage or pay the stated mana instead, before producing mana for the cost."),
                 CostComponent::Forage { .. } =>
-                    ("additional_cost", "Forage or pay the stated mana instead. To forage, sacrifice a Food, which is reserved until the announced payment completes, or choose three cards in your graveyard one at a time; the first card chosen commits to foraging with cards, and all three are exiled together once the third is chosen."),
+                    ("additional_cost", "Forage: sacrifice a Food, at once, or choose three cards in your graveyard one at a time; the first card chosen commits to foraging with cards, and all three are exiled together once the third is chosen. Where offered, paying the cost spends its mana first."),
                 CostComponent::RemoveCounters { choosing_from: None, .. } =>
                     ("additional_cost", "Choose a creature you control to remove a counter from. Chosen counters stay on their creatures until the stated number of counters, of any kinds, are chosen from among your creatures; then all are removed together."),
                 CostComponent::RemoveCounters { .. } =>

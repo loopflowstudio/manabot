@@ -506,6 +506,21 @@ pub fn spell_cast_count(s: &Scenario) -> usize {
 /// spend the first unit offered until the spell is cast or the ability is
 /// put on the stack. Does nothing at priority, where no payment is pending
 /// (an automatic payment may already have finished).
+/// Close an announced cost's mana-ability window (CR 601.2g) with
+/// `PayCost`, if it is open: what is still owed is produced automatically.
+/// An "or pay" choice, which also offers `Decline`, is left alone.
+pub fn close_mana_window(s: &mut Scenario) {
+    let space = s.action_space();
+    if space.kind == ActionSpaceKind::PayOrNot
+        && !space
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. }))
+    {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+    }
+}
+
 pub fn pay_rest(s: &mut Scenario) {
     let cast = spell_cast_count(s);
     let stack = s.game().state.stack_objects.len();
@@ -674,7 +689,6 @@ pub fn temple_scries_one_and_pays_either_color(name: &str, colors: &str) {
 /// `mountains` for its mana, and return it settled. The discard is player 0's
 /// pick under either payment setting, from a Gray Ogre and a Hill Giant and
 /// never the spell itself; the Giant is discarded and the receipt names it.
-/// The mana may also be paid first (CR 601.2h): the same discard follows.
 pub fn cast_discarding_a_chosen_card(name: &str, mountains: usize, auto: bool) -> Scenario {
     let mut s = five_color_unfunded_setup(&[name, "Gray Ogre", "Hill Giant"]);
     force_lands(&mut s, 0, "Mountain", mountains);
@@ -698,16 +712,7 @@ pub fn cast_discarding_a_chosen_card(name: &str, mountains: usize, auto: bool) -
     let mut expected = vec![ogre, giant];
     expected.sort();
     assert_eq!(offered, expected);
-    let mut first = fork_choosing(&s, |a| matches!(a, Action::PayCost { .. }));
-    assert_eq!(first.game().state.stack_objects.len(), 1, "auto={auto}");
-    assert_eq!(first.action_space().kind, ActionSpaceKind::Discard);
-    let mut offered = offered_cards(&first);
-    offered.sort();
-    assert_eq!(offered, expected);
-    assert!(!has_action(&first, |a| matches!(a, Action::PayCost { .. })));
-    select_card(&mut first, giant);
-    assert_eq!(zone_of(&first, giant), Some(ZoneType::Graveyard));
-    assert_eq!(usize::from(top_spell(&first).spent.total()), mountains);
+    assert!(!has_action(&s, |a| matches!(a, Action::PayCost { .. })));
     let context = s.game().decision_context(PlayerId(0)).unwrap();
     assert!(
         context.instruction.contains("to cast this spell"),

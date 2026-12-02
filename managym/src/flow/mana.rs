@@ -1734,6 +1734,18 @@ impl Drop for PaymentScan<'_> {
 }
 
 impl PaymentModel<'_> {
+    /// Whether one of `permanent`'s own mana abilities makes it leave the
+    /// battlefield (Treasure).
+    fn may_leave(&self, permanent: PermanentId) -> bool {
+        self.sources.iter().any(|source| {
+            source.permanent == permanent
+                && source
+                    .abilities
+                    .iter()
+                    .any(|ability| ability.sacrifice_source)
+        })
+    }
+
     fn reserve(&mut self, reservation: SourceReservation) {
         if let Some(coupled) = &mut self.coupled {
             coupled.reservations.push(reservation);
@@ -3386,8 +3398,8 @@ impl Game {
         }
         // An announcement survives nested mana decisions in pending_choice;
         // its resources are owed in every phase, not only mana spending.
-        if let Some(PendingChoice::Pay { payment, .. }) = &self.pending_choice {
-            self.reserve_announced_payment(payment, &mut model);
+        if let Some(PendingChoice::Pay { player, payment }) = &self.pending_choice {
+            self.reserve_announced_payment(*player, payment, &mut model);
         }
         self.reserve_mana_callers(&mut model);
         self.mark_help_taps(&mut model, help);
@@ -3407,9 +3419,11 @@ impl Game {
         if let Some(suspended) = &self.state.suspended_decision {
             for decision in suspended.decisions().rev() {
                 match decision {
-                    Decision::ManaSpend { completion, .. } => {
+                    Decision::ManaSpend {
+                        player, completion, ..
+                    } => {
                         if let SpendCompletion::Announced(payment) = completion.as_ref() {
-                            self.reserve_announced_payment(payment, model);
+                            self.reserve_announced_payment(*player, payment, model);
                         }
                     }
                     Decision::ManaUpfront {
@@ -3608,9 +3622,15 @@ impl Game {
     }
 
     /// Reserve costs still owed by an announced payment: its source's own
-    /// tap or sacrifice and the permanents already chosen to be sacrificed as
-    /// it completes. Its life fee follows mana in the obligations.
-    fn reserve_announced_payment(&self, payment: &Payment, model: &mut PaymentModel) {
+    /// tap or sacrifice, its grantor and, while the mana-ability window is
+    /// open, what the components chosen after it need to stay
+    /// (`Game::window_holds`). Its life fee follows mana in the obligations.
+    fn reserve_announced_payment(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+        model: &mut PaymentModel,
+    ) {
         if let Some(reservation) = owed_reservation(payment) {
             model.reserve(reservation);
         }
@@ -3622,15 +3642,39 @@ impl Game {
             CostComponent::TapGrantor(object) => Some((*object, true)),
             _ => None,
         });
-        let sacrificed = payment
-            .receipt
-            .paid_as(How::Sacrificed)
-            .map(|object| (object, false));
-        for (object, tap) in sacrificed.chain(grantors) {
+        for (object, tap) in grantors {
             if let Some(permanent) = self.state.permanent_of(object) {
                 model.reserve(SourceReservation::owed(permanent, tap, true));
             }
         }
+        if !payment.locked {
+            let holds = self.window_holds(player, &payment.operation, &payment.owed, |permanent| {
+                model.may_leave(permanent)
+            });
+            for permanent in holds {
+                model.reserve(SourceReservation::owed(permanent, false, true));
+            }
+        }
+    }
+
+    /// Whether `cost` and `life` can be paid while the permanents `holds`
+    /// names, from what could leave by a mana ability, stay.
+    pub(super) fn can_pay_mana_and_life_holding(
+        &self,
+        player: PlayerId,
+        cost: &ManaCost,
+        life: u32,
+        holds: impl FnOnce(&dyn Fn(PermanentId) -> bool) -> Vec<PermanentId>,
+    ) -> bool {
+        let mut model = self.payment_model(player, None);
+        for permanent in holds(&|permanent| model.may_leave(permanent)) {
+            model.reserve(SourceReservation::owed(permanent, false, true));
+        }
+        model.payable(
+            self.pooled_mana(player),
+            Obligation::mana_and_life(cost, life),
+            SourcePolicy::All,
+        )
     }
 
     /// The pending payment is reserved by every model; an activation only
@@ -4821,6 +4865,7 @@ impl Game {
             owed: self.cost_components(player, &operation),
             operation,
             receipt: Default::default(),
+            locked: false,
         };
         self.activation_payment_possible(player, &payment, None)
     }
@@ -6324,7 +6369,11 @@ impl Game {
             match *completion {
                 SpendCompletion::Announced(mut payment) => {
                     payment.receipt.record_mana(spent.mana().iter().cloned());
-                    self.complete_announced_payment(player, payment)?;
+                    payment.mana_paid();
+                    // CR 603.8: a state trigger sees the cost paid this far,
+                    // as it does after each component chosen after the mana.
+                    self.check_state_triggers();
+                    self.advance_payment(player, payment)?;
                 }
                 SpendCompletion::Upfront(decision) => {
                     self.complete_mana_upfront(SuspendedResolution {
