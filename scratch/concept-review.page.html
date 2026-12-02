@@ -1,95 +1,102 @@
-<h1>When does a training run keep its identity?</h1>
-<p>This review covers saved self-play settings, policy milestones, retries, and continuations. They all describe which learner trained on which games. It reviews <code>1fca2cfe5</code> against the Task base <code>1549f0bed</code>. The base and the current <code>origin/main</code> have the same tree.</p>
+<h1>Does resuming a run preserve the training that already happened?</h1>
+<p>This review covers the self-play lifecycle from recipe settings through policy publication, retry, and continuation. It reviews <code>1c573db81</code> against the Task base <code>1549f0bed</code>, whose tree matches <code>origin/main</code>.</p>
 
-<h2>Start a run, lose a worker, and continue from its save</h2>
-<p>Start a run with an authored matchup or a sampled population and, optionally, a warm-start policy and teacher. Admission fixes what the learner reads, how it learns, and which inputs it uses. The first admitted attempt gives the run its initial configuration. A retry before the first save can recreate that start. After a save, recovery uses the saved learner, optimizer, RNGs, and live game roots. A child has a new address and starts at the parent’s selected save with its admitted inputs. Target, device, and compatible execution settings can change per attempt.</p>
-<p>Pass nine protects the explicit model, observation, learning, and deck settings on a pre-save retry. A child can recover both policies from the parent’s carried output after the original files disappear. The missing case is a setup that is partially described by an attempt and partially described by a save. A child can change the fixed matchup while replaying the parent’s live games. Before the first save, a retry can change what the policy reads while keeping the original published baseline. If a child loses its save pointer, the existence of the first attempt makes update zero available again.</p>
+<h2>Start, stop, and recover a run</h2>
+<p>Start with a seed, decks, learning settings, and any warm-start or teacher policies. The first attempt records what passed admission. A policy milestone lets someone evaluate the learner or warm-start a new run. A training save lets the same procedure pick up its weights, optimizer, random streams and games. A continuation gives that saved work a new address and records exactly which parent save it inherited.</p>
+<p>Consider a run with four Gray Ogre streams. Before its first save, a retry should rebuild the admitted procedure from the same inputs. Once the run has saved update 1, a retry should use the selected state from that run. A child started from update 1 should use the exact inherited save if interrupted before making progress. Changing the target or using a compatible device remains an attempt choice. If the selection is lost or points to a different save at the same update, the run should stop at admission and tell the operator what can be recovered.</p>
 
 <table>
-  <thead><tr><th>What someone does</th><th>What the code uses</th><th>Aligned?</th><th>Result</th></tr></thead>
+  <thead><tr><th>What someone does</th><th>What the code uses</th><th>Aligned?</th><th>What happens</th></tr></thead>
   <tbody>
-    <tr><td>Load an older policy or train with current defaults</td><td><code>ModelConfig.from_checkpoint</code>, <code>architecture_identity</code>, <code>ModelConfig</code>, and <code>DampedPolicyLearning</code></td><td>Yes</td><td>Omitted saved QK normalization reads as off. Fresh attention uses QK normalization and fresh damped learning uses z-loss <code>0.0001</code>. The architecture receipt keeps its historical projection.</td></tr>
-    <tr><td>Pick a recipe and seed, then extend its target or inspect its resolved settings</td><td>Etude’s declaration, <code>run.until</code>, <code>SelfPlay</code>, attempt history, and derived <code>config.json</code></td><td>Yes</td><td>Etude identifies the request. The attempt records the resolved settings, reward, and actual target. A retry can rebuild a missing config from the first attempt and keep the previous attempts at the same coordinate.</td></tr>
-    <tr><td>Recover a teacher or warm start after the original file disappears</td><td><code>TrainingInputs</code>, <code>admit_policies</code>, and checksum companions</td><td>Yes</td><td>A retry or carried child loads the verified retained bytes. The producer locator supplies provenance. A replacement at the old path or an invalid companion fails admission.</td></tr>
-    <tr><td>Keep the games that define the run’s training population</td><td><code>AdmittedSettings.match</code>, <code>TrainingInputs.decks</code>, and collector roots</td><td>No</td><td>Sampled populations carry a save-bound digest. A fixed match lives only in the attempt, out of reach on the child’s first admission. Replaying particular live roots can succeed while the child’s configured match has changed.</td></tr>
-    <tr><td>Retry the learner that produced the update-zero baseline</td><td><code>TrainingAdmission</code>, policy <code>input_readings</code>, <code>Counts.readings</code>, and learner buffer digests</td><td>No</td><td>Before a save, admission checks the observation config but misses the runtime readings. After a save, restore already checks them and the lookup buffers.</td></tr>
-    <tr><td>Adjust execution while keeping the training procedure</td><td><code>SelfPlay.behavior</code>, collector snapshot <code>opponent_mode</code>, and <code>learner_digest</code></td><td>No</td><td>Raw and EMA behavior both serialize as collector mode <code>self</code>. A retry can change which weights generate experience while all restore checks pass.</td></tr>
-    <tr><td>Restart an interrupted child at its saved starting point</td><td>Etude’s <code>current.json</code>, the child’s first attempt, and the archived starting save</td><td>No</td><td>With the pointer gone, a recorded child starts at zero even though its initial configuration and retained state identify update one.</td></tr>
-    <tr><td>Supply snapshot components when reconstructing a run</td><td><code>SnapshotRequirements</code> and the caller’s vector, bank, scorer, or predicate</td><td>Yes</td><td>The receipt names what the caller must supply again and records the supplied initial bank digest where available.</td></tr>
-    <tr><td>Fetch a record and use its inputs</td><td>Atomic local writes and Etude’s output shipment</td><td>No</td><td>A remote reader can see a record before its companions arrive. The documented workflow verifies their digests before use.</td></tr>
+    <tr><td>Train with current defaults and load an older policy</td><td><code>ModelConfig</code>, <code>DampedPolicyLearning</code>, <code>ModelConfig.from_checkpoint</code>, and <code>architecture_identity</code></td><td>Yes</td><td>Fresh attention enables QK normalization and fresh damped learning uses z-loss <code>0.0001</code>. A historical omission of QK normalization loads as off and the architecture hash keeps its historical projection.</td></tr>
+    <tr><td>See what ran and extend the target</td><td>Etude’s declaration and clock, the resolved attempt, and the derived <code>config.json</code></td><td>Yes</td><td>The recipe declares the request. The attempt carries the settings and actual target. The first committed attempt can recreate a missing config even if a retry changed the target.</td></tr>
+    <tr><td>Reuse the authored match or sampled population and the exact policy inputs</td><td><code>AdmittedSetup.decks</code>, retained policy and roster companions, and <code>Counts.inputs_sha256</code></td><td>Yes</td><td>The attempt and save bind the match or roster, plus any teacher and warm-start bytes. Retained policies can be loaded after the original files are gone.</td></tr>
+    <tr><td>Recover from the last saved work or repeat an interrupted first attempt</td><td><code>TrainingAdmission.latest_start</code> and Etude’s <code>current.json</code></td><td>No</td><td>The highest attempt start is an admission boundary. It can stay at zero while the run commits positive updates. A missing pointer then looks like an interruption before any save.</td></tr>
+    <tr><td>Retry a child from the exact save it inherited</td><td>The inherited archive, <code>restored_state_sha256</code>, and <code>require_recovery</code></td><td>No</td><td>The first attempt identifies the bytes, but recovery compares the selected update. A different valid save at the same update is accepted.</td></tr>
+    <tr><td>Keep the way the run generates learning experience</td><td><code>SelfPlay</code>, <code>AdmittedSetup.behavior</code>, and <code>CollectorSnapshot</code></td><td>No</td><td>The behavior policy is bound and root replay checks stream geometry after a save. A pre-save retry can change which seats learn. After a save, a retry can claim a different matchup curriculum while replaying the original stream assignments.</td></tr>
+    <tr><td>Keep the way a learner reads its input</td><td><code>AdmittedSetup.policy_input</code>, <code>Counts.readings</code>, and the <code>buffers</code> header</td><td>No</td><td>The checks enforce the contract. New saves persist the readings and lookup digests twice and validate both representations.</td></tr>
+    <tr><td>Supply a custom snapshot vector, bank, scorer, or predicate</td><td><code>SnapshotRequirements</code> and caller-supplied components</td><td>Yes</td><td>The receipt names what has to be supplied again and records the initial bank’s digest where available.</td></tr>
+    <tr><td>Fetch a record and verify its inputs</td><td>Atomic local writes and Etude output shipment</td><td>No</td><td>A remote record can become visible before the input files it names. The documented workflow verifies inputs before use.</td></tr>
   </tbody>
 </table>
 
-<h2>Give the attempt and the save the same training setup</h2>
-<p>The biggest mismatch is the matchup. One piece of the code says what games an attempt trains on, while another decides what inputs a child inherits. Replaying the parent’s native roots proves those games can resume. It says nothing about the recipe that will open the next games.</p>
+<h2>Recover the selected save and its identity</h2>
+<p>The largest mismatch is recovery. Startup uses an attempt’s start update to stand for saved progress and for the identity of the inherited state. An attempt establishes what was admitted. A save establishes what can be resumed. A run needs both facts, including when the state pointer disappears.</p>
 
 <lf-component name="before-after">
   <slot name="before">
-    <h3>Only a sampled population travels as a deck input</h3>
-    <lf-diff path="manabot/training/state/run_record.py" lines="86-105"></lf-diff>
-    <lf-diff path="manabot/training/loops/self_play.py" lines="1302-1316">
-      <lf-note line="1309">The child’s first attempt has no local initial match to compare.</lf-note>
+    <h3>The attempt records an exact save and recovery accepts a coordinate</h3>
+    <lf-diff path="manabot/training/state/run_record.py" lines="143-157">
+      <lf-note line="145">An attempt can start at zero and later save positive updates without another attempt file.</lf-note>
+    </lf-diff>
+    <lf-diff path="manabot/training/state/run_record.py" lines="761-779">
+      <lf-note line="770">The initial child attempt already carries the inherited save’s identity.</lf-note>
     </lf-diff>
   </slot>
   <slot name="after">
-    <h3>Proposed. Every admitted deck input travels with the save.</h3>
-    <p>Give the admitted setup one typed deck input that represents either the authored match or the sampled roster reference. The attempt and the save use the same projection. Verify it before reopening roots. The save still carries the actual live games, and the attempt still carries execution settings and target.</p>
-    <lf-diff path="manabot/training/state/continuation.py" lines="238-263">
-      <lf-note line="249">The same digest and decoder can bind the authored match beside the sampled reference.</lf-note>
+    <h3>Proposed. Admit the selected state before opening the learner.</h3>
+    <p>Ask Etude for its selection. When no state is selected, allow a fresh restart only when the available evidence permits a pre-save restart. If a save folder or a positive published milestone survives, report the missing selection and the recoverable evidence. When bootstrapping a recorded child with carried state, verify the exact inherited identity against its receipt. Preserve the path for Etude-selected saves produced by that child as it progresses.</p>
+    <lf-diff path="manabot/training/loops/self_play.py" lines="1279-1295">
+      <lf-note line="1283">This is where the attempt, Etude’s selection and continuation lineage first meet.</lf-note>
     </lf-diff>
-    <lf-file path="manabot/training/rollout/collection.py" lines="1038-1056"></lf-file>
+    <lf-file path="manabot/training/state/run_record.py" lines="569-597"></lf-file>
   </slot>
 </lf-component>
 
-<p>Share the setup comparison on both sides of the save boundary. Reuse the resolved model and observation configs, the existing policy reading comparison, and the identities already calculated for input admission. Keep the checks at startup, outside collection and learning. Comparing the whole attempt would reject a later target, a compatible device change, and supported changes such as a different transition batch size. Resolving an ancestor record by name depends on a storage address Etude’s lineage key does not supply. The fixed-match and input-reading encodings become durable once released. Retain the existing read path for older saves and avoid inferring a missing fixed-match identity from one saved root.</p>
+<p>Keep Etude’s pointer as the selection authority. A second pointer would also have to survive interrupted writes and retention. Automatically choosing the newest folder could select a save whose pointer never committed. At the inherited boundary, verify the carried parent save byte for byte. Record the producing run on newly written saves so a child can also recover its own state at the same update. A planned stop before the first child update already produced a different valid save at update 1 in a control run, and that child resumed successfully. Requiring the inherited digest for every save at that update would discard this recovery path. The archive already records the exact parent bytes.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="Bind the fixed match to the inherited save" recommendation="Fix here">
-  <p>A tracked Gray Ogre parent saved at update 1 with eight Mountains and eight Gray Ogres. A same-run retry with seven Mountains and nine Gray Ogres refused the changed match. With the same change in its recipe body, a child using the parent’s carried output reached update 2. The child’s first attempt named the 7/9 match while both archived live roots still named 8/8. No disk corruption or change to the Etude declaration was needed.</p>
-  <p>Bind the fixed match alongside policy and sampled-roster references and use the same comparison for retry and continuation. Keep one authored match inline and the large sampled roster content-addressed. Cover a changed fixed match, an unchanged child, and a version of the save that predates fixed-match references. The changed child should refuse before touching its attempt or state.</p>
-  <lf-diff path="manabot/training/state/run_record.py" lines="522-537"></lf-diff>
-  <lf-file path="docs/training.md" lines="1617-1623"></lf-file>
+<lf-component name="decision" id="f1" title="Detect a missing selection after saved progress" recommendation="Fix here">
+  <p>I trained a bounded Gray Ogre run through update 1, removed only <code>out/state/current.json</code>, and requested update 2 with the supported transition-quota change from 4 to 8. It appended another update-zero attempt and reached update 2 with 32 learner transitions. The original update-1 raw policy stayed byte-identical, and the old save folder was still available when admission ran. In a control with the original pointer restored, the retry started at update 1 and finished with 24 learner transitions.</p>
+  <p>Make the recovery check distinguish observed progress from an admitted start. A missing selection with surviving progress should fail before writing an attempt or policy. Restore the original pointer in the test and check that retry succeeds from update 1. Keep the existing first-attempt interruption cases, where update-zero policy files may already exist and a fresh retry is valid.</p>
+  <lf-diff path="manabot/training/loops/self_play.py" lines="1176-1181"></lf-diff>
+  <lf-file path="manabot/training/loops/self_play.py" lines="665-678"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Carry the resolved policy input contract before the first save" recommendation="Fix here">
-  <p>I interrupted the loop after writing the raw update-zero policy and before its first save. I retried the same settings with the existing test’s reading change, from <code>rank</code> to <code>as_is</code> for the permanent timestamp. Update 1 published with the changed reading and the SHA-256 of the baseline was unchanged. The saved-state test refuses the same mutation after a save.</p>
-  <p>Commit the effective policy input contract with admission and use the existing named reading comparison on a pre-save retry. Keep the lookup identity with that contract so a config-equal runtime with different lookup buffers also goes through admission. Check the contract before publishing or advancing, including an interruption after the attempt commit and before any policy file exists. A comparison against the update-zero policy alone would miss that window. Retry with the original contract should complete and keep the baseline bytes.</p>
-  <lf-diff path="manabot/training/loops/self_play.py" lines="1360-1369"></lf-diff>
-  <lf-file path="manabot/training/loops/self_play.py" lines="662-686"></lf-file>
-  <lf-file path="manabot/training/state/continuation.py" lines="345-355"></lf-file>
+<lf-component name="decision" id="f2" title="Use the inherited save’s recorded identity at child startup" recommendation="Fix here">
+  <p>I interrupted a child after admission at update 1. I then selected a different intact update-1 save made with the same seed and setup but twice the transition quota. The two parent states carried 8 and 16 learner transitions respectively. The child reached update 2 and recorded the replacement’s digest, while its config and archive still identified the original. The two saves were individually valid.</p>
+  <p>Use the inherited receipt to verify carried state whenever the child still needs its inherited start. Report the expected archive and preserve the prior attempt on refusal. Cover the original save, a same-update replacement, a later child-owned save, and a planned stop that has yet to advance. Keep the existing checks on decoded state and roots, which answer whether the selected bytes can be restored.</p>
+  <lf-diff path="manabot/training/state/run_record.py" lines="698-708"></lf-diff>
+  <lf-diff path="manabot/training/state/continuation.py" lines="277-300"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Keep the behavior policy fixed when resuming the procedure" recommendation="Fix here">
-  <p>I resumed a two-seat run at update 1 after changing <code>current-self</code> to <code>ema-self</code> in the resolved recipe. The resumed attempt reached update 2 and recorded the new behavior. At update 1, 54 tensors differed between the raw and EMA policies. The restore check passed because both settings open collector mode <code>self</code>, even though the next collection step selects a different policy.</p>
-  <p>Include the resolved behavior setting in admission for new runs and saves. Keep the collector mode for replaying roots and use the behavior setting for deciding what policy generates experience. A deliberate transition between those policies would need its own training procedure and evidence. Cover both behavior refusal and an allowed execution change at the same starting update.</p>
-  <lf-file path="manabot/training/loops/self_play.py" lines="513-520"></lf-file>
-  <lf-file path="manabot/training/loops/self_play.py" lines="426-445"></lf-file>
+<lf-component name="decision" id="f3" title="Give collection semantics one owner across the save boundary" recommendation="Fix here">
+  <p>I interrupted after the initial attempt committed and before the first save. A retry changed <code>learning_seats</code> from <code>both</code> to <code>one</code> and trained through update 1. With a save, the collector geometry check would refuse that change. A separate four-stream run resumed from update 1 with <code>matchup_curriculum</code> changed from <code>fixed</code> to <code>cross-balanced</code>. The resumed receipt reported <code>cross-balanced</code> while its next save still had hero Mountain counts <code>[8, 8, 8, 8]</code>. Starting a fresh run with that same curriculum produced <code>[8, 8, 7, 7]</code>. Binding only <code>behavior</code> names the source weights and leaves these parts of collection outside admission.</p>
+  <p>Use the same collection settings to open the collector and describe its admitted procedure. Include the settings that define who learns, how batches close and how later games are assigned. Keep target and explicitly supported execution choices, such as the tested transition-quota change, per attempt. Comparing every <code>SelfPlay</code> field would also lock output settings. For old saves keep the geometry and root checks where those are the evidence on disk. The new collection encoding becomes durable once written by a release.</p>
+  <lf-diff path="manabot/training/state/run_record.py" lines="106-116"></lf-diff>
+  <lf-file path="manabot/training/loops/self_play.py" lines="429-449"></lf-file>
+  <lf-file path="manabot/training/rollout/collection.py" lines="1038-1056"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="Keep an admitted child at its inherited boundary" recommendation="Fix here">
-  <p>I interrupted a child after its first attempt committed at update 1 and before its first step. The archived starting save was present. After removing only <code>out/state/current.json</code> from the child, a retry reached update 2 and wrote <code>attempts/0.json</code> next to <code>attempts/1.json</code>. The child’s <code>config.json</code> still reported that it started at update 1. In a control run that restored the original pointer before retrying, the child reached update 2 with only update-1 attempts.</p>
-  <p>Once a child has committed an inherited start, require a selected recovery state at that boundary or later. If the pointer is missing, name the recorded boundary and archived save and leave the run intact for Etude recovery. An automatic rewind to the archive could discard later committed child work. Cover a missing pointer, recovery with the verified pointer restored, and an ordinary fresh run without a save.</p>
-  <lf-diff path="manabot/training/loops/self_play.py" lines="1241-1251"></lf-diff>
-  <lf-diff path="manabot/training/state/run_record.py" lines="561-589"></lf-diff>
+<lf-component name="decision" id="f4" title="Write the policy input contract once per save" recommendation="Fix here">
+  <p>The attempt’s <code>policy_input</code> is the right description of what a learner reads. The save writes those same readings in <code>Counts</code> and those same digests in a sibling header, even when it carries the full contract. Restore checks each location against the live learner. The current test asserts that the copies are equal.</p>
+  <p>Use the digest-bound setup as the single source for new saves. Decode the old locations when a save predates the full setup. Keep the historical shapes and integrity checks as read compatibility. Test a round trip and damaged payload, plus a legacy fixture with the old layout. Choosing the new on-disk encoding is durable once released.</p>
+  <lf-diff path="manabot/training/loops/self_play.py" lines="1185-1207"></lf-diff>
+  <lf-diff path="manabot/training/state/continuation.py" lines="194-209"></lf-diff>
 </lf-component>
 
 <lf-component name="decision" id="f5" title="Publish records with the inputs they name" recommendation="File Task">
-  <p>The earlier review reproduced an Etude shipment that listed one attempt, then read its replacement before shipping the new companion. This branch leaves Etude’s shipment mechanism untouched. A change there should capture file contents and membership together and exercise a concurrent replacement. Local validation and the documented eventually consistent remote contract still apply.</p>
+  <p>The earlier review reproduced a shipment reading a replacement attempt after listing its previous inputs. This branch leaves Etude’s shipment mechanism untouched. Etude needs to capture membership and contents at one publication boundary and exercise a replacement during shipment.</p>
 </lf-component>
 
 <lf-component name="decision" id="f6" title="Record admitted settings in the other training loops" recommendation="File Task">
-  <p>The branch leaves the standalone belief sampler and the Etude tutorial loop untouched. Extending exports there requires identifying each loop’s fitted inputs and recovery state.</p>
+  <p>The branch leaves the standalone belief sampler and the Etude tutorial loop untouched. Extending the record there requires identifying their fitted inputs and recovery state.</p>
 </lf-component>
 
 <h2>Questions</h2>
 
-<div data-question="q1" data-label="1. What follows the learner?">
-  <p>1. Should the shared admission bind fixed or sampled decks, the resolved policy input contract, and the rollout policy in both the first attempt and new saves, while leaving target and compatible execution settings per attempt?</p>
+<div data-question="q1" data-label="1. Selection recovery">
+  <p>1. When the pointer is missing and progress survives, should self-play name the recoverable save and require Etude to restore its selection?</p>
   <textarea></textarea>
 </div>
 
-<div data-question="q2" data-label="2. What happens when recovery state is missing?">
-  <p>2. Should a recorded child with no selected save stop at its inherited boundary and name its archived save for recovery, with any rewind after progress requiring an explicit choice?</p>
+<div data-question="q2" data-label="2. Child save ownership">
+  <p>2. Should a child keep the exact inherited selection until the first completed child update, or can a planned stop at the inherited update publish a child-owned replacement?</p>
+  <textarea></textarea>
+</div>
+
+<div data-question="q3" data-label="3. Collection semantics">
+  <p>3. Should the prescribed learning seats, batch closure and matchup assignment carry across retries and continuations alongside the existing behavior policy?</p>
   <textarea></textarea>
 </div>
