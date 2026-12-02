@@ -254,25 +254,22 @@ transitions, exposures or dollars.
 
 ## The standing TLA recipe
 
-The standing TLA trophy recipe
-([`manabot/recipes/tla_trophy.py`](../manabot/recipes/tla_trophy.py), currently
-`tla-v3`: `w384l8` with 6×64 attention heads, FFN width 1,536, QK-RMSNorm,
-policy logit z-loss `1e-4`, 1 epoch, and `bf16` on Torch CUDA and MLX/MPS or
-`float32` on Torch CPU and MPS) is paired with versioned launch presets, frozen
-control checkpoints, and anchors in
-[`manabot/recipes/tla_trophy_cohort.py`](../manabot/recipes/tla_trophy_cohort.py).
-The version history, guard readings, and promotion notes live in the
-[promotion ledger](../manabot/recipes/tla_trophy.md).
+The standing TLA trophy recipe, `tla-v3`, trains a `w384l8` model with 6×64
+attention heads, FFN width 1,536, QK-RMSNorm, policy logit z-loss `1e-4`,
+and one epoch. Training uses `bf16` on Torch CUDA and MLX/MPS, and `float32`
+on Torch CPU and MPS. [Recipe](../manabot/recipes/tla_trophy.py)
+
+The cohort module defines launch presets, frozen control checkpoints, and
+anchors. The ledger records the recipe's version history, guard readings, and
+promotion evidence.
+[Cohorts](../manabot/recipes/tla_trophy_cohort.py) · [Promotion ledger](../manabot/recipes/tla_trophy.md)
 
 When a version has its own matched control cohort (`tla-v1` and `tla-v2` at
-`MEDIUM`), a candidate-only trial tests one change against that incumbent
-without re-training a baseline. When a promotion ships directly from
-exploratory evidence before fresh controls complete — as with `tla-v3`, which
-retains the `tla-v2` `MEDIUM` controls (`w160l8`, 2 epochs, no QK-RMSNorm or
-logit z-loss) and the `tla-v1` `LARGE` baseline (`w160l8`) — a candidate-only
-trial measures its full package against those retained historical controls, not
-against a matched `tla-v3` baseline. To isolate a single factor on `tla-v3`,
-include a matched `tla-v3` baseline job in the same experiment file.
+`MEDIUM`), a candidate-only trial tests one change against that incumbent.
+`tla-v3` retains the `tla-v2` `MEDIUM` controls (`w160l8`, two epochs,
+QK-RMSNorm and logit z-loss disabled) and the `tla-v1` `LARGE` baseline
+(`w160l8`). A candidate-only trial measures its full recipe against those
+controls. Include a matched `tla-v3` baseline job to isolate a single factor.
 
 The [head-to-head evaluator](../manabot/eval/tla_control.py) hashes its playing
 code and the shared pool and deck helpers in
@@ -285,19 +282,17 @@ Copy [`experiments/tla_trial_template.py`](../experiments/tla_trial_template.py)
 to `experiments/<name>.py`. Set `NAME`, `PRESET`, and a literal `VERSION`
 (such as `"tla-v3"`). The template derives from `tla_trophy.settings`
 (`tla-v3`, 1 epoch), overrides `epochs=2`, and evaluates against `VERSION`'s
-frozen controls. Replace those two pieces with the factor you want to test; if
-you need an isolated single-factor comparison while `tla-v3` retains `tla-v2`
-controls, declare a matched `tla-v3` baseline job alongside the candidate in
-`training_jobs()`.
+frozen controls. Replace the `epochs` field and its override in `settings()`
+with the change you want to test. For an isolated comparison, include the
+matched baseline in `training_jobs()` and declare a head-to-head evaluation
+between the two jobs.
 
-Setting `VERSION` to a literal freezes the **comparison cohort** (which frozen
-controls `eval_jobs` and `control_report` select), so the report reproduces the
-same opponent pairings after later promotions. It does **not** freeze the
-training settings: a copied trial imports `manabot.recipes.tla_trophy` from the
-current checkout, so launching fresh runs after a promotion trains the
-checkout's standing recipe. To rerun an earlier recipe, launch from its
-recorded git revision (or continue its recorded Etude run); use the literal
-`VERSION` to rebuild its report.
+Setting `VERSION` to a literal freezes the **comparison cohort** that
+`eval_jobs` and `control_report` select, so the report reproduces the same
+opponent pairings after later promotions. Fresh runs use
+`manabot.recipes.tla_trophy` from the current checkout. To rerun an earlier
+recipe, launch from its recorded git revision or continue its recorded Etude
+run. Use the literal `VERSION` to rebuild its report.
 
 Check the copied file offline. The template shows two candidate runs.
 
@@ -503,7 +498,7 @@ from one Etude job and policy role.
   `COHORTS` keyed by `Cohort.version`, and never replace a version's control
   pins in place once any report uses that version. `control_report()` selects
   equal-update and equal-time matches by per-deal seating names
-  (`{version}-{preset}-{name}-equal-update-deal-N`) across tournaments, so
+  (`{version}-{preset}-{name}-equal-updates-deal-N`) across tournaments, so
   swapping pins under an existing version mixes old and new opponents into the
   same curve. When fresh controls complete for a directly promoted recipe, pin
   them under a new comparison version.

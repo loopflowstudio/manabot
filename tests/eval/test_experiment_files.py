@@ -53,7 +53,6 @@ from experiments import (
     tla_trophies_colab,
     tla_trophies_floor,
     tla_trophies_kickstart,
-    tla_w384l8_promotion,
 )
 from experiments.elemental_grid import DECKS
 from experiments.elemental_long import heuristic_games, pair_design, rated_updates
@@ -135,7 +134,6 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         },
     ),
     (tla_trial_template, (), {"epochs-2": 2}),
-    (tla_w384l8_promotion, (), {"w384l8-qk": 2}),
     (mana_taps, (), {"mana-taps-w64-off": 3, "mana-taps-w64-usable": 3}),
 ]
 
@@ -181,7 +179,6 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_trophies_floor",
         "tla_trophies_kickstart",
         "tla_trial_template",
-        "tla_w384l8_promotion",
     }
     assert NOT_YET_RUNNABLE <= found
 

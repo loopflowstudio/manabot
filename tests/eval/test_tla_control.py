@@ -688,7 +688,7 @@ def test_report_selects_family_tags_and_only_compatible_heuristic_overlays(
         Matches(tag=f"{v1_prefix}-anchors"),
     ]
 
-    # Standing tla-v2 controls were scored against HEURISTIC_VERSION (native-v4),
+    # The retained tla-v2 controls were scored against HEURISTIC_VERSION (native-v4),
     # so their heuristic tournaments overlay directly.
     standing = cohort()
     assert standing.heuristic_version == HEURISTIC_VERSION

@@ -13,7 +13,7 @@ from etude.checkpoints import CheckpointRef
 from etude.eval.records import CheckpointPlayer
 from etude.records import ArtifactRef
 
-RECIPE_VERSION = "tla-v2"
+RECIPE_VERSION = "tla-v3"
 
 
 @dataclass(frozen=True)
@@ -495,28 +495,30 @@ V2_MEDIUM_40902 = ControlRun(
 )
 
 
+TLA_V1 = Cohort(
+    version="tla-v1",
+    medium=(MEDIUM_40901, MEDIUM_40902),
+    large=(LARGE_40902,),
+    anchors=(LARGE_40902.player(2000),),
+    # Worst medium control seed's u351–400 mean, per combat probe.
+    saturation_ceiling=CombatSaturationCeiling(attack=0.151, block=0.111),
+    heuristic_version="native-v3",
+)
+TLA_V2 = Cohort(
+    version="tla-v2",
+    medium=(V2_MEDIUM_40901, V2_MEDIUM_40902),
+    # The tla-v1 u2000 champion supplies the LARGE baseline and kickstart
+    # teacher. Its native-v3 heuristic tournaments cannot overlay native-v4.
+    large=(replace(LARGE_40902, heuristic_tournaments=()),),
+    anchors=(LARGE_40902.player(2000),),
+    # Worst medium control seed's u351–400 mean (screen-ep2@40901: 9.3% / 4.6%).
+    saturation_ceiling=CombatSaturationCeiling(attack=0.093, block=0.046),
+    heuristic_version="native-v4",
+)
+
 COHORTS = {
-    "tla-v1": Cohort(
-        version="tla-v1",
-        medium=(MEDIUM_40901, MEDIUM_40902),
-        large=(LARGE_40902,),
-        anchors=(LARGE_40902.player(2000),),
-        # Worst medium control seed's u351–400 mean, per combat probe.
-        saturation_ceiling=CombatSaturationCeiling(attack=0.151, block=0.111),
-        heuristic_version="native-v3",
-    ),
-    "tla-v2": Cohort(
-        version="tla-v2",
-        medium=(V2_MEDIUM_40901, V2_MEDIUM_40902),
-        # Retains the tla-v1 u2000 champion as the LARGE baseline and kickstart
-        # teacher until the first 2,000-update tla-v2 run completes. Clear its
-        # native-v3 heuristic tournaments so native-v4 reports never overlay them.
-        large=(replace(LARGE_40902, heuristic_tournaments=()),),
-        anchors=(LARGE_40902.player(2000),),
-        # Worst medium control seed's u351–400 mean (screen-ep2@40901: 9.3% / 4.6%).
-        saturation_ceiling=CombatSaturationCeiling(attack=0.093, block=0.046),
-        heuristic_version="native-v4",
-    ),
+    cohort.version: cohort
+    for cohort in (TLA_V1, TLA_V2, replace(TLA_V2, version="tla-v3"))
 }
 
 

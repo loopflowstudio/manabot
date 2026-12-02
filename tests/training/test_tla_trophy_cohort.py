@@ -1,5 +1,6 @@
-"""The standing cohort resolves verified checkpoint pins without reading R2."""
+"""The standing cohort resolves verified checkpoint pins offline."""
 
+from dataclasses import replace
 from pathlib import Path
 import re
 
@@ -18,6 +19,7 @@ from manabot.recipes.tla_trophy_cohort import (
 
 def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
     for version, selected in COHORTS.items():
+        assert version == selected.version
         for preset in (MEDIUM, LARGE):
             controls = selected.controls(preset)
             assert tuple(control.seed for control in controls) == preset.seeds
@@ -51,13 +53,14 @@ def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
             selected.controls(SMALL)
         assert cohort(version) == selected
 
-    assert RECIPE_VERSION == "tla-v2"
+    assert RECIPE_VERSION == "tla-v3"
     v1 = cohort("tla-v1")
     assert (v1.saturation_ceiling.attack, v1.saturation_ceiling.block) == (0.151, 0.111)
     assert v1.heuristic_version == "native-v3"
-    v2 = cohort()
+    v2 = cohort("tla-v2")
     assert (v2.saturation_ceiling.attack, v2.saturation_ceiling.block) == (0.093, 0.046)
     assert v2.heuristic_version == "native-v4"
+    assert cohort() == replace(v2, version="tla-v3")
 
 
 def test_ledger_names_each_version_and_its_control_runs() -> None:

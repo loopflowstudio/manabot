@@ -33,7 +33,8 @@ from manabot.training.state.game_errors import GameErrorPolicy
 import managym
 
 DEFAULT_MINIBATCH_ROWS = 256
-DEFAULT_EPOCHS = 2
+DEFAULT_EPOCHS = 1
+DEFAULT_LOGIT_Z_LOSS = 1e-4
 DEFAULT_KICKSTART_POLICY_WEIGHT = 0.2
 
 
@@ -86,18 +87,17 @@ def teacher_input(version: str = RECIPE_VERSION, *, name: str = "teacher") -> In
 def settings(config: Config) -> SelfPlay:
     pools = playable("train")
     local = config.device == "cpu"
-    # 5x32 keeps the 6,557,442-parameter budget of w160l8 while aligning head_dim=32
-    # for CUDA bf16 flash attention (validated by validate_training_model).
     model = validate_training_model(
         ModelConfig(
             world=managym.WORLD_SETUP,
-            hidden_dim=160,
+            hidden_dim=384,
             attention_layers=8,
-            num_attention_heads=5,
-            attention_feedforward_dim=1280,
+            num_attention_heads=6,
+            attention_feedforward_dim=1536,
             value_aggregation="masked_mean",
             focus_film=True,
             stream_norm=True,
+            attention_qk_norm=True,
         )
     )
     learning = move_learning(
@@ -109,6 +109,7 @@ def settings(config: Config) -> SelfPlay:
             "min_advantage": 0.01,
             "minibatch_rows": DEFAULT_MINIBATCH_ROWS,
             "epochs": DEFAULT_EPOCHS,
+            "logit_z_loss": DEFAULT_LOGIT_Z_LOSS,
         }
     )
     precision = recommended_training_precision(

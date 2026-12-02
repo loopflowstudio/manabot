@@ -1,4 +1,9 @@
-"""Copy this trial and change one factor. Keep the recipe and preset intact."""
+"""Copy this trial to compare a candidate with the frozen controls.
+
+The two-epoch candidate uses the standing recipe. Its retained controls
+differ in architecture and stabilizers. Include a matched baseline job
+to measure an isolated change.
+"""
 
 from typing import TYPE_CHECKING
 
