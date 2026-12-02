@@ -227,3 +227,7 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 
 ## Review 25 (cecbf1d78)
 - Q1 allocation report location → 1a, separate `rust-allocation-junit` artifact. Passed over 1b (one artifact, distinct filenames): changes the suite artifact layout the card-ownership step reads.
+
+## Review 26 (4cd7f0cec), taken headless
+- Q1 benchmark-feature tests → 1a: one nextest invocation, both named passes required, one `rust-benchmark-junit` report. Passed over 1b (separate invocations/artifacts): two build configs and producers for one feature. Reversible. Pass 30.
+- Finding 2 (630 s gate) → Pass 30: hosted default jobs in CI, sync main, compare at the same parent.

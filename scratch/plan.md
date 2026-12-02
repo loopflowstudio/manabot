@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–29 are built. Local acceptance and PR #696 results
+Status 2026-12-02. Passes 1–29 are built; Pass 30 is next. Local acceptance and PR #696 results
 are recorded below. The released hook check stays with LOO-1142.
 Choices are marked **[review]**.
 
@@ -165,30 +165,43 @@ Choices are marked **[review]**.
   [Run 46845060963](https://github.com/loopflowstudio/manabot/actions/runs/46845060963/job/143335408659)
 
 ### Pass 29 — Done
-
-- `4f089ac30` applies review 25 choice 1a **[review]**. The allocation step
-  uses the shared Rust JUnit publisher and uploads `rust-allocation-junit`
-  when its step output names a report that exists. Card ownership still reads
-  the suite output. Before the fix, the workflow fixture's named allocation
-  failure exited 100 without publishing a path. After the fix, the failure
-  published the configured `reports/rust-checks.xml` with a failure entry.
-  The repair published the exact passing witness in a different fresh store.
-- Four focused pytest cases passed in 9.38 wall s (8.71 CPU-s, one-minute load
-  4.02 to 5.91), including the full-suite report and its ownership consumer.
-  Ruff and Actionlint passed. The repository allocation check published its
-  named pass in 0.23 wall s (0.21 CPU-s, load 5.81 at both boundaries).
-- PR #696's Ubuntu Rust Tests passed in **630 s**, 150 s over the 480 s budget.
-  The full suite took 497 s, allocation 102 s, footprint 0 s, card ownership
-  1 s, suite upload 1 s and allocation upload 2 s. Both downloads contained
-  one root `junit.xml`. The suite reported 2,703 passes including 20 semantic
-  conformance cases, and the allocation artifact contained the one named pass.
+- `4f089ac30`: allocation failures publish `rust-allocation-junit` via the shared
+  publisher (review 25 1a **[review]**); broken fixture exited 100 with a failure
+  report, repair published a fresh pass. PR #696 Ubuntu Rust Tests passed in
+  **630 s** (suite 497 s: build 296 s, tests 198 s; allocation 102 s) against
+  480 s, on a restore-key cache hit with main parent `4433cd324` and 60 more
+  tests than Pass 28's 467 s run. Main at that parent took 445 s (build 235 s,
+  tests 118 s, combined benchmark 67 s). Nothing isolates the workflow's cost.
   [Run 46848134049](https://github.com/loopflowstudio/manabot/actions/runs/46848134049/job/143345888796)
-- The PR merge ref's main parent advanced from `8a44f87b9` to `4433cd324`, and the cache
-  went from an exact hit to a restore-key hit. The full suite ran 60 more
-  tests. Cargo's full-suite build took 296 s, up from 225 s, and nextest's test
-  execution took 198 s, up from 137 s. The job exceeded budget before either
-  upload. This run measures the current gate and does not isolate the effect
-  of the publication change on total runtime. Ubuntu Python Unit passed.
+
+### Pass 30 — Next (review 26)
+Delivers both benchmark-feature checks proven by name, and a Rust gate timing
+compared against main on the same parent.
+1. **One benchmark-feature check** (review 26 Q1 → 1a **[review]**; passed over
+   1b, separate invocations and a third artifact: two build configurations and
+   two producers for one feature). `scripts/verify_plan.py` describes the
+   `benchmark`-feature build once with required tests keyed by nextest binary ID
+   (the allocation integration test and `managym::example/bench_footprint`).
+   One nextest invocation selects both, and the shared pass parser requires
+   each exact pass in that invocation's JUnit. CI replaces the
+   `allocation-check` and bare `cargo test --example bench_footprint` steps with
+   it and uploads `rust-benchmark-junit` (renaming `rust-allocation-junit`;
+   past runs keep theirs). The card guard keeps reading the suite report.
+   Local plans route `managym/examples/bench_footprint.rs` and
+   `benchmark_footprint.rs` edits to the footprint test, and shared build-policy
+   edits (nextest config, `Cargo.lock`, feature manifest) to both.
+   Fixtures: footprint assertion broken (exit 100, report holds failure plus
+   allocation pass, no local receipt); footprint `#[ignore]`d while allocation
+   passes (must fail, today exits 0); repair in a fresh store records both passes.
+2. **CI scheduling.** Drop the two-job Cargo cap from the CI benchmark command
+   (hosted default, as the suite and the pre-branch command use); keep it in the
+   local verifier. `lf sync main` first so the PR and main share a parent.
+3. **Timing.** Record build, test and whole-job time for Ubuntu Rust Tests on the
+   synced head with a comparable cache state, beside main's run at the same
+   parent. If the ordinary suite alone exceeds 480 s on main too, record that as
+   main's budget defect (Deferred), not this Task's; otherwise find which of the
+   branch's gate changes (`--ignore-default-filter`, split steps) costs the time.
+   Hold scratch-only pushes until the timing run completes.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
@@ -259,8 +272,6 @@ machines, or modify `mini-heart`.
 - **LOO-1142** (reviews 3–18 and 24, File Task) owns nested target discovery, a multi-workspace `status` schema and
   target overrides, including seeding a configured alternate `target-dir` (review 18). After it merges, reinstall the hook and check `status --json`
   for `seed.target == "managym/target"` and Cargo reuse on a fresh checkout.
-- **Ubuntu Rust Tests runtime**: the Pass 29 PR run took 630 s against 480 s.
-  Investigate build and suite runtime separately from report publication.
 - **Router coverage beyond Pass 22**: observation-adjacent paths the planner
   still sends to the fallback; CI's full suites catch them. File a Task if a
   review shows the fallback missing a promised check.
