@@ -9,9 +9,8 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–9 are committed. Seventh review found four admission gaps across the
-save boundary; pass 10 unifies attempt and save on one admitted setup. The full
-acceptance command remains for CI.
+Passes 1–10 are committed. Pass 10 closes the four admission gaps from the
+seventh review. The full acceptance command remains for CI.
 
 ## User-visible outcome
 
@@ -182,51 +181,16 @@ observation, learning, roster); save headers carry policy and sampled-roster
 references bound by `Counts.inputs_sha256`; a child verifies them, older saves
 fall back to recipe paths.
 
-### Seventh review: one admitted setup on both sides of the save (pass 10)
+### Seventh review (pass 10, settled)
 
-Seventh review (`scratch/concept-review.page.html`, 5e1292f1a, reviewing
-1fca2cfe5) reproduced four gaps. Both questions taken in the recommended
-direction (*for review*, see Open choices).
+Pass 10 `18802f9aa` binds the authored match or sampled roster, policies, input readings, lookup-buffer digests and behavior in one attempt and save setup, and refuses recovery before the latest committed starting update.
 
-1. **Child can change the fixed match.** Parent (8 Mountain/8 Gray Ogre) saved
-   at update 1; child with 7/9 in its recipe reached update 2 while both
-   archived roots still named 8/8. A same-run retry already refuses. Fixed match
-   lives only in the attempt; only the sampled roster travels in the save.
-2. **Pre-save retry misses the policy input contract.** Interrupted after raw
-   update-0 publish, before save; retry with permanent timestamp reading
-   `rank`→`as_is` published update 1, baseline SHA unchanged. Post-save restore
-   already refuses via `Counts.readings` and lookup buffers.
-3. **Behavior not bound.** Two-seat run resumed at update 1 with
-   `current-self`→`ema-self`; reached update 2 (54 tensors differ raw vs EMA).
-   Restore passes because both open collector `opponent_mode="self"`
-   (`manabot/training/loops/self_play.py:433`, `behavior()` at :513).
-4. **Child with missing pointer rewinds.** Child committed `attempts/1.json`;
-   removing only `out/state/current.json` → retry wrote `attempts/0.json`
-   beside it and reached update 2; `config.json` still says update 1.
-
-**Fix here (pass 10): one `AdmittedSetup` projection shared by attempt and save.**
-Replace the separate pieces (`AdmittedSettings.match`, `TrainingInputs.decks`,
-policy references) with one typed deck input — authored match inline or sampled
-roster reference, one digest/decoder — plus the resolved policy input contract
-(named readings + lookup identity, reusing the existing reading comparison),
-and resolved `behavior`. Write it in the first attempt and new save headers
-(bound by `Counts.inputs_sha256`); one comparison function runs at startup for
-pre-save retry, same-run restore and a child's first admission, before
-publishing, stepping, or touching the child's attempt/state. Keep target,
-device and compatible execution (batch size, export selection) per attempt.
-Older saves without the fields keep today's read path; never infer a fixed
-match from one saved root. For finding 4: once a run has a committed attempt
-with `start_update > 0` (or any committed attempt past zero), require a
-selected recovery state at that boundary or later; if missing, fail naming the
-recorded boundary and archived `inputs/state-<sha256>/`, leave the run intact;
-no automatic rewind. Tests through `self_play`: changed fixed match on a child
-(refuses before writing), unchanged child succeeds, pre-fixed-match save falls
-back; reading change on pre-save retry including interruption after attempt
-commit and before any policy file, then original-contract retry completes with
-baseline bytes unchanged; behavior change refused while a batch-size change at
-the same update is allowed; missing child pointer refuses, restored pointer
-resumes, ordinary fresh run without a save still starts. Delete code paths the
-shared comparison replaces in `resume_training` / `run_record.py`.
+The review reproduced the four failures in `scratch/concept-review.page.html`
+(`5e1292f1a`). The fixed match appears once in `inputs.decks`. To
+reconstruct a fixed run, pass that value as `match`.
+New saves bind the shared setup with `Counts.inputs_sha256`. Saves predating
+it retain their original admission checks. A missing child pointer now names
+the required update and the archived inherited save.
 
 ### Unchanged
 
@@ -274,6 +238,15 @@ cross-backend fixture trains the critic even if the actor filter is empty.
 Ruff and the public API check passed. The local Etude CLI trained to update 1
 and resumed to 2 with explicit stabilizer defaults and a matching saved input
 digest.
+
+Pass 10 verification: 22 focused self-play and kickstart cases passed,
+including pre-publication readings and lookup changes, current-to-EMA refusal
+with compatible execution changes allowed, changed fixed matches on children,
+legacy saves, and missing-pointer refusal followed by successful retry. Five
+portable continuation cases passed across Torch and MLX, including the
+Torch-free MLX path. Ruff and the public API check passed. A local Etude CLI
+run trained to update 1 and resumed to 2 with matching config, attempt and
+save setups and the same digest bound by the saved counts.
 
 The full acceptance command remains for CI.
 

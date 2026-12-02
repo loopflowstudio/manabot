@@ -1,4 +1,4 @@
-at: 660a23ae9cf9edf369822b8030fe11d233a3873f
+at: 18802f9aa6e8ea60c361e631852da3a8ab64f005
 first:
   - path: docs/training.md
     why: Recorded inputs, retry behavior, and continuation limits
@@ -9,15 +9,17 @@ first:
   - path: manabot/training/learning.py
     why: Default z-loss and serialized learning settings
   - path: manabot/training/state/run_record.py
-    why: Typed first admission and verified input companions
-  - path: manabot/training/state/continuation.py
-    why: Saved input references and portable restore checks
+    why: Shared setup, admission comparison, and verified input companions
   - path: manabot/training/loops/self_play.py
-    why: Admission before save, after restore, and across children
+    why: Startup comparison and recovery boundary enforcement
+  - path: manabot/training/state/continuation.py
+    why: Digest-bound setup and portable restore checks
+  - path: manabot/training/state/backend.py
+    why: Lookup-buffer reads for standalone and resumable training
   - path: manabot/training/rollout/collection.py
     why: Collector and run record share a deck digest
   - path: tests/training/test_self_play_loop.py
-    why: Interrupted admission, inherited inputs, and legacy child restore
+    why: Interrupted retries, child admission, and missing-pointer recovery
   - path: tests/training/test_kickstart.py
     why: Retained teacher reproduces uninterrupted training
   - path: tests/training/test_cross_backend_continuation.py
