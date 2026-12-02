@@ -9,9 +9,9 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–9 are committed. The first admission governs retries before the first
-save, and a continued child recovers input references from the inherited save.
-The full acceptance command remains for CI.
+Passes 1–9 are committed. Seventh review found four admission gaps across the
+save boundary; pass 10 unifies attempt and save on one admitted setup. The full
+acceptance command remains for CI.
 
 ## User-visible outcome
 
@@ -175,47 +175,58 @@ policies (recipe path with different bytes refused; damaged copy fails with
 its expected SHA-256), invalid roster companions are rewritten from the
 admitted roster, and `docs/training.md` says continuations keep the objective.
 
-### Sixth review: one admitted setup across the save boundary (pass 9, settled)
+### Sixth review (pass 9, settled)
 
-Sixth review (`scratch/concept-review.html`, 030a6a182, reviewing 0e70d4eca)
-reproduced two gaps. Both questions taken in the recommended direction.
+Pass 9 `660a23ae9`: the typed first attempt governs pre-save retries (model,
+observation, learning, roster); save headers carry policy and sampled-roster
+references bound by `Counts.inputs_sha256`; a child verifies them, older saves
+fall back to recipe paths.
 
-1. **Pre-save retry accepts a changed setup.** Interrupt after update-0
-   publication, before any save; retry at the same address with
-   `attention_qk_norm` true→false and `logit_z_loss` 1e-4→0 → reaches update 1,
-   new attempt records both changes, update-0 policy bytes unchanged. Same with
-   the sampled roster (8 Mountain/8 Gray Ogre → 7/9) → different roster digest
-   committed; after a save the same change fails root replay.
-   `resume_model`/`Counts.learning` checks run only inside Etude's restore
-   callback (`manabot/training/loops/self_play.py` `resume_training`).
-   **Fix here (Q1):** read the first committed attempt (`first_attempt`,
-   `manabot/training/state/run_record.py:454`) as a typed admission and, when
-   present and no save restores, apply the same model / observation / learning
-   comparisons `resume_training` uses, plus fixed-match or sampled-roster
-   digest, before publishing or updating. Keep target and compatible execution
-   settings (batch size, export selection, device) adjustable — do not compare
-   the whole attempt or `learner_digest`. Tests through `self_play`: refusal
-   before the first save, refusal after an interrupted config write (attempt
-   committed, no config.json, no update-0 file), then successful replay with
-   the original settings; earlier attempts and update-0 stay readable.
-2. **Continued child re-opens the recipe path.** Child of a warm-started parent
-   with the source file gone → `FileNotFoundError` before restore; with a
-   different compatible policy at that path → reaches update 2 and records the
-   replacement's SHA-256 beside the archived parent save. `admit_policies`
-   (`run_record.py:286`) consults only the child's own first attempt.
-   **Fix here (Q2):** record the admitted input references (pretrained/teacher
-   `{sha256, companion path}`, roster digest) in the integrity-checked save
-   header (`continuation_header`, `manabot/training/state/continuation.py:186`)
-   and, for a child's first admission, read them from the inherited save and
-   load through the same verified-companion path used on retry. The save owns
-   trainable tensors. Saves without the references (written before this pass)
-   fall back to today's recipe-path admission. Tests: child with source gone,
-   child with different bytes at the path (refused), retry after the child has
-   committed its own record. *For review:* passed over resolving the parent's
-   record by experiment/run name — Etude's source key does not name the exact
-   storage address and copied output can hold several ancestors.
-   Both the first-admission meaning and the save's reference fields become
-   persistent contracts once shipped.
+### Seventh review: one admitted setup on both sides of the save (pass 10)
+
+Seventh review (`scratch/concept-review.page.html`, 5e1292f1a, reviewing
+1fca2cfe5) reproduced four gaps. Both questions taken in the recommended
+direction (*for review*, see Open choices).
+
+1. **Child can change the fixed match.** Parent (8 Mountain/8 Gray Ogre) saved
+   at update 1; child with 7/9 in its recipe reached update 2 while both
+   archived roots still named 8/8. A same-run retry already refuses. Fixed match
+   lives only in the attempt; only the sampled roster travels in the save.
+2. **Pre-save retry misses the policy input contract.** Interrupted after raw
+   update-0 publish, before save; retry with permanent timestamp reading
+   `rank`→`as_is` published update 1, baseline SHA unchanged. Post-save restore
+   already refuses via `Counts.readings` and lookup buffers.
+3. **Behavior not bound.** Two-seat run resumed at update 1 with
+   `current-self`→`ema-self`; reached update 2 (54 tensors differ raw vs EMA).
+   Restore passes because both open collector `opponent_mode="self"`
+   (`manabot/training/loops/self_play.py:433`, `behavior()` at :513).
+4. **Child with missing pointer rewinds.** Child committed `attempts/1.json`;
+   removing only `out/state/current.json` → retry wrote `attempts/0.json`
+   beside it and reached update 2; `config.json` still says update 1.
+
+**Fix here (pass 10): one `AdmittedSetup` projection shared by attempt and save.**
+Replace the separate pieces (`AdmittedSettings.match`, `TrainingInputs.decks`,
+policy references) with one typed deck input — authored match inline or sampled
+roster reference, one digest/decoder — plus the resolved policy input contract
+(named readings + lookup identity, reusing the existing reading comparison),
+and resolved `behavior`. Write it in the first attempt and new save headers
+(bound by `Counts.inputs_sha256`); one comparison function runs at startup for
+pre-save retry, same-run restore and a child's first admission, before
+publishing, stepping, or touching the child's attempt/state. Keep target,
+device and compatible execution (batch size, export selection) per attempt.
+Older saves without the fields keep today's read path; never infer a fixed
+match from one saved root. For finding 4: once a run has a committed attempt
+with `start_update > 0` (or any committed attempt past zero), require a
+selected recovery state at that boundary or later; if missing, fail naming the
+recorded boundary and archived `inputs/state-<sha256>/`, leave the run intact;
+no automatic rewind. Tests through `self_play`: changed fixed match on a child
+(refuses before writing), unchanged child succeeds, pre-fixed-match save falls
+back; reading change on pre-save retry including interruption after attempt
+commit and before any policy file, then original-contract retry completes with
+baseline bytes unchanged; behavior change refused while a batch-size change at
+the same update is allowed; missing child pointer refuses, restored pointer
+resumes, ordinary fresh run without a save still starts. Delete code paths the
+shared comparison replaces in `resume_training` / `run_record.py`.
 
 ### Unchanged
 
@@ -302,6 +313,13 @@ Demo: `uv run etude train manabot/recipes/local.py`, then open
   Etude supplies it.
 
 ## Open choices for ship-review
+
+- Attempt and save share one admitted setup: deck input (fixed match or
+  sampled roster), policy input contract and rollout behavior; target and
+  compatible execution stay per attempt (seventh review Q1). Encoding is
+  durable once saves carry it.
+- A recorded child with no selected save stops at its inherited boundary and
+  names its archived save; no automatic rewind (seventh review Q2).
 
 - The first admission fixes model, observation, objective and input
   identities until a save carries them; target and compatible execution
