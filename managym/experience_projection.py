@@ -586,6 +586,9 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
                 if entry.characteristics is not None
                 else data["definition_names"][str(entry.source_card_registry_key)]
             ),
+            "object_id": (
+                entry.object_id if entry.characteristics is not None else None
+            ),
             "source_permanent": entry.source_permanent_id,
             "ability_index": entry.ability_index,
             "chosen_mode": entry.chosen_mode,

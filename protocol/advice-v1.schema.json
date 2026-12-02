@@ -4737,6 +4737,20 @@
           "title": "Mana Spent",
           "type": "integer"
         },
+        "object_id": {
+          "anyOf": [
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Object Id"
+        },
         "source_permanent": {
           "anyOf": [
             {

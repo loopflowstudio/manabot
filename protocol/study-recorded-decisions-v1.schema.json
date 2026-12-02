@@ -3446,6 +3446,15 @@
           "format": "uint32",
           "minimum": 0
         },
+        "object_id": {
+          "description": "A spell's object id: the `id` of its card in the owner's `stack` list.\nOmitted for abilities and in frames recorded before it was carried.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
         "source_permanent": {
           "type": [
             "integer",

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { ExperienceFrame, PermanentState } from '$lib/types';
-import { NO_RIBBON_OVERRIDES, fitRow, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, boardView, unpilePlanned, type PermanentItem, type PileShape, type BoardView } from './view';
+import { NO_RIBBON_OVERRIDES, fitRow, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackName, stackSubjectName, boardView, unpilePlanned, type PermanentItem, type PileShape, type BoardView } from './view';
 import { decidesBy, shortName } from '$lib/opponent-name';
 import { counterTerms, permissionTerms } from './inspect';
 
@@ -513,6 +513,7 @@ describe('the spell being cast', () => {
     context.source = { entity_id: land.id, subject: { kind: 'object', id: { entity: land.id, incarnation: 0 } }, display_id: land.id, label: land.name ?? "Land" };
     const view = boardView(frame, PLAYERS);
     expect(view.stack[0]).toMatchObject({ announcing: 'activated_ability', card: null, entry: { source_permanent: land.id } });
+    expect(stackName(view.stack[0])).toBe(`${possessive(land.name ?? 'Land')} ability`);
     expect(permanents(view).map(item => item.permanent.id)).toContain(land.id);
   });
 
@@ -525,6 +526,54 @@ describe('the spell being cast', () => {
     ];
     const view = boardView(frame, PLAYERS);
     expect(view.stack.map(item => item.entry.id)).toEqual([202, 201]);
+  });
+
+  /** Two Opts: native stack 85 is card 73, stack 84 is card 23. */
+  function twoOpts(objectIds: boolean): ExperienceFrame {
+    const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
+    frame.projection.decision_context = undefined;
+    const base = frame.projection.agent.hand[0];
+    frame.projection.agent.stack = [23, 73].map(id => ({ ...base, id, name: 'Opt', zone: 'STACK' }));
+    frame.projection.opponent.stack = [];
+    frame.projection.stack_objects = [
+      { id: 85, kind: 'spell', controller: 0, label: 'Opt', ...(objectIds ? { object_id: 73 } : {}) },
+      { id: 84, kind: 'spell', controller: 0, label: 'Opt', ...(objectIds ? { object_id: 23 } : {}) },
+    ];
+    return frame;
+  }
+
+  it('joins each spell to its card by object id', () => {
+    const view = boardView(twoOpts(true), PLAYERS);
+    expect(view.stack.map(item => [item.entry.id, item.card?.id])).toEqual([[85, 73], [84, 23]]);
+  });
+
+  it('leaves two same-named spells of an older frame unjoined rather than guess, and lists each once', () => {
+    const view = boardView(twoOpts(false), PLAYERS);
+    expect(view.stack.map(item => [item.entry.id, item.card])).toEqual([[85, null], [84, null]]);
+  });
+
+  it('joins a lone spell of an older frame by its name', () => {
+    const frame = twoOpts(false);
+    frame.projection.agent.stack = frame.projection.agent.stack.slice(0, 1);
+    frame.projection.stack_objects = frame.projection.stack_objects!.slice(0, 1);
+    expect(boardView(frame, PLAYERS).stack.map(item => item.card?.id)).toEqual([23]);
+  });
+
+  it('names an ability by its description and pictures its source while that is on the battlefield', () => {
+    const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
+    frame.projection.decision_context = undefined;
+    const source = frame.projection.agent.battlefield[0];
+    frame.projection.stack_objects = [
+      { id: 90, kind: 'triggered_ability', controller: 0, label: 'You gain 3 life', source_permanent: source.id },
+      { id: 89, kind: 'activated_ability', controller: 0, label: 'You gain 3 life', source_permanent: 9999 },
+    ];
+    const [present, departed] = boardView(frame, PLAYERS).stack;
+    expect(stackName(present)).toBe('You gain 3 life');
+    expect(present.source?.id).toBe(source.id);
+    expect(stackSubjectName(present)).toBe(source.name);
+    expect(stackName(departed)).toBe('You gain 3 life');
+    expect(departed.source).toBeNull();
+    expect(stackSubjectName(departed)).toBeNull();
   });
 
   it('draws blockers opposite the attackers they block without reordering idle boards', () => {

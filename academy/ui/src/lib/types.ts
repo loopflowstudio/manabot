@@ -329,6 +329,8 @@ export interface StackEntryView {
   kind: string;
   controller: number;
   label: string;
+  /** A spell's object id: the `id` of its card in the owner's `stack` list. Absent in older frames. */
+  object_id?: number;
   source_permanent?: number;
   ability_index?: number;
   chosen_mode?: number;

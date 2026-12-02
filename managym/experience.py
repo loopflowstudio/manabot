@@ -694,6 +694,10 @@ class StackEntryView(ProtocolModel):
     kind: str
     controller: UInt8
     label: str
+    # A spell's object id: the `id` of its card in the owner's `stack` list.
+    object_id: UInt32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     source_permanent: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

@@ -70,3 +70,11 @@ def test_untargeted_entries_omit_targets() -> None:
     view["stack_objects"][0]["targets"] = []
     dumped = LegacyHeroObservation.model_validate(view).model_dump(mode="json")
     assert "targets" not in dumped["stack_objects"][0]
+
+
+def test_spell_entry_names_its_card_on_the_stack() -> None:
+    env, _ = targeted_bolt(want_permanent=False)
+    view = decision_surface_view(env, 0)
+    [entry] = view["stack_objects"]
+    [card] = [card for side in ("agent", "opponent") for card in view[side]["stack"]]
+    assert entry["object_id"] == card["id"]

@@ -36,7 +36,7 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
   const context = frame.projection.decision_context;
   const creature = askedCreature(frame, view);
   const source = context?.source?.label ?? null;
-  const top = view.stack[0] ? stackName(view.stack[0].entry) : null;
+  const top = view.stack[0] ? stackName(view.stack[0]) : null;
   switch (frame.action_space) {
     case 'PRIORITY':
       if (top) return `${top} is on the stack. Respond, or ${keys ? 'Space to ' : ''}let it resolve`;
@@ -200,7 +200,7 @@ export function primaryLabel(frame: ExperienceFrame, view: BoardView, preview: P
     if (full) return { text: full.split(' · ')[0], description: `${offer}: ${full.slice('Auto pay '.length)}` };
     return { text: offerText(primary.offer), description: offerText(primary.offer) };
   }
-  const top = view.stack[0] ? stackName(view.stack[0].entry) : null;
+  const top = view.stack[0] ? stackName(view.stack[0]) : null;
   // A card name is never cut: when it does not fit beside the verb, the
   // button says the verb and the prompt line above names what resolves.
   if (top) return { text: `Resolve ${top}`.length <= PRIMARY_CHARS ? `Resolve ${top}` : 'Resolve', description: `${offer}: let ${top} resolve` };

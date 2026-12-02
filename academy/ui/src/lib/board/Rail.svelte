@@ -19,7 +19,7 @@
   import { formatScore, markText, type DecisionMark } from '$lib/analysis';
   import ManaText from './ManaText.svelte';
   import Thumb from './Thumb.svelte';
-  import { stackName, stackProvenance, type PlacedOffer, type StackItem, type BoardView } from './view';
+  import { stackName, stackProvenance, stackSubjectName, type PlacedOffer, type StackItem, type BoardView } from './view';
 
   interface Props {
     view: BoardView;
@@ -192,9 +192,9 @@
     return '';
   }
 
-  /** A spell is its card on the stack; an ability stands for the permanent it came from. */
+  /** A spell is its card on the stack; an ability stands for its source while that is on the battlefield. */
   function stackSubjects(item: StackItem): ObjectRenderId[] {
-    const entity = item.card?.id ?? item.entry.source_permanent;
+    const entity = item.card?.id ?? item.source?.id;
     return entity === undefined ? [] : [{ entity, incarnation: 0 }];
   }
 
@@ -341,14 +341,14 @@
                 data-travel-id={item.card ? `card:${item.card.id}` : `stack:${item.entry.id}`}
                 data-travel-source={item.entry.source_permanent !== undefined ? `perm:${item.entry.source_permanent}` : undefined}
                 data-travel-side={mine(item.entry.controller) ? 'you' : 'opponent'}
-                data-travel-name={item.card?.name ?? item.entry.label.split(' — ')[0]}
+                data-travel-name={stackSubjectName(item) ?? stackName(item)}
                 aria-label={`${item.entry.label}${provenance.map(tag => `, ${tag}`).join('')}${targets.length ? `, targeting ${targets.join(' and ')}` : ''}${damageHistory ? `. ${damageHistory}` : ''}, ${mine(item.entry.controller) ? 'yours' : opponentName + "'s"}${item.offers.length ? ` — ${item.offers.map(placed => placed.offer.label).join('; ')}` : ''}`}
                 onclick={event => onstack(item, event.currentTarget)}
-                {...hover(item.card?.name ?? item.entry.label, stackSubjects(item))}>
-                <Thumb name={item.card?.name ?? item.entry.label} />
+                {...hover(stackSubjectName(item) ?? stackName(item), stackSubjects(item))}>
+                <Thumb name={stackSubjectName(item)} />
                 <span class="entry-text">
                   <span class="entry-title">
-                    <span class="truncate entry-name"><ManaText text={stackName(item.entry)} size={13} /></span>
+                    <span class="truncate entry-name"><ManaText text={stackName(item)} size={13} /></span>
                     {#each provenance as tag (tag)}<span class="tag type-caption" data-testid="stack-provenance">{tag}</span>{/each}
                   </span>
                   {#if targets.length}<span class="type-caption targets" data-testid="stack-targets">→ {targets.join(', ')}</span>{/if}
