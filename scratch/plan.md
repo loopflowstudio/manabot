@@ -268,7 +268,7 @@ an empty candidate list for ordinary sources; coupled boards still discount
 delve natively (graveyard less later `Exile` counts) and do not withhold a
 chosen forage card from the native delve — both are R4 work.
 
-### Slice 20b — R4, R5: built (see commit after 0cc46a8be)
+### Slice 20b — R4, R5: built (`e9fc4f998`)
 Coupled search withholds reserved graveyard cards (`CoupledPayment.cards`,
 fed by `reserve_cards` and the game's pending reservations before the fork
 drops them) from exile, delve and mana-exile picks; whole-cost fallback in
@@ -279,11 +279,12 @@ reads the board. Tests: `coupled_board_leaves_the_card_a_graveyard_mana_ability_
 fix), discount test extended to completion. Engine lib debug: 614 passed
 (possibly compiled before the `withhold` tidy; rerun the new tests).
 
-### Slice 20c — release check: next
-Confirm engine lib + vow/blb/tdm roots in debug, rebuild the extension,
-`uv run --extra dev python scripts/refresh_academy_fixtures.py`, pinned
-pilot and public API check. Leftover: `ManaActivation` still stores empty
-candidate lists for ordinary sources; R1 bargain branch lacks the casting
+### Slice 20c — release check: built (no code change)
+Debug: engine lib 614, vow 61, a_c (blb) 77, tdm 21. Extension rebuilt;
+Academy fixture refresh changed only per-run match ids/frame hashes (digests
+identical), so discarded. Public API check and pinned pilot pass. Leftovers
+for review: `ManaActivation` still stores empty candidate lists for ordinary
+sources; R1 bargain branch of `can_pay_cast_with_targets` lacks the casting
 reservation.
 
 ## Deferred findings
