@@ -1,5 +1,6 @@
 from importlib.machinery import EXTENSION_SUFFIXES
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -11,7 +12,7 @@ from scripts import verify_plan
 @pytest.fixture
 def checkout(tmp_path: Path) -> Path:
     verify_plan.git(tmp_path, "init")
-    (tmp_path / ".gitignore").write_text(".cache/\n*.so\n")
+    (tmp_path / ".gitignore").write_text(".cache/\n__pycache__/\n*.so\n")
     (tmp_path / "tracked.txt").write_text("committed\n")
     verify_plan.git(tmp_path, "add", ".")
     commit(tmp_path)
@@ -50,6 +51,7 @@ def test_slot_admission_selects_rust_slot_and_python_snapshot_checks(
         in slots.filterset
     )
     assert verify_plan.VECTOR_SNAPSHOTS in plan.python
+    assert plan.extension_command() is not None
     assert plan.wider == ()
 
 
@@ -70,6 +72,110 @@ def test_shared_or_unmapped_changes_widen_the_plan(tmp_path: Path, path: str) ->
     assert any(check.filterset == "binary(=rules_tests)" for check in plan.rust)
     assert any(check.filterset == "binary(=conformance_tests)" for check in plan.rust)
     assert "tests/env/test_observation.py" in plan.python
+
+
+@pytest.mark.parametrize(
+    ("path", "builds_extension"),
+    (
+        ("managym/Cargo.lock", True),
+        ("managym/state/Cargo.toml", True),
+        ("managym/pyproject.toml", True),
+        ("pyproject.toml", True),
+        ("managym/state/src/player.rs", True),
+        ("managym/tests/rules/payment.rs", False),
+        ("manabot/env/observation.py", False),
+    ),
+)
+def test_extension_build_requires_native_inputs_and_python_checks(
+    tmp_path: Path, path: str, builds_extension: bool
+) -> None:
+    plan = verify_plan.build_plan(tmp_path, (path,))
+    assert (plan.extension_command() is not None) == builds_extension
+
+
+def test_missing_exact_rust_test_fails_even_with_one_match(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    slots = verify_plan.engine_tests(("agent::slot_exists", "agent::slot_missing"))
+    plan = verify_plan.VerificationPlan((), (), (slots,), ())
+
+    def list_tests(
+        command: tuple[str, ...], *, cwd: Path, env: dict[str, str]
+    ) -> bytes:
+        assert command == slots.command("list")
+        assert command[-1] == slots.command()[-1]
+        return json.dumps(
+            {
+                "rust-suites": {
+                    "managym-engine": {
+                        "testcases": {
+                            "agent::slot_exists": {
+                                "filter-match": {"status": "matches"}
+                            }
+                        }
+                    }
+                }
+            }
+        ).encode()
+
+    monkeypatch.setattr(subprocess, "check_output", list_tests)
+    with pytest.raises(
+        ValueError, match=r"Missing exact Rust tests.*agent::slot_missing"
+    ):
+        verify_plan.execute_plan(tmp_path, plan, {})
+
+
+def test_binding_must_build_before_pytest_can_record_a_pass(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bindings = checkout / "managym/src/python/bindings.rs"
+    bindings.parent.mkdir(parents=True)
+    bindings.write_text("// original binding\n")
+    package = checkout / "managym"
+    (package / "__init__.py").touch()
+    extension = package / f"_managym{EXTENSION_SUFFIXES[0]}"
+    extension.write_bytes(b"prebuilt")
+    test_dir = checkout / "tests/env"
+    test_dir.mkdir(parents=True)
+    (test_dir / "test_vector_snapshot_slots.py").write_text(
+        "from pathlib import Path\n\n"
+        "def test_snapshot() -> None:\n"
+        "    Path('.cache/pytest-ran').touch()\n"
+        f"    assert Path({str(extension)!r}).read_bytes() == b'rebuilt'\n"
+    )
+    (test_dir / "test_game_snapshot.py").touch()
+    verify_plan.git(checkout, "add", ".")
+    commit(checkout)
+
+    binaries = checkout / ".cache/bin"
+    binaries.mkdir(parents=True)
+    uv = binaries / "uv"
+    uv.write_text(
+        "#!/bin/sh\n"
+        '[ "$1 $2 $3 $4" = "run --no-sync maturin develop" ] || exit 99\n'
+        'case "$(cat managym/src/python/bindings.rs)" in\n'
+        "  compile_error!*) exit 101 ;;\n"
+        "esac\n"
+        f'printf rebuilt > "managym/{extension.name}"\n'
+    )
+    uv.chmod(0o755)
+    monkeypatch.setenv("PATH", str(binaries) + os.pathsep + os.environ["PATH"])
+    receipt = checkout / ".cache/verify-plan.json"
+    pytest_ran = checkout / ".cache/pytest-ran"
+    bindings.write_text('compile_error!("broken binding");\n')
+
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        verify_plan.run(checkout, "HEAD")
+    assert failure.value.returncode == 101
+    assert not pytest_ran.exists()
+    assert not receipt.exists()
+
+    bindings.write_text("// fixed binding\n")
+    verify_plan.run(checkout, "HEAD")
+    assert pytest_ran.exists()
+    result = json.loads(receipt.read_text())
+    assert not result["reused"]
+    assert result["inputs"]["extension"]["sha256"] == verify_plan.file_digest(extension)
 
 
 def test_diff_includes_commits_index_worktree_and_untracked_files(

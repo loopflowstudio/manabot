@@ -18,29 +18,38 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import time
+from typing import Literal
 from xml.etree import ElementTree
 
 
-@dataclass(frozen=True, order=True)
+@dataclass(frozen=True)
 class RustCheck:
     package: str
     target: tuple[str, ...]
-    filterset: str
+    selection: str | tuple[str, ...]
 
-    def command(self) -> tuple[str, ...]:
+    @property
+    def filterset(self) -> str:
+        if isinstance(self.selection, str):
+            return self.selection
+        return " | ".join(f"test(={name})" for name in self.selection)
+
+    def command(self, action: Literal["list", "run"] = "run") -> tuple[str, ...]:
+        options = (
+            ("--message-format", "json")
+            if action == "list"
+            else ("--test-threads", "2", "--no-tests", "fail")
+        )
         return (
             "cargo",
             "nextest",
-            "run",
+            action,
             "--locked",
             "--profile",
             "ci",
             "--cargo-profile",
             "test",
-            "--test-threads",
-            "2",
-            "--no-tests",
-            "fail",
+            *options,
             "--user-config-file",
             "none",
             "-p",
@@ -58,6 +67,23 @@ class VerificationPlan:
     rust: tuple[RustCheck, ...]
     python: tuple[str, ...]
 
+    def extension_command(self) -> tuple[str, ...] | None:
+        if not self.python or not any(map(native_build_input, self.changed)):
+            return None
+        return (
+            "uv",
+            "run",
+            "--no-sync",
+            "maturin",
+            "develop",
+            "--locked",
+            "--skip-install",
+            "--manifest-path",
+            "managym/Cargo.toml",
+            "--features",
+            "python",
+        )
+
     def python_command(self) -> tuple[str, ...]:
         return (sys.executable, "-m", "pytest", "-o", "addopts=", "-q", *self.python)
 
@@ -66,13 +92,15 @@ def rust_binary(name: str, package: str = "managym") -> RustCheck:
     return RustCheck(package, ("--test", name), f"binary(={name})")
 
 
-def engine_tests(filterset: str) -> RustCheck:
-    return RustCheck("managym-engine", ("--lib",), filterset)
+def engine_tests(selection: str | tuple[str, ...]) -> RustCheck:
+    return RustCheck("managym-engine", ("--lib",), selection)
 
 
 VECTOR_SLOTS = engine_tests(
-    "test(=agent::vector_env::tests::slot_load_adapters_preserve_write_and_result_order)"
-    " | test(=agent::vector_env::tests::fresh_setups_commit_only_after_admission_and_persist_on_the_slot)"
+    (
+        "agent::vector_env::tests::slot_load_adapters_preserve_write_and_result_order",
+        "agent::vector_env::tests::fresh_setups_commit_only_after_admission_and_persist_on_the_slot",
+    )
 )
 VECTOR = engine_tests("test(~agent::vector_env::tests::)")
 VECTOR_SNAPSHOTS = "tests/env/test_vector_snapshot_slots.py"
@@ -84,6 +112,14 @@ BROAD_PYTHON = (
     "tests/infra/test_ci_selection.py",
     "tests/model/test_prepare_rows.py",
 )
+
+
+def native_build_input(path: str) -> bool:
+    manifests = {"Cargo.toml", "Cargo.lock", "pyproject.toml"}
+    return path in manifests or (
+        path.startswith("managym/")
+        and (path.endswith(".rs") or Path(path).name in manifests)
+    )
 
 
 def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
@@ -159,7 +195,10 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     if VECTOR in rust:
         rust.discard(VECTOR_SLOTS)
     return VerificationPlan(
-        changed, tuple(wider), tuple(sorted(rust)), tuple(sorted(python))
+        changed,
+        tuple(wider),
+        tuple(sorted(rust, key=RustCheck.command)),
+        tuple(sorted(python)),
     )
 
 
@@ -307,6 +346,24 @@ def receipt_inputs(
 
 def execute_plan(root: Path, plan: VerificationPlan, env: dict[str, str]) -> None:
     for check in plan.rust:
+        if isinstance(check.selection, tuple):
+            inventory_command = check.command("list")
+            print(f"(cd managym && {shlex.join(inventory_command)})", flush=True)
+            inventory = json.loads(
+                subprocess.check_output(
+                    inventory_command, cwd=root / "managym", env=env
+                )
+            )
+            selected = {
+                name
+                for suite in inventory["rust-suites"].values()
+                for name, test in suite.get("testcases", {}).items()
+                if test["filter-match"]["status"] == "matches"
+            }
+            if missing := sorted(set(check.selection) - selected):
+                raise ValueError(
+                    f"Missing exact Rust tests in {check.package}: {', '.join(missing)}"
+                )
         command = check.command()
         print(f"(cd managym && {shlex.join(command)})", flush=True)
         subprocess.run(command, cwd=root / "managym", env=env, check=True)
@@ -350,7 +407,21 @@ def run(root: Path, base: str | None) -> None:
 
         env = {**os.environ, "CARGO_BUILD_JOBS": "2"}
         env.pop("PYTEST_ADDOPTS", None)
+        extension_command = plan.extension_command()
+        if extension_command:
+            tree_before_build = tree_digest(root)
+            print(shlex.join(extension_command), flush=True)
+            subprocess.run(extension_command, cwd=root, env=env, check=True)
         inputs = receipt_inputs(root, plan, env)
+        if extension_command:
+            if inputs["tree_sha256"] != tree_before_build:
+                raise ValueError(
+                    "Verification inputs changed during the extension build. Run it again."
+                )
+            if inputs["extension"] is None:
+                raise ValueError(
+                    "The dev build produced no importable managym extension."
+                )
         key = json_digest(inputs)
         reused = prior_key == key
         if not reused:
@@ -396,7 +467,16 @@ def main() -> int:
                         "changed": plan.changed,
                         "wider": plan.wider,
                         "cargo_build_jobs": 2,
-                        "rust": [check.command() for check in plan.rust],
+                        "build_extension": plan.extension_command(),
+                        "rust": [
+                            check.command(action)
+                            for check in plan.rust
+                            for action in (
+                                ("list", "run")
+                                if isinstance(check.selection, tuple)
+                                else ("run",)
+                            )
+                        ],
                         "python": plan.python_command() if plan.python else None,
                     },
                     indent=2,

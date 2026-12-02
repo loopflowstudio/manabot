@@ -135,8 +135,9 @@ uv run --no-project python "$HOOK" status --json  # machine-readable status and 
 
 ### Verify a diff locally
 
-From the repository root, with the development environment and
-`cargo-nextest` installed, preview or run the focused checks for the current diff.
+From the repository root, preview or run the focused checks for the current
+diff. Use the prepared development environment and install `cargo-nextest`.
+Include `--extra play` when syncing the environment to install Maturin.
 
 ```bash
 uv run --no-sync python scripts/verify_plan.py plan
@@ -151,17 +152,21 @@ vector snapshot and capacity tests. Lockfiles, shared types and paths outside
 the focused mappings add representative rules, conformance and Python checks.
 The full suites run at the CI gate.
 
-Rebuild the extension after native edits before running Python checks.
-The command uses the current uv environment and the extension it resolves in
-that checkout. It runs one Cargo command at a time with `CARGO_BUILD_JOBS=2`
-and two nextest test threads. Python tests run after Rust tests.
+When the plan selects Python checks and the diff touches native Rust sources or
+build manifests, it runs `maturin develop` with the dev profile before looking
+up a receipt. Cargo reuses a current build. The command uses the prepared uv
+environment and fingerprints the rebuilt extension from this checkout. It runs
+one Cargo command at a time with `CARGO_BUILD_JOBS=2` and two nextest test
+threads. Exact Rust test names must all appear in the nextest inventory.
+Python tests run after Rust tests.
 
 `.cache/verify-plan.json` records the last passing plan, elapsed time and
 whether a result was reused. Reuse requires the same checkout, source tree,
 plan and runtime inputs. These include the extension digest and interpreter
 for Python checks, and the Rust toolchain, Cargo configuration, default
-features and test profile for Rust checks. Failed, interrupted and empty
-checks leave no passing receipt. A receipt belongs to its worktree.
+features and test profile for Rust checks. Failed builds, failed or interrupted
+checks, and empty plans leave no passing receipt. A receipt belongs to its
+worktree.
 
 ### Targeted checks
 
