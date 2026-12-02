@@ -127,3 +127,8 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     resolution prompt after the last enclosing announcement is paid (mana
     activation concealment ends at paid costs); a loyalty ability stores one
     combined signed loyalty cost once locked. See plan Pass 11.
+28. **Pass 11 rules readers.** Both samplers already read the same live
+    library exposure as observations. The activation closes its announcement
+    at paid costs and lets that shared read pick up the new top. The loyalty
+    cost folds the same-source add/remove terms that MTG-543 exposes through
+    its activation cost accessors, and locks the sum in `CostComponent::Loyalty`.

@@ -1,4 +1,4 @@
-at: fbe89588d1d1687d8649a91e22aed611387eb9a3
+at: 1d5c7ea7c48bac2e15d4eff4434546149aa4b313
 first:
   - path: managym/README.md
     why: Ledger statuses, test paths and guard commands
@@ -12,16 +12,20 @@ first:
     why: Combat trigger subjects, counterparts and delayed effects
   - path: managym/state/src/card.rs
     why: Static restrictions, loyalty costs and layer counts
+  - path: managym/state/src/permanent.rs
+    why: Affordability of the combined loyalty cost
   - path: managym/state/src/predicate.rs
     why: Color exclusion, ability presence and mana value
   - path: managym/src/flow/knowledge.rs
     why: Operation-owned concealment and exposure reconciliation
   - path: managym/src/flow/play.rs
-    why: Cast and activation admission and completion
+    why: Cast admission, loyalty cost adjustment and X bounds
   - path: managym/src/flow/mana.rs
-    why: Nested payments and their mana production boundaries
+    why: Mana costs close their announcement before output choices
   - path: managym/src/flow/decision.rs
     why: Continuations finish payments before resuming their callers
+  - path: managym/src/flow/selection_sampling.rs
+    why: Shared exposure pins for both hidden-world samplers
   - path: managym/src/state/hash.rs
     why: Hashing concealment of changed tops
   - path: managym/src/flow/statics.rs
@@ -35,7 +39,7 @@ first:
   - path: managym/src/agent/observation.rs
     why: Public and privately visible library cards
   - path: managym/src/flow/payment.rs
-    why: Fixed loyalty symbol costs and cycling activations
+    why: Lock and pay one signed loyalty cost
   - path: managym/src/flow/layers.rs
     why: Ability predicates and hand-size dependencies
   - path: managym/src/flow/block_requirements.rs
@@ -55,11 +59,11 @@ first:
   - path: managym/cards/tests/cards/tla.rs
     why: Yue casts Altar's Reap through the rules operation
   - path: managym/cards/tests/cards/dgm.rs
-    why: Library access through mana, casts and draws
+    why: Library access and sampling through nested mana payment
   - path: managym/cards/tests/cards/bfz.rs
     why: Void Winnower matches blocker offers and Academy details
   - path: managym/cards/tests/cards/mh2.rs
-    why: Locked loyalty through a change of control
+    why: Combined loyalty offers, X bounds and trigger thresholds
   - path: managym/tests/rules/cr_509_blockers.rs
     why: Block trigger counts and bound creatures
   - path: managym/tests/rules/cr_704_sba.rs

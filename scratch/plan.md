@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1–10 are implemented; Pass 11 fixes the sixth concept review (at `9f24b1236`). The published Linux Engine Budget check remains the performance gate. [Report](report.md)
+**Status (2026-12-01).** Passes 1–11 are implemented. The published Linux Engine Budget check remains the performance gate. [Report](report.md)
 
 ## User-visible outcome
 
@@ -243,18 +243,11 @@ Block occurrence counts, exhaustive ability predicates, library-top visibility, 
 
 ### Pass 10 — Rules-operation concealment, sourced block prohibitions, locked loyalty and shared hand size in `fbe89588d`
 
-### Pass 11 — Sixth concept review fixes (next)
-
-Delivers, in one pass (`scratch/concept-review.page.html`):
-
-1. **Reveal at paid mana activation.** Retire the activation's concealment at the transition from paid costs to output in `managym/src/flow/mana.rs` (~5449–5476) / `decision.rs` (~2605–2617), before building `ManaChoice`; reconcile the exposed object once for observation, presentation and both samplers (`selection_sampling.rs` ~432). Extend the regression in `managym/cards/tests/cards/dgm.rs` (~331) with three expectations: standalone sacrifice-for-mana color choice shows the top to both seats; the same ability paying Prophetic Prism's cost keeps it hidden; Prism's own color choice after its cost shows it; a spell payment keeps concealment until cast. Check exact fork and viewer projection agree.
-2. **One combined loyalty cost.** Compute one signed delta from the printed symbol, Carth-style modifiers and same-source additional loyalty costs (`CostComponent::Loyalty`; `state/src/permanent.rs` ~298, `payment.rs` ~1464, `decision.rs` ~1649); use its minimum for offer feasibility and X bounds, lock it at payment, emit one counter-change event, store it for the stack record and loyalty-activation trigger. Zero stays an activated loyalty ability; non-loyalty counter costs keep their own events. Tests in `managym/cards/tests/cards/mh2.rs` (~138): `[-3]`+Carth+add-two/remove-one pays `[-1]` and Way of the Mind Sculptor does not trigger past its threshold; `[-1]`+Carth+add-two/remove-two is offered at one loyalty and owes zero. Keep Carth's leave/control-change witnesses. MTG-543 ([PR #670](https://github.com/loopflowstudio/manabot/pull/670), open) migrates payment costs; keep the reader so each loyalty term is consumed once and the later merge is mechanical.
-3. Refresh any active receipts, Academy fixtures and pinned pilot that move; old receipts keep their bytes.
-
-Teaches whether the concealment boundary is now owned in one place. If a seventh review finds another concealment boundary, defer remaining edge cases to a follow-on Task rather than iterating again.
+### Pass 11 — Mana exposure at paid costs and one combined loyalty cost in `1d5c7ea7c`
 
 ## Deferred findings
 
+- Further library-top concealment boundaries found in the seventh review belong in a follow-on Task.
 - **CR 111.4 token-name derivation** (concept review finding 4): unnamed tokens should derive their name from subtypes + "Token"; only named tokens (Boo, Tarmogoyf, Ajani's Pridemate, Marit Lage) store one, and the Scryfall check compares printed names separately. ~50 token names change and they feed the naming vocabulary checkpoints record, so it needs `token_renames.rs` handling and a pinned-pilot check. Filed as the bug Task named on the ignored 111.4 #1 test.
 - **Unify `LayerCount` and `EffectValue`** beyond the shared hand-size read of Pass 10: needs a review of which values are safe inside layer evaluation.
 - **Convert existing actor-in-name statics** (`OpponentsCastOnlyFromHand`, `PlayersCantGainLife`, `OpponentsEnterTapped`) to the field shape of decision 1; token renames, own change.

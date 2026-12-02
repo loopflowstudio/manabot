@@ -372,6 +372,32 @@ collected earlier under heavier host contention, so this comparison does
 not isolate a speedup. The published Linux Engine Budget remains the timing
 gate.
 
+## Pass 11 mana and loyalty costs
+
+Melek reveals the new top to both seats before the standalone mana choice.
+When that ability pays for Prophetic Prism, the top stays hidden through
+the inner choice and appears at the Prism's own choice. During Sorin's
+Thirst payment it stays hidden until the spell is cast. Determinization
+and exact-world materialization preserve the visible object and can
+resample it while concealed. Exact forks match both viewer projections
+and the canonical state.
+
+Carth's modifier and same-source loyalty costs now form one signed payment.
+The `[-3]` case removes one counter and leaves Way of the Mind Sculptor
+below its draw threshold. The `[-1]` case can activate at one loyalty and
+pay zero. The `[-X]` case offers the upper bound from the combined cost.
+The locked amount survives Carth leaving or changing control and reaches
+the stack record and the loyalty-activation event.
+
+All 27 directed debug nextest checks passed, including the ledger guard,
+fixed-tap bonus choices and all 14 frozen semantic replay digests.
+The rebuilt CPython 3.13 extension passed nine directed Python checks,
+including the pinned pilot, Academy navigation and loyalty offers, and
+authored authority and parity. The public API snapshot matched. All four
+Academy play demos replayed to their pinned decisions and digests, so the
+existing fixtures and receipts still verify. Linux Engine Budget remains
+with published CI.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under
