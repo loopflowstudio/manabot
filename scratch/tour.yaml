@@ -1,0 +1,14 @@
+at: 5dbf06458f23c999fa873a377c77fcf938ffe0e9
+first:
+  - path: docs/arena-export.md
+    why: Arena log format and Watch workflow
+  - path: managym/arena_log_reader.py
+    why: GRE parsing, diff reconstruction and game boundaries
+  - path: managym/academy/arena_watch.py
+    why: Viewer boards, history and stored recording
+  - path: managym/academy/launch.py
+    why: File selection and CLI entry point
+  - path: managym/academy/recording.py
+    why: Timeline positions without legal decisions
+  - path: tests/academy/test_arena_log_watch.py
+    why: Real client snapshots and engine-free Watch reads

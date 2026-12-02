@@ -1,0 +1,13 @@
+# Open questions (MTG-666)
+
+Defaults taken headlessly on 2026-12-02 from scratch/concept-review.html; each is reversible before ship.
+
+1. How does a person supply `cards.json` for a log with corpus-local negative ids?
+   Taken: found beside/above the log, plus `--cards`; History picker takes both files.
+   Alternatives: import the table once into Academy; log carries its own cards (reverses the MTG-539 steer).
+2. Real fixture source (repo is public; a real log carries screen names and account ids).
+   Taken: two games cut from this machine's Player.log. The cut retains only GRE board and result fields, with match IDs replaced.
+   Alternatives: wait for MTG-665's 17Lands log; use the local log only for development and commit only MTG-539/export_arena fixtures.
+3. MTG-539's typed state record: taken — build on plain dicts now, `lf sync` once it lands on main.
+4. Will Academy ever take log uploads from anyone but the person running it? Assumed no; if yes, the dropped hardening (finding 7) returns.
+5. Bottom seat of a broadcast (both-hands) log: defaults to seat 1.

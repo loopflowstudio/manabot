@@ -1,0 +1,198 @@
+# Plan: Watch MTG Arena game logs in Academy independent of `managym` replay (`MTG-666`)
+
+## Outcome
+
+A person opens an MTG Arena game log — their own `Player.log`, a 17Lands game
+from `MTG-665`, or a pro-game log compiled by `MTG-539` — with
+`managym replay <log>` or **History → Open a recorded game file**, and steps
+through the whole game in Academy's Watch view even when the engine defines
+none of its cards. Boards show life, turn, phase/step, permanents (tapped,
+counters, damage, attachments, P/T, tokens), stack, hands (card backs for
+hidden cards), graveyards, exile, library counts, card faces and art for cards
+outside the engine, and turn-by-turn history, inside 1280×800.
+
+Success criterion (verbatim, Jack Heart):
+
+> i would say its a success if we can [1] turn those games (17l + top player
+> transcirpts) into arena game logs and [2] watch those games in academy, even
+> independent of whether the engine can replay them
+
+## Direction
+
+Steer from the `MTG-539` session (2026-12-02), quoted as received:
+
+> one Arena-log format owned by managym — MTG-539 lands a typed state record +
+> writer in managym and routes managym/export_arena.py through it; MTG-666 owns
+> the reader. Card identity in logs: Arena id, or a corpus-local negative id
+> for known cards without an Arena printing, resolved through one cards.json
+> table; an absent object is the only "unknown". State time is the native
+> log-line timestamp. Build the reader against a real 17Lands log first;
+> MTG-539 Pass 1 will hand one pro-game log (Duke–Steuer PT Phyrexia QF G5) +
+> cards.json as a second fixture.
+
+The first plan predated this steer; `scratch/concept-review.html` (2026-12-02)
+reviewed it against the steer and every `Fix here` finding is folded in below.
+
+## Design
+
+- **One format: `Player.log` text** (`[UnityCrossThreadLogger]` lines with GRE
+  JSON), optionally `.gz`. `export_arena.py`, `MTG-539`'s compiler and the real
+  client all write it. No JSONL, JSON-array, `game_history` or
+  `cardMetadata`/`players`/`metadata` containers. Full and diff
+  `GameStateMessage`s both stay: a real log on this machine (8 MB) holds 209
+  diffs, 2 fulls and four match-room events; `MTG-539` logs are full states only.
+- **Reader in `managym`, projection in Academy.** The new
+  `managym/arena_log_reader.py` module (no Academy imports) reads log text into games, each
+  a list of full states: applying a diff yields a dict shaped like a full
+  message. It splits games at match/game boundaries and keeps each state's
+  log-line timestamp. The reader keeps reconstructed GRE dictionaries. Review adoption of
+  `MTG-539`'s typed writer records after `lf sync` when they land on main
+  (do not stack on its branch).
+  `managym/academy/` gets the projection from a full state to a
+  `LegacyHeroObservation` board, the narration, and persistence into
+  `AttemptStore`.
+- **Card identity through one table.** A log names cards by Arena id, or by a
+  corpus-local negative id resolved by the corpus `cards.json`
+  (id → name, face, `scryfall_id`). Import maps id → name through the table,
+  then `managym/arena_ids.json`; boards carry names like every Academy board.
+  Faces of names the engine lacks go into one local card table beside the
+  recordings (in the Academy data dir); `card_faces.name_match` reads engine
+  definitions first, then that table. Endpoints and frontend card code stay
+  unchanged — no `?trace=` scope, no `external_cards.py` resolver, no Scryfall
+  metadata client. Art goes through the existing `CardArt` cache by a
+  validated-UUID `scryfall_id`. Engine wins on a shared name; a later import
+  wins between corpora. An id absent from every table is a broken table except
+  in a bare personal log, where it renders `Card #<id>` with types/P/T from the
+  GRE object.
+- **The log's viewer is `human_seat`.** A client log has one viewer, the seat
+  whose client wrote it (`systemSeatIds`); the board stays oriented to it. A
+  broadcast log (both hands) stores spectator hands in each event's
+  `analysis_observation`, so the existing **Show both hands** toggle appears
+  only there; its bottom seat defaults to seat 1. No change to
+  `with_both_hands`, one presentation track for the viewer.
+- **Source named `mtg_arena_log`**, stored as the recording's `source_kind`,
+  never as `opponent.kind` (`arena` already means the evaluation arena).
+  `Recording` does not branch on the source: a row with no recorded decision
+  makes no choice position (condition on the `legacy-choice` branch at
+  `managym/academy/recording.py:484-485`). Timeline: `start`, then one `after:i`
+  per meaningful beat.
+- **One narrator**: presentation events from the difference between
+  consecutive states (zone changes, life, tap, counters, attackers/blockers).
+  Works for all three producers. Annotation-derived targets wait until a real
+  game shows the gap.
+- **No engine**: no `canonical_replay`, `views` stays `None`, no Study, no
+  policy panels, no fabricated offers.
+- **Suffixes**: add `.log` to `_TRACE_SUFFIXES` (`launch.py:57`); not `.txt`,
+  which is a deck suffix.
+- **Guards kept**: a `scryfall_id` must be a UUID before reaching a URL or
+  path; nothing named in a log is fetched. A log with no game states is
+  rejected ("no MTG Arena game states found"); a log cut off mid-game imports
+  as `record_interrupted` with no winner.
+
+### Decisions made for review (headless defaults; alternatives in `scratch/questions.md`)
+
+1. **How `cards.json` reaches Academy:** `managym replay` finds `cards.json`
+   beside the log or in a parent directory (`MTG-539`'s
+   `content/pro_games/cards.json` above `arena_logs/`) and accepts `--cards`
+   (passed through to `Academy.replay(source, game=None, cards=None)`);
+   the History picker accepts the table selected together with the log.
+   *Passed over:* importing a table once into Academy (hidden state), or
+   per-log inline cards (reverses the steer).
+2. **Real fixture:** two games cut from the `Player.log` on this machine
+   (`~/Library/Logs/Wizards Of The Coast/MTGA/`), screen names and account ids
+   replaced, committed under `tests/fixtures/arena_logs/`. The repo is public;
+   check the cut file for any remaining identifier before committing.
+   *Passed over:* waiting for `MTG-665`'s 17Lands log (blocks Pass 1).
+3. **Typed record:** start on plain dicts; sync `MTG-539` when its record lands.
+4. **Academy stays local-only**, so the 50 MiB cap, gzip-bomb accounting,
+   cross-game disclosure rules and mandatory security review are dropped
+   (finding 7). Reverses if Academy ever takes uploads from others.
+
+## User docs (written ahead of implementation)
+
+- `docs/arena-export.md` — updated limit note and added **Watching Arena logs
+  in Academy** (CLI and History picker flows, supported `Player.log` format,
+  orientation and hidden cards, and the `cards.json` card table).
+- `docs/academy.md` — added Arena log examples, **MTG Arena log** heading,
+  `.log`/`.log.gz` and `--cards` notes under **Open a replay directly**,
+  `cards=None` on `Academy.replay`, History picker / perspective notes, and
+  `replay.unreadable` troubleshooting wording.
+- `docs/engine-python.md` — updated the `export_arena` limit bullet to reflect
+  read-only opening in Academy.
+
+### Open question from writing the docs
+
+- **Exact `cards.json` key names** (`cost` vs `mana_cost`, `oracle_text` vs
+  `rules_text`, flat entry vs nested `face` object): `docs/arena-export.md`
+  currently documents a flat id-keyed object matching `CardFace` plus `name`,
+  `oracle_text`, and `scryfall_id`. Confirm or align these keys with `MTG-539`
+  when its Duke–Steuer + `cards.json` fixture arrives in Pass 2, and update
+  `docs/arena-export.md` if they differ.
+
+## Passes
+
+1. **Real game on screen.** Complete in `5dbf06458`: read full, diff and queued GRE states, import CLI logs into decision-free Watch, and verify two sanitized client games plus an in-test exporter round trip.
+2. **Cards and broadcasts.** `cards.json` discovery and `--cards`; local card
+   table; `name_match` fallback; art by `scryfall_id`; `MTG-539`'s Duke–Steuer
+   log + `cards.json` as a fixture with both hands and the toggle. Preserve
+   each state's explicit `systemSeatIds` authority and honor both supplied
+   seats only for the spectator board. Parse player names from the
+   `gameRoomConfig` envelope. Exercise the real MTG-665 corpus table first,
+   then add Duke–Steuer when its handoff arrives.
+3. **Browser and docs.** History picker accepts `.log`/`.gz` plus an optional
+   `cards.json`; keep the "MTG Arena log" source label and update the caption
+   assertion in `academy/ui/e2e/watch.spec.ts`; Playwright spec stepping a
+   non-engine game at 1280×800 with zero console errors; a short section in
+   `docs/arena-export.md` on what Academy reads and the card table (no separate
+   format spec).
+
+### Pass 1 evidence and Pass 2 inputs
+
+- CLI and Chromium checked the second client game at 1280×800, including Next,
+  turn 9 combat, the viewer's seat at the bottom, card backs and the final
+  winner. It had 330 positions and zero browser errors. Displayed IDs are the
+  fallback until a card table is supplied. Five Arena reader and Watch tests
+  passed in 7.08s, one broader targeted Python run passed 62 with one skip in
+  79.38s, and 31 Replay UI tests plus the static build passed. The diff runner
+  selected broad Rust checks and was stopped without a receipt after a
+  timestamp fix invalidated its starting inputs. Those checks go to CI.
+- A separate 25.2 MB local client log yielded eight games in 13.33s while the
+  machine was compiling. The largest game (621 updates) persisted in 3.30s.
+- MTG-665 handoff lives at
+  `../manabot.mtg-665-gather-public-17lands/tests/eval/seventeenlands/fixtures/`.
+  `dafore-powered-cube.log.gz` persisted as 231 positions from 425 full or
+  reconstructed states, with Seat 2 as viewer and winner. Its `cards.json`
+  supplies flat `name`, `type_line`, and optional `scryfall_id` entries. Arena
+  client dates and the shared writer's YYYY-MM-DD timestamps both parse.
+  Transient GRE annotations stay with the update that supplied them.
+- MTG-539's writer is `managym/arena_log.py` at `cf89b6322`. Its corpus table
+  includes `name`, `scryfall_id` and `scryfall_uri`; use the UUID for art. The
+  reader has its own module, `managym/arena_log_reader.py`. The broadcast
+  fixture had not arrived at the Pass 1 check.
+
+## Done when
+
+- A `Player.log`-format log with cards outside the engine (a real client game,
+  and `MTG-539`'s pro-game log with `cards.json`) opens through
+  `managym replay <log>` and the History picker, without engine execution or
+  `manabot`/Torch imports.
+- Stepping from turn 1 to game end shows the board facts in **Outcome**, card
+  faces and art for non-engine cards (layout-stable fallback offline), hidden
+  cards as backs, and the both-hands toggle on broadcast logs only.
+- Targeted Python tests, `npm run check`, the new Playwright spec,
+  `e2e/watch.spec.ts` and `tests/test_package_boundaries.py` pass.
+
+## Deferred findings
+
+- **Drop — hosting hardening** (finding 7): size caps, gzip-bomb accounting,
+  cross-game disclosure, required security review. Academy is local and opens
+  files its user chose; a real log here is 25 MB.
+- **File Task — Scryfall lookup of bare Arena ids at import**, so a personal
+  `Player.log` without a table shows names for non-engine cards instead of
+  `Card #id`. One function and a cache, after the three passes.
+- **File Task — rename the evaluation-arena `arena` names** in stored Academy
+  data; separate outcome, stored-data migration.
+- **Drop for now — annotation-derived narration** (spell targets). Revisit
+  once a real game shows the gap.
+- **Drop for now — Shift+Arrow turn jumping** on choice-less recordings;
+  unrequested, decide with the game on screen.
