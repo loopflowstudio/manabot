@@ -1,34 +1,33 @@
-<h1>Does a card author know what to leave for the performance reviewer?</h1>
-<p>MTG-619 · Review of the six coverage skills at <code>09fafe666</code> against the integrated main base <code>8857f06e5</code>. A cohort can expose two different things about the engine. A rule may need a clearer representation. A combination of cards may make an existing rule expensive. Either can happen on its own.</p>
+<h1>Can the next reviewer reconstruct the board the author meant to measure?</h1>
+<p>Yes. At <code>2641f88fe</code>, the six coverage skills give a board that grows expensive one durable entry in the plan. A change to the rule that handles that board has its own design note. A card author can leave either record independently. This review compares the branch with its integrated base <code>8857f06e5</code>.</p>
 
 <h2>Follow one Food activation</h2>
-<p>Suppose a cohort adds a life-gain listener that composes from existing triggers and effects. The author wants to know how much work one Food activation takes as the number of listeners grows. The benchmark already distinguishes a board full of Cat Collectors from a board with several kinds of listener.</p>
+<p>Suppose a new card gains a trigger when its controller gains life. It uses the existing trigger machinery. During implementation the author notices that resolving one Food may offer many triggers to order. The stress entry names the new card, the Food activation and the number of listeners to vary. The distinction matters in the actual benchmark: a board of Cat Collectors and a board mixing Cat Collector with other listeners exercise different interactions.</p>
 <lf-file path="managym/examples/bench_states.rs" lines="55-59"></lf-file>
-<p>The author can write one line under <code>Stress shapes</code> naming the new card, the Food activation and the listener count to vary. A second author can finish the next slice. Its predecessor can shrink to a commit reference while the board description stays in the plan. The performance reviewer can then select or extend the matching recipe and measure it across sizes.</p>
 
-<table><thead><tr><th>What someone needs to do</th><th>Where the workflow puts it</th><th>Aligned?</th></tr></thead><tbody>
-<tr><td>Give cards one way to express a rule</td><td>Batch planning schedules unification when the cohort extends a split. Review identifies the affected owner and realignment schedules the fix.</td><td>Yes</td></tr>
-<tr><td>Explain a changed shared rule and show it works</td><td>One entry under <code>Shared mechanisms</code> carries the peer source, design choice and directed test. Concept review checks the citation and test. Card review examines how two cards exercise the rule.</td><td>Yes</td></tr>
-<tr><td>Identify a costly board during card-only implementation</td><td>The plan and performance step agree on <code>Stress shapes</code>. The implementation step also asks for the workload in a mechanism note, even when the author reused the rule unchanged.</td><td>No · finding 1</td></tr>
-<tr><td>Measure the board after a later session compacts the plan</td><td>Implementation and realignment retain the shape. The performance step reads it, can recover a previously recorded shape from git, and records the measurements and any regression for investigation.</td><td>Yes</td></tr>
+<table><thead><tr><th>What the author or reviewer needs</th><th>Which step owns it</th><th>Aligned?</th></tr></thead><tbody>
+<tr><td>Give the next card one way to express a rule</td><td><code>card-batch</code> plans a unification when a cohort extends a split. <code>card-implement</code> builds it and <code>realign</code> schedules outstanding fixes. Deferring a finding requires a recorded reason.</td><td>Yes</td></tr>
+<tr><td>Know why a shared rule changed and how to exercise it</td><td>One entry under <code>Shared mechanisms</code> names the peer source, design choice and directed Rust test. Concept review verifies the source and test. Card review traces two cards through the rule.</td><td>Yes</td></tr>
+<tr><td>Pass a costly board to the person measuring it</td><td>Planning or implementation writes the board under <code>Stress shapes</code>. A design note can point to it. Card-only work needs just the shape.</td><td>Yes</td></tr>
+<tr><td>Reproduce a workload after the slice summary shrinks</td><td>Implementation and realignment retain both sections. <code>card-perf</code> reads each shape, measures growth across sizes and records the numbers. The slice commit preserves previously recorded detail.</td><td>Yes</td></tr>
 </tbody></table>
 
-<h2>One workload, two instructions</h2>
+<h2>The previous mismatch is resolved</h2>
 <lf-component name="before-after">
-<slot name="before"><h3>What the card author reads</h3>
-<lf-diff path=".lf/skills/card-implement.md" lines="10-13"></lf-diff>
-<p>Adding the listener changes what executes when Food resolves. Follow the first paragraph of the resolved <code>card-implement</code> skill literally and the author needs a mechanism note. Follow its next paragraph and the same case already has a home. Creating a note would also send the reviewer looking for a peer citation and a directed test for a shared-rule change that never happened.</p></slot>
-<slot name="after"><h3>Recommended wording for implementation</h3>
-<blockquote>Record a large-board workload under <code>Stress shapes</code>. If the slice changes a shared mechanism, reference the applicable shape from its design note. Claim a speedup only after measuring the affected workload.</blockquote>
-<p>This uses the handoff the batch planner already defines.</p>
+<slot name="before"><h3>At the previous review</h3><p>The implementation step sent the Food workload to a mechanism note even if the card reused the trigger rule unchanged. Following that instruction would have made the reviewer look for a design decision the author never made.</p>
 <lf-file path=".lf/skills/card-batch.md" lines="61-67"></lf-file>
+</slot>
+<slot name="after"><h3>At the reviewed revision</h3><p>The implementation step now uses the planner’s stress entry. If both cards and the shared trigger rule change, its design note links to the same board. The reviewer can check the rule and measure the workload independently.</p>
+<lf-diff path=".lf/skills/card-implement.md" lines="9-20"></lf-diff>
 </slot></lf-component>
-<p>If trigger handling itself changes, the reviewer still needs its design note and directed test. If only the new listener changes, the stress line gives the reviewer the board to measure. On resuming an older slice with an incomplete plan, restore a previously recorded board from its commit. Recover a missing design citation only for a changed shared rule.</p>
 
-<h2>Finding</h2>
-<lf-component name="decision" id="card-only-workload" title="1. Give card-only workloads one destination" recommendation="Fix here">
-<p>Target the opening paragraph of <code>.lf/skills/card-implement.md</code>, lines 10–13. The Food example reproduces the conflict using the resolved skill alone. Qualify the mechanism-note instruction and keep the measured-speedup rule. Requiring a design note for every new workload would duplicate the board description and extend prior-art review to ordinary card authoring.</p>
-</lf-component>
+<h2>Failure and recovery</h2>
+<p>Suppose a later edit accidentally removes the Food entry while collapsing the slice. The performance reviewer can follow the summary’s commit, recover the card, activation and listener count, then select or extend the mixed-listener recipe. If the trigger rule also changed and its citation is missing, concept review checks the slice commit. If the citation was never recorded, the reviewer inspects the closest peer implementation and records the evidence in the finding for realignment.</p>
+<lf-file path=".lf/skills/card-perf.md" lines="11-18"></lf-file>
 
-<h2>Question</h2>
-<div data-question="q1" data-label="1. Card-only workload"><p>1. Is the stress-shape line sufficient for the Food example? I recommend it. The existing design-note requirement still applies when a shared rule changes.</p><textarea></textarea></div>
+<h2>Findings</h2>
+<p>The previous card-only workload finding is resolved. I found no further mismatch requiring a change. The workflow validator compiled the coverage graph and resolved its skills. The Food case is a walkthrough of the instructions. This branch changes no engine behavior and makes no measured speed claim.</p>
+
+<h2>Review questions</h2>
+<ol><li>Can a new listener reach performance review with a stress entry alone? Yes. Keep that entry through measurement.</li>
+<li>What if the cohort also changes trigger ordering? Keep one checked design note for the shared rule, with its directed test and a reference to the same board.</li></ol>

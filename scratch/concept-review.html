@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Does a card author know what to leave for the performance reviewer?</title>
+<title>Can the next reviewer reconstruct the board the author meant to measure?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,11 +848,11 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Does a card author know what to leave for the performance reviewer?</h1>
-<p>MTG-619 · Review of the six coverage skills at <code>09fafe666</code> against the integrated main base <code>8857f06e5</code>. A cohort can expose two different things about the engine. A rule may need a clearer representation. A combination of cards may make an existing rule expensive. Either can happen on its own.</p>
+<h1>Can the next reviewer reconstruct the board the author meant to measure?</h1>
+<p>Yes. At <code>2641f88fe</code>, the six coverage skills give a board that grows expensive one durable entry in the plan. A change to the rule that handles that board has its own design note. A card author can leave either record independently. This review compares the branch with its integrated base <code>8857f06e5</code>.</p>
 
 <h2>Follow one Food activation</h2>
-<p>Suppose a cohort adds a life-gain listener that composes from existing triggers and effects. The author wants to know how much work one Food activation takes as the number of listeners grows. The benchmark already distinguishes a board full of Cat Collectors from a board with several kinds of listener.</p>
+<p>Suppose a new card gains a trigger when its controller gains life. It uses the existing trigger machinery. During implementation the author notices that resolving one Food may offer many triggers to order. The stress entry names the new card, the Food activation and the number of listeners to vary. The distinction matters in the actual benchmark: a board of Cat Collectors and a board mixing Cat Collector with other listeners exercise different interactions.</p>
 <div class="lf-codeblock" data-path="managym/examples/bench_states.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/examples/bench_states.rs:55-59</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td>    (&quot;collector-food&quot;, &quot;N Cat Collectors and N Foods; resolve one Food and order first-gain triggers&quot;),</td></tr>
 <tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td>    (&quot;angel-life-gain&quot;, &quot;Food&#39;s gain under N Angels of Vitality, including the last choice that commits the batch&quot;),</td></tr>
@@ -860,38 +860,19 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>    (&quot;banner-choice&quot;, &quot;Banner of Kinship enters beside N Elves and offers every creature type in two decisions&quot;),</td></tr>
 <tr class="lf-code-row" data-line="59"><td class="lf-ln lf-ln-single">59</td><td>    (&quot;mixed-life-gain&quot;, &quot;Same Food activation with N listeners cycling Cat Collector, Fiendish Panda, Vanguard Seraph and Exemplar of Light&quot;),</td></tr>
 </tbody></table></div></div>
-<p>The author can write one line under <code>Stress shapes</code> naming the new card, the Food activation and the listener count to vary. A second author can finish the next slice. Its predecessor can shrink to a commit reference while the board description stays in the plan. The performance reviewer can then select or extend the matching recipe and measure it across sizes.</p>
 
-<table><thead><tr><th>What someone needs to do</th><th>Where the workflow puts it</th><th>Aligned?</th></tr></thead><tbody>
-<tr><td>Give cards one way to express a rule</td><td>Batch planning schedules unification when the cohort extends a split. Review identifies the affected owner and realignment schedules the fix.</td><td>Yes</td></tr>
-<tr><td>Explain a changed shared rule and show it works</td><td>One entry under <code>Shared mechanisms</code> carries the peer source, design choice and directed test. Concept review checks the citation and test. Card review examines how two cards exercise the rule.</td><td>Yes</td></tr>
-<tr><td>Identify a costly board during card-only implementation</td><td>The plan and performance step agree on <code>Stress shapes</code>. The implementation step also asks for the workload in a mechanism note, even when the author reused the rule unchanged.</td><td>No · finding 1</td></tr>
-<tr><td>Measure the board after a later session compacts the plan</td><td>Implementation and realignment retain the shape. The performance step reads it, can recover a previously recorded shape from git, and records the measurements and any regression for investigation.</td><td>Yes</td></tr>
+<table><thead><tr><th>What the author or reviewer needs</th><th>Which step owns it</th><th>Aligned?</th></tr></thead><tbody>
+<tr><td>Give the next card one way to express a rule</td><td><code>card-batch</code> plans a unification when a cohort extends a split. <code>card-implement</code> builds it and <code>realign</code> schedules outstanding fixes. Deferring a finding requires a recorded reason.</td><td>Yes</td></tr>
+<tr><td>Know why a shared rule changed and how to exercise it</td><td>One entry under <code>Shared mechanisms</code> names the peer source, design choice and directed Rust test. Concept review verifies the source and test. Card review traces two cards through the rule.</td><td>Yes</td></tr>
+<tr><td>Pass a costly board to the person measuring it</td><td>Planning or implementation writes the board under <code>Stress shapes</code>. A design note can point to it. Card-only work needs just the shape.</td><td>Yes</td></tr>
+<tr><td>Reproduce a workload after the slice summary shrinks</td><td>Implementation and realignment retain both sections. <code>card-perf</code> reads each shape, measures growth across sizes and records the numbers. The slice commit preserves previously recorded detail.</td><td>Yes</td></tr>
 </tbody></table>
 
-<h2>One workload, two instructions</h2>
+<h2>The previous mismatch is resolved</h2>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>What the card author reads</h3>
-<div class="lf-codeblock" data-path=".lf/skills/card-implement.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">.lf/skills/card-implement.md:10-13</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -6,28 +6,40 @@ extends: implement</td></tr>
-<tr class="lf-add lf-code-row" data-line="10"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10</td><td class="lf-sign">+</td><td>found it. Performance stays a goal of every slice. When the slice changes what</td></tr>
-<tr class="lf-add lf-code-row" data-line="11"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">11</td><td class="lf-sign">+</td><td>executes, name the affected workload in the mechanism&#39;s note so the base</td></tr>
-<tr class="lf-add lf-code-row" data-line="12"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">12</td><td class="lf-sign">+</td><td>comparison and `card-perf` [stress states](../../docs/development.md#stress-states)</td></tr>
-<tr class="lf-add lf-code-row" data-line="13"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">13</td><td class="lf-sign">+</td><td>judge it; claim a speedup only when it is measured.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="10" data-line="20"><td class="lf-ln lf-ln-old">10</td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="11" data-line="21"><td class="lf-ln lf-ln-old">11</td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign"> </td><td>**Compose orthogonal, CR-faithful primitives.** Reshape cramped types before</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="12" data-line="22"><td class="lf-ln lf-ln-old">12</td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign"> </td><td>adding multi-axis variants, and model rules state directly. When a new card</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="13" data-line="23"><td class="lf-ln lf-ln-old">13</td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign"> </td><td>reuses an effect helper, check that its verb describes the action for every</td></tr>
-</tbody></table></div></div>
-<p>Adding the listener changes what executes when Food resolves. Follow the first paragraph of the resolved <code>card-implement</code> skill literally and the author needs a mechanism note. Follow its next paragraph and the same case already has a home. Creating a note would also send the reviewer looking for a peer citation and a directed test for a shared-rule change that never happened.</p>
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    <h3>Recommended wording for implementation</h3>
-<blockquote>Record a large-board workload under <code>Stress shapes</code>. If the slice changes a shared mechanism, reference the applicable shape from its design note. Claim a speedup only after measuring the affected workload.</blockquote>
-<p>This uses the handoff the batch planner already defines.</p>
+    <h3>At the previous review</h3><p>The implementation step sent the Food workload to a mechanism note even if the card reused the trigger rule unchanged. Following that instruction would have made the reviewer look for a design decision the author never made.</p>
 <div class="lf-codeblock" data-path=".lf/skills/card-batch.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">.lf/skills/card-batch.md:61-67</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td>   Name the large-board shapes that could make the new cards expensive so</td></tr>
 <tr class="lf-code-row" data-line="62"><td class="lf-ln lf-ln-single">62</td><td>   `card-perf` runs them as</td></tr>
@@ -903,31 +884,62 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </tbody></table></div></div>
 
   </div>
-</div>
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">After</div>
+    <h3>At the reviewed revision</h3><p>The implementation step now uses the planner’s stress entry. If both cards and the shared trigger rule change, its design note links to the same board. The reviewer can check the rule and measure the workload independently.</p>
+<div class="lf-codeblock" data-path=".lf/skills/card-implement.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">.lf/skills/card-implement.md:9-20</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -6,28 +6,42 @@ extends: implement</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="9"><td class="lf-ln lf-ln-old">9</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>faithful card behavior.</td></tr>
+<tr class="lf-add lf-code-row" data-line="9"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9</td><td class="lf-sign">+</td><td>faithful card behavior: leave each owner you touch cleaner and simpler than you</td></tr>
+<tr class="lf-add lf-code-row" data-line="10"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10</td><td class="lf-sign">+</td><td>found it. Performance stays a goal of every slice. When the slice adds work</td></tr>
+<tr class="lf-add lf-code-row" data-line="11"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">11</td><td class="lf-sign">+</td><td>that grows with the board, record that large-board shape under</td></tr>
+<tr class="lf-add lf-code-row" data-line="12"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">12</td><td class="lf-sign">+</td><td>`## Stress shapes` so the base comparison and `card-perf`</td></tr>
+<tr class="lf-add lf-code-row" data-line="13"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">13</td><td class="lf-sign">+</td><td>[stress states](../../docs/development.md#stress-states) judge it; a changed</td></tr>
+<tr class="lf-add lf-code-row" data-line="14"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">14</td><td class="lf-sign">+</td><td>shared mechanism&#39;s design note points at that line. Claim a speedup only when</td></tr>
+<tr class="lf-add lf-code-row" data-line="15"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">15</td><td class="lf-sign">+</td><td>it is measured.</td></tr>
+<tr class="lf-add lf-code-row" data-line="16"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">16</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="17"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">17</td><td class="lf-sign">+</td><td>**Keep mechanism notes and stress shapes through review.** Collapse a</td></tr>
+<tr class="lf-add lf-code-row" data-line="18"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">18</td><td class="lf-sign">+</td><td>finished slice to one line with its commit, but leave `## Shared mechanisms`</td></tr>
+<tr class="lf-add lf-code-row" data-line="19"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">19</td><td class="lf-sign">+</td><td>and `## Stress shapes` in `scratch/plan.md` whole until review and `card-perf`</td></tr>
+<tr class="lf-add lf-code-row" data-line="20"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign">+</td><td>have used them. Write a shape noticed during implementation before the slice</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="10" data-line="22"><td class="lf-ln lf-ln-old">10</td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="11" data-line="23"><td class="lf-ln lf-ln-old">11</td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign"> </td><td>**Compose orthogonal, CR-faithful primitives.** Reshape cramped types before</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="12" data-line="24"><td class="lf-ln lf-ln-old">12</td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign"> </td><td>adding multi-axis variants, and model rules state directly. When a new card</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="13" data-line="25"><td class="lf-ln lf-ln-old">13</td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign"> </td><td>reuses an effect helper, check that its verb describes the action for every</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="14" data-line="26"><td class="lf-ln lf-ln-old">14</td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign"> </td><td>caller. If it only fits the original use, rename it across callers in this slice.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="15" data-line="27"><td class="lf-ln lf-ln-old">15</td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign"> </td><td>When the slice adds to a split vocabulary or edits a cramped owner, unify it</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="16"><td class="lf-ln lf-ln-old">16</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>in this slice or add a unification slice to the plan. For a shared mechanism</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="17"><td class="lf-ln lf-ln-old">17</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>first identified during implementation, inspect the prior art from</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="18"><td class="lf-ln lf-ln-old">18</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>[`card-batch`](card-batch.md) and record what you adopt or diverge from in</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="19"><td class="lf-ln lf-ln-old">19</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>`scratch/plan.md` before finishing the slice.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="20" data-line="33"><td class="lf-ln lf-ln-old">20</td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign"> </td><td>Keep offers complete under `skip_trivial`, preserve replay/forks and viewer</td></tr>
+</tbody></table></div></div>
 
-<p>If trigger handling itself changes, the reviewer still needs its design note and directed test. If only the new listener changes, the stress line gives the reviewer the board to measure. On resuming an older slice with an incomplete plan, restore a previously recorded board from its commit. Recover a missing design citation only for a changed shared rule.</p>
-
-<h2>Finding</h2>
-<div class="lf-decision" data-decision-id="card-only-workload">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Give card-only workloads one destination</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
-  <div class="lf-decision-body">
-<p>Target the opening paragraph of <code>.lf/skills/card-implement.md</code>, lines 10–13. The Food example reproduces the conflict using the resolved skill alone. Qualify the mechanism-note instruction and keep the measured-speedup rule. Requiring a design note for every new workload would duplicate the board description and extend prior-art review to ordinary card authoring.</p>
-</div>
-  <div data-choice="card-only-workload" data-label="1. Give card-only workloads one destination">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
 </div>
 
 
-<h2>Question</h2>
-<div data-question="q1" data-label="1. Card-only workload"><p>1. Is the stress-shape line sufficient for the Food example? I recommend it. The existing design-note requirement still applies when a shared rule changes.</p><textarea></textarea></div>
+<h2>Failure and recovery</h2>
+<p>Suppose a later edit accidentally removes the Food entry while collapsing the slice. The performance reviewer can follow the summary’s commit, recover the card, activation and listener count, then select or extend the mixed-listener recipe. If the trigger rule also changed and its citation is missing, concept review checks the slice commit. If the citation was never recorded, the reviewer inspects the closest peer implementation and records the evidence in the finding for realignment.</p>
+<div class="lf-codeblock" data-path=".lf/skills/card-perf.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">.lf/skills/card-perf.md:11-18</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="11"><td class="lf-ln lf-ln-single">11</td><td>1. **Check new-card stress states.** Run</td></tr>
+<tr class="lf-code-row" data-line="12"><td class="lf-ln lf-ln-single">12</td><td>   `cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml`</td></tr>
+<tr class="lf-code-row" data-line="13"><td class="lf-ln lf-ln-single">13</td><td>   ([stress states](../../docs/development.md#stress-states)) on each shape</td></tr>
+<tr class="lf-code-row" data-line="14"><td class="lf-ln lf-ln-single">14</td><td>   listed under `## Stress shapes` in `scratch/plan.md` (recover a line missing</td></tr>
+<tr class="lf-code-row" data-line="15"><td class="lf-ln lf-ln-single">15</td><td>   from a collapsed slice from that slice&#39;s commit), adding a compact recipe</td></tr>
+<tr class="lf-code-row" data-line="16"><td class="lf-ln lf-ln-single">16</td><td>   from the new cards when no existing state fits. Check growth across sizes (e.g. `4,8,16`) for</td></tr>
+<tr class="lf-code-row" data-line="17"><td class="lf-ln lf-ln-single">17</td><td>   superlinear `calls`, `states` or retired instructions (`/usr/bin/time -l`).</td></tr>
+<tr class="lf-code-row" data-line="18"><td class="lf-ln lf-ln-single">18</td><td>   Never induce artificial load or run a stress loop.</td></tr>
+</tbody></table></div></div>
+
+<h2>Findings</h2>
+<p>The previous card-only workload finding is resolved. I found no further mismatch requiring a change. The workflow validator compiled the coverage graph and resolved its skills. The Food case is a walkthrough of the instructions. This branch changes no engine behavior and makes no measured speed claim.</p>
+
+<h2>Review questions</h2>
+<ol><li>Can a new listener reach performance review with a stress entry alone? Yes. Keep that entry through measurement.</li>
+<li>What if the cohort also changes trigger ordering? Keep one checked design note for the shared rule, with its directed test and a reference to the same board.</li></ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-619"},"directory":"/Users/jack/src/manabot.mtg-619-make-engine-clarity","base":"8857f06e5","head":"09fafe666","path":"scratch/concept-review.html","build_id":"fb3c4d4c5ea047f6","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-619"},"directory":"/Users/jack/src/manabot.mtg-619-make-engine-clarity","base":"8857f06e5","head":"2641f88fe","path":"scratch/concept-review.html","build_id":"1604889675e39596","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
