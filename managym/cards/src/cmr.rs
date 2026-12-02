@@ -34,8 +34,10 @@ fn sakashima_of_a_thousand_faces() -> CardDefinition {
             toughness: Some(1),
             statics: vec![no_legend_rule.clone()],
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                scope: Scope::YouControl,
-                predicate: CardPredicate::creature(),
+                on: managym_state::card::EntryCopyScope::This {
+                    scope: Scope::YouControl,
+                    predicate: CardPredicate::creature(),
+                },
                 exceptions: vec![CopyException::GrantStatic(Box::new(no_legend_rule))],
                 additional_counters: None,
             }],

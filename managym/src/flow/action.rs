@@ -1202,6 +1202,7 @@ impl Game {
                 permanent,
                 ability_index,
                 ability,
+                ..
             } => Some(x_action_space(
                 *player,
                 self.legal_activation_x_values(*player, *permanent, *ability_index, ability),

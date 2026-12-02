@@ -78,6 +78,8 @@ pub enum Operation<A = Box<ActivatedAbilityDefinition>> {
             bound(serialize = "A: Borrow<ActivatedAbilityDefinition>")
         )]
         ability: A,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        copiable_ability: Option<std::sync::Arc<crate::state::effect::CopyException>>,
         targets: Vec<Target>,
         /// The clause of each target (`ActivatedTargeting::target_req_indices`).
         #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -102,6 +104,7 @@ impl<A> Operation<A> {
             source,
             ability_index,
             ability,
+            copiable_ability: None,
             targets: Vec::new(),
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
@@ -1526,6 +1529,7 @@ impl Game {
                 source,
                 ability_index,
                 ability,
+                copiable_ability,
                 targets,
                 target_req_indices,
                 target_divisions,
@@ -1545,6 +1549,7 @@ impl Game {
                         self.prepare_card_activated_ability(player, card, ability_index, *ability)?
                     }
                 };
+                ability.copiable_ability = copiable_ability;
                 ability.targets = targets;
                 ability.target_req_indices = target_req_indices;
                 ability.target_divisions = target_divisions;

@@ -19,8 +19,8 @@ use crate::{
         ability::{
             effect_target_requirements, Ability, Actor, AttackedKind, ContextRead,
             DamageRecipientFilter, DelayedFrequency, Effect, EffectiveTrigger, KeywordAction, Per,
-            SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
-            TriggerRule, TriggerSubject, TurnStep,
+            SpellTargetFilter, SpellTargetQuantifier, TargetRelation, TargetRequirement,
+            TargetSpec, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, PrintedCharacteristics},
@@ -2471,15 +2471,13 @@ impl Game {
                     source_object,
                     source_controller,
                     *permanent,
-                ) && into
-                    .as_ref()
-                    .is_none_or(|predicate| {
-                        self.permanent_matches_predicate(
-                            *permanent,
-                            predicate,
-                            Asker::Source(source_object),
-                        )
-                    })
+                ) && into.as_ref().is_none_or(|predicate| {
+                    self.permanent_matches_predicate(
+                        *permanent,
+                        predicate,
+                        Asker::Source(source_object),
+                    )
+                })
             }
             (
                 TriggerCondition::Transforms {
@@ -2720,24 +2718,36 @@ impl Game {
                     )
                     && match filter {
                         SpellTargetFilter::Any => true,
-                        SpellTargetFilter::TargetsThis => {
-                            let this = self.state.permanent_of(source_object);
-                            this.is_some_and(|id| targets.contains(&Target::Permanent(id)))
-                        }
-                        SpellTargetFilter::Only(subject) => match targets.first() {
-                            Some(Target::Permanent(id)) => {
-                                targets
-                                    .iter()
-                                    .all(|target| *target == Target::Permanent(*id))
-                                    && self.subject_matches_permanent(
-                                        subject,
-                                        source_object,
-                                        source_controller,
-                                        *id,
-                                    )
+                        SpellTargetFilter::Matches {
+                            quantifier,
+                            player,
+                            permanent,
+                        } => {
+                            let matches = |target| match target {
+                                Target::Player(target) => player
+                                    .is_some_and(|who| who.includes(source_controller, target)),
+                                Target::Permanent(target) => {
+                                    permanent.as_ref().is_some_and(|subject| {
+                                        self.subject_matches_permanent(
+                                            subject,
+                                            source_object,
+                                            source_controller,
+                                            target,
+                                        )
+                                    })
+                                }
+                                _ => false,
+                            };
+                            match quantifier {
+                                SpellTargetQuantifier::Any => targets.iter().copied().any(matches),
+                                SpellTargetQuantifier::Only => {
+                                    targets.first().is_some_and(|&first| {
+                                        matches(first)
+                                            && targets.iter().all(|&target| target == first)
+                                    })
+                                }
                             }
-                            _ => false,
-                        },
+                        }
                     }
                     && nth.is_none_or(|n| {
                         self.state.turn.casts_before(caster, *object).map(|before| {

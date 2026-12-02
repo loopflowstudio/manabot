@@ -82,8 +82,8 @@ pub struct ActivatedAbilityOnStack {
     /// Chosen effects, captured before costs; resolution never re-reads a source.
     pub effects: Vec<Effect>,
     /// The exact activated ability when its effect makes it a copiable value.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub copy_ability: Option<std::sync::Arc<crate::effect::CopyException>>,
+    #[serde(rename = "copy_ability", skip_serializing_if = "Option::is_none")]
+    pub copiable_ability: Option<std::sync::Arc<crate::effect::CopyException>>,
     /// No catalog identity describes this dynamically granted program.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub program: bool,

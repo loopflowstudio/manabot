@@ -28,3 +28,28 @@ fn cr_201_5b_dane_keeps_its_self_reference_as_a_copy() {
         assert_eq!(copy.exceptions.len(), 1);
     }
 }
+
+#[test]
+fn dane_retains_its_written_cost_when_the_activation_was_discounted() {
+    let mut s = five_color_setup(&["The Ever-Changing 'Dane", "Aegis Turtle"]);
+    let dane = s.force_permanent_on_battlefield(0, "The Ever-Changing 'Dane");
+    let source = card_of(&s, dane);
+    // An injected source-power reduction can take the actual {1} all the
+    // way to zero. Aegis Turtle's zero power leaves the copied cost unchanged.
+    s.game_mut().state[source].activated_abilities[0].reduce_by_source_power = true;
+    s.force_permanent_on_battlefield(0, "Aegis Turtle");
+    s.set_player_mana_pool(0, "0");
+
+    assert_eq!(
+        s.game().characteristics(dane).activated_abilities[0]
+            .mana_cost
+            .generic(),
+        0
+    );
+    activate(&mut s, dane, 0);
+    settle(&mut s);
+
+    let view = s.game().characteristics(dane);
+    assert_eq!(view.name, "Aegis Turtle");
+    assert_eq!(view.activated_abilities[0].mana_cost.generic(), 1);
+}

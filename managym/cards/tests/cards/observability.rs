@@ -75,8 +75,9 @@ use managym::{
             Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
             DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, Except,
             KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector, PaymentCost,
-            Per, PlayWindow, PlayerSelector, Scope, SpellTargetFilter, TargetRelation,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+            Per, PlayWindow, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
+            TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+            TurnStep,
         },
         card::{
             ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardType, Keyword,
@@ -951,6 +952,7 @@ fn effect_witnesses() -> Vec<Effect> {
             exceptions: vec![CopyException::Nonlegendary],
         },
         Effect::BecomeCopy {
+            what: ObjectSelector::This,
             of: ObjectSelector::Triggering,
             exceptions: vec![],
             retain_ability: true,
@@ -1430,7 +1432,11 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::You,
             predicate: CardPredicate::default(),
             nth: None,
-            targets: SpellTargetFilter::TargetsThis,
+            targets: SpellTargetFilter::Matches {
+                quantifier: SpellTargetQuantifier::Any,
+                player: None,
+                permanent: Some(TriggerSubject::This),
+            },
         },
         TriggerCondition::GainsLife {
             who: Actor::You,

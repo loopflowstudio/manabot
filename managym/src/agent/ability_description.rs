@@ -9,8 +9,8 @@ use crate::state::{
         DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd,
         Effect, EffectValue, EntryCounters, Except, HistoryTurn, KeywordAction, LinkedChooser,
         LinkedExile, LinkedGrant, ObjectSelector, PaymentCost, Per, PlayerSelector, Scope,
-        SpellTargetFilter, TargetSpec, TriggerCondition, TriggerRule, TriggerSubject, TurnCount,
-        TurnStep,
+        SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerRule,
+        TriggerSubject, TurnCount, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -310,11 +310,18 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             let spell = predicate_description(predicate, "spell");
             let spell = match targets {
                 SpellTargetFilter::Any => spell,
-                SpellTargetFilter::TargetsThis => format!("{spell} that targets this"),
-                SpellTargetFilter::Only(subject) => format!(
-                    "{spell} that targets only {}",
-                    subject_description(subject, "the attached permanent"),
-                ),
+                SpellTargetFilter::Matches { quantifier, player, permanent } => {
+                    let only = match quantifier {
+                        SpellTargetQuantifier::Any => "",
+                        SpellTargetQuantifier::Only => " only",
+                    };
+                    let player = player.map(|who| actor_noun(who).to_owned());
+                    let permanent = permanent.as_ref().map(|subject| {
+                        subject_description(subject, "the attached permanent")
+                    });
+                    let subjects = player.into_iter().chain(permanent).collect::<Vec<_>>();
+                    format!("{spell} that targets{only} {}", subjects.join(" or "))
+                }
             };
             match nth {
                 None => format!("Whenever {} a {spell}", actor_does(*who, "cast", "casts")),
@@ -1736,8 +1743,12 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
     Some(match effect {
         SelectTargetRequirement { .. } => return None,
         CreateTokenCopy { of, count, exceptions } => copy_description(triggering, of, count, exceptions),
-        BecomeCopy { of, exceptions, retain_ability } => {
-            let mut text = format!("This permanent becomes a copy of {}", selector_description(triggering, of));
+        BecomeCopy { what, of, exceptions, retain_ability } => {
+            let model = selector_description(triggering, of);
+            let mut text = match what {
+                ObjectSelector::This => format!("This permanent becomes a copy of {model}"),
+                _ => format!("Make {} a copy of {model}", selector_description(triggering, what)),
+            };
             text.push_str(&copy_exceptions_description(triggering, exceptions));
             if *retain_ability {
                 text.push_str(if exceptions.is_empty() { ", except it has this ability" } else { " and it has this ability" });

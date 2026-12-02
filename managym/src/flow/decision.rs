@@ -188,8 +188,8 @@ pub struct EffectFrame {
     /// Original dynamically granted program, retained across branch selection.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub program: Vec<Effect>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub copy_ability: Option<Arc<crate::state::effect::CopyException>>,
+    #[serde(rename = "copy_ability", skip_serializing_if = "Option::is_none")]
+    pub copiable_ability: Option<Arc<CopyException>>,
     /// The current instruction owns this batch through replacement and child choices.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) batch: Option<EventBatch>,
@@ -358,7 +358,7 @@ impl EffectFrame {
     pub(crate) fn new(controller: PlayerId, effects: Vec<Effect>) -> Self {
         Self {
             program: Vec::new(),
-            copy_ability: None,
+            copiable_ability: None,
             batch: None,
             iteration: None,
             remembered: Vec::new(),
@@ -401,7 +401,7 @@ impl EffectFrame {
         Self {
             resolving_controller: self.resolving_controller,
             program: self.program.clone(),
-            copy_ability: self.copy_ability.clone(),
+            copiable_ability: self.copiable_ability.clone(),
             selected: self.selected.clone(),
             unselected: self.unselected.clone(),
             selected_revealed: self.selected_revealed,

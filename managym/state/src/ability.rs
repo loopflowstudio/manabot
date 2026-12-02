@@ -683,10 +683,21 @@ impl AttackedKind {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SpellTargetFilter {
     Any,
-    /// At least one of its targets is the trigger's source permanent.
-    TargetsThis,
-    /// Every target is the same matching permanent, with at least one target.
-    Only(TriggerSubject),
+    Matches {
+        quantifier: SpellTargetQuantifier,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        player: Option<Actor>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        permanent: Option<TriggerSubject>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum SpellTargetQuantifier {
+    /// At least one target matches either subject.
+    Any,
+    /// The spell has exactly one distinct target, which matches.
+    Only,
 }
 
 impl SpellTargetFilter {
@@ -1504,6 +1515,10 @@ pub enum Except {
 }
 
 impl ObjectSelector {
+    fn is_this(&self) -> bool {
+        matches!(self, Self::This)
+    }
+
     pub fn property(self, property: ObjectProperty, aggregate: Aggregate) -> EffectValue {
         EffectValue::Property {
             of: Box::new(self),
@@ -1761,8 +1776,10 @@ pub enum Effect {
         of: ObjectSelector,
         exceptions: Vec<CopyException<EffectValue>>,
     },
-    /// This permanent becomes a copy without changing zones (CR 707.4).
+    /// Permanents become copies without changing zones (CR 707.4).
     BecomeCopy {
+        #[serde(skip_serializing_if = "ObjectSelector::is_this")]
+        what: ObjectSelector,
         of: ObjectSelector,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         exceptions: Vec<CopyException<EffectValue>>,
@@ -2906,6 +2923,7 @@ impl Effect {
                 first: from,
                 second: on,
             } => f(from).or_else(|| f(on)),
+            Effect::BecomeCopy { what, of, .. } => f(what).or_else(|| f(of)),
             Effect::DealDamage { what, by, .. } => f(what).or_else(|| by.as_ref().and_then(f)),
             Effect::CopySpell { what, targets, .. } => f(what).or_else(|| match targets {
                 CopyTargets::Each(selector) | CopyTargets::Set(selector) => f(selector),
@@ -2914,7 +2932,6 @@ impl Effect {
             Effect::SelectCards { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
-            | Effect::BecomeCopy { of: selector, .. }
             | Effect::SearchAndExileNamed {
                 named: selector, ..
             }

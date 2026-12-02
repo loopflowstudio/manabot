@@ -360,7 +360,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
 
     let mut activated = ActivatedAbilityOnStack {
         effects: Vec::new(),
-        copy_ability: None,
+        copiable_ability: None,
         program: false,
         source_transforms: 0,
         inherited_from: None,

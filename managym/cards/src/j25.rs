@@ -1,8 +1,8 @@
 //! Foundations Jumpstart.
 use managym_state::{
     ability::{
-        Ability, Actor, CopyTargets, Effect, ObjectSelector, SpellTargetFilter, TriggerCondition,
-        TriggerSubject,
+        Ability, Actor, CopyTargets, Effect, ObjectSelector, SpellTargetFilter,
+        SpellTargetQuantifier, TriggerCondition, TriggerSubject,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
     mana::ManaCost,
@@ -29,9 +29,11 @@ fn frontline_heroism() -> CardDefinition {
                         who: Actor::You,
                         predicate: CardPredicate::default(),
                         nth: None,
-                        targets: SpellTargetFilter::Only(TriggerSubject::you_control(
-                            CardPredicate::creature(),
-                        )),
+                        targets: SpellTargetFilter::Matches {
+                            quantifier: SpellTargetQuantifier::Only,
+                            player: None,
+                            permanent: Some(TriggerSubject::you_control(CardPredicate::creature())),
+                        },
                     },
                     intervening_if: None,
                     effects: vec![

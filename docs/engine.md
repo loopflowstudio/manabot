@@ -1835,7 +1835,9 @@ and the noncopy effects already on it (CR 707.4). Unstable Shapeshifter keeps
 Giant Growth's bonus, and a Clone copying the Shapeshifter inherits its
 retained trigger as a copiable ability. The Ever-Changing 'Dane reads the
 sacrificed creature's last known copiable values. Its retained activation
-still costs {1} and another creature when it has the new name.
+keeps its written cost of {1} and another creature. The announcement keeps
+that text alongside the cost payable for this activation. Any reduction on
+the next activation is evaluated from the copy's own circumstances (CR 707.9b).
 
 A double-faced permanent keeps the physical face that is up under a copy
 effect. Insectile Aberration copying Ravager of the Fells has mana value

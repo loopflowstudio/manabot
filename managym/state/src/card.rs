@@ -523,6 +523,18 @@ pub enum EntryScope {
     OtherYouControl(Box<CardPredicate>),
 }
 
+/// Which permanent enters as whose copy (CR 614.12, 707.5).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum EntryCopyScope {
+    /// This permanent may copy a matching model chosen by its controller.
+    This {
+        scope: crate::ability::Scope,
+        predicate: CardPredicate,
+    },
+    /// Other matching permanents you control enter as copies of this one.
+    OtherYouControl(Box<CardPredicate>),
+}
+
 /// A damage source filter, relative to the replacement's source permanent.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct DamageSource {
@@ -678,24 +690,17 @@ pub enum ReplacementEffect {
     MultiplyTokens {
         multiplier: i32,
     },
-    /// "You may have this creature enter as a copy of [a creature in
-    /// `scope` matching `predicate`]" (CR 707.5, 614.1c): its entering
-    /// controller chooses before the move commits, and the copy's own entry
-    /// replacements then apply (CR 614.12, 616.1c). `exceptions` become part
+    /// Apply a copy before other entry replacements (CR 614.12, 616.1c).
+    /// `exceptions` become part
     /// of the copiable values ("except it has this card's other abilities",
     /// CR 707.9b). It leaves the battlefield as its printed card.
     EntersAsCopy {
-        scope: crate::ability::Scope,
-        predicate: CardPredicate,
+        on: EntryCopyScope,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         exceptions: Vec<crate::effect::CopyException>,
         /// CR 707.9e: these counters belong to this entry instruction.
         #[serde(skip_serializing_if = "Option::is_none")]
         additional_counters: Option<(CounterKind, EffectValue)>,
-    },
-    /// Other matching permanents you control enter as copies of this one.
-    EntersAsCopyOfThis {
-        predicate: CardPredicate,
     },
 }
 

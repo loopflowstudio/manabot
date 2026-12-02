@@ -28,6 +28,7 @@ fn unstable_shapeshifter() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::another(CardPredicate::creature()),
                 vec![Effect::BecomeCopy {
+                    what: ObjectSelector::This,
                     of: ObjectSelector::Triggering,
                     exceptions: vec![],
                     retain_ability: true,

@@ -15,8 +15,8 @@ use super::{
 use crate::state::{
     ability::{Actor, EffectValue, LibraryEnd},
     card::{
-        CardType, DamageRecipient, DamageSource, DamageTransform, EntryScope, GraveyardMover,
-        Redirect, SpellProfile,
+        CardType, DamageRecipient, DamageSource, DamageTransform, EntryCopyScope, EntryScope,
+        GraveyardMover, Redirect, SpellProfile,
     },
 };
 use crate::{
@@ -616,8 +616,7 @@ impl ReplacementCandidate {
             ReplacementEffect::AsEntersChoose { kind, .. } => {
                 format!("Choose {kind:?} as this enters")
             }
-            ReplacementEffect::EntersAsCopy { .. }
-            | ReplacementEffect::EntersAsCopyOfThis { .. } => "Enter as a copy".into(),
+            ReplacementEffect::EntersAsCopy { .. } => "Enter as a copy".into(),
         }
     }
 }
@@ -1623,7 +1622,8 @@ impl Game {
             })
             .filter_map(|candidate| match &candidate.effect {
                 ReplacementEffect::EntersAsCopy {
-                    scope, predicate, ..
+                    on: EntryCopyScope::This { scope, predicate },
+                    ..
                 } => {
                     let player = self.entry_controller(*object_id, entry);
                     let models: Vec<_> = self
@@ -1640,7 +1640,10 @@ impl Game {
                         .collect();
                     (!models.is_empty()).then_some((candidate, Some(models)))
                 }
-                ReplacementEffect::EntersAsCopyOfThis { .. } => Some((candidate, None)),
+                ReplacementEffect::EntersAsCopy {
+                    on: EntryCopyScope::OtherYouControl(_),
+                    ..
+                } => Some((candidate, None)),
                 _ => None,
             })
             .collect()
@@ -1766,7 +1769,13 @@ impl Game {
         candidate: &ReplacementCandidate,
     ) {
         let pending = &mut batch.events[batch.cursor];
-        if matches!(candidate.effect, ReplacementEffect::EntersAsCopy { .. }) {
+        if matches!(
+            candidate.effect,
+            ReplacementEffect::EntersAsCopy {
+                on: EntryCopyScope::This { .. },
+                ..
+            }
+        ) {
             pending.selected_copy = Some(candidate.identity);
         } else {
             self.apply_replacement(pending, candidate);
@@ -2290,7 +2299,10 @@ impl Game {
                 let effect = match effect {
                     ReplacementEffect::EntersPrepared
                     | ReplacementEffect::EntersTapped
-                    | ReplacementEffect::EntersAsCopy { .. } => effect.clone(),
+                    | ReplacementEffect::EntersAsCopy {
+                        on: EntryCopyScope::This { .. },
+                        ..
+                    } => effect.clone(),
                     ReplacementEffect::EntersWithCounters {
                         on: EntryScope::This,
                         condition,
@@ -2360,9 +2372,10 @@ impl Game {
                 let asker = Asker::Source(source);
                 source != object
                     && match effect {
-                        ReplacementEffect::EntersAsCopyOfThis { predicate } => {
-                            self.entry_matches_predicate(object, entry, predicate, asker)
-                        }
+                        ReplacementEffect::EntersAsCopy {
+                            on: EntryCopyScope::OtherYouControl(predicate),
+                            ..
+                        } => self.entry_matches_predicate(object, entry, predicate, asker),
                         ReplacementEffect::EntersWithCounters {
                             on: EntryScope::OtherYouControl(predicate),
                             condition,
@@ -2488,11 +2501,18 @@ impl Game {
     /// with the transformation, so neither path can offer it a second time.
     fn apply_replacement(&mut self, pending: &mut PendingEvent, candidate: &ReplacementCandidate) {
         pending.applied.push(candidate.identity);
-        if matches!(
-            candidate.effect,
-            ReplacementEffect::EntersAsCopyOfThis { .. }
-        ) {
-            self.apply_entry_copy(pending, candidate.identity.source, &[], None);
+        if let ReplacementEffect::EntersAsCopy {
+            on: EntryCopyScope::OtherYouControl(_),
+            exceptions,
+            additional_counters,
+        } = &candidate.effect
+        {
+            self.apply_entry_copy(
+                pending,
+                candidate.identity.source,
+                exceptions,
+                additional_counters.as_ref(),
+            );
             return;
         }
         match (&mut pending.event, &candidate.effect) {

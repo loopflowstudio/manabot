@@ -35,6 +35,7 @@ fn the_ever_changing_dane() -> CardDefinition {
                     or_mana: None,
                 }),
                 effects: vec![Effect::BecomeCopy {
+                    what: ObjectSelector::This,
                     of: ObjectSelector::Paid(How::Sacrificed),
                     exceptions: vec![],
                     retain_ability: true,

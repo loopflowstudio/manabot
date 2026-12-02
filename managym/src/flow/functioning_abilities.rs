@@ -11,7 +11,7 @@ use crate::{
     flow::game::Game,
     state::{
         ability::TriggerCondition,
-        card::{EntryScope, GraveyardMover, ReplacementEffect, StaticAbility},
+        card::{EntryCopyScope, EntryScope, GraveyardMover, ReplacementEffect, StaticAbility},
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
         zone::ZoneType,
     },
@@ -240,7 +240,10 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             on: EntryScope::This,
             ..
         }
-        | ReplacementEffect::EntersAsCopy { .. } => FunctionZones::EnteringBattlefield,
+        | ReplacementEffect::EntersAsCopy {
+            on: EntryCopyScope::This { .. },
+            ..
+        } => FunctionZones::EnteringBattlefield,
         ReplacementEffect::ExileIfWouldDie { .. }
         | ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::ThisPermanent | GraveyardMover::Matching(_),
@@ -250,7 +253,10 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             on: EntryScope::OtherYouControl(_),
             ..
         }
-        | ReplacementEffect::EntersAsCopyOfThis { .. }
+        | ReplacementEffect::EntersAsCopy {
+            on: EntryCopyScope::OtherYouControl(_),
+            ..
+        }
         | ReplacementEffect::ModifyLifeGain { .. }
         | ReplacementEffect::PreventCombatDamage
         | ReplacementEffect::ModifyDamage { .. }

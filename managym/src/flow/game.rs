@@ -418,6 +418,8 @@ pub struct ActivatedTargeting<A = Box<ActivatedAbilityDefinition>> {
         bound(serialize = "A: Borrow<ActivatedAbilityDefinition>")
     )]
     pub ability: A,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
     pub chosen: Vec<Target>,
     /// The clause of each chosen target; empty while every target is clause
     /// 0. Clauses are chosen in order, but an optional clause can be left
@@ -614,6 +616,8 @@ pub enum PendingChoice {
         ability_index: usize,
         #[serde(serialize_with = "serialize_announced_ability")]
         ability: Box<ActivatedAbilityDefinition>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
     },
     SpellMode {
         player: PlayerId,

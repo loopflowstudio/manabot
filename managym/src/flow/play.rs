@@ -56,25 +56,14 @@ fn payable_x_values(least: u8, can_pay: impl Fn(u8) -> bool) -> Vec<u8> {
     (least..=u8::MAX).take_while(|&x| can_pay(x)).collect()
 }
 
-fn copy_activation(ability: &ActivatedAbilityDefinition) -> Option<Arc<CopyException>> {
-    ability
-        .effects
-        .iter()
-        .any(Effect::retains_copy_ability)
-        .then(|| {
-            let mut retained = ActivatedAbilityDefinition {
-                // These bind an activation to a Layer-6 grantor, not to the text
-                // the copy acquires in layer 1.
-                granted_by: None,
-                acquired: None,
-                ..ability.clone()
-            };
-            // Layers stamp the live source's spending context on each
-            // activation; the acquired text carries none, and its source's
-            // layers stamp their own.
-            retained.mana_cost.purpose = SpendingContext::Resolving;
-            Arc::new(CopyException::GrantActivated(Box::new(retained)))
-        })
+/// CR 707.9b acquires the ability as written. Its new source supplies the
+/// grant identity and spending context when the copy is activated.
+fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyException> {
+    let mut retained = ability.clone();
+    retained.granted_by = None;
+    retained.acquired = None;
+    retained.mana_cost.purpose = SpendingContext::Resolving;
+    Arc::new(CopyException::GrantActivated(Box::new(retained)))
 }
 
 impl CastChoices {
@@ -1932,6 +1921,16 @@ impl Game {
         if !self.can_tap_grantor(ability) {
             return Err(AgentError("grantor cannot tap".into()));
         }
+        let copiable_ability = ability
+            .effects
+            .iter()
+            .any(Effect::retains_copy_ability)
+            .then(|| {
+                // Payment can change the board. Bind the unpriced layer view
+                // alongside the finalized ability at announcement.
+                let raw = self.layer_view(permanent_id);
+                copiable_activation(&raw.activated_abilities[ability_index])
+            });
         self.announce(Announcement::Ability, |game| {
             if ability.announces_x() {
                 if !game.has_legal_activation_x(player, permanent_id, ability_index, ability) {
@@ -1943,6 +1942,7 @@ impl Game {
                     permanent: permanent_id,
                     ability_index,
                     ability: Box::new(ability.clone()),
+                    copiable_ability,
                 });
                 return Ok(());
             }
@@ -1970,6 +1970,7 @@ impl Game {
                 source,
                 ability_index,
                 Box::new(ability.clone()),
+                copiable_ability,
                 0,
             )
         })
@@ -2129,6 +2130,7 @@ impl Game {
             permanent,
             ability_index,
             ability,
+            ..
         }) = &self.pending_choice
         else {
             return Err(AgentError("no value of X is pending".into()));
@@ -2149,12 +2151,13 @@ impl Game {
         let Some(PendingChoice::ActivationX {
             ability_index,
             ability,
+            copiable_ability,
             ..
         }) = self.pending_choice.take()
         else {
             unreachable!("validated activation X")
         };
-        self.begin_activation_targets(player, source, ability_index, ability, x)
+        self.begin_activation_targets(player, source, ability_index, ability, copiable_ability, x)
     }
 
     /// Activate an ability of a card in `player`'s hand or graveyard. Only
@@ -2176,6 +2179,11 @@ impl Game {
             .card_ability_in_zone(player, card, ability_index)
             .ok_or_else(|| AgentError("no ability of this card functions here".into()))?;
         self.check_activation_terms(player, ability)?;
+        let copiable_ability = ability
+            .effects
+            .iter()
+            .any(Effect::retains_copy_ability)
+            .then(|| copiable_activation(ability));
         let mana_cost = self.card_activation_cost(player, card, ability);
         let mut ability = Box::new(ability.clone());
         ability.mana_cost = mana_cost;
@@ -2186,6 +2194,7 @@ impl Game {
                 ActivationSource::Card(card),
                 ability_index,
                 ability,
+                copiable_ability,
                 0,
             )
         })
@@ -2305,6 +2314,7 @@ impl Game {
         source: ActivationSource,
         ability_index: usize,
         ability: Box<ActivatedAbilityDefinition>,
+        copiable_ability: Option<Arc<CopyException>>,
         x: i32,
     ) -> Result<(), AgentError> {
         let targeting = ActivatedTargeting {
@@ -2312,6 +2322,7 @@ impl Game {
             source,
             ability_index,
             ability,
+            copiable_ability,
             x,
             chosen: Vec::new(),
             target_req_indices: Vec::new(),
@@ -2367,6 +2378,7 @@ impl Game {
                                 source,
                                 ability_index,
                                 ability,
+                                copiable_ability: None,
                                 requirement: index,
                                 x,
                                 chosen: Vec::new(),
@@ -2582,6 +2594,7 @@ impl Game {
                 source: targeting.source,
                 ability_index: targeting.ability_index,
                 ability: targeting.ability,
+                copiable_ability: targeting.copiable_ability,
                 targets: targeting.chosen,
                 target_req_indices: targeting.target_req_indices,
                 target_divisions: targeting.target_divisions,
@@ -2635,7 +2648,7 @@ impl Game {
         Ok(ActivatedAbilityOnStack {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
-            copy_ability: copy_activation(&ability),
+            copiable_ability: None,
             effects: ability.effects,
             program,
             source_transforms,
@@ -2684,7 +2697,7 @@ impl Game {
         Ok(ActivatedAbilityOnStack {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
-            copy_ability: copy_activation(&ability),
+            copiable_ability: None,
             effects: ability.effects,
             program: false,
             source_transforms: 0,

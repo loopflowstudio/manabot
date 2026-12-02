@@ -76,8 +76,10 @@ fn copy_artifact() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                scope: Scope::Battlefield,
-                predicate: CardPredicate::card_type(CardType::Artifact),
+                on: managym_state::card::EntryCopyScope::This {
+                    scope: Scope::Battlefield,
+                    predicate: CardPredicate::card_type(CardType::Artifact),
+                },
                 exceptions: vec![CopyException::AddTypes(vec![CardType::Enchantment])],
                 additional_counters: None,
             }],
@@ -491,8 +493,10 @@ fn clone() -> CardDefinition {
             power: Some(0),
             toughness: Some(0),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                scope: Scope::Battlefield,
-                predicate: CardPredicate::creature(),
+                on: managym_state::card::EntryCopyScope::This {
+                    scope: Scope::Battlefield,
+                    predicate: CardPredicate::creature(),
+                },
                 exceptions: vec![],
                 additional_counters: None,
             }],

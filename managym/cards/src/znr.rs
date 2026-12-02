@@ -316,8 +316,10 @@ fn glasspool_mimic() -> CardDefinition {
             toughness: Some(0),
             modal_back: true,
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                scope: Scope::YouControl,
-                predicate: CardPredicate::creature(),
+                on: managym_state::card::EntryCopyScope::This {
+                    scope: Scope::YouControl,
+                    predicate: CardPredicate::creature(),
+                },
                 exceptions: vec![CopyException::AddSubtypes(vec![
                     "Shapeshifter".into(),
                     "Rogue".into(),

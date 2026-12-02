@@ -35,8 +35,10 @@ fn altered_ego() -> CardDefinition {
             toughness: Some(0),
             statics: vec![StaticAbility::CantBeCountered],
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                scope: Scope::Battlefield,
-                predicate: CardPredicate::creature(),
+                on: managym_state::card::EntryCopyScope::This {
+                    scope: Scope::Battlefield,
+                    predicate: CardPredicate::creature(),
+                },
                 exceptions: vec![],
                 additional_counters: Some((CounterKind::PlusOnePlusOne, EffectValue::X)),
             }],

@@ -805,7 +805,7 @@ impl Game {
         // independent effects (such as drawing) resolve after that object leaves.
         let frame = EffectFrame {
             program,
-            copy_ability: ability.copy_ability,
+            copiable_ability: ability.copiable_ability,
             source_identity: Some(source),
             inherited_from: ability.inherited_from,
             source_transforms: ability.source_transforms,
@@ -842,7 +842,7 @@ impl Game {
             .inline_effects
             .is_none()
             .then_some(triggered.ability_index);
-        let copy_ability = ability
+        let copiable_ability = ability
             .filter(|_| effects.iter().any(Effect::retains_copy_ability))
             .map(|index| {
                 Arc::new(CopyException::GrantTriggered(Box::new(
@@ -852,7 +852,7 @@ impl Game {
 
         let mut frame = EffectFrame {
             program,
-            copy_ability,
+            copiable_ability,
             remembered: triggered.remembered,
             source_identity: Some(triggered.source_identity),
             inherited_from: triggered
@@ -2500,13 +2500,14 @@ impl Game {
                 None
             }
             Effect::BecomeCopy {
+                what,
                 of,
                 exceptions,
                 retain_ability,
             } => {
-                let source = self.state.permanents[self.source_permanent_id(frame)?]
-                    .as_ref()?
-                    .object;
+                let mut affected = self.select(what, frame);
+                affected.retain(|&object| self.lookup_current_permanent(object).is_ok());
+                let (&last, others) = affected.split_last()?;
                 let copied = match (of, frame.context) {
                     (ObjectSelector::Paid(how), _) => frame.spent.paid_as(*how).next(),
                     (ObjectSelector::Triggering, Some(Target::Permanent(id))) => self
@@ -2520,10 +2521,17 @@ impl Game {
                     .map(|exception| exception.map(|value| self.effect_value(value, frame)))
                     .collect();
                 if *retain_ability {
-                    exceptions.push(frame.copy_ability.as_deref()?.clone());
+                    exceptions.push(frame.copiable_ability.as_deref()?.clone());
                 }
-                let faces = default_content_pack().transforming_faces(&self.state[source]);
-                self.state[source].become_copy_of_values(values, faces, &exceptions);
+                let content = default_content_pack();
+                let apply = |game: &mut Self, object: ObjectId, values: CopiableValues| {
+                    let faces = content.transforming_faces(&game.state[object]);
+                    game.state[object].become_copy_of_values(values, faces, &exceptions);
+                };
+                for &object in others {
+                    apply(self, object, values.clone());
+                }
+                apply(self, last, values);
                 self.refresh_control();
                 None
             }

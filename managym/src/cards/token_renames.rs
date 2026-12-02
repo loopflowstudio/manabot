@@ -10,6 +10,19 @@ use crate::agent::record_vocabulary::content_names;
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (
         Variant,
+        "ReplacementEffect::EntersAsCopyOfThis",
+        Some("EntryCopyScope::OtherYouControl"),
+    ),
+    (Structure, "/ReplacementEffect::EntersAsCopyOfThis", None),
+    (Variant, "SpellTargetFilter::TargetsThis", None),
+    (
+        Variant,
+        "SpellTargetFilter::Only",
+        Some("SpellTargetQuantifier::Only"),
+    ),
+    (Structure, "/SpellTargetFilter::Only", None),
+    (
+        Variant,
         "EffectValue::PowerTappedToPay",
         Some("EffectValue::StationAmount"),
     ),

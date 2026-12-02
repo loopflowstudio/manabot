@@ -1,8 +1,8 @@
 //! Core Set 2020.
 use managym_state::ability::{
     Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
-    SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
-    TriggerSubject, TurnStep,
+    SpellTargetFilter, SpellTargetQuantifier, TargetRelation, TargetRequirement, TargetSpec,
+    TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -181,7 +181,11 @@ fn gnarlback_rhino() -> CardDefinition {
                     who: Actor::You,
                     predicate: CardPredicate::default(),
                     nth: None,
-                    targets: SpellTargetFilter::TargetsThis,
+                    targets: SpellTargetFilter::Matches {
+                        quantifier: SpellTargetQuantifier::Any,
+                        player: None,
+                        permanent: Some(TriggerSubject::This),
+                    },
                 },
                 intervening_if: None,
                 effects: vec![Effect::DrawCards {

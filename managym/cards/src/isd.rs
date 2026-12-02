@@ -45,8 +45,12 @@ fn essence_of_the_wild() -> CardDefinition {
             subtypes: vec!["Avatar".into()],
             power: Some(6),
             toughness: Some(6),
-            replacement_effects: vec![ReplacementEffect::EntersAsCopyOfThis {
-                predicate: CardPredicate::creature(),
+            replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                on: managym_state::card::EntryCopyScope::OtherYouControl(Box::new(
+                    CardPredicate::creature(),
+                )),
+                exceptions: vec![],
+                additional_counters: None,
             }],
             text_box: "Creatures you control enter as a copy of this creature.".into(),
             ..Default::default()
