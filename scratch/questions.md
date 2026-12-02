@@ -90,3 +90,19 @@
   damage verb clears `damaged`/excess through one binding.
 - `TransformCause::DayNight` is still unused by the engine (day/night calls
   `commit_transform`); kept because `can_transform` documents the rule.
+
+## Slice 12 choices
+- F5: `graveyard_payers(player, spell)` is the one set delve, forage, the
+  coupled payer and `cost_after_delve` read; it leaves out cards the pending
+  payment of that spell already chose. Graveyard-exile activation costs read
+  `graveyard_exile_matches`, which leaves out a card source whose own cost
+  moves it (exile, discard, return, sacrifice) and reserved cards; admission
+  counts the same set. `count: 0` owes nothing (no component pushed).
+- F5: a stale reservation fails `complete_announced_payment` with an
+  `AgentError` like a departed grantor does; no installed mana ability can
+  move a reserved graveyard card mid-payment, so there is no rewind.
+- F5: forage card offers still check mana feasibility with every unreserved
+  card counted for delve, so a forage+delve spell whose {1} only delve can pay
+  is not admitted at all (admission reads mana alone). Not changed.
+- F5: "X, chosen for exile[ toward]" while a reserved card is still in the
+  graveyard, like "sacrificed when the payment completes".

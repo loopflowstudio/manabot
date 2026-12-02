@@ -804,7 +804,11 @@ impl Game {
                     .is_err()
                     || !permanent.can_pay_counters(ability)
                     || permanent.activation_used(ability_index, ability)
-                    || !self.activation_cards_available(player, ability)
+                    || !self.activation_cards_available(
+                        player,
+                        ActivationSource::Permanent(permanent_id),
+                        ability,
+                    )
                 {
                     continue;
                 }
@@ -873,7 +877,7 @@ impl Game {
                     };
                     let source = ActivationSource::Card(card);
                     if self.check_activation_terms(player, ability).is_err()
-                        || !self.activation_cards_available(player, ability)
+                        || !self.activation_cards_available(player, source, ability)
                         || !self.activation_targets_available(
                             player,
                             source,

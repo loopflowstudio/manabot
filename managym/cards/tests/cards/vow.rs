@@ -12,8 +12,8 @@ use crate::support::{
         offered_cards_with_aliases, permanent_of,
     },
     play::{
-        activate, attack_with, cast, cast_card, castable, choose_mode, pass_until, resolve_top,
-        select_card, settle, spend_colorless, target_opponent,
+        activate, activate_card, attack_with, cast, cast_card, castable, choose_mode, pass_until,
+        resolve_top, select_card, settle, spend_colorless, target_opponent,
     },
 };
 use managym::flow::zones::TransformCause;
@@ -671,6 +671,81 @@ fn a_graveyard_exile_cost_is_admitted_from_the_hand_too() {
     plant_in_graveyard(&mut s, 0, "Hill Giant");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate_card(&s, ogre));
+}
+
+/// A card exiled from the graveyard as its own ability's cost pays only
+/// that cost: a graveyard-exile cost needs another card, and the receipt
+/// names the chosen card "chosen for exile" until the payment completes.
+#[test]
+fn a_graveyard_source_exiled_for_its_own_cost_pays_no_other_exile() {
+    let mut s = five_color_unfunded_setup(&["Gray Ogre", "Hill Giant"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.game_mut().state[ogre]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            zone: ActivationZone::Graveyard,
+            exile_source: true,
+            exile_from_graveyard: Some(GraveyardExileCost {
+                predicate: CardPredicate::default(),
+                count: 2,
+            }),
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        });
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_activate_card(&s, ogre),
+        "the Ogre cannot also be one of the two cards"
+    );
+    let second = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate_card(&s, ogre));
+    activate_card(&mut s, ogre, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let mut offered = offered_cards_with_aliases(&s);
+    offered.sort();
+    let mut giants = vec![giant, second];
+    giants.sort();
+    assert_eq!(offered, giants, "the source is not offered");
+    select_card(&mut s, giant);
+    let context = serde_json::to_value(s.game().decision_context(PlayerId(0)).unwrap()).unwrap();
+    assert_eq!(
+        context["paid"][0]["phrase"], "Hill Giant, chosen for exile",
+        "{context}"
+    );
+    select_card(&mut s, second);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    s.assert_zone_size(0, ZoneType::Exile, 3);
+    s.assert_zone_size(0, ZoneType::Graveyard, 0);
+}
+
+/// "Exile zero cards from your graveyard" costs nothing: the ability is
+/// offered from an empty graveyard and exiles no card.
+#[test]
+fn a_graveyard_exile_cost_of_zero_exiles_nothing() {
+    let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.game_mut().state[ogre]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            zone: ActivationZone::Hand,
+            exile_from_graveyard: Some(GraveyardExileCost {
+                predicate: CardPredicate::default(),
+                count: 0,
+            }),
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        });
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate_card(&s, ogre));
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    activate_card(&mut s, ogre, 0);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    s.assert_zone_size(0, ZoneType::Exile, 0);
 }
 
 /// Resolve Voltaic Visionary's ability with `top` on top of the library and
