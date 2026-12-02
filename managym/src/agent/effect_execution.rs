@@ -2152,7 +2152,10 @@ mod tests {
 
     use super::*;
     use crate::{
-        cards::tokens::{name_value, TokenKind},
+        cards::{
+            content_pack::DefinitionKind,
+            tokens::{name_value, TokenKind},
+        },
         flow::decision::SuspendedResolution,
         state::{
             ability::{Ability, Aggregate, ObjectProperty, ObjectSelector},
@@ -2385,7 +2388,7 @@ mod tests {
         let viewer = PlayerId(0);
         let game = mountain_game(554);
         let result = pack.definition_id("Ragnarok, Divine Deliverance").unwrap();
-        assert_eq!(pack.front_face(result), None);
+        assert_eq!(pack.row(result).unwrap().kind, DefinitionKind::MeldResult);
         let mut fang = pack
             .instantiate("Fang, Fearless l'Cie", viewer, PublicId(0))
             .unwrap();

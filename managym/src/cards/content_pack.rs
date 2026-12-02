@@ -610,17 +610,17 @@ impl ContentPack {
             .into_iter()
             .flatten()
             .find(|&id| {
-                let Some(row) = self.definition(id) else {
+                let Some(row) = self.row(id) else {
                     return false;
                 };
                 // A catalog back face and a single-faced copy of it both
                 // lack a back_face field, but only the former has another face.
-                if row.back_face != values.definition.back_face
-                    || (values.faces.is_none() && self.front_face(id).is_some())
+                if row.definition.back_face != values.definition.back_face
+                    || (values.faces.is_none() && row.kind == DefinitionKind::BackFace)
                 {
                     return false;
                 }
-                let mut printed = Arc::clone(&row.printed);
+                let mut printed = Arc::clone(&row.definition.printed);
                 if let Some(copy) = &values.copy {
                     for exception in &copy.exceptions {
                         exception.apply(Arc::make_mut(&mut printed));
