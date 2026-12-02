@@ -23,6 +23,7 @@ import type {
   StackEntryView,
 } from '$lib/types';
 import { badgesOf } from './badges';
+import { targetNames } from './recent';
 
 // ———————————————————————————————————————— Types
 
@@ -83,6 +84,10 @@ export interface StackItem {
    *  its own zone with its own offers. A spell, or an ability whose source
    *  has left, has none. */
   source: PermanentState | CardState | null;
+  /** What the entry targets, named from the projection that draws the row
+   *  ("you", a player, a permanent or another entry), so a replayed stop
+   *  names what was there then. */
+  targets: string[];
   offers: PlacedOffer[];
   /** The spell or ability the person is casting or activating now: on the
    *  stack by the rules while its targets and costs are chosen. */
@@ -306,7 +311,7 @@ function spellCard(entry: StackEntryView, entries: readonly StackEntryView[], ca
   return named.length === 1 && entriesNamed.length === 1 ? named[0] : null;
 }
 
-/** What an ability's source may be, by drawn id; built once per frame. */
+/** What an ability's source may be, by drawn id; built at most once per projection. */
 interface SourceIndex {
   permanents: ReadonlyMap<number, PermanentState>;
   /** Cards in a graveyard, exile or the command zone, and spells on the stack. */
@@ -329,8 +334,10 @@ function sourceIndex(players: readonly PlayerState[]): SourceIndex {
  * zones (CR 400.7); a card keeps its id across zones, so only a permanent is
  * joined by `source_permanent`, the id no later appearance takes.
  */
-function abilitySource(entry: StackEntryView, { permanents, cards }: SourceIndex): PermanentState | CardState | null {
+function abilitySource(entry: StackEntryView, index: () => SourceIndex): PermanentState | CardState | null {
   if (entry.kind === 'spell') return null;
+  if (entry.source_object === undefined && entry.source_permanent === undefined) return null;
+  const { permanents, cards } = index();
   if (entry.source_object !== undefined) return permanents.get(entry.source_object) ?? cards.get(entry.source_object) ?? null;
   return entry.source_permanent === undefined ? null : permanents.get(entry.source_permanent) ?? null;
 }
@@ -340,21 +347,25 @@ function abilitySource(entry: StackEntryView, { permanents, cards }: SourceIndex
  * sources. Recorded stack entries alone set the rows and their order; the
  * per-seat spell lists become rows only in recordings that carry no entries.
  */
-function stackItems(frame: ExperienceFrame, offersAt: (anchor: Anchor) => PlacedOffer[]): StackItem[] {
+function stackItems(frame: ExperienceFrame, names: PlayerNames, offersAt: (anchor: Anchor) => PlacedOffer[]): StackItem[] {
   const { agent, opponent } = frame.projection;
   const players = [agent, opponent];
+  // Rows speak to the viewing seat: its own targets read "you".
+  const targets = (entry: StackEntryView): string[] => targetNames(entry, frame, { you: 'You', opponent: names.opponent });
   const cards = [...agent.stack, ...opponent.stack];
   // `projection.stack_objects` is already top-first (managym observation.rs iterates stack_objects.rev()).
   const entries = frame.projection.stack_objects ?? [];
-  const sources = sourceIndex(players);
+  // Only ability rows read the index, so a stack of spells never builds it.
+  let built: SourceIndex | null = null;
+  const sources = (): SourceIndex => (built ??= sourceIndex(players));
   const items: StackItem[] = entries.length
     ? entries.map(entry => {
       const card = spellCard(entry, entries, cards);
       const offers = [...offersAt({ kind: 'stack', id: entry.id }), ...(card ? offersAt({ kind: 'object', id: card.id }) : [])];
-      return { entry, card, source: abilitySource(entry, sources), offers };
+      return { entry, card, source: abilitySource(entry, sources), targets: targets(entry), offers };
     })
     : cards.map(card => ({ entry: { id: -card.id - 1, kind: 'spell', controller: card.owner_id, label: card.name }, card,
-      source: null, offers: offersAt({ kind: 'object', id: card.id }) })).reverse();
+      source: null, targets: [], offers: offersAt({ kind: 'object', id: card.id }) })).reverse();
   const announced = announcement(frame);
   if (announced) {
     const { source, kind } = announced;
@@ -362,7 +373,7 @@ function stackItems(frame: ExperienceFrame, offersAt: (anchor: Anchor) => Placed
     const card = kind === 'spell' ? inspectableCards(players).find(candidate => candidate.id === source.display_id) ?? null : null;
     const entry: StackEntryView = { id: -source.display_id - 1, kind, controller: frame.projection.decision_context!.actor, label: source.label,
       ...(kind === 'activated_ability' ? { source_permanent: source.display_id, source_object: source.display_id } : {}) };
-    items.unshift({ entry, card, source: abilitySource(entry, sources), offers: card ? offersAt({ kind: 'object', id: card.id }) : [], announcing: kind });
+    items.unshift({ entry, card, source: abilitySource(entry, sources), targets: [], offers: card ? offersAt({ kind: 'object', id: card.id }) : [], announcing: kind });
   }
   return items;
 }
@@ -501,7 +512,7 @@ export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardVi
   const you = side(agent, items, offersAt);
   const them = side(opponent, items, offersAt);
   alignCombatRows(you, them);
-  const stack = stackItems(frame, offersAt);
+  const stack = stackItems(frame, players, offersAt);
   const onStack = new Set(stack.map(item => item.card?.id));
   for (const drawn of [you, them]) {
     drawn.hand = drawn.player.hand.filter(card => !onStack.has(card.id))

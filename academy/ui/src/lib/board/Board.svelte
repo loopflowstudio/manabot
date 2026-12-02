@@ -65,7 +65,7 @@
   import Field from './Field.svelte';
   import Inspect from './Inspect.svelte';
   import ManaText from './ManaText.svelte';
-  import { permissionTerms, subjectInspection, type InspectSubject } from './inspect';
+  import { inspected, permissionTerms, type InspectChoice, type InspectSelection } from './inspect';
   import Lines from './Lines.svelte';
   import { animateDeathTravel, collectDeathMarks, prefersReducedMotion, settle, Travel, type DeathMark } from './motion';
   import { carriedAt, cancel as cancelGesture, dropLabel, IDLE, marqueeBounds, move as moveGesture, overlap, playable, press, promote, release, type ConnectDrag, type Gesture, type OfferTarget } from './drag';
@@ -1027,14 +1027,14 @@
 
   type Menu = { title: string; offers: PlacedOffer[]; x: number; y: number };
   type Zone = { title: string; cards: CardState[]; x: number; y: number };
-  /** What is inspected: a name, and the object it names when there is one. */
-  type Subject = InspectSubject;
   let menuAt = $state<Menu | null>(null);
   let zoneAt = $state<Zone | null>(null);
   let menuElement = $state<HTMLElement | null>(null);
 
   // Inspecting: a preview floats beside the card under the pointer or focus,
-  // or the sidebar's docked pane keeps the last card inspected.
+  // or the sidebar's docked pane keeps the last thing inspected. Both keep the
+  // choice (`InspectSelection`), never what it showed, and read it again from
+  // the board drawn at the shown stop for this game and viewer.
   const INSPECT_KEY = 'academy.table.inspect';
   let sheet = $state<HTMLDetailsElement | null>(null);
   let inspectMode = $state<'float' | 'dock'>(typeof localStorage !== 'undefined' && localStorage.getItem(INSPECT_KEY) === 'dock' ? 'dock' : 'float');
@@ -1042,10 +1042,10 @@
     inspectMode = inspectMode === 'dock' ? 'float' : 'dock';
     localStorage.setItem(INSPECT_KEY, inspectMode);
   }
-  let hovered = $state<{ subject: Subject; x: number; y: number } | null>(null);
+  let hovered = $state<{ selection: InspectSelection; x: number; y: number } | null>(null);
   let resultFolded = $state(false);
   $effect(() => { if (!result) resultFolded = false; });
-  let docked = $state<Subject | null>(null);
+  let docked = $state<InspectSelection | null>(null);
 
   // A new revision replaces the cards a menu or preview was opened from. A
   // frame that repeats the revision (a resume, a stops echo) keeps them, so
@@ -1121,33 +1121,34 @@
     if (dwell !== null) clearTimeout(dwell);
     dwell = null;
   }
-  function show(subject: Subject | null, element: HTMLElement | null): void {
+  function show(choice: InspectChoice | null, element: HTMLElement | null): void {
     if (dragging) return;
     stopDwell();
-    if (!subject || !element) { hovered = null; return; }
-    docked = subject;
-    if (element.matches(':focus-visible')) { place(subject, element); return; }
+    if (!choice || !element) { hovered = null; return; }
+    const selection: InspectSelection = { ...choice, scope: inspectScope };
+    docked = selection;
+    if (element.matches(':focus-visible')) { place(selection, element); return; }
     // Quiet is read when the dwell ends: the pointer may still be arriving.
-    dwell = setTimeout(() => { dwell = null; if (!quietAt && element.isConnected) place(subject, element); }, DWELL_MS);
+    dwell = setTimeout(() => { dwell = null; if (!quietAt && element.isConnected) place(selection, element); }, DWELL_MS);
   }
-  function place(subject: Subject, element: HTMLElement): void {
+  function place(selection: InspectSelection, element: HTMLElement): void {
     const rect = element.getBoundingClientRect();
     const flip = rect.right + 290 > window.innerWidth - 290;
-    hovered = { subject, x: flip ? rect.left - 282 : rect.right + 12, y: Math.max(48, Math.min(rect.top - 40, window.innerHeight - 440)) };
+    hovered = { selection, x: flip ? rect.left - 282 : rect.right + 12, y: Math.max(48, Math.min(rect.top - 40, window.innerHeight - 440)) };
   }
 
-  // The inspected object as it is in this frame, by id; a name alone when it has left.
+  // The inspected object as it is on the drawn board, by id; a name alone when it has left.
+  const inspectScope = $derived(`${frame.match_id}:${boardProjection.agent.player_index}`);
   const permanents = $derived(new Map([...boardProjection.agent.battlefield, ...boardProjection.opponent.battlefield].map(permanent => [permanent.id, permanent])));
   const boardNames = $derived(new Map([...permanents].map(([id, permanent]) => [id, permanent.name ?? 'permanent'])));
   const cards = $derived(new Map([...inspectableCards([boardProjection.agent, boardProjection.opponent]), ...topSide.hand.map(item => item.card)].map(card => [card.id, card])));
-  const shown = $derived(inspectMode === 'dock' ? docked : hovered?.subject ?? null);
+  const shown = $derived(inspected(inspectMode === 'dock' ? docked : hovered?.selection ?? null, { scope: inspectScope, stack: board.stack, permanents, cards }));
   const shownPermanent = $derived(shown?.permanent != null ? permanents.get(shown.permanent) ?? null : null);
   const shownCard = $derived(shown?.card != null ? cards.get(shown.card) ?? null : null);
 
   function previewDecisionCard(entityId: number | null, label: string | null, element: HTMLElement | null): void {
     if (entityId === null || label === null || !element) { show(null, null); return; }
-    const card = cards.get(entityId) ?? null;
-    show({ name: card?.name ?? label, text: card?.text_box ?? null, permanent: null, card: card?.id ?? null }, element);
+    show({ kind: 'card', id: entityId, name: cards.get(entityId)?.name ?? label }, element);
   }
 
   const playerName = (id: number): string => (id === boardProjection.agent.id ? you.name : opponent.name);
@@ -1167,24 +1168,24 @@
   }
   function previewPermanent(item: PermanentItem | null, element: HTMLElement | null): void {
     point(item?.offers ?? null);
-    show(item ? { name: item.permanent.name ?? 'Permanent', text: item.permanent.text_box ?? null, permanent: item.permanent.id, card: null } : null, element);
+    show(item ? { kind: 'permanent', id: item.permanent.id, name: item.permanent.name ?? 'Permanent' } : null, element);
   }
   function previewCard(card: CardState | null, element: HTMLElement | null): void {
     point(card ? [...board.you.hand, ...topSide.hand].find(item => item.card.id === card.id)?.offers ?? null : null);
-    show(card ? { name: card.name, text: card.text_box ?? null, permanent: null, card: card.id } : null, element);
+    show(card ? { kind: 'card', id: card.id, name: card.name } : null, element);
   }
   /** A tray card inspects as itself: its rules text, counters and permissions. */
   function previewTray(item: TrayItem, element: HTMLElement | null): void {
     if (!item.card) { previewName(element ? item.name : null, [], element); return; }
     point(element ? [item.placed] : null);
-    show(element ? { name: item.card.name, text: item.card.text_box ?? null, permanent: null, card: item.card.id } : null, element);
+    show(element ? { kind: 'card', id: item.card.id, name: item.card.name } : null, element);
   }
   function previewName(name: string | null, subjects: readonly ObjectRenderId[], element: HTMLElement | null): void {
-    show(name ? subjectInspection(name, subjects, permanents, cards) : null, element);
+    show(name ? { kind: 'name', name, subjects } : null, element);
   }
-  /** A stack ability with no visible source inspects as its kind and recorded text. */
-  function previewAbility(title: string, text: string, element: HTMLElement): void {
-    show({ name: title, text, permanent: null, card: null, ability: true }, element);
+  /** A stack row inspects as its entry: its spell or live source, then its recorded instructions until it leaves. */
+  function previewStack(item: StackItem | null, element: HTMLElement | null): void {
+    show(item ? { kind: 'stack', entry: item.entry.id } : null, element);
   }
   function onStack(item: StackItem, element: HTMLElement): void {
     activate(item.entry.label, item.offers, element);
@@ -1930,7 +1931,7 @@
   <div class="rail-slot" id="rail-choices">
     <Rail {view} stack={board.stack} {frame} {live} {line} {hint} {primaryText} {status} {whose} {thinking} {opponentChoosing} {workStarted} {interrupted} {canPassTurn} {history}
       opponentName={said} onact={act} onpassturn={passTurn} {paymentNote} onpointoffer={placed => point(placed ? [placed] : null)}
-      onstack={onStack} {stackSources} drop={snapped?.kind === 'entry' ? snapped.id : undefined} onpreviewname={previewName} onpreviewability={previewAbility} {notices} over={finished}
+      onstack={onStack} {stackSources} drop={snapped?.kind === 'entry' ? snapped.id : undefined} onpreviewname={previewName} onpreviewstack={previewStack} {notices} over={finished}
       {evidence} {moveMarks} {shownMoves} {onjump} recording={readOnly} {currentMove}
       onselectline={connection !== null ? selectHistoryLine : undefined}
       cursorLineIds={active.lineIds} cursorSourceSeq={active.sourceSeq}
@@ -2188,19 +2189,19 @@
 {#snippet dock()}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrolling region must be reachable by keyboard) -->
   <section class="dock" aria-label="Inspect" data-testid="inspect-dock" tabindex="0">
-    {#if docked}
-      <Inspect name={docked.name} text={shownPermanent?.text_box ?? shownCard?.text_box ?? docked.text} permanent={shownPermanent} card={shownCard} {castTerms} {enteredUnder}
-        ability={docked.ability} blocks={shownPermanent?.blocking !== undefined ? boardNames.get(shownPermanent.blocking) ?? null : null} art={72} />
+    {#if shown}
+      <Inspect name={shown.name} text={shown.text} permanent={shownPermanent} card={shownCard} {castTerms} {enteredUnder}
+        ability={shown.ability} blocks={shownPermanent?.blocking !== undefined ? boardNames.get(shownPermanent.blocking) ?? null : null} art={72} />
     {:else}
       <p class="type-body text-ink-3">Hover or focus a card to inspect it.</p>
     {/if}
   </section>
 {/snippet}
 
-{#if inspectMode === 'float' && hovered}
+{#if inspectMode === 'float' && hovered && shown}
   <div class="preview" aria-hidden="true" style:left={`${hovered.x}px`} style:top={`${hovered.y}px`} data-testid="card-preview">
-    <Inspect name={hovered.subject.name} text={shownPermanent?.text_box ?? shownCard?.text_box ?? hovered.subject.text} permanent={shownPermanent} card={shownCard} {castTerms} {enteredUnder}
-      ability={hovered.subject.ability} blocks={shownPermanent?.blocking !== undefined ? boardNames.get(shownPermanent.blocking) ?? null : null} />
+    <Inspect name={shown.name} text={shown.text} permanent={shownPermanent} card={shownCard} {castTerms} {enteredUnder}
+      ability={shown.ability} blocks={shownPermanent?.blocking !== undefined ? boardNames.get(shownPermanent.blocking) ?? null : null} />
   </div>
 {/if}
 

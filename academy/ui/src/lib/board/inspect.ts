@@ -1,6 +1,7 @@
 /** Power/toughness provenance and rules text shared by Academy’s inspection surfaces. */
 import type { CardFace } from '$lib/card-faces.svelte';
 import type { CardState, ContinuousEffect, ObjectRenderId, PermanentState } from '$lib/types';
+import { stackKind, type StackItem } from './view';
 
 export interface PtPart {
   label: string;
@@ -157,4 +158,67 @@ export function subjectInspection(
   if (found.length === 1 && first) return { name, ...first };
   const agreed = found.length > 1 && found.every(item => item !== null && item.text === first?.text);
   return { name, text: agreed ? first?.text ?? null : null, permanent: null, card: null };
+}
+
+/**
+ * What a person chose to inspect, kept rather than what it showed: the
+ * preview is read again from the board drawn at the shown stop, so a pinned
+ * subject never shows a departed object's text, another stop's values or
+ * another viewer's private cards. `scope` names the game and viewer it was
+ * chosen in; outside them it shows nothing.
+ */
+export type InspectSelection = InspectChoice & { scope: string };
+
+export type InspectChoice =
+  /** A stack row, by entry id: its spell or live source, then its own instructions. */
+  | { kind: 'stack'; entry: number }
+  /** A drawn object by id, with the name it had when chosen. */
+  | { kind: 'permanent' | 'card'; id: number; name: string }
+  /** A name in a line and the objects it stands for. */
+  | { kind: 'name'; name: string; subjects: readonly ObjectRenderId[] };
+
+/** The board an inspection reads: the shown stop's stack rows and drawn objects by id. */
+export interface InspectBoard {
+  scope: string;
+  stack: readonly StackItem[];
+  permanents: ReadonlyMap<number, PermanentState>;
+  cards: ReadonlyMap<number, CardState>;
+}
+
+/**
+ * A stack row's preview: its spell's card, or its ability's source while that
+ * exact appearance is visible, else the ability's kind and recorded text.
+ */
+export function stackInspection(item: StackItem): InspectSubject {
+  const { card, source } = item;
+  if (card) return { name: card.name, text: card.text_box ?? null, permanent: null, card: card.id };
+  if (source && 'tapped' in source) return { name: source.name ?? 'Permanent', text: source.text_box ?? null, permanent: source.id, card: null };
+  if (source) return { name: source.name, text: source.text_box ?? null, permanent: null, card: source.id };
+  if (item.announcing) return { name: item.entry.label, text: null, permanent: null, card: null };
+  return { name: stackKind(item), text: item.entry.label, permanent: null, card: null, ability: true };
+}
+
+/** The selection as the shown board has it, or null when it is out of scope or its stack entry has left. */
+export function inspected(selection: InspectSelection | null, board: InspectBoard): InspectSubject | null {
+  if (!selection || selection.scope !== board.scope) return null;
+  switch (selection.kind) {
+    case 'stack': {
+      const item = board.stack.find(row => row.entry.id === selection.entry);
+      return item ? stackInspection(item) : null;
+    }
+    case 'permanent': {
+      const permanent = board.permanents.get(selection.id);
+      return permanent
+        ? { name: permanent.name ?? selection.name, text: permanent.text_box ?? null, permanent: permanent.id, card: null }
+        : { name: selection.name, text: null, permanent: null, card: null };
+    }
+    case 'card': {
+      const card = board.cards.get(selection.id);
+      return card
+        ? { name: card.name, text: card.text_box ?? null, permanent: null, card: card.id }
+        : { name: selection.name, text: null, permanent: null, card: null };
+    }
+    case 'name':
+      return subjectInspection(selection.name, selection.subjects, board.permanents, board.cards);
+  }
 }

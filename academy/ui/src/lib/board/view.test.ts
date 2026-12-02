@@ -3,9 +3,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { ExperienceFrame, PermanentState } from '$lib/types';
-import { NO_RIBBON_OVERRIDES, fitRow, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, unpilePlanned, type PermanentItem, type PileShape, type BoardView } from './view';
+import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, unpilePlanned, type PermanentItem, type PileShape, type BoardView } from './view';
 import { decidesBy, shortName } from '$lib/opponent-name';
-import { counterTerms, permissionTerms } from './inspect';
+import { counterTerms, inspected, permissionTerms, type InspectBoard, type InspectSelection } from './inspect';
+import { targetNames } from './recent';
 
 const PLAYERS = { you: 'You', opponent: 'Heuristic' };
 
@@ -610,6 +611,83 @@ describe('the spell being cast', () => {
     expect(trigger.source).toBeNull();
     expect(stackSubjectName(trigger)).toBeNull();
     expect(stackName(trigger)).toContain('destroy up to one target nonland permanent');
+  });
+
+  /**
+   * Seed 23's three-entry stop: the opponent's Counterspell (96) targets the
+   * Leveler spell (94), whose cast trigger (95) targets a Beast token (85).
+   * Afterwards the stack is empty and the Beast has died.
+   */
+  function countered(): { stop: ExperienceFrame; now: ExperienceFrame } {
+    const stop = leveler(true);
+    const beast = { ...stop.projection.agent.battlefield.find(item => item.name === 'Wind Drake')!, id: 85, name: 'Beast Token', controller_id: 1, text_box: '' };
+    stop.projection.opponent.battlefield = [beast];
+    const base = stop.projection.agent.hand[0];
+    stop.projection.opponent.stack = [{ ...base, id: 9, name: 'Counterspell', owner_id: 1, zone: 'STACK', text_box: 'Counter target spell.' }];
+    stop.projection.stack_objects = [
+      { id: 96, kind: 'spell', controller: 1, label: 'Counterspell', object_id: 9, targets: [{ kind: 'stack', id: 94 }] },
+      { ...stop.projection.stack_objects![0], targets: [{ kind: 'object', id: { entity: 85, incarnation: 0 } }] },
+      stop.projection.stack_objects![1],
+    ];
+    const now = structuredClone(stop);
+    now.projection.agent.stack = [];
+    now.projection.opponent.stack = [];
+    now.projection.opponent.battlefield = [];
+    now.projection.stack_objects = [];
+    return { stop, now };
+  }
+
+  it('names stack targets from the stop that draws the row, however often it is revisited', () => {
+    const { stop, now } = countered();
+    const names = (frame: ExperienceFrame) => boardView(frame, PLAYERS).stack.map(item => [item.entry.id, item.targets]);
+    const atStop = [[96, ['Cityscape Leveler']], [95, ['Beast Token']], [94, []]];
+    expect(names(stop)).toEqual(atStop);
+    expect(names(now)).toEqual([]);
+    expect(names(stop)).toEqual(atStop);
+    // The live tip has neither target: reading it would say "a spell" and "a card no longer there".
+    const [counter, trigger] = boardView(stop, PLAYERS).stack;
+    expect(targetNames(counter.entry, now, { you: 'You', opponent: 'Heuristic' })).toEqual(['a spell']);
+    expect(targetNames(trigger.entry, now, { you: 'You', opponent: 'Heuristic' })).toEqual(['a card no longer there']);
+  });
+
+  /** What Board hands inspection: the drawn stop's stack rows and objects, scoped to game and viewer. */
+  function inspectBoard(frame: ExperienceFrame): InspectBoard {
+    const { agent, opponent } = frame.projection;
+    return {
+      scope: `${frame.match_id}:${agent.player_index}`,
+      stack: boardView(frame, PLAYERS).stack,
+      permanents: new Map([...agent.battlefield, ...opponent.battlefield].map(item => [item.id, item])),
+      cards: new Map([...inspectableCards([agent, opponent]), ...agent.hand].map(card => [card.id, card])),
+    };
+  }
+
+  it('reads a pinned stack row again from each shown board until its entry leaves', () => {
+    const { stop, now } = countered();
+    const scope = `${stop.match_id}:0`;
+    const pinned: InspectSelection = { kind: 'stack', entry: 95, scope };
+    // While the Leveler is on the stack the trigger previews its source spell.
+    expect(inspected(pinned, inspectBoard(stop))).toMatchObject({ name: 'Cityscape Leveler', card: 8, permanent: null });
+    // Counterspell resolves: the trigger stays, its source link is gone, so it shows its own instructions.
+    const after = structuredClone(stop);
+    after.projection.agent.stack = [];
+    after.projection.stack_objects = [{ ...stop.projection.stack_objects![1], source_object: undefined }];
+    expect(inspected(pinned, inspectBoard(after))).toEqual({ name: 'Triggered ability', text: stop.projection.stack_objects![1].label, permanent: null, card: null, ability: true });
+    // The entry leaves: nothing is shown, not the Leveler and not its 8/8.
+    expect(inspected(pinned, inspectBoard(now))).toBeNull();
+  });
+
+  it('shows nothing pinned under another viewer, and no text for an object the shown board lacks', () => {
+    const { stop } = countered();
+    // Seat 1 pins its hand Counterspell; seat 0's projection has no such card.
+    const seatOne = structuredClone(stop);
+    [seatOne.projection.agent, seatOne.projection.opponent] = structuredClone([stop.projection.opponent, stop.projection.agent]);
+    seatOne.projection.agent.hand = [{ ...stop.projection.opponent.stack[0], id: 41, zone: 'HAND' }];
+    const pinned: InspectSelection = { kind: 'card', id: 41, name: 'Counterspell', scope: `${stop.match_id}:1` };
+    expect(inspected(pinned, inspectBoard(seatOne))).toMatchObject({ name: 'Counterspell', text: 'Counter target spell.', card: 41 });
+    expect(inspected(pinned, inspectBoard(stop))).toBeNull();
+    // In scope but gone from the shown board: the name it had, never its retained text.
+    expect(inspected({ ...pinned, scope: `${stop.match_id}:0` }, inspectBoard(stop)))
+      .toEqual({ name: 'Counterspell', text: null, permanent: null, card: null });
   });
 
   /** Reassembling Skeleton activated from the graveyard: card 16, stack entry 85. */

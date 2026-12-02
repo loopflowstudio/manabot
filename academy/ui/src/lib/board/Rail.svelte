@@ -14,17 +14,17 @@
   import type { HistoryLine, HistoryTurn } from './history';
   import type { Segment } from './tell';
   import { committed, offerChoiceLabel, offerText, type PrimaryLabel } from './prompt';
-  import { targetNames } from './recent';
   import { formatProbability, type OfferEvidence } from './replay';
   import { formatScore, markText, type DecisionMark } from '$lib/analysis';
   import ManaText from './ManaText.svelte';
   import Thumb from './Thumb.svelte';
-  import { stackAccessibleName, stackKind, stackName, stackProvenance, stackSubjectName, type PlacedOffer, type StackItem, type BoardView } from './view';
+  import { stackAccessibleName, stackName, stackProvenance, stackSubjectName, type PlacedOffer, type StackItem, type BoardView } from './view';
 
   interface Props {
     view: BoardView;
     /** Stack entries for the drawn board (may be an earlier cursor board while `view` stays live). */
     stack?: StackItem[];
+    /** The live frame: the decision, its offers and history. */
     frame: ExperienceFrame;
     live: boolean;
     /** What to do now, in plain words. */
@@ -52,8 +52,8 @@
     onstack: (item: StackItem, element: HTMLElement) => void;
     /** Inspect a name in a line: its subjects are the objects it stands for, empty when only the name is known. */
     onpreviewname: (name: string | null, subjects: readonly ObjectRenderId[], element: HTMLElement | null) => void;
-    /** Preview a stack ability whose source is not shown: its kind and recorded text, with no card lookups. */
-    onpreviewability: (title: string, text: string, element: HTMLElement) => void;
+    /** Inspect a stack row by its entry; the board reads its spell, source or recorded text at the shown stop. */
+    onpreviewstack: (item: StackItem | null, element: HTMLElement | null) => void;
     /** A row under the pointer or focus, whose payment the board may preview. */
     onpointoffer: (placed: PlacedOffer | null) => void;
     /** Why the board shows no planned taps for the payment, when the preview says. */
@@ -94,7 +94,7 @@
 
   let {
     view, stack: stackGiven, frame, live, line, hint, primaryText, status, whose, thinking, opponentChoosing, workStarted, interrupted, canPassTurn, history, opponentName,
-    stackSources, drop, onact, onpassturn, onstack, onpreviewname, onpreviewability, onpointoffer, paymentNote, notices, over = false,
+    stackSources, drop, onact, onpassturn, onstack, onpreviewname, onpreviewstack, onpointoffer, paymentNote, notices, over = false,
     evidence = null, moveMarks = new Map(), shownMoves = new Set(), onjump, recording = false, currentMove = null, onselectline, cursorLineIds, cursorSourceSeq = null, draft, groupKind = null,
     catchingUp = false, walkCaption = '', walkProgress = null, onnow,
   }: Props = $props();
@@ -194,12 +194,6 @@
     return '';
   }
 
-  /** A spell is its card on the stack; an ability stands for its source while that exact appearance is visible. */
-  function stackSubjects(item: StackItem): ObjectRenderId[] {
-    const entity = item.card?.id ?? item.source?.id;
-    return entity === undefined ? [] : [{ entity, incarnation: 0 }];
-  }
-
   function hover(name: string, subjects: readonly ObjectRenderId[] = []): { onmouseenter: (event: MouseEvent) => void; onmouseleave: () => void; onfocus: (event: FocusEvent) => void; onblur: () => void } {
     return {
       onmouseenter: event => onpreviewname(name, subjects, event.currentTarget as HTMLElement),
@@ -209,12 +203,11 @@
     };
   }
 
-  /** A row pictures its spell or visible source; an ability with neither previews its own text, never a lookup by row title. */
+  /** A row inspects as its entry, never by a lookup of its title. */
   function hoverStack(item: StackItem): ReturnType<typeof hover> {
-    const name = stackSubjectName(item);
-    if (name !== null || item.announcing) return hover(name ?? item.entry.label, stackSubjects(item));
-    const show = (event: Event) => onpreviewability(stackKind(item), item.entry.label, event.currentTarget as HTMLElement);
-    return { onmouseenter: show, onmouseleave: () => onpreviewname(null, [], null), onfocus: show, onblur: () => onpreviewname(null, [], null) };
+    const show = (event: Event) => onpreviewstack(item, event.currentTarget as HTMLElement);
+    const hide = () => onpreviewstack(null, null);
+    return { onmouseenter: show, onmouseleave: hide, onfocus: show, onblur: hide };
   }
 </script>
 
@@ -342,7 +335,6 @@
             {@const hitPlayers = item.entry.combat_damage_to_players?.map(seat => mine(seat) ? 'you' : opponentName).join(' and ')}
             {@const damageHistory = hitPlayers ? `Source dealt combat damage to ${hitPlayers} this turn` : ''}
             {@const provenance = stackProvenance(item.entry)}
-            {@const targets = targetNames(item.entry, frame, { you: 'You', opponent: opponentName })}
             <li>
               <button type="button" class="stack-entry" class:legal={live && item.offers.length > 0} class:top={index === 0}
                 data-testid="stack-entry" data-stack-entry={item.entry.id} data-connect-source={stackSources?.has(item.entry.id) || undefined} data-drop={drop === item.entry.id || undefined}
@@ -352,7 +344,7 @@
                 data-travel-source={item.entry.source_permanent !== undefined ? `perm:${item.entry.source_permanent}` : undefined}
                 data-travel-side={mine(item.entry.controller) ? 'you' : 'opponent'}
                 data-travel-name={stackSubjectName(item) ?? stackName(item)}
-                aria-label={`${stackAccessibleName(item)}${provenance.map(tag => `, ${tag}`).join('')}${targets.length ? `, targeting ${targets.join(' and ')}` : ''}${damageHistory ? `. ${damageHistory}` : ''}, ${mine(item.entry.controller) ? 'yours' : opponentName + "'s"}${item.offers.length ? ` — ${item.offers.map(placed => placed.offer.label).join('; ')}` : ''}`}
+                aria-label={`${stackAccessibleName(item)}${provenance.map(tag => `, ${tag}`).join('')}${item.targets.length ? `, targeting ${item.targets.join(' and ')}` : ''}${damageHistory ? `. ${damageHistory}` : ''}, ${mine(item.entry.controller) ? 'yours' : opponentName + "'s"}${item.offers.length ? ` — ${item.offers.map(placed => placed.offer.label).join('; ')}` : ''}`}
                 onclick={event => onstack(item, event.currentTarget)}
                 {...hoverStack(item)}>
                 <Thumb name={stackSubjectName(item)} />
@@ -361,7 +353,7 @@
                     <span class="truncate entry-name" title={stackName(item)}><ManaText text={stackName(item)} size={13} /></span>
                     {#each provenance as tag (tag)}<span class="tag type-caption" data-testid="stack-provenance">{tag}</span>{/each}
                   </span>
-                  {#if targets.length}<span class="type-caption targets" data-testid="stack-targets">→ {targets.join(', ')}</span>{/if}
+                  {#if item.targets.length}<span class="type-caption targets" data-testid="stack-targets">→ {item.targets.join(', ')}</span>{/if}
                   {#if damageHistory}<span class="type-caption text-ink-3">{damageHistory}</span>{/if}
                   <span class="type-caption text-ink-3">{mine(item.entry.controller) ? 'You' : opponentName}{item.announcing ? ` · ${item.announcing === 'spell' ? 'casting' : 'activating'}` : index === 0 ? ' · resolves next' : ''}</span>
                 </span>
