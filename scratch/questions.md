@@ -105,3 +105,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     Cargo's active target source (1a, not leaving it to CI); mixed passes build the
     extension after Rust passes, right before pytest (2a); a rejected slot load
     preserves games, rows and step outcomes together (3a). All three are Pass 14.
+29. **Pass 14 probes**: registered behavior files keep their bucket's obligation
+    across target remaps. The real nextest probe ran the exact catalog guard in a
+    disposable Cargo workspace. The slot fault injection lives on the debug
+    extension used by Integration CI. The mixed receipt scoped the code and its
+    tests, with the implement skill prose restored after verification.

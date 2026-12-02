@@ -1,7 +1,9 @@
-at: 5d4f490679bbcc8776bb7e4294f8d15c20b47c32
+at: 8fc7d3d9fee4e8d7582b0a89b27c680052831216
 first:
   - path: docs/development.md
     why: Worktree setup, local verification and integrated budget checks
+  - path: managym/README.md
+    why: Buffered vector load guarantees
   - path: docs/benchmarks/engine-rebuild.md
     why: Profile and crate decisions with comparable measurements
   - path: docs/benchmarks/worktree-seeding.md
@@ -9,9 +11,9 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Card mount requirements, plan preview and verification receipts
+    why: Cargo test ownership and Rust-first verification receipts
   - path: tests/infra/test_verify_plan.py
-    why: Registration-only edits, preview requirements and Python outcomes
+    why: Manifest remap, mixed run order and receipt coverage
   - path: .lf/skills/implement.md
     why: Focused verification during each implementation pass
   - path: managym/src/extension.rs
@@ -19,11 +21,13 @@ first:
   - path: managym/Cargo.toml
     why: Shared PyO3 version and the extension feature
   - path: managym/src/agent/vector_env/slots.rs
-    why: Slot admission and writes before game installation
+    why: Admit and stage output before installing replacement games
   - path: managym/src/agent/vector_env.rs
     why: Slot write order, second-write failure and retry tests
   - path: managym/src/python/vector_env_bindings.rs
-    why: Admission rows live through the callback
+    why: Freeze admission rows and stage step outcomes together
+  - path: tests/env/test_vector_snapshot_slots.py
+    why: Rejected slot output preserves the recording cursor
   - path: managym/src/python/deck_bindings.rs
     why: Deck and format classes keep native method implementations
   - path: scripts/bench_card_rebuild.py

@@ -1,7 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–13 are built. Pass 14 answers the tenth concept review
-(`4cb7b805f`); release acceptance and PR CI follow.
+Status 2026-12-01: Passes 1–14 are built. Release acceptance and PR CI follow.
 Choices are marked **[review]**.
 
 ## Done when
@@ -147,35 +146,8 @@ Choices are marked **[review]**.
   fixture, a registration-only edit failed naming the gated LEA mount and left
   no receipt. Restoring the mount let both card tests pass and wrote a receipt.
 
-### Pass 14 — Next (tenth concept review, `4cb7b805f`)
-Delivers three fixes in one pass; teaches whether the verifier's obligations now
-follow Cargo rather than the source tree.
-1. **Card test configuration routes through the test-root operation** **[review]**
-   (1a, not catalog guard + CI). In `scripts/verify_plan.py`: a card package or
-   bucket manifest edit selects its owning test root(s); shared target, profile or
-   nextest filtering config (`.config/nextest.toml`, card `Cargo.toml` `[[test]]`,
-   features) selects every root it can affect. Each such root gets the exact catalog
-   guard plus `required_modules` of all its mounts. The mount check reads Cargo's
-   active target source (`cargo metadata` target `src_path`), not `tests/<root>.rs`;
-   nextest inventory confirms the modules run. Keep catalog-only routing for
-   printings data and set files without behavior tests. Review repro (disposable
-   workspace): `[[test]] name = "h_l" path = "alternate.rs"` alone passed with only
-   the catalog guard. Prove: manifest-only remap losing LEA fails naming `lea`;
-   carrying the LEA mount into `alternate.rs` passes.
-2. **Mixed plans run Rust before the Maturin build** **[review]** (2a, not build
-   first). Order: Rust checks → Cargo-backed dev wheel → pytest (wheel still always
-   built for Python selections, including Python-only diffs). Implement skill and
-   `docs/development.md`: rerun the original scope for a receipt; single failing
-   commands are fine while debugging.
-3. **A rejected slot load preserves games, rows and step outcomes together**
-   **[review]** (3a, not explicit output side effects). Stage packed rows and pending
-   step outcomes as one result while games are provisional; install game state, then
-   publish prepared Python output. Reuse the admission-checked rows instead of
-   encoding twice; keep validation and result order and writer slot order. Rust
-   callback adapters keep their own external side effects. Add a Python test with a
-   controlled failure after the binding stages its first successful output, then
-   retry and check rows, outcomes, games, seeds and recording cursor are unchanged.
-   (A late failure in the production writer was not reproduced.)
+### Pass 14 — Done
+- `0178c2a37`, `8fc7d3d9f` answer `4cb7b805f`: card test obligations follow Cargo's active targets, mixed passes run Rust before Maturin and pytest, and slot loads stage packed rows and step outcomes before installing games. The verifier scoped from `09b41d453` passed 36 Rust and 108 Python tests, including debug-extension rejection after the first opening outcome is staged and a successful retry. The native rebuild run took 93.99 wall s (380.39 CPU-s, initial load 20.59) and the final warm run took 23.25 wall s (28.47 CPU-s, initial load 34.69). In a disposable Cargo workspace with the exact catalog guard, a manifest-only `h_l` remap passed the guard and failed nextest inventory naming `lea`, with no receipt (2.04 wall s, 1.94 CPU-s). Adding the LEA mount to the alternate target ran both card tests and wrote a receipt (1.08 wall s, 0.83 CPU-s).
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
