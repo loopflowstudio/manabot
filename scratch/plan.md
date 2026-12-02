@@ -604,8 +604,87 @@ the full Werewolf cycle. Layer and payment cache checks, delayed untap,
 mana tap, mana-trigger keyword changes and simultaneous departures passed,
 as did all four `bench_states` self-tests.
 
-All four profiled changes are built. Performance review should compare the
-branch with its synced base and reprofile any remaining curated regression.
+#### Performance review, pass 1 · 2026-12-02
+
+**Iterate on the cost of entering at night.** The preceding pass removed
+the scan of unrelated transform listeners at dusk. All four planned changes
+are built. The earlier passes had no final comparison with synced main and
+stopped the daybound pack at 16 permanents.
+
+On the same M4 Max with rustc 1.98.1, both revisions had identical curated
+benchmark sources. Each had a fresh, separate `cargo build --release --locked`
+with default features. Each timing is one full executable under
+`/usr/bin/time -l`. CPU sampling ran separately.
+
+| Workload | Synced main `b593967e8` | Candidate `bdd511350` | Instruction change | Wall time, base → candidate |
+|---|---:|---:|---:|---:|
+| 512 curated games | 36,871,187,344 | 37,333,780,341 | +1.25% | 2.83 → 2.73 s |
+| Curated Search-64 | 641,765,540,279 | 651,661,187,074 | +1.54% | 41.85 → 79.69 s |
+
+Against the **VOW branch before optimization** (`ea3efa796`, retained
+readings above), the candidate used 2.59% fewer instructions for steps and
+5.09% fewer for search. Host contention limits the wall-time comparison.
+Both arms reproduced all 119,453 steps, digest `9897414478134187774`,
+the three full score digests above, all 120 action counts, 6,208 / 7,424 /
+6,976 simulations and zero cap hits.
+
+Separate 2 ms CPU profiles reproduced the timed outputs. Layer evaluation
+accounted for 19.76% of base and 19.72% of candidate Search-64 samples.
+The candidate had 2,848 of 2,933 reconciliation samples in `layer_board`
+during search and 101 of 111 during steps. The earlier bypass experiment
+saved at most 0.20% on these decks. The samples do not isolate a cause for
+the remaining curated difference. On the Paradise Druid control the
+candidate added three allocations per cold priority enumeration at **each**
+size (4/8/16), with matching offer counts and first payment witnesses. The
+growing excess previously seen on that control is gone. Its full harness
+digest differed between main and VOW. Both VOW revisions reproduced
+`9ccbebc8e40c74aeaa059aaa13fd50afda4875692b074d83541573c2f023dcf7`
+across the optimization.
+
+**Night entry on the daybound pack.** Median retired instructions around
+the final priority pass, three samples per cell. Both entrants cost
+`{2}{R}` and resolved on the same night-side pack. Each size examined
+the same trigger sources in both cases and fired zero entry triggers.
+
+| Entrant | 4 permanents | 8 | 16 | 32 | Layer boards built per entry |
+|---|---:|---:|---:|---:|---:|
+| Fearful Villager | 189,108 | 299,551 | 553,503 | 1,437,027 | 2 |
+| Gray Ogre | 134,494 | 198,986 | 349,312 | 824,346 | 1 |
+
+The Villager's entry grew 2.60× from 16 to 32. `Game::entry_keywords`
+installs the entrant on a cloned game and evaluates the prospective board
+to read daybound. At 32 permanents the two entrants differed by 612,681
+instructions. The different cards make this a diagnostic comparison. A
+speedup requires a before/after measurement with Fearful Villager in both
+arms.
+
+Two controls bound the remaining work. Keeping the same Pipers and
+replacing Caretakers and Children with Fearful Villagers and Oakshade
+Stalkers removed the back faces' board-wide grants. At 16 → 32 permanents
+dawn then took 381,295 → 642,752 instructions, against 960,011 → 2,449,618
+on the original pack. Blossom-Clad payment still took 1,806,024 →
+5,018,080 instructions at 16 → 32 producers. General layer evaluation and
+same-color payment search remain follow-ups for `engine-performance`.
+
+**Next slice.** In `managym/src/flow/day_night.rs`, avoid the prospective
+board build when the entry and active effects establish that the entrant's
+daybound status cannot change. Keep the exact probe for uncertain cases,
+including granted or removed abilities, copies and entry replacements.
+Measure the same Villager at 4/8/16/32 with
+`managym/examples/bench_states/vow.rs`. Target one board build on the
+original pack and fewer retired instructions at 16 and 32. Check the
+night-entry tests in `managym/cards/tests/cards/vow.rs`, the dusk/dawn
+trace and both curated digests. The entry measurement does not predict
+a gain on the curated decks.
+
+**Behavior checks.** All 246 rows of the eight-shape allocation run matched
+synced pre-optimization VOW on outputs, trigger counts and first payment
+witnesses. Both arms produced
+`4c35ddfbd537c3c1289d060b89c4083b40798bcdb2a9b77b25d9e42c8e9d52a5`.
+The candidate reproduced the 45-row payment and 114-row dusk digests above.
+The retained before/after 147-decision traces were byte-identical. All
+62 VOW debug tests, four benchmark self-tests, two payment-cache witnesses
+and the stale-layer-board invariant passed.
 
 ---
 

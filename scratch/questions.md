@@ -231,3 +231,14 @@ Only scratch notes changed between its measured engine and this pass. For
 dusk and dawn, measured the pre-edit release binary on both the pack and
 Ogre boards. Kept the per-step replay capture and instruction reader outside
 the timed benchmark.
+
+## Performance review controls
+
+Used synced main `b593967e8` for the curated comparison and synced VOW
+`ea3efa796` for the eight-shape comparison because main lacks those cards.
+Extended the existing pack to 32 permanents to distinguish the dusk
+listener fix from the cost of entering at night. Gray Ogre was the
+same-cost, single-faced entry control. The pack without board-wide
+grants kept Howlpack Piper and used Fearful Villager and Oakshade Stalker.
+An earlier variant with Weary Prisoner ended the game before reaching
+the larger checkpoints and contributed no measurements to the comparison.
