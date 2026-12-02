@@ -44,16 +44,7 @@ Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin 
 
 Passes 5–16 (`3eb8b9049` … `b33fb2971`) confirmed by review `8bcf86c67`. Pass 17 `10112a79d`: endpoint readout reads seeds from the declared `TrainingJob`; the frozen control run is row identity through continuation.
 
-## Pass 18 (next): one candidate selection for scheduling and readout
-
-Review `37f321471` (of `eb076b3c2`) confirmed pass 17's row identity and found two Fix here defects in code this branch added:
-
-1. **Scheduling ignores the declared roster.** `control_evaluations()` (`manabot/eval/tla_control.py:188`) seats every observed line with the launch name; only `endpoint_results()` (`:476`) filters by `training.seeds`. Repro from the review: declared `40901/40903/40904`, store holds `40901/40903` plus an earlier `40902` → each family schedules 24 matches, readout lists 16, eight go to `40902`. Fix: `control_evaluations()` takes the `TrainingJob` (template passes `training_jobs()[0]`), and one helper resolves admitted candidate lines by launch name and seeds for the heuristic, equal-time, equal-update and anchor families. Unfiltered `state.lines` still supply Etude's slot quota (`:232`) and checkpoint resolution; admitted lines keep their existing match keys.
-2. **Independent attempts for one seed resolve by line order.** `by_seed` (`:490-491`) keeps the last saved line. Repro: `epochs-2@40901` saved u400, independent `epochs-2@40901-retry` saved u350 → u400 scheduled for equal updates, readout picked the retry for equal time and returned `no-final-update` for equal updates. Fix: when two root learner lines (not an Etude continuation) share a declared seed, the readout reports an `ambiguous` reason naming both line identities and neither supplies a score, and scheduling seats neither (passed over: newest-run or last-saved rule, which silently changes which attempt counts; and an explicit per-seed line selector argument, which no current trial needs — mark for review). Keep both lines' existing matches.
-
-Tests in `tests/eval/test_tla_control.py`: an omitted seed with a saved checkpoint gets zero scheduled deals in every family while admitted seeds keep their keys; competing roots report ambiguity with both identities; a linked continuation still fills one row. Run that file, ruff, `etude check experiments/tla_trial_template.py`; record the standing environment identity (expect unchanged `e56d32a8…5ee9501` unless scoring sources move).
-
-After pass 18, review findings outside this branch's readout and scheduling go to Deferred; the loop advances.
+Pass 18 `d4af90325` resolves review `37f321471`: scheduling and readout share the declared roster, skip seeds with competing learner roots, and preserve match keys and continuation coverage. Advance to ship-review.
 
 ## Source of truth
 
@@ -105,6 +96,8 @@ Pass 15 (`152d4f27e`): 62 focused tests passed. A three-leg timeout stays inspec
 Pass 16 (`b33fb2971`): 45 tests passed in `tests/eval/test_tla_control.py`. Ruff lint and format checks, `git diff --check` and `etude check experiments/tla_trial_template.py` passed. The standing environment identity was `e56d32a8…5ee9501`. Full acceptance goes to CI.
 
 Pass 17 (`10112a79d`): eight endpoint readout tests passed, including complete deliveries for seed 40903 in both families, missing and omitted seeds, and equal-time rows that acquire u250 pins after continuation. The recovery listing ran against an empty local store. Ruff, `git diff --check` and `etude check experiments/tla_trial_template.py` passed. The standing environment identity remains `e56d32a8…5ee9501`.
+
+Pass 18 (`d4af90325`): 49 focused tests passed. The roster fixture preserves admitted match keys in all four families. The competing-root fixture retains a stored score and verifies the other seed's linked continuation in both endpoint families. Ruff, `git diff --check` and `etude check experiments/tla_trial_template.py` passed. The populated CLI check listed nine tournaments with one eligible checkpoint each. Standing environment `e56d32a8804110a6d7b3ad048556b053155a24fc438cd6c98c1dc44ac5ee9501`. Full acceptance goes to CI.
 
 ## Done when
 
