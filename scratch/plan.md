@@ -8,117 +8,11 @@ Boundary: touches no spell-casting or turn-structure code.
 
 ---
 
-## 1. Cohort Audit (against `managym/state/`, `managym/src/flow/`, and `managym/cards/`)
+## 1. Status
 
-All 45 cards are new printings (`reprint=false` on Scryfall; none exist yet in `managym/cards/src/` or `reprints.tsv`).
+All 45 cards are defined and tested (slices 1–6 below); branch-wide gates passed at `65ebffbf8`. The ten primitives the cards needed are recorded in the slice lines; their design detail is in the commits. Tokens added: `token.blood`, `token.vampire_1_1_wb_lifelink`, `token.insect_1_1_g` (main's `de8bb6ae5` renames unnamed tokens by subtype, so their printed-name assertions change on sync).
 
-| Category | Count | Details |
-|---|---:|---|
-| **A. Composes from today's types (+ 3 new tokens)** | **34** | 25 Blood-token / Vampire cards needing only `token.blood` (plus `token.insect_1_1_g` for `Old Rutstein`) + 9 pure-composition Vampire/DFC cards |
-| **B. Waiting on a small shared primitive (built here)** | **11** | 10 orthogonal rules/engine primitives across payment, combat entry, granted state triggers, transform/damage triggers, dynamic target MV, layer conditions, linked-exile predicate, keyword-set count, and kind-scoped counter removal |
-| **C. Waiting on an authority another Task owns** | **0** | No card requires day/night (VOW 1), disturb (VOW 3), training/exploit (VOW 4), cleave (VOW 5), or casting/turn-structure changes |
-| **Total buildable in MTG-578** | **45** | **45 / 45 cards** |
-
-> **Wave 1 coordination note (`MTG-577`):** VOW 1 runs in parallel in Wave 1 and also has two cards (`Howlpack Piper // Wildsong Howler`, `Concealing Curtains // Revealing Eye`) with "transforms into" triggers. Because `GameEvent::PermanentTransformed` + `TriggerCondition::Transforms` touches only `zones.rs`, `event.rs`, and `triggers.rs` (no casting or turn-structure code), building it here in Slice 3 delivers all 45/45 VOW 2 cards; whichever Wave 1 PR lands second reconciles any duplicate variant cleanly on rebase alongside `vow.rs` and `scripts/refresh_academy_fixtures.py`.
-
-### New Tokens (`managym/cards/src/tokens.rs`)
-
-Existing tokens reused: `token.treasure` (`Old Rutstein`). Three new tokens are needed (each using its earliest token printing with `layout = "token"` so `check_scryfall.py` passes):
-
-| Token key | First token printing / Scryfall ID | Printed characteristics | Used by |
-|---|---|---|---|
-| `token.blood` | `tvow` #17 `a6f374bc-cd29-469f-808a-6a6c004ee8aa` | Colorless Artifact — Blood; `{1}, {T}, Discard a card, Sacrifice this token: Draw a card.` (`ActivatedAbilityDefinition { mana_cost: "{1}", tap_source: true, discard_card: true, sacrifice_source: true, effects: [DrawCards(1)] }`) | 31 cards in VOW 2 |
-| `token.vampire_1_1_wb_lifelink` | `tvow` #16 `7eee78d3-c65f-4454-bd3c-1c55388422f5` | 1/1 white and black Creature — Vampire, Lifelink | `Edgar, Charmed Groom // Edgar Markov's Coffin` |
-| `token.insect_1_1_g` | `p03` #2 `aa47df37-f246-4f80-a944-008cdf347dad` | 1/1 green Creature — Insect | `Old Rutstein` |
-
-Note: `subtype.rs` already registers `"Blood"` (Artifact), `"Vampire"`, `"Bat"`, `"Insect"`, `"Kraken"`, `"Leviathan"`, `"Octopus"`, and `"Serpent"` (Creature). Shared helper in `vow.rs`: `blood_token()` = `CardPredicate { subtype: Some("Blood".into()), token: Some(true), ..Default::default() }` (CR 111.10g).
-
-### New Primitives Design (CR-faithful, orthogonal, zero pinned-pilot / v9–v11 drift)
-
-All new struct fields use `#[serde(skip_serializing_if = ...)]` on their default values so existing card definitions keep byte-identical content digests and learning tokens. No v11 observation columns are added or reordered; frozen v9/v10 inputs stay untouched. No existing variants or fields are renamed or removed, so `managym/src/cards/token_renames.rs` needs no retirements.
-
-1. **Multi-permanent `SacrificeCost::count` & graveyard-activation sacrifice check (CR 602.2b, 701.17a)**
-   - **Types (`managym/state/src/card.rs`):** Add `#[serde(skip_serializing_if = "is_one")] pub count: usize` (default `1`) to `SacrificeCost` (mirroring `TapCost::count`). Update the 18 existing struct literals (or add `..SacrificeCost::default()`).
-   - **Engine (`managym/src/flow/action.rs`, `payment.rs`, `mana.rs`):**
-     - Generalize `Game::can_pay_announced_activation` to accept `&[PermanentId]` reserved sacrifices (replacing `Option<PermanentId>`).
-     - Add a shared feasibility check `sacrifice_activation_possible(player, &operation, cost, &ability.mana_cost)` verifying at least `cost.count` distinct sacrifice candidates exist alongside payable mana (taking care not to double-count a permanent whose mana is required to pay the mana cost; when all candidates are non-mana permanents, e.g. ordinary Blood tokens, check `candidates.len() >= cost.count && can_pay(..., &[])` in O(N); when any candidate is a mana source, verify a valid subset of size `cost.count` leaves mana payable).
-     - Call that check in **both** `priority_activate_ability_actions` (battlefield) and `priority_card_ability_actions` (hand/graveyard — previously skipped `ability.sacrifice` entirely!).
-     - In `payment.rs`: `payment_candidates` excludes permanents already committed in `payment.receipt.paid_as(How::Sacrificed)`; `pay_with_object` decrements `cost.count` in `payment.owed[0]` when `count > 1` (mirroring `CostComponent::Tap` at `payment.rs:1153`); `pay_cost_action` allows `or_mana` only when no sacrifices have been committed yet.
-   - **Unlocks:** `Falkenrath Forebear`, `Restless Bloodseeker // Bloodsoaked Reveler` (and any future "Sacrifice N [predicate]" spell or ability cost).
-
-2. **Combat entry for `Effect::Move` and `Effect::CreateTokenCopy` (CR 508.4)**
-   - **Types (`managym/state/src/ability.rs`):**
-     - Add `#[serde(skip_serializing_if = "std::ops::Not::not")] pub attacking: bool` to `Effect::Move` (only enters attacking when `to == ZoneType::Battlefield` during combat under the active player's control; `tapped` stays independent so both tapped-and-attacking and untapped-and-attacking compose cleanly).
-     - Add `#[serde(skip_serializing_if = "std::ops::Not::not")] pub tapped_and_attacking: bool` to `Effect::CreateTokenCopy` (mirroring `Effect::CreateToken::tapped_and_attacking`).
-   - **Engine (`managym/src/flow/resolution.rs`, `proposed_event.rs`):**
-     - Add `attacking: bool` to `EventBinding::Moved` (or read it from `EventBinding::Moved { attacking: true, .. }` alongside `EventBinding::Created { attacking: true }` in `enter_attacking_choice` at `proposed_event.rs:1424`).
-     - Reuse the existing `Decision::EnterAttacking` flow (sole defender auto-selected; multiple defenders — e.g. opponent + planeswalkers — prompt the controller per CR 508.4; outside active player's combat, permanent enters without attacking).
-     - In `Effect::CreateTokenCopy`, pass `tapped: *tapped_and_attacking` into `ZoneEntry` and `EventBinding::Created { attacking: *tapped_and_attacking }`.
-   - **Unlocks:** `Olivia, Crimson Bride`, `Runo Stromkirk // Krothuss, Lord of the Deep` (and any future reanimate-attacking / copy-attacking cards).
-
-3. **Granted state triggers in `check_state_triggers` (CR 603.8, 607.5)**
-   - **Types:** None — `TriggerCondition::State(Condition)`, `EffectiveTrigger::acquired: Option<GrantKey>`, `EffectiveTrigger::ability_index`, and `PendingTrigger::acquired` all already exist!
-   - **Engine (`managym/src/flow/triggers.rs`):**
-     - Ensure `trigger_index` / `indexed_sources(EventKinds::STATE_TRIGGER)` indexes battlefield permanents with granted `TriggerCondition::State` / `NoCounters` abilities (both `Modification::GrantTriggered` and `StaticAbility::TriggeredGrant`).
-     - Update `check_state_triggers` (`triggers.rs:1819`) to iterate `printed.chain(granted)` (exact same pattern as `firing_triggers` at `triggers.rs:1161–1172`).
-     - Update `state_trigger_waiting(source: Option<ObjectId>, acquired: Option<GrantKey>, ability_index: usize)` (`triggers.rs:1875`) to distinguish printed (`acquired: None, inline_effects.is_none()`) from granted (`acquired: Some(key), ability_index == slot`) occurrences so each granted state trigger fires once while waiting/on stack per CR 603.8 and re-triggers if resolved/countered while the condition still holds.
-   - **Unlocks:** `Olivia, Crimson Bride` (and any future granted state trigger).
-
-4. **Library-resident `Effect::Reveal` knowledge fix (CR 701.20)**
-   - **Types:** None.
-   - **Engine (`managym/src/flow/resolution.rs:2136`):** Replace the narrow `if matches!(what, ObjectSelector::LibraryTop(_))` check in `Effect::Reveal` with filtering `objects` currently in `ZoneType::Library` (grouped by owner) and calling `self.reveal_library_objects(owner, &lib_objects)`. That way `SelectCards { from: LibraryTop(1), min: 0, max: 1, effects: [Reveal { what: Selected }, ...] }` reveals the selected library top card publicly while keeping declined cards known only to the inspecting controller (via `remember_library_objects` at `resolution.rs:1629`).
-   - **Unlocks:** `Runo Stromkirk` (and any future "look at top N, you may reveal one" effect).
-
-5. **Transform event & trigger + exact attack-count size (CR 701.28a, 508.1)**
-   - **Types (`managym/state/src/ability.rs`):**
-     - Add `TriggerCondition::Transforms { subject: TriggerSubject }` ("Whenever [subject] transforms"; on a back face, `TriggerSubject::This` fires only when transforming into that face because the post-transform face's triggers are checked after `turn_over`).
-     - Add `AttackSize::Exact(u8)` ("when you attack with exactly N creatures", `declared == usize::from(n)`). Keep `AttackSize::Alone` unchanged for pinned-pilot token stability.
-   - **Engine (`managym/src/flow/event.rs`, `zones.rs`, `triggers.rs`, `functioning_abilities.rs`):**
-     - Add `GameEvent::PermanentTransformed { permanent: PermanentId, object: ObjectId }` and `EventKind::PermanentTransformed` (aligned with `MTG-577` `df085a4c9:scratch/plan.md`).
-     - Emit it from `Game::transform_permanent` (`zones.rs:1209`) after `turn_over` succeeds and `transforms += 1`.
-     - Match `TriggerCondition::Transforms { subject }` in `triggers.rs` using `subject_matches_permanent` (binding `Target::Permanent(permanent)` in `trigger_context` and the permanent's controller in `event_player`).
-   - **Note on Deadly Dancer mana:** `Mana::parse("RR").with_expiry(ManaExpiry::EndOfTurn)` already works end-to-end in `Effect::AddMana` (`mana.rs:6231` clears `ManaExpiry::EndOfTurn` only at `StepKind::Cleanup`) — zero new mana code needed!
-   - **Unlocks:** `Alluring Suitor // Deadly Dancer` (and all future transform triggers, including VOW 1's `Wildsong Howler` / `Revealing Eye`).
-
-6. **Permanent damage-recipient trigger filter (CR 120.2, 603.2)**
-   - **Types (`managym/state/src/ability.rs`):** Add `DamageRecipientFilter::Permanent(Box<TriggerSubject>)` ("deals damage to a [subject]").
-   - **Engine (`managym/src/flow/triggers.rs`):**
-     - Match `(DamageRecipientFilter::Permanent(recipient), DamageTarget::Permanent(permanent_id))` via `subject_matches_permanent` (using LKI fallback if the permanent already left).
-     - In `trigger_context`, when `leaf` is `TriggerCondition::DealsDamage { to: DamageRecipientFilter::Permanent(_), .. }` and `event` is `GameEvent::DamageDealt { target: DamageTarget::Permanent(id), .. }`, bind `Target::Permanent(*id)` as `ObjectSelector::Triggering` ("that creature"); `Player`/`Any` keeps binding the damage source as before.
-   - **Unlocks:** `Vampire Slayer` (and any future "Whenever [source] deals damage to a [permanent], ..." trigger).
-
-7. **Dynamic target mana-value upper bound (CR 115.1, 601.2c, 608.2b)**
-   - **Types (`managym/state/src/ability.rs`):** Add `#[serde(skip_serializing_if = "Option::is_none")] pub max_mana_value: Option<Box<EffectValue>>` to `TargetRequirement` (mirroring `ObjectSelector::Each::max_mana_value` and `Effect::SelectCards::max_mana_value`). Update `TargetRequirement::reads_source_power` and `TargetRequirement::one`.
-   - **Engine (`managym/src/flow/resolution.rs`):** In `target_fits_clause` (`resolution.rs:3654`, the single shared authority for announcement, trigger placement, retargeting, and CR 608.2b resolution recheck), evaluate `max_mana_value` against the target object's mana value (for `Target::Permanent`, `Target::StackSpell`, `Target::GraveyardCard`; false for `Player`/`StackAbility`). Keep `TargetSpec::GraveyardCardYouOwnWithinSourcePower` untouched for pinned pilots.
-   - **Unlocks:** `Dominating Vampire` (and any future dynamic MV-bounded targeting clause).
-
-8. **Layer-aware attached-permanent condition (CR 613.8, 303.4, 301.5)**
-   - **Types (`managym/state/src/ability.rs`):** Add `Condition::AttachedMatches(CardPredicate)` (`reads_source() => true`, `is_resolution_only() => false`), symmetric with `Condition::SourceMatches(CardPredicate)`.
-   - **Engine (`managym/src/flow/layers.rs`, `statics.rs`):**
-     - In `layers.rs`: evaluate `Condition::AttachedMatches(predicate)` on `source.permanent.and_then(|src| self.game.attached_permanent(src))` via `self.matches(id, predicate, Some(source))`, and register its read layers in `condition_reads` beside `Condition::SourceMatches` so layer dependencies (e.g. Layer 4 subtype changes feeding Layer 7c `+2/+2` / `-2/-2`) sort accurately per CR 613.8.
-     - In `statics.rs`: evaluate `Condition::AttachedMatches(predicate)` in `condition_holds` for non-layer callers (intervening-if / `Effect::If`).
-   - **Unlocks:** `Gift of Fangs` (and any future conditional Aura/Equipment static or trigger).
-
-9. **Linked-exile namesake predicate (CR 607.2a, 607.5, 201.2a)**
-   - **Types (`managym/state/src/predicate.rs`):** Add `#[serde(skip_serializing_if = "std::ops::Not::not")] pub exiled_with_source_name: bool` to `CardPredicate` (parallel to `namesake: bool`, included in `reads_source()`).
-   - **Engine (`managym/src/flow/statics.rs`, `triggers.rs`, `layers.rs`):**
-     - Thread `Option<LinkedAbilitySource>` (or derive `AbilitySet::Printed(def)` / `AbilitySet::Acquired(key)` from the asking trigger/static source) into `object_matches_with_source`.
-     - Match iff the candidate object's current name is non-empty (CR 201.2a) and equals the name of at least one card (`self.state.card_of(exiled).is_some()`, excluding tokens) currently returned by `self.state.exiled_with(linked_source)`.
-   - **Unlocks:** `Circle of Confinement` (and any future linked-exile name-matching card).
-
-10. **Distinct keyword count + kind-scoped counter removal (CR 122.1, 702)**
-    - **Types (`managym/state/src/ability.rs`, `permanent.rs`):**
-      - Add `EffectValue::DistinctKeywords { of: Box<ObjectSelector>, from: Keywords }` — ORs the layered `keywords` of every battlefield permanent selected by `of`, intersects with `from`, and returns the bit count (`popcount`).
-      - Add `CounterKind::Bloodline` (`"bloodline"`) to `CounterKind` and `CounterKind::ALL` (`permanent.rs`).
-      - Add `Effect::RemoveCountersOfKind { from: ObjectSelector, kind: CounterKind, #[serde(skip_serializing_if = "Option::is_none")] amount: Option<EffectValue> }` (`None` = remove all counters of `kind` from each selected permanent; `Some(n)` = remove up to `n`, clamped at 0; leaves all other counter kinds untouched). Keep `Effect::RemoveAllCounters` untouched for pinned pilots.
-    - **Engine (`managym/src/flow/resolution.rs`, `layers.rs`):** Evaluate `DistinctKeywords` in `effect_value` and `comparison_value` (recording keyword layer reads in `layers.rs`); execute `RemoveCountersOfKind` via `self.change_counters(id, *kind, -to_remove)` in `resolution.rs`.
-    - **Unlocks:** `Odric, Blood-Cursed` and `Edgar, Charmed Groom // Edgar Markov's Coffin` (plus future keyword-soup counters and kind-specific counter removals).
-
----
-
-## 2. Mechanism-Ordered Build Slices
-
-Slices are ordered riskiest primitive first, sized for ~30–50 minutes each. Defer `scripts/refresh_academy_fixtures.py` and `scratch/tour.yaml` updates until Slice 6.
+## 2. Finished slices
 
 ### Slice 1 — DONE `81082dd31`: `token.blood`, `SacrificeCost::count`, sacrifice feasibility on graveyard/hand abilities; Falkenrath Forebear, Restless Bloodseeker (6 tests in `cards/tests/cards/vow.rs`, fixture rows appended).
 - Findings for later slices: (a) `observability::every_token_is_referenced_by_its_creator…` fails for a token no card creates, so add `token.vampire_1_1_wb_lifelink` with Edgar (Slice 4) and `token.insect_1_1_g` with Old Rutstein (Slice 6), not earlier. (b) A permanent that only *taps* for mana may tap and then be sacrificed (CR 601.2g–h); only a sacrifice-itself mana ability conflicts with a sacrifice cost, and the existing model already encodes that. (c) Identical Blood tokens collapse to one interchangeable `SelectCard` offer; tests pick the offered representative. (d) `cargo fmt --all` reformats unrelated files on this toolchain; revert hunks outside the slice.
@@ -138,9 +32,32 @@ Slices are ordered riskiest primitive first, sized for ~30–50 minutes each. De
 - Branch-wide gates DONE: extension rebuilt at 65ebffbf8; Academy fixtures refreshed; pinned pilot/vocabulary/admission/learn-setup 35 passed (no drift); conformance_tests 2/2; tour written.
 - Cost-field refactor is MTG-543 Pass 11's (steer 2026-12-01); this branch keeps current cost fields and rebases if it lands second.
 
----
+## 3. Concept review (cf0295722, branch 5e09a7cc1..b8249240c, main inspected at 8d59f4837)
 
-## 3. Large-Board Stress Shapes for `card-perf`
+Passed: Blood payment rules and fork/stale-Command determinism for Forebear; Voldaren Estate restricted mana end to end; Alluring Suitor / Deadly Dancer; Edgar's bloodline removal; Gift of Fangs, Circle and Dominating Vampire on printed examples; Vampire Slayer's printed filter. Debug conformance, rules, VOW, observability, Scryfall and pinned-pilot/Academy Python checks passed.
+
+Failed, each queued below by substance (reproductions in `scratch/concept-review.html`):
+
+- **R1 Markov Retribution mode admission (crash).** One creature, no opponent creatures: native offers damage/both; stepping raises `AgentError("no legal targets")`, a bound Command panics in `decision_surface.rs::apply_search_action`. `legal_spell_modes` checks clauses separately and ignores `TargetRelation::DistinctFromEarlier`. Also the first damage clause should be "target Vampire you control" as printed.
+- **R2 Olivia's granted exile follows the creature.** The granted trigger uses `This`, so an exile trigger on the stack follows the Ogre into the graveyard. Use `ExactSource`. Occurrence identity in `triggers.rs::state_trigger_waiting` gives every grant index 0 and compares cloned effect vectors, so two same-effect inherited slots suppress each other; identify by source appearance + ability origin (inherited slot). `ability_description.rs::trigger_description` calls the inline effect a delayed ability; describe it from the recorded origin.
+- **R3 Noncreature copy enters attacking.** Krothuss copying an animated Sanguine Statuette offers a defender and leaves a noncreature `attacking=true`. Decide with the entering permanent's effective characteristics in `proposed_event.rs::enter_attacking_choice`, and guard combat membership in `zones.rs` by the same rule (VOW release notes: a noncreature copy stays out of combat).
+- **R4 Odric misses qualified hexproof.** Knight of Grace (first strike + hexproof from black) yields one Blood instead of two. Count listed keyword families from the effective view including `HexproofFrom` statics, one calculation shared by `resolution.rs::effect_value` and `layers.rs`; Grace + Malice still count hexproof once.
+- **R5 Reveal publishes a private offset (privacy).** `SelectCards(LibraryTop(2))` revealing only the second card writes public position `{1: Craw Wurm}`. `Reveal` should publish identity, and a public position only when the instruction names one (Runo's single top card). Exercise Loyal Tutor's search/reveal/shuffle/top too; check opponent observation and sampling.
+- **R6 Sacrifice progress not shown; quadratic choice check.** Successive Forebear prompts don't say how many sacrifices remain; project `CostComponent::Sacrifice.count` into the continuation and text like a counter payment's remainder, reading every reserved object from the receipt (keep scalar `reserved_sacrifice` compatible). `mana.rs::sacrifice_payment_choices` does N×(N−1) inspection for N plain Blood tokens; classify competing sources once per payment position.
+- **R7 Card cleanups.** `voldaren_bloodcaster`'s two death slots → one `TriggerSubject::ThisOr` (as Arahbo in fdn). Anje's entry trigger the same way under `OnceEachTurn`. Consolidate `create_blood`/`create_bloods` on the counted token constructor.
+- **R8 Circle's linked predicate** is only intercepted at the outer predicate of cast triggers. Main's `8a44f87b9` composed source-relative predicates; on sync, move `exiled_with_source_name` into main's `SourceRelation` evaluator with the source's linked ability set (nested predicates included). Test two Circles with different exiles.
+
+## 4. Remaining passes
+
+**Sync (next loop step).** Rebase onto main (`8d59f4837`+): per-set crates (`managym/cards/sets/vow/src/lib.rs` paths `../../../src/vow.rs`), `8dac75d0f` inherited trigger programs/placement (touches R2's area), `8a44f87b9` source relations (R8), `de8bb6ae5` token names (update Blood/Insect/Vampire name assertions). VOW 1 (`MTG-577`) has not landed on main as of 8d59f4837; if it lands first, reconcile `PermanentTransformed`/`Transforms` and regenerate fixtures.
+
+**Pass 7 — review fixes (one implement pass).** R1, R2 (ExactSource + occurrence identity + description), R3, R4, R5, R7, R8, and R6's remaining-count projection. Each fix gets the directed test the review names (Markov at one- and two-creature roots from clones, every admitted offer executes; countered Olivia exile retriggers; Ogre/animated-artifact copy with one and two defenders; Grace alone and Grace+Malice; LibraryTop(2) reveal of the second card; restored second Forebear choice). Then rebuild the extension, refresh Academy fixtures, rerun pinned pilot. Teaches whether the sync left the trigger and predicate areas coherent.
+- Choice marked for ship-review: R6's remaining count rides the existing continuation fact that counter payments use for their remainder (alternative: a new sacrifice-specific field; passed over to keep one representation).
+- Choice: R1 filters the existing mode enumeration by a first-witness completeness check, preserving offer order where all three modes work.
+
+**card-perf.** Section 5 shapes; measure R6's quadratic `sacrifice_payment_choices` at 4/8/16 Blood tokens and fix there if it shows.
+
+## 5. Large-board stress shapes for `card-perf`
 
 When `card-perf` runs `cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml`, run these existing states plus compact VOW recipes at sizes `4,8,16` (checking linear `calls`, `states`, and retired instructions):
 
@@ -159,9 +76,9 @@ When `card-perf` runs `cargo run --release --features benchmark --example bench_
 
 ---
 
-## 4. Author's Synergies & Key Cross-Card Interaction Checks
+## Deferred findings
 
-- **Blood token economy & sacrifice engine:** `Voldaren Epicure` + `Blood Fountain` + `Vampire's Kiss` + `Voldaren Estate` feeding `Gluttonous Guest` (+1 life) → `Restless Bloodseeker` (end-step Blood) / `Markov Purifier` (end-step pay `{2}` draw), `Blood Hypnotist` (once-per-turn can't block), `Sanguine Statuette` (optional 3/3 Vampire haste), `Falkenrath Forebear` (graveyard 2-Blood recursion), `Anje, Maid of Dishonor` (drain 2), `Bloodtithe Harvester` (`-2X/-2X`), and `Voldaren Bloodcaster` (5-Blood flip into `Bloodbat Summoner` animating Blood tokens permanently into 2/2 flying haste Bats).
-- **Vampire tribal & combat pressure:** `Edgar, Charmed Groom` (`+1/+1` lord, dies -> Coffin -> 1/1 lifelink Vampires -> transforms back after 3 bloodline counters) + `Olivia, Crimson Bride` (reanimates tapped & attacking with granted legendary-Vampire state trigger; kept alive by Edgar/Anje/Henrika even if Olivia leaves!) + `Markov Waltzer` + `Markov Retribution` (choose both: pump then boosted bite) + `Dominating Vampire` (dynamic MV ≤ Vampire count) + `Vampires' Vengeance` (2 damage to non-Vampires, sparing the Vampire board) + `Wedding Invitation` (unblockable + lifelink on Vampires) + `Gift of Fangs` (`+2/+2` on Vampires, `-2/-2` removal on non-Vampires).
-- **Graveyard & transform loops:** `Old Rutstein` (mill -> Treasure/Insect/Blood) + `Bloodsworn Squire // Bloodsworn Knight` (discard fuels 4-creature transform & `*/*` CDA) + `Blood Fountain` (recur 2 creatures) + `Runo Stromkirk // Krothuss, Lord of the Deep` (graveyard-to-top setups MV ≥ 6 upkeep reveal transform into Kraken/Vampire combat copier) + `Olivia, Crimson Bride` (graveyard-to-combat reanimation).
-- **Anti-Vampire & defensive interaction:** `Circle of Confinement` (linked-exile MV ≤ 3 + same-name Vampire cast life gain) + `Vampire Slayer` (damage-recipient Vampire destruction on combat or fight/bite) + `Welcoming Vampire` (once-per-turn draw on small Vampires/tokens like Edgar's 1/1s and Rutstein's 1/1 Insects) + `Bloodvial Purveyor` (gives opponent Blood tokens, then pumps off opponent's Blood count).
+- **State-trigger timing inside one resolution (CR 603.8).** Olivia exiled and returned within one resolution (Airbender Ascension end-step) misses that her reanimated Ogre's trigger should fire while she is away. Fix: capture state triggers at committed instruction boundaries in `advance_event_batch`/`run_frame`, placement at the next priority window. Engine-wide timing change for a rare line; own Task.
+- **Dynamic `TargetRequirement.max_mana_value` with announced X.** `target_fits_clause` builds a fresh frame, so X reads 0; the source-power graveyard special case returns before checking a maximum. No card here uses X. Fix: pass announcement values into placement, retargeting and resolution.
+- **Damage-trigger role binding.** Changing `DealsDamage.to` from Any to Permanent switches `Triggering` from dealer to recipient; a departed recipient with `This`/`ThisOr` fails in `damaged_permanent_matches`. Correct for Vampire Slayer as printed; general fix binds the damaged object independently of the filter and evaluates live or LKI alike.
+- Untested: Edgar returning under its owner after being stolen; Circle's link for a granted copy of its trigger; Old Rutstein land-creature case (no such card defined).

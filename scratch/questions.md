@@ -23,3 +23,12 @@ Slice 6 choices, each reversible:
 - Old Rutstein's land-creature case (Treasure and Insect) is covered by the
   composition (independent `CardsThisWayMatch` checks) but not tested: no land
   creature card is defined yet.
+
+Concept-review choices (realign, decision pass 1), each reversible:
+
+- Remaining sacrifice count rides the continuation fact counter payments use
+  for their remainder, not a new sacrifice-specific field.
+- Markov Retribution keeps its enumeration order and filters modes by a
+  first-witness distinct-target completeness check.
+- State-trigger timing within one resolution, announced-X target bounds and
+  damage-trigger role binding are deferred (plan, Deferred findings).
