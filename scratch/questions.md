@@ -71,3 +71,9 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 
 15. **A name-only history link omits disputed rules text.** Old viewer tracks stay readable; no namesake's abilities on an earlier event. Alternative: first visible match (current). Marked for ship-review.
 16. **Name-based art URLs carry `of=` and revalidate**; server cache stays keyed by Scryfall ID. Alternative: public printing-ID immutable route. Marked for ship-review.
+
+## Realign after concept review 5 (2026-12-02)
+
+17. **Deck-tracker Clone miscount deferred to its own Task**, though the review filed it as this work: `deck-tracker.ts` is unchanged on this branch and the bug exists on main with the old names; the fix needs native physical-card evidence in the viewer projection. Alternative: fold it into pass 8. Marked for ship-review.
+18. **Stack spells carry an optional `object_id` in new Academy frames** (review Q2, recommended). Alternative: guess by controller and printed name, which fails for copies and control changes.
+19. **Closed tracker keeps "visible at the selected stop"** (review Q1, recommended); moot here until #17's Task.
