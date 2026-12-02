@@ -17,7 +17,7 @@ Steer `caf239b7-5897-4249-ab8a-3f0f2a028f78` (Jack Heart, 2026-12-02):
 Supporting evidence as stated in the Task brief (PR #691 stores only the interim reading; see review finding 2):
 
 - `l4_depth_stabilizers` @ `u200` (Draft PR #691; 256/256 matches, 32 held-out deals, 128 games/cell, 95% deal-clustered `t=2.040`): `w384l8-qk` beat `w384l8-base` by `+9.4 ± 8.8 pp` vs `native-v4` (`51.6%` vs `42.2%`, CI `[+0.6, +18.2]`) and `55.5% ± 7.1` H2H (`71-57`); pooled across 8L+12L `144-112` (`56.3%`) H2H, keeping `logit_z_loss` at `~5-6` vs `44-109` with `0` rejected steps.
-- `l4_ceiling_s2` (PR #693) and `g4_kickstart_scale` (PR #692): `w384l8` (`6×64`, `ffn=1536`, `bf16`) was strongest and cheapest per dollar across `w384l8`/`w512l8`/`w512l12`/`w768l8`, reaching `46.1% ± 6.5` vs `w160l8@u2000` in 800 from-scratch updates (`67.2% ± 8.4` vs own `u400`). In `g4_kickstart_scale`, two epochs on `w384l8` halved pre-fade speed (`205.8` vs `101.7 s/update`) and lost strength (`-10.9 ± 6.5 pp` vs teacher, `44.5% ± 5.9` H2H).
+- `l4_ceiling_s2` (PR #693) and `g4_kickstart_scale` (PR #692): `w384l8` (`6×64`, `ffn=1536`, `bf16`) was strongest and cheapest per dollar across `w384l8`/`w512l8`/`w512l12`/`w768l8`, reaching `46.1% ± 6.5` vs `w160l8@u2000` in 800 from-scratch updates (`67.2% ± 8.4` vs own `u400`). In `g4_kickstart_scale`, two epochs on `w384l8` halved pre-fade speed (`205.8` vs `101.7 s/update`) and lost strength (`−10.9 ± 6.5 pp` between epoch arms on the same teacher deals, `44.5% ± 5.9` directly against the one-epoch arm).
 
 ## User-visible outcome
 
@@ -25,13 +25,13 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 - `ModelConfig`: `hidden_dim=384`, `attention_layers=8`, `num_attention_heads=6` (`head_dim=64`, validated by `validate_training_model`), `attention_feedforward_dim=1536` (`4×` width; `24,624,770` / `24.62M` parameters on current `WORLD_SETUP`), `value_aggregation="masked_mean"`, `focus_film=True`, `stream_norm=True`, `attention_qk_norm=True` (default `attention_qk_norm_scale=1.3`).
 - `DampedPolicyLearning`: `tau_scale=0.1`, `advantage_quantile=0.75`, `min_advantage=0.01`, `minibatch_rows=256`, `epochs=1`, `logit_z_loss=1e-4`, `IterationSchedule(steps=2000, reference_steps=10_000)`.
-- `precision`: `recommended_training_precision(config.device, model, backend=config.backend)` — verified to resolve to `"bf16"` on CUDA and `"float32"` on CPU and MPS.
-- `RECIPE_VERSION`: `"tla-v3"` in `manabot/recipes/tla_trophy_cohort.py`, with a `tla-v3` cohort entry and matching ledger row in `manabot/recipes/tla_trophy.md`.
+- `precision`: `recommended_training_precision(config.device, model, backend=config.backend)` — verified to select `bf16` on Torch CUDA and MLX/MPS, and `float32` on Torch CPU and Torch MPS.
+- `RECIPE_VERSION`: `"tla-v3"` in `manabot/recipes/tla_trophy_cohort.py`. The template pins `COMPARISON = "tla-v3"` separately, and the ledger records that comparison's retained controls.
 - PR #697 replaces the `"Hold the w384l8 TLA promotion trial until Colab capacity clears"` placeholder title and body with the direct `tla-v3` promotion description.
 
 ## Choices made for review
 
-1. **`DEFAULT_EPOCHS = 1`** (passed over: `tla-v2`'s `2`). `g4_kickstart_scale` (PR #692) found `epochs=2` on `w384l8` slower (`205.8` vs `101.7 s/update` pre-fade) and weaker (`-10.9 ± 6.5 pp` vs teacher); PRs #691/#693 ran `w384l8` at `epochs=1`.
+1. **`DEFAULT_EPOCHS = 1`** (passed over: `tla-v2`'s `2`). `g4_kickstart_scale` (PR #692) found `epochs=2` on `w384l8` slower (`205.8` vs `101.7 s/update` pre-fade) and weaker (a `−10.9 ± 6.5 pp` difference between epoch arms on the same teacher deals); PRs #691/#693 ran `w384l8` at `epochs=1`.
 2. **`RECIPE_VERSION = "tla-v3"` whose comparison cohort reuses the retained `tla-v2` MEDIUM and `tla-v1` LARGE pins** (passed over: staying at `tla-v2`, or `medium=()`, which breaks `tla_control` and the template). Register it once: `COHORTS` built from a tuple of `Cohort`s keyed by `Cohort.version`, with `tla-v3 = replace(tla_v2, version="tla-v3")` sharing the immutable pin data. Once a report uses a comparison version, its pins never change; future `w384l8` controls get a new comparison version (see Deferred).
 3. **Delete the superseded gatekeeping trial files** (`experiments/tla_w384l8_promotion.py`, its report, its 3 lines in `tests/eval/test_experiment_files.py`). Its declaration stays at commit `688105579`; the ledger's `tla-v3` notes and the PR body name that commit and the queued Etude runs `tla_w384l8_promotion/w384l8-qk@4090{1,2}` for later recovery.
 4. **Template demonstrates the retained-control comparison, not an isolated epoch effect** (passed over: adding a matched one-epoch `w384l8` arm to the template). Keeps the first launch runnable on existing pins; the docstring and docs say what the report actually compares and how to isolate one factor. Mark for `ship-review`.
@@ -48,20 +48,9 @@ Template/docs describe the retained-control comparison; one `COHORTS` registrati
 4. **PR #697 copy** (Fix at publish) — unchanged from pass 1 plan.
 5. **Saved-config migration** (File Task) — already MTG-629; see Deferred.
 
-## Pass 2 — decouple comparison from recipe; correct evidence (next)
+## Pass 2 — complete (`fac64e62d`)
 
-Delivers, in one pass:
-
-- `experiments/tla_trial_template.py`: replace `VERSION = RECIPE_VERSION` with a literal `COMPARISON = "tla-v3"` (name it for what it selects), passed to `control_evaluations` / `control_report`. Docstring: copy keeps the literal.
-- `manabot/eval/tla_control.py`: keep `version` parameter spelling and seating/tag names (frozen evidence); if its default stays `RECIPE_VERSION`, leave it — changing the evaluator file changes the `tla-trophy-standing` environment digest. Verify the digest is unchanged if the file is touched.
-- `manabot/recipes/tla_trophy.py`: `teacher_input()` binds the standing recipe's teacher, not "the cohort of the recipe version": add `TEACHER = LARGE_40902.player(2000)` (or equivalent named champion) in the recipe/cohort module and default to it; keep a way to pick a cohort's teacher explicitly only if a caller uses it (grep; else drop the parameter).
-- Ledger: each recipe row names the comparison (and controls) it used; rewrite `test_ledger_names_each_version_and_its_control_runs` to check every ledger row's comparison exists in `COHORTS` and its named control runs match that comparison's pins, and that `RECIPE_VERSION` has a row — not `set(rows) == set(COHORTS)`.
-- Keep `tla-v3` registered as a comparison on the retained pins (template already selects it; no report has scored games under it, but keep it as the documented name). Recommended over pointing the template at `tla-v2` directly: fewer edits to docs written in `write-docs`. Mark for ship-review.
-- `manabot/recipes/tla_trophy.md` `## Notes on tla-v3` + `## Guard status`: cite PR #691's interim receipt (`+7.0 ± 8.6` pts, crosses zero, 8L u200, 128 games) as the recorded evidence; state the brief's completed-eval figures (`+9.4 ± 8.8`, `71–57`, `144–112`) as reported in the Task brief with the stored receipt pending. Same correction in `docs/experiments.md` wherever those numbers appear. G4: say "difference between epoch arms on the same teacher deals".
-- `docs/experiments.md`: rewrite the `#the-standing-tla-recipe` intro and `#running-a-trial` so comparisons are a separate literal from the recipe, and one-factor claims require matching settings/workload (cite the `tla-v2` `max_facts` 512→2,048 case).
-- Run the Acceptance block; additionally `grep -rn "VERSION\b" experiments/tla_trial_template.py docs/experiments.md` for stale references.
-
-Teaches: whether the comparison literal works end to end via `etude check experiments/tla_trial_template.py`.
+Pinned the template's comparison independently of the recipe, bound the standing teacher directly, and corrected the guide and ledger against the interim receipt.
 
 ## Source of truth
 
@@ -111,6 +100,11 @@ Results at `a16ff8458`:
 - Etude accepted both `MEDIUM` seeds. The settings probe selected bf16 on Torch CUDA and MLX/MPS, and float32 on Torch CPU and MPS. The model had 24,624,770 parameters.
 - Etude's launcher smoke entered GitHub source freezing before starting the job. The fetch was stopped before publication. The same smoke config through local `etude train` saved raw checkpoints at u0 and u1 with zero nonfinites and rejected steps. Using that temporary store, `etude smoke --step eval --step report` passed 32 heuristic games and built the report. The direct Colab comparison and full-run guards remain open.
 
+Results at `fac64e62d`:
+
+- 154 tests passed and one MLX-only test skipped. Public API, Ruff lint and format, and Etude declaration checks passed.
+- The default settings probe returned `tla-v3 384 8 6 1536 True 0.0001 1 bf16 2`. The evaluation environment's hashed source files are byte-identical to the start of Pass 2.
+
 ## Done when
 
 Recipe defaults to stabilized `w384l8` at `tla-v3`; cohort registered once with retained pins; ledger, template and docs describe the direct promotion and real comparison; gatekeeping files gone; acceptance passes; PR #697 copy replaced.
@@ -120,6 +114,6 @@ Recipe defaults to stabilized `w384l8` at `tla-v3`; cohort registered once with 
 - **Saved-config migration when library defaults change** — owned by MTG-629 (review finding 5); this recipe keeps promoted values explicit.
 - **Stored receipt for the completed `l4_depth_stabilizers` eval** (`+9.4 ± 8.8`, `144–112`) — lands with PR #691; then update the ledger citation.
 
-- **Dedicated `tla-v3` controls.** When `w384l8` MEDIUM runs exist (e.g. harvested `tla_w384l8_promotion/w384l8-qk@4090{1,2}`), pin them under a new comparison version rather than replacing `tla-v3`'s pins (open: own version vs next recipe version — recommended: own version on first use). Needs ~USD Colab runs + a small PR.
+- **Dedicated `tla-v3` controls.** When `w384l8` MEDIUM runs exist (e.g. harvested `tla_w384l8_promotion/w384l8-qk@4090{1,2}`), pin them under a new comparison version rather than replacing `tla-v3`'s pins (on first use). Needs ~USD Colab runs + a small PR.
 - **Direct `tla-v3` vs `tla-v2` score and full-run guards** (RSS, reserved VRAM, saturation at u351–400). Needs the above runs.
 - **Template with matched baseline arm** if researchers want isolated-factor claims by default (choice 4 alternative).
