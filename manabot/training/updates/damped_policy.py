@@ -313,6 +313,9 @@ def update_damped_iteration(
         else None
     )
     actor_teacher_only = teacher_value_weight == 0.0 and not actor_critic
+    teacher_targets: dict[int, tuple[Array | None, Array | None]] | None = (
+        {} if teacher_admitted is not None and learning.epochs > 1 else None
+    )
     with track("Minibatches"):
         chunk_rows = min(width, learner.execution_rows or width)
         admitted.admit_rows(training_rows, chunk_rows)
@@ -323,7 +326,7 @@ def update_damped_iteration(
                 else training_rows
             )
             teacher_admitted.admit_rows(teacher_rows, chunk_rows)
-        for _ in range(learning.epochs):
+        for epoch in range(learning.epochs):
             if packed_minibatches:
                 batches = [
                     training_rows[start : start + width]
@@ -377,7 +380,12 @@ def update_damped_iteration(
                         teacher_logs: Array | None = None
                         teacher_value_targets: Array | None = None
                         checks: list[CheckSet] = []
-                        if teacher_admitted is not None:
+                        if teacher_targets is not None and epoch > 0:
+                            # Every epoch visits the same disjoint chunks in order.
+                            teacher_logs, teacher_value_targets = teacher_targets[
+                                int(rows_host[0])
+                            ]
+                        elif teacher_admitted is not None:
                             assert teacher is not None
                             actor_positions = (
                                 np.flatnonzero(actor_selected)
@@ -398,6 +406,11 @@ def update_damped_iteration(
                                 actor_positions=actor_positions,
                                 behavior_logs=behavior_logs,
                             )
+                            if teacher_targets is not None:
+                                teacher_targets[int(rows_host[0])] = (
+                                    teacher_logs,
+                                    teacher_value_targets,
+                                )
 
                         def _objective(
                             obs: Observations = obs,

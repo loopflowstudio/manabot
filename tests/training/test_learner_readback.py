@@ -339,6 +339,7 @@ def test_rejected_teacher_keeps_its_logits_in_the_incident(
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         filter_scope="actor",
+        epochs=2,
         kickstart=Kickstart(policy_weight=0.2, fade_updates=10),
     )
     forward = teacher.forward_distribution
@@ -359,6 +360,91 @@ def test_rejected_teacher_keeps_its_logits_in_the_incident(
     torch.testing.assert_close(tensors["minibatch_indexes"], torch.arange(2))
     assert any(name.startswith("minibatch_observation/") for name in tensors)
     assert caught.value.health["optimizer_steps"] == 0
+
+
+@pytest.mark.parametrize("value_weight", [0.0, 0.1])
+def test_teacher_targets_are_reused_across_epochs(
+    cpu_backend: TorchBackend | MLXBackend,
+    captured: tuple[PolicyCheckpoint, RolloutBatch],
+    value_weight: float,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    backend = cpu_backend
+    weights, batch = captured
+    size = batch.actions.size
+    width = size // 2 + 1
+    _, cached = backend.load(weights, minibatch_rows=width, execution_rows=2)
+    _, reference = backend.load(weights, minibatch_rows=width, execution_rows=2)
+    teacher, _ = backend.load(weights)
+    teacher.eval()
+    forward = teacher.forward_distribution
+    forwarded: list[int] = []
+
+    def count_forward(obs: Observations) -> tuple[Array, Array]:
+        forwarded.append(obs.batch)
+        return forward(obs)
+
+    monkeypatch.setattr(teacher, "forward_distribution", count_forward)
+    one_epoch = DampedPolicyLearning(
+        gradient="damped_policy",
+        filter_scope="actor",
+        kickstart=Kickstart(
+            policy_weight=0.2, value_weight=value_weight, fade_updates=10
+        ),
+    )
+    two_epochs = one_epoch.model_copy(update={"epochs": 2})
+    admitted = backend.rollout.AdmittedRollout(reference.agent, batch)
+    targets = compute_batch_targets(backend, reference, admitted, one_epoch)
+    # Exercise all-actor, mixed and critic-only chunks across two minibatches.
+    mask = np.zeros(batch.actions.shape, dtype=bool)
+    mask.flat[[0, 1, 3, size - 1]] = True
+    targets = replace(targets, selected=backend.arrays.from_numpy(mask, cached.device))
+
+    with patch.object(
+        damped_policy, "minibatch_objective", wraps=damped_policy.minibatch_objective
+    ) as objective:
+        for _ in range(2):
+            update_damped_iteration(
+                backend,
+                reference,
+                batch,
+                one_epoch,
+                2,
+                teacher=teacher,
+                targets=targets,
+            )
+        expected = objective.call_args_list
+        chunks = forwarded[: len(forwarded) // 2]
+        assert sum(chunks) == (size if value_weight else int(mask.sum()))
+        assert forwarded == chunks + chunks
+        objective.reset_mock()
+        forwarded.clear()
+
+        actual = update_damped_iteration(
+            backend,
+            cached,
+            batch,
+            two_epochs,
+            2,
+            teacher=teacher,
+            targets=replace(targets, learning=two_epochs),
+        )
+    assert forwarded == chunks
+    assert actual["numerical"]["optimizer_steps"] == 4
+    to_numpy = backend.arrays.to_numpy
+    for used, recomputed in zip(objective.call_args_list, expected, strict=True):
+        np.testing.assert_array_equal(
+            to_numpy(used.kwargs["teacher_logs"])[to_numpy(used.args[3])],
+            to_numpy(recomputed.kwargs["teacher_logs"])[to_numpy(recomputed.args[3])],
+        )
+        actual_values = used.kwargs["teacher_value_targets"]
+        expected_values = recomputed.kwargs["teacher_value_targets"]
+        if value_weight:
+            np.testing.assert_array_equal(
+                to_numpy(actual_values), to_numpy(expected_values)
+            )
+        else:
+            assert actual_values is expected_values is None
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
