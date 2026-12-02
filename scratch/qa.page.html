@@ -1,0 +1,76 @@
+<h1>QA: fresh worktree to passing test (MTG-587)</h1>
+<p>I acted as a developer who creates a new worktree, edits one card and verifies it with
+<code>scripts/verify_plan.py</code> as <code>docs/development.md</code> describes. Everything ran
+on the M4 Max (load 4–6) in <code>../manabot.qa-587-fresh</code>, created from this branch head.</p>
+
+<h2>1. Fresh worktree is seeded where Cargo reads</h2>
+<pre>$ git worktree add --detach ../manabot.qa-587-fresh HEAD      # 1.0 s
+$ cat managym/target/.loopflow-seed
+{"source": ".../manabot.mtg-587-seed-fresh-worktrees", "commit": "6213e045a0", "target": "managym/target"}
+$ ... loopflow-build-cache.py status
+roots    0 of 213 loaded; this checkout is listed for the next daemon start
+seed     managym/target from ../manabot.mtg-587-seed-fresh-worktrees at 6213e045a0</pre>
+<p>No stray root <code>target/</code>. The installed hook already has nested target discovery.</p>
+
+<h2>2. One-card edit to a passing test</h2>
+<p>Comment added above <code>aang_s_iceberg</code> in <code>managym/cards/src/tla.rs</code>. With
+<code>--base HEAD</code>, the plan is one nextest invocation, <code>-p managym-cards --test tla</code>. No <code>.venv</code>
+was needed.</p>
+<pre>Finished `test` profile [optimized + debuginfo] target(s) in 26.74s
+Summary [  18.569s] 494 tests run: 494 passed, 0 skipped
+Verified in 46.518s (.cache/verify-plan.json)          # peak RSS 0.70 GB (verifier process)</pre>
+<p>The first build recompiled 22 crates, which is every workspace crate from <code>managym-state</code> up, even though only
+TLA changed. Checkout gives every file a new mtime, and the seed supplies only third-party units, which matches
+the 59 fresh / 23 compiled split in <code>docs/benchmarks/worktree-seeding.md</code>. A second edit in the same checkout:</p>
+<pre>Compiling managym-cards-tla / managym-cards / managym
+Finished `test` profile ... in 18.86s
+Verified in 38.425s</pre>
+<p>16 s of every run is one test, <code>revised_forty_card_deck_completes_and_replays_every_command_exactly</code>.</p>
+
+<h2>3. A real break fails and leaves no receipt</h2>
+<pre>-                Effect::gain_life(2),
++                Effect::gain_life(3),
+FAIL managym-cards::tla tla::aangs_journey_finds_a_basic_land_and_kicked_also_a_shrine
+Summary 494 tests run: 493 passed, 1 failed
+exit=100;  .cache/verify-plan.json: No such file or directory</pre>
+
+<h2>4. Python edit in a fresh checkout (fixed)</h2>
+<p>Before the fix, following the docs led to a bare uv error. The verify section only said
+"use the prepared development environment", and the setup section's sync omits <code>play</code>:</p>
+<pre>(cd managym && uv run --no-sync --project .. maturin build ...)
+error: Failed to spawn: `maturin`</pre>
+<p>Now the verifier checks for Maturin and pytest before any build and names the command:</p>
+<pre>Python checks need maturin and pytest in .../manabot.qa-587-fresh/.venv. Prepare it with:
+uv sync --locked --python 3.13 --extra dev --extra artifacts --extra play --no-install-package managym
+exit=1   (no Rust built, no receipt)</pre>
+<p>After that sync (0.9 s, since packages were cached), the run built the dev wheel, installed it and passed 218 tests in 61 s.
+<code>--no-install-package managym</code> skips the release engine build that a plain sync would do and the verifier
+would then redo in dev.</p>
+<lf-diff path="scripts/verify_plan.py"></lf-diff>
+<lf-diff path="docs/development.md"></lf-diff>
+
+<h2>5. Wrong input and empty diffs</h2>
+<pre>$ verify_plan.py run --base nosuchrev
+before: fatal: Needed a single revision            (exit 128)
+after:  'nosuchrev' names no commit in this checkout  (exit 1)
+
+$ verify_plan.py run --base HEAD            # clean tree
+No local checks selected.                    (exit 0, no receipt)
+
+$ verify_plan.py run --base HEAD            # academy/ui/src/app.css only
+No local checks selected.
+"academy/ui/src/app.css" — CI jobs: frontend</pre>
+<lf-diff path="tests/infra/test_verify_plan.py"></lf-diff>
+<p>My diff passed its own verifier run (<code>run --base HEAD</code>, 149 tests in <code>test_verify_plan.py</code>, 85.6 s).</p>
+
+<h2>Result</h2>
+<ul>
+<li><b>Works:</b> seeding into <code>managym/target</code>, Rust-only card verification from a bare checkout, failure
+without a receipt, the Python route after setup, and empty and CI-only diffs.</li>
+<li><b>Fixed:</b> the missing-setup error, the unknown-base error, and docs that now give the sync command and explain
+the full rebuild on a fresh checkout.</li>
+<li><b>Not reached:</b> two runs at once (the lock serializes them; I didn't run it, to avoid doubling the build load),
+a second Machine (mini), and Linux reflink seeding.</li>
+<li><b>Still rough:</b> because mtimes are renewed, a fresh checkout's first card edit still recompiles every workspace crate
+(about 27 s of the 46 s). That limits what seeding can save, as the report already measures. It isn't a defect in this change.</li>
+</ul>

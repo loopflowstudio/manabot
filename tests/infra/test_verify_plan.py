@@ -2330,3 +2330,34 @@ def test_inputs_changed_by_a_check_leave_no_receipt(
     with pytest.raises(ValueError, match="inputs changed"):
         verify_plan.run(checkout, "HEAD")
     assert not (checkout / ".cache/verify-plan.json").exists()
+
+
+def test_missing_python_tools_name_the_setup_before_any_build(
+    checkout: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (checkout / "scripts").mkdir()
+    (checkout / "scripts/verify_plan.py").touch()
+    empty_environment = tmp_path / "empty/bin"
+    empty_environment.mkdir(parents=True)
+    monkeypatch.setattr(sys, "executable", str(empty_environment / "python3"))
+
+    def build(
+        root: Path, plan: verify_plan.VerificationPlan, env: dict[str, str]
+    ) -> verify_plan.ExecutedChecks:
+        raise AssertionError("checks started without Maturin")
+
+    monkeypatch.setattr(verify_plan, "execute_plan", build)
+    with pytest.raises(ValueError, match="--extra play"):
+        verify_plan.run(checkout, "HEAD")
+    assert not (checkout / ".cache/verify-plan.json").exists()
+
+
+def test_unknown_base_names_the_revision() -> None:
+    result = subprocess.run(
+        [sys.executable, "scripts/verify_plan.py", "plan", "--base", "no-such-rev"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert "'no-such-rev' names no commit" in result.stderr

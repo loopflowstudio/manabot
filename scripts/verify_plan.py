@@ -7,12 +7,13 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass, field, replace
 import fcntl
 import hashlib
+from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
 import re
 import shlex
-from shutil import copyfileobj
+from shutil import copyfileobj, which
 import stat
 import subprocess
 import sys
@@ -531,11 +532,18 @@ def untracked_paths(root: Path) -> set[str]:
 
 
 def resolve_revision(root: Path, revision: str) -> str:
-    return (
-        git(root, "rev-parse", "--verify", "--end-of-options", revision + "^{commit}")
-        .decode()
-        .strip()
-    )
+    try:
+        resolved = git(
+            root,
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            revision + "^{commit}",
+        )
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"{revision!r} names no commit in this checkout") from error
+    return resolved.decode().strip()
 
 
 def resolve_base(root: Path, base: str | None) -> str:
@@ -736,6 +744,26 @@ def run_rust_gate(root: Path, *, benchmark: bool) -> None:
     )
 
 
+PYTHON_SETUP = (
+    "uv sync --locked --python 3.13 --extra dev --extra artifacts --extra play "
+    "--no-install-package managym"
+)
+
+
+def require_python_tools() -> None:
+    """Name the setup command before any build when Maturin or pytest is missing."""
+    missing = []
+    if which("maturin", path=str(Path(sys.executable).parent)) is None:
+        missing.append("maturin")
+    if find_spec("pytest") is None:
+        missing.append("pytest")
+    if missing:
+        raise ValueError(
+            f"Python checks need {' and '.join(missing)} in {sys.prefix}. "
+            f"Prepare it with: {PYTHON_SETUP}"
+        )
+
+
 def execute_plan(
     root: Path, plan: VerificationPlan, env: dict[str, str]
 ) -> ExecutedChecks:
@@ -770,6 +798,8 @@ def run(root: Path, base: str | None) -> None:
                 print(f"{json.dumps(path)} — CI jobs: {', '.join(jobs) or 'none'}")
             return
 
+        if plan.python:
+            require_python_tools()
         env = {**os.environ, "CARGO_BUILD_JOBS": "2"}
         env.pop("PYTEST_ADDOPTS", None)
         executed = execute_plan(root, plan, env)

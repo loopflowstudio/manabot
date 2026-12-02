@@ -104,8 +104,11 @@ clone an idle sibling's `managym/target/debug/{.fingerprint,build,deps}`.
 Each checkout builds its own executables and owns its incremental state.
 
 The `seed` line reports the clone receipt in `managym/target/.loopflow-seed`.
-Cargo decides which units it can reuse. Run a directed test with verbose
-output and look for `Fresh` units:
+Cargo decides which units it can reuse. Checkout gives every source file a new
+modification time, so the first build in a fresh checkout recompiles every
+workspace crate even after a one-card edit; the seed supplies the third-party
+units. Later edits in that checkout rebuild only what depends on them. Run a
+directed test with verbose output and look for `Fresh` units:
 
 ```bash
 cd managym
@@ -133,10 +136,12 @@ uv run --no-project python "$HOOK" status --json  # machine-readable status and 
 ### Verify a diff locally
 
 From the repository root, preview or run the focused checks for the current
-diff. Use the prepared development environment and install `cargo-nextest`.
-Include `--extra play` when syncing the environment to install Maturin.
+diff. Install `cargo-nextest`, then prepare the checkout once. Python checks
+build and install their own dev extension, so this sync leaves the release
+engine build out:
 
 ```bash
+uv sync --locked --python 3.13 --extra dev --extra artifacts --extra play --no-install-package managym
 uv run --no-sync python scripts/verify_plan.py plan
 uv run --no-sync python scripts/verify_plan.py run
 ```
