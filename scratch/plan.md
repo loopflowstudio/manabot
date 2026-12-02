@@ -26,7 +26,7 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 - `ModelConfig`: `hidden_dim=384`, `attention_layers=8`, `num_attention_heads=6` (`head_dim=64`, validated by `validate_training_model`), `attention_feedforward_dim=1536` (`4×` width; `24,624,770` / `24.62M` parameters on current `WORLD_SETUP`), `value_aggregation="masked_mean"`, `focus_film=True`, `stream_norm=True`, `attention_qk_norm=True` (default `attention_qk_norm_scale=1.3`).
 - `DampedPolicyLearning`: `tau_scale=0.1`, `advantage_quantile=0.75`, `min_advantage=0.01`, `minibatch_rows=256`, `epochs=1`, `logit_z_loss=1e-4`, `IterationSchedule(steps=2000, reference_steps=10_000)`.
 - `precision`: `recommended_training_precision(config.device, model, backend=config.backend)` — verified to select `bf16` on Torch CUDA and MLX/MPS, and `float32` on Torch CPU and Torch MPS.
-- `RECIPE_VERSION`: `"tla-v3"` in `manabot/recipes/tla_trophy_cohort.py`. The template pins `COMPARISON = "tla-v2"` separately, and the ledger records that comparison's retained controls.
+- `RECIPE_VERSION`: `"tla-v3"` in `manabot/recipes/tla_trophy.py`. The template pins `COMPARISON = "tla-v2"` separately, and the ledger records that comparison's retained controls.
 - PR #697 replaces the `"Hold the w384l8 TLA promotion trial until Colab capacity clears"` placeholder title and body with the direct `tla-v3` promotion description.
 
 ## Choices made for review
@@ -44,9 +44,9 @@ Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin 
 
 ## Concept review 910cc864d (of `9e39772e9`) — findings
 
-1. **Heuristic provenance lives on the cohort, not the run** (Fix here → Pass 5). `Cohort.heuristic_version` labels every control's tournaments; `TLA_V2` copies `LARGE_40902` with `heuristic_tournaments=()` so one run carries two accounts. `tla_control.py:349-367` includes all tournaments when the cohort label matches; an offline mixed `tla-v1`/`tla-v2` roster under a `native-v4` label overlaid both.
-2. **`RECIPE_VERSION` lives in the comparison registry** (Fix here → Pass 5). The recipe module owns the settings; the label belongs beside `tla_trophy.settings()`. `docs/experiments.md` also says the recipe "uses" a comparison although training has no comparison input.
-3. **Report recovery fixture contradicts Etude** (Fix here → Pass 5). `tests/eval/test_tla_control.py:810-831` stores each family's matches separately; with the locked Etude SDK an offline probe stored all 40 shared matches only under equal time and both panels drew all eight points. `docs/experiments.md:395-408` wrongly says the equal-update panel can be empty and asks readers to reconstruct it.
+1. **Heuristic evidence on each control run** (resolved in Pass 5). The mixed roster overlays only compatible tournaments and keeps all controls in head-to-head scoring and guard panels.
+2. **Recipe-owned `RECIPE_VERSION`** (resolved in Pass 5). The recipe owns the version. The trial template selects its comparison independently.
+3. **Report recovery fixture** (resolved in Pass 5). Etude credits each scheduled comparison for the matches it reads, including shared matches stored under equal time.
 4. **PR #697 copy** (Fix at publish) — still says `tla-v2` is standing and links the removed report. Describe the one-epoch recipe, the retained `tla-v2` comparison, pending scores/guards; link archived declaration `68810557954e` and report `e699c4fc8`; the template's two-epoch example verifies nothing about the promoted default.
 5. **Legacy saved defaults** — MTG-629 (Deferred).
 
@@ -55,23 +55,12 @@ Review questions, resolved by recommended direction (marked for `ship-review`):
 - Mixed-heuristic comparison: overlay the compatible controls' evaluations and name the omitted runs. Passed over: candidate-only heuristic curve whenever any control lacks one — discards usable evidence.
 - LARGE saturation ceiling: keep the comparison's `MEDIUM`-derived ceilings, labeled as such in the ledger; a long-horizon ceiling needs LARGE runs (Deferred).
 
-## Pass 5 — next: per-run heuristic evidence, recipe-owned version, single-delivery report fixture
-
-One 30–50 minute pass:
-
-- `ControlRun` records its heuristic evaluations as (version, tournament names) — e.g. a small `HeuristicEvaluation` record — replacing `heuristic_tournaments` and `Cohort.heuristic_version`. `LARGE_40902` carries its `native-v3` evaluation once; `TLA_V2` reuses it unmodified (drop the `replace(...)`). Preserve every comparison ID, pin, tournament and seating name already in evidence.
-- `tla_control.py` builds overlay `Include`s only from evaluations matching `HEURISTIC_VERSION`, keeps every pinned job for head-to-head/guards, and the report text names controls without a compatible evaluation. Record whether the evaluator environment digest moves (it hashes `tla_control.py`).
-- Move `RECIPE_VERSION` to `manabot/recipes/tla_trophy.py`; update the template, tests, `.lf/qa/training.md:535`, `docs/experiments.md` (recipe row records the comparison available at promotion; the trial chooses its comparison).
-- Ledger: heuristic version per run in the comparison table; ceilings labeled `MEDIUM`-derived.
-- Tests: mixed-heuristic offline roster yields the full head-to-head roster and a same-heuristic-only overlay; report fixture stores shared matches once (equal-time first) and asserts both panels draw every candidate checkpoint. Rewrite `docs/experiments.md:395-408`: both panels read shared results; gaps mean unplayed matches.
-- Rerun Acceptance and record results.
-
-Teaches: whether per-run evidence removes the cohort-level label without touching frozen identities; whether the evaluator digest moves.
+Pass 5 `3eb8b9049` moved heuristic evidence to each control run and the version to the recipe, verified that both report panels draw matches stored once, and labeled the `MEDIUM`-derived ceilings.
 
 ## Source of truth
 
-- `manabot/recipes/tla_trophy.py` — standing settings (`DEFAULT_EPOCHS = 1`, `DEFAULT_LOGIT_Z_LOSS = 1e-4`, `w384l8` model with `attention_qk_norm=True`).
-- `manabot/recipes/tla_trophy_cohort.py` — `RECIPE_VERSION`, single `COHORTS` registration.
+- `manabot/recipes/tla_trophy.py` — `RECIPE_VERSION` and standing settings (`DEFAULT_EPOCHS = 1`, `DEFAULT_LOGIT_Z_LOSS = 1e-4`, `w384l8` model with `attention_qk_norm=True`).
+- `manabot/recipes/tla_trophy_cohort.py` — `COHORTS`, frozen pins and per-run heuristic evidence.
 - `manabot/eval/tla_control.py` — scheduling/report helpers; hashed into the evaluator environment.
 - `manabot/recipes/tla_trophy.md` — ledger row, `## Guard status (tla-v3)`, `## Notes on tla-v3` (written in `write-docs`).
 
@@ -104,9 +93,9 @@ uv run python -m pytest tests/training/test_tla_trophy_recipe.py tests/training/
 && uv run python -c "
 from experiments.tla_trial_template import COMPARISON
 from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy_cohort import RECIPE_VERSION, cohort
+from manabot.recipes.tla_trophy_cohort import cohort
 s = tla_trophy.settings(tla_trophy.Config())
-print(RECIPE_VERSION, s.model.hidden_dim, s.model.attention_layers, s.model.num_attention_heads, s.model.attention_feedforward_dim, s.model.attention_qk_norm, s.learning.logit_z_loss, s.learning.epochs, s.precision, COMPARISON, len(cohort(COMPARISON).medium))
+print(tla_trophy.RECIPE_VERSION, s.model.hidden_dim, s.model.attention_layers, s.model.num_attention_heads, s.model.attention_feedforward_dim, s.model.attention_qk_norm, s.learning.logit_z_loss, s.learning.epochs, s.precision, COMPARISON, len(cohort(COMPARISON).medium))
 "
 ```
 
@@ -130,6 +119,12 @@ Results at `c1b384bbd`:
 
 - 155 tests passed and one skipped. Public API, Ruff lint and format, and Etude declaration checks passed. The settings probe returned `tla-v3 384 8 6 1536 True 0.0001 1 bf16 tla-v2 2`.
 - The offline fixture scheduled 160 deals for each of six candidate-control pairs in both scoring families. The evaluator pairs by update or active training time, and its source digest is unchanged.
+
+Results at `3eb8b9049`:
+
+- 156 tests passed and one MLX-only test skipped. Public API, Ruff lint and format, and Etude declaration checks passed. The settings probe returned `tla-v3 384 8 6 1536 True 0.0001 1 bf16 tla-v2 2`.
+- The mixed-heuristic fixture keeps both controls in equal-update and equal-time scoring. The `LARGE` fixture stores shared matches only under equal time, and both panels draw every scheduled candidate checkpoint. Verified the frozen runs, pins, anchors, tournament names, and ceilings against the previous revision.
+- The evaluator environment identity moved from `3d696791e96d56b11aab25d1dd4fb46223ef5ecdb8614c615c980f0fa55b2ade` to `d5085752f460b910faa2036861800f5ceecd8af85be6fa6945490c023e837938` because Etude hashes `tla_control.py`. Extend scored trials from their recorded revision.
 
 ## Done when
 

@@ -1,23 +1,23 @@
-at: c1b384bbde6601f0a1257da370c2d79dbf26673d
+at: 3eb8b904968a6f0b1862ff9714cca36471ea53f8
 first:
   - path: docs/experiments.md
     why: How trials choose and reproduce a comparison
   - path: manabot/recipes/tla_trophy.md
     why: Recipe history, comparison pins, and pending measurements
   - path: manabot/recipes/tla_trophy.py
-    why: Standing model, learning rule, precision, and teacher
+    why: Standing recipe version, model, learning rule, and teacher
   - path: manabot/recipes/tla_trophy_cohort.py
-    why: Registered comparisons and their frozen checkpoint pins
+    why: Frozen checkpoint pins and per-run heuristic evidence
   - path: experiments/tla_trial_template.py
     why: Trial pins tla-v2 for its schedule and report
   - path: manabot/eval/tla_control.py
-    why: Schedule and report require an explicit comparison
+    why: Comparison scheduling and compatible heuristic overlays
   - path: tests/training/test_tla_trophy_recipe.py
     why: Training settings and standing teacher binding
   - path: tests/training/test_tla_trophy_cohort.py
     why: Ledger checks and scheduling with three synthetic controls
   - path: tests/eval/test_tla_control.py
-    why: Comparison selection in evaluations and reports
+    why: Mixed heuristics and report recovery from shared matches
 hide:
   - path: scratch/concept-review.html
     why: Generated reading page from the concept review source
