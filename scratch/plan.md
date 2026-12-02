@@ -25,6 +25,16 @@ Stacked on MTG-588. Outcome: an unnamed token's name is its subtypes plus "Token
 
 - Pass 10 (`105b631b4`, `4b5da76e1`, `c7a6cc13f`, `0185715ae`): `stack_source` includes stack spells (Leveler bro test, five schema descriptions); cp313 extension rebuilt; navigation fixture gains only `object_id` 4 and 61; stack rows quote the whole native description with a `title`; `abilitySource` reads one frame-local `SourceIndex`; sourceless abilities preview kind + text via `onpreviewability` with no face/art requests; live Leveler witness through GameSession and snapshot restore. Passing: `test_choice_navigation.py`, `test_stack_targets.py`, vitest view/prompt/inspect, svelte-check, bro/fdn source tests and the four Rust schema tests in debug. Finding: the live Leveler label still reads "delayed ability" (deferred finding below).
 
+## Next: pass 11 (review 8, `a42fe60ad`; questions.md #23, #24)
+
+Both findings reproduced in the mounted Board at the Leveler seed-23 position (closed game, seat 1 counters with Counterspell).
+
+1. **Pinned inspection is scoped to game, branch, viewer and selected subject.** Today `Board.svelte::show` saves resolved name/text/card ID and the dock re-looks the ID up in whatever board is shown, with cached text as fallback: after Counterspell resolves the dock still shows the Leveler's 8/8 for entry 95; switching to seat 0's projection still shows seat 1's hand Counterspell. Fix in `Board.svelte::show`, `Rail.svelte::hoverStack`, `inspect.ts::InspectSubject`: keep the selection (a stack row keeps its entry ID), derive the preview from the displayed board at the shown stop (source while `source_object` is live, the entry's own instructions after, cleared when the entry leaves), clear on viewer change or when out of scope; never retain private text. Keep the dock preference itself.
+2. **Stack target labels read the drawn board.** `Rail`'s `targetNames` reads the live frame, so revisiting the three-entry stop after the Beast died shows "a spell"/"a card no longer there" instead of "Cityscape Leveler"/"Beast Token". Use the same `boardView(drawn)` projection for target labels and accessible names as for source and target line; the rail keeps the current frame only for its live decision.
+3. While there: `view.ts::stackItems` builds the source index lazily on first ability lookup, local to one projection.
+
+Tests: a browser/vitest regression that changes the frame beneath a focused row without a second focus event, then switches closed viewer projections (private name and text disappear even with no replacement selection); a replay regression that visits the stop, returns to now and revisits, asserting both target names each visit. Teaches whether inspection state has one owner per shown stop.
+
 ## Remaining (review/CI)
 
 Card-perf `bench_states` (`duplicate-tokens`, `collector-food`) before/after in release; expected no change since names derive once at catalog load. Known: 4 smoke tests (`elemental_world_tests`, `random_smoke_*`) and `test_learn_evidence` brush the 300 s limit under machine load.

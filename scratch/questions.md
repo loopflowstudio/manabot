@@ -89,3 +89,8 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 
 19. **Stack-row text and source lifetime (review 7 Q1, Q2).** Took the recommended directions: the row exposes the complete recorded effect, visibly and accessibly, even after its source leaves; inspection follows a source spell only while it is on the stack. Alternative (follow the card to the graveyard) passed over: CR 400.7 makes it a new object.
 20. **Cast-trigger "delayed" wording deferred.** Pre-existing producer bug on main; fixing it changes native labels consumed by LLM text and recordings, so it is a separate Task rather than pass 10.
+
+## Realign after concept review 8 (2026-12-02)
+
+23. **A pinned stack ability follows the entry, not its source** (review 8 Q1, recommended): source preview while the source link is live, then the entry's recorded instructions, cleared when the entry leaves. Alternative: frozen source-card preview, which needs a historical label and viewer scope. The dock's cross-viewer retention predates this branch but the new stack preview feeds it, so it is fixed here. Marked for ship-review.
+24. **Target labels use the projection that draws the stack row** in Play, Replay and Study (review 8 Q2, recommended). Alternative: live-tip lookup, which loses what the player knew at the stop.
