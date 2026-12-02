@@ -1,8 +1,8 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–7 are built. The fourth concept review of `26793dc5f`
-(`scratch/concept-review.page.html`, committed `08ad7f261`) found two runner
-gaps, scheduled as Pass 8. Choices are marked **[review]**.
+Status 2026-12-01: Passes 1–8 are built. The fourth concept review of `26793dc5f`
+(`scratch/concept-review.page.html`, committed `08ad7f261`) led to both Pass 8
+verifier fixes. Choices are marked **[review]**.
 
 ## Done when
 
@@ -143,33 +143,9 @@ gaps, scheduled as Pass 8. Choices are marked **[review]**.
   90.88–129.96. Pass 6's 9.013 s / 0.272 s used the prebuilt extension and a
   different test selection. The disposable checkout was removed.
 
-### Pass 8 — Next: the runner proves the extension and keeps required names
-Fourth review (choices 1a, 2a; findings 1–2 Fix here, 3 File Task = LOO-1142, already deferred).
-- **Extension is a prerequisite of any Python selection.** `VerificationPlan.extension_command`
-  (`scripts/verify_plan.py:73-93`) returns `None` unless a changed path passes
-  `native_build_input` (`:125-130`). A disposable checkout with a committed
-  `compile_error!` and a prebuilt extension, run with `--base HEAD` and a Python-only
-  edit, selected `tests/env/test_game_snapshot.py`, skipped the build and wrote a pass
-  receipt. Embedded data (`managym/cards/src/reprints.tsv` via `printings.rs:21`,
-  `content/semantic/current/setups.json` via `src/cards/setups.rs:20`) is also missed.
-  Fix: whenever `plan.python` is non-empty, run the Cargo-backed dev build (Cargo decides
-  freshness), publish atomically as now, then look up the receipt with the published
-  binary's digest. Rust-only plans still skip Maturin. Drop `native_build_input` if
-  nothing else uses it. Tests: Python-only `--base HEAD` diff with a failing native build
-  (no receipt, previous binary preserved, same command recovers after the fix); a diff
-  confined to embedded data triggers the build. *Passed over (1b):* a source-bound
-  artifact receipt every publishing path (including manual Maturin) must maintain;
-  revisit only if measured warm Python-only passes show the build invocation matters
-  (Pass 7 warm reuse took 1.027 s including it).
-- **Required Rust names survive widening.** `plan_checks` discards `VECTOR_SLOTS` when
-  `VECTOR` is selected (`:203-204`), so `execute_plan` (`:384-406`) no longer checks
-  the exact slot names. Fix: carry required exact names on the selected binary's check
-  separately from its execution filter; validate them against the wider nextest
-  inventory and run the wider selection once. Test: a plan with slot and vector edits
-  where one exact regression is missing and other vector tests remain fails at inventory
-  naming it. *Passed over (2b):* a second separate exact run beside the wider suite.
-- Will teach: the warm Python-only pass cost with the build always invoked. Record it
-  beside Pass 7's 1.027 s.
+### Pass 8 — Done
+- `7d47b14c7` builds and atomically publishes the dev extension for every Python selection before receipt lookup. The widened vector filter keeps both required names and runs once after inventory validation. The 26 verifier tests cover a simulated build failure with committed broken Rust and a Python-only `--base HEAD` diff, preservation of the previous binary and retry, build invocation for both embedded data paths, and a missing regression in the widened inventory.
+- On macOS arm64 with CPython 3.13, `uv run --no-sync python scripts/verify_plan.py run --base HEAD` selected only `tests/infra/test_verify_plan.py`. The real build and tests took 46.657 runner s (46.73 wall s, 184.67 CPU-s, Cargo 40.99 s). Warm reuse took 1.075 runner s (1.13 wall s, 1.07 CPU-s, Cargo 0.03 s), compared with Pass 7's 1.027 runner s. One-minute load was 21.86–33.84 across the Pass 8 runs. These are single observations on different selections. The LOO-1142 reinstall and PR #696 Ubuntu `Rust Tests` budget are deferred.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
