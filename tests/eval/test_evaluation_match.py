@@ -5,10 +5,13 @@ import time
 from typing import Any
 
 import pytest
+import torch
 
 from manabot.backends.torch.checkpoint import BACKEND as TORCH_BACKEND
+from manabot.eval.evaluate import evaluation_runtime_fingerprints
 from manabot.eval.match import derive_seed, play_cell
 from manabot.eval.models import MatchRow
+from manabot.infra.provenance import engine_source_paths, source_bundle_sha256
 from manabot.sim.registration import PlayerRegistration
 from manabot.sim.replay import read_trace, replay_games
 from managym import AgentError
@@ -160,6 +163,19 @@ def test_runtime_fingerprints_reuse_the_catalog_without_reusing_match_or_abi() -
     assert second["matchup"] == setup.model_dump()
     for key in ("matchup_sha256", "observation_abi_sha256", "action_abi_sha256"):
         assert first[key] != second[key]
+
+
+def test_evaluation_fingerprint_covers_the_extension_entry_point() -> None:
+    previous_threads = torch.get_num_threads()
+    try:
+        runtime = evaluation_runtime_fingerprints()
+    finally:
+        torch.set_num_threads(previous_threads)
+
+    sources = engine_source_paths()
+    extension = ROOT / "managym/src/extension.rs"
+    assert extension in sources
+    assert runtime["engine_source_sha256"] == source_bundle_sha256(sources)
 
 
 def selected_players():

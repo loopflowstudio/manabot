@@ -16,6 +16,7 @@ use managym::{
         vector_env::VectorEnv,
     },
     allocator, benchmark_layers, benchmark_payments,
+    cards::content_pack::default_content_pack,
     flow::{event::GameEvent, turn::StepKind},
     state::{
         game_object::PlayerId,
@@ -1799,12 +1800,15 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             let trigger = before_resolution(follow(&spell, &[("resolve", 0)]), false);
             let mut resolved = follow(&trigger, &[("resolve", 0)]);
             let game = resolved.fixture_game_mut();
+            let rabbit = default_content_pack()
+                .token_id("token.rabbit")
+                .expect("Hare Apparent's Rabbit token is registered");
             let rabbits = game
                 .state
                 .permanents
                 .iter()
                 .flatten()
-                .filter(|p| game.state[p.object].name == "Rabbit")
+                .filter(|p| game.state[p.object].definition_id == rabbit)
                 .count();
             assert_eq!(rabbits, recipe.size);
             result.push(("resolution".into(), trigger));

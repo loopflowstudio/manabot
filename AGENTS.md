@@ -482,9 +482,9 @@ change already touches it; do not rewrite a module only for style. Rust in
   otherwise applies group-specific CPU/CUDA indexes across platform branches.
   Keep those markers aligned with the runtime groups; validate a locked sync,
   since lock resolution alone can select an unusable platform wheel.
-- After changing Rust under `managym/` (the engine, `state/` or `cards/`), rebuild from the repository root so
-  uv uses the pinned root environment instead of creating a nested venv:
-  `uv run --extra play maturin build --release -i .venv/bin/python -m managym/Cargo.toml -o managym/target/wheels`,
+- After changing Rust under `managym/` (the engine, `state/` or `cards/`), rebuild
+  from `managym/` with the root uv project:
+  `uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels`,
   then place the matching interpreter/platform `.so` from the wheel in
   `managym/`, preserving its filename (for example,
   `_managym.cpython-313-darwin.so` for the macOS development interpreter).
@@ -492,13 +492,16 @@ change already touches it; do not rewrite a module only for style. Rust in
   Replace it atomically (write a new
   file, then rename); overwriting a mapped extension in place can trigger macOS
   code-signature termination on subsequent imports.
+- Use `cargo check -p managym --features python` from `managym/` to check the
+  bindings without linking. Maturin supplies the macOS linker flags that let
+  the extension resolve Python symbols at load time.
 - Format all Rust workspace members with `cargo fmt --manifest-path managym/Cargo.toml --all`;
   formatting only the root package skips workspace members (`src`, `state`,
   `cards`, `tests/support`).
 - Keep the top crate's `lib` definition inline in `managym/Cargo.toml`.
   Maturin prunes a `[lib]` table during source distribution assembly when the
   staged Python package and Rust crate share a directory. Check that Cargo
-  still selects `extension.rs` from the unpacked archive.
+  still selects `managym/src/extension.rs` from the unpacked archive.
 - Inspect a bot in the browser: `./scripts/play` (installs locked local dependencies,
   starts backend + frontend, and stops both on Ctrl-C).
 
@@ -663,13 +666,19 @@ admission. Admission-rejection fixtures must mark the config as submitted
   lookup and a heap allocation on every `GameState::clone`.
 - **CI runs the Rust suite in debug, so validate in debug before landing.**
   The dev profile is opt-level 1 with debug assertions on; CI runs it with
-  `cargo nextest run --profile ci`, which terminates any test after 5 minutes.
+  `cargo nextest run --profile ci --ignore-default-filter`, which terminates
+  any test after 5 minutes.
   Limit nextest builds with `CARGO_BUILD_JOBS=2`, and tests with
   `--test-threads 2`; nextest `-j` aliases test threads, not build jobs.
-  While editing cards, use `cargo check --manifest-path managym/Cargo.toml -p
-  managym-cards`. Run the affected card test roots together with
+  The diff verifier and CI keep the checked-in `ci` timeouts and use
+  `--ignore-default-filter` for every Rust check. Explicit test filters still
+  apply. `--tool-config-file` gives each nextest run a fresh report store.
+  While editing cards, run `cargo check -p managym-cards` from `managym/`.
+  Run the affected card test roots together with
   `CARGO_BUILD_JOBS=2`, adding directed rules tests for engine or state
   changes. CI runs the full suite. [Card test roots](managym/cards/tests/cards/README.md)
+  Cargo names the active card test root. Mount behavior files there with an
+  unconditional `#[path]` and the module name matching the file stem.
   `cargo test --release` alone is not enough: the engine guards its invariants
   with `debug_assert!`, which compiles out of release entirely, so a test can
   pass green in release and still fail CI. `create_token` is the live example —
@@ -698,7 +707,7 @@ types (`Effect`, `Ability`, `StaticAbility`, `AdditionalCost`, `TargetSpec`,
 files in place. `managym-cards` collects their definitions and exports
 `managym_card_sets() -> CardSets`. The engine's `ContentPack` uses this
 provider for cards, tokens, emblems, meld results and printing lookups. The thin top crate (`managym`,
-`managym/extension.rs`) links `managym-engine` and `managym-cards`.
+`managym/src/extension.rs`) links `managym-engine` and `managym-cards`.
 Keywords are `Keyword` variants held in a `Keywords` set (`Keywords::of(&[Keyword::Flying])`);
 counters are `CounterKind` entries stored sparsely on the permanent.
 That value is the only card representation: there is no authoring language,
