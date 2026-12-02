@@ -116,7 +116,7 @@ from native enums (the kickoff's "17 roles" listed 18 and "14 badge kinds"
 listed 17); the ≤1.05× speed promise becomes a measurement.
 
 Rejected from the kickoff rather than the review: nothing else. Kept as Neon
-proposed: the six row kinds, badges without a GRU, the nonlinear arrow
+proposed: the six row kinds, the nonlinear arrow
 coupling, continuous integers, an always-present prompt row, Academy/LLM
 text/heuristics left on `Observation`.
 
@@ -197,13 +197,9 @@ are starting points; Pass 1 decides them against real decisions.
 - Suspended work follows live public dependencies within row capacity and
   raises a capacity error on overflow; there is no nesting cap.
 
-### Badges
+### Badges are programs
 
-Flat unary modifiers on one row (counters, added/chosen subtypes and colors,
-non-evergreen keywords, names, used abilities by printed ability text, ward
-price, pooled-mana riders, protection). No GRU. Set-specific v11 columns are
-gone. Repeated badges are deduplicated only where multiplicity has no rules
-meaning. A copy is an arrow, not a badge.
+Jack Heart asked: "why aren't the fax rows/badges here basically just yet more programming coatings?" Decision: a badge is a short program in the shared program-token vocabulary, attached to a row (or an arrow), read by the same `ProgramEncoder`. Counters, added/chosen subtypes and colors, non-evergreen keywords, names, used abilities, ward price, pooled-mana riders, protection and copy exceptions are all programs; counts and amounts are number tokens read continuously. The encoder pools sequences of at most two tokens as an embedding sum (no GRU step) and runs the GRU only on longer ones, so the common case costs one lookup. There is no badge-kind enum, no badge projection and no deduplication rule. Rows keep typed columns only for universal engine state (life, tapped, power/toughness, zone, owner/controller). Programs stay in player-facing words and object joins, never storage coordinates or interpreter field labels. Confirm before build (alternative: flat badges without the program vocabulary).
 
 ### Program text
 
