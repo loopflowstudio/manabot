@@ -628,6 +628,29 @@ successful replay before the isolated log parser failed to import dateutil.
 The public API matches its snapshot. The ledger contains 138 tested, 84 needs,
 and 56 out-of-scope examples. Full suites remain for CI.
 
+## Pass 9 retarget subjects and stack identity
+
+`d1cb8d6d2` adds the viewer-scoped subject of a pending target change. The
+Redirect restore identifies Arc Trail and completes the swap. Teach by
+Example retains Biogenic Upgrade's subject and ordered targets. On the two
+Counterspell branches, Academy reconnect and Arena name opposite Lightning
+Bolts in the Keep offers. Each submitted offer counters the named Bolt.
+Counterspell can remove the original Bolt before Teach's trigger resolves.
+The restored choice still names the copy from its captured face and publishes
+one copy at Wind Drake. The v1 Arena reader reproduces the frozen hash.
+
+Both focused Rust card tests passed. The first package-wide test build hit an
+undefined-symbol linker error in the unrelated observability binary. The
+focused binaries built with incremental compilation disabled. The CPython
+3.13 development extension passed three retarget tests, both scalar
+replay and Arena export witnesses, and the checked Academy authored-match
+parity receipt. The public API matches its snapshot.
+
+All six protocol schemas were regenerated. The 14 Python protocol tests and
+124 TypeScript protocol and prompt tests passed. Svelte reported zero errors
+and warnings. The ledger has 138 tested, 84 needs, and 56 out-of-scope
+examples. Full suites remain for CI.
+
 ## Remaining mechanics
 
 The 84 `needs` rows reference 70 mechanics. The 52 MTG-589 rows reference

@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-02).** Passes 1–8 are complete. All 278 ledger rows are classified (138 tested, 84 needs, 56 out-of-scope). The latest verification and receipt paths are in [the report](report.md#pass-8-restored-target-assignments). Pass 9 (below) answers the concept review at `e3b91c766`.
+**Status (2026-12-02).** Passes 1–9 are complete. All 278 ledger rows are classified (138 tested, 84 needs, 56 out-of-scope). [Pass 9 verification](report.md#pass-9-retarget-subjects-and-stack-identity) answers the concept review at `e3b91c766`.
 
 ## User-visible outcome
 
@@ -187,18 +187,7 @@ Pass 7 (`c60a46f61`, `b38259148`, `a903449c9`) confirmed pending copy publicatio
 
 Pass 8 (`93a9a410b`) verified the combined library shuffle after syncing MTG-588 and bound restored target assignments across text, Academy and Arena. The swapped-target witness distinguishes new frame hashes and reproduces the recorded v1 hash. See [Pass 8 verification](report.md#pass-8-restored-target-assignments).
 
-### Pass 9 (next): name the subject of a restored target change
-
-Concept review at `e3b91c766` (reviewing `253841859`) found two mismatches on the shared decision surface; both are this work.
-
-1. **The assignment names the spell or ability being changed.** `Decision::Retarget` already owns its subject (`Retargeted::{Stack, Copy}`, `managym/src/flow/retarget.rs`, `decision.rs:957`), but the viewer's `retarget` projection (`managym/src/decision_context.rs`, `experience.rs`) omits it, so Academy's prompt reads the decision source: "Choose a target for Redirect" while the choices change Arc Trail. Add a `subject` to the projection: a live subject is its stack reference; a pending copy is its captured public label plus an optional reference to the original stack entry while that appearance exists. Render it in Academy's prompt ("Choose target 1 for Arc Trail"), the LLM text and the current Arena frame. Do not derive it from the resolving source or the top of the stack.
-2. **Stack targets keep their stack identity.** Retargeting projects a spell target as a card appearance and the panel shows only its name, so two Lightning Bolts (stack 291/290, card display 74/77) are indistinguishable in the Keep offer. Project stack targets with the stack ID the stack rows already use, render them against the stack UI so each can be inspected, and keep "target unavailable" for an expired or non-visible appearance. Label Keep from its native meaning and target ("Keep Gray Ogre") instead of a generic Decline with a side note; the action and recorded offer binding do not change.
-
-Witnesses: extend the Redirect / Arc Trail and Teach by Example restore tests to assert the subject, actor-only projection and final effect; add Teach by Example copying Counterspell with two Bolts on the stack (both branches restore, the Keep offers name opposite Bolts, each submitted offer counters the right one); add Counterspell removing the original Bolt before the copy trigger resolves (subject comes from the captured label with no live link; Wind Drake publishes exactly one copy). Regenerate the protocol schemas, run the Python/TypeScript protocol tests, svelte-check, and the focused text/Arena checks; the v1 reader must still reproduce its frozen hash.
-
-*Choice for review*: change the `native-decision-context-v2` projection in place. v2 exists only on this branch (`git grep` finds it on no `origin/main` path), so no durable evidence binds it. *Alternative*: a v3 reader; passed over because it would preserve a format nothing stored.
-
-Teaches: whether the subject and target identity fit the existing render-ID contract without a new Academy concept. If Pass 9's review finds only presentation polish, advance to ship-review.
+Pass 9 (`d1cb8d6d2`) named the live stack entry or pending copy in Academy, LLM text, and Arena. Restored Keep choices distinguish identical Bolts by stack ID, and the v1 reader reproduces its frozen hash. See [Pass 9 verification](report.md#pass-9-retarget-subjects-and-stack-identity).
 
 ## Deferred findings
 

@@ -1,4 +1,4 @@
-at: 93a9a410b838b91662054172a00d116f23b976c7
+at: d1cb8d6d2a94d3f09833070f00acfc4fffb7a149
 first:
   - path: scratch/report.md
     why: Final coverage, first runs, and follow-on proposals
@@ -35,11 +35,19 @@ first:
   - path: managym/src/decision_capture.rs
     why: Bind authorized opponent hand objects in capture v7
   - path: managym/src/decision_context.rs
-    why: Project committed contributors, copy recipients, and target assignments
+    why: Project the retarget subject and exact stack targets
+  - path: managym/src/experience.rs
+    why: Define live stack and pending copy subjects
+  - path: managym/experience_projection.py
+    why: Name Keep offers and join stack rows
+  - path: academy/ui/src/lib/board/prompt.ts
+    why: Ask about the spell or copy being changed
   - path: academy/ui/src/lib/board/Rail.svelte
-    why: Inspect contributors, ordered recipients, and selected targets
+    why: Inspect the exact selected stack entry
   - path: manabot/sim/frames.py
     why: Bind viewer context under explicit record provenance
+  - path: manabot/semantic/text_observation.py
+    why: Name the subject and Keep action in text
   - path: manabot/sim/replay.py
     why: Check the viewer frame before each commitment
   - path: managym/src/agent/observation_encoder.rs
@@ -63,12 +71,14 @@ first:
   - path: tests/env/test_observation_batch_archive.py
     why: Read and gather the full preceding layout
   - path: tests/semantic/test_text_observation.py
-    why: Restore swapped targets and reproduce the v1 hash
+    why: Restore same-name Bolts and verify the frozen hash
   - path: managym/src/known_decklist/tests.rs
     why: Verify exposed hands survive sampling and deck minima persist
   - path: conformance/README.md
     why: Reproduce the active semantic and parity receipts
 hide:
+  - path: protocol/
+    why: Schemas generated from the protocol models
   - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-cr-effects-pending-copies.json
     why: Recorded by the authority generator
   - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-effects-pending-copies.json
