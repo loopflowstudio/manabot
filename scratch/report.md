@@ -441,6 +441,26 @@ and private library tops, pile choices, chosen and random ordering, hidden
 world sampling, resuming payment after bonus mana, and locked loyalty costs.
 All seven edited Rust files passed their formatting check.
 
+## Second QA and publication
+
+At `2ce7ad55d`, the full debug Rust workspace passed 2,701 tests after
+the fixes for root inspection slots and the Hakoda fixture. The ledger
+guard, all 115 casting-profile and text-observation tests, and the public
+API check passed after syncing with GitHub `main` at `8a44f87b9`.
+The Academy browser walkthrough reached turn 38 and resumed the game in
+a fresh browser. [QA walkthrough](qa.page.html)
+
+The release Engine Budget comparison at `5cbf69c3c` passed every throughput
+and digest check. CI for `2ce7ad55d` was still running at publication.
+[Passing Engine Budget run](https://github.com/loopflowstudio/manabot/actions/runs/46835933103/job/143304351939)
+
+During an announcement, a changed library top stays hidden until the
+operation commits. It then becomes visible if a rule grants access. Rules
+shuffles retire appearances revealed by a standing library-top effect,
+and ordered placements retire those appearances when they change rank.
+Retiring appearances revealed by the resolving instruction itself is
+deferred, as documented in the plan.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under
