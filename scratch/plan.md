@@ -1,8 +1,8 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–9 are built. Pass 9 addresses the three verifier
-defects from the fifth concept review (`390d7aa3d`). Next is realignment
-followed by the release check. Choices are marked **[review]**.
+Status 2026-12-01: Passes 1–9 are built. The sixth concept review
+(`6b8d57a9f`) found three narrow verifier gaps, scheduled as Pass 10, the last
+verifier pass before the release check. Choices are marked **[review]**.
 
 ## Done when
 
@@ -148,6 +148,35 @@ followed by the release check. Choices are marked **[review]**.
 
 ### Pass 9 — Done
 - `333a6d42f`: card changes run their mounted test modules, vector checks require both slot regressions, and Python plans rerun for external import roots. The real verifier rebuilt the dev extension and passed 39 tests in 14.123 s. Nextest passed all 11 LEA tests in one `h_l` run and all 35 vector tests after inventory. The catalog guard rejected a temporary unmounted test and passed after removal. The Python fixture detected a companion-only edit despite the unchanged receipt key.
+
+### Pass 10 — Next (sixth concept review, `6b8d57a9f`; all three Fix here)
+Delivers: a focused pass that stays truthful when test ownership, ignored
+import roots or the pass range change. Then the release check.
+1. **Registration edits run the catalog guard** (review 1a). When the diff
+   touches a card test root (`managym/cards/tests/*.rs`) or a set's
+   registration (`cards()` / `card_checks` mounts), add the exact catalog
+   registration test (`CARD_REGISTRATION`, `scripts/verify_plan.py:194`) beside
+   the owning binary; require it by name if a whole-catalog check already
+   includes it. Ordinary mounted card edits keep their single module selection.
+   Regression: remove only the LEA mount from `tests/h_l.rs` with
+   `tests/cards/lea.rs` present → plan includes the guard and the run fails
+   naming the mount; restore → same command passes. *Passed over:* 1b whole
+   catalog binary (extra build on the measured fast path).
+2. **Ignored in-checkout import roots disable reuse** (review 2a). Pass 9's check
+   (`verify_plan.py:426`) tests directory containment; a Git-ignored directory
+   inside the checkout (e.g. `.cache/companion` on `PYTHONPATH`, ignored editable
+   roots) is outside the fingerprinted inventory yet passes. Rerun whenever an
+   extra root holds source outside the `git ls-files` inventory. Regression: the
+   review's `.cache/companion` value 1→200 probe must rerun, not report
+   `Reused pass`. *Passed over:* 2b fingerprinting extra roots (a second import model).
+3. **Implement evidence uses the pass range** (review 3a). `.lf/skills/implement.md:11`
+   runs the verifier at its default cumulative base (5 Rust checks + 11 Python
+   files at `27be29b8c` vs. only `test_verify_plan.py` from `19f26e347`). The
+   skill passes `--base <revision where the pass began>` (or `HEAD` while the
+   pass is uncommitted), preserving staged/unstaged/new files; the default base
+   stays for whole-branch plans; keep directed tests where the diff cannot
+   identify behavior. Mention the pass-scoped form in `docs/development.md`
+   near line 143.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

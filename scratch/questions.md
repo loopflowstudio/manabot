@@ -71,3 +71,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 20. **Pass 9 selection**: shared card inputs such as `reprints.tsv` select the
     catalog binary. An external Python root reruns a mixed plan in full because
     the receipt covers the whole plan.
+21. **Sixth concept review** (`6b8d57a9f`): registration edits add the exact
+    catalog guard (1a, not the whole catalog binary); any import root with source
+    outside the Git inventory, ignored in-checkout directories included, disables
+    Python reuse (2a, not fingerprinting); the implement skill scopes evidence to
+    the current pass with `--base` (3a). All three are Pass 10.
