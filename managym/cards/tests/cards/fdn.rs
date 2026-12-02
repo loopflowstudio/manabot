@@ -1175,6 +1175,16 @@ fn cackling_prowler_ward_counters_a_spell_unless_two_is_paid() {
         s.pass_priority();
         s.pass_priority();
         assert_eq!(s.game().state.permanents[prowler].is_none(), pay);
+        // The ward trigger stays on the stack while it counters the spell
+        // (CR 608.2n); once it leaves, nothing can copy the spell, so its
+        // last known information keeps no copiable values naming the
+        // spell's targets and mana sources.
+        assert!(s
+            .game()
+            .state
+            .spell_lki
+            .values()
+            .all(|lki| lki.copiable.is_none()));
     }
 }
 

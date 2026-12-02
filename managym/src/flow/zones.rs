@@ -810,8 +810,33 @@ impl Game {
     pub(crate) fn remove_stack_ability(&mut self, id: PublicId) -> Option<StackObject> {
         let index = self.stack_index_of(Target::StackAbility(id))?;
         let ability = self.state.stack_objects_mut().remove(index);
+        // A departed spell's copiable values outlive it only while a trigger
+        // that names it can still copy it.
+        if let StackObject::TriggeredAbility(trigger) = &ability {
+            if let Some(Target::StackSpell(spell)) = trigger.context {
+                if !self.spell_named_by_trigger(spell) {
+                    if let Some(lki) = self.state.spell_lki_mut().get_mut(&spell) {
+                        lki.copiable = None;
+                    }
+                }
+            }
+        }
         self.check_state_triggers();
         Some(ability)
+    }
+
+    /// Whether a waiting or stacked triggered ability refers to the stack
+    /// appearance `spell`; only such a trigger can copy it after it leaves
+    /// the stack. A resolving ability stays on the stack until it finishes
+    /// (CR 608.2n), so it counts.
+    fn spell_named_by_trigger(&self, spell: ObjectId) -> bool {
+        let context = Some(Target::StackSpell(spell));
+        self.unplaced_triggers()
+            .any(|trigger| trigger.context == context)
+            || self.state.stack_objects.iter().any(|item| {
+                matches!(item,
+                StackObject::TriggeredAbility(trigger) if trigger.context == context)
+            })
     }
 
     pub(crate) fn stack_is_empty(&self) -> bool {
@@ -1166,17 +1191,8 @@ impl Game {
         {
             Some(StackObject::Spell(spell)) => {
                 let mut lki = self.spell_lki(&spell);
-                // Only triggers still referring to this stack appearance can copy it.
                 // Capture after any retargets, before the zone change restores its face.
-                let context = Some(Target::StackSpell(spell.object));
-                if self
-                    .unplaced_triggers()
-                    .any(|trigger| trigger.context == context)
-                    || self.state.stack_objects.iter().any(|item| {
-                        matches!(item,
-                        StackObject::TriggeredAbility(trigger) if trigger.context == context)
-                    })
-                {
+                if self.spell_named_by_trigger(spell.object) {
                     lki.copiable = Some(std::sync::Arc::new(
                         crate::state::stack_object::CopiableSpell {
                             spell: spell.clone(),
