@@ -1,0 +1,12 @@
+at: 8f90fb22ab88b55232944859798c177b30e67660
+first:
+  - path: docs/benchmarks/worktree-seeding.md
+    why: Timings, registration checks and reproduction
+  - path: docs/development.md
+    why: Installed hook and checkout workflow
+  - path: scripts/bench_card_rebuild.py
+    why: Alternating seeds and cold targets with shared cache
+  - path: tests/infra/test_bench_card_rebuild.py
+    why: Command resource timing and cache reset tests
+  - path: docs/benchmarks/worktree-seeding.json
+    why: Per-checkout Cargo and cache receipts

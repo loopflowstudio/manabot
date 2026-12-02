@@ -1,0 +1,23 @@
+# Questions & Assumptions (MTG-587)
+
+Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
+
+1. **Machine cache owner** (concept review Q1): Loopflow's `build_cache.py` learns
+   `target/` beside each tracked `Cargo.lock`; manabot reinstalls and ships no cache
+   script. Replaces the kickoff's full-port assumption. Fallback: seed-only manabot
+   script, never the full port. Loopflow Task LOO-1142 is filed. The tested Machine
+   patch is at `~/.cache/loopflow/mtg-587-workspace-target.patch`.
+2. **Split 1** (Q2): move `python/` + `policy_input/` into the top crate keeping the
+   engine feature; removing pyo3 from the engine (~22 wrappers) deferred to receipts.
+3. **Split 2 `managym-agent`** (Q3): own stacked Task.
+4. **Machine recommendation** (Q4): PR description + Wave memory, no doc.
+5. **Provenance paths** (Q5, open): all engine `.rs` files keep installed paths. Would
+   relaxing to provenance-hashed files only (heuristic sources, `python/bindings.rs`)
+   be acceptable? It would let a split crate own its directory.
+6. **[profile.test] incremental = true** tested before any crate split (MTG-586 steer).
+7. **sccache 10 GiB cap and `mini-heart`** left untouched; report only.
+8. **Cold control**: register both arms and use the same Machine cache. The cold
+   arm uses a temporary register-only hook to isolate target seeding.
+9. **Obsolete root seed**: removed this checkout's generated `target/`. The
+   other Task's checkout was left alone. The nested-workspace hook ignores
+   the obsolete root seed.

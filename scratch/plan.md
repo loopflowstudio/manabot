@@ -1,0 +1,190 @@
+# MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
+
+Status 2026-12-01: Pass 1 verified the nested target hook with three paired
+cohorts. Pass 2 measures the first state+card edit in a seeded worktree. The
+concept review choices are marked **[review]**.
+
+## Done when
+
+1. `git worktree add` of a `manabot` checkout runs the Machine's installed
+   `post-checkout` hook, registers the checkout in `~/.cache/loopflow/sccache.json`
+   (loaded by the serving daemon) and CoW-clones an idle built sibling's
+   `managym/target/debug/{.fingerprint,build,deps}` into **`managym/target`**, with
+   the seed record (`.loopflow-seed`) inside that same directory, so `status`
+   can only name a seed Cargo reads.
+2. Paired-cohort receipts (≥3 alternating cohorts, seeded vs. cold, ordinary
+   builds, no synthetic load) committed under `docs/benchmarks/`: checkout-to-
+   passing-test wall s, CPU-s, Cargo compiled/fresh units, target bytes, peak
+   RSS, sccache hit rate, registration proof.
+3. `[profile.test] incremental = true` evaluated in paired cohorts led by the
+   state+card edit; kept only if it wins without regressing that edit, fresh
+   seeded worktrees, disk, or the 480 s Ubuntu `Rust Tests` budget. Receipts committed.
+4. Split 1 step 1 (move `src/python/` + `src/policy_input/` into the top
+   `managym` crate, engine keeps `feature = "python"`) measured and kept only if
+   a `bindings.rs` edit gets faster without regressing state+card.
+5. Release provenance (`scripts/release/validate.py`, `tests/infra/test_release.py`,
+   `manabot/eval/evaluate.py:102`) and CI selection (`tests/infra/test_ci_selection.py`) stay green.
+6. Build-machine recommendation (laptop >2 Tasks vs. `mini` vs. hourly Modal vs.
+   monthly dedicated server) in the PR description and one Infrastructure Wave
+   memory entry, from measured CPU-s/RSS/disk and current prices. No rentals.
+
+## People's words
+
+- Steer `5c248c61`: *"MTG-585 ship review installed Loopflow build_cache.py post-checkout hook (register + seed) in /Users/jack/src/manabot/.git/hooks and registered 87 manabot worktrees in ~/.cache/loopflow/sccache.json. Item 1 is now: measure the installed seeding/registration in paired cohorts (checkout-to-passing-test), adjust or replace it, and commit the receipts; MTG-264 overlaps."*
+- Steer `28263f97` (from MTG-586 review, Jack Heart): *"yeah kinda by design, new cards --> new mechanics"*; *"PRs generally grow until they either include a ton of cards (which will surely have SOME new code) or include some major new mechanics"*. *"Measure 587 against that edit shape first: a state edit recompiles everything downstream regardless of crate splits, so weigh worktree seeding, incremental on engine/test profiles, and machine choice against it before splitting the engine."*
+
+## Findings that drive the approach
+
+- **Hook seeds the wrong directory.** The installed hook
+  (`/Users/jack/src/manabot/.git/hooks/loopflow-build-cache.py`, verbatim copy of
+  `~/src/loopflow/scripts/build_cache.py`) hardcodes `<root>/target` in five
+  places; Cargo builds into `managym/target` (workspace at `managym/Cargo.lock`).
+  This checkout has a stray `target/` seeded from deleted `qa-main-558` and no
+  `managym/target`, yet `status` reports the seed. Of 97 `manabot.*` checkouts,
+  22 have a real `managym/target`, 2 carry a stray `target/` (each can seed the next).
+- **Shared sccache** is at 10.0/10.0 GiB across 206 roots in two repos.
+- **MTG-586 state edit, 38.86 s median** (`docs/benchmarks/card-rebuild-per-set.json`,
+  `CARGO_BUILD_JOBS=2`): `managym-engine` 28.04 s and `managym-cards-tla` 18.96 s,
+  both non-incremental. `managym/Cargo.toml:35-36`
+  `[profile.test.package.managym-cards] incremental = true` now names the
+  one-file catalog crate after MTG-586's rename, not the set crates or engine.
+- **Co-change** (150 first-parent commits, 62 non-broad Rust): `agent+py` 31%,
+  `flow+agent+py` 24%, `state+flow+…` 19%; `python/bindings.rs` in 31/62.
+  `flow` ↔ core `agent` has 6 mutual cycles — not split.
+- **Python surface is two mechanisms**: ~20 `Py*` wrappers in `src/python/`, and
+  `pyclass` directly on ~22 engine types behind `feature = "python"`. `src/python/`
+  holds `#[pymethods]` on at least eight engine-owned types (`HandSnapshot`,
+  `NameCandidate`, `CardPool`, `Constructed`, `Limited`, `LimitedBuild`,
+  `ObservationLimits`, `SlotLoadResult`), and ~15 engine items exist only under the
+  feature, all `pub(crate)` (`Env::apply_offer_submission`, `search_state::identity`,
+  `SlotReplacement::slot`). Moving `python/` to another crate therefore needs those
+  impl blocks moved beside their types and those items made `pub`.
+- **Provenance**: `managym/pyproject.toml:35`, `scripts/release/validate.py:70`,
+  `manabot/eval/evaluate.py:102` keep `managym/src/**/*.rs` at installed paths, so
+  any moved module mounts in place with `#[path]`.
+- **Machines**: laptop M4 Max 16c/128 GB, 120 GiB free, load 157–341 during
+  recent Tasks. `mini-heart` M1 8c/16 GB, 27 GiB free (97%), rustc 1.96.1, no
+  sccache. Modal ondemand 8 vCPU/16 GB at $0.95184/h.
+
+## Design choices for review
+
+1. **[review] The Machine cache stays Loopflow's; fix target discovery there.**
+   Loopflow's `build_cache.py` gains `_targets(root)`: one `target/` beside each
+   tracked `Cargo.lock` (`git ls-files -z Cargo.lock '*/Cargo.lock'`), used by
+   seed sources, seed target and seed record. manabot ships no cache script and
+   no cache tests; it reinstalls from Loopflow as MTG-585 did. *Passed over:*
+   (c) the plan's full 618-line port into `manabot/scripts/build_cache.py` — a
+   second sccache pin and an install that rewrites `~/.cargo/config.toml` for
+   every repo, so whichever repo installed last owns the Machine cache;
+   (b) a tracked `.cargo/config.toml` pointing at `<root>/target` — moves the
+   wheel path named in CLAUDE.md, CI and docs and orphans 22 warm targets.
+   Fallback if the Loopflow hand-off is refused: a seed-only manabot script with
+   no install/pin, never the full port.
+2. **[review] Split 1 in two gated steps.** Step 1 moves `python/` +
+   `policy_input/` into the top crate keeping the engine feature (method blocks on
+   engine types move into the engine behind the feature; Python-only items become
+   `pub`). Step 2 (remove pyo3 from the engine via ~22 new `Py*` wrappers, one
+   engine artifact for `cargo test` and `maturin`) is deferred unless step 1's
+   receipts show the double engine build still matters. *Passed over:* always
+   finishing on wrappers (one mechanism, but ~22 types of churn before measuring).
+3. **[review] `managym-agent` (Split 2) is its own stacked Task**, not this PR (see
+   Deferred). *Passed over:* doing it here.
+4. **[review] Build-machine recommendation lives in the PR description and Wave
+   memory**, not `docs/benchmarks/build-machine-decision.md`: prices and the mini's
+   disk are true on one day. Receipts (CPU-s, RSS, bytes) are committed. The mini is
+   estimated with its prerequisites listed, not timed in its current state.
+5. **[review] One benchmark tool.** Extend `scripts/bench_card_rebuild.py` (already
+   times the state edit across revisions/profiles) with a seeded-vs-cold arm and the
+   flow, agent and python edit shapes. No `bench_worktree_seed.py`/`bench_build_loop.py`.
+   Co-change matrix: run Loopflow's `cochange.py` (needs a path argument — part of
+   the same Loopflow Task) and commit only its JSON receipt.
+6. Every engine `.rs` keeps its installed path (open question 5 below; conservative).
+
+## Passes
+
+### Pass 1 — Done
+- `8f90fb22a`: six directed tests passed, median 5.10 s seeded vs. 11.87 s cold and 59 vs. 0 fresh Cargo units. Use the real `managym/target` seed for Pass 2. LOO-1142 owns the upstream fix and co-change path argument. Reinstall and verify the Machine copy once it lands. No cache-cap change from these windows.
+
+### Pass 2 — Whole test profile incremental, led by the state+card edit
+- Arms: current profiles vs. `[profile.test] incremental = true` (dev stays
+  `false`; delete the stale `managym-cards` override). Edit shapes in seeded fresh
+  worktrees: state+card (lead), flow+card, card-only (tla, lea), agent+python, unedited first test.
+- Gate ranks the **first edit in a seeded worktree** above the repeat edit (seeds
+  exclude `incremental/`). Count engine compiles in a worktree running both a dev
+  build and a test build (dev/test artifact sharing may break). Report incremental
+  bytes per worktree × live worktrees against free disk.
+- Commit `docs/benchmarks/engine-rebuild.{json,md}`.
+
+### Pass 3 — Split 1 step 1 (python + policy_input into the top crate)
+- First a compile probe: `cargo check --manifest-path managym/Cargo.toml --features python`
+  after the move, to size the `pub(crate)` reach before any cohort.
+- Mount `src/python/mod.rs` and `src/policy_input/mod.rs` in place from
+  `managym/extension.rs`; move the eight engine-type `#[pymethods]` blocks beside
+  their types behind the feature; make Python-only engine items `pub`. Python class
+  names/modules and `managym/__init__.pyi` unchanged.
+- Cohorts vs. Pass 2 baseline: `bindings.rs` edit (cargo check `--features python`
+  and `maturin develop`), state+card, and cold `cargo test --workspace --no-run`.
+  Keep only if it wins; update `engine-rebuild.md`.
+- Verify `tests/infra/test_release.py`, `tests/infra/test_ci_selection.py`,
+  `cargo clippy --all-targets --all-features -D warnings`, maturin build + Python contract tests,
+  and `.github/ci/select-tests.sh` if crate paths change.
+
+### Pass 4 — Machine recommendation and docs
+- From Pass 1–3 CPU-s, wall s, peak RSS and target bytes: laptop >2 concurrent
+  Tasks (CPU-s / 16 cores, disk headroom), `mini` estimate plus prerequisites
+  (disk cleanup, rustc upgrade, sccache, 16 GB → 1–2 concurrent builds), Modal
+  hourly vs. a monthly dedicated server with persistent cache (current published
+  prices, break-even hours). Recommendation → PR description + Infrastructure Wave memory.
+- Reconcile the pre-written docs (`docs/development.md`, `managym/README.md`) with
+  what Passes 1–3 actually keep (revert the Pass 2 test-profile incremental line in
+  `docs/development.md` or the Pass 3 `managym` crate boundary in `managym/README.md`
+  if either fails its gate) and add links to the committed benchmark reports
+  (`docs/benchmarks/worktree-seeding.md`, `docs/benchmarks/engine-rebuild.md`).
+  Note in closeout that Pass 1 delivers MTG-264's warm-Rust-build half.
+
+## Docs written ahead of implementation
+- `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
+  `status`/`seed`/`register`, Loopflow `install`, `managym/target/.loopflow-seed`,
+  cold fallback) and the `[profile.test]` incremental paragraph under
+  `## Validation by change area` (conditional on Pass 2 gate).
+- `managym/README.md` — `## Architecture` crate boundary and `## Build and test`
+  `cargo check -p managym --features python` for `src/python/` + `src/policy_input/`
+  in the top `managym` crate (conditional on Pass 3 gate).
+
+## Acceptance check
+```bash
+~/src/manabot/.git/hooks/loopflow-build-cache.py status --json   # root listed+loaded, seed under managym/target
+uv run --extra dev pytest tests/infra/test_ci_selection.py tests/infra/test_release.py -q
+(cd managym && cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings)
+(cd managym && CARGO_BUILD_JOBS=2 cargo test --locked -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact)
+```
+
+## Operational boundary
+No synthetic load; record 1-min load at command boundaries and report CPU-s
+beside wall s. `CARGO_BUILD_JOBS=2`, one Cargo invocation per target, check disk
+reserve, remove disposable worktrees at once. Don't change the sccache cap, rent
+machines, or modify `mini-heart`.
+
+## Deferred findings
+- **Split 2 `managym-agent`** (own stacked Task after Pass 3 is measured): extract
+  upper `agent/` (`env`, `vector_env`, `rollout_pool`, `heuristic`,
+  `observation_{encoder,layout,json,rows,limits,extents}`, `effect_execution`, ~21k
+  lines) above the engine, `record_vocabulary`/`known_decklist` stay. Acceptance: the
+  new crate's `lib.rs` is the one list of what it owns and `src/agent/mod.rs` stops
+  declaring those modules in the same change (else `crate::` means different crates
+  in neighbouring files). Touches CI selection and release checks.
+- **Split 1 step 2** (remove `feature = "python"` from the engine via ~22 `Py*`
+  wrappers): only if Pass 3 receipts show `cargo test` + `maturin` still double-build the engine.
+- **sccache cap**: if Pass 1 hit rates show eviction, file the cap change against Loopflow.
+
+## Open questions (headless; recommended answers taken)
+Q1 cache owner → Loopflow (choice 1). Q2 Split 1 → two steps (choice 2). Q3 Split 2 →
+stacked Task. Q4 recommendation → PR + memory. Q5 keep every engine `.rs` at its
+installed path, or only provenance-hashed files (heuristic sources,
+`python/bindings.rs`)? Taken: all paths stay; relaxing it would let a split crate own a directory.
+Q6 (from write-docs) When Loopflow's `build_cache.py` discovers `target/` beside each
+tracked `Cargo.lock`, what should `status` and `status --json` report for `seed`?
+Taken (in `docs/development.md`): include `"target": "managym/target"` inside the
+existing `"seed"` object (and print `seed     managym/target from <relpath> at <commit>`),
+keeping single-workspace JSON callers compatible; revisit if Loopflow prefers a
+multi-target `"seeds"` map instead.
