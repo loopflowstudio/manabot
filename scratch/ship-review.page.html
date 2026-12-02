@@ -1,0 +1,126 @@
+<h1>MTG-616 · Deck cards, meld results, and rules fixtures</h1>
+
+<h2>What was built</h2>
+
+<p>When you inspect the world pool or a set’s cards, read <code>kind</code> for what the row represents and <code>fixture</code> for cards invented for rules tests. A definition key can now be assigned to a meld result without accidentally admitting it to a deck or allowing a direct battlefield edit.</p>
+
+<p><strong>How to try it</strong> Run from the repository root with the rebuilt extension <code>uv run --no-sync python -c 'import managym; print(next((r["card_def_id"], r["kind"], r["fixture"], r["eligibility"], r["reason"]) for r in managym.content_pool("world")["definitions"] if r["registry_name"] == "Ragnarok, Divine Deliverance"))'</code></p>
+
+<pre>(1218, 'meld_result', False, 'unsupported', 'A meld result formed on the battlefield')</pre>
+
+<ul>
+  <li>Deck admission accepted Fang, Fearless l’Cie and Vanille, Cheerful l’Cie. It rejected Ragnarok, Divine Deliverance with the reason above. Putting Fang and Vanille together with the required lands in play produced Ragnarok at steps 13–17 across the scripted games. Meld is the rules action that combines the two cards into one permanent.</li>
+  <li>The state editor accepted the front face Kelp Hollow and rejected its back face Tidal Haven and Ragnarok with <code>is not a front-face card</code>.</li>
+  <li>Academy served the M11 artwork for Ajani’s Pridemate, credited to Svetlin Velinov. The regression puts the same-name Pridemate token first in the pool and still gets the card’s printing. The Ragnarok artwork endpoint also served an image. The Kelp Hollow endpoint returned HTTP 204, which triggers Academy’s procedural artwork.</li>
+</ul>
+
+<p>The preceding passes set out to register the metadata, route the remaining deck-card readers through pool eligibility, and fix Academy’s artwork precedence. All three changes are in PR #695. After the FIN crate split, the release extension matched the earlier catalog and seeded opening-state snapshot. Earlier QA exercised the installed extension, the artwork endpoint, and the coverage CLI. Its browser and online Scryfall checks are covered below. <a href="https://github.com/loopflowstudio/manabot/pull/695">PR #695</a></p>
+
+<h2>How it works</h2>
+
+<p>FIN supplies the combined face as authored data. Registration assigns its ID, records the kind, and places it after the other catalog definitions. Registering a two-faced fixture carries the fixture flag onto each face.</p>
+
+<lf-diff path="managym/src/cards/content_pack.rs" lines="308-335">
+  <lf-note line="332">The registration route determines the meld kind independently of the key and printing ID.</lf-note>
+</lf-diff>
+
+<p>The world pool is the authority for deck eligibility. Existing deck import uses its eligibility and reason. The hidden foretell candidate list uses the same eligibility. Foretell puts a card face down in exile for a later cast, so a hidden-deck hypothesis needs a list of possible deck cards.</p>
+
+<lf-diff path="managym/src/cards/pool.rs" lines="44-75"></lf-diff>
+<lf-file path="managym/src/cards/deck_admission.rs" lines="134-154"></lf-file>
+<lf-diff path="managym/src/known_decklist.rs" lines="349-354"></lf-diff>
+
+<p>The state editor uses the row’s kind to allow front faces, including those registered as fixtures. The keyed meld regression covers both entry points on the same synthetic definition.</p>
+
+<lf-diff path="managym/src/flow/state_edit.rs" lines="127-150">
+  <lf-note line="136">The kind check allows fixture fronts for rules setups. The world pool also checks the fixture flag for decks.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/cards/pool.rs" lines="143-171"></lf-diff>
+
+<p>Python’s snapshot refresh takes its list of printed names directly from the pool, including Ragnarok. Academy checks for a front-face card before assigning one printing to a name shared with a token.</p>
+
+<lf-diff path="scripts/refresh_card_fixture.py" lines="47-54"></lf-diff>
+<lf-diff path="managym/academy/card_art.py" lines="41-49"></lf-diff>
+
+<h2>Key data structures and APIs</h2>
+
+<ul>
+  <li><code>MeldResultDefinition</code> is the set crate’s key, Scryfall printing ID, and printed characteristics. <code>CardSets.meld_results</code> supplies those authored values to <code>ContentPack</code>.</li>
+  <li><code>CatalogRow</code> holds an <code>ObjectDefinition</code>, a <code>DefinitionKind</code>, and a fixture flag. Rust readers can use <code>ContentPack::row(id)</code> for a shared reference or <code>rows()</code> for ID-ordered iteration. <code>ObjectKind</code> describes the runtime object that the definition creates. The front face, back face, and meld result share the runtime kind <code>Card</code>.</li>
+  <li><code>managym.content_pool("world")</code> and <code>managym.set_cards(...)</code> expose <code>PoolDefinition</code> rows. The new <code>kind</code> values are <code>card</code>, <code>back_face</code>, <code>meld_result</code>, <code>token</code>, and <code>emblem</code>. The new <code>fixture</code> value is a boolean. Use <code>eligibility</code> and <code>reason</code> to explain deck admission.</li>
+</ul>
+
+<lf-diff path="managym/state/src/card.rs" lines="1790-1808"></lf-diff>
+<lf-diff path="managym/src/cards/content_pack.rs" lines="54-71"></lf-diff>
+<lf-diff path="managym/__init__.pyi" lines="174-184"></lf-diff>
+
+<h2>Trade-offs and invariants going forward</h2>
+
+<ul>
+  <li>Kind identifies what the row defines. Fixture status describes where it came from. A fixture can have a front face and a back face, and each gets the same kind as its printed counterpart. The two properties let a fixture front remain editable while both faces stay deck-ineligible.</li>
+  <li>Returning authored meld data lets registration assign the runtime object kind. Keeping the previous provider signature would let the set hand registration a finished runtime definition and require validating that definition there.</li>
+  <li>The extension always returns both Python keys. The stub uses <code>NotRequired</code> so patch-line callers can still construct a dictionary with the earlier fields. The published spellings become a compatibility commitment at release.</li>
+  <li>Registration still assigns the same 1,219 IDs, including Ragnarok at 1218. The new metadata stays outside the serialized object definition. The byte comparison matched the content digest, serialized definitions, catalog tokens, record vocabulary, existing pool fields and reasons, and the complete naming catalog. Kelp Warden and Tidal Haven remain selectable names to preserve recorded naming indices. The new hidden foretell path still returns <code>["Sozin's Comet"]</code>.</li>
+  <li>Academy uses the shipped kind for precedence because the old sort looked for an eligibility value the pool never returned. The token-first regression makes the rule independent of catalog ordering.</li>
+</ul>
+
+<h3>Engine Budget</h3>
+
+<p>PR #695 was measured against the pinned engine reference <code>b612847b7</code> on the same Ubuntu runner. Search-64 is the fixed simulation search workload. All three timings were within the 10% budget. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46779842659/job/143114897632">PR #695 Engine Budget</a></p>
+
+<table>
+  <thead><tr><th>Metric</th><th>Reference</th><th>PR #695</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td>Headless steps per second</td><td>17,637.1</td><td>17,364.9</td><td>−1.54%</td></tr>
+    <tr><td>Search-64 total</td><td>110.590 s</td><td>111.863 s</td><td>+1.15%</td></tr>
+    <tr><td>Worst search reply</td><td>2.941 s</td><td>2.981 s</td><td>+1.36%</td></tr>
+  </tbody>
+</table>
+
+<p>All digests matched. The step benchmark ran 119,453 steps across 512 games and reported <code>9897414478134187774</code>. Search seeds 1–3 reported <code>16432375288198849020</code>, <code>12945150739141146268</code>, and <code>200128212830785895</code>.</p>
+
+<p>The four raw samples agree on action counts at each decision, 6,208/7,424/6,976 simulations per seed, and zero cap hits. Median elapsed cost per simulation was higher by 0.70%, 1.48%, and 1.43% for seeds 1–3. The slowest reply was at the same decision in seed 3. Those timings measure the same trajectories. The PR’s base had larger gaps against the pinned reference in its own paired run (−2.20% steps/s, +4.04% search total, +4.12% worst reply). Each pair ran on a separate runner, so attributing a timing difference to this PR would require a direct base-to-PR pair. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46775765354">Base commit Engine Budget</a></p>
+
+<p>The catalog is shared and retained in one vector. Each row carries two extra scalar fields, so the row stride may affect cache locality on frequent definition lookups. Those lookups still index the vector and borrow the definition, and instantiation still shares the printed definition through its existing reference-counted pointer. During registration the pack borrows the authored card and clones its printed faces once. The pool and naming vocabulary are built and cached once. Foretell candidates now scan the eligibility mask and collect names in catalog order, replacing an intermediate ordered set and its allocations on an explicit hidden-slot query.</p>
+
+<h3>Input boundaries</h3>
+
+<p>For submitted deck names and state-edit requests, the admission and edit validators now use registered kinds. The maintenance refresh also changes which names are matched against the downloaded Scryfall bulk data. Run <code>lf security-review</code> before delivery to review these input paths.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="fixture-names" title="Kelp Warden and Tidal Haven remain nameable" recommendation="Drop">
+  <p>These invented back-face names still occupy naming rows. Removing them would move later name-choice indices and group boundaries. A separate replay-compatible change would need a recorded naming case, a declared row shift, and regenerated Academy naming fixtures. Preserve the existing choices and indices for this PR. Open separate work if these offers cause a concrete play or evaluation problem.</p>
+</lf-component>
+
+<lf-component name="decision" id="ragnarok-key" title="Ragnarok retains its current keyless identity" recommendation="Drop">
+  <p>A FIN key would change the learning catalog’s keys and switch Ragnarok’s checkpoint binding from name to key. A follow-up would need a binding rename and explicit identity migration. The print-conformance snapshot already includes Ragnarok. Extending the separate first-printing checker to meld results would also require an explicit scope change. Keep the earlier identity for this one row.</p>
+</lf-component>
+
+<lf-component name="decision" id="fixture-expectations" title="Keep the explicit conformance fixture list" recommendation="Drop">
+  <p><code>NOT_REAL_CARDS</code> is a checked expectation for exactly the registered fixture names. Keep that list so reclassifying a fixture produces a visible conformance edit.</p>
+</lf-component>
+
+<lf-component name="decision" id="stub-and-captures" title="Keep patch typing and the capture schema" recommendation="Drop">
+  <p>Making the pool fields required belongs to the minor-release compatibility decision. The serialized <code>card_definitions_json()</code> view is shared by decision captures. A catalog consumer that needs classification can use the pool.</p>
+</lf-component>
+
+<lf-component name="decision" id="qa-coverage" title="Online Scryfall and browser checks" recommendation="Drop">
+  <p>QA’s privacy guard blocked both online Scryfall utility runs because the existing request headers include a contact address. Its offline comparison found all 1,149 selected printed names in the snapshot. QA exercised Academy’s live artwork endpoint and left browser rendering unverified. The change selects a printing on the server, so the endpoint and token-first regression cover the behavior changed here.</p>
+</lf-component>
+
+<h2>Numbered questions</h2>
+
+<p>For later review, the headless pass chose 1a and 2a. Both questions remain available if naming or identity requirements change.</p>
+
+<div data-choice="q1" data-label="1. Fixture names and recorded indices">
+  <p>1. Keep Kelp Warden and Tidal Haven as legal naming offers, or plan a replay-compatible removal?</p>
+  <button data-value="a">1a. Keep current name indices</button>
+  <button data-value="b">1b. Plan a replay-compatible removal</button>
+</div>
+
+<div data-choice="q2" data-label="2. Ragnarok’s catalog identity">
+  <p>2. Keep Ragnarok’s current name binding, or plan a FIN key and migrate checkpoint bindings?</p>
+  <button data-value="a">2a. Keep the name binding</button>
+  <button data-value="b">2b. Plan a key migration</button>
+</div>
