@@ -327,8 +327,22 @@ impl Game {
         trigger: &'a PendingTrigger,
     ) -> Option<TriggerRule<'a>> {
         if let Some(effects) = &trigger.inline_effects {
+            // A granted trigger keeps the event of the exact grant slot that
+            // fired it (CR 607.5); delayed and reflexive programs have none.
+            let event = trigger.acquired.and_then(|acquired| {
+                trigger
+                    .source_lki
+                    .as_ref()?
+                    .granted_abilities
+                    .iter()
+                    .find(|grant| {
+                        grant.acquired == Some(acquired)
+                            && grant.ability_index == trigger.ability_index
+                    })
+                    .and_then(|grant| grant.ability.trigger_rule().event)
+            });
             return Some(TriggerRule {
-                event: None,
+                event,
                 effects,
                 intervening_if: trigger.intervening_if.as_deref(),
             });
@@ -592,7 +606,24 @@ impl Game {
             }));
         }
         'placement: loop {
+            let placement = self.state.trigger_placement.as_deref().unwrap();
+            // CR 603.3d: a trigger with no legal target for a required clause
+            // is removed as it would be put on the stack. Ordering it among
+            // the rest changes nothing, so it goes first without a choice.
+            let removed = placement.placing.is_none().then(|| {
+                placement
+                    .remaining
+                    .iter()
+                    .filter(|t| placement.in_current_group(t))
+                    .find(|t| self.placement_removes(t))
+                    .map(|t| t.id)
+            });
             let placement = self.state.trigger_placement_mut().as_mut().unwrap();
+            if let Some(Some(id)) = removed {
+                let index = placement.remaining.iter().position(|t| t.id == id).unwrap();
+                placement.remaining.remove(index);
+                continue;
+            }
             if placement.placing.is_none() {
                 while placement.group < 4 {
                     let candidates: Vec<_> = placement
@@ -711,6 +742,35 @@ impl Game {
             }
             self.place_triggered_ability_on_stack(trigger);
         }
+    }
+
+    /// Whether placing `trigger` now certainly removes it for want of a
+    /// required target (CR 603.3d), whatever is placed before it. Placement
+    /// puts only abilities on the stack, so a clause that can target an
+    /// ability may yet find one; modal triggers choose first and are kept.
+    fn placement_removes(&self, trigger: &PendingTrigger) -> bool {
+        if self.pending_mode_rule(trigger).is_some() {
+            return false;
+        }
+        let Some(requirements) = self.trigger_requirements(trigger) else {
+            return false;
+        };
+        for requirement in &requirements[trigger.requirement_index.min(requirements.len())..] {
+            if matches!(
+                requirement.spec,
+                TargetSpec::Ability | TargetSpec::SpellOrAbilityWithSingleTarget
+            ) || self
+                .legal_clause_targets(requirement, trigger.controller, trigger.source_identity)
+                .next()
+                .is_some()
+            {
+                return false;
+            }
+            if requirement.min > 0 {
+                return true;
+            }
+        }
+        false
     }
 
     /// The modal rule applies until the mode choice is complete.

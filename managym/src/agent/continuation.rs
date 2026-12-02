@@ -1173,6 +1173,27 @@ impl Game {
                 None => unreachable!("suspended frames outnumber the retained caller chain"),
             }
         }
+        // A trigger that fired during a resolution waits, parentless, for the
+        // next time a player would receive priority (CR 603.3). Its frames
+        // follow the viewer's pending triggers one for one.
+        let waiting = self
+            .state
+            .pending_triggers
+            .iter()
+            .filter(|trigger| self.decision_controller(trigger.controller) == viewer);
+        for (frame, trigger) in frames
+            .iter_mut()
+            .filter(|frame| frame.kind == kind::WAITING_TRIGGER && frame.parent.is_none())
+            .zip(waiting)
+        {
+            if let Some(description) =
+                super::ability_description::pending_trigger_description(self, trigger)
+            {
+                frame.effect_execution_summary.push(format!(
+                    "Triggered, waiting to be put on the stack the next time a player would receive priority: {description}"
+                ));
+            }
+        }
     }
 
     fn resolution_decision_frame(

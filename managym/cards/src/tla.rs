@@ -1057,10 +1057,8 @@ fn appa_steadfast_guardian() -> CardDefinition {
                             another: true,
                             ..TargetRequirement::one(nonland_you_control.clone())
                         },
-                        effects: vec![Effect::ForEachTarget {
-                            effects: vec![Effect::Airbend {
-                                what: ObjectSelector::Target(nonland_you_control),
-                            }],
+                        effects: vec![Effect::Airbend {
+                            what: ObjectSelector::Targets(nonland_you_control),
                         }],
                     }],
                 },
@@ -2405,9 +2403,7 @@ fn crashing_wave() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
-                Effect::ForEachTarget {
-                    effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::Creature))],
-                },
+                Effect::tap(ObjectSelector::Targets(TargetSpec::Creature)),
                 Effect::DistributeCountersToTappedOpponentCreatures {
                     kind: CounterKind::Stun,
                     count: 3,
@@ -3041,13 +3037,11 @@ fn earth_kingdom_soldier() -> CardDefinition {
                         max: 2,
                         ..TargetRequirement::one(TargetSpec::CreatureYouControl)
                     },
-                    effects: vec![Effect::ForEachTarget {
-                        effects: vec![Effect::put_counters(
-                            ObjectSelector::Target(TargetSpec::CreatureYouControl),
-                            CounterKind::PlusOnePlusOne,
-                            1,
-                        )],
-                    }],
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Targets(TargetSpec::CreatureYouControl),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
                 }],
             }],
             text_box: text_box.into(),
@@ -3502,15 +3496,13 @@ fn fancy_footwork() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{W}")),
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Lesson".into()],
-            spell_effects: vec![Effect::ForEachTarget {
-                effects: vec![
-                    Effect::untap(ObjectSelector::Target(TargetSpec::Creature)),
-                    Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::Creature),
-                        Modification::pump(2, 2),
-                    ),
-                ],
-            }],
+            spell_effects: vec![
+                Effect::untap(ObjectSelector::Targets(TargetSpec::Creature)),
+                Effect::until_end_of_turn(
+                    ObjectSelector::Targets(TargetSpec::Creature),
+                    Modification::pump(2, 2),
+                ),
+            ],
             targeting: vec![TargetRequirement {
                 max: 2,
                 ..TargetRequirement::one(TargetSpec::Creature)
@@ -5545,13 +5537,11 @@ fn jet_freedom_fighter() -> CardDefinition {
                             max: 2,
                             ..TargetRequirement::one(TargetSpec::Creature)
                         },
-                        effects: vec![Effect::ForEachTarget {
-                            effects: vec![Effect::put_counters(
-                                ObjectSelector::Target(TargetSpec::Creature),
-                                CounterKind::PlusOnePlusOne,
-                                1,
-                            )],
-                        }],
+                        effects: vec![Effect::put_counters(
+                            ObjectSelector::Targets(TargetSpec::Creature),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        )],
                     }],
                 },
             ],
@@ -8153,12 +8143,10 @@ fn secret_tunnel() -> CardDefinition {
                         max: 2,
                         ..TargetRequirement::one(TargetSpec::CreatureYouControl)
                     },
-                    effects: vec![Effect::ForEachTarget {
-                        effects: vec![Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::CreatureYouControl),
-                            Modification::CantBeBlocked,
-                        )],
-                    }],
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::Targets(TargetSpec::CreatureYouControl),
+                        Modification::CantBeBlocked,
+                    )],
                 }],
                 ..Default::default()
             }],
@@ -9699,12 +9687,10 @@ fn the_rise_of_sozin() -> CardDefinition {
                                     total_mana_value_x: true,
                                     ..TargetRequirement::one(their_creature_card())
                                 },
-                                effects: vec![Effect::ForEachTarget {
-                                    effects: vec![Effect::move_to(
-                                        ObjectSelector::Target(their_creature_card()),
-                                        ZoneType::Battlefield,
-                                    )],
-                                }],
+                                effects: vec![Effect::move_to(
+                                    ObjectSelector::Targets(their_creature_card()),
+                                    ZoneType::Battlefield,
+                                )],
                             }],
                         }],
                     }],

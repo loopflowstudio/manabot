@@ -3688,32 +3688,35 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Ok(());
                 }
-                // The chosen cards go to the graveyard together, then the
-                // rest enter the battlefield together.
+                // One "put" instruction (CR 608.2f): the chosen cards go to
+                // the graveyard and the rest onto the battlefield tapped in
+                // one simultaneous move, then the library is shuffled.
                 let selected = std::mem::take(selected);
-                let chosen = self.graveyard_batch(EventBinding::None, selected.iter().copied());
                 let owner = *owner;
-                let rest: Vec<ObjectId> = std::mem::take(revealed)
+                let events: Vec<_> = std::mem::take(revealed)
                     .into_iter()
-                    .filter(|object| !selected.contains(object))
+                    .map(|object_id| {
+                        if selected.contains(&object_id) {
+                            self.zone_move_proposal(
+                                object_id,
+                                ZoneType::Graveyard,
+                                ZoneEntry::default(),
+                            )
+                        } else {
+                            self.zone_move_proposal(
+                                object_id,
+                                ZoneType::Battlefield,
+                                ZoneEntry {
+                                    tapped: true,
+                                    ..Default::default()
+                                },
+                            )
+                        }
+                    })
                     .collect();
-                let events = rest.into_iter().map(|object_id| {
-                    self.zone_move_proposal(
-                        object_id,
-                        ZoneType::Battlefield,
-                        crate::flow::proposed_event::ZoneEntry {
-                            tapped: true,
-                            ..Default::default()
-                        },
-                    )
-                });
                 suspended.frame.batch =
                     Some(self.event_batch(EventBinding::Shuffle { player: owner }, events));
-                self.run_frame(EffectFrame {
-                    batch: Some(chosen),
-                    completion: FrameCompletion::Frame(Box::new(suspended.frame)),
-                    ..EffectFrame::new(owner, Vec::new())
-                });
+                self.run_frame(suspended.frame);
                 Ok(())
             }
             (

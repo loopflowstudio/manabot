@@ -51,13 +51,35 @@ pub(crate) struct HiddenCommitments {
     inspections: BTreeMap<ObjectId, Vec<InspectionSlot>>,
 }
 
+/// A selection a retained card must still satisfy, with the exact source
+/// object of the ability that chose it. Source-relative predicates ("with the
+/// same name as this spell") are read against that object, live or departed.
+#[derive(Clone, PartialEq, Eq)]
+struct Retained {
+    selection: ZoneSelection,
+    ability_source: Option<ObjectId>,
+}
+
+impl Retained {
+    fn any(selection: ZoneSelection) -> Self {
+        Self {
+            selection,
+            ability_source: None,
+        }
+    }
+
+    fn asker(&self) -> Asker<'static> {
+        Asker::if_present(self.ability_source)
+    }
+}
+
 #[derive(Default)]
 struct RetainedSlot {
-    selections: Vec<ZoneSelection>,
+    selections: Vec<Retained>,
 }
 
 impl RetainedSlot {
-    fn require(&mut self, source: &ZoneSelection) {
+    fn require(&mut self, source: &Retained) {
         if !self.selections.contains(source) {
             self.selections.push(source.clone());
         }
@@ -190,7 +212,7 @@ impl HiddenSlots {
 }
 
 struct SelectionMinimum {
-    source: ZoneSelection,
+    source: Retained,
     min: usize,
     hidden: bool,
 }
@@ -244,14 +266,14 @@ fn hidden_from(game: &Game, source: &ZoneSelection, viewer: PlayerId) -> bool {
 /// manifest standing for a name in the pool answers as that name.
 fn matches_slot(
     game: &Game,
-    source: &ZoneSelection,
+    source: &Retained,
     owner: PlayerId,
     zone: ZoneType,
     object: ObjectId,
 ) -> bool {
-    source.owner == owner
-        && source.zone == zone
-        && game.printing_matches_predicate(object, &source.predicate, Asker::SourceNotKept)
+    source.selection.owner == owner
+        && source.selection.zone == zone
+        && game.printing_matches_predicate(object, &source.selection.predicate, source.asker())
 }
 
 impl HiddenCommitments {
@@ -273,12 +295,12 @@ impl HiddenCommitments {
     fn slots_for(&self, owner: PlayerId) -> impl Iterator<Item = (&ObjectId, &RetainedSlot)> {
         self.slots
             .iter()
-            .filter(move |(_, slot)| slot.selections[0].owner == owner)
+            .filter(move |(_, slot)| slot.selections[0].selection.owner == owner)
     }
 
     fn hidden_minimums(&self, owner: PlayerId) -> impl Iterator<Item = &SelectionMinimum> {
         self.minimums.iter().filter(move |minimum| {
-            minimum.source.owner == owner && minimum.hidden && minimum.min > 0
+            minimum.source.selection.owner == owner && minimum.hidden && minimum.min > 0
         })
     }
 
@@ -807,12 +829,18 @@ impl Game {
         let pinned = self.pinned_objects(viewer);
         let mut slots = BTreeMap::<ObjectId, RetainedSlot>::new();
         let mut minimums = Vec::new();
-        let mut retain = |source: &Option<ZoneSelection>, selected: &[ObjectId]| {
+        let mut retain = |source: &Option<ZoneSelection>,
+                          ability_source: Option<ObjectId>,
+                          selected: &[ObjectId]| {
             let Some(source) = source
                 .as_ref()
                 .filter(|source| hidden_from(self, source, viewer))
             else {
                 return;
+            };
+            let source = Retained {
+                selection: source.clone(),
+                ability_source,
             };
             for object in selected {
                 // Moved selections keep their old identity and no longer
@@ -825,29 +853,40 @@ impl Game {
                 {
                     // Inherited child bindings repeat the same constraint;
                     // retain each requirement once for the shared assignment.
-                    slots.entry(*object).or_default().require(source);
+                    slots.entry(*object).or_default().require(&source);
                 }
             }
         };
         if let Some(suspended) = &self.state.suspended_decision {
+            // Each decision follows the frame that asked it.
+            let mut asking = None;
             for part in suspended.continuation() {
                 match part {
                     ResolutionRef::Frame(frame) => {
-                        retain(&frame.selected_from, &frame.selected);
+                        asking = frame.source();
+                        retain(&frame.selected_from, asking, &frame.selected);
                         // A look-and-select's rest stays in its owner's
                         // library until it is put on the bottom.
                         if let FrameCompletion::LibraryBottom {
                             player, objects, ..
                         } = &frame.completion
                         {
-                            retain(&Some(zone_selection(*player, ZoneType::Library)), objects);
+                            retain(
+                                &Some(zone_selection(*player, ZoneType::Library)),
+                                None,
+                                objects,
+                            );
                         }
                     }
                     // Picks wait in their zone until the choosing ends; a
                     // deal must keep each one an eligible pick of that zone.
                     ResolutionRef::Decision(Decision::Discard {
                         player, selected, ..
-                    }) => retain(&Some(zone_selection(*player, ZoneType::Hand)), selected),
+                    }) => retain(
+                        &Some(zone_selection(*player, ZoneType::Hand)),
+                        None,
+                        selected,
+                    ),
                     ResolutionRef::Decision(Decision::LookAndSelect {
                         player,
                         predicate,
@@ -859,6 +898,7 @@ impl Game {
                             zone: ZoneType::Library,
                             predicate: predicate.clone(),
                         }),
+                        asking,
                         selected,
                     ),
                     ResolutionRef::Decision(Decision::SearchNamed {
@@ -879,7 +919,7 @@ impl Game {
                                     ..Default::default()
                                 },
                             };
-                            retain(&Some(named), std::slice::from_ref(pick));
+                            retain(&Some(named), None, std::slice::from_ref(pick));
                         }
                     }
                     ResolutionRef::Decision(Decision::SelectCards {
@@ -888,10 +928,13 @@ impl Game {
                         min,
                         ..
                     }) => {
-                        retain(from, selected);
+                        retain(from, asking, selected);
                         if let Some(source) = from {
                             minimums.push(SelectionMinimum {
-                                source: source.clone(),
+                                source: Retained {
+                                    selection: source.clone(),
+                                    ability_source: asking,
+                                },
                                 min: *min,
                                 hidden: hidden_from(self, source, viewer)
                                     && !self.inspects_zone(viewer, source.owner, source.zone),
@@ -910,13 +953,17 @@ impl Game {
                     .iter()
                     .filter_map(|object_id| self.state.live(*object_id))
                     .collect();
-                retain(&source, &objects);
+                retain(&source, None, &objects);
                 // A private LookAndSelect can decline when no card qualifies.
                 // The inspection's positions survive without a match quota.
             }
         }
         for binding in self.captured_bindings() {
-            retain(&binding.selection, std::slice::from_ref(&binding.object));
+            retain(
+                &binding.selection,
+                None,
+                std::slice::from_ref(&binding.object),
+            );
         }
         // A hidden pending move retains its source zone. A top departure also
         // retains its rank, as recorded in inspection_slots.
@@ -935,7 +982,7 @@ impl Game {
                 slots
                     .entry(object)
                     .or_default()
-                    .require(&zone_selection(owner, zone));
+                    .require(&Retained::any(zone_selection(owner, zone)));
             }
         }
         HiddenCommitments {
@@ -1156,7 +1203,7 @@ impl Game {
                 })
                 .collect();
             for minimum in commitments.hidden_minimums(owner) {
-                let source = &minimum.source;
+                let source = &minimum.source.selection;
                 let matching = slots
                     .iter()
                     .filter(|(zone, object, _)| {
@@ -1164,7 +1211,7 @@ impl Game {
                             && self.printing_matches_predicate(
                                 *object,
                                 &source.predicate,
-                                Asker::SourceNotKept,
+                                minimum.source.asker(),
                             )
                     })
                     .count();
@@ -1310,7 +1357,7 @@ impl Game {
         let mut requirements: Vec<_> = commitments
             .slots_for(owner)
             .map(|(old, requirement)| {
-                let zone = requirement.selections[0].zone;
+                let zone = requirement.selections[0].selection.zone;
                 let conditions = inspections.get(old).map_or(&[][..], Vec::as_slice);
                 let mut witnesses: Vec<_> = free
                     .iter()
@@ -1363,7 +1410,7 @@ impl Game {
         rng: &mut ChaCha8Rng,
     ) -> bool {
         if commitments.minimums.iter().any(|minimum| {
-            let source = &minimum.source;
+            let source = &minimum.source.selection;
             self.state
                 .zones
                 .zone_objects(source.zone, source.owner)
@@ -1372,7 +1419,7 @@ impl Game {
                     self.object_matches_predicate(
                         **object_id,
                         &source.predicate,
-                        Asker::SourceNotKept,
+                        minimum.source.asker(),
                     )
                 })
                 .count()
@@ -1384,7 +1431,7 @@ impl Game {
         let old: Vec<_> = commitments.slots.keys().copied().collect();
         let mut candidates = Vec::with_capacity(old.len());
         for (old, requirement) in &commitments.slots {
-            let source = &requirement.selections[0];
+            let source = &requirement.selections[0].selection;
             let mut eligible: Vec<_> = self
                 .state
                 .zones
@@ -1690,11 +1737,11 @@ fn match_deal_minimums(
         assignment
             .iter()
             .filter(|(object, slot)| {
-                zones[**slot] == minimum.source.zone
+                zones[**slot] == minimum.source.selection.zone
                     && game.printing_matches_predicate(
                         **object,
-                        &minimum.source.predicate,
-                        Asker::SourceNotKept,
+                        &minimum.source.selection.predicate,
+                        minimum.source.asker(),
                     )
             })
             .count()
@@ -1707,11 +1754,11 @@ fn match_deal_minimums(
     // nonmatching slots meet this minimum. Other minima may use that witness.
     let mut tried: Vec<usize> = Vec::new();
     for (object, index) in assignment {
-        if zones[index] != minimum.source.zone
+        if zones[index] != minimum.source.selection.zone
             || game.printing_matches_predicate(
                 object,
-                &minimum.source.predicate,
-                Asker::SourceNotKept,
+                &minimum.source.selection.predicate,
+                minimum.source.asker(),
             )
             || tried
                 .iter()
@@ -1725,8 +1772,8 @@ fn match_deal_minimums(
             .filter(|candidate| {
                 game.printing_matches_predicate(
                     *candidate,
-                    &minimum.source.predicate,
-                    Asker::SourceNotKept,
+                    &minimum.source.selection.predicate,
+                    minimum.source.asker(),
                 )
             })
             .collect();

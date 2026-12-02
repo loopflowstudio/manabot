@@ -1304,6 +1304,75 @@ fn cr_603_8_the_rest_stay_on_top_until_the_entry_choices_finish() {
     assert_eq!(library(&s, 0), library(&fork, 0));
 }
 
+/// A pick waiting in a private look-and-select stays a pick of the resolving
+/// spell's predicate in a world sampled by the other seat, including
+/// predicates that compare with the spell itself ("with the same name").
+fn sampled_pick_keeps_its_source_relative_predicate(same_name: bool) {
+    use crate::support::{game::pin_top, inspect::hand};
+
+    let namesake = CardPredicate::namesake();
+    let (predicate, top) = if same_name {
+        (namesake, "Day of Judgment")
+    } else {
+        let other = CardPredicate {
+            none_of: vec![namesake],
+            ..Default::default()
+        };
+        (other, "Gray Ogre")
+    };
+    let mut s = five_color_setup(&["Day of Judgment", "Gray Ogre"]);
+    let [first, _] = pin_top(&mut s, &[top, top])[..] else {
+        unreachable!()
+    };
+    cast_effect(
+        &mut s,
+        Effect::LookAndSelect {
+            random_order: true,
+            reveal: false,
+            to_battlefield: false,
+            look: 2.into(),
+            min_select: 0,
+            max_select: 2,
+            predicate,
+            max_mana_value: None,
+        },
+        Vec::new(),
+    );
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == first),
+    );
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let mut fork = s.clone();
+    fork.game_mut().determinize(PlayerId(1), 0).unwrap();
+    for s in [&mut s, &mut fork] {
+        choose(s, |action| matches!(action, Action::Decline { .. }));
+        settle(s);
+        let names: Vec<_> = hand(s, 0)
+            .iter()
+            .map(|card| s.game().state[*card].name.clone())
+            .collect();
+        assert_eq!(names.len(), 1, "{names:?}");
+        assert_eq!(
+            names[0] == "Day of Judgment",
+            same_name,
+            "the kept pick is still an eligible card: {names:?}"
+        );
+    }
+}
+
+#[test]
+fn cr_603_8_a_sampled_pick_keeps_the_same_name_as_its_spell() {
+    sampled_pick_keeps_its_source_relative_predicate(true);
+}
+
+#[test]
+fn cr_603_8_a_sampled_pick_keeps_a_different_name_from_its_spell() {
+    sampled_pick_keeps_its_source_relative_predicate(false);
+}
+
 #[test]
 fn cr_603_8_two_grants_from_one_effect_are_two_abilities() {
     use managym::state::ability::{CompareOp, Condition, EffectValue};
@@ -1346,6 +1415,20 @@ fn cr_603_8_two_grants_from_one_effect_are_two_abilities() {
     let waiting = &s.game().state.pending_triggers;
     assert_eq!(waiting.len(), 1);
     assert_eq!(waiting[0].source_ref(), Some(source));
+    // The waiting line describes the grant that triggered, by its own event.
+    let pending = s.game().decision_context(PlayerId(0)).unwrap().pending;
+    let lines: Vec<_> = pending
+        .iter()
+        .filter(|line| line.starts_with("Triggered, waiting"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{pending:#?}");
+    assert!(!lines[0].contains("delayed ability"), "{pending:#?}");
+    assert!(
+        lines[0].contains("Sol Ring — When the number of cards in your hand = 1:"),
+        "{pending:#?}"
+    );
+    let other = s.game().decision_context(PlayerId(1)).unwrap();
+    assert!(other.pending.is_empty(), "{:#?}", other.pending);
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, 2);
 }
@@ -1353,6 +1436,12 @@ fn cr_603_8_two_grants_from_one_effect_are_two_abilities() {
 /// An empty-hand state trigger on player 0's Sol Ring with one required
 /// creature target, after the last land in hand is played.
 fn empty_hand_targeting_a_creature(once_each_turn: bool, creature: bool) -> Scenario {
+    empty_hand_watchers(once_each_turn, creature, &[])
+}
+
+/// [`empty_hand_targeting_a_creature`] with more empty-hand abilities on the
+/// same Sol Ring, one per program in `also`.
+fn empty_hand_watchers(once_each_turn: bool, creature: bool, also: &[Vec<Effect>]) -> Scenario {
     use managym::state::ability::{CompareOp, Condition, EffectValue};
 
     let mut s = five_color_setup(&["Sol Ring", "Gray Ogre"]);
@@ -1386,6 +1475,21 @@ fn empty_hand_targeting_a_creature(once_each_turn: bool, creature: bool) -> Scen
             }],
         },
     );
+    for effects in also {
+        inject_ability(
+            &mut s,
+            source,
+            Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::State(Condition::compare(
+                    EffectValue::CardsInHand,
+                    CompareOp::Eq,
+                    0,
+                )),
+                effects: effects.clone(),
+            },
+        );
+    }
     choose(
         &mut s,
         |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
@@ -1397,6 +1501,36 @@ fn empty_hand_targeting_a_creature(once_each_turn: bool, creature: bool) -> Scen
 fn cr_104_4b_a_state_trigger_that_never_finds_a_target_is_a_mandatory_loop() {
     let s = empty_hand_targeting_a_creature(false, false);
     assert!(s.game().state.mandatory_loop_draw());
+}
+
+fn destroy_target_creature() -> Vec<Effect> {
+    vec![Effect::TargetClause {
+        requirement: TargetRequirement::one(TargetSpec::Creature),
+        effects: vec![Effect::destroy(ObjectSelector::Target(
+            TargetSpec::Creature,
+        ))],
+    }]
+}
+
+/// Two mandatory copies with no legal target are both removed whichever
+/// order they are put in (CR 603.3d), so ordering them is no choice: the
+/// repetition is a mandatory loop (CR 104.4b) without an ordering prompt.
+#[test]
+fn cr_104_4b_two_target_less_state_triggers_loop_whatever_their_order() {
+    let s = empty_hand_watchers(false, false, &[destroy_target_creature()]);
+    assert!(
+        s.game().state.mandatory_loop_draw(),
+        "{:?}",
+        s.action_space().kind
+    );
+}
+
+/// A round where one trigger can be put on the stack is not a loop.
+#[test]
+fn cr_603_3d_a_placeable_trigger_beside_a_target_less_one_is_stacked() {
+    let s = empty_hand_watchers(true, false, &[vec![Effect::gain_life(1)]]);
+    assert!(!s.game().is_game_over());
+    assert_eq!(stacked_triggers(&s).len(), 1);
 }
 
 #[test]

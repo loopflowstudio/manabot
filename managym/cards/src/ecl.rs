@@ -20,12 +20,10 @@ fn appeal_to_eirdu() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{W}")),
             types: CardTypes::new([CardType::Instant]),
             additional_costs: vec![AdditionalCost::Convoke],
-            spell_effects: vec![Effect::ForEachTarget {
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
-                    Modification::pump(2, 1),
-                )],
-            }],
+            spell_effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::Targets(TargetSpec::Creature),
+                Modification::pump(2, 1),
+            )],
             targeting: vec![TargetRequirement {
                 max: 2,
                 ..TargetRequirement::one(TargetSpec::Creature)

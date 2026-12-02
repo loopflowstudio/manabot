@@ -4231,6 +4231,11 @@ fn copied_activated_ability_is_marked_a_copy() {
         .map(|object| (object.stack_object_id, object.is_copy))
         .collect();
     assert_eq!(rows, [(copy.0 as i32, true), (original.0 as i32, false)]);
+    // The sparse viewer JSON names only the copy.
+    let sparse: serde_json::Value = serde_json::from_str(&view.to_json()).unwrap();
+    let stack = sparse["stack_objects"].as_array().unwrap();
+    assert_eq!(stack[0]["is_copy"], true);
+    assert!(stack[1].get("is_copy").is_none());
     let json = serde_json::to_value(&game.state.stack_objects).unwrap();
     assert_eq!(json[1]["ActivatedAbility"]["copy"], true);
     assert!(json[0]["ActivatedAbility"].get("copy").is_none());

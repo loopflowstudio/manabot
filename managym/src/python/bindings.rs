@@ -2742,7 +2742,7 @@ impl PyStackObject {
         self.data.spell.as_ref().map(|s| s.owner_id)
     }
     /// A spell's copy status; for an ability, `True` when it is a copied
-    /// triggered ability (CR 707.10) and `None` otherwise.
+    /// triggered or activated ability (CR 707.10) and `None` otherwise.
     #[getter]
     fn is_copy(&self) -> Option<bool> {
         match &self.data.spell {

@@ -634,6 +634,11 @@ describe('stack provenance', () => {
     expect(stackProvenance(spell)).toEqual([]);
     expect(stackProvenance({ ...spell, flashback: true })).toEqual(['flashback']);
   });
+  it('marks a copied activated ability as a copy', () => {
+    const ability = { id: 2, kind: 'activated_ability', controller: 0, label: 'Sol Ring — Add {C}{C}.' };
+    expect(stackProvenance({ ...ability, is_copy: true })).toEqual(['copy']);
+    expect(stackProvenance(ability)).toEqual([]);
+  });
 });
 
 describe('hand ribbon overrides', () => {

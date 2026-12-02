@@ -1387,7 +1387,7 @@ class StackObject:
     object_id: int | None
     owner_id: int | None
     # A spell's copy status; for an ability True when it is a copied
-    # triggered ability (CR 707.10), otherwise None.
+    # triggered or activated ability (CR 707.10), otherwise None.
     is_copy: bool | None
     effective_mana_value: int | None
     announced_x: int | None

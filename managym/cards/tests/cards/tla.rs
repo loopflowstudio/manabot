@@ -1447,7 +1447,44 @@ fn an_earthbent_cave_keeps_its_land_type_out_of_its_creature_types() {
 /// opponent chooses two for the graveyard and the rest enter tapped.
 #[test]
 fn elemental_teachings_finds_distinct_lands_and_the_opponent_bins_two() {
-    let mut s = five_color_setup(&["Elemental Teachings"]);
+    use crate::support::game::inject_ability;
+    use managym::state::ability::{Ability, CompareOp, Condition, EffectValue, TriggerCondition};
+    use managym::state::card::CardType;
+    use managym::state::predicate::CardPredicate;
+
+    let mut s = five_color_setup(&["Elemental Teachings", "Sol Ring"]);
+    // Both destinations belong to one "put" instruction (CR 608.2f): a
+    // watcher for "two lands in your graveyard and none on the battlefield"
+    // never sees the binned pair before the rest enter.
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let land = CardPredicate {
+        card_type: Some(CardType::Land),
+        ..Default::default()
+    };
+    let watcher = card_of(&s, ring);
+    inject_ability(
+        &mut s,
+        watcher,
+        Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::State(Condition::AllOf(vec![
+                Condition::compare(
+                    EffectValue::GraveyardMatching {
+                        base: 0,
+                        predicate: land.clone(),
+                    },
+                    CompareOp::Ge,
+                    2,
+                ),
+                Condition::compare(
+                    EffectValue::BattlefieldMatching { predicate: land },
+                    CompareOp::Eq,
+                    0,
+                ),
+            ])),
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
     cast(&mut s, "Elemental Teachings");
     spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
@@ -1472,13 +1509,28 @@ fn elemental_teachings_finds_distinct_lands_and_the_opponent_bins_two() {
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     let offered = offered_cards(&s);
     assert_eq!(offered.len(), 4);
-    for binned in &chosen[..2] {
+    let pick = |s: &mut Scenario, binned: ObjectId| {
         choose(
-            &mut s,
-            |a| matches!(a, Action::SelectCard { object, .. } if object == binned),
-        );
+            s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == binned),
+        )
+    };
+    pick(&mut s, chosen[0]);
+    // An exact fork after the first pick still holds all four lands in the
+    // library and finishes the same move.
+    let mut fork = s.clone();
+    assert_eq!(offered_cards(&fork).len(), 3);
+    for object in &chosen {
+        assert_eq!(zone_of(&fork, *object), Some(ZoneType::Library));
     }
-    settle(&mut s);
+    for s in [&mut s, &mut fork] {
+        pick(s, chosen[1]);
+        settle(s);
+        assert_eq!(s.life(0), 20, "the move published one board");
+    }
+    for object in &chosen {
+        assert_eq!(zone_of(&fork, *object), zone_of(&s, *object));
+    }
     for object in &chosen[..2] {
         assert_eq!(zone_of(&s, *object), Some(ZoneType::Graveyard));
     }
@@ -7471,6 +7523,74 @@ fn crashing_wave_waterbends_x_taps_up_to_x_and_distributes_three_stun_counters()
     assert_eq!(counters_of(&s, second, CounterKind::Stun), 0);
     assert_eq!(counters_of(&s, tapped_already, CounterKind::Stun), 1);
     assert_eq!(zone_of(&s, wave), Some(ZoneType::Graveyard));
+}
+
+/// "Tap up to X target creatures" is one action (CR 608.2f): a state
+/// trigger watching "exactly two tapped creatures" never sees the board
+/// between the first and second tap.
+#[test]
+fn crashing_wave_taps_its_targets_together() {
+    use crate::support::game::inject_ability;
+    use managym::state::ability::{Ability, CompareOp, Condition, EffectValue, TriggerCondition};
+    use managym::state::card::CardType;
+    use managym::state::predicate::CardPredicate;
+
+    let mut s = five_color_unfunded_setup(&["Crashing Wave", "Gray Ogre"]);
+    let helpers: Vec<PermanentId> = (0..2)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    let [first, second, tapped_already, untouched] =
+        [(); 4].map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"));
+    for id in &helpers {
+        clear_summoning_sickness(&mut s, *id);
+    }
+    s.game_mut().state.permanents[tapped_already]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    let watcher = card_of(&s, untouched);
+    inject_ability(
+        &mut s,
+        watcher,
+        Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::State(Condition::compare(
+                EffectValue::BattlefieldMatching {
+                    predicate: CardPredicate {
+                        card_type: Some(CardType::Creature),
+                        tapped: true,
+                        ..Default::default()
+                    },
+                },
+                CompareOp::Eq,
+                2,
+            )),
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
+
+    s.set_player_mana_pool(0, "UU");
+    cast(&mut s, "Crashing Wave");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(first)));
+    assert!(s.choose_target(Target::Permanent(second)));
+    for helper in &helpers {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if permanent == helper),
+        );
+    }
+    resolve_top(&mut s);
+    assert!(tapped(&s, first) && tapped(&s, second));
+    for id in [first, first, tapped_already] {
+        let pick = card_of(&s, id);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == pick),
+        );
+    }
+    settle(&mut s);
+    assert_eq!(s.life(1), 20, "one tapped creature became three at once");
 }
 
 #[test]
