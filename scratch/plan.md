@@ -1,5 +1,27 @@
 # MTG-575 · Kickstarting teacher forward
 
+## Next pass · Epoch target cache (ship review, 2026-12-02)
+
+Jack Heart answered "Cache frozen teacher targets across epochs: Fix here".
+Bring the frozen-target cache into this PR on top of actor-row forwarding:
+compute the teacher's detached targets once per execution chunk on the first
+epoch and reuse them in later epochs; single-epoch updates allocate nothing.
+Start from `.runs/mtg-575/epochs/cache-with-tests.patch` and rebase it onto the
+actor-row path (the cache stores the aligned, selected-row targets). Keep one
+teacher-target path, bounded to this update's detached targets.
+
+Gate: exact equality of the cached and recomputed legal teacher targets on a
+fixed rollout across both epochs (Torch and MLX fixtures), plus forwarded
+teacher calls halved at `epochs=2`. Do not gate on matching student weights or
+Adam state: two uncached CUDA learners already diverge at step 2. Measure
+time per update at `epochs=2` with and without the cache on one rented L4
+(within the remaining USD25 cap; about USD5.5 spent), reporting peak VRAM.
+No playing-strength trial is needed: the targets are identical by construction
+and verified exactly.
+
+Keep the restored AGENTS.md host-memory section exactly as is; compress and
+later steps must not shorten or remove it. Nothing recipe-size runs on the Mac.
+
 ## Strength trial complete · adoption awaits review
 
 Jack Heart reopened actor-only forwarding on 2026-12-01 with “yeahbi think
