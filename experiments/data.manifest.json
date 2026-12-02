@@ -48878,6 +48878,94 @@
    "sha256": "b2b8d2c76e3273c4772f3b18fb0cd6d8b092cabcbb37ca5f1a24b23f19a091bc",
    "bytes": 907072
   },
+  "experiments/data/mtg540/corpus-v1/corpus.json": {
+   "sha256": "2517d92e05d0eb0be481cbcf0449cff6238e44aa5c0c46f73acd246f6c2a15a5",
+   "bytes": 192685986
+  },
+  "experiments/data/mtg540/corpus-v1/games.csv.gz": {
+   "sha256": "fcabe5abc61cd46cd355611dd0e1ccff10b428537c630104d7c5e8f1e090fe64",
+   "bytes": 59955163
+  },
+  "experiments/data/mtg540/corpus-v1/source.json": {
+   "sha256": "fd076190d93e6171ff87f9cdebaf4a8f07dab01248ecb49e7e417a079366f625",
+   "bytes": 500
+  },
+  "experiments/data/mtg540/pools-v1/corpus.json": {
+   "sha256": "e82e522fcfb7f11a05d121905b6a578a069e97badf091056ce189d2855748cb2",
+   "bytes": 30594096
+  },
+  "experiments/data/mtg540/results/evals-531d7fbac42d/candidate__opponent.41011.1.commands.json.gz": {
+   "sha256": "3544127acb9384a72d65136e618f84879bca652aabd907a4d2a799dcac22bcd6",
+   "bytes": 1721
+  },
+  "experiments/data/mtg540/results/evals-531d7fbac42d/candidate__opponent.41011.1.jsonl": {
+   "sha256": "cdea89414e56eed278b15d1d58be9ecb26b6bf85429fb2b6c3fd29107ba2b62c",
+   "bytes": 106710
+  },
+  "experiments/data/mtg540/results/evals-531d7fbac42d/candidate__opponent.41011.1.replay.json": {
+   "sha256": "26d42f45f1a44dcc78fea085dec36b815f7e4905ccd180b9fcd54582ed7cb8bf",
+   "bytes": 253
+  },
+  "experiments/data/mtg540/results/evaluation-games.csv.gz": {
+   "sha256": "81cec385cfe1b72e0de4888826dae6befcfd3a522e7056fba2459bed156fc90e",
+   "bytes": 359275
+  },
+  "experiments/data/mtg540/results/evaluation-scores.csv": {
+   "sha256": "38b01a26a7d35c387894dd72b37406c638c14add8629030dc658c808edb16160",
+   "bytes": 4680
+  },
+  "experiments/data/mtg540/results/fdn-only@40902/00000800-raw.safetensors": {
+   "sha256": "74fb80f81af3dc7cb4a48c56d5e6a6903e355edda77aa8ea1eac236f5f5b0b81",
+   "bytes": 33978802
+  },
+  "experiments/data/mtg540/results/fdn-only@40902/action-cutoff-0d6bee4b31194cba9d962f707bac3259.json": {
+   "sha256": "5e172365114f3eb12151c9b24dbdd0ade01ff6ede969a4ea87aac107975fc0d3",
+   "bytes": 589423
+  },
+  "experiments/data/mtg540/results/fdn-only@40902/failed-attempts.jsonl": {
+   "sha256": "df3a58c6239fafd0d7a9c7ea9811e144d529ec21da51f5fab9afc9b6b75a2cae",
+   "bytes": 270590
+  },
+  "experiments/data/mtg540/results/fdn-only@40902/replay-results.jsonl": {
+   "sha256": "6f42d1c205a895656fdde7a285186ad3d285f91142d5da3b7c80073c1d436f5f",
+   "bytes": 23292
+  },
+  "experiments/data/mtg540/results/fdn-only@40902/replayed-commands.jsonl.gz": {
+   "sha256": "d4486b8a2e7b69a30a7ec0758815b6a47616d7c3d2a9e9f6e2e43f63510e76f0",
+   "bytes": 78461
+  },
+  "experiments/data/mtg540/results/fdn-only@40902/training-health.csv": {
+   "sha256": "98c4d17aee910a62b1a4f0edd6ba48011d59c6c5e4efb6123f5be2d393107586",
+   "bytes": 259712
+  },
+  "experiments/data/mtg540/results/fdn-tla@40902/00000800-raw.safetensors": {
+   "sha256": "3a8d8221a500f9232875de9c60bfeb88478a3ca19f7a938e7c9a24eb4001e177",
+   "bytes": 33978802
+  },
+  "experiments/data/mtg540/results/fdn-tla@40902/action-cutoff-7b07429961bc4cdaa74cafe78ecbec8b.json": {
+   "sha256": "20e9d9278e613459655554a84c9208fba073cbeb74d9babfe3ae61675ee42b40",
+   "bytes": 940465
+  },
+  "experiments/data/mtg540/results/fdn-tla@40902/escalations.jsonl": {
+   "sha256": "b94b01e940d80551d1c256e35e552f4e0b463fa5ce9e23262eafad07522825ed",
+   "bytes": 387
+  },
+  "experiments/data/mtg540/results/fdn-tla@40902/failed-attempts.jsonl": {
+   "sha256": "7cb257230ef8cbb7337f8fec6722762bc6fef29310f9b28254ea1869ac4fdd5e",
+   "bytes": 202788
+  },
+  "experiments/data/mtg540/results/fdn-tla@40902/replay-results.jsonl": {
+   "sha256": "fb59a622684a6f452bf3151dd8fc1bda9b989864d598927079d76da005bc2588",
+   "bytes": 18094
+  },
+  "experiments/data/mtg540/results/fdn-tla@40902/replayed-commands.jsonl.gz": {
+   "sha256": "a8f2b0a270786aa0adbe8105803aaff9a692894513564450d00de31c17c141cf",
+   "bytes": 67455
+  },
+  "experiments/data/mtg540/results/fdn-tla@40902/training-health.csv": {
+   "sha256": "c034325716cff923c330f01685848260f00cbd78c6589f8854a098d35896e305",
+   "bytes": 260014
+  },
   "experiments/data/one_token_layout/costs.json": {
    "sha256": "dbcde3d1ceac7efe618bbdaec50f6605670aa6a650627dd15490d705e1689791",
    "bytes": 553

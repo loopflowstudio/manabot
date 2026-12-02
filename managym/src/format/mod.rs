@@ -12,7 +12,7 @@ use crate::{
         world_pool, ContentError, Eligibility,
     },
     state::{
-        card::{CardDefId, StaticAbility},
+        card::{CardDefId, ObjectDefinition, StaticAbility},
         deck::Deck,
     },
 };
@@ -72,6 +72,14 @@ pub fn card_count() -> usize {
 /// Which cards the installed world supports for deck entry, over the card axis.
 pub fn eligible() -> &'static [bool] {
     &axis().eligible
+}
+
+/// Front-face deck cards in the installed catalog's unique name order.
+pub(crate) fn eligible_cards() -> impl Iterator<Item = &'static ObjectDefinition> {
+    default_content_pack()
+        .definitions()
+        .zip(eligible())
+        .filter_map(|(card, &eligible)| eligible.then_some(card))
 }
 
 /// Which cards a pool does not limit, over the card axis.
