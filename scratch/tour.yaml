@@ -1,9 +1,11 @@
-at: a24b421cea7a5994beff197db92049256eeaa538
+at: 325207c98a363cf37ccb9fe147caa3cf503dea3f
 first:
   - path: docs/benchmarks/engine-rebuild.md
     why: Profile and crate decisions with comparable measurements
   - path: docs/benchmarks/worktree-seeding.md
     why: Timings, registration checks and reproduction
+  - path: .lf/wave/infrastructure/MEMORY.md
+    why: Laptop capacity, mini prerequisites and rental pricing
   - path: docs/development.md
     why: Installed hook and current Cargo profiles
   - path: managym/extension.rs
