@@ -6,7 +6,8 @@ extends: implement
 **Build one planned slice per session.** Complete the next 30–50 minute
 cohort slice or the batched review fixes. Return `iterate` if slices remain.
 Treat engine clarity, simplicity, elegance and performance as goals alongside
-faithful card behavior.
+faithful card behavior: leave each owner you touch cleaner, simpler and faster
+than you found it.
 
 **Compose orthogonal, CR-faithful primitives.** Reshape cramped types before
 adding multi-axis variants, and model rules state directly. When a new card

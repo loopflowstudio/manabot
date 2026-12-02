@@ -8,9 +8,9 @@ on the review page for `realign`. When the inherited concept pass skips,
 run the cross-consumer checks below and rewrite the page only if one fails.
 
 For the prior-art check, verify the adopt/diverge note in `scratch/plan.md`
-against the implementation and cite it. If the note is missing or unchecked,
-inspect the relevant precedent and put a checked note in the finding for
-`realign` to carry into the plan.
+against the implementation and cite it. If the note is missing or says "not
+checked", inspect the relevant precedent yourself and put a checked,
+source-cited note in the finding for `realign` to carry into the plan.
 
 1. **Outward contracts and rules.** Check new or changed rules types, wire/JSON
    fields, v11 observation columns, learning tokens, Commands, offer shapes and
@@ -37,8 +37,9 @@ inspect the relevant precedent and put a checked note in the finding for
    make primitives easier to compose and give each rule a single authority.
    Require each borrowed pattern to fit Manabot's RL and self-play throughput,
    fast exact search forks, compact inline `Game` and `ManaCost` layouts,
-   complete sequential offers with low branching under `skip_trivial`, and
-   learnable append-only v11 observations (skip parser, IR or storage rewrites).
+   complete sequential offers with low branching under `skip_trivial`,
+   catalog-keyed identities and learnable append-only v11 observations (skip
+   parser, IR or storage rewrites).
    Read the other engines' regression and edge-case tests for missed
    interactions. Cite the source scenario and describe the expected rules
    outcome for a directed test using managym's Rust fixtures.

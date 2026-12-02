@@ -3,9 +3,11 @@ requires: a card or mechanic cohort and the interactions it must support
 produces: a slice-ordered implementation plan in `scratch/plan.md`
 action_style: procedural
 ---
-Plan the batch in `scratch/plan.md`. Faithful card behavior, engine clarity,
-simplicity, elegance and performance are all goals. Plan a unification slice
-when the batch extends a split rules vocabulary or edits a cramped owner.
+Plan the batch in `scratch/plan.md`. A cohort is how the engine's vocabulary
+gaps surface: faithful card behavior, engine clarity, simplicity, elegance and
+performance are all goals. Plan a unification slice in this cohort when it
+extends a split rules vocabulary or edits a cramped owner, rather than leaving
+two spellings.
 
 1. Read the cohort, its interaction examples and the set ledger. Check each
    card against the native rules types (`managym/state/`) and catalog

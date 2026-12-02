@@ -7,7 +7,7 @@ extends: builtin
 batch its concept fixes, refactors, deletions and failing checks into one
 30–50 minute pass. Schedule every `Fix here` finding in a planned pass.
 Put `File Task` and `Drop` findings and their reasons under
-`## Deferred findings`. Carry checked prior-art
+`## Deferred findings`; defer nothing else, PR size included. Carry checked prior-art
 notes from the review into the plan. At the final release check, iterate
 for broken or missing promised behavior and advance once the check passes.
 

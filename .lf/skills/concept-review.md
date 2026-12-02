@@ -38,6 +38,10 @@ Mark `File Task` or `Drop` only with one of these reasons on the finding:
 
 Apply this rule regardless of PR size or immediate player-visible gain.
 
+**Cite prior art for shared rules mechanisms.** When the branch adds or
+reshapes one, inspect how Phase (`phase-rs/phase`), XMage or Forge structure
+it and cite what you read; an unchecked placeholder is not a review.
+
 **Skip a pass that adds no concept.** Review and rewrite the page to match
 `HEAD` if work since the last review added a unification slice to the plan,
 grew a list, flag set or variant family by hand, or added or changed a rules
