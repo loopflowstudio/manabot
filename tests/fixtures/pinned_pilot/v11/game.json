@@ -135,9 +135,9 @@
         "action": 2,
         "offers": "f1d85b631f156b7deeaa90ecebf8b3339831441ffb0e9951369d3ef4780e9f0e",
         "probabilities": [
-          0.33375898003578186,
-          0.33380311727523804,
-          0.3324378728866577
+          0.33374378085136414,
+          0.33384016156196594,
+          0.3324160575866699
         ]
       },
       {
@@ -218,18 +218,18 @@
         "action": 1,
         "offers": "f1d85b631f156b7deeaa90ecebf8b3339831441ffb0e9951369d3ef4780e9f0e",
         "probabilities": [
-          0.33372610807418823,
-          0.33382365107536316,
-          0.3324502408504486
+          0.33372870087623596,
+          0.33382055163383484,
+          0.3324507772922516
         ]
       },
       {
         "action": 0,
         "offers": "50429f8ef65337f0e76f8f986ec927be5b25f52d1064c1ce6b180d885802b4a2",
         "probabilities": [
-          0.33379578590393066,
-          0.33373481035232544,
-          0.3324693441390991
+          0.33379387855529785,
+          0.33373793959617615,
+          0.332468181848526
         ]
       },
       {
@@ -457,20 +457,20 @@
         "action": 1,
         "offers": "713f769bccc3f3d397ce2e37a0c1b7fb85bd0781406ca88d6bb5d56041b1dff0",
         "probabilities": [
-          0.25019320845603943,
-          0.25035932660102844,
-          0.2501060366630554,
-          0.24934138357639313
+          0.2501901686191559,
+          0.25035542249679565,
+          0.25010743737220764,
+          0.24934689700603485
         ]
       },
       {
         "action": 3,
         "offers": "322ea5ce4c83f9e4cc10a0da36f5811118283b62a626e89c97be73ac5d0de946",
         "probabilities": [
-          0.25022605061531067,
-          0.25028547644615173,
-          0.2501271665096283,
-          0.24936126172542572
+          0.25022077560424805,
+          0.25029197335243225,
+          0.2501257359981537,
+          0.24936141073703766
         ]
       },
       {
@@ -587,9 +587,9 @@
         "action": 0,
         "offers": "f1d85b631f156b7deeaa90ecebf8b3339831441ffb0e9951369d3ef4780e9f0e",
         "probabilities": [
-          0.33356595039367676,
-          0.33400028944015503,
-          0.332433819770813
+          0.33355945348739624,
+          0.33399802446365356,
+          0.3324425518512726
         ]
       },
       {
@@ -766,9 +766,9 @@
         "action": 2,
         "offers": "f1d85b631f156b7deeaa90ecebf8b3339831441ffb0e9951369d3ef4780e9f0e",
         "probabilities": [
-          0.33350464701652527,
+          0.3334963917732239,
           0.3340880572795868,
-          0.3324073553085327
+          0.33241549134254456
         ]
       },
       {
@@ -1011,6 +1011,6 @@
     "seed": 353,
     "winner": 0
   },
-  "reason": "Canonicalize indistinguishable game objects across legal actions (MTG-487): identical hand plays, casts, targets, taps and combat declarations fold into one canonical offer, changing legal action counts while keeping input columns and weights unchanged.",
-  "revision": "0e94fb89d4d9794b943e885e3164d8a45be98c34"
+  "reason": "Cast spells move to the stack at announcement (CR 601.2a, MTG-611): decision 16 pays for Badgermole Cub with the Cub on the stack instead of in hand, and decision 17's recent events no longer include that hand-to-stack move. Same offers, same game; probabilities move by at most 3.7e-5 with the chosen rank unchanged.",
+  "revision": "79453cc54aeda30993699234ef30cb65b092bbaa"
 }

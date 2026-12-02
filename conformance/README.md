@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-state-triggers-token-names.json`.
+  `evidence-stack-announcement.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -24,10 +24,14 @@ The current receipts cover the Comprehensive Rules examples catalog,
 composed card predicates, scoped blocking restrictions, state triggers checked
 during resolution (CR 603.8), and derived token names. They keep a resolving
 spell or ability on the stack until its resolution ends (CR 608.2n) and hold
-Look and Select picks in place until the choice ends. The authored trace takes
-two explicit keep Commands, then follows the seeded priority line for 174
-Commands. It reproduces the offers and events from the
-`cr-examples-token-names` receipt and records the combined engine's state digests.
+Look and Select picks in place until the choice ends. The `stack-announcement`
+receipts put a cast spell on the stack when it is announced (CR 601.2a), so its
+hand-to-stack move is reported at the cast decision and its later choices and
+payments name the stack object. The authored trace takes two explicit keep
+Commands, then follows the seeded priority line for the same 174 Commands and
+offer labels as the `state-triggers-token-names` receipts; the semantic kernel
+keeps its commands, action spaces, pending choices and outcomes, while state
+hashes and mid-cast event counts differ.
 Generate its authority with `scripts/generate_authored_match_receipt.py`
 and its parity with `uv run --extra dev python -m conformance.authored_match_parity write`.
 Earlier receipts and public-commitment evidence remain bound to the revisions
