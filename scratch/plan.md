@@ -1,10 +1,10 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Passes 1–8 built and verified native join metadata, archive
-compatibility, retained programs and reference joins, parent and asking-frame
-context, and printed ability, mode and targeting-clause slices. Concept review
-at `2a4aaa275` (`scratch/concept-review.html`) found that a missed offer has
-neither text nor number; pass 9 fixes it and narrows the miss.
+Status: Passes 1–9 build native join metadata, archive compatibility,
+retained programs and reference joins, parent and asking-frame context, and
+printed ability, mode and targeting-clause slices. Pass 9 responds to the
+concept review at `2a4aaa275` (`scratch/concept-review.html`) by preserving
+selectors on a miss and joining repriced activations and stacked profiles.
 
 ## Docs
 
@@ -205,23 +205,18 @@ to flipping the fresh default in this PR at ship-review.
    `_catalog_slices` registered with `setattr`. Passed over: carrying printed
    origin through `chosen_trigger_effects`/`PendingTrigger`, which reaches into
    the state crate and stored trigger records and does not cover inline programs.
-10. **One hold-or-miss rule for every frame kind** **[review, `fb4df61dd`]**:
-    the join holds iff the text the frame runs equals the catalog row its
-    coordinates name; otherwise `reads_own_program` and the frame carries that
-    text as its program. This replaces the exclusion list (granted, inline,
-    several modes, prepared, non-rules `ChooseMode`).
-    - *Stacked spells* (Q1a): compare the stack object's spell rules with the
-      definition's front spell. Prepared casts, Codie's copy, stacked
-      Adventure/Omen/back faces and copies with exceptions miss and carry the
-      spell's effects (role 1, clause positions from the token writer); the
-      decision does not depend on cast flags. Stacked key is `(def, front, mode)`;
-      announcements keep `(def, spell_profile, mode)`. Old captures without a
-      program read "holds, front", as the legacy path does. Passed over: a
-      fifth `spell_profile` code for prepared insets, writing the profile on
-      stacked frames (changes a released column's meaning), reading
-      `from_prepared` (false on the copy that runs the prepared text). The
-      announcement/stacked seam (slice while announced, own program once
-      stacked) is accepted.
+10. **One hold-or-miss rule for every frame kind** **[reviews `fb4df61dd`
+    and `2a4aaa275`]**. A frame joins the catalog row its coordinates name
+    when it describes the rules the frame runs. Otherwise
+    `reads_own_program` and the frame carries those effects.
+    - *Stacked spells* (Q1a): use `(definition, spell_profile, mode)` on
+      announcements and stack frames. Both compare the effective spell
+      program with the catalog. When a back-face spell lands, its public
+      definition is already the showing back row and the catalog accepts
+      that coordinate for the same printed slice. Prepared spells and copies
+      with different programs keep their effect tokens. Legacy policies mask
+      the stacked frame's profile through 0.3.x. Pre-profile captures keep
+      their original bytes.
     - *Inline triggers* (Q2a): an inline frame always carries its retained
       effects; delete the `targeted_inline` filter in
       `ProgramProjection::trigger_program` (`managym/src/agent/continuation.rs`)
@@ -229,14 +224,14 @@ to flipping the fresh default in this PR at ship-review.
       `pending_trigger_program` / `stacked_trigger_program`. Invariant:
       `reads_own_program` implies `program` is the whole text; empty runs
       nothing. Passed over: documenting "empty may mean elsewhere".
-    - *Activations* (Q3a): `activation_catalog_program` compares the whole
-      `ActivatedAbilityDefinition` at `(source definition, index)` of the
-      catalog row, cost included; grants and inherited abilities miss and use
-      the existing `ability.program` branch. Offers state the answer on
-      `action_space.focus` (omitted from canonical viewer JSON) projected as an
-      appended `actions.reads_own_program` column **[review; column name
-      irreversible]**. Passed over: offers reading the printed slice whenever
-      the index is in range.
+    - *Activations* (Q3a): `activation_catalog_program` compares the
+      `ActivatedAbilityDefinition` at `(source definition, index)` with the
+      mana price set aside. Non-mana costs, effects and grant origin still
+      participate. The native action row carries the witness (omitted from
+      canonical viewer JSON), projected as an appended
+      `actions.reads_own_program` column **[review; column name irreversible]**.
+      The numeric ability remains for missed offers. A stack row keeps its
+      numeric ability and mode whenever slice binding returns zero.
     - Fact-row cost (Q4): take it now; pass 8 measures it with a stacked Omen
       and a prepared spell included.
 
@@ -275,36 +270,7 @@ to flipping the fresh default in this PR at ship-review.
    the prepared spell collision (resolved by Decision 10).
 7. **One hold-or-miss rule and printed program slices**: `b44a25972` (native offers and frames, host joins, Torch and MLX).
 8. **Combined parity and public API verification**: `a92c395ea`. Timing and packed costs below.
-9. **Missed offers keep a name; price and printed profile are not misses** (next).
-   Review at `2a4aaa275`, recommendations taken headlessly:
-   - *Finding 1 + Q3*: in `managym/src/policy_input/projection/objects.rs`
-     (~450–462) mask `actions.ability` only when the offer's slice holds
-     (`reads_own_program` 0), as `mode` already is; apply the same rule to
-     `stack_selectors` (stack `ability`/`mode` read when the stack row misses).
-     Test: Kellan, Planar Trailblazer with Training Grounds gives two distinct
-     offer rows and logits (also Rhys the Redeemed) in
-     `tests/model/test_explicit_joins.py`. JSON-restored offers (no witness)
-     then behave like the legacy path.
-   - *Finding 2 + Q2a*: `activation_catalog_program`
-     (`managym/src/agent/continuation.rs` ~403) compares with the whole
-     `mana_cost` set aside and drops the `purpose` special case. Non-mana
-     costs, effects and grant origin still take part. Reverses "cost included"
-     from review `fb4df61dd`. Kellan + Training Grounds then holds. Directed
-     Rust test for a repriced activation holding and a granted one missing.
-   - *Finding 3 + Q1a* **[review; irreversible column meaning]**: stacked
-     spell frames write `spell_profile` and use
-     `spell_catalog_program(object, profile)` in place of the inline
-     `SpellProgram::of(front)` comparison in `stack_frame` (~920). Stacked
-     Omen/Adventure/back face then hold; prepared spells, their copies and
-     copies with exceptions stay misses. The legacy reading masks
-     `spell_profile` on stacked spell frames inside the 0.4.0 compatibility
-     graph; the pinned pilot decides. Passed over: an appended relations
-     column (second name for one idea) and keeping the miss (measured cost).
-   - *Finding 4*: falls out of finding 3; one function owns spell hold-or-miss.
-   - Re-measure the stacked Omen bytes and context (expect the 32-token
-     program gone) and update the Pass 8 cost note. Rebuild the dev wheel,
-     run the demo command, the pinned pilot, Rust observability audit and
-     the affected card roots with `CARGO_BUILD_JOBS=2`.
+9. **Preserved selectors on missed joins and joined repriced abilities and stacked spell profiles** (`4e3db6454`).
 
 Pass 2 verified slot permutation, live permanent and player references, departed
 definitions and gradients, typed relation overflow, and refusal of missing
@@ -430,6 +396,32 @@ each prepared-spell frame. With the zero-initialized fact output weight set
 to 0.1 × identity, the context change had L2 norm 22.35 for the 32-token
 Omen and 7.03 for each 10-token prepared spell. This probe measures the
 scale of the unnormalized sum, with training behavior still unmeasured.
+
+### Pass 9 stacked Omen measurement
+
+The same Twinmaw Stormbrood Omen position was encoded using the pass 8 and 9
+extensions. Packed values and offsets fell from 3,022 to 1,710 bytes as the
+32 retained tokens became one printed slice join. The new capture is 11
+bytes larger than the first-writer-width arm in the pass 8 table.
+
+On Torch CPU, the w160l8 policy with seed 609, eight attention heads,
+`focus_film` and `stream_norm` gave a frame context norm of 3.15 before the
+change and 6.77 after. Setting the fact output weight to 0.1 × identity
+changed that context by 22.35 L2 before and 0 after. This isolates the
+stacked Omen's contribution. The pass 8 TLA preparation result and the
+prepared-spell program-weight finding remain open for review.
+
+The CPython 3.13 dev wheel passed all 111 checks in the demo, including the
+pinned pilot and the Torch–MLX matrix. The public API snapshot and Ruff
+passed. The documented inference example returned two legal probabilities
+summing to 1.0. Live Adventure and modal back-face casts read the same
+printed slice at the cast offer and on the stack.
+
+Twelve focused Rust checks passed with `CARGO_BUILD_JOBS=2` in
+`observability`, `fra`, `m`, `n_r`, `tdm` and `tla`. They covered the
+observation field audit, repriced and granted activations, stacked Adventure,
+Omen and back faces, Omen copies, prepared spells and their copies, and
+retained trigger clauses.
 
 ## Pass 4 counterexample (keep as regression)
 

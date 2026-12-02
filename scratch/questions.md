@@ -89,3 +89,8 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     miss and rely on the restored ability number alone.
 22. Missed offers and missed stack rows read their `ability`/`mode` numbers
     (Q3). Alternative: per-offer programs (fact rows for every model).
+23. A stacked back-face spell keeps its existing public definition of the
+    showing face. Its catalog coordinate shares the printed slice used by
+    the announcement from the front definition. Stack selector masking
+    reads the bound slice row, so a capture with retained program tokens
+    still keeps its selectors when it predates the miss flag.

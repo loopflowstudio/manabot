@@ -1,4 +1,4 @@
-at: a92c395eac2e4527de609d163e6f0c32d32dae6e
+at: 4e3db64549ac50ce5bdf908e2572ca05ceb61455
 first:
   - path: docs/observation-and-model.md
     why: Describes printed slices, retained programs and saved policy compatibility
@@ -6,16 +6,20 @@ first:
     why: Selects the architecture for fresh and saved configurations
   - path: managym/src/agent/continuation.rs
     why: Decides when frames read printed or retained rules
+  - path: managym/src/cards/content_pack.rs
+    why: Looks up the back face from either public definition
   - path: managym/src/agent/observation.rs
     why: Projects catalog misses on cast and activation offers
   - path: managym/src/cards/tokens/printed_programs.rs
     why: Produces program, mode and clause tokens in native coordinates
   - path: managym/src/policy_input/projection/slices.rs
     why: Binds offers, frames and targets to their program rows
+  - path: managym/src/policy_input/projection.rs
+    why: Binds stack slices before reading numeric selectors
   - path: managym/src/policy_input/projection/records.rs
     why: Resolves execution references and indexes retained clause starts
   - path: managym/src/policy_input/projection/objects.rs
-    why: Finds the asking frame and schedules parent propagation
+    why: Preserves selectors on misses and masks legacy spell profiles
   - path: manabot/policy/catalog.py
     why: Shares token embeddings and deduplicates identical program slices
   - path: manabot/policy/binding.py
@@ -34,6 +38,10 @@ first:
     why: Covers prepared casts, copied spells and untargeted inline triggers
   - path: managym/cards/tests/cards/tla.rs
     why: Covers stacked Omen, granted offers, Earth Rumble and Bumi
+  - path: managym/cards/tests/cards/roe.rs
+    why: Checks the printed join after Training Grounds reduces payment
+  - path: managym/cards/tests/cards/msh.rs
+    why: Checks the public profile on a stacked back face
   - path: tests/model/test_explicit_joins.py
     why: Checks real choices, rebound slices and backend gradients
 hide:
