@@ -306,42 +306,18 @@ impl Game {
 
     /// Resolve a quantity against the frame's targets, payments and instruction results.
     pub(crate) fn effect_value(&self, value: &EffectValue, frame: &EffectFrame) -> i32 {
-        self.effect_value_in(value, frame, None, None)
-    }
-
-    /// Resolve a quantity, supplying `chosen` when an entering permanent
-    /// has already made its entry choice before reaching the battlefield.
-    pub(super) fn effect_value_with_chosen(
-        &self,
-        value: &EffectValue,
-        frame: &EffectFrame,
-        chosen: Option<&crate::state::permanent::EntryChoice>,
-    ) -> i32 {
-        self.effect_value_in(value, frame, None, chosen)
+        self.effect_value_in(value, frame, None, Asker::Frame(frame))
     }
 
     /// A simultaneous instruction can read a different amount for each recipient.
     /// Other selectors still see the complete frame and the same pre-event board.
-    fn effect_value_for_slot(
+    pub(super) fn effect_value_in(
         &self,
         value: &EffectValue,
         frame: &EffectFrame,
         slot: Option<ResolutionTarget>,
+        asker: Asker<'_>,
     ) -> i32 {
-        self.effect_value_in(value, frame, slot, None)
-    }
-
-    fn effect_value_in(
-        &self,
-        value: &EffectValue,
-        frame: &EffectFrame,
-        slot: Option<ResolutionTarget>,
-        chosen: Option<&crate::state::permanent::EntryChoice>,
-    ) -> i32 {
-        let asker = match (frame.source(), chosen) {
-            (Some(object), Some(chosen)) => Asker::Entering(object, chosen),
-            _ => Asker::Frame(frame),
-        };
         let primary = || slot.map(|s| s.target).or_else(|| frame.primary_target());
         let controller = frame.controller;
         let paid_properties = |how, property| {
@@ -497,10 +473,10 @@ impl Game {
                     .count() as i32
             }),
             EffectValue::Half(inner) => self
-                .effect_value_in(inner, frame, slot, chosen)
+                .effect_value_in(inner, frame, slot, asker)
                 .div_euclid(2),
             EffectValue::Scaled { factor, value } => {
-                factor.saturating_mul(self.effect_value_in(value, frame, slot, chosen))
+                factor.saturating_mul(self.effect_value_in(value, frame, slot, asker))
             }
             EffectValue::Fixed(value) => *value,
             EffectValue::CreaturesWithCounters => self
@@ -1255,7 +1231,12 @@ impl Game {
                             };
                             Some(change(
                                 self.permanent_object(id)?,
-                                self.effect_value_for_slot(amount, frame, Some(slot)),
+                                self.effect_value_in(
+                                    amount,
+                                    frame,
+                                    Some(slot),
+                                    Asker::Frame(frame),
+                                ),
                             ))
                         }),
                     )

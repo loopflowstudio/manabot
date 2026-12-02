@@ -1995,7 +1995,10 @@ fn assert_replacement_observation(
 fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
     use crate::{
         flow::decision::{Decision, EffectFrame},
-        state::card::{GraveyardMover, Redirect, ReplacementEffect, StaticAbility},
+        state::{
+            ability::Condition,
+            card::{GraveyardMover, Redirect, ReplacementEffect, StaticAbility},
+        },
     };
 
     let player = PlayerId(0);
@@ -2027,7 +2030,10 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
             on: EntryScope::OtherYouControl(Box::new(CardPredicate::creature())),
             kind: CounterKind::PlusOnePlusOne,
             count: 1.into(),
-            condition: None,
+            // The Mountain grants the counter to the entering creature.
+            condition: Some(Condition::SourceMatches(CardPredicate::card_type(
+                CardType::Land,
+            ))),
         }];
         game.state[enemy].statics = vec![StaticAbility::OpponentsEnterTapped(
             CardPredicate::creature(),

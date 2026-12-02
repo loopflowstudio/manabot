@@ -8,7 +8,10 @@
 
 use std::sync::Arc;
 
-use super::{decision::Decision, statics::Asker};
+use super::{
+    decision::{Decision, EffectFrame},
+    statics::Asker,
+};
 use crate::state::{
     ability::{Actor, EffectValue},
     card::{
@@ -21,7 +24,9 @@ use crate::{
     state::{
         card::{CardDefId, Keyword, ReplacementEffect, StaticAbility},
         effect::{ContinuousEffect, Modification},
-        game_object::{CardId, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId},
+        game_object::{
+            AbilitySource, CardId, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId,
+        },
         permanent::{CounterKind, Counters, SpellEntry},
         zone::ZoneType,
     },
@@ -185,6 +190,15 @@ fn entry_x<S: serde::Serializer>(
 }
 
 impl ZoneEntry {
+    fn replacement_frame(&self, controller: PlayerId, source: ObjectId) -> EffectFrame {
+        EffectFrame {
+            source_identity: Some(AbilitySource::exact(source)),
+            kicked: self.spell.as_ref().is_some_and(|spell| spell.kicked),
+            x: self.spell.as_ref().map_or(0, |spell| i32::from(spell.x)),
+            ..EffectFrame::new(controller, Vec::new())
+        }
+    }
+
     pub(super) fn manifested(controller: PlayerId) -> Self {
         Self {
             face: EntryFace::Manifested,
@@ -2073,6 +2087,7 @@ impl Game {
                         object,
                         entry,
                         entering_controller,
+                        object,
                     ) =>
                     {
                         effect.clone()
@@ -2130,7 +2145,7 @@ impl Game {
                         ..
                     } if source != object
                         && self.entry_matches_predicate(object, entry, predicate, Asker::Source(source))
-                        && self.entry_condition(condition.as_ref(), object, entry, entering_controller)
+                        && self.entry_condition(condition.as_ref(), object, entry, entering_controller, source)
                 )
             },
         ));
@@ -2174,6 +2189,7 @@ impl Game {
         object: ObjectId,
         entry: &ZoneEntry,
         controller: PlayerId,
+        source: ObjectId,
     ) -> bool {
         match condition {
             Some(crate::state::ability::Condition::CastFrom { zone, owner }) => {
@@ -2182,10 +2198,8 @@ impl Game {
                 })
             }
             Some(condition) => {
-                let mut frame = crate::flow::decision::EffectFrame::new(controller, Vec::new());
-                frame.kicked = entry.spell.as_ref().is_some_and(|s| s.kicked);
-                frame.x = entry.spell.as_ref().map_or(0, |s| i32::from(s.x));
-                self.condition_holds(condition, controller, Some(&frame), Some(object), None)
+                let frame = entry.replacement_frame(controller, source);
+                self.check_condition(condition, controller, Some(&frame))
             }
             None => true,
         }
@@ -2365,12 +2379,15 @@ impl Game {
                 },
                 ReplacementEffect::EntersWithCounters { kind, count, .. },
             ) => {
-                let mut frame = super::decision::EffectFrame::new(
-                    self.entry_controller(*object_id, entry),
-                    Vec::new(),
-                );
-                frame.x = entry.spell.as_ref().map_or(0, |spell| i32::from(spell.x));
-                let amount = self.effect_value_with_chosen(count, &frame, entry.chosen.as_ref());
+                let source = candidate.source();
+                let frame =
+                    entry.replacement_frame(self.entry_controller(*object_id, entry), source);
+                // Only the entering object's own replacement reads its prospective choice.
+                let asker = match &entry.chosen {
+                    Some(chosen) if source == *object_id => Asker::Entering(source, chosen),
+                    _ => Asker::Frame(&frame),
+                };
+                let amount = self.effect_value_in(count, &frame, None, asker);
                 entry.counters.change(*kind, amount.max(0));
             }
             _ => {}
