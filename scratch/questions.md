@@ -137,3 +137,11 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
   MTG-588's source-aware predicate matching. Entry predicates see the added
   card type on the prospective face. The parent's predicate and receipt
   decisions remain at `7cb033f69:scratch/questions.md`.
+
+## Pass 4 decisions
+
+- Use the `cr-effects` suffix for the v37 receipts within the existing
+  conformance corpora. The manifest, Phase matrix, and prior receipts keep
+  their recorded identities.
+- Keep the verified Scryfall shell rows for existing names and add the 32
+  missing entries from the prior passes' debut-printing snapshots.

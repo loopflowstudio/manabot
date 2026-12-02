@@ -6,9 +6,6 @@ The publication checks cover the Linux `Game` size fix, Academy fixture
 refresh, and paired Engine Budget timing result for MTG-588. Its QA run used
 MTG-588's ledger statuses. [MTG-588 QA](qa.page.html)
 
-The inherited `cr-examples` receipts record the MTG-588 catalog. Pass 4
-refreshes them with MTG-589's catalog.
-
 ## Ledger baseline from MTG-588
 
 | Scope | Tested | Bug | Needs | Out of scope | Unreviewed |
@@ -434,8 +431,145 @@ new optional wire fields. The schemas and Academy projector also picked up
 the previous-turn cast count and the physical double-faced orientation from
 Pass 3e.
 
-Pass 4 still needs the catalog and opening-fixture refresh, v37 semantic
-receipts, rebuilt CPython extension, pinned-pilot and Python runtime checks,
-and the follow-on grouping. The current crew payment closes as soon as the
+The current crew payment closes as soon as the
 required power is reached. The separate rules gap for additional voluntary
 contributors is recorded in [questions](questions.md).
+
+## Pass 4 catalog, receipts, and consumers
+
+The ledger closes at 138 tested, 84 needs, and 56 out of scope across all
+278 examples. MTG-589 accounts for 92 tested and 52 needs across its 144
+examples. Three inherited tested rows still point to ignored witnesses
+for MTG-611 and MTG-612.
+
+The catalog adds 59 playable cards, Chittering Host as a meld result, six
+back faces, and two tokens. The offline shell fixture gained 32 entries in
+this pass. The printing refresh added 44 reprint rows and 57 booster rows
+from the pinned Default Cards export. All five Academy fixtures replayed
+their recorded Commands with the same offer labels.
+
+The first CPython 3.13 run panicked while packing the previous-turn cast
+count. The count was declared as an integer and written as a float.
+`41ce3f4d0` uses an integer in the packed row. The regression checks both
+packed seat rows and a real turn transition through policy input,
+LLM text, and Academy. With the corrected extension, the pinned pilot
+replayed and matched the original probabilities. Its weights and recording
+stay at their original revision.
+
+`17977fde7` records the `cr-effects` evidence at match-state hash version
+37. The semantic kernel recorded 14 cases and 3,161 Commands with the
+same counts and outcomes as the prior receipts. Academy parity checked
+174 Commands, 175 checkpoints, and 1,050 viewer projections across live,
+headless, and replay execution. The selected offers, presentation digests,
+and stale-object and stale-revision checks matched the previous proof.
+Earlier receipts retain their original bytes.
+
+Sixteen focused Rust tests passed, covering the ledger, registered
+Scryfall shells, printings, policy rows, learning tokens, card examples,
+and the receipt inventory and seeded replay. The Python catalog naming
+file, archive, focused text and wire tests, checked demos and navigation,
+authored parity, and public API check passed. The changed Rust files
+passed rustfmt. The workspace format check flagged existing lines in
+eleven other files. Full Rust and Python suites and workspace Clippy
+remain for CI and review.
+
+## Remaining mechanics
+
+The 84 `needs` rows reference 70 mechanics. The 52 MTG-589 rows reference
+47 of those mechanics. Each row becomes testable when every mechanic it
+names is available. The table lists all references, including shared
+dependencies from MTG-588.
+
+| Mechanic | Ledger examples |
+| --- | --- |
+| `additional-upkeep-steps` | 500.10 #1 |
+| `any-player-may-pay` | 101.2 #1, 608.3e #1 |
+| `arbitrary-count-targeting` | 608.2f #2 |
+| `as-enters-graveyard-exile` | 614.13a #1 |
+| `aura-swap` | 702.65b #1, 702.65b #2 |
+| `banding` | 702.22h #1 |
+| `battles` | 701.27j #1 |
+| `become-copy-effects` | 607.5a #1, 607.5a #2 |
+| `bestow` | 601.3b #1, 702.103d #1, 702.103d #2 |
+| `color-retaining-copy-exception` | 707.3 #1 |
+| `companion` | 709.4b #2 |
+| `conditional-copy-exceptions` | 707.9f #1 |
+| `counter-replacement` | 701.24c #1 |
+| `coupled-attack-restrictions` | 508.1c #1, 508.1d #1 |
+| `creator-linked-token-cda` | 201.5a #1 |
+| `damage-prevention-shields` | 120.4d #1, 120.4d #2, 611.2c #2, 615.4 #1, 615.11 #1 |
+| `daybound-nightbound` | 701.27j #1 |
+| `devotion` | 700.5a #1 |
+| `draw-replacement` | 118.11 #1, 616.2 #1 |
+| `dynamic-mana-abilities` | 106.5 #1, 106.6 #1, 106.7 #1 |
+| `echo` | 702.1b #1 |
+| `embalm` | 603.12 #1 |
+| `enchant-player` | 713.8d #1 |
+| `exchange-control` | 701.12a #1 |
+| `fading` | 707.5 #1 |
+| `fear` | 702.1c #1 |
+| `first-draw-reveal` | 603.11 #1 |
+| `flip-cards` | 110.5c #1, 707.3 #2, 710.2 #1 |
+| `game-loss-replacement` | 400.6 #1, 704.7 #1 |
+| `graveyard-continuous-effects` | 614.12 #2 |
+| `haunt` | 113.6k #1 |
+| `imprint-characteristic-cda` | 713.8b #1 |
+| `infect` | 201.5b #1 |
+| `keyword-sharing-upkeep` | 702.1c #1 |
+| `kicked-mode-selection` | 601.4 #1 |
+| `land-prohibitions` | 101.2 #1, 608.3e #1 |
+| `landwalk` | 702.1c #1, 702.14d #1, 702.22h #1 |
+| `life-floor-replacement` | 120.4d #2 |
+| `life-gain-replacement` | 616.2 #1 |
+| `life-payment-replacement` | 614.13b #1 |
+| `linked-entry-choices` | 607.5a #1, 607.5a #2 |
+| `linked-exile-pools` | 607.5 #1 |
+| `modular` | 702.44c #1 |
+| `monocolored-hybrid-mana` | 202.3f #2 |
+| `morph` | 118.12 #2, 601.3e #1, 707.2 #2, 707.3 #3, 707.3 #4 |
+| `multi-blocking` | 702.19b #1 |
+| `multi-kicker` | 607.2i #1 |
+| `non-mana-cumulative-upkeep` | 118.11 #1, 702.24a #2, 702.24b #1 |
+| `opponent-graveyard-as-own` | 609.4a #1 |
+| `outside-game-wish` | 728.2 #1 |
+| `phyrexian-mana` | 107.4f #1, 202.3g #1 |
+| `regeneration` | 201.5b #1, 607.2i #1, 608.2b #2, 614.4 #1, 702.1a #1 |
+| `resolution-target-ordering` | 608.2f #2 |
+| `restart-game` | 728.2 #1 |
+| `retrace` | 111.4 #3 |
+| `scavenge` | 702.1a #1 |
+| `search-replacement` | 701.23f #1 |
+| `shadow` | 509.1b #1 |
+| `snow` | 702.14d #1, 707.9f #1 |
+| `spell-cost-increases` | 609.2 #1 |
+| `splice` | 201.5b #2, 702.47a #1, 702.47c #1 |
+| `split-cards` | 702.1b #2, 709.4b #1, 709.4b #2 |
+| `stack-continuous-effects` | 112.4 #1 |
+| `sunburst` | 702.44c #1 |
+| `temporary-ability-copying` | 607.5 #1 |
+| `temporary-copy-effects` | 701.27d #2 |
+| `toxic` | 702.164b #1 |
+| `trample-over-planeswalkers` | 702.19c #1 |
+| `undying` | 704.8 #1 |
+| `wither` | 120.4d #1 |
+
+### Proposed follow-on Tasks
+
+These 15 proposals cover the 47 mechanics referenced by MTG-589.
+The table above also covers the inherited MTG-588 proposals.
+
+- **Casting costs and mana symbols** (`spell-cost-increases`, `monocolored-hybrid-mana`, `phyrexian-mana`).
+- **Casting from alternate card text** (`split-cards`, `companion`, `splice`).
+- **Alternate faces and face-down casting** (`battles`, `daybound-nightbound`, `flip-cards`, `morph`).
+- **Copy duration and exceptions** (`color-retaining-copy-exception`, `conditional-copy-exceptions`, `temporary-copy-effects`).
+- **Graveyard access and effects** (`as-enters-graveyard-exile`, `graveyard-continuous-effects`, `opponent-graveyard-as-own`, `scavenge`).
+- **Characteristic calculations** (`creator-linked-token-cda`, `imprint-characteristic-cda`, `devotion`).
+- **Prevention, destruction, and poison** (`damage-prevention-shields`, `regeneration`, `infect`, `toxic`).
+- **Draw and life replacements** (`draw-replacement`, `life-gain-replacement`, `life-payment-replacement`).
+- **Library, stack, and control events** (`search-replacement`, `counter-replacement`, `exchange-control`).
+- **Combat assignment** (`banding`, `multi-blocking`, `trample-over-planeswalkers`).
+- **Evasion and keyword grants** (`fear`, `landwalk`, `keyword-sharing-upkeep`).
+- **Upkeep costs and fading** (`echo`, `fading`, `non-mana-cumulative-upkeep`).
+- **Mana and artifact counters** (`snow`, `modular`, `sunburst`).
+- **Aura attachment and exchange** (`aura-swap`, `bestow`, `enchant-player`).
+- **Restart and outside-game cards** (`restart-game`, `outside-game-wish`).

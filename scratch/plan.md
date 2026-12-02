@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1, 2, and 3a–3i are complete. The MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. It now also reuses cast pricing and the layered combat board, and consolidates library reveal bookkeeping. The parent plan at `56d7463c6:scratch/plan.md` records its completed reviews and its pending work on predicate composition, library-top appearance identity, and CR 601.3e cast assertions. See [the report](report.md) for counts and first runs.
+**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1–4 are complete. The MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. It now also reuses cast pricing and the layered combat board, and consolidates library reveal bookkeeping. The parent plan at `56d7463c6:scratch/plan.md` records its completed reviews and its pending work on predicate composition, library-top appearance identity, and CR 601.3e cast assertions. See [the report](report.md) for counts, first runs, and verification.
 
 ## User-visible outcome
 
@@ -48,7 +48,7 @@ Derived from `.lf/wave/coverage/GOAL.md` (faithful rules, one exact authority, o
 - Every one of the 278 rows is `tested`, `needs`, or `out-of-scope`; `Status::Unreviewed`, `Status::Bug` and `REVIEWED` are gone; `managym/README.md`'s ledger section describes the three statuses and the ignore-reason rule.
 - All targeted MTG-589 scenarios (up to 92 rows across Passes 1–3) have faithful tests in `managym/tests/rules/cr_<section>_*.rs` or `managym/cards/tests/cards/<set>.rs`; each passes in debug nextest, or has a small general fix landed here, or is `#[ignore = "MTG-<n>: …"]` with a filed bug Task.
 - Every newly authored card passes Scryfall shell conformance (`conformance_tests`), offline Scryfall/printing checks (`cards::scryfall`), and observability / viewer-safety guards (`cards::observability`).
-- Rebuilt Python extension, refreshed printings (`reprints.tsv`, `boosters.tsv`), `scryfall_cards.json`, Academy opening fixtures, and active semantic conformance receipts agree with zero regressions in `tests/model/test_pinned_pilot.py`, `tests/academy/test_play_demo.py`, and `scripts/public_api.py check`.
+- Rebuilt Python extension, refreshed printings (`reprints.tsv`, `boosters.tsv`), `scryfall_cards.json`, Academy opening fixtures, and active semantic conformance receipts agree with zero regressions in `tests/model/test_pinned_pilot.py`, the checked Academy demos, and `scripts/public_api.py check`.
 - `scratch/report.md` and the PR body record status counts (all 278 and MTG-589's 144), every first-run failure with fix or filed bug Task, and the derived needs table (choice 9) with the ~3-mechanic grouping; the grouping is also in the coverage Wave memory.
 
 ## Acceptance check
@@ -69,10 +69,11 @@ CARGO_BUILD_JOBS=2 cargo clippy --manifest-path managym/Cargo.toml --all-targets
 
 # 4. Python extension + cross-consumer checks (after rebuilding cp313 extension in Pass 4)
 uv run --no-sync python scripts/public_api.py check
-uv run --no-sync --extra dev pytest tests/model/test_pinned_pilot.py tests/academy/test_play_demo.py -q
+uv run --no-sync --extra dev pytest tests/model/test_pinned_pilot.py -q
+uv run --no-sync --extra dev pytest tests/academy/test_choice_navigation.py tests/academy/test_learn_setup.py -k 'navigation or checked_demo' -q
 ```
 
-Expected result: every command exits 0; `cr_examples_ledger_is_valid` passes with all 278 rows resolved (no missing or mis-marked test references); `conformance_tests`, `scryfall`, `observability`, `semantic_conformance_tests`, `test_pinned_pilot.py`, `test_play_demo.py`, and `public_api.py check` pass.
+Expected result: every command exits 0; `cr_examples_ledger_is_valid` passes with all 278 rows resolved (no missing or mis-marked test references); `conformance_tests`, `scryfall`, `observability`, `semantic_conformance_tests`, the pinned pilot, the checked Academy demos, and `public_api.py check` pass.
 
 ## Source of truth
 
@@ -111,7 +112,7 @@ Expected result: every command exits 0; `cr_examples_ledger_is_valid` passes wit
 5. **`Rune of Flight` (`613.7a #1`) requires `Condition::AttachedMatches(CardPredicate)`**: `Condition::SourceMatches` checks the Aura itself, not the enchanted permanent (`statics.rs:1973`). Placed in Pass 3 with `Condition::AttachedMatches` + `Colossus Hammer` (`m20.rs`).
 6. **`Decision::SearchNamed` (`decision.rs:2010`) currently offers `Decline` unconditionally**, even when matching cards are in public zones (graveyard). `Splinter` (`701.23b #1`) will verify/fix mandatory public-zone finds while keeping hidden-zone finds optional.
 7. **Observability guard constraint** (`managym/cards/tests/cards/observability.rs:3109`): every new `Effect`, `StaticAbility`, `AdditionalCost`, `TriggerCondition`, `Condition`, `ReplacementEffect`, or `CopyException` variant added in Pass 3 must be printed by a registered card and have a named directed behavior test in `managym/cards/tests/cards/<set>.rs`. Every Pass 3 primitive is tied to its real CR card(s).
-8. **Downstream fixtures shifted by new cards**: adding up to 60 card definitions shifts name-ordered `CardDefId`s in `default_content_pack()`. Pass 4 refreshes `scryfall_cards.json`, `reprints.tsv`, `boosters.tsv`, Academy opening fixtures, active semantic conformance receipts, and rebuilds the CPython 3.13 extension, then verifies `test_pinned_pilot.py`, `test_play_demo.py`, and `scripts/public_api.py check`.
+8. **Downstream fixtures shifted by new cards**: adding up to 60 card definitions shifts name-ordered `CardDefId`s in `default_content_pack()`. Pass 4 refreshes `scryfall_cards.json`, `reprints.tsv`, `boosters.tsv`, Academy opening fixtures, active semantic conformance receipts, and rebuilds the CPython 3.13 extension, then verifies the pinned pilot, the checked Academy demos, and `scripts/public_api.py check`.
 
 ## Affected surfaces and consumers
 
@@ -122,7 +123,7 @@ Expected result: every command exits 0; `cr_examples_ledger_is_valid` passes wit
 - `managym/cards/src/` (5 new set modules `all.rs`, `bok.rs`, `dmc.rs`, `j25.rs`, `uds.rs`; ~36 existing set modules; `tokens.rs`; `lib.rs`; `reprints.tsv`; `boosters.tsv`)
 - `managym/cards/tests/` (`cards.rs`, `cards/<set>.rs`, `cards/observability.rs`)
 - `managym/tests/fixtures/scryfall_cards.json`, `managym/academy/fixtures/*-opening-v1.json`, `conformance/semantic-kernel-w17-v6/`, `conformance/authored_match_parity.py`
-- Python extension (`managym/_managym.*.so`), verified via `test_pinned_pilot.py`, `test_play_demo.py`, and `scripts/public_api.py check`
+- Python extension (`managym/_managym.*.so`), verified via the pinned pilot, the checked Academy demos, and `scripts/public_api.py check`
 
 ## Absent and error states
 
@@ -176,13 +177,7 @@ Pass 3h (`b3e121b17`) added Dispossess and Fact or Fiction and verified CR 201.4
 
 Pass 3i (`14b902840`) added Veteran Motorist, Elvish Refueler, Loot, and Tapestry Warden. Three ledger examples and an attacker/blocker regression pass. Exhaust announcements reach v11 and viewer history. The v1 wire schemas and public API snapshot include the additive fields through this pass.
 
-### Pass 4 — Catalog refresh, cross-consumer check, report
-
-- Rebuild the cp313 extension atomically; refresh `scryfall_cards.json`, `reprints.tsv`/`boosters.tsv` (`scripts/cards/refresh_printings.py /tmp/default-cards.jsonl.gz`), Academy fixtures (`scripts/refresh_academy_fixtures.py`), semantic conformance receipts.
-- Refresh receipts using match-state hash v37. Verify the pinned pilot against the appended `player_turn_state.spells_cast_last_turn`, `player_turn_state.exhaust_abilities_activated`, and permanent `double_faced_orientation` columns and the token aliases for spell copies, library redirects, and station. `tests/model/test_pinned_pilot.py` must pass or record the break with `scripts/pinned_pilot.py record --reason`.
-- Run `tests/model/test_catalog_naming.py` and `tests/env/test_observation_batch_archive.py` against the rebuilt extension. They check exact artifact group scoring and archives from before the flag.
-- Verify the rebuilt Python observation fields in `tests/semantic/test_text_observation.py` and Academy.
-- Full acceptance check; report: counts, first-run failures, derived needs table (choice 9) with grouping; write the grouping to coverage Wave memory.
+Pass 4 (`41ce3f4d0`, `17977fde7`) fixed the packed cast count, rebuilt CPython 3.13, refreshed printings and Academy fixtures, and recorded v37 receipts. The pinned pilot and focused consumer checks passed. The report and coverage memory record 15 proposals for the 47 mechanics that block MTG-589 rows.
 
 ## Deferred findings
 

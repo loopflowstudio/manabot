@@ -32,6 +32,28 @@ pins the exports used to scope the three cubes. The
 gaps and links the card-by-card reviews. MTG-597–599 cover scaling and
 MTG-600–608 cover rules verification. All were filed unstarted on 2026-12-01.
 
+## Comprehensive Rules follow-on proposals (2026-12-01, MTG-589)
+
+The [example ledger](../../../managym/tests/fixtures/cr_examples.jsonl)
+records the rows each mechanic blocks. MTG-589 grouped its 47 mechanics into
+these 15 follow-on proposals.
+
+- **Casting costs and mana symbols** (`spell-cost-increases`, `monocolored-hybrid-mana`, `phyrexian-mana`).
+- **Casting from alternate card text** (`split-cards`, `companion`, `splice`).
+- **Alternate faces and face-down casting** (`battles`, `daybound-nightbound`, `flip-cards`, `morph`).
+- **Copy duration and exceptions** (`color-retaining-copy-exception`, `conditional-copy-exceptions`, `temporary-copy-effects`).
+- **Graveyard access and effects** (`as-enters-graveyard-exile`, `graveyard-continuous-effects`, `opponent-graveyard-as-own`, `scavenge`).
+- **Characteristic calculations** (`creator-linked-token-cda`, `imprint-characteristic-cda`, `devotion`).
+- **Prevention, destruction, and poison** (`damage-prevention-shields`, `regeneration`, `infect`, `toxic`).
+- **Draw and life replacements** (`draw-replacement`, `life-gain-replacement`, `life-payment-replacement`).
+- **Library, stack, and control events** (`search-replacement`, `counter-replacement`, `exchange-control`).
+- **Combat assignment** (`banding`, `multi-blocking`, `trample-over-planeswalkers`).
+- **Evasion and keyword grants** (`fear`, `landwalk`, `keyword-sharing-upkeep`).
+- **Upkeep costs and fading** (`echo`, `fading`, `non-mana-cumulative-upkeep`).
+- **Mana and artifact counters** (`snow`, `modular`, `sunburst`).
+- **Aura attachment and exchange** (`aura-swap`, `bestow`, `enchant-player`).
+- **Restart and outside-game cards** (`restart-game`, `outside-game-wish`).
+
 ## Standard direction and catalog naming (2026-11-04)
 
 - Jack Heart selected full post-rotation Standard, shared rules/performance
