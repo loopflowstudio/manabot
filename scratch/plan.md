@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1, 2, 3a and 3b are complete. The MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. The parent Task's follow-up review at `57d537d90:scratch/plan.md` includes the block-trigger counterpart predicates and refreshed MTG-588 receipts. See [the report](report.md) for counts and first runs.
+**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1, 2, 3a and 3b are complete. The MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. The parent plan at `a42d75916:scratch/plan.md` records its completed reviews and the split card test targets. See [the report](report.md) for counts and first runs.
 
 ## User-visible outcome
 
@@ -54,10 +54,10 @@ Derived from `.lf/wave/coverage/GOAL.md` (faithful rules, one exact authority, o
 ## Acceptance check
 
 ```bash
-# 1. Ledger guard + all rules tests + card shell conformance + card tests (debug, 2 jobs, 2 threads)
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests --test conformance_tests --test semantic_conformance_tests \
-  -p managym-cards --test cards --test-threads 2
+# 1. Ledger guard, rules tests and conformance, then all split card test roots
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml -p managym \
+  --test rules_tests --test conformance_tests --test semantic_conformance_tests --test-threads 2
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml -p managym-cards --test-threads 2
 
 # 2. Focused ledger guard demo (all 278 rows classified)
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \

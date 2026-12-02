@@ -174,7 +174,7 @@ fn vampire_interloper() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
-            // "Can't block [any] creatures": the unconditional prohibition.
+            // Migrate with the other empty predicates to Restriction::CantBlock with scope This.
             statics: vec![StaticAbility::BlockRestriction(
                 BlockRestriction::CantBlock(CardPredicate::default()),
             )],

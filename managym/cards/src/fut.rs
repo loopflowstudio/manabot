@@ -1,11 +1,12 @@
 //! Future Sight.
+use managym_cards_shared::tarmogoyf_printed;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, TriggerCondition,
         TurnStep,
     },
     card::{
-        CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerValue, ManaAbility,
+        CardDefinition, CardType, CardTypes, Keyword, Keywords, ManaAbility,
         PrintedCharacteristics, SourceQuality, StaticAbility, StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
@@ -143,22 +144,6 @@ fn tarmogoyf() -> CardDefinition {
         key: "fut.tarmogoyf",
         scryfall_id: "b6876d9e-0908-43ac-8542-09c7aa02b5ba",
         printed: tarmogoyf_printed(),
-        ..Default::default()
-    }
-}
-
-/// Disa's named token uses the card's Oracle characteristics (CR 111.11).
-pub(super) fn tarmogoyf_printed() -> PrintedCharacteristics {
-    PrintedCharacteristics {
-        name: "Tarmogoyf".into(),
-        mana_cost: Some(ManaCost::parse("{1}{G}")),
-        types: CardTypes::new([CardType::Creature]),
-        subtypes: vec!["Lhurgoyf".into()],
-        statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
-            power: Some(LayerValue::GraveyardCardTypes { offset: 0 }),
-            toughness: Some(LayerValue::GraveyardCardTypes { offset: 1 }),
-        }])],
-        text_box: "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.".into(),
         ..Default::default()
     }
 }

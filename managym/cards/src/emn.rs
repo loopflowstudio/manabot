@@ -251,7 +251,7 @@ fn graf_rats() -> CardDefinition {
 const SCAVENGERS: &str = "Midnight Scavengers";
 const HOST: &str = "Chittering Host";
 
-pub(super) fn chittering_host() -> ObjectDefinition {
+pub fn chittering_host() -> ObjectDefinition {
     let text_box = "Haste\nMenace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, other creatures you control get +1/+0 and gain menace until end of turn.";
     ObjectDefinition {
         scryfall_id: Some("70b94f21-4f01-46f8-ad50-e2bb0b68ea33"),

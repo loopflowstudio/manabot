@@ -41,3 +41,7 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
 15. Frontline Heroism's linked Scryfall token is a plain 1/1 red Soldier.
     The local printing snapshot has no red 1/1 Soldier with haste. Register
     the distinct rules token with no Scryfall ID.
+16. The sync through `a42d75916` uses MTG-588's set partitions. All, BOK,
+    J25, and UDS use the buckets covering their set codes for both definitions
+    and tests. Chittering Host is exposed from the EMN bucket as a meld
+    result. The parent decisions remain at `a42d75916:scratch/questions.md`.

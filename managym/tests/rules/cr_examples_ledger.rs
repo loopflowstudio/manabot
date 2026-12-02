@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fs, path::Path};
+use std::{collections::HashMap, ffi::OsStr, fs, path::Path};
 
 use serde::Deserialize;
 use syn::{Attribute, Expr, Item, Lit, Meta};
@@ -74,19 +74,19 @@ fn referenced_test(
     path: &str,
     modules: &mut HashMap<(String, String), syn::File>,
     rules: &syn::File,
-    cards: &syn::File,
+    cards: &[syn::File],
 ) -> Result<(), String> {
     let parts: Vec<_> = path.split("::").collect();
     let [suite, module, function] = parts.as_slice() else {
         return Err(format!("invalid test path {path}"));
     };
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let (directory, registry) = match *suite {
-        "rules" => ("tests/rules", rules),
+    let (directory, registries) = match *suite {
+        "rules" => ("tests/rules", std::slice::from_ref(rules)),
         "cards" => ("cards/tests/cards", cards),
         _ => return Err(format!("unknown test suite in {path}")),
     };
-    let registered = registry.items.iter().any(|item| {
+    let registered = registries.iter().flat_map(|root| &root.items).any(|item| {
         let Item::Mod(item) = item else {
             return false;
         };
@@ -136,7 +136,12 @@ fn referenced_test(
 fn cr_examples_ledger_is_valid() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let rules = module_source(&manifest.join("tests/rules/mod.rs"));
-    let cards = module_source(&manifest.join("cards/tests/cards.rs"));
+    let cards: Vec<_> = fs::read_dir(manifest.join("cards/tests"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension() == Some(OsStr::new("rs")) && path.is_file())
+        .map(|path| module_source(&path))
+        .collect();
     let mut modules = HashMap::new();
     let mut previous = None;
 

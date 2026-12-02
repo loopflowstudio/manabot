@@ -1186,6 +1186,7 @@ pub enum EffectValue {
     },
     /// Cards in `controller`'s hand.
     CardsInHand,
+    /// `controller`'s distinct declared attackers this turn (CR 508.1, 508.4).
     CreaturesAttackedThisTurn,
     /// Number of objects named by a resolution result or selector.
     Objects {
