@@ -2268,10 +2268,10 @@ impl Observation {
         let shown_source = viewer.is_some()
             || Self::public_card_zone(game, source).is_some()
             || game.object_lki(source).is_some();
-        let source_power =
-            super::effect_execution::stack_object_reads(stack_object, ContextRead::SourcePower)
-                .then_some(source)
-                .and_then(|object| game.permanent_power_or_lki(object));
+        let source_power = game
+            .stack_object_reads(stack_object, ContextRead::SourcePower)
+            .then_some(source)
+            .and_then(|object| game.permanent_power_or_lki(object));
         let paid_amount = match stack_object {
             StackObject::ActivatedAbility(a) => a
                 .effects

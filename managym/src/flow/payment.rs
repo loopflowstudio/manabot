@@ -590,6 +590,8 @@ impl Game {
 
     /// The cost of a resolution payment is paid: spend its once-each-turn
     /// option, then run the "if paid" branch before the rest of `frame`.
+    /// The branch still reads the receipt of the resolving spell or ability
+    /// from `frame.spent`.
     pub(crate) fn finish_resolution_payment(
         &mut self,
         payment: PaymentProgress,
