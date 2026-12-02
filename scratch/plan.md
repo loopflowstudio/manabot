@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1–10 are implemented. The published Linux Engine Budget check remains the performance gate. [Report](report.md)
+**Status (2026-12-01).** Passes 1–10 are implemented; Pass 11 fixes the sixth concept review (at `9f24b1236`). The published Linux Engine Budget check remains the performance gate. [Report](report.md)
 
 ## User-visible outcome
 
@@ -53,7 +53,8 @@ Nobody answered the review's questions; each recommended direction is taken and 
 5. **Block triggers name the other creature, not an occurrence count** (post-Pass-5 review Q1 → a, taken headless, for review). Pass 5 gave `Blocks`/`BecomesBlocked` a `per` field; on block triggers `Per::Object` counts and binds the creature on the other side, while on `Attacks` it counts and binds the subject, and `BecomesBlocked { by, per: Batch }` describes a text CR 509.3 does not list. Replace with `Blocks { subject, attacker: Option<CardPredicate> }` and `BecomesBlocked { subject, by: Option<CardPredicate> }`: `None` = "blocks"/"becomes blocked", once per subject, binds the subject (CR 509.3a, c); `Some(pred)` = once per matching other creature, binds it (509.3b, d, f). *Passed over*: keeping `per` with corrected docs and rejecting `Batch` with `by` (leaves two meanings of `Per`). Free now; after merge it needs `token_renames.rs` entries.
 6. **One spelling for "this creature can't block"** (third review at `cb31dcb94`, Q1 → a, taken headless, for review). `Restriction::CantBlock` over a `StaticScope` says who can't block; `BlockRestriction` is only for which attackers (a real predicate). This branch created the overlap, so the doc comment lands here; moving the existing empty-predicate cards is deferred. *Passed over*: moving them here (changes shipped cards' tokens, needs pinned-pilot work); leaving both spellings unmarked.
 7. **Fifth concept review (at `25de8be31`), questions unanswered, recommended answers taken headless, for review.** (a) The cast's CR 401.5 exposure boundary lives in the in-flight rules operation, not in a list of action variants. *Passed over*: adding `SelectCard` to the variant list (it would also conceal around ordinary card selections such as sacrifice choices). (b) Academy shows the scoped block prohibition with its source, from the same layered rule as legal block offers; the MTG-649 spelling migration comes into this branch if the token/checkpoint contract is preserved. (c) Share only the hand-size read between `LayerCount` and `EffectValue`; the layer interpreter keeps its restricted input set. *Passed over*: folding `EffectValue` into layers (admits resolution-only inputs like targets and X).
-8. **Risk held**: if a Pass 3 primitive stalls, its example becomes a `needs` row and its card waits; the ledger never waits on it.
+8. **Sixth concept review (at `9f24b1236`), questions unanswered, recommended answers taken headless, for review.** (a) The new library top is first shown at the first resolution prompt after the last enclosing announcement is paid: a mana activation's concealment ends when its costs are paid, before `ManaChoice` or any resolution effect; a nested activation ends only its own boundary. *Passed over*: closing at `ChooseMode` or after bonuses (hides information the player is owed before choosing), or right after the sacrifice (too early if a replacement or cost choice still needs input). (b) A loyalty ability has one combined signed loyalty cost (printed symbol + continuous modifiers + same-source additional loyalty costs), stored once locked so forks, the stack record and loyalty-activation triggers read the paid value. *Passed over*: netting only the completion event (still rejects affordable activations and emits separate counter events replacements can see).
+9. **Risk held**: if a Pass 3 primitive stalls, its example becomes a `needs` row and its card waits; the ledger never waits on it.
 
 ## Done when
 
@@ -242,6 +243,16 @@ Block occurrence counts, exhaustive ability predicates, library-top visibility, 
 
 ### Pass 10 — Rules-operation concealment, sourced block prohibitions, locked loyalty and shared hand size in `fbe89588d`
 
+### Pass 11 — Sixth concept review fixes (next)
+
+Delivers, in one pass (`scratch/concept-review.page.html`):
+
+1. **Reveal at paid mana activation.** Retire the activation's concealment at the transition from paid costs to output in `managym/src/flow/mana.rs` (~5449–5476) / `decision.rs` (~2605–2617), before building `ManaChoice`; reconcile the exposed object once for observation, presentation and both samplers (`selection_sampling.rs` ~432). Extend the regression in `managym/cards/tests/cards/dgm.rs` (~331) with three expectations: standalone sacrifice-for-mana color choice shows the top to both seats; the same ability paying Prophetic Prism's cost keeps it hidden; Prism's own color choice after its cost shows it; a spell payment keeps concealment until cast. Check exact fork and viewer projection agree.
+2. **One combined loyalty cost.** Compute one signed delta from the printed symbol, Carth-style modifiers and same-source additional loyalty costs (`CostComponent::Loyalty`; `state/src/permanent.rs` ~298, `payment.rs` ~1464, `decision.rs` ~1649); use its minimum for offer feasibility and X bounds, lock it at payment, emit one counter-change event, store it for the stack record and loyalty-activation trigger. Zero stays an activated loyalty ability; non-loyalty counter costs keep their own events. Tests in `managym/cards/tests/cards/mh2.rs` (~138): `[-3]`+Carth+add-two/remove-one pays `[-1]` and Way of the Mind Sculptor does not trigger past its threshold; `[-1]`+Carth+add-two/remove-two is offered at one loyalty and owes zero. Keep Carth's leave/control-change witnesses. MTG-543 ([PR #670](https://github.com/loopflowstudio/manabot/pull/670), open) migrates payment costs; keep the reader so each loyalty term is consumed once and the later merge is mechanical.
+3. Refresh any active receipts, Academy fixtures and pinned pilot that move; old receipts keep their bytes.
+
+Teaches whether the concealment boundary is now owned in one place. If a seventh review finds another concealment boundary, defer remaining edge cases to a follow-on Task rather than iterating again.
+
 ## Deferred findings
 
 - **CR 111.4 token-name derivation** (concept review finding 4): unnamed tokens should derive their name from subtypes + "Token"; only named tokens (Boo, Tarmogoyf, Ajani's Pridemate, Marit Lage) store one, and the Scryfall check compares printed names separately. ~50 token names change and they feed the naming vocabulary checkpoints record, so it needs `token_renames.rs` handling and a pinned-pilot check. Filed as the bug Task named on the ignored 111.4 #1 test.
@@ -250,4 +261,5 @@ Block occurrence counts, exhaustive ability predicates, library-top visibility, 
 - **`colors_any` onto `ColorMask`** (note B): no token rename (serializes as names); needs a check that no definition relies on color order or repeats.
 - **Printless rules types** (note D): `YouCycleThis`, `BecomesBlocked` and `Restriction::BlocksEachCombat` have hand-registered tokens in `record_vocabulary.rs`; the first card printing each removes its hand entry.
 - **Remaining third-review notes**: a bound block member carries one id, so "the blocker deals damage to it" needs a second when a card needs it; `even_mana_value` cannot say odd; CR 509.3a–d triggers from effects that force a creature to block or put it onto the battlefield blocking are unmodeled (fifth review: file a Task for these block-event producers) (they must also distinguish blocked-by-a-creature from blocked-by-an-effect) (revisit the `!blockers.is_empty()` filter where `tick.rs` builds `BlocksAssigned`).
+- **Block-event producers**: forced blocks and creatures put onto the battlefield blocking need their own occurrences distinguishing blocked-by-a-creature from blocked-by-an-effect (sixth review: separate outcome).
 - **Missing mechanics** (32 `needs` rows): grouped ~3 per follow-on Task in the report; the Task conversation files them.

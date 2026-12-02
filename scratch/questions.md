@@ -122,3 +122,8 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     by the original commands. The writer generated fresh match IDs and
     frame hashes. The remaining frame fields matched, so retain the original
     frames.
+27. **Sixth concept review questions (2026-12-01, at `9f24b1236`)** were
+    unanswered; recommended answers taken: the new top shows at the first
+    resolution prompt after the last enclosing announcement is paid (mana
+    activation concealment ends at paid costs); a loyalty ability stores one
+    combined signed loyalty cost once locked. See plan Pass 11.
