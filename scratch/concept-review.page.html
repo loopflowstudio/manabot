@@ -1,14 +1,14 @@
 <h1>MTG-587 checkout-to-verification review</h1>
 
-<p>This review follows a card and mechanics edit from a fresh worktree through local verification, the merge gate and the build-machine decision. It covers <code>41b49baeb</code> against <code>origin/main</code> at <code>8a44f87b9</code>. The biggest mismatch is which edit asks for proof. Local verification and CI now agree on what counts as passing the clone-allocation regression. The local plan selects it when someone edits the test itself and omits it when they edit the clone it measures.</p>
+<p>This review follows a card and mechanics edit from a fresh worktree through local verification, CI and the build-machine decision. It covers <code>8c2f85efe</code> against <code>origin/main</code> at <code>8a44f87b9</code>. The largest remaining mismatch is in local verification: the clone-allocation check runs when the clone changes, but the Cargo manifests that enable the counting allocator can change without selecting it.</p>
 
-<h2>One edit, one check, one retry</h2>
+<h2>Open, edit, verify, retry</h2>
 
 <ol>
-  <li>Open a worktree, edit a card and the shared mechanic it needs, and run <code>uv run --no-sync python scripts/verify_plan.py run --base HEAD</code> from the checkout root. The installed Loopflow hook can seed Cargo from an idle sibling. Cargo decides what to rebuild.</li>
-  <li>The diff picks the active card tests and shared rules checks. If the mechanic also changes how a position is cloned, the plan should add the existing allocation check. The command should use the workspace's Cargo configuration all the way through the Rust checks and the Python extension build.</li>
-  <li>Suppose a clone starts copying each object's printed characteristics. The exact allocation check should fail, naming the regression, even if every gameplay assertion still passes. A removed or ignored regression must also fail. The failed run should leave no passing receipt, and the last usable extension should still be available if the run stops before rebuilding it.</li>
-  <li>Restore definition sharing and rerun with the same base. Reuse the warm build artifacts, execute the same checks, and record a fresh receipt. CI runs the full suite and independently requires the same named allocation pass.</li>
+  <li>Open a worktree, edit a TLA card and its shared mechanic, then run <code>uv run --no-sync python scripts/verify_plan.py run --base HEAD</code> from the checkout root. The installed Loopflow hook can seed the workspace target from an idle sibling. An unseeded checkout follows the same workflow and Cargo builds the missing units.</li>
+  <li>The verifier resolves which card tests Cargo actually owns, runs the affected checks from <code>managym/</code>, and builds a fresh extension before any selected Python checks. An edit to <code>Game::clone</code> adds the exact clone-allocation check. An edit to its benchmark feature wiring should add that check too.</li>
+  <li>Suppose a Cargo manifest change keeps <code>benchmark</code> on the top package but drops the link to the engine feature. Ordinary tests can still pass. The named check should expose the missing allocation-counter functions locally and leave no passing receipt. A broken clone, missing witness or ignored witness should also leave no passing receipt.</li>
+  <li>Restore the feature link and rerun with the same base. Cargo reuses valid artifacts and the verifier requires a fresh passing result before writing the receipt. The previous extension is still available if the failure came before the new wheel was ready. CI runs the full suites and also requires the exact allocation test.</li>
 </ol>
 
 <h2>Do the concepts line up?</h2>
@@ -16,100 +16,108 @@
 <table>
   <thead><tr><th>What the developer does</th><th>Types, commands and records</th><th>Match</th><th>What the branch delivers</th></tr></thead>
   <tbody>
-    <tr><td>Open a usable worktree</td><td>Loopflow checkout hook, sccache registration, <code>.loopflow-seed</code> and Cargo fingerprints</td><td>Yes on the measured machine</td><td>The patched hook seeds <code>managym/target</code>. A cold target uses the same commands. The released install path belongs to LOO-1142.</td></tr>
-    <tr><td>Build with the workspace's configuration</td><td><code>Command.cwd</code>, Cargo metadata, nextest, Maturin and manual commands</td><td>No</td><td>The verifier and updated agent commands start native work in <code>managym/</code>. The engine README and card-batch handoff still send direct native builds through the repository root.</td></tr>
-    <tr><td>Rebuild the parts changed by the edit</td><td>Per-set crates, <code>managym-engine</code>, the <code>managym</code> extension and Cargo profiles</td><td>Yes</td><td>Binding edits reuse a warm engine. Shared state rebuilds its dependents. The extension continues to use the engine's Python feature.</td></tr>
-    <tr><td>Check affected cards and mechanics</td><td><code>CardTestOwnership</code>, <code>CardCheck</code>, Cargo targets, mounted modules and nextest passes</td><td>Yes</td><td>The verifier, benchmark and catalog guard derive ownership from active targets. State and rules changes select the card batch. Observation changes select observability and require its named effect test.</td></tr>
-    <tr><td>Prove a clone still shares card definitions</td><td><code>GameState</code>, <code>Game::clone</code>, <code>Object</code>, <code>ALLOCATION</code> and the CI Rust job</td><td>No</td><td>Both entry points require the same exact pass when called. Changing either clone owner alone leaves the allocation check out of the local plan.</td></tr>
-    <tr><td>Verify a saved position through restore and replay</td><td><code>GameSnapshot::restore_checked</code>, its replay implementation, the PyO3 adapter and native and Python tests</td><td>Yes</td><td>Edits to restore, replay and the snapshot adapter select the replay-divergence test and the Python rejection and recovery cases.</td></tr>
-    <tr><td>Retry a failed check or slot load</td><td>Fresh nextest reports, checkout digest, atomic extension replacement, staged slot writes and <code>.cache/verify-plan.json</code></td><td>Yes</td><td>Retries run fresh checks with warm artifacts. Python slot loads stage rows and outcomes before installing the games. Rust writer callbacks own their external side effects.</td></tr>
-    <tr><td>Install Python and identify the engine that generated evaluation evidence</td><td><code>src/extension.rs</code>, staged sdists, retained wheel sources and evaluation fingerprints</td><td>Yes for the tested distributions</td><td>The relocated entry point stays under <code>managym/src/</code>. The earlier release run tested Ubuntu and macOS installations on Python 3.12 and 3.13.</td></tr>
-    <tr><td>Choose where to run the next card change</td><td>Paired directed-test receipts, a full-verifier sample, Wave memory and the PR summary</td><td>No</td><td>The report and Wave memory lead with the state-and-card comparison. PR #696 still leads with an unedited checkout and links to the earlier report.</td></tr>
+    <tr><td>Open a usable worktree</td><td>Loopflow checkout hook, sccache registration, <code>.loopflow-seed</code> and Cargo fingerprints</td><td>Yes on the measured machine</td><td>Loopflow owns registration and seeding. The benchmark checks that the seed describes Cargo's effective target and that the serving daemon loaded the checkout. The released install path belongs to LOO-1142.</td></tr>
+    <tr><td>Build and test with the workspace configuration</td><td><code>Command.cwd</code>, Cargo metadata, nextest, Maturin and manual commands</td><td>No</td><td>The runner, engine guide and card-batch handoff use <code>managym/</code>. Their linked card test guide still leads with repository-root commands that miss workspace-local Cargo configuration.</td></tr>
+    <tr><td>Rebuild the parts changed by the edit</td><td>Per-set crates, <code>managym-engine</code>, the <code>managym</code> extension and Cargo profiles</td><td>Yes</td><td>The warm binding edit reuses the engine. Shared state still rebuilds downstream crates. The extension uses the engine's Python feature for engine-owned bindings.</td></tr>
+    <tr><td>Check affected cards and shared mechanics</td><td><code>CardTestOwnership</code>, <code>CardCheck</code>, active Cargo targets and nextest results</td><td>Yes</td><td>Verifier, benchmark and catalog guard follow Cargo's active target source. Rules and state select all card targets. Shared observation projections select the observability target and its named effect test.</td></tr>
+    <tr><td>Prove clones share card definitions after a clone or build change</td><td><code>GameState</code>, <code>Game::clone</code>, <code>Object</code>, the counting allocator and <code>ALLOCATION</code></td><td>No</td><td>The test and both clone owners select the right check. The counting allocator and both feature-owning manifests select broad ordinary checks and omit the benchmark-feature run.</td></tr>
+    <tr><td>Retry a failed check or slot load</td><td>Fresh JUnit reports, Git-visible source digest, atomic extension replacement, staged slot writes and <code>.cache/verify-plan.json</code></td><td>Yes</td><td>Retries execute fresh checks on warm artifacts. Slot loads stage rows, outcomes and replacement games before publication. Snapshot edits exercise replay divergence and Python restore rejection.</td></tr>
+    <tr><td>Install Python and identify the engine that wrote evaluation evidence</td><td><code>src/extension.rs</code>, staged sdists, retained wheel sources and evaluation fingerprints</td><td>Yes for the tested distributions</td><td>The entry point is retained under <code>managym/src/</code>. The release run at <code>27f7d276c</code> tested Ubuntu and macOS installations with Python 3.12 and 3.13.</td></tr>
+    <tr><td>Know what the merge gate runs and how long it takes</td><td>CI selector, the Rust job's full suite and allocation check, and the eight-minute runner budget</td><td>No</td><td>The CI selection table omits the three tooling-script exceptions. The latest completed timing cited for a successful Rust job is 601 s. The newer review-head job was still running at the timing check.</td></tr>
+    <tr><td>Choose where the next card edit should build</td><td>Paired directed-test receipts, full-verifier sample, Wave memory and PR summary</td><td>Yes</td><td>Both the PR and Wave memory lead with the measured state-and-card workload. The laptop remains the default, with staggered builds and the mini as first overflow after preparation.</td></tr>
   </tbody>
 </table>
 
-<h2>Select the allocation check where the clone can change</h2>
+<h2>Make the allocation check follow the code that enables it</h2>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p><strong>At the reviewed revision.</strong> Edit <code>Game::clone</code> or <code>Object</code> and the local planner chooses the shared rules path plus the card batch. The integration test file alone has a route to <code>ALLOCATION</code>. CI already selects its Rust job for either implementation edit.</p>
-    <lf-diff path="scripts/verify_plan.py" lines="349-364"></lf-diff>
-    <lf-diff path="scripts/verify_plan.py" lines="381-393"></lf-diff>
-    <lf-file path="managym/src/flow/game.rs" lines="1223-1234"></lf-file>
-    <lf-file path="managym/state/src/game_object.rs" lines="677-694"></lf-file>
+    <p><strong>At the reviewed revision.</strong> There are two branches for selecting the same check. One covers the clone owners. The other covers the regression file. <code>managym/Cargo.toml</code> forwards <code>benchmark</code> to <code>managym-engine</code>, but manifest-only edits fall through to the ordinary checks.</p>
+    <lf-diff path="scripts/verify_plan.py" lines="310-317"></lf-diff>
+    <lf-diff path="scripts/verify_plan.py" lines="360-365"></lf-diff>
+    <lf-file path="managym/Cargo.toml" lines="41-46"></lf-file>
+    <lf-file path="managym/src/allocator.rs" lines="96-114"></lf-file>
   </slot>
   <slot name="after">
-    <p><strong>Proposed.</strong> Attach the existing check to edits at the concrete clone owners as well as to edits of the test. Keep their shared rules and card coverage. Both callers use the current <code>RustCheck</code> and its required pass. A regular card edit keeps its existing route.</p>
+    <p><strong>Proposed.</strong> Give the named check one place to match the regression, both clone owners, the counting allocator and the two manifests that wire its feature. Keep the broad checks where they already apply. A regression-file-only edit still runs the named check alone. Local verification and CI continue to use the same feature, required test and fresh-report check.</p>
     <lf-diff path="scripts/verify_plan.py" lines="156-163"></lf-diff>
-    <lf-diff path="scripts/verify_plan.py" lines="524-537"></lf-diff>
+    <lf-diff path="scripts/verify_plan.py" lines="526-537"></lf-diff>
     <lf-diff path=".github/workflows/ci.yml" lines="109-116"></lf-diff>
     <lf-file path="managym/tests/content_pack_clone_allocations.rs" lines="153-164"></lf-file>
   </slot>
 </lf-component>
 
-<p>I evaluated the planner against isolated changes in the existing checkout. Each row passes only the stated path to <code>build_plan</code>.</p>
+<p>Probing the real planner with each path separately produced the following selections. The existing nextest fixture also exercised a failing, removed, ignored and renamed test through both the local and CI entry points, followed by a successful retry.</p>
 
 <table>
-  <thead><tr><th>Changed path</th><th>Current local plan</th><th>Recommended local plan</th></tr></thead>
+  <thead><tr><th>Edited file</th><th>Current plan</th><th>Proposed plan</th></tr></thead>
   <tbody>
-    <tr><td><code>managym/src/flow/game.rs</code></td><td>Card batch and representative cross-layer checks</td><td>Add the named allocation check</td></tr>
-    <tr><td><code>managym/state/src/game_object.rs</code></td><td>Card batch and representative cross-layer checks</td><td>Add the named allocation check</td></tr>
-    <tr><td><code>managym/tests/content_pack_clone_allocations.rs</code></td><td>Named allocation check</td><td>Named allocation check</td></tr>
+    <tr><td><code>managym/cards/src/tla.rs</code></td><td>TLA card tests</td><td>TLA card tests</td></tr>
+    <tr><td><code>managym/src/flow/game.rs</code> or <code>managym/state/src/game_object.rs</code></td><td>Broad checks and clone allocation</td><td>Broad checks and clone allocation</td></tr>
+    <tr><td><code>managym/tests/content_pack_clone_allocations.rs</code></td><td>Clone allocation</td><td>Clone allocation</td></tr>
+    <tr><td><code>managym/src/allocator.rs</code></td><td>Broad checks</td><td>Broad checks and clone allocation</td></tr>
+    <tr><td><code>managym/Cargo.toml</code> or <code>managym/src/Cargo.toml</code></td><td>Broad checks</td><td>Broad checks and clone allocation</td></tr>
   </tbody>
 </table>
 
-<p>The existing nextest fixture confirms that a failing, ignored, removed or renamed regression fails through both entry points, and that restoring the exact test passes again. A second fixture rejects a report that contains a different passing test. Use those same cases for a plan selected by an implementation-only edit. An ordinary state-and-card edit outside the clone owners should retain its current check set.</p>
+<p>A disposable two-crate Cargo fixture reproduced the feature break. After removing the engine feature from the top crate's <code>benchmark</code> list, the ordinary test exited 0. The allocation command exited 101 with a missing function. Restoring the link made the same allocation command pass. A verifier regression should exercise that manifest-only failure and retry, including receipt publication after repair. Running the check in every broad plan would also cover the manifests and charge ordinary state-and-card edits for a benchmark build.</p>
 
-<h2>What the timings support</h2>
+<h2>What the measurements justify</h2>
 
-<p>On the M4 Max, seeding saved a median 4.24 s per pair from checkout to a directed TLA pass after a state and card edit. The arm medians were 59.75 s cold and 52.11 s seeded. All seeded builds reused 59 Cargo units. The two later cold windows each recorded 45 shared Rust cache hits, and the first recorded zero. The three pairs measure the installed workflow under variable load and shared cache activity. The earlier 11.87 s to 5.10 s comparison was an unedited checkout.</p>
+<p>Fixing the target location first made the fresh-checkout experiment possible without changing Rust package boundaries. On the M4 Max, seeding saved a median 4.24 s per pair from checkout to the directed TLA pass after a state and card edit. The arm medians were 59.75 s cold and 52.11 s seeded. All seeded builds reused 59 Cargo units. The two later cold windows each recorded 45 shared-cache hits, and the first recorded zero. These three pairs measure the workflow under the observed machine load and cache conditions. The 11.87 s to 5.10 s result covers an unedited checkout. <a href="https://github.com/loopflowstudio/manabot/pull/696">PR #696</a></p>
 <lf-diff path="docs/benchmarks/worktree-seeding.md" lines="1-33"></lf-diff>
 
-<p>Retain the current test profile. Whole-profile incrementality helped a repeat state-and-card edit but slowed several first passes. Keep the Python crate split for its measured binding-edit benefit, from 34.90 s to 8.54 s in the warm extension rebuild. Both split revisions rebuilt the same number of Cargo units on the state-and-card edit.</p>
+<p>Retain the current test profile. Whole-profile incrementality helped a repeat state-and-card edit and slowed several first passes. Keep the Python crate split for the measured warm binding rebuild, from 34.90 s to 8.54 s. Both revisions rebuilt 23 Cargo units for the state-and-card test. The module boundary is worth keeping for binding edits. The next engine split would need evidence from an edit whose rebuild it can avoid.</p>
 <lf-diff path="docs/benchmarks/engine-rebuild.md" lines="13-28"></lf-diff>
 <lf-diff path="docs/benchmarks/engine-rebuild.md" lines="97-113"></lf-diff>
 
-<p>Keep heavy builds staggered on the M4 Max and use the mini as the first overflow option after preparation. A single seeded full-verifier run took 234.18 s. There is no paired cold full-verifier run or measured mini or Linux rental throughput. The earlier Ubuntu Rust job took 601 s against the 480 s target. The job at the reviewed head was still running when checked. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46831485159/job/143289629050">Earlier Rust job</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46837741469/job/143310526753">Rust job at reviewed head</a></p>
+<p>Keep heavy builds staggered on the M4 Max. The full seeded verifier took 234.18 s in one sample. The build-capacity figures project demand from serial runs. The mini and Linux rental options still lack measured build throughput, so the choice to prepare the mini for overflow comes before a rental decision.</p>
 <lf-diff path="docs/benchmarks/engine-rebuild.md" lines="154-171"></lf-diff>
 <lf-diff path=".lf/wave/infra/MEMORY.md" lines="209-236"></lf-diff>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Run the clone allocation test for edits to the clone owners" recommendation="Fix here">
-  <p>Use the named check for <code>flow/game.rs</code> and <code>state/src/game_object.rs</code> edits alongside the existing broad plan. Add the selection to the current plan so failure and recovery use the same receipt lifecycle as other checks. Putting a benchmark-feature build on every state edit would charge ordinary card work for an allocation check whose implementation it does not touch. CI can keep running the exact check on its full Rust job.</p>
+<lf-component name="decision" id="f1" title="1. Exercise the allocation check after edits to its Cargo feature wiring" recommendation="Fix here">
+  <p>Extend the local selector that this branch owns. Give the clone owners, allocator, feature manifests and regression file one route to <code>ALLOCATION</code>. Cover a manifest-only change that breaks forwarding, then restore it and verify a passing receipt. The check guards the benchmark build and its use of the counting allocator as well as the implementation it measures.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Make manual native build instructions use the Cargo workspace" recommendation="Fix here">
-  <p>A disposable crate that required workspace-local rustflags failed with exit 101 from a parent directory using <code>--manifest-path</code> and passed from its Cargo directory. The implementation skill and AGENTS already use the workspace. The engine README adds a workspace-local binding check immediately before sending the matching wheel build back to the root. The development guide does the same for the final card-batch Rust checks. Give each of these native commands the workspace context, refer to the AGENTS rebuild instructions for extension replacement, and keep Python commands at the checkout root. Setting only a target directory would leave the compiler flags unresolved.</p>
-  <lf-diff path=".lf/skills/implement.md" lines="18-25"></lf-diff>
-  <lf-file path="managym/README.md" lines="433-451"></lf-file>
-  <lf-file path="docs/development.md" lines="453-470"></lf-file>
+<lf-component name="decision" id="f2" title="2. Use the Cargo workspace in the card test guide" recommendation="Fix here">
+  <p>The development and engine guides both link to the card guide that this branch edits. Its direct card and effect-witness commands start at the repository root with <code>--manifest-path</code>. A disposable Rust crate that requires a workspace-local compiler flag exited 101 through that entry point and 0 from the workspace directory. Put the direct Cargo and nextest examples in <code>managym/</code>. The root-level Python guard already hands Cargo the correct directory.</p>
+  <lf-file path="managym/cards/tests/cards/README.md" lines="3-11"></lf-file>
+  <lf-file path="managym/cards/tests/cards/README.md" lines="105-113"></lf-file>
+  <lf-diff path="docs/development.md" lines="453-468"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Use the state-and-card evidence in the PR's machine decision" recommendation="Fix here">
-  <p>Update the existing PR description to match the report and Wave memory. Lead with the paired 4.24 s saving on the state-and-card edit and describe the whole-verifier duration as one sample. Keep the earlier unedited result labeled as such. Giving the single full-verifier duration as a cache speedup would require an equivalent cold sample. The machine choice can stand on the measured local workload while alternate-host throughput is unknown. <a href="https://github.com/loopflowstudio/manabot/pull/696">PR #696</a></p>
+<lf-component name="decision" id="f3" title="3. Document the tooling scripts' actual merge-gate selection" recommendation="Fix here">
+  <p>Feeding only <code>scripts/verify_plan.py</code> to the selector enabled Rust and Python Unit. <code>scripts/card_tests.py</code> shares that rule. <code>scripts/bench_card_rebuild.py</code> selected Python Unit alone. The development guide lists those scripts under Integration. Add the explicit exceptions to the table so changing a gate tool has a predictable set of jobs.</p>
+  <lf-diff path=".github/ci/select-tests.sh" lines="29-37"></lf-diff>
+  <lf-file path="docs/development.md" lines="574-581"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Verify the released Loopflow hook on a fresh checkout" recommendation="File Task">
-  <p>LOO-1142 owns nested Cargo target discovery and alternate targets. After release, reinstall the hook, compare the seed record with Cargo's effective target and observe reuse in a directed test. This branch measures the patched machine copy. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a></p>
+<lf-component name="decision" id="f4" title="4. Close the Rust job timing against the eight-minute budget" recommendation="Fix here">
+  <p>The successful Ubuntu Rust job at <code>27f7d276c</code> took 601 s, with 572 s in the main nextest step. At <code>07ddabf6b</code> that step completed in 282 s and the run was canceled during the separate allocation step. The reviewed head's job was still in progress when checked. Keep the complete job time and step times together at acceptance. If a complete run exceeds 480 s, attribute the cost before changing the build or test layout. The historical 601 s run predates the standalone allocation step. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46831485159/job/143289629050">Completed run</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46838424194/job/143312778424">Canceled run</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46839272105/job/143315693547">Reviewed head</a></p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Verify a released hook install on a fresh worktree" recommendation="File Task">
+  <p>LOO-1142 owns nested and alternate Cargo targets. After its release, reinstall the hook and check that the seed receipt names Cargo's effective target, the daemon loads the worktree, and the directed test reuses Cargo units. This branch's paired measurements use the locally patched installation. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a></p>
 </lf-component>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Clone allocation scope">
-  <p>Where should an implementation-only clone edit run its allocation regression?</p>
-  <button data-value="a">1a. Run it locally for edits to the clone owners and at the gate (recommended)</button>
-  <button data-value="b">1b. Rely on the gate unless the test itself changed</button>
+<div data-choice="q1" data-label="1. Allocation feature changes">
+  <p>Where should the allocation check run after an edit to either feature-owning manifest?</p>
+  <button data-value="a">1a. Add the existing named check to the local plan and keep it in CI (recommended)</button>
+  <button data-value="b">1b. Use the CI check for manifest edits</button>
 </div>
 
-<div data-choice="q2" data-label="2. Native command context">
-  <p>Which instructions should own the manual Rust and extension rebuild?</p>
-  <button data-value="a">2a. Use workspace-local Rust checks and link to the shared extension rebuild (recommended)</button>
-  <button data-value="b">2b. Keep separate root build examples with their own configuration instructions</button>
+<div data-choice="q2" data-label="2. Card command examples">
+  <p>Which entry point should the card guide teach for manual Cargo checks?</p>
+  <button data-value="a">2a. Use workspace-local commands throughout the guide (recommended)</button>
+  <button data-value="b">2b. Keep root commands for checkouts with default Cargo settings</button>
 </div>
 
-<div data-choice="q3" data-label="3. Evidence in the PR">
-  <p>Which result should lead the PR's checkout timing?</p>
-  <button data-value="a">3a. Lead with the paired state-and-card saving (recommended)</button>
-  <button data-value="b">3b. Keep the unedited checkout as the headline and add the edited series separately</button>
+<div data-choice="q3" data-label="3. Rust job timing">
+  <p>Which evidence should close the Rust job budget for this work?</p>
+  <button data-value="a">3a. Use a complete job at the reviewed revision or its verification fix (recommended)</button>
+  <button data-value="b">3b. Carry the earlier over-budget result into the acceptance decision</button>
 </div>
