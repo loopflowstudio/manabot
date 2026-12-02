@@ -50,7 +50,7 @@ effect), CR 603.4 (intervening if), CR 704.4.
   split search, three cards to hand, granted, false intervening if, Katara,
   copy (`resolution_tests.rs`).
 
-- Pass 6 (PENDING): `check_state_triggers` snapshots only command sources
+- Pass 6 (c0e84c38b): `check_state_triggers` snapshots only command sources
   and permanents whose state-trigger leaf holds (`state_trigger_may_hold`);
   `tome-draws`/`ogre-draws` bench. 16 Tomes 3.1× → ~2× the Ogre control
   ([report](report.md#mtg-611-pass-6-state-check-cost)); the per-draw index
