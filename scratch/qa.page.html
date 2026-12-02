@@ -1,0 +1,54 @@
+<h1>MTG-609 QA: explicit joins in real use</h1>
+<p>Release extension rebuilt from <code data-no-check>8d585e5c9</code>. Every scenario ran through the installed CLI, Etude training, <code>manabot sim</code>, Academy in headless Chromium and the LLM text renderer, not test fixtures. Nothing broke, so this run changed no code; it added the steps it worked out to <code>.lf/qa/checkpoints.md</code>.</p>
+
+<h2>1. New user trains, resumes and plays a fresh model</h2>
+<pre>etude train manabot/recipes/local.py --experiment qa609 --config '{"record_games": 1}' --until updates=2   # 11 s, exit 0
+architecture: "world": "ur-lessons-vs-gw-allies", "explicit_joins": true
+new tensors: continuation.parent_projection.{0,2}.*, slice_projections.{actions,relations,stack}.weight,
+             buffer/semantic_cards.slice_{keys,lengths,rows,tokens}
+etude train … --resume --until updates=4    # exit 0, wrote 00000003/00000004
+manabot sim (checkpoint both seats, 4 games, 1 thread): Hero 1, Villain 3, Timeouts 0
+etude train … --config '{"backend":"mlx"}'   # exit 0; its checkpoint plays 2 Torch sim games, Timeouts 0</pre>
+
+<h2>2. Torch and MLX agree on real positions</h2>
+<p>Seeded games with policy-sampled actions; each decision scored by both backends from the same file.</p>
+<pre>fresh (explicit_joins=True): 497 decisions, max |Δp| 5.96e-08, max |Δv| 2.4e-07
+  frames 356 over 224 decisions; asks=1 138; has parent 57; reads_own_program 81;
+  ability slice 41; mode slice 20; reference positions 228; truncated 0
+legacy pinned pilot (False):  222 decisions, max |Δp| 5.96e-08, max |Δv| 3.4e-08
+tests/model/test_pinned_pilot.py: passed (legacy outputs unchanged)</pre>
+
+<h2>3. Returning user: legacy checkpoints and warm starts</h2>
+<pre>legacy run (flag off): architecture metadata omits explicit_joins, as main writes it
+warm start fresh  → fresh-default recipe: trains
+warm start legacy → legacy recipe:        trains
+warm start legacy → fresh-default recipe: refused
+  etude: pretrained model settings differ from requested arm (explicit_joins: False -> True);
+  set the requested model to the pretrained policy's values</pre>
+<p>The refusal names the field and the fix. A user who warm-starts last week's checkpoint from an unchanged recipe meets it once.</p>
+
+<h2>4. Academy</h2>
+<p><code>/api/opponents</code> lists fresh-torch, fresh-mlx, legacy-pilot and the hosted TLA Trophies u1000 (0.3.0), all <code>available: true</code>. Browser games against fresh-torch and legacy-pilot ran with no console or page errors; the scripted human stopped at the attack draft, as the Academy notes predict.</p>
+<lf-component name="before-after">
+  <div slot="before"><p>fresh-torch opponent, turn 5</p><img src="qa/fresh-torch-game.png" width="600"></div>
+  <div slot="after"><p>legacy-pilot opponent: Invasion Reinforcements trigger resolved</p><img src="qa/legacy-pilot-game.png" width="600"></div>
+</lf-component>
+<p><code>managym academy replay</code> of a game recorded by this branch's training run opens (257 positions):</p>
+<img src="qa/replay.png" width="600">
+<p>A game recorded by managym 0.3.0 is refused with <code>record cards differ … Open it with managym 0.3.0</code>. This branch leaves card definitions unchanged (its <code>state/</code> edits are a refactor and a <code>serde(skip)</code> field), so the refusal predates it.</p>
+
+<h2>5. LLM text</h2>
+<pre>5 random-action games: 1035 decisions rendered, 0 failures, 338 with an asking frame</pre>
+
+<h2>6. Cost on the real path</h2>
+<pre>evaluate_observation (encode + prepare + forward), 1 CPU thread, same 1035 positions, warm pass:
+legacy (flag off) median 2.242 ms  mean 2.741 ms
+explicit joins    median 2.548 ms  mean 3.067 ms   (+14% median)</pre>
+<p>Measured on a shared laptop and indicative only; the first pass varied by 2×. This is consistent with the preparation-cost question already open for ship review (questions 3g / Q2).</p>
+
+<h2>Result</h2>
+<ul>
+<li>Works: fresh training (Torch, MLX), resume, sim, Torch↔MLX parity on live positions, legacy loading in every surface, warm starts with a clear refusal, Academy listing, play and replay, LLM text.</li>
+<li>Not reached: CUDA (bf16, <code>bucketed_shapes</code>, <code>live_tokens</code>), which needs a rented GPU; a returning-user checkpoint written by <code>main</code>'s own build (this run used the branch's flag-off writer and the 0.3.0 hosted model instead).</li>
+<li>Still open, worst first: explicit joins cost about 14% more per single CPU decision here (fresh-default budget, Q2); a returning user warm-starting a legacy checkpoint from an unchanged recipe has to set <code>explicit_joins=False</code>.</li>
+</ul>
