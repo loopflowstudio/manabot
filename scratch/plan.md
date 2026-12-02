@@ -133,3 +133,14 @@ Release `bench_steps`/`bench_search` (no `benchmark` feature), base `b97334650` 
 Digests differ (steps base 9897414478134187774 vs branch 14376018159429316568; search base 12945150739141146268 / 16432375288198849020 / 200128212830785895 vs branch 10922039126271956452 / 2451713630975542384 / 8584956419611041454). Expected: the branch moves the match-state hash to v37 and adds definitions that shift name-ordered ids, so Engine Budget will need `scripts/engine_budget.py record --reason`. `bench_states` was not run (host load ~17 on 16 cores); no new-card shape was measured. Routed `clean`.
 
 `bench_states` follow-up (load ~8 on 16 cores): the example no longer compiled after Slice 9 added `CardMoved::visible`; the harness's synthetic hand-to-battlefield move now sets `visible: true`. Ran `duplicate-tokens`, `diverse-mana`, `mixed-life-gain`, `collector-food`, `triggers`, `blast-discard`, `myojin-discard`, `diverse-statics`, `graveyard-routes`, `profile-hand` at 4,8,16, and the four with the steepest search growth against base `b97334650`. Work counters are identical to base except discard trigger scanning: `myojin-discard` `step:resolve` `trigger_sources` 0 → 9/17/33 and resolution search 0 → 68/132/260, linear in discarded cards (2N+1 per batch); `blast-discard` search `trigger_sources` +4/+8/+2. Steep search rows (`diverse-mana`, `profile-hand`, `diverse-statics`) match base and are the documented residuals. No FRA-specific recipe was added. Routed `clean`.
+
+## card-perf (2026-12-02, after Slice 13 and the main sync)
+
+Release `bench_steps`/`bench_search` (no `benchmark` feature), merge base `037af29bc` vs `8ba41ed0d`, same host, `/usr/bin/time -l` retired instructions (load ~25 on 16 cores; instruction counts are load-invariant):
+
+| benchmark | base | branch | change |
+|---|---|---|---|
+| bench_steps | 37,118,766,348 | 36,142,114,683 | -2.6% |
+| bench_search | 646,485,503,898 | 615,529,009,547 | -4.8% |
+
+Digests are the same pair as the 2026-11-30 run (base steps 9897414478134187774, branch 14376018159429316568; search base 16432375288198849020 / 12945150739141146268 / 200128212830785895, branch 10922039126271956452 / 8584956419611041454 / 2451713630975542384): Slices 11–13 changed no benchmark behavior; the move is the v37 hash and shifted definition ids, to adopt with `scripts/engine_budget.py record --reason`. `bench_states` `myojin-discard`, `blast-discard`, `triggers`, `mixed-life-gain`, `duplicate-tokens` at 4,8,16: no layer's summed work counters grow more than 5× across the 4× size range. Routed `clean`.
