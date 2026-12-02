@@ -245,6 +245,13 @@ covering statistics, exposure replay, catalog identity and Academy recovery.
 The first paired Engine Budget run matched every replay digest. Its slowest
 search reply took 1.887 s against a 1.865 s limit. The catalog-kind change
 on main also missed that same timing check at 1.854 s against 1.849 s.
+After the footprint fix, Linux Rust and simulation CI passed. Engine
+Budget again matched every digest and missed only the worst-reply limit
+(1.876 s against 1.857 s). Priority and resolution cast offers now reuse
+the same evaluated cast prohibitions throughout each decision. All 30
+selected debug casting and semantic replay tests passed. Seventeen Python
+checks passed on the rebuilt wheel, including authored authority, parity,
+choice navigation and the pinned pilot. The public API matched its snapshot.
 
 ## Proposed follow-on Tasks
 

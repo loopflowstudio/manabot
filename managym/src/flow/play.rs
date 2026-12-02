@@ -767,7 +767,12 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
-        self.check_cast_prohibitions(player, object, cast)?;
+        self.check_cast_prohibitions(
+            player,
+            object,
+            cast,
+            &self.layer_board().play_rules[player.0].cast_prohibitions,
+        )?;
         if self.cast_needs_x_announcement(object, cast) {
             self.pending_choice = Some(PendingChoice::AnnounceX {
                 player,
@@ -870,20 +875,16 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
+        prohibitions: &[CardPredicate],
     ) -> Result<(), AgentError> {
-        if self.with_layer_board(|board| board.play_rules[player.0].cast_prohibitions.is_empty()) {
+        if prohibitions.is_empty() {
             return Ok(());
         }
         if self.cast_needs_x_announcement(object, cast) {
             if self.legal_x_values(player, object, cast).is_empty() {
                 return Err(AgentError("no legal value of X".into()));
             }
-        } else if self.with_layer_board(|board| {
-            cast.prohibited_by(
-                &self.state[object],
-                &board.play_rules[player.0].cast_prohibitions,
-            )
-        }) {
+        } else if cast.prohibited_by(&self.state[object], prohibitions) {
             return Err(AgentError("the spell can't be cast".into()));
         }
         Ok(())
