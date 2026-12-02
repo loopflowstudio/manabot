@@ -106,6 +106,7 @@ struct Projection<'a> {
     scene: Scene,
     prompt_program: Program,
     prompt_operand: usize,
+    prompt_arrows: Vec<(ArrowRole, usize)>,
 }
 
 impl Projection<'_> {
@@ -182,6 +183,9 @@ impl Projection<'_> {
                 game.observed_permanent_definition(self.viewer, perm),
                 vec![],
             );
+            for counter in perm.counters.iter() {
+                self.scene.rows[row].programs.push(program(&counter)?);
+            }
             self.targets.insert(Target::Permanent(id), row);
             self.cards.insert(perm.object, row);
         }
@@ -314,16 +318,20 @@ impl Projection<'_> {
         }
         // Only departed targets are materialized while binding an instruction.
         let reference = self.game.target_reference(target, self.viewer);
-        let row = self.row(
+        let row = self.reference_row(reference.definition);
+        self.targets.insert(target, row);
+        row
+    }
+
+    fn reference_row(&mut self, definition: Option<u32>) -> usize {
+        self.row(
             RowData::Card(Card {
                 zone: 0,
                 viewer_owns: 0,
             }),
-            reference.definition.map(CardDefId),
+            definition.map(CardDefId),
             vec![],
-        );
-        self.targets.insert(target, row);
-        row
+        )
     }
 
     fn object_arrow(&mut self, source: usize, object: ObjectId, role: ArrowRole) {
@@ -375,6 +383,7 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
         cards: HashMap::new(),
         prompt_program: vec![],
         prompt_operand: 0,
+        prompt_arrows: Vec::new(),
         scene: Scene {
             rows: vec![],
             about: None,
@@ -401,6 +410,15 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
         operand: view.prompt_operand as i32,
     };
     let program = std::mem::take(&mut view.prompt_program);
-    view.row(RowData::Prompt(prompt), None, program);
+    let source = view.row(RowData::Prompt(prompt), None, program);
+    for (role, target) in view.prompt_arrows {
+        view.scene.arrows.push(Arrow {
+            role: role.word(),
+            source,
+            target,
+            instruction: vec![],
+            operand: 0,
+        });
+    }
     Ok(view.scene)
 }

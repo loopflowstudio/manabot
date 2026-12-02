@@ -103,3 +103,15 @@ word for an Adventure or Omen and its separate definition reference for a
 modal back face. Monica Rambeau and Photon both have empty spell effects, so
 their cast offers exercise the face reference alone. Use Tidal Haven for the
 land case.
+
+## Pass 2b replacement orders
+
+Use the affected player or permanent as the prompt's subject. A separate arrow
+identifies the damage source or the source of the counter placement. For a
+resolved prevention shield, focus the offer on the protected permanent and
+give the creating spell its own definition operand. Fog Bank with Fleeting
+Flight exercises both replacements on the same permanent.
+
+The CR 616 fixture supplies its own prevent-one rule. For the Torch check,
+Fated Firepower cast at X=1 and Twinflame Tyrant give a Lightning Bolt two
+printed rules with observable, order-dependent outcomes.

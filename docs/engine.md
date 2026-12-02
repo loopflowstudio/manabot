@@ -2097,6 +2097,16 @@ before a damage doubler applies. Lifelink uses the damage actually dealt by
 each source. Angels of Vitality replace that source's gain before the damage
 batch commits.
 
+At a damage or counter replacement choice, Scene points the prompt at the
+recipient. It shows the proposed amount and the source the chooser can see.
+Damage records whether it is combat damage. Counter placement records the
+counter kind, who places it, its original cause (effect, cost or turn action),
+and whether an earlier replacement has modified it. Each offer points to the
+permanent supplying or carrying the replacement and gives its rule. For
+example, an opponent facing a Lightning Bolt, Twinflame Tyrant and Fated
+Firepower with one fire counter can choose which rule applies first. Doubling
+first deals seven damage. Adding one first deals eight.
+
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
 with a `PaymentCost` (mana, waterbend taps against a generic obligation, or
 life) and `if_paid` / `if_declined` effect lists. `PaymentProgress` owns the payer, the

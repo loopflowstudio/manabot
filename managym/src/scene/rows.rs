@@ -26,9 +26,15 @@ words!(ArrowRole {
     Target,
     Watches,
     Remembers,
-    PreparedBy
+    PreparedBy,
+    Source,
+    PlacedBy
 });
-words!(EventWord { DiesOrIsExiled });
+words!(EventWord {
+    DiesOrIsExiled,
+    Damage,
+    CounterChange
+});
 words!(PromptKind {
     Priority,
     Modes,
@@ -40,7 +46,8 @@ words!(PromptKind {
     DeclareBlocker,
     CastDuringResolution,
     AnnounceX,
-    PayMana
+    PayMana,
+    OrderReplacement
 });
 words!(OfferRole {
     Cast,
@@ -62,7 +69,9 @@ words!(OfferRole {
     Face,
     CastFree,
     X,
-    Pay
+    Pay,
+    ApplyReplacement,
+    CreatedBy
 });
 
 #[pyclass(frozen, get_all)]
