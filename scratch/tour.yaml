@@ -1,23 +1,23 @@
-at: 208e60ac7e8eee16d6977ad94672e1ca3e32577c
+at: 736a319c163dd15ab17423862e90e1db9bd4867e
 first:
   - path: docs/training.md
     why: Run record contract and continuation behavior
   - path: manabot/training/state/run_record.py
-    why: Resolved settings, attempt history, and portable inputs
+    why: Shared settings, attempt history, inputs, and parent saves
+  - path: manabot/training/loops/self_play.py
+    why: Clock setup and record writes after collector admission
+  - path: manabot/training/state/continuation.py
+    why: Exact restored folder and historical observation settings
   - path: manabot/infra/config.py
     why: Explicit model fields and legacy checkpoint defaults
   - path: manabot/model/architecture.py
     why: Historical projection used by existing architecture receipts
   - path: manabot/training/learning.py
     why: Default z-loss and serialized learning settings
-  - path: manabot/training/loops/self_play.py
-    why: Saved settings and records at collector admission
   - path: manabot/training/rollout/collection.py
     why: Native roster and run record share one digest
-  - path: manabot/training/state/continuation.py
-    why: Semantic comparison of saved observation settings
   - path: tests/training/test_self_play_loop.py
-    why: Run reconstruction, resume, and continued child coverage
+    why: Implicit clocks, changed settings, snapshots, and continued children
   - path: tests/training/test_mlx_continuation.py
     why: Failed root replay preserves the previous records
   - path: tests/model/test_attention_stabilization.py

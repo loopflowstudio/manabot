@@ -9,9 +9,9 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–2 are committed. The post-implementation concept review
+Passes 1–3 are committed. The post-implementation concept review
 (`scratch/concept-review.page.html`, ab262d9a5, against origin/main `ea3c1fffa`)
-found seven `Fix here` gaps in the run record, scheduled as passes 3–4 below.
+found seven `Fix here` gaps in the run record. Pass 4 remains.
 Realign (2026-12-01) corrected the stabilizer evidence in `docs/learning.md`
 and `docs/observation-and-model.md` to the interim receipt.
 
@@ -183,27 +183,9 @@ a genuinely changed backend still conflicts. Implement checks
 
 - **Pass 1 complete in `47099345f`.** Explicit serialization, stabilizer defaults, historical receipts, learning admission on resume.
 - **Pass 2 complete in `208e60ac7`.** Run records and exact inputs after root admission; targeted tests and local `etude train` resume passed.
+- **Pass 3 complete in `736a319c1`.** One projection for full attempt settings and rewards, implicit and declared clocks, snapshot requirements, and the continued parent's save. Nine targeted tests passed, including the MLX root refusal. Local `etude train` reached update 1 and resumed to 2 with the same `config.json`. The public API snapshot matched.
 
-### Pass 3 — attempts record what actually ran (next)
-
-1. Move target resolution after Etude's clock is established in `self_play`
-   and `fresh_iteration` (`manabot/training/loops/self_play.py:1257`). Test
-   `track()` with the implicit clock and with an explicitly declared one.
-2. Build each attempt from the resolved-settings projection used for
-   `config.json` (`manabot/training/state/run_record.py`); delete the
-   execution-field list. Add dirty-source marker beside the commit.
-3. Resolve `RewardConfig` once; collector and record use that value. Record
-   caller-supplied snapshot inputs as required with available provenance.
-4. Continued child records the parent continuation coordinate.
-5. Update `docs/training.md`'s loop excerpt (~line 405–460): it still calls
-   removed `parent_checkpoint` and omits the run-record boundary.
-- Tests: two-attempt run changing `transitions` 4→8 and `checkpoint_weights`
-  to raw shows both in attempt 2; target-only retry at the same update; refused
-  replay preserves earlier records; child whose start update collides with a
-  different parent's save number.
-- Teaches: whether one projection covers every admitted setting.
-
-### Pass 4 — exact input identity and fresh_iteration parity
+### Pass 4 — exact input identity and fresh_iteration parity (next)
 
 1. Policy durable locator (Etude input artifact ref, else companion);
    `learner_digest` over byte identities, not worker paths. Tests: milestone
