@@ -1,4 +1,4 @@
-at: c6b6deb454e4b5cef0ad541b0c0ff6de52087581
+at: 29bd4fadd82a3b368ed2c498f2aba9f36bbb7a72
 first:
   - path: scratch/report.md
     why: Coverage totals, first runs, and proposed follow-on work
@@ -17,7 +17,7 @@ first:
   - path: docs/evaluation.md
     why: Viewer frame versions in recorded games
   - path: docs/observation-and-model.md
-    why: Previous-turn casts, orientation, and naming scopes
+    why: Previous-turn seat, casts, orientation, and naming scopes
   - path: managym/state/src/ability.rs
     why: Copy selectors, cast target filters, and turn history
   - path: managym/state/src/card.rs
@@ -41,7 +41,9 @@ first:
   - path: managym/src/flow/decision.rs
     why: Order copies, name cards, and split piles
   - path: managym/src/flow/turn.rs
-    why: Retain preceding casts and exhaust history
+    why: Record the preceding active seat beside its turn's casts
+  - path: managym/src/state/hash.rs
+    why: Version the match identity that includes the preceding seat
   - path: managym/src/flow/knowledge.rs
     why: Preserve reveal evidence before objects move
   - path: managym/src/flow/selection_sampling.rs
@@ -65,11 +67,11 @@ first:
   - path: academy/ui/src/lib/board/Rail.svelte
     why: Inspect the selected stack entry
   - path: managym/src/agent/observation_encoder.rs
-    why: Encode turn counts, orientation, and naming scope
+    why: Encode turn counts, preceding seat, orientation, and naming scope
   - path: managym/src/cards/token_renames.rs
     why: Preserve established learning tokens
   - path: managym/src/python/observation_batch/archive.rs
-    why: Read packed rows from the preceding layout
+    why: Restore both earlier packed turn-state layouts
   - path: managym/src/flow/target_authority_tests.rs
     why: Verify only the completed copy joins the stack
   - path: managym/cards/tests/cards/dka.rs
@@ -87,7 +89,7 @@ first:
   - path: tests/model/test_catalog_naming.py
     why: Score artifact groups over their eligible names
   - path: tests/env/test_observation_batch_archive.py
-    why: Exercise the preceding packed layout
+    why: Pin both earlier layouts and the current round trip
   - path: conformance/README.md
     why: Reproduce semantic and match parity receipts
 hide:

@@ -771,6 +771,54 @@ Unstable Shapeshifter and three learning-token witnesses. The build took
 semantic receipts, catalog-wide guards, full Rust suite, and Python and
 Academy checks remain for Pass 11.
 
+## Pass 11 preceding active seat
+
+The cast history now carries the preceding active player, including a
+turn with zero casts and an extra turn taken by the same player. The
+public ID reaches JSON, Academy and LLM text. Policy v11 appends a
+viewer-relative flag, and the archive reader restores both prior v11
+layouts with the flag clear. The match-state hash contract is v39.
+
+The first full debug build caught two synthetic mana-payment activations
+that predated the copy capture field. Both now use the shared activation
+constructor. The same repair commit scopes the browser's tapped-card
+check to battlefield cards and replaces the growing-catalog cutoff
+fixture with a land offer after two legal casts. The cutoff and pool
+identity checks passed on the existing extension. The Python protocol
+models matched the updated schema.
+
+The next build found that the exhaustive turn-state census still expected
+36 fields. Its 37th row maps the stored seat to the observation flag.
+The preceding-seat test, layout width, catalog name token guard and
+nested payment test passed in the debug engine binary.
+
+The v39 semantic ledger records 14 replay cases, 3,161 Commands and 15
+phase-overlap rows. The replay identities and content digest moved.
+The case inventory, command counts, outcomes and coverage fields equal
+the v38 receipt. Bounded fuzzing passed all 32 cases and 7,285 Commands.
+
+The rebuilt CPython 3.13 extension reports the same catalog digest as
+the native v39 receipt. The public API snapshot check passed. Replaying
+the Academy fixtures reached all four demo decisions and all five
+choice-navigation prompts with the recorded offers. The new authored
+authority receipt preserves all 174 selected offers and Commands, the
+summary counts, and the winner.
+
+Live, headless and replay execution agreed at all 175 authored
+checkpoints, including 1,050 viewer projection checks and both stale
+reference rejection witnesses. All 410 Python checks passed across
+the model, archive, catalog, text, policy cutoff, runtime admission and
+Academy suites. This included the pinned pilot. Release Playwright
+passed both Precision demos and both mana-payment viewport tests.
+Formatting and lint checks passed on the changed Rust and Python files.
+
+The full debug Rust run passed 2,819 tests across 61 binaries with five
+skips (nextest run `76012291-9456-4fa8-9a15-189f4d334978`). It includes
+the ledger, Scryfall shell and printing checks, the catalog observability
+guards and the frozen v39 replays. GitHub CI for the new commits runs
+during delivery. The inherited workspace-wide formatting and strict
+Clippy diagnostics remain documented above.
+
 ## Remaining mechanics
 
 The 84 `needs` rows reference 70 mechanics. The 52 MTG-589 rows reference

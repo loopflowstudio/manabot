@@ -284,3 +284,15 @@ retained ability from the source's unfinalized layer view.
 - Take MTG-543's affected-object selector now. Keep indefinite copies in the
   existing object form. The layer-1 record and durations move together in
   MTG-543, which also updates copy ordering, observations, and state identity.
+
+## Pass 11 preceding active seat
+
+- Store the outgoing active player with the cast lists in `TurnCasts`.
+  Project its public ID and mark the matching viewer-relative policy row.
+  Opening observations omit the ID and carry two zero flags.
+- Keep both prior packed v11 layouts readable. The reader appends a zero flag
+  to archives from before the seat was stored, since their rows cannot identify
+  it after an extra turn.
+- Use two named creature offers and an excluded land offer for the heuristic
+  cutoff witness. This position keeps the choice at the boundary as the
+  catalog grows.
