@@ -30,10 +30,7 @@ point. The env supplies its acting seat and published offers. This gives a
 live native action to execute while the full Scene layout is still being
 decided. The model only admits the pooled-mana decision for this slice.
 
-The playable Epiphany fixture represents nonempty subsets as one native choice
-per subset. Its printed program and padded catalog cost are measured in
-`plan.md`. Review how to represent the five printed modes before binding Scene
-arrows or persisting a catalog based on these choices.
+The first Epiphany fixture used a subset index. Pass 1b replaced it with printed-order picks before any Scene recording was written.
 
 ## Concept review 2026-12-02 (modal choice), taken headlessly
 
@@ -41,3 +38,11 @@ Q1a convert Azula Always Lies with Epiphany; Q2a printed-order mode picks for
 spells and triggers (changes Bumi's trigger offers); Q3a single-mode spells on
 `chosen_modes`. Reversible until a Scene recording or capture exists; see
 `plan.md` "Concept review 2026-12-02".
+
+
+## Pass 1b compatibility choices
+
+For v16, keep the existing `mode` field for zero or one choice. Write
+`chosen_modes` in printed order when several bullets are chosen. Keep the
+existing learning tokens for a modal rule's delimiters so extracting the
+shared Rust type changes only Epiphany and Azula in the printed catalog.
