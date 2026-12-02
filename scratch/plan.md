@@ -66,6 +66,13 @@ MTG-485 comparative prior-art scope.
   agreed (design-note recovery only for changed shared mechanisms). Verified:
   `check_loopflow_workflows.py` passes; `lf help card-implement` reads it.
 
+## Status
+
+Concept review at `2641f88fe` (base `8857f06e5`) found the slice 5 finding
+resolved and no further mismatch across the six coverage skills. No
+implementation work remains; next is release/ship review. Deferred findings:
+none.
+
 ## Card / engine / performance surfaces
 
 - **Touched surfaces:** `.lf/skills/*.md` (now including `card-perf.md` in slice 4) and `scratch/plan.md` only.
