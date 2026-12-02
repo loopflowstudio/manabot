@@ -3,13 +3,15 @@
 //! the same type a card prints, so copy effects treat tokens and cards alike. Effects
 //! create a token by its key, and each carries the Scryfall id of its first
 //! token printing, or `None` when it has none.
+use managym_cards_shared::tarmogoyf_printed;
 use managym_state::{
     ability::{
         Ability, Effect, EffectValue, ObjectSelector, Per, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, BlockRestriction, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, StaticAbility, TokenDefinition,
+        PrintedCharacteristics, Restriction, StaticAbility, StaticRestriction, StaticScope,
+        TokenDefinition,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -117,7 +119,63 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         phyrexian_goblin_1_1_r(),
         raccoon_3_3_g(),
         cat_beast_2_2_w(),
+        saproling(),
+        dwarf_berserker(),
+        boo(),
+        token(
+            "token.tarmogoyf",
+            "f26e1f55-284c-4540-bf5c-ebc7ab9687ab",
+            tarmogoyf_printed(),
+        ),
     ]
+}
+
+fn saproling() -> TokenDefinition {
+    token(
+        "token.saproling",
+        "61587ac5-0cfe-4e5d-baa2-c9a458e40474",
+        creature(
+            face("Saproling", [CardType::Creature], &["Saproling"], ""),
+            1,
+            1,
+            [Color::Green],
+        ),
+    )
+}
+
+fn dwarf_berserker() -> TokenDefinition {
+    token(
+        "token.dwarf_berserker",
+        "142bbbe1-4446-4d80-b82d-0df8ef17eac1",
+        creature(
+            face(
+                "Dwarf Berserker",
+                [CardType::Creature],
+                &["Dwarf", "Berserker"],
+                "",
+            ),
+            2,
+            1,
+            [Color::Red],
+        ),
+    )
+}
+
+fn boo() -> TokenDefinition {
+    token(
+        "token.boo",
+        "c49e8e79-8673-41c2-a1ad-273c37e27aca",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            keywords: Keywords::of(&[Keyword::Trample, Keyword::Haste]),
+            ..creature(
+                face("Boo", [CardType::Creature], &["Hamster"], "Trample, haste"),
+                1,
+                1,
+                [Color::Red],
+            )
+        },
+    )
 }
 
 /// A token's printed name, type line and text; callers add the rest.
@@ -291,9 +349,11 @@ fn rat() -> TokenDefinition {
         "token.rat",
         "1e0205f2-25c1-403b-b408-56e3f2d63b4d",
         PrintedCharacteristics {
-            statics: vec![StaticAbility::BlockRestriction(
-                BlockRestriction::CantBlock(CardPredicate::default()),
-            )],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                kind: Restriction::CantBlock,
+                scope: StaticScope::This,
+                unless: None,
+            })],
             ..creature(base, 1, 1, [Color::Black])
         },
     )

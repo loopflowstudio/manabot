@@ -401,3 +401,97 @@ fn audit_target_gaining_hexproof_during_resolution_is_still_affected() {
         1
     );
 }
+
+#[test]
+fn cr_608_2d_cannot_choose_to_sacrifice_without_a_creature() {
+    use crate::support::{
+        inspect::card_of,
+        play::{cast_card, choose, resolve_top, spend_colorless},
+    };
+    use managym::state::ability::Condition;
+
+    for has_creature in [false, true] {
+        let mut s = five_color_setup(&["Gray Ogre", "Day of Judgment"]);
+        let sacrifice = has_creature.then(|| {
+            let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            card_of(&s, creature)
+        });
+        let spell = move_to_hand(&mut s, "Day of Judgment");
+        s.game_mut().state[spell].spell_effects = vec![
+            Effect::may_sacrifice(CardPredicate::creature(), false),
+            Effect::If {
+                condition: Condition::Moved,
+                then: vec![],
+                otherwise: vec![Effect::LoseLife {
+                    player: PlayerSelector::You,
+                    amount: EffectValue::Fixed(4),
+                }],
+            },
+        ];
+        s.game_mut().skip_trivial = false;
+        cast_card(&mut s, spell);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        if let Some(card) = sacrifice {
+            let mut pay = s.clone();
+            select_card(&mut pay, card);
+            pay.assert_life(0, 20);
+            assert_eq!(zone_of(&pay, card), Some(ZoneType::Graveyard));
+            choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        }
+        s.assert_life(0, 16);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+}
+
+#[test]
+fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, until_end_of_turn},
+        inspect::{card_of, zone_of},
+        play::{cast_card, settle, spend_colorless},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectSelector, Scope},
+        effect::Modification,
+        mana::Color,
+        predicate::CardPredicate,
+        zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Day of Judgment", "Runeclaw Bear"]);
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let card = card_of(&s, bear);
+    until_end_of_turn(
+        &mut s,
+        bear,
+        Modification::SetColors([Color::White, Color::Black].into()),
+    );
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    for (predicate, expected_zone) in [
+        (
+            CardPredicate {
+                colors_any: vec![Color::Black],
+                ..CardPredicate::creature()
+            },
+            ZoneType::Graveyard,
+        ),
+        (
+            CardPredicate::creature().and_not(CardPredicate {
+                colors_any: vec![Color::Black],
+                ..Default::default()
+            }),
+            ZoneType::Battlefield,
+        ),
+    ] {
+        let mut branch = s.clone();
+        branch.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
+            Scope::Battlefield,
+            predicate,
+        ))];
+        cast_card(&mut branch, spell);
+        spend_colorless(&mut branch);
+        settle(&mut branch);
+        assert_eq!(zone_of(&branch, card), Some(expected_zone));
+    }
+}

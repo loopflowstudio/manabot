@@ -112,11 +112,13 @@ fn foundations_5f_stromkirk_noble() {
 /// "This creature can't block": an untapped Interloper is never asked to
 /// block, while its controller's other creature is.
 #[test]
-fn foundations_5f_vampire_interloper() {
+fn cr_113_2a_vampire_interloper_cannot_block() {
     use crate::support::game::clear_summoning_sickness;
     use crate::support::play::attack_with;
     use managym::flow::turn::StepKind;
-    use managym::state::card::Keyword;
+    use managym::state::card::{
+        Keyword, Restriction, StaticAbility, StaticRestriction, StaticScope,
+    };
     let mut s = five_color_setup(&["Vampire Interloper", "Gray Ogre"]);
     let interloper = s.force_permanent_on_battlefield(1, "Vampire Interloper");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -127,6 +129,15 @@ fn foundations_5f_vampire_interloper() {
         .characteristics(interloper)
         .keywords
         .has(Keyword::Flying));
+    assert!(s
+        .game()
+        .characteristics(interloper)
+        .static_abilities
+        .contains(&StaticAbility::Restriction(StaticRestriction {
+            kind: Restriction::CantBlock,
+            scope: StaticScope::This,
+            unless: None,
+        })));
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, attacker);
     let blocks = crate::walk_block_declaration(&mut s);

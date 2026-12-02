@@ -105,6 +105,7 @@ def test_spew_flame_resolution_grants_only_the_smaug_profile() -> None:
         action for action in exile.actions if action.description.startswith("Cast ")
     ]
     assert creature in recast.description and adventure not in recast.description
+    assert "from exile on an adventure" in recast.description
     assert "permanent spell only" in exile.text
     assert_packed_columns(
         env.observation_for_player(actor), "actions", "play_route", "spell_profile"
