@@ -1,16 +1,29 @@
-at: b6fde6ec1ee1a0943ad18b4c3a2d8a3b2b13988e
+at: a24b421cea7a5994beff197db92049256eeaa538
 first:
   - path: docs/benchmarks/engine-rebuild.md
-    why: Profile decision, first edits and dev artifact reuse
+    why: Profile and crate decisions with comparable measurements
   - path: docs/benchmarks/worktree-seeding.md
     why: Timings, registration checks and reproduction
   - path: docs/development.md
     why: Installed hook and current Cargo profiles
+  - path: managym/extension.rs
+    why: Python entry and policy input move here
+  - path: managym/Cargo.toml
+    why: Shared PyO3 version and the extension feature
+  - path: managym/src/agent/vector_env/slots.rs
+    why: A single vector call admits and publishes slots
+  - path: managym/src/python/deck_bindings.rs
+    why: Deck and format classes keep native method implementations
   - path: scripts/bench_card_rebuild.py
-    why: Paired checkout and profile benchmarks
+    why: Paired seeding, Cargo profile and binding benchmarks
   - path: tests/infra/test_bench_card_rebuild.py
-    why: Profile override, resource timing and cache checks
+    why: Profile override, resource timing and cold-build checks
+hide:
   - path: docs/benchmarks/engine-rebuild.json
-    why: Per-command build and profile receipts
+    why: Generated Cargo profile samples
+  - path: docs/benchmarks/python-split.json
+    why: Generated binding and state-and-card samples
+  - path: docs/benchmarks/python-split-cold.json
+    why: Generated workspace compile samples
   - path: docs/benchmarks/worktree-seeding.json
-    why: Per-checkout Cargo and cache receipts
+    why: Generated checkout and cache samples
