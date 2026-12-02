@@ -121,13 +121,13 @@ describe('subjectInspection', () => {
 
   it('reads the object the line names, not the first of its name', () => {
     expect(subjectInspection('Beast Token', of(85), at(trample, plain), cards))
-      .toEqual({ name: 'Beast Token', text: '', permanent: 85, card: null });
+      .toEqual({ name: 'Beast Token', text: '', permanent: plain });
     expect(subjectInspection('Beast Token', of(83), at(trample, plain), cards))
-      .toEqual({ name: 'Beast Token', text: 'Trample', permanent: 83, card: null });
+      .toEqual({ name: 'Beast Token', text: 'Trample', permanent: trample });
   });
 
   it('shows only the name once the object has left, or for a name-only line', () => {
-    const gone = { name: 'Beast Token', text: null, permanent: null, card: null };
+    const gone = { name: 'Beast Token', text: null };
     // After 83 leaves, a link to it never borrows 85's text, and vice versa.
     expect(subjectInspection('Beast Token', of(83), at(plain), cards)).toEqual(gone);
     // A restored track whose labels carry no subjects.
@@ -141,6 +141,6 @@ describe('subjectInspection', () => {
   it('reads a card in a zone the line names', () => {
     const card = { id: 11, name: "Ajani's Pridemate", zone: 'HAND', text_box: 'Whenever you gain life…' } as CardState;
     expect(subjectInspection("Ajani's Pridemate", of(11), at(), new Map([[11, card]])))
-      .toEqual({ name: "Ajani's Pridemate", text: 'Whenever you gain life…', permanent: null, card: 11 });
+      .toEqual({ name: "Ajani's Pridemate", text: 'Whenever you gain life…', card });
   });
 });

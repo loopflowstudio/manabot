@@ -435,12 +435,14 @@ def test_new_token_name_text_starts_from_its_old_spelling() -> None:
         old = {
             "record_token_keys": np.array([text(n) for n in learned], dtype=np.int64),
             "record_token_rows": np.arange(1, 1 + len(learned), dtype=np.int64),
-            "tokens": np.zeros((1, 1), dtype=np.int64),
-            "lengths": np.zeros(1, dtype=np.int64),
+            "tokens": np.array([[1]], dtype=np.int64),  # The writer's Ally subtype.
+            "lengths": np.array([1], dtype=np.int64),
         }
+        running = buffers.copy()
         table, binding = rebind_program_tokens(
-            weights, old, dict(buffers), 4, [], lambda value: value
+            weights, old, running, 4, [(0, 0)], lambda value: value
         )
+        assert running["tokens"][0, 0] == 1
         return table, binding.new_tokens
 
     # Historical writer: bare `Ally`, and `Elf Warrior` before its text rename.

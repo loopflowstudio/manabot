@@ -7,17 +7,12 @@
    */
   import { artUrl, loadArt } from '$lib/card-art';
   import { cardFace, nameRequest } from '$lib/card-faces.svelte';
-  import type { CardState, PermanentState } from '$lib/types';
-  import { counterTerms, labelText, ptProvenance, signed } from './inspect';
+  import { counterTerms, labelText, ptProvenance, signed, type InspectSubject } from './inspect';
   import { badgeReading, badgesOf, type Badge } from './badges';
   import Pips from './Pips.svelte';
   import ManaText from './ManaText.svelte';
 
-  interface Props {
-    name: string;
-    text: string | null;
-    permanent?: PermanentState | null;
-    card?: CardState | null;
+  interface Props extends InspectSubject {
     castTerms?: string[];
     /** The name of the attacker this permanent blocks. */
     blocks?: string | null;
@@ -25,11 +20,9 @@
     enteredUnder?: string | null;
     /** Art height in px; the docked pane uses a shorter strip. */
     art?: number;
-    /** `name` titles an ability whose source is not shown, not a card: no face or art is looked up. */
-    ability?: boolean;
   }
 
-  let { name, text, permanent = null, card = null, castTerms = [], blocks = null, enteredUnder = null, art = 128, ability = false }: Props = $props();
+  let { name, text, permanent, card, castTerms = [], blocks = null, enteredUnder = null, art = 128, ability = false }: Props = $props();
 
   // A known card in hand is its deck entry; anything else may share its name.
   const of = $derived(nameRequest(card, permanent));

@@ -34,16 +34,20 @@ const requested = new Set<string>();
 const batches: Record<NameRequest, string[]> = { card: [], object: [] };
 const key = (of: NameRequest, name: string): string => `${of}:${name}`;
 
-async function load(names: string[], of: NameRequest): Promise<void> {
+export async function fetchCardFaces(names: readonly string[], of: NameRequest): Promise<Record<string, CardFace>> {
   const params = new URLSearchParams({ of });
   names.forEach(name => params.append('names', name));
-  let found: Record<string, CardFace> = {};
   try {
     const response = await fetch(`/api/card-faces?${params}`);
-    if (response.ok) found = await response.json() as Record<string, CardFace>;
+    if (response.ok) return await response.json() as Record<string, CardFace>;
   } catch {
     // A face is decoration beside the projection; without one the card shows its name.
   }
+  return {};
+}
+
+async function load(names: string[], of: NameRequest): Promise<void> {
+  const found = await fetchCardFaces(names, of);
   for (const name of names) faces.set(key(of, name), found[name] ?? null);
 }
 

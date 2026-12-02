@@ -6,7 +6,6 @@ import type { CardState, ExperienceFrame, PermanentState } from '$lib/types';
 import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, NO_VISIBLE_ZONE_CARDS, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
 import { decidesBy, shortName } from '$lib/opponent-name';
 import { counterTerms, inspected, offeredCards, permissionTerms, stackInspection, type InspectBoard, type InspectSelection } from './inspect';
-import { historyScope } from './replay';
 import { targetNamer } from './recent';
 import type { HistoryLine, HistoryTurn } from './history';
 import type { Segment } from './tell';
@@ -550,9 +549,9 @@ describe('the spell being cast', () => {
     const view = boardView(twoOpts(true), PLAYERS);
     expect(view.stack.map(item => [item.entry.id, item.card?.id])).toEqual([[85, 73], [84, 23]]);
     const text = view.stack[0].card?.text_box ?? null;
-    expect(view.stack.map(stackInspection)).toEqual([
-      { name: 'Opt', text, permanent: null, card: 73 },
-      { name: 'Opt', text, permanent: null, card: 23 },
+    expect(view.stack.map(stackInspection)).toMatchObject([
+      { name: 'Opt', text, card: { id: 73 } },
+      { name: 'Opt', text, card: { id: 23 } },
     ]);
   });
 
@@ -561,8 +560,8 @@ describe('the spell being cast', () => {
     expect(view.stack.map(item => [item.entry.id, item.card])).toEqual([[85, null], [84, null]]);
     // Each still previews by its recorded name, with no card's text or ids.
     expect(view.stack.map(stackInspection)).toEqual([
-      { name: 'Opt', text: null, permanent: null, card: null },
-      { name: 'Opt', text: null, permanent: null, card: null },
+      { name: 'Opt', text: null },
+      { name: 'Opt', text: null },
     ]);
   });
 
@@ -593,7 +592,7 @@ describe('the spell being cast', () => {
     expect(departed.source).toBeNull();
     expect(stackSubjectName(departed)).toBeNull();
     // Unlike an unjoined spell, a departed source's ability is titled by its kind and quotes its text.
-    expect(stackInspection(departed)).toEqual({ name: 'Activated ability', text: 'You gain 3 life', permanent: null, card: null, ability: true });
+    expect(stackInspection(departed)).toEqual({ name: 'Activated ability', text: 'You gain 3 life', ability: true });
   });
 
   /** Cityscape Leveler (card 8, stack 94) under its cast trigger (stack 95). */
@@ -706,13 +705,13 @@ describe('the spell being cast', () => {
     const scope = 'replay:game:viewer:0|recorded';
     const beast: InspectSelection = { kind: 'line', line: 'seq-40', segment: 1, scope };
     const counter: InspectSelection = { kind: 'line', line: 'seq-41', segment: 1, scope };
-    expect(inspected(beast, inspectBoard(stop, [], { history: later }))).toEqual({ name: 'Beast Token', text: '', permanent: 85, card: null });
-    expect(inspected(counter, inspectBoard(stop, [], { history: later }))).toMatchObject({ name: 'Counterspell', text: 'Counter target spell.', card: 9 });
+    expect(inspected(beast, inspectBoard(stop, [], { history: later }))).toMatchObject({ name: 'Beast Token', text: '', permanent: { id: 85 } });
+    expect(inspected(counter, inspectBoard(stop, [], { history: later }))).toMatchObject({ name: 'Counterspell', text: 'Counter target spell.', card: { id: 9 } });
     // Rewound past both lines: the dock is empty, so no face or art is asked for.
     expect(inspected(beast, inspectBoard(stop, [], { history: earlier }))).toBeNull();
     expect(inspected(counter, inspectBoard(stop, [], { history: earlier }))).toBeNull();
     // Forward again: the same viewer, line of play, line and segment restore it.
-    expect(inspected(beast, inspectBoard(stop, [], { history: later }))).toMatchObject({ name: 'Beast Token', permanent: 85 });
+    expect(inspected(beast, inspectBoard(stop, [], { history: later }))).toMatchObject({ name: 'Beast Token', permanent: { id: 85 } });
     // A consequence line is found under its move; a segment that names no card shows nothing.
     expect(inspected(beast, inspectBoard(stop, [], { history: turnOf({ ...reveal, children: [creation] }) }))).toMatchObject({ name: 'Beast Token' });
     expect(inspected({ ...beast, segment: 0 }, inspectBoard(stop, [], { history: later }))).toBeNull();
@@ -726,7 +725,7 @@ describe('the spell being cast', () => {
     const rotated = structuredClone(stop);
     [rotated.projection.agent, rotated.projection.opponent] = structuredClone([stop.projection.opponent, stop.projection.agent]);
     expect(inspectBoard(rotated).scope).not.toBe(inspectBoard(stop).scope);
-    expect(inspected(pinned, inspectBoard(rotated, [], { history }))).toMatchObject({ name: 'Beast Token', permanent: 85 });
+    expect(inspected(pinned, inspectBoard(rotated, [], { history }))).toMatchObject({ name: 'Beast Token', permanent: { id: 85 } });
     // Seat 1's private track numbers its own lines: the same id is another event.
     expect(inspected(pinned, inspectBoard(stop, [], { history, historyScope: 'replay:game:viewer:1|recorded' }))).toBeNull();
     expect(inspected(pinned, inspectBoard(stop, [], { history, historyScope: 'replay:game:viewer:0|line:1' }))).toBeNull();
@@ -737,17 +736,13 @@ describe('the spell being cast', () => {
     const { stop } = countered();
     // A non-Watch recording's rail reads one history at every position; the acting viewer alternates.
     const history = turnOf(line('seq-12', 'played', 'Island', 61));
-    const scope = `${historyScope('game', { kind: 'recording' })}|recorded`;
+    const scope = 'replay:game:history|recorded';
     const pinned: InspectSelection = { kind: 'line', line: 'seq-12', segment: 1, scope };
     const other = structuredClone(stop);
     [other.projection.agent, other.projection.opponent] = structuredClone([stop.projection.opponent, stop.projection.agent]);
     for (const frame of [stop, other, stop]) {
       expect(inspected(pinned, inspectBoard(frame, [], { history, historyScope: scope }))).toMatchObject({ name: 'Island' });
     }
-    // Watch's viewer tracks are each viewer's own.
-    const watch = (seat: number): string => historyScope('game', { kind: 'presentation', scope: `replay:game:viewer:${seat}` });
-    expect(watch(0)).not.toBe(watch(1));
-    expect(watch(0)).not.toBe(historyScope('game', { kind: 'recording' }));
   });
 
   it('shows a pinned Lesson with its rules text while the tray offers it, gone on a rewound board and back on returning', () => {
@@ -821,7 +816,7 @@ describe('the spell being cast', () => {
     const { stop } = countered();
     const pinned: InspectSelection = { kind: 'offered', id: 501, scope: `${stop.match_id}:0` };
     const items = [{ item: { entity: 501, incarnation: 0 }, label: 'Hill Giant' }];
-    expect(inspected(pinned, { ...inspectBoard(stop), offered: offeredCards([], items) })).toEqual({ name: 'Hill Giant', text: null, permanent: null, card: null });
+    expect(inspected(pinned, { ...inspectBoard(stop), offered: offeredCards([], items) })).toEqual({ name: 'Hill Giant', text: null });
     expect(inspected(pinned, inspectBoard(stop))).toBeNull();
   });
 
@@ -830,12 +825,12 @@ describe('the spell being cast', () => {
     const scope = `${stop.match_id}:0`;
     const pinned: InspectSelection = { kind: 'stack', entry: 95, scope };
     // While the Leveler is on the stack the trigger previews its source spell.
-    expect(inspected(pinned, inspectBoard(stop))).toMatchObject({ name: 'Cityscape Leveler', card: 8, permanent: null });
+    expect(inspected(pinned, inspectBoard(stop))).toMatchObject({ name: 'Cityscape Leveler', card: { id: 8 } });
     // Counterspell resolves: the trigger stays, its source link is gone, so it shows its own instructions.
     const after = structuredClone(stop);
     after.projection.agent.stack = [];
     after.projection.stack_objects = [{ ...stop.projection.stack_objects![1], source_object: undefined }];
-    expect(inspected(pinned, inspectBoard(after))).toEqual({ name: 'Triggered ability', text: stop.projection.stack_objects![1].label, permanent: null, card: null, ability: true });
+    expect(inspected(pinned, inspectBoard(after))).toEqual({ name: 'Triggered ability', text: stop.projection.stack_objects![1].label, ability: true });
     // The entry leaves: nothing is shown, not the Leveler and not its 8/8.
     expect(inspected(pinned, inspectBoard(now))).toBeNull();
   });
@@ -847,7 +842,7 @@ describe('the spell being cast', () => {
     [seatOne.projection.agent, seatOne.projection.opponent] = structuredClone([stop.projection.opponent, stop.projection.agent]);
     seatOne.projection.agent.hand = [{ ...stop.projection.opponent.stack[0], id: 41, zone: 'HAND' }];
     const pinned: InspectSelection = { kind: 'card', id: 41, scope: `${stop.match_id}:1` };
-    expect(inspected(pinned, inspectBoard(seatOne))).toMatchObject({ name: 'Counterspell', text: 'Counter target spell.', card: 41 });
+    expect(inspected(pinned, inspectBoard(seatOne))).toMatchObject({ name: 'Counterspell', text: 'Counter target spell.', card: { id: 41 } });
     expect(inspected(pinned, inspectBoard(stop))).toBeNull();
     // In scope but not drawn on the shown board: not even its name.
     expect(inspected({ ...pinned, scope: `${stop.match_id}:0` }, inspectBoard(stop))).toBeNull();
@@ -864,10 +859,10 @@ describe('the spell being cast', () => {
     const shown: InspectSelection = { kind: 'card', id: 42, scope };
     const open = [hidden, revealed];
     expect(inspected(secret, inspectBoard(stop))).toBeNull();
-    expect(inspected(secret, inspectBoard(stop, open))).toMatchObject({ name: 'Counterspell', card: 41 });
+    expect(inspected(secret, inspectBoard(stop, open))).toMatchObject({ name: 'Counterspell', card: { id: 41 } });
     // Open hands off again: the pin goes blank rather than keeping the closed reveal's name.
     expect(inspected(secret, inspectBoard(stop))).toBeNull();
-    for (const hand of [[], open, []]) expect(inspected(shown, inspectBoard(stop, hand))).toMatchObject({ name: 'Hill Giant', card: 42 });
+    for (const hand of [[], open, []]) expect(inspected(shown, inspectBoard(stop, hand))).toMatchObject({ name: 'Hill Giant', card: { id: 42 } });
   });
 
   /** Reassembling Skeleton activated from the graveyard: card 16, stack entry 85. */

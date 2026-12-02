@@ -331,9 +331,9 @@ function packIdentity(pack: typeof CURATED_PACK, name: string) {
 }
 
 export function resolveTreatment(name: string): ResolvedTreatment {
-  const pack = packIdentity(CURATED_PACK, name) ? CURATED_PACK : ELEMENTAL_WORLD_PACK;
-  const identity = packIdentity(pack, name);
-  if (identity) {
+  for (const pack of [CURATED_PACK, ELEMENTAL_WORLD_PACK]) {
+    const identity = packIdentity(pack, name);
+    if (!identity) continue;
     return {
       ...identity.treatment,
       source: 'pack',

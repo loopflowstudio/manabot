@@ -380,10 +380,11 @@ function sourceIndex(players: readonly PlayerState[]): SourceIndex {
  */
 function abilitySource(entry: StackEntryView, index: () => SourceIndex): PermanentState | CardState | null {
   if (entry.kind === 'spell') return null;
-  if (entry.source_object === undefined && entry.source_permanent === undefined) return null;
-  const { permanents, cards } = index();
-  if (entry.source_object !== undefined) return permanents.get(entry.source_object) ?? cards.get(entry.source_object) ?? null;
-  return entry.source_permanent === undefined ? null : permanents.get(entry.source_permanent) ?? null;
+  if (entry.source_object !== undefined) {
+    const { permanents, cards } = index();
+    return permanents.get(entry.source_object) ?? cards.get(entry.source_object) ?? null;
+  }
+  return entry.source_permanent === undefined ? null : index().permanents.get(entry.source_permanent) ?? null;
 }
 
 /**
@@ -461,7 +462,7 @@ export function stackName(item: StackItem): string {
  */
 export function stackSubject(item: StackItem, viewer: number): string {
   if (item.entry.kind === 'spell') return item.entry.label;
-  const kind = item.entry.kind.includes('trigger') ? 'triggered ability' : 'activated ability';
+  const kind = stackKind(item).toLowerCase();
   return `${item.entry.controller === viewer ? 'your' : "your opponent's"} ${kind}`;
 }
 

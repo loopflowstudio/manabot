@@ -129,10 +129,17 @@ export function permissionTerms(card: Pick<CardState, 'cast_permission' | 'cast_
 export interface InspectSubject {
   name: string;
   text: string | null;
-  permanent: number | null;
-  card: number | null;
+  permanent?: PermanentState;
+  card?: CardState;
   /** `name` titles a stack ability with no visible source rather than naming a card. */
   ability?: boolean;
+}
+
+function objectInspection(object: PermanentState | CardState): InspectSubject {
+  const text = object.text_box ?? null;
+  return 'tapped' in object
+    ? { name: object.name ?? 'Permanent', text, permanent: object }
+    : { name: object.name, text, card: object };
 }
 
 /**
@@ -151,15 +158,13 @@ export function subjectInspection(
 ): InspectSubject {
   const found = subjects.map(subject => {
     if (subject.incarnation !== 0) return null;
-    const permanent = permanents.get(subject.entity);
-    if (permanent) return permanent.name === name ? { text: permanent.text_box ?? null, permanent: permanent.id, card: null } : null;
-    const card = cards.get(subject.entity);
-    return card?.name === name ? { text: card.text_box ?? null, permanent: null, card: card.id } : null;
+    const object = permanents.get(subject.entity) ?? cards.get(subject.entity);
+    return object?.name === name ? object : null;
   });
   const [first] = found;
-  if (found.length === 1 && first) return { name, ...first };
-  const agreed = found.length > 1 && found.every(item => item !== null && item.text === first?.text);
-  return { name, text: agreed ? first?.text ?? null : null, permanent: null, card: null };
+  if (first && found.length === 1) return objectInspection(first);
+  const text = first?.text_box;
+  return { name, text: found.every(object => object?.text_box === text) ? text ?? null : null };
 }
 
 /**
@@ -223,7 +228,7 @@ export function offeredCards(tray: readonly TrayItem[], items: readonly Decision
 }
 
 /** The shown history line with this id, a move or one of its consequences. */
-export function historyLine(history: readonly HistoryTurn[], id: string): HistoryLine | null {
+function historyLine(history: readonly HistoryTurn[], id: string): HistoryLine | null {
   for (const turn of history) {
     for (const line of turn.lines) {
       if (line.id === id) return line;
@@ -240,13 +245,11 @@ export function historyLine(history: readonly HistoryTurn[], id: string): Histor
  * else the ability's kind and recorded text.
  */
 export function stackInspection(item: StackItem): InspectSubject {
-  const { card, source } = item;
-  if (card) return { name: card.name, text: card.text_box ?? null, permanent: null, card: card.id };
-  if (source && 'tapped' in source) return { name: source.name ?? 'Permanent', text: source.text_box ?? null, permanent: source.id, card: null };
-  if (source) return { name: source.name, text: source.text_box ?? null, permanent: null, card: source.id };
+  const object = item.card ?? item.source;
+  if (object) return objectInspection(object);
   // A spell whose card an older recording cannot single out keeps its recorded name, never another object's text or ids.
-  if (item.announcing || item.entry.kind === 'spell') return { name: item.entry.label, text: null, permanent: null, card: null };
-  return { name: stackKind(item), text: item.entry.label, permanent: null, card: null, ability: true };
+  if (item.announcing || item.entry.kind === 'spell') return { name: item.entry.label, text: null };
+  return { name: stackKind(item), text: item.entry.label, ability: true };
 }
 
 /**
@@ -268,17 +271,15 @@ export function inspected(selection: InspectSelection | null, board: InspectBoar
       const item = board.stack.find(row => row.entry.id === selection.entry);
       return item ? stackInspection(item) : null;
     }
-    case 'permanent': {
-      const permanent = board.permanents.get(selection.id);
-      return permanent ? { name: permanent.name ?? 'Permanent', text: permanent.text_box ?? null, permanent: permanent.id, card: null } : null;
-    }
+    case 'permanent':
     case 'card': {
-      const card = board.cards.get(selection.id);
-      return card ? { name: card.name, text: card.text_box ?? null, permanent: null, card: card.id } : null;
+      const objects = selection.kind === 'permanent' ? board.permanents : board.cards;
+      const object = objects.get(selection.id);
+      return object ? objectInspection(object) : null;
     }
     case 'offered': {
       const card = board.offered.find(item => item.id === selection.id);
-      return card ? { name: card.name, text: card.text, permanent: null, card: null } : null;
+      return card ? { name: card.name, text: card.text } : null;
     }
   }
 }

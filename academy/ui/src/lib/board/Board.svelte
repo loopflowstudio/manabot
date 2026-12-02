@@ -33,6 +33,7 @@
    * Live play also takes pointer drags (`drag.ts`): each drop goes where a
    * click goes, so a drag adds no choice a click or key cannot make.
    */
+  import type { CardFace } from '$lib/card-faces.svelte';
   import { onMount, setContext, untrack, type Snippet } from 'svelte';
   import ArtCredits from '$lib/components/ArtCredits.svelte';
   import ThemeSwitch from '$lib/components/ThemeSwitch.svelte';
@@ -88,7 +89,7 @@
   import { recentMarks, boardLines, turnOwners, type Endpoint, type RecentMarks } from './recent';
   import Plate from './Plate.svelte';
   import DeckTracker from './DeckTracker.svelte';
-  import { buildOpponentTracker, buildSelfTracker, loadTrackerCardFaces, type TrackerCardFace } from './deck-tracker';
+  import { buildOpponentTracker, buildSelfTracker, loadTrackerCardFaces } from './deck-tracker';
   import { autoTapNote, autoTapOffer, nextFullControl, type FullControlMode } from './auto-tap';
   import Rail from './Rail.svelte';
   import BoardCard from './BoardCard.svelte';
@@ -1172,8 +1173,8 @@
   const shown = $derived(inspected(inspectMode === 'dock' ? docked : hovered?.selection ?? null, {
     scope: inspectScope, stack: board.stack, permanents, cards, historyScope, history, offered,
   }));
-  const shownPermanent = $derived(shown?.permanent != null ? permanents.get(shown.permanent) ?? null : null);
-  const shownCard = $derived(shown?.card != null ? cards.get(shown.card) ?? null : null);
+  const shownPermanent = $derived(shown?.permanent);
+  const blocks = $derived(shownPermanent?.blocking !== undefined ? boardNames.get(shownPermanent.blocking) ?? null : null);
 
   function previewDecisionCard(entityId: number | null, element: HTMLElement | null): void {
     if (entityId === null || !element) { show(null, null); return; }
@@ -1182,7 +1183,7 @@
   }
 
   const playerName = (id: number): string => (id === boardProjection.agent.id ? you.name : opponent.name);
-  const castTerms = $derived(permissionTerms(shownCard,
+  const castTerms = $derived(permissionTerms(shown?.card ?? null,
     id => permanents.get(id)?.name ?? `permanent #${id}`,
     playerName));
   const enteredUnder = $derived(
@@ -1209,13 +1210,6 @@
     if (!item.card) { show(element && item.candidate ? { kind: 'offered', id: item.candidate.candidate_id } : null, element); return; }
     point(element ? [item.placed] : null);
     show(element ? { kind: 'card', id: item.card.id } : null, element);
-  }
-  function previewLine(line: string | null, segment: number, element: HTMLElement | null): void {
-    show(line !== null ? { kind: 'line', line, segment } : null, element);
-  }
-  /** A stack row inspects as its entry: its spell or live source, then its recorded instructions until it leaves. */
-  function previewStack(item: StackItem | null, element: HTMLElement | null): void {
-    show(item ? { kind: 'stack', entry: item.entry.id } : null, element);
   }
   function onStack(item: StackItem, element: HTMLElement): void {
     activate(item.entry.label, item.offers, element);
@@ -1554,7 +1548,7 @@
     lastAutoTappedHash = frame.frame_hash;
     onautotap(candidate.offer, autoTapNote(frame));
   });
-  let trackerFaces = $state.raw<Record<string, TrackerCardFace>>({});
+  let trackerFaces = $state.raw<Record<string, CardFace>>({});
   const trackerDefNames = $derived(boardProjection.definition_names ?? {});
   const selfTracker = $derived(buildSelfTracker(boardProjection.agent, trackerFaces, trackerDefNames));
   const oppTracker = $derived(buildOpponentTracker(boardProjection.opponent, trackerFaces, trackerDefNames));
@@ -1974,7 +1968,7 @@
   <div class="rail-slot" id="rail-choices">
     <Rail {view} stack={board.stack} {frame} {live} {line} {hint} {primaryText} {status} {whose} {thinking} {opponentChoosing} {workStarted} {interrupted} {canPassTurn} {history}
       opponentName={said} onact={act} onpassturn={passTurn} {paymentNote} onpointoffer={placed => point(placed ? [placed] : null)}
-      onstack={onStack} {stackSources} drop={snapped?.kind === 'entry' ? snapped.id : undefined} onpreviewline={previewLine} onpreviewstack={previewStack} {notices} over={finished}
+      onstack={onStack} {stackSources} drop={snapped?.kind === 'entry' ? snapped.id : undefined} oninspect={show} {notices} over={finished}
       {evidence} {moveMarks} {shownMoves} {onjump} recording={readOnly} {currentMove}
       onselectline={connection !== null ? selectHistoryLine : undefined}
       cursorLineIds={active.lineIds} cursorSourceSeq={active.sourceSeq}
@@ -2235,8 +2229,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrolling region must be reachable by keyboard) -->
   <section class="dock" aria-label="Inspect" data-testid="inspect-dock" tabindex="0">
     {#if shown}
-      <Inspect name={shown.name} text={shown.text} permanent={shownPermanent} card={shownCard} {castTerms} {enteredUnder}
-        ability={shown.ability} blocks={shownPermanent?.blocking !== undefined ? boardNames.get(shownPermanent.blocking) ?? null : null} art={72} />
+      <Inspect {...shown} {castTerms} {enteredUnder} {blocks} art={72} />
     {:else}
       <p class="type-body text-ink-3">Hover or focus a card to inspect it.</p>
     {/if}
@@ -2245,8 +2238,7 @@
 
 {#if inspectMode === 'float' && hovered && shown}
   <div class="preview" aria-hidden="true" style:left={`${hovered.x}px`} style:top={`${hovered.y}px`} data-testid="card-preview">
-    <Inspect name={shown.name} text={shown.text} permanent={shownPermanent} card={shownCard} {castTerms} {enteredUnder}
-      ability={shown.ability} blocks={shownPermanent?.blocking !== undefined ? boardNames.get(shownPermanent.blocking) ?? null : null} />
+    <Inspect {...shown} {castTerms} {enteredUnder} {blocks} />
   </div>
 {/if}
 

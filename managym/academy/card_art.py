@@ -21,12 +21,7 @@ from typing import Literal, TypedDict
 from urllib.request import Request, urlopen
 
 import managym
-from managym.academy.card_faces import (
-    NameRequest,
-    definitions_by_label,
-    name_match,
-    renamed_token_names,
-)
+from managym.academy.card_faces import NameRequest, definitions_by_label, name_match
 
 
 class ArtCredit(TypedDict):
@@ -49,8 +44,7 @@ def art_slug(name: str) -> str:
 @cache
 def names_by_slug() -> dict[str, str]:
     """The printed name each art slug stands for, retired token names included."""
-    names = list(definitions_by_label()) + list(renamed_token_names())
-    return {art_slug(name): name for name in reversed(names)}
+    return {art_slug(name): name for name in reversed(definitions_by_label())}
 
 
 def printing(slug: str, request: NameRequest) -> str | None:

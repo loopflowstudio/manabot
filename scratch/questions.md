@@ -140,3 +140,7 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 ## Card performance check (2026-12-02)
 
 40. Used the merge base with local main (`b593967e8`) for the release comparison. Its Git tree is identical to the merge base with origin/main (`4433cd324`).
+
+## Compress (2026-12-02)
+
+41. The two earlier `lf compress:` commits entered through the MTG-588 merge. Used the MTG-612 diff against its merge base with main for this first pass on the token changes.

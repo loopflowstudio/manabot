@@ -11,6 +11,7 @@
   import { tick, type Snippet } from 'svelte';
   import { decisionGroupDisclosureCopy, type DecisionGroupKind } from '$lib/decision-group';
   import type { ExperienceFrame } from '$lib/types';
+  import type { InspectChoice } from './inspect';
   import type { HistoryLine, HistoryTurn } from './history';
   import { committed, offerChoiceLabel, offerText, type PrimaryLabel } from './prompt';
   import { formatProbability, type OfferEvidence } from './replay';
@@ -49,11 +50,7 @@
     stackSources?: Set<number>;
     drop?: number;
     onstack: (item: StackItem, element: HTMLElement) => void;
-    /** Inspect a name in a line: its subjects are the objects it stands for, empty when only the name is known. */
-    /** Inspect a card name in a shown history line, by line id and segment index; null clears. */
-    onpreviewline: (line: string | null, segment: number, element: HTMLElement | null) => void;
-    /** Inspect a stack row by its entry; the board reads its spell, source or recorded text at the shown stop. */
-    onpreviewstack: (item: StackItem | null, element: HTMLElement | null) => void;
+    oninspect: (choice: InspectChoice | null, element: HTMLElement | null) => void;
     /** A row under the pointer or focus, whose payment the board may preview. */
     onpointoffer: (placed: PlacedOffer | null) => void;
     /** Why the board shows no planned taps for the payment, when the preview says. */
@@ -94,7 +91,7 @@
 
   let {
     view, stack: stackGiven, frame, live, line, hint, primaryText, status, whose, thinking, opponentChoosing, workStarted, interrupted, canPassTurn, history, opponentName,
-    stackSources, drop, onact, onpassturn, onstack, onpreviewline, onpreviewstack, onpointoffer, paymentNote, notices, over = false,
+    stackSources, drop, onact, onpassturn, onstack, oninspect, onpointoffer, paymentNote, notices, over = false,
     evidence = null, moveMarks = new Map(), shownMoves = new Set(), onjump, recording = false, currentMove = null, onselectline, cursorLineIds, cursorSourceSeq = null, draft, groupKind = null,
     catchingUp = false, walkCaption = '', walkProgress = null, onnow,
   }: Props = $props();
@@ -194,19 +191,9 @@
     return '';
   }
 
-  type Hover = { onmouseenter: (event: MouseEvent) => void; onmouseleave: () => void; onfocus: (event: FocusEvent) => void; onblur: () => void };
-
-  /** A name in a line inspects as that line's segment, read again from the history shown, never as a copied label. */
-  function hoverSegment(line: string, segment: number): Hover {
-    const show = (event: Event) => onpreviewline(line, segment, event.currentTarget as HTMLElement);
-    const hide = () => onpreviewline(null, 0, null);
-    return { onmouseenter: show, onmouseleave: hide, onfocus: show, onblur: hide };
-  }
-
-  /** A row inspects as its entry, never by a lookup of its title. */
-  function hoverStack(item: StackItem): Hover {
-    const show = (event: Event) => onpreviewstack(item, event.currentTarget as HTMLElement);
-    const hide = () => onpreviewstack(null, null);
+  function hover(choice: InspectChoice) {
+    const show = (event: Event) => oninspect(choice, event.currentTarget as HTMLElement);
+    const hide = () => oninspect(null, null);
     return { onmouseenter: show, onmouseleave: hide, onfocus: show, onblur: hide };
   }
 </script>
@@ -216,9 +203,9 @@
     {#if segment.card}
       {#if focusable}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_static_element_interactions (focus shows the card; a button would not wrap inside a line) -->
-        <span class="card-name" tabindex="0" {...hoverSegment(line.id, segIdx)}>{segment.text}</span>
+        <span class="card-name" tabindex="0" {...hover({ kind: 'line', line: line.id, segment: segIdx })}>{segment.text}</span>
       {:else}
-        <span class="card-name" {...hoverSegment(line.id, segIdx)}>{segment.text}</span>
+        <span class="card-name" {...hover({ kind: 'line', line: line.id, segment: segIdx })}>{segment.text}</span>
       {/if}
     {:else}
       <ManaText text={segment.text} size={13} />
@@ -346,7 +333,7 @@
                 data-travel-name={stackSubjectName(item) ?? stackName(item)}
                 aria-label={`${stackAccessibleName(item)}${provenance.map(tag => `, ${tag}`).join('')}${item.targets.length ? `, targeting ${item.targets.join(' and ')}` : ''}${damageHistory ? `. ${damageHistory}` : ''}, ${mine(item.entry.controller) ? 'yours' : opponentName + "'s"}${item.offers.length ? ` — ${item.offers.map(placed => placed.offer.label).join('; ')}` : ''}`}
                 onclick={event => onstack(item, event.currentTarget)}
-                {...hoverStack(item)}>
+                {...hover({ kind: 'stack', entry: item.entry.id })}>
                 <Thumb name={stackSubjectName(item)} />
                 <span class="entry-text">
                   <span class="entry-title">

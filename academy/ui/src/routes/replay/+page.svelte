@@ -29,7 +29,7 @@
   import { gameResult } from '$lib/board/result';
   import { shortName } from '$lib/opponent-name';
   import {
-    activeRibbonSeat, analysedEvidence, analysedMarks, analysisShownMoves, bottomSeat, choosingSeat, entryPosition, historyAnalysisShown, historyKeyAt, historyScope, historyMoveMarks, humanSeatAt, moveAt, moveMarks, offerEvidence, perspectiveLabel, perspectiveOf, pilotSeatAt, planReviewJump, positionHeading, positionKeyForEvent, recordedFrame, replayLog, reviewTransitionBoards, seatIdentity, sinceRevision, stripMarks, swapHistoryNotes, type Perspective,
+    activeRibbonSeat, analysedEvidence, analysedMarks, analysisShownMoves, bottomSeat, choosingSeat, entryPosition, historyAnalysisShown, historyKeyAt, historyMoveMarks, humanSeatAt, moveAt, moveMarks, offerEvidence, perspectiveLabel, perspectiveOf, pilotSeatAt, planReviewJump, positionHeading, positionKeyForEvent, recordedFrame, replayLog, reviewTransitionBoards, seatIdentity, sinceRevision, stripMarks, swapHistoryNotes, type Perspective,
   } from '$lib/board/replay';
   import { analysisStatus, byEvent, keyMoments, scoreName, type AgentLine, type Analysis, type AnalysisChoices } from '$lib/analysis';
   import { agreement, duration, estimateArc, numberRows, playOrDraw, seatColumnLabel, type GameNumbers } from '$lib/numbers';
@@ -186,14 +186,16 @@
     ),
   );
   const entries = $derived(useTrack ? [] : replayLog(positions, startingHeroSeat, saidAt, seatSwaps));
-  const history = $derived.by<HistoryTurn[]>(() => {
+  const history = $derived.by((): { turns: HistoryTurn[]; scope: string } => {
+    const recording = `replay:${index?.id ?? ''}`;
     const players = { youSeat: heroSeat, you: saidOf(heroSeat), opponent: saidOf(1 - heroSeat) };
     if (studying) {
-      return buildHistory(presentation.events, i => presentation.labelsAt(i), {
+      const turns = buildHistory(presentation.events, i => presentation.labelsAt(i), {
         youSeat: viewerSeat,
         you: saidAt(viewerSeat),
         opponent: saidAt(otherSeat(viewerSeat)),
       });
+      return { turns, scope: presentation.scope };
     }
     if (useTrack) {
       const trackEvents = index?.watch ? presentation.events : (index?.history ?? []);
@@ -233,21 +235,19 @@
             };
           })()
         : {};
-      return buildHistory(trackEvents, labelsFor, players, {
+      const turns = buildHistory(trackEvents, labelsFor, players, {
         jumpKeyFor: (event, isMove) => positionKeyForEvent(positions, event, isMove),
         ...swapOptions,
       });
+      return { turns, scope: index?.watch ? presentation.scope : `${recording}:history` };
     }
-    return legacyMoveHistory(entries, { you: saidOf(heroSeat), opponent: saidOf(1 - heroSeat) }, new Map(), []);
+    const turns = legacyMoveHistory(entries, { you: saidOf(heroSeat), opponent: saidOf(1 - heroSeat) }, new Map(), []);
+    return { turns, scope: `${recording}:moves` };
   });
-  // The track `history` was read from: Study's and Watch's viewer tracks, the whole recording's history, or its move log.
-  const shownHistoryScope = $derived(historyScope(index?.id ?? '',
-    studying || (useTrack && index?.watch) ? { kind: 'presentation', scope: presentation.scope }
-      : useTrack ? { kind: 'recording' } : { kind: 'moves' }));
   const currentMove = $derived.by<string | null>(() => {
     if (!useTrack) return moveAt(entries, positions, replayStore.selected);
     const keys = new Set<string>();
-    for (const turn of history) {
+    for (const turn of history.turns) {
       for (const item of turn.lines) {
         if (item.jumpKey) keys.add(item.jumpKey);
         for (const child of item.children) if (child.jumpKey) keys.add(child.jumpKey);
@@ -257,8 +257,8 @@
   });
   const baseMarks = $derived(stripMarks(positions, startingHeroSeat, seatSwaps));
   const marks = $derived(analysis ? analysedMarks(baseMarks, positions, analysed) : baseMarks);
-  const marksByMove = $derived(useTrack ? historyMoveMarks(history, positions, startingHeroSeat, analysed, seatSwaps) : moveMarks(entries, positions, analysed));
-  const shownMoves = $derived(useTrack ? historyAnalysisShown(history, positions, startingHeroSeat, seatSwaps) : analysisShownMoves(entries, positions));
+  const marksByMove = $derived(useTrack ? historyMoveMarks(history.turns, positions, startingHeroSeat, analysed, seatSwaps) : moveMarks(entries, positions, analysed));
+  const shownMoves = $derived(useTrack ? historyAnalysisShown(history.turns, positions, startingHeroSeat, seatSwaps) : analysisShownMoves(entries, positions));
   const since = $derived(studying ? studyStore.restored?.revision ?? null : line ? null : sinceRevision(positions, replayStore.selected));
 
   // ———————————————— Key moments and its line
@@ -829,7 +829,7 @@
     onact={offer => void retryStudyOffer(offer)}
     {since}
     heading={branched || !current ? null : positionHeading(current, saidAt, frame.projection.game_over, index?.winner ?? null)}
-    history={{ turns: history, scope: shownHistoryScope }}
+    {history}
     onjump={locked ? undefined : jump}
     readOnly={!studying}
     {currentMove}

@@ -3,12 +3,13 @@
    * Untapped.gg-inspired in-game deck tracker panel for either seat.
    * Renders only viewer-safe counts (`main_counts` / `unseen_counts` / seen cards).
    */
-  import type { DeckTrackerView, TrackerCardFace, TrackerRow } from './deck-tracker';
+  import type { CardFace } from '$lib/card-faces.svelte';
+  import type { DeckTrackerView, TrackerRow } from './deck-tracker';
 
   interface Props {
     title: string;
     view: DeckTrackerView;
-    faces: Readonly<Record<string, TrackerCardFace>>;
+    faces: Readonly<Record<string, CardFace>>;
     side: 'you' | 'opponent';
     onclose: () => void;
   }

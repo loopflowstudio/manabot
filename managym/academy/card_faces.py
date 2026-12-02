@@ -100,19 +100,6 @@ def type_line(definition: dict[str, Any]) -> str:
     return f"{front} — {subtypes}" if subtypes else front
 
 
-@cache
-def renamed_token_names() -> dict[str, str]:
-    """Each retired token name and the name its definition has now.
-
-    Recordings made before CR 111.4 naming label an unnamed token by its
-    subtypes ("Ally"); today the same definition is "Ally Token". Lookups
-    resolve the exact current name first and fall back to this table, so a
-    retained label keeps its face and art while the label itself is unchanged.
-    """
-    _, records = managym.catalog_token_renames()
-    return {old: new for space, old, new in records if space == "name" and new}
-
-
 def face(definition: dict[str, Any]) -> CardFace:
     return CardFace(
         cost=cost_symbols(definition.get("mana_cost")),
@@ -182,6 +169,11 @@ def definitions_by_label() -> dict[str, list[CatalogDefinition]]:
             match=NameMatch(face(faces[row["card_def_id"]]), row["scryfall_id"]),
         )
         out.setdefault(row["registry_name"], []).append(definition)
+    # Older recordings use the bare subtype. A current catalog label takes precedence.
+    _, renames = managym.catalog_token_renames()
+    for space, old, new in renames:
+        if space == "name" and new is not None and new in out:
+            out.setdefault(old, out[new])
     return out
 
 
@@ -195,15 +187,11 @@ def name_match(name: str, request: NameRequest) -> NameMatch | None:
     token name ("Ally") resolves as the name its definitions carry now; the
     label itself is unchanged.
     """
-    known = definitions_by_label()
-    definitions = known.get(name)
-    if definitions is None and name in renamed_token_names():
-        definitions = known.get(renamed_token_names()[name])
-    if definitions is None:
-        return None
-    if request == "card":
-        definitions = [item for item in definitions if item.deck_entry]
-    matches = [item.match for item in definitions]
+    matches = [
+        item.match
+        for item in definitions_by_label().get(name, ())
+        if request == "object" or item.deck_entry
+    ]
     if not matches:
         return None
     if len(matches) == 1:
@@ -214,5 +202,4 @@ def name_match(name: str, request: NameRequest) -> NameMatch | None:
 def card_faces(
     names: list[str], request: NameRequest = "object"
 ) -> dict[str, CardFace]:
-    found = {name: name_match(name, request) for name in names}
-    return {name: match.face for name, match in found.items() if match is not None}
+    return {name: match.face for name in names if (match := name_match(name, request))}

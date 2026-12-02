@@ -83,3 +83,9 @@ Known: 4 smoke tests (`elemental_world_tests`, `random_smoke_*`) and `test_learn
 - **Exact face for a shared name.** Resolve the viewer-authorized native definition in its own catalog and retain a stable optional reference for the shown face in future recordings, accounting for copies, exceptions and face-down objects; persisting a hidden backing identity in an exported viewer track would disclose it permanently. Older name-only tracks keep the conservative fallback. Own Task.
 - **History jump rows hide their card names from the keyboard** (review 11, pre-existing on main: `Rail.svelte::lineSegments(…, false)` was non-focusable on jump rows before this branch). Fix: each name in a jump row gets its own keyboard-reachable inspect action beside Enter-to-jump; cover a cast row with spell and target. Own Task (questions.md #34).
 - Dedicated `cr_111` rules tests for type-changing and `CardPredicate::named` beyond the finding 6 probes; add if review asks.
+
+## Compress (2026-12-02)
+
+Retired token labels share the catalog index used by face and art requests. The board and deck tracker share the face request. An inspection carries the object resolved at the drawn stop through to the floating or docked preview. Replay returns the history scope with its turns. Checkpoint binding fixes the stored program's row before seeding the new spelling.
+
+Focused checks passed for 475 Academy UI tests, 15 face and art tests, three checkpoint binding cases, and Svelte diagnostics. The checkpoint regression also asserted the original program row after seeding.
