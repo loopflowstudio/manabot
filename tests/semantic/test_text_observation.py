@@ -544,10 +544,7 @@ def test_stack_text_states_granted_spell_keywords_only_when_present() -> None:
     decision = capture_text_decision(env)
     assert "granted keywords" not in decision.text
     payload = json.loads(decision.capture_json)
-    keywords = {
-        name: name == "lifelink"
-        for name in KEYWORD_NAMES[:KEYWORD_COLUMNS]
-    }
+    keywords = {name: name == "lifelink" for name in KEYWORD_NAMES[:KEYWORD_COLUMNS]}
     payload["observation"]["viewer_state"]["stack_objects"][0]["granted_keywords"] = (
         keywords
     )

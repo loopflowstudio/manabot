@@ -79,8 +79,6 @@ class Chunk:
     def __post_init__(self) -> None:
         if len(self.rows) != 4 or not 0 < len(self.rows[0]) <= _CHUNK_ROWS:
             raise ValueError("invalid decision-memory chunk shape")
-        digest = sha256()
-        immutable = []
         for key, rows in zip(MEMORY_FIELDS, self.rows, strict=True):
             if (
                 rows.ndim != 2
@@ -88,13 +86,12 @@ class Chunk:
                 or rows.dtype != np.float32
             ):
                 raise ValueError("invalid decision-memory chunk shape")
-            data = rows.tobytes()
-            digest.update(str(rows.shape).encode())
-            digest.update(data)
-            immutable.append(np.frombuffer(data, np.float32).reshape(rows.shape))
-        if digest.hexdigest() != self.key:
+        # Rows already frozen (as `MemoryStore._intern` passes them) are kept
+        # as they are; others are copied once into immutable bytes.
+        immutable = tuple(frozen_rows(rows) for rows in self.rows)
+        if chunk_key(immutable) != self.key:
             raise ValueError("corrupt decision-memory chunk")
-        object.__setattr__(self, "rows", tuple(immutable))
+        object.__setattr__(self, "rows", immutable)
 
 
 @dataclass
@@ -445,22 +442,20 @@ class MemoryStore:
         self._live_valid = np.zeros((0, 2), np.bool_)
 
     def _intern(self, rows: tuple[np.ndarray, ...]) -> Chunk:
-        blocks = [block.astype(np.float32, copy=False).tobytes() for block in rows]
-        key = chunk_key(rows)
+        """The one chunk holding `rows`, freezing them at most once: the key,
+        the collision check and a new chunk all read the same frozen blocks."""
+        blocks = tuple(frozen_rows(block) for block in rows)
+        key = chunk_key(blocks)
         previous = self._chunks.get(key)
         if previous is not None:
             if any(
-                a.tobytes() != b for a, b in zip(previous.rows, blocks, strict=True)
+                a.shape != b.shape
+                or not np.array_equal(a.view(np.uint8), b.view(np.uint8))
+                for a, b in zip(previous.rows, blocks, strict=True)
             ):
                 raise ValueError("decision-memory chunk hash collision")
             return previous
-        chunk = Chunk(
-            key,
-            tuple(
-                np.frombuffer(data, np.float32).reshape(block.shape)
-                for data, block in zip(blocks, rows, strict=True)
-            ),
-        )
+        chunk = Chunk(key, blocks)
         self._chunks[key] = chunk
         return chunk
 
@@ -764,12 +759,30 @@ def archive_memory(
 
 
 def chunk_key(rows: Sequence[np.ndarray]) -> str:
-    """The content digest naming one chunk's rows: each table's shape and bytes."""
+    """The content digest naming one chunk's rows: each table's shape and
+    float32 bytes, read in place when already contiguous float32."""
     digest = sha256()
     for block in rows:
         digest.update(str(block.shape).encode())
-        digest.update(block.astype(np.float32, copy=False).tobytes())
+        digest.update(np.ascontiguousarray(block, dtype=np.float32).data)
     return digest.hexdigest()
+
+
+def frozen_rows(block: np.ndarray) -> np.ndarray:
+    """`block` as float32 rows over immutable bytes: itself when it already
+    is, otherwise one copy. Read-only flags alone do not freeze an array,
+    since a writable base can still change it."""
+    base = block
+    while isinstance(base, np.ndarray):
+        base = base.base
+    if (
+        block.dtype == np.float32
+        and block.flags.c_contiguous
+        and isinstance(base, bytes)
+    ):
+        return block
+    data = np.ascontiguousarray(block, dtype=np.float32).tobytes()
+    return np.frombuffer(data, np.float32).reshape(block.shape)
 
 
 def restore_memory(archive: MemoryArchive) -> tuple[Prefix, ...]:
