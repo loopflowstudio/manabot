@@ -1,13 +1,15 @@
-at: d27f7ecd7ef174365efa91e4d60a05da009228a7
+at: 131e96aab9069a9cdc5cf1ccaa3b1806345bb3cd
 first:
   - path: experiments/reports/tla_teacher_actor_rows.md
     why: Paired strength results, timings, reproduction commands
   - path: docs/learning.md
-    why: Which rows need each teacher target
+    why: Which rows need targets and when epochs reuse them
+  - path: AGENTS.md
+    why: Development-host memory guidance
   - path: manabot/training/updates/damped_policy.py
-    why: Row selection, separate admission, target alignment
+    why: Teacher row selection, alignment and epoch reuse
   - path: tests/training/test_learner_readback.py
-    why: Independent dense targets and forwarded row counts
+    why: Dense references, exact cached targets and forward counts
   - path: experiments/tla_teacher_actor_rows.py
     why: Training clocks and held-out endpoint selection
   - path: tests/eval/test_teacher_actor_rows.py

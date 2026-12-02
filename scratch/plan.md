@@ -1,28 +1,19 @@
 # MTG-575 · Kickstarting teacher forward
 
-## Next pass · Epoch target cache (ship review, 2026-12-02)
+## Epoch target cache complete · 2026-12-02
 
-Jack Heart answered "Cache frozen teacher targets across epochs: Fix here".
-Bring the frozen-target cache into this PR on top of actor-row forwarding:
-compute the teacher's detached targets once per execution chunk on the first
-epoch and reuse them in later epochs; single-epoch updates allocate nothing.
-Start from `.runs/mtg-575/epochs/cache-with-tests.patch` and rebase it onto the
-actor-row path (the cache stores the aligned, selected-row targets). Keep one
-teacher-target path, bounded to this update's detached targets.
+`131e96aab` caches aligned frozen teacher targets per execution chunk across
+epochs of one update. Single-epoch updates bypass the cache. Nine focused
+teacher tests passed, including exact legal policy and scalar value targets
+against uncached passes and half the forwards at two epochs on Torch and MLX.
+The public API snapshot matches.
 
-Gate: exact equality of the cached and recomputed legal teacher targets on a
-fixed rollout across both epochs (Torch and MLX fixtures), plus forwarded
-teacher calls halved at `epochs=2`. Do not gate on matching student weights or
-Adam state: two uncached CUDA learners already diverge at step 2. Run no new
-experiment, rental or timing for the cache (Jack Heart: "dont worry about
-tunning another experimebt w the cache on"); the focused fixtures and the
-earlier L4 cache measurement (teacher calls 454 → 227) are its evidence.
-Jack Heart approved the PR to ship with this cache and the restored note.
+Ship approval covers this cache and the restored `AGENTS.md` host-memory
+guidance. Keep that section verbatim in later steps. Cache verification ends
+with the fixtures. The earlier L4 probe measured 454 to 227 teacher calls
+for the dense-teacher cache, before the actor-row path and this implementation.
 
-Keep the restored AGENTS.md host-memory section exactly as is; compress and
-later steps must not shorten or remove it. Nothing recipe-size runs on the Mac.
-
-## Strength trial complete · adoption awaits review
+## Strength trial complete
 
 Jack Heart reopened actor-only forwarding on 2026-12-01 with “yeahbi think
 we need to judge it by player strength”. The candidate in `ebd2155cc` uses
@@ -150,8 +141,8 @@ CUDA setup can diverge before a cache is introduced.
 The cache, its docs and its tests were removed after the behavior gate
 failed. The runnable delta with tests is retained as
 `.runs/mtg-575/epochs/cache-with-tests.patch`. The stable teacher targets
-isolate the saved-state discrepancy downstream of the targets. A repeatable
-CUDA learner comparison is needed before this cache can be qualified.
+isolate the saved-state discrepancy downstream of the targets. The ship
+review adopted exact teacher target equality as the cache gate.
 
 The small functional teacher fixtures passed on Torch CPU and MLX CPU,
 including exact student weights and Adam state against two uncached passes
