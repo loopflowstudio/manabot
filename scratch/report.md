@@ -234,3 +234,29 @@ These are proposals for the Task conversation.
 | Resolution choices and follow-up triggers | `arbitrary-count-targeting` | 608.2f #2 |
 | | `resolution-target-ordering` | 608.2f #2 |
 | | `embalm` | 603.12 #1 |
+
+## MTG-611 pass 6 state-check cost
+
+`bench_states tome-draws ogre-draws --sizes 1,4,8,16 --layers step:resolve`
+in release on the shared M-series laptop, three runs of each binary (each row
+the median of three timings). Ancestral Recall resolving checks state
+triggers seven times (three draws plus completed batches). Milliseconds per
+resolve, fastest run (range):
+
+| board | before filter | after filter |
+| --- | --- | --- |
+| 1 Tome | 0.037 (0.037–0.043) | 0.015 (0.015–0.050) |
+| 16 Tomes | 0.090 (0.090–0.108) | 0.030 (0.030–0.077) |
+| 1 Ogre (control) | 0.021 (0.021–0.024) | 0.010 (0.010–0.034) |
+| 16 Ogres (control) | 0.029 (0.029–0.034) | 0.013 (0.013–0.036) |
+
+The machine was shared and the runs are noisy; the control moved too, so
+compare within a run. 16 Tomes cost 3.1× the 16-Ogre control before
+the filter and 1.9–2.2× after. The remaining Tome overhead is the trigger-index
+rebuild after each draw (the draw's `turn.history` write bumps
+`characteristics`), which the filter does not avoid; the index build is
+linear in sources. A tracked turn-history read would remove it; not worth it
+at these sizes. Engine Budget's paired CI run is the trustworthy number.
+
+Focused debug nextest (CR 603/704.4, state triggers, resolution tests):
+148/148. Dark Depths and Mazemind Tome card tests: 5/5.
