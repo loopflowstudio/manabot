@@ -87,3 +87,9 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 24. **Pass 11 drift and mounts**: compare tracked diffs and non-ignored untracked
     bytes at the run boundaries. An edited test root requires every module it
     mounts to appear in its runnable inventory.
+25. **Eighth concept review** (`3502ad20a`): card module obligations come from the
+    catalog's path line and filename stem (1a, not an alias map); the receipt
+    records base, HEAD and checkout digest as information; a mixed Python run
+    records and shows files without a passing test while keeping pytest's skip
+    behavior (2a, not a per-file pass requirement). Nested seeding stays with
+    LOO-1142. All three are Pass 12.

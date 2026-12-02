@@ -1,6 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–11 are built. Release acceptance and PR CI follow.
+Status 2026-12-01: Passes 1–11 are built. Pass 12 fixes the eighth concept review
+(`3502ad20a`); release acceptance and PR CI follow.
 Choices are marked **[review]**.
 
 ## Done when
@@ -167,6 +168,27 @@ Choices are marked **[review]**.
   fixture from `1` to `200` failed the same verifier command and cleared its
   receipt. Restoring it passed. The fixture was removed.
 
+### Pass 12 — Next (eighth concept review, `3502ad20a`)
+All three in `scripts/verify_plan.py` and its tests; one pass.
+1. **One mount grammar** (finding 1, choice 1a **[review]**; passed over 1b, an
+   explicit alias map, because every current mount uses its filename stem).
+   Derive required modules from the `#[path = "cards/<stem>.rs"]` line the
+   catalog's `mounted_modules` (`managym/cards/tests/cards/definitions.rs:43`)
+   accepts, using the stem as the module name; drop the regex that also parses
+   the `mod` declaration. Counterexample to reproduce first: in `h_l.rs`, a
+   comment between `#[path = "cards/lea.rs"]` and `#[cfg(any())] mod lea;`
+   currently exits 0 with only neighbours run. Must fail naming `lea`, then
+   pass after restoring the module with the comment kept.
+2. **Receipt names the verified work** (finding 2). Add the resolved base
+   commit, `HEAD` and the `checkout_changes` digest to `.cache/verify-plan.json`.
+   Informational only; every run still executes.
+3. **Report incomplete Python selections** (finding 3, choice 2a **[review]**;
+   passed over 2b, a pass required per edited file, which changes skip behavior).
+   From the JUnit report, record per selected file passed/skipped/no-tests and
+   print the gaps beside the pass; keep pytest's exit behavior. Regression: the
+   two-file fixture (one pass, one module-level skip) names the skipped file.
+Teaches: whether the verifier's evidence now matches what ran; then release check.
+
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
   `status`/`seed`/`register`, Loopflow `install`, `managym/target/.loopflow-seed`,
@@ -191,7 +213,7 @@ reserve, remove disposable worktrees at once. Don't change the sccache cap, rent
 machines, or modify `mini-heart`.
 
 ## Deferred findings
-- **Release check** after Pass 11: acceptance commands above, then CI on PR #696.
+- **Release check** after Pass 12: acceptance commands above, then CI on PR #696.
 - **Split 2 `managym-agent`** (own stacked Task after Pass 3 is measured): extract
   upper `agent/` (`env`, `vector_env`, `rollout_pool`, `heuristic`,
   `observation_{encoder,layout,json,rows,limits,extents}`, `effect_execution`, ~21k
