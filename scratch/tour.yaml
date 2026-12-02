@@ -1,27 +1,31 @@
-at: bb1b93c0b35b5956144c18b70e2597c7efeb7005
+at: 834bb45dcf72d6dbf579b2e925761e710072be1a
 first:
   - path: scratch/report.md
-    why: Ledger totals, failed scenarios and verified fixes
+    why: Ledger totals, first runs and verified fixes
   - path: managym/tests/fixtures/cr_examples.jsonl
     why: Each rules example and its registered test
-  - path: managym/state/src/effect.rs
-    why: Fixed power and toughness omit copied defining abilities
+  - path: managym/state/src/ability.rs
+    why: Shared rules vocabulary for named searches
+  - path: managym/src/flow/resolution.rs
+    why: Names from a chosen card or departed target
+  - path: managym/src/flow/decision.rs
+    why: Required graveyard matches and optional hidden matches
+  - path: managym/src/flow/proposed_event.rs
+    why: Fixed library positions survive simultaneous shuffles
+  - path: managym/src/cards/token_renames.rs
+    why: Learning compatibility for the changed library redirect
   - path: managym/src/flow/effects.rs
     why: Exact source ownership of continuous effect durations
-  - path: managym/src/flow/proposed_event.rs
-    why: Shuffle intent survives a replacement destination
   - path: managym/src/flow/zones.rs
     why: Two graveyard card arrivals from one meld departure
-  - path: managym/src/flow/triggers.rs
-    why: Each graveyard arrival and block occurrence binds its own object
   - path: managym/tests/rules/cr_509_blockers.rs
     why: Plain and per-blocker triggers on a double block
-  - path: managym/cards/src/emn.rs
-    why: The two meld cards and their combined face
-  - path: managym/cards/tests/cards/emn.rs
-    why: Native meld ordering, death and card arrival witnesses
-  - path: managym/cards/tests/cards/ody.rs
-    why: Recoup and the redirected Zenith shuffle
+  - path: managym/cards/tests/cards/uds.rs
+    why: Required and optional matches in the Splinter example
+  - path: managym/cards/tests/cards/tmp.rs
+    why: Lobotomy searches with and without a name
+  - path: managym/cards/tests/cards/mir.rs
+    why: Gravebane Zombie stays on top after the shuffle
 hide:
   - path: managym/tests/fixtures/scryfall_cards.json
     why: Pinned Scryfall card shells verified by conformance

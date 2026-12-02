@@ -19,3 +19,9 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
     MTG-588's completed blocker declaration and inherited trigger choices
     combine with MTG-589's meld graveyard binding. The parent's review choices
     are at `58021cfde:scratch/questions.md`.
+11. The first shared-rules build covers named searches, fixed library
+    positions and the inherited blocker witness. It leaves the copy,
+    cast-history, entry, naming, piles, payment and combat primitives in
+    Pass 3. Bounded named searches retain their existing decline behavior.
+    A search for all matches keeps its inspection prompt even when its
+    name is undefined.

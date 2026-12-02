@@ -85,3 +85,43 @@ Black Sun's Zenith shuffle scenario, four definition checks and three
 observability checks. All 21 Pass 2 scenarios passed in debug across the
 runs, each within 0.11 seconds. The normal card test binary, broader suites
 and the consumer rebuild remain scheduled for Pass 4 and CI.
+
+## Pass 3a first runs
+
+The preceding sync added no test results. Pass 3a added Gravebane Zombie,
+Howling Mine, Lobotomy and Splinter. CR 700.1 #1 uses the inherited
+blocker-declaration witness, which already checks the trigger once per attacker
+and once per blocker.
+
+| Scope | Tested | Needs | Out of scope |
+| --- | ---: | ---: | ---: |
+| All 278 examples | 109 | 113 | 56 |
+| 144 examples for MTG-589 | 63 | 81 | 0 |
+
+- CR 701.23b #1 verifies Splinter's graveyard match is required and branches
+  on finding zero, one or two library copies. The same named-search decision
+  serves bounded searches, which can still decline.
+- CR 701.23c #1 verifies the caster can inspect the searched zones and then
+  shuffles the library when Lobotomy has no name to match. A separate case
+  verifies the chosen nonbasic card supplies the name.
+- CR 701.24g #1 verifies both deaths in the same state-based batch with Black
+  Sun's Zenith. Both replacements put cards in the library, the previously
+  present cards change order, and Gravebane Zombie's top position remains
+  public. The replacement is limited to departures from the battlefield.
+
+The first compile exposed the missing library-end entry in the exact-reference
+walker. The next compile found the Lobotomy test comparing a zone view with a
+vector. The first executable run passed six checks and stopped at the ledger
+guard because Urza's Destiny's test module had the wrong path attribute. After
+fixing registration, the next run passed 12 of 15 checks. The two Lobotomy
+fixtures needed exact mana to avoid a manual generic-payment choice before
+resolution, and the exhaustive effect witness needed its count updated to
+107. All three passed the focused retry.
+
+All 21 selected checks passed across the runs. The suite used the registered
+rules and Scryfall shell targets plus a temporary target with the exact card
+test bodies and the normal observability and offline Scryfall modules. The
+retry used debug builds with optimization disabled for the engine and card
+crates under shared load. The normal card test target, the Python extension
+rebuild and the pinned pilot remain in Pass 4 and CI. The pilot will check
+the library redirect token rename, including its closing structure.
