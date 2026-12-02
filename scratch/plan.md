@@ -9,9 +9,10 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–7 are committed. The compact and qualified Etude addresses now
-resolve to distinct record directories. The path layout and remote fetch
-contract are open for ship-review.
+Passes 1–7 are committed. The fifth review found that retries still reopen
+the recipe's warm-start path and trust an existing roster companion by name;
+pass 8 binds both to the run's retained inputs and documents the fixed
+objective for continuations.
 
 ## User-visible outcome
 
@@ -157,56 +158,62 @@ a genuinely changed backend still conflicts. Implement checks
 - Install inputs before committing the attempt. Local publication uses
   atomic replacement or rename from hidden staging paths.
 
-### Run record identity (third and fourth reviews)
+### Run record identity (third and fourth reviews, settled)
 
-Settled in pass 6 (`aa50df355`): each Etude run writes records under its own
-directory, inputs stay content-addressed and shared at `out/inputs/`, every
-input policy gets a checksum companion (the Etude locator is provenance only),
-and the inherited state is staged in a hidden directory and installed under
-`inputs/state-<sha256>/` only after root validation. Owner filtering in the
-writer is gone.
+Pass 6 `aa50df355` and pass 7 `56a89caaf`: records live at
+`out/runs/<RunRecord.id verbatim>/_training/` (reserved leaf; compact `probe` and
+qualified `probe/probe` are distinct); inputs stay content-addressed and shared
+at `out/inputs/`; every input policy keeps a checksum companion (Etude locator
+is provenance); inherited state installs under `inputs/state-<sha256>/` only
+after root validation; lineage is Etude's supplied `Continuation` source key
+plus the archived save (no derived parent address); remote fetch is documented
+as eventually consistent.
 
-Fourth review (`scratch/concept-review.page.html`, 41a371adb, reviewing
-830d7e51a) reproduced two remaining identity defects and one publication gap:
+### Fifth review: the admitted run owns its inputs (pass 8)
 
-1. **Compact and qualified addresses collide.** `record_directory`
-   (`manabot/training/state/run_record.py:380`) builds
-   `runs/<experiment>/<declaration.name>`; `RunRecord.name` strips the
-   qualifier, so compact `probe` and qualified `probe/probe` both resolve to
-   `runs/probe/probe`. Repro: parent `probe` at update 1 copied into child
-   `probe/probe` with one refused root replay — refused and recovered child both
-   fetched the parent's config, and the recovered child's update-1 attempt
-   omitted the inherited archive (`continued_start` saw the parent's config).
-   With the proposed resolver the child had no config after refusal and its own
-   config plus archive after retry.
-   **Fix here:** `runs/<RunRecord.id verbatim>/_training/` (e.g.
-   `runs/probe/_training/`, `runs/probe/probe/_training/`). Run names start with
-   a letter or digit, so `_training` cannot be claimed by a run. One derivation
-   (`record_directory`) serves first-admission detection, recovery, tests and
-   the documented fetch path. Standalone iterations keep `out/`.
-2. **Derived parent address can be wrong.** `attempt["continuation"]["run"] =
-   run_address(continues.parent.source_id, continued.experiment)` (line 479)
-   re-qualifies Etude's already-local `source_id` with the child's experiment;
-   a qualified parent `probe/probe` came out as `probe`.
-   **Fix here:** drop the derived `run` field; record the handed `Continuation`
-   (source key) and the archived `save` only. Delete the `run_address` import if
-   unused (`stored_policy` at line 194 still uses it — check).
-3. **Publication is list-then-read.** Etude's standalone shipper (and the worker
-   courier) lists `out/`, then reads files. A retry at update 0 replaced
-   `attempts/0.json` with one naming a new policy companion; the shipment
-   published the new JSON without the companion, which arrived only in the next
-   pass. Atomic renames protect local readers only.
-   **Deferred (Etude Task):** freeze a consistent membership at Etude's
-   publication boundary. This pass documents the remote-fetch contract as
-   eventually consistent: a fetched attempt's inputs may arrive in a later
-   shipment; verify each input's checksum before use.
+Fifth review (`scratch/concept-review.page.html`, fa9b15a97, reviewing
+ed5b63063) reproduced:
 
-*For review* (headless, recommended directions taken): Q1 the
-`runs/<etude-address>/_training/` layout; Q2 Etude's source key plus the
-archived save as the lineage contract until Etude carries the exact parent
-address; Q3 remote fetch is eventually consistent until Etude snapshots
-publication (alternative: a manabot reader that waits for and verifies inputs,
-passed over as a second retrieval path Etude should own).
+1. **Retry re-opens the recipe path** (`admit_policies`,
+   `manabot/training/state/run_record.py:238`, called before `run.resume` in
+   `manabot/training/loops/self_play.py:1224/1292`). Repro: interrupt after the
+   update-0 policy is published, before the first save; replace the warm-start
+   file with another valid policy; retry → learner tensors match the
+   replacement, published update-0 bytes unchanged, two `attempts/0.json`
+   entries name different input digests. Separately, with a valid update-1
+   save, deleting the original input path raises `FileNotFoundError` before
+   restore though the retained copy is intact.
+   **Fix here (Q1, recommended direction taken):** on retry, resolve the first
+   committed attempt at this run address and load its retained
+   `inputs/policy-<sha256>` after verifying the checksum; before the first save
+   initialize from those bytes, after a save restore the save and use the
+   retained input only for construction readings/bindings and teacher digest
+   checks. A differing recipe path on retry is ignored with a logged note (or
+   refused if it names different bytes — pick the refusal: a deliberate
+   replacement warm start takes a new run address). Damaged/missing retained
+   copy: repair from an exact verified source if available, else fail naming
+   the digest before training. Tests through `self_play`: (a) replace input
+   before first save → learner initial tensors equal the published update-0
+   milestone; (b) remove input after a save → resume reaches update 2 from
+   run-owned inputs.
+2. **Roster companion trusted by filename** (`retain_decks`, line 154). Repro:
+   replace `inputs/decks-<digest>.json` with `{}`, resume → training reaches
+   update 2 and commits another reference to the invalid file.
+   **Fix here:** at admission (outside collection/update loops) validate an
+   existing companion with `UniformDecks.model_validate` and compare `.digest`;
+   on mismatch or missing, atomically rewrite from the admitted roster before
+   committing the reference. Test the corrupted-companion resume.
+3. **Continuation objective restriction undocumented** (Q2, recommended
+   direction taken: objective fixed across retries and continuations). A child
+   with `logit_z_loss` changed refuses with the same-run message, but
+   `docs/training.md:1509` promises `--config JSON` overrides generally.
+   **Fix here:** document beside `etude continue` that learning settings, model
+   and inputs are retained; changing the objective means a fresh warm start
+   from a published policy. Add the child-refusal case beside the same-run
+   refusal test. Passed over: defining an objective transition with inherited
+   Adam/schedule state (new capability).
+
+Q3 (ship address layout with eventual consistency) stays as recorded.
 
 ### Unchanged
 
@@ -234,24 +241,13 @@ passed over as a second retrieval path Etude should own).
   `_training` leaf, preserves the supplied continuation with the inherited
   save, and documents eventually consistent remote fetch.
 
-Pass 6 passed 29 targeted Torch tests, the Torch-free MLX continuation exercise,
-and the public API check. Etude's output selection refused the child's
-paths after a root-replay refusal, with no new state archive in local or
-published output. The retry published the child's records and a verified
-save that survived parent pruning. Both warm-start inputs loaded from
-their retained copies after deleting the producer directory. The local
-CLI completed two updates and matched the config, attempt and initial
-checkpoint fields under the documented compact-run layout.
+Pass 7 verification (`ed5b63063`): 12 focused pytest cases, Torch-free MLX
+continuation, public API check; compact parent / qualified child refusal and
+retry published correctly; two-update CLI smoke matched under
+`out/runs/local/_training/`.
 
-Pass 7 passed 12 focused pytest cases, the Torch-free MLX continuation
-exercise and the public API check. The compact `probe` parent and qualified
-`probe/probe` child shared a local name. The failed root replay published
-no child record or archive. Retry published both, and the archive's checksums
-matched after pruning the parent save. The child retained byte-identical
-copies of the parent's records. The two-update local CLI smoke matched the
-config, initial attempt and checkpoint under `out/runs/local/_training/`.
-The path search found additional test readers in the MLX continuation and
-training corpus fixtures.
+- **Pass 8 (next):** fifth-review fixes 1–3 above. Teaches whether the run
+  record is now the sole authority for a run's starting inputs.
 
 The full acceptance command remains for CI.
 
@@ -291,6 +287,11 @@ Demo: `uv run etude train manabot/recipes/local.py`, then open
   Etude supplies it.
 
 ## Open choices for ship-review
+
+- The first committed warm-start policy is bound to the run address; a
+  different policy at the recipe path on retry is refused, and a replacement
+  warm start takes a new address (fifth review Q1).
+- Learning objective is fixed across retries and continuations (fifth review Q2).
 
 - Record-less old saves refuse resume rather than infer z-loss 0. (Note: if
   refused, an older run without `Counts.learning` cannot reach `write_run_record`

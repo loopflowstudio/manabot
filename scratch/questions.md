@@ -17,3 +17,5 @@
 - (realign 4, fourth review) Record directory becomes `out/runs/<RunRecord.id>/_training/` (verbatim address, reserved leaf) — replaces the `<experiment>/<run>` form, which collided for compact vs qualified addresses. Irreversible once readers use it.
 - (realign 4) Drop the derived `continuation.run`; lineage is Etude's source key plus the archived save until Etude carries the exact parent address.
 - (realign 4) Remote fetch of a record is documented as eventually consistent; consistent publication is an Etude Task. Alternative passed over: a manabot reader that waits for inputs.
+- (realign 5, fifth review) Retry loads the run's retained warm-start policy; a different policy at the recipe path is refused (alternative: silently ignore it). A replacement warm start takes a new run address.
+- (realign 5) Learning objective fixed across retries and continuations; documented beside `etude continue` (alternative: define an objective transition with inherited Adam — new capability).
