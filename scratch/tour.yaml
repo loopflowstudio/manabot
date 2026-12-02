@@ -6,6 +6,8 @@ first:
     why: What copies preserve during entry and on the battlefield
   - path: managym/tests/fixtures/cr_examples.jsonl
     why: Each example's classification and registered scenario
+  - path: managym/tests/rules/cr_examples_ledger.rs
+    why: Test registration across split roots and issue references on ignored tests
   - path: managym/state/src/ability.rs
     why: Rules vocabulary for copying, retaining abilities and searching
   - path: managym/state/src/card.rs

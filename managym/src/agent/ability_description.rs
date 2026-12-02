@@ -856,8 +856,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if !subtypes_any.is_empty() {
         terms.push(format!("({})", subtypes_any.join(" or ")));
     }
-    if let Some(t) = kind {
-        terms.push(card_type(*t).into());
+    // A noun naming the same card type replaces it ("one or more creatures").
+    if let Some(t) = kind.filter(|t| noun.strip_suffix('s').unwrap_or(noun) != card_type(*t)) {
+        terms.push(card_type(t).into());
     }
     if !any_of.is_empty() {
         terms.push(format!(
@@ -2298,6 +2299,14 @@ mod tests {
                     per: Per::Batch,
                 },
                 "Whenever one or more Ally creatures you control deal combat damage to a player",
+            ),
+            (
+                TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::you_control(CardPredicate::creature()),
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Batch,
+                },
+                "Whenever one or more creatures you control deal combat damage to a player",
             ),
             (
                 TriggerCondition::DealsCombatDamage {

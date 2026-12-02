@@ -447,10 +447,10 @@ before using its historical Task attribution.
 
 ### Comprehensive Rules example ledger
 
-Every worked `Example:` in the Comprehensive Rules effective 2026-11-06 (278
-entries) is classified in `tests/fixtures/cr_examples.jsonl` in CR order, with a
-one-line paraphrase in our own words and no vendored rules text.
-[Wizards rules edition](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+The ledger tracks all 278 worked examples in the Comprehensive Rules effective
+2026-11-06. Each JSON line records the rule, its one-based example number
+`n`, a one-line paraphrase and a status. Rows follow rules order.
+[Example ledger](tests/fixtures/cr_examples.jsonl) · [Wizards rules edition](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 
 Run the ledger guard in debug from the repository root.
 
@@ -464,16 +464,12 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
      Summary [   0.03s] 1 test run: 1 passed, 0 skipped
 ```
 
-Each line is one JSON object keyed by `(rule, n)` (1-based within the rule).
-
 ```json
 {"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"Elvish Regrower can allocate all four damage among its two blockers in any split."}
 {"rule":"111.4","n":1,"status":"tested","test":"cards::khm::cr_111_4_dwarven_reinforcements_unnamed_token_name","summary":"Dwarven Reinforcements derives a token name from both creature subtypes."}
 {"rule":"704.8","n":1,"status":"needs","needs":["undying"],"summary":"Young Wolf's death snapshot retains its positive counter before counter cancellation."}
 {"rule":"608.2f","n":1,"status":"out-of-scope","reason":"multiplayer","summary":"Blatant Thievery transfers the targets of all opponents in the same action."}
 ```
-
-The ledger guard in `tests/rules/cr_examples_ledger.rs` checks each status.
 
 - **`tested`** — names `test` as `rules::<mod>::<fn>` (`tests/rules/<mod>.rs`)
   or `cards::<set>::<fn>` (`cards/tests/cards/<set>.rs`). The guard checks that
@@ -487,9 +483,8 @@ The ledger guard in `tests/rules/cr_examples_ledger.rs` checks each status.
   competitive rules. The ledger uses `multiplayer`, `table procedure` and
   `unmodeled casual variant` (for example, stickers).
 
-The guard also enforces strict `(rule, n)` order, the entry count for the pinned
-2026-11-06 edition (278), one-line paraphrases with no `Example:` prefix, and
-rejects any other status.
+The guard checks the edition count, rule order, example numbers, paraphrases,
+status fields and referenced tests. [Ledger guard](tests/rules/cr_examples_ledger.rs)
 
 To run a single referenced test from the repository root, select
 `--test rules_tests` for `rules::` entries. For `cards::` entries, select

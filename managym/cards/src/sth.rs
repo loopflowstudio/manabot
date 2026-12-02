@@ -76,8 +76,6 @@ fn intruder_alarm() -> CardDefinition {
 }
 
 fn wall_of_tears() -> CardDefinition {
-    use managym_state::ability::{Actor, DelayedEvent, DelayedExpiry, DelayedFrequency, TurnStep};
-
     CardDefinition {
         key: "sth.wall_of_tears",
         scryfall_id: "4638d815-fb86-490c-84d6-777a1c6131d6",
@@ -95,16 +93,10 @@ fn wall_of_tears() -> CardDefinition {
                     attacker: Some(CardPredicate::default()),
                 },
                 intervening_if: None,
-                effects: vec![Effect::CreateDelayedTrigger {
-                    event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
-                        TurnStep::EndOfCombat,
-                        Actor::AnyPlayer,
-                    ))),
-                    frequency: DelayedFrequency::Once,
-                    expiry: DelayedExpiry::Never,
-                    remember: Some(ObjectSelector::Triggering),
-                    effects: vec![Effect::return_to_hand(ObjectSelector::Remembered)],
-                }],
+                effects: vec![Effect::at_end_of_combat(
+                    ObjectSelector::Triggering,
+                    vec![Effect::return_to_hand(ObjectSelector::Remembered)],
+                )],
             }],
             text_box: "Defender (This creature can't attack.)\nWhenever this creature blocks a creature, return that creature to its owner's hand at end of combat.".into(),
             ..Default::default()

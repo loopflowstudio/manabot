@@ -90,6 +90,7 @@ fn melek_izzet_paragon() -> CardDefinition {
         zone::ZoneType,
     };
 
+    let text_box = "Play with the top card of your library revealed.\nYou may cast instant and sorcery spells from the top of your library.\nWhenever you cast an instant or sorcery spell from your library, copy it. You may choose new targets for the copy.";
     CardDefinition {
         key: "dgm.melek_izzet_paragon",
         scryfall_id: "3e892d86-f443-4846-8049-40ec6b8c22b4",
@@ -101,16 +102,22 @@ fn melek_izzet_paragon() -> CardDefinition {
             subtypes: vec!["Weird".into(), "Wizard".into()],
             power: Some(2),
             toughness: Some(4),
-            statics: vec![StaticAbility::RevealLibraryTop, StaticAbility::CastFromLibraryTop(CardPredicate::instant_or_sorcery())],
-    abilities: vec![Ability::Triggered {
-        condition: TriggerCondition::FromZone {
-            zone: ZoneType::Library,
-            condition: Box::new(TriggerCondition::casts(Actor::You, CardPredicate::instant_or_sorcery())),
-        },
-        intervening_if: None,
-        effects: vec![Effect::CopyTriggeringObject],
-    }],
-            text_box: "Play with the top card of your library revealed.\nYou may cast instant and sorcery spells from the top of your library.\nWhenever you cast an instant or sorcery spell from your library, copy it. You may choose new targets for the copy.".into(),
+            statics: vec![
+                StaticAbility::RevealLibraryTop,
+                StaticAbility::CastFromLibraryTop(CardPredicate::instant_or_sorcery()),
+            ],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::FromZone {
+                    zone: ZoneType::Library,
+                    condition: Box::new(TriggerCondition::casts(
+                        Actor::You,
+                        CardPredicate::instant_or_sorcery(),
+                    )),
+                },
+                intervening_if: None,
+                effects: vec![Effect::CopyTriggeringObject],
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

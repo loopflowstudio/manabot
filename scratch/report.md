@@ -1,9 +1,11 @@
 # MTG-589 Comprehensive Rules examples report
 
-MTG-588's first runs, consumer checks and follow-on grouping are recorded in its
-report at `a42d75916:scratch/report.md` (PR #684). The inherited
-`cr-examples` receipts record the MTG-588 catalog. Pass 4 refreshes them with
-MTG-589's catalog.
+MTG-588's first runs, consumer checks, compression checks and follow-on
+grouping are recorded at `9b92aadc4:scratch/report.md` (PR #684). Its QA
+run used MTG-588's ledger statuses. [MTG-588 QA](qa.page.html)
+
+The inherited `cr-examples` receipts record the MTG-588 catalog. Pass 4
+refreshes them with MTG-589's catalog.
 
 ## Ledger baseline from MTG-588
 

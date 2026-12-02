@@ -307,6 +307,7 @@ fn sorin_s_thirst() -> CardDefinition {
 }
 
 fn garruks_horde() -> CardDefinition {
+    let text_box = "Trample\nPlay with the top card of your library revealed.\nYou may cast creature spells from the top of your library. (Do this only any time you could cast that creature spell. You still pay the spell's costs.)";
     CardDefinition {
         key: "m12.garruks_horde",
         scryfall_id: "563c6959-9131-40a6-97ec-12baf6fb7ca0",
@@ -318,8 +319,11 @@ fn garruks_horde() -> CardDefinition {
             power: Some(7),
             toughness: Some(7),
             keywords: Keywords::of(&[Keyword::Trample]),
-    statics: vec![StaticAbility::RevealLibraryTop, StaticAbility::CastFromLibraryTop(CardPredicate::creature())],
-            text_box: "Trample\nPlay with the top card of your library revealed.\nYou may cast creature spells from the top of your library. (Do this only any time you could cast that creature spell. You still pay the spell's costs.)".into(),
+            statics: vec![
+                StaticAbility::RevealLibraryTop,
+                StaticAbility::CastFromLibraryTop(CardPredicate::creature()),
+            ],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

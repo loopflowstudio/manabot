@@ -145,11 +145,7 @@ fn chameleon_colossus() -> CardDefinition {
                 mana_cost: ManaCost::parse("{2}{G}{G}"),
                 effects: vec![Effect::If {
                     // CR 107.1b floors the bonus, not the creature's power.
-                    condition: Condition::Compare {
-                        left: Box::new(EffectValue::SourcePower),
-                        op: CompareOp::Gt,
-                        right: Box::new(0.into()),
-                    },
+                    condition: Condition::compare(EffectValue::SourcePower, CompareOp::Gt, 0),
                     then: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::ModifyPt {

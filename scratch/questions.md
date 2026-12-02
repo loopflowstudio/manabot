@@ -61,3 +61,7 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
     components joined under the copy. The manifested card's printing still
     supplies the cost to turn it up. Physical double-faced orientation stays
     with the Werewolf pass that tests it.
+21. The sync through `9b92aadc4` keeps this Task's plan and coverage counts.
+    The ledger guard uses MTG-588's module registry and MTG-589's three
+    statuses, with issue references on ignored tests. The parent casting
+    decision is recorded at `9b92aadc4:scratch/questions.md`.
