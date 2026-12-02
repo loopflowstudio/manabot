@@ -1311,6 +1311,8 @@ pub struct PyTurn {
     pub active_player_id: i32,
     #[pyo3(get, set)]
     pub agent_player_id: i32,
+    #[pyo3(get, set)]
+    pub last_turn_player_id: Option<i32>,
 }
 
 impl From<TurnData> for PyTurn {
@@ -1322,6 +1324,7 @@ impl From<TurnData> for PyTurn {
             step: value.step.into(),
             active_player_id: value.active_player_id,
             agent_player_id: value.agent_player_id,
+            last_turn_player_id: value.last_turn_player_id,
         }
     }
 }
@@ -1335,6 +1338,7 @@ impl From<PyTurn> for TurnData {
             step: value.step.into(),
             active_player_id: value.active_player_id,
             agent_player_id: value.agent_player_id,
+            last_turn_player_id: value.last_turn_player_id,
         }
     }
 }

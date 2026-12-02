@@ -720,6 +720,8 @@ pub struct LegacyTurnView {
     pub step: String,
     pub active_player_id: u32,
     pub agent_player_id: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_turn_player_id: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]

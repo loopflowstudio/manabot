@@ -2,8 +2,9 @@
 //! offsets determine each values block's length. A final SHA-256 covers both.
 //! All indexing below follows layout-derived widths and bounds checked on borrowed bytes.
 //! Pre-rules-examples v11 rows load with unrestricted name groups, zero
-//! previous-turn casts and exhaust activations, no recorded physical face
-//! orientation, and no chosen-opponent facts.
+//! previous-turn casts and exhaust activations, no physical face orientation,
+//! and no chosen-opponent facts. Rows written before the preceding active seat
+//! was added load with both seats' flags clear.
 use super::{FrozenTable, ObservationBatch, ObservationLayout, PackedTableLayout};
 use crate::agent::{
     observation_encoder::{ActionOverflow, FactKind},
@@ -112,27 +113,29 @@ fn schema(layout: &ObservationLayout) -> String {
     format!("{:x}", digest.finalize())
 }
 
-fn pre_rules_examples_layout(layout: &ObservationLayout) -> ObservationLayout {
-    let mut saved = layout.clone();
+fn truncate_columns(layout: &mut ObservationLayout, key: &str, width: usize) {
+    let array = layout.arrays.get_mut(key).unwrap();
+    array.columns.truncate(width);
+    *array.shape.last_mut().unwrap() = Some(width);
+    layout.packed.get_mut(key).unwrap().stride = array
+        .packed_fields(key)
+        .iter()
+        .map(|field| field.storage.bytes())
+        .sum();
+}
+
+fn remove_rules_examples_fields(saved: &mut ObservationLayout) {
     for (key, width) in [
         ("name_candidates", name::ARTIFACT_ONLY),
         ("player_turn_state", turn_state::SPELLS_CAST_LAST_TURN),
         ("agent_permanents", permanent::DOUBLE_FACED_ORIENTATION),
         ("opponent_permanents", permanent::DOUBLE_FACED_ORIENTATION),
     ] {
-        let array = saved.arrays.get_mut(key).unwrap();
-        array.columns.truncate(width);
-        *array.shape.last_mut().unwrap() = Some(width);
-        saved.packed.get_mut(key).unwrap().stride = array
-            .packed_fields(key)
-            .iter()
-            .map(|field| field.storage.bytes())
-            .sum();
+        truncate_columns(saved, key, width);
     }
     let facts = saved.arrays.get_mut("facts").unwrap();
     facts.row_kinds.remove(&(FactKind::ChosenOpponent as u8));
     facts.row_kind_names.remove("chosen_opponent");
-    saved
 }
 
 pub(super) fn encode<'py>(
@@ -304,11 +307,19 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
     let legacy = if header.schema == schema(&layout) {
         None
     } else {
-        let legacy = pre_rules_examples_layout(&layout);
-        require(
-            header.schema == schema(&legacy),
-            "incompatible packed observation layout",
-        )?;
+        let mut legacy = layout.clone();
+        truncate_columns(
+            &mut legacy,
+            "player_turn_state",
+            turn_state::WAS_ACTIVE_LAST_TURN,
+        );
+        if header.schema != schema(&legacy) {
+            remove_rules_examples_fields(&mut legacy);
+            require(
+                header.schema == schema(&legacy),
+                "incompatible packed observation layout",
+            )?;
+        }
         Some(legacy)
     };
     let saved = legacy.as_ref().unwrap_or(&layout);

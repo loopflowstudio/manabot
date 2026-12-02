@@ -20,6 +20,12 @@ def batch() -> managym.ObservationBatch:
     opening = env.observation_for_player(env.current_agent_index())
     for _ in range(9):
         env.step(0)
+    for _ in range(24):
+        if env.observation_for_player(0).turn.turn_number > opening.turn.turn_number:
+            break
+        env.step(0)
+    else:
+        pytest.fail("Next turn did not start")
     layout = managym.ObservationLayout(
         policy_history=True,
         limits=managym.ObservationLimits(
@@ -38,6 +44,13 @@ def batch() -> managym.ObservationBatch:
 def test_archive_roundtrip_preserves_live_rows_and_layout(
     batch: managym.ObservationBatch,
 ) -> None:
+    fields = batch.layout.csr_fields["player_turn_state"]
+    assert fields[-1][:2] == ("was_active_last_turn", "uint8")
+    stride = sum(np.dtype(dtype).itemsize for _, dtype, _ in fields)
+    values = batch.tables()["player_turn_state"][2]
+    rows = np.frombuffer(values, np.uint8).reshape(-1, 2, stride)
+    assert rows[0, :, -1].sum() == 0
+    assert rows[1, :, -1].sum() == 1
     for source in (
         batch,
         batch.blank_decision_memory(),
@@ -85,16 +98,34 @@ def test_format_one_archive_without_new_limits() -> None:
     assert loaded.tables() == batch.tables()
 
 
-def test_archive_reads_pre_rules_examples_v11_rows(
+@pytest.mark.parametrize(
+    "before_rules_examples, fingerprint",
+    [
+        (True, "f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7"),
+        (False, "b894ea40241ee0008a9d3554e7ce694f6c269e59b560f48bdbf9fcd10453b7b8"),
+    ],
+    ids=["before-rules-examples", "before-preceding-active-seat"],
+)
+def test_archive_reads_earlier_v11_rows(
     batch: managym.ObservationBatch,
+    before_rules_examples: bool,
+    fingerprint: str,
 ) -> None:
     # The stacked base at f0096d010 had these exact packed prefixes.
-    added_fields = {
-        "name_candidates": ("artifact_only",),
-        "player_turn_state": ("spells_cast_last_turn", "exhaust_abilities_activated"),
-        "agent_permanents": ("double_faced_orientation",),
-        "opponent_permanents": ("double_faced_orientation",),
-    }
+    added_fields = {"player_turn_state": ("was_active_last_turn",)}
+    if before_rules_examples:
+        added_fields.update(
+            {
+                "name_candidates": ("artifact_only",),
+                "player_turn_state": (
+                    "spells_cast_last_turn",
+                    "exhaust_abilities_activated",
+                    "was_active_last_turn",
+                ),
+                "agent_permanents": ("double_faced_orientation",),
+                "opponent_permanents": ("double_faced_orientation",),
+            }
+        )
 
     def schema(*, legacy: bool) -> str:
         digest = hashlib.sha256()
@@ -110,7 +141,7 @@ def test_archive_reads_pre_rules_examples_v11_rows(
                 )
                 fields = fields[:-count]
                 shape = [*shape[:-1], shape[-1] - count]
-            if legacy and key == "facts":
+            if legacy and before_rules_examples and key == "facts":
                 assert kinds.pop("chosen_opponent") == 21
             descriptor = (key, array["axes"], shape, fields, kinds)
             digest.update(
@@ -121,9 +152,7 @@ def test_archive_reads_pre_rules_examples_v11_rows(
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
     assert header["schema"] == schema(legacy=False)
     header["schema"] = schema(legacy=True)
-    assert header["schema"] == (
-        "f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7"
-    )
+    assert header["schema"] == fingerprint
     payload = bytearray()
     expected = batch.tables()
     for key, (seat_axis, offsets, values) in sorted(expected.items()):

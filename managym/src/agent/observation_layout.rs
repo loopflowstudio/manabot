@@ -283,6 +283,7 @@ columns! { turn_state {
     15: LOYALTY_ABILITIES_ACTIVATED => ("loyalty_abilities_activated", ValueLayout::COUNT),
     16: SPELLS_CAST_LAST_TURN => ("spells_cast_last_turn", ValueLayout::COUNT),
     17: EXHAUST_ABILITIES_ACTIVATED => ("exhaust_abilities_activated", ValueLayout::COUNT),
+    18: WAS_ACTIVE_LAST_TURN => ("was_active_last_turn", ValueLayout::FLAG),
 } }
 
 columns! { card {
@@ -1182,7 +1183,8 @@ mod tests {
             for (key, width, abi) in [
                 ("agent_player", player::WIDTH, 76),
                 ("agent_cards", card::WIDTH, 58),
-                ("agent_permanents", permanent::WIDTH, 62),
+                ("agent_permanents", permanent::WIDTH, 63),
+                ("player_turn_state", turn_state::WIDTH, 19),
                 ("actions", action::WIDTH, 31),
                 (
                     "events",
@@ -1208,7 +1210,6 @@ mod tests {
             assert_eq!(layout["stack"].columns.len(), stack::WIDTH);
             assert_eq!(stack::WIDTH, 48);
             assert_eq!(stack::VALID - stack::FLYING, KEYWORD_COUNT);
-            assert_eq!(layout["player_turn_state"].columns.len(), turn_state::WIDTH);
             assert_eq!(relation::THIS_TURN - relation::FLYING, KEYWORD_COUNT);
             assert_eq!(layout["agent_permanents"].columns[24].name, "definition");
             assert_eq!(

@@ -254,6 +254,7 @@ def test_optional_fields_may_be_absent_or_round_trip_when_present():
     agent = frame["projection"]["agent"]
     agent["turn_history"] = {"exhaust_abilities_activated": 1}
     agent["spells_cast_last_turn"] = 2
+    frame["projection"]["turn"]["last_turn_player_id"] = 0
 
     RUST_VALIDATOR.validate(enriched)
     bundle = ProtocolV1ConformanceBundle.model_validate(enriched)

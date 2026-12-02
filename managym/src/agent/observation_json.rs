@@ -98,6 +98,9 @@ impl Serialize for TurnJson<'_> {
         if value.creature_died_this_turn {
             map.serialize_entry("creature_died_this_turn", &true)?;
         }
+        if let Some(id) = value.last_turn_player_id {
+            map.serialize_entry("last_turn_player_id", &id)?;
+        }
         map.serialize_entry("turn_number", &value.turn_number)?;
         map.end()
     }

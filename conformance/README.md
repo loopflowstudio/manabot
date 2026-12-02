@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-cr-effects-token-names.json`.
+  traces must match the per-case `trace_sha256` in `evidence-cr-effects-turn-history.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,14 +19,14 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The `cr-effects-token-names` receipts cover the combined Comprehensive Rules
-examples catalog, composed card predicates, scoped blocking restrictions, and
-derived token names. Match-state hash version 38 includes the captured
-characteristics and inherited targets of a copy still choosing its targets.
-The preceding `cr-effects-pending-copies` receipts also use version 38, and the
-`cr-effects-announcement` receipts retain their version-37 state hashes. The
-authored trace takes two explicit keep Commands, then follows the seeded
-priority line.
+The `cr-effects-turn-history` receipts cover the shared Werewolf predicates,
+copy rules and preceding active seat. Match-state hash version 39 includes
+the active seat of the preceding turn even when nobody cast a spell. The
+`cr-effects-token-names` and `cr-effects-pending-copies` receipts retain
+version 38, which includes the captured characteristics and inherited
+targets of a copy still choosing its targets. The
+`cr-effects-announcement` receipts retain version 37. The authored trace
+takes two explicit keep Commands, then follows the seeded priority line.
 Generate its authority with `scripts/generate_authored_match_receipt.py`
 and its parity with `uv run --extra dev python -m conformance.authored_match_parity write`.
 Earlier receipts and public-commitment evidence remain bound to the revisions

@@ -717,7 +717,9 @@ mana that can't be spent on nonartifact spells, and graveyard cards put there
 from the battlefield this turn). The unscaled `spells_cast_last_turn` column
 counts each seat's casts during the preceding turn taken, including an extra
 turn. It includes spells that were countered and spells cast outside their
-caster's own turn. The `exhaust_abilities_activated` column counts each seat's
+caster's own turn. The `was_active_last_turn` flag marks the active seat of
+that turn. Both seats read zero on the opening turn and in archives that
+predate the field. The `exhaust_abilities_activated` column counts each seat's
 exhaust announcements from the start of activation, including an ability
 whose cost is still being paid. The model appends each seat's
 `player_turn_state` row to its player row and each `card_turn_state` value to
@@ -735,8 +737,8 @@ dtypes).
 `ObservationBatch.from_bytes` also reads the v11 layout from before the
 Comprehensive Rules examples added these fields. Loaded rows have unrestricted
 name groups, zero previous-turn casts and exhaust activations, and no
-recorded double-faced orientation or chosen opponent. They can be gathered
-with live rows using the same layout.
+recorded previous active seat, double-faced orientation or chosen opponent.
+They can be gathered with live rows using the same layout.
 
 | Key | Default shape (`ObservationLimits` field) | Holds |
 | --- | --- | --- |

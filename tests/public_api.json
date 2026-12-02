@@ -4056,6 +4056,9 @@
           "creature_died_this_turn": {
             "kind": "attribute"
           },
+          "last_turn_player_id": {
+            "kind": "attribute"
+          },
           "phase": {
             "kind": "attribute"
           },

@@ -1465,6 +1465,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "step": "Step",
         "active_player_id": "active player",
         "agent_player_id": "the viewer's own section",
+        "last_turn_player_id": "Previous turn's active player",
     },
 }
 
@@ -2915,7 +2916,7 @@ def test_bakersbane_duo_spell_spend_is_public_to_both_viewers() -> None:
         assert "spent 5 mana casting spells" in capture_text_decision(env).text
 
 
-def test_previous_turn_cast_count_reaches_policy_text_and_academy() -> None:
+def test_previous_turn_reaches_policy_text_and_academy() -> None:
     env = priority_root(("Gray Ogre",), ("Mountain",) * 3)
     caster = env.current_agent_index()
     turn = env.observation_for_player(caster).turn.turn_number
@@ -2929,12 +2930,21 @@ def test_previous_turn_cast_count_reaches_policy_text_and_academy() -> None:
 
     space = ObservationSpace()
     cast_column = column("player_turn_state", "spells_cast_last_turn")
+    active_column = column("player_turn_state", "was_active_last_turn")
     for viewer in (0, 1):
-        rows = observation_arrays(space, env.observation_for_player(viewer))
-        assert rows["player_turn_state"][int(viewer != caster), cast_column] == 1
+        obs = env.observation_for_player(viewer)
+        rows = observation_arrays(space, obs)["player_turn_state"]
+        previous = int(viewer != caster)
+        assert rows[previous, cast_column] == 1
+        assert rows[previous, active_column] == 1
+        assert rows[1 - previous, active_column] == 0
         side = "agent" if viewer == caster else "opponent"
-        assert decision_surface_view(env, viewer)[side]["spells_cast_last_turn"] == 1
-    assert "Last turn: cast 1 spell." in capture_text_decision(env).text
+        view = decision_surface_view(env, viewer)
+        assert view[side]["spells_cast_last_turn"] == 1
+        assert view["turn"]["last_turn_player_id"] == view[side]["id"]
+    text = capture_text_decision(env).text
+    assert "Previous turn's active player: Opponent." in text
+    assert "Last turn: cast 1 spell." in text
 
 
 def test_second_draw_triggers_share_public_history_in_text_and_policy_input() -> None:

@@ -39,6 +39,8 @@ pub struct TurnData {
     pub step: StepKind,
     pub active_player_id: i32,
     pub agent_player_id: i32,
+    #[serde(default)]
+    pub last_turn_player_id: Option<i32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1191,6 +1193,12 @@ impl Observation {
             step,
             active_player_id: game.state.players[game.active_player().0].id.0 as i32,
             agent_player_id: game.state.players[agent_player.0].id.0 as i32,
+            last_turn_player_id: game
+                .state
+                .turn
+                .casts
+                .last_turn_player
+                .map(|player| game.state.players[player.0].id.0 as i32),
         };
 
         // Action descriptions ask payment questions of one board.

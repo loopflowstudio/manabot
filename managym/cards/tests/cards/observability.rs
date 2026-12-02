@@ -652,7 +652,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 9] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 36] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 37] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -679,6 +679,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 36] {
     let managym::flow::turn::TurnCasts {
         this_turn: _,
         last_turn: _,
+        last_turn_player: _,
     } = casts.as_ref();
     let PlayerTurnHistory {
         attacked: _,
@@ -716,6 +717,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 36] {
             Seen::Via("player_turn_state column 1 (PlayerData.spells_cast)"),
         ),
         ("casts.last_turn", Seen::Via("PlayerData.spells_cast_last_turn")),
+        ("casts.last_turn_player", Seen::Via("TurnData.last_turn_player_id")),
         (
             "history",
             Seen::Via("each player's history columns, listed next"),
@@ -3749,6 +3751,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         ],
         active_player_id => [column(Player, player::IS_ACTIVE)],
         agent_player_id => [Side],
+        last_turn_player_id => [column(PlayerTurnState, turn_state::WAS_ACTIVE_LAST_TURN)],
     }));
     fields.extend(encoding!(PlayerData {
         player_index => [column(Player, player::SEAT)],

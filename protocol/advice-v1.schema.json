@@ -3806,6 +3806,20 @@
           "title": "Creature Died This Turn",
           "type": "boolean"
         },
+        "last_turn_player_id": {
+          "anyOf": [
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Turn Player Id"
+        },
         "phase": {
           "title": "Phase",
           "type": "string"

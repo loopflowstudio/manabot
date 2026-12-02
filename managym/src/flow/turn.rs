@@ -346,6 +346,9 @@ pub struct TurnCasts {
     /// The preceding turn taken, including an extra turn (CR 500.7).
     #[serde(rename = "previous_spells_cast", skip_serializing_if = "no_casts")]
     pub last_turn: [Vec<RecordedCast>; 2],
+    /// The active player of that turn, even when they cast nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_turn_player: Option<PlayerId>,
 }
 
 fn no_casts(casts: &[Vec<RecordedCast>; 2]) -> bool {
@@ -639,8 +642,10 @@ impl TurnState {
         self.attacks_this_turn.clear();
         self.history = Default::default();
         self.graveyard_arrivals.clear();
+        let active_player = self.active_player;
         let casts = self.casts_mut();
         std::mem::swap(&mut casts.last_turn, &mut casts.this_turn);
+        casts.last_turn_player = Some(active_player);
         casts.this_turn.iter_mut().for_each(Vec::clear);
         self.ability_resolutions_this_turn.clear();
         self.ability_triggers_this_turn.clear();
@@ -666,6 +671,21 @@ impl TurnState {
 mod schedule_tests {
     use super::*;
     use crate::state::card::CardType;
+
+    #[test]
+    fn previous_active_seat_tracks_the_turn_taken() {
+        let mut turn = TurnState::new(PlayerId(0));
+        assert_eq!(turn.casts.last_turn_player, None);
+        turn.extra_turns.push(PlayerId(0));
+        for (previous, current) in [(0, 0), (0, 1), (1, 0)] {
+            turn.current_phase = PHASE_STEPS.len() - 1;
+            turn.current_step = PHASE_STEPS[turn.current_phase].len() - 1;
+            turn.advance_step();
+            assert_eq!(turn.casts.last_turn_player, Some(PlayerId(previous)));
+            assert_eq!(turn.active_player, PlayerId(current));
+            assert!(no_casts(&turn.casts.last_turn));
+        }
+    }
 
     #[test]
     fn public_schedule_preserves_opposite_queues_and_normal_resume() {

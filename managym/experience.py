@@ -726,6 +726,9 @@ class LegacyTurnView(ProtocolModel):
     step: str
     active_player_id: UInt32
     agent_player_id: UInt32
+    last_turn_player_id: UInt32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class StackEntryView(ProtocolModel):

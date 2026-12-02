@@ -406,6 +406,7 @@ export interface Observation {
     phase: string;
     step: string;
     active_player_id: number;
+    last_turn_player_id?: number | null;
     agent_player_id: number;
   };
   agent: PlayerState;

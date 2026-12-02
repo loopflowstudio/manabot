@@ -412,7 +412,7 @@ pub fn encode_rows(
         encode_player_features(player, &obs.turn, &mut row);
         row[player::DECKLISTS_OPEN] = flag(!obs.decklists_closed);
         out.write(player_table, 0, 0, &row)?;
-        let row = turn_state_row(player);
+        let row = turn_state_row(player, &obs.turn);
         out.write(Table::PlayerTurnState, 0, seat, &row)?;
         for (slot, card) in cards.iter().enumerate() {
             let mut row = [Cell::ZERO; CARD_DIM];
@@ -560,7 +560,7 @@ pub(super) fn check_capacity(
     }
 }
 
-fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
+fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM] {
     let mut row = [Cell::ZERO; TURN_STATE_DIM];
     let history = &player.turn_history;
     row[turn_state::LIFE_GAINS] = Integer(i64::from(history.life_gains));
@@ -577,6 +577,7 @@ fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
     row[turn_state::SPELLS_CAST] = Scalar(player.spells_cast as f32 / 10.0);
     row[turn_state::SPELLS_CAST_LAST_TURN] = Integer(i64::from(player.spells_cast_last_turn));
+    row[turn_state::WAS_ACTIVE_LAST_TURN] = flag(turn.last_turn_player_id == Some(player.id));
     for class in player
         .restricted_mana
         .iter()
@@ -1756,6 +1757,7 @@ mod tests {
                 step: StepKind::DeclareAttackers,
                 active_player_id: 10,
                 agent_player_id: 10,
+                last_turn_player_id: None,
             },
             action_space: ActionSpaceData {
                 action_space_type: ActionSpaceKind::Priority,

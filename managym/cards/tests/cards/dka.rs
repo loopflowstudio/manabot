@@ -214,6 +214,7 @@ fn cr_202_3b_huntmaster_retains_mana_value_on_its_back_face() {
     assert_eq!(obs.agent.spells_cast_last_turn, 0);
     assert_eq!(obs.opponent.spells_cast_last_turn, 2);
     assert_eq!(obs.opponent.spells_cast, 0);
+    assert_eq!(obs.turn.last_turn_player_id, Some(obs.opponent.id));
     let rows = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
     assert_eq!(
         rows.row("player_turn_state", 0)[turn_state::SPELLS_CAST_LAST_TURN],
@@ -222,6 +223,10 @@ fn cr_202_3b_huntmaster_retains_mana_value_on_its_back_face() {
     assert_eq!(
         rows.row("player_turn_state", 1)[turn_state::SPELLS_CAST_LAST_TURN],
         2.0
+    );
+    assert_eq!(
+        rows.row("player_turn_state", 1)[turn_state::WAS_ACTIVE_LAST_TURN],
+        1.0
     );
     settle(&mut s);
     assert_eq!(s.game().state[huntmaster].name, "Huntmaster of the Fells");

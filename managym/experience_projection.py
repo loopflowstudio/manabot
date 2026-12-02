@@ -488,6 +488,7 @@ def _serialize_player(
 def serialize_observation(
     obs: managym.Observation, *, include_details: bool = False
 ) -> dict[str, Any]:
+    last_turn_player_id = obs.turn.last_turn_player_id
     data = {
         "game_over": bool(obs.game_over),
         "won": bool(obs.won),
@@ -498,6 +499,11 @@ def serialize_observation(
             "step": enum_name(StepEnum, obs.turn.step),
             "active_player_id": int(obs.turn.active_player_id),
             "agent_player_id": int(obs.turn.agent_player_id),
+            **(
+                {"last_turn_player_id": last_turn_player_id}
+                if last_turn_player_id is not None
+                else {}
+            ),
         },
         "agent": _serialize_player(
             obs.agent,

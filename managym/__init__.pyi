@@ -1338,6 +1338,7 @@ class Turn:
     step: StepEnum
     active_player_id: int
     agent_player_id: int
+    last_turn_player_id: int | None
 
 class Action:
     action_type: ActionEnum
