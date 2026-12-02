@@ -57,3 +57,4 @@ Jack Heart (2026-12-02, verbatim): "But anyways that's one idea: sort of collaps
 Also Mana Payment needs to do something similar, where it needs to tell, "Oh are two islands equivalent?" There's a lot of this needing to sort of put objects into equivalence classes that I think should be really core infrastructure of Manageem.
 
 But are there other things that we might want to consider as part of the plan to really try to mitigate the potential downside of a larger attention stream?"
+Jack Heart (on "Jagged live-token attention ... so cost follows live rows"): "I think the initial tests on this failed to produce positive results, which certainly doesn't mean that it never will, but worth figuring that out before we rely on it, at the very least"

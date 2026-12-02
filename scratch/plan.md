@@ -197,7 +197,7 @@ Per layer, attention costs about 2·n²·d and the projections plus feed-forward
 1. Stacked rows (above).
 2. Rows only for things a player can see or act on; hidden library and unseen deck contents stay counts and `decklists` knowledge, not rows.
 3. Arrows and badges add no tokens (pre-attention messages and host sums); offers are scored after attention.
-4. Live-token jagged attention (existing `LiveTokens`/`CompactAttention`, bucketed shapes) so cost follows live rows, not caps.
+4. Do not rely on live-token jagged attention. Measured so far: on an L4 learner step it was 1.45× (w160l8) and 1.91× (w384l8) faster than bucketed shapes (`experiments/reports/live_token_attention.md`), but a served evaluation forward of about nine rows was 15% slower (`eval_forward_layout.md`), CPU collection was 1.7–1.9× slower, it has no BF16 training run (`bf16_behavior_logs.md`) and MLX does not use it. Scene starts on bucketed shapes; Pass 4 measures live tokens on Scene's own sequences (collection and learner, BF16, L4) before any default depends on it.
 5. If Pass 2 shows large peripheral zones (graveyards, exile), give them a cheaper path: they read the main stream through cross-attention in fewer layers and are summarised back, instead of full self-attention in every layer. Decided from measurements, not now.
 6. Content-interned program encodings cached across a batch and across inference steps.
 Pass 2 reports p50/p95/max rows per row kind on TLA and Foundations, with and without stacking; Pass 4 times both families on L4.
