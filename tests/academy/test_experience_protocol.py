@@ -106,6 +106,7 @@ UNION_VARIANTS = {
         "LostPresentation",
         "LifePresentation",
         "ExiledPresentation",
+        "DayNightPresentation",
         "TokenCreatedPresentation",
         "PtChangedPresentation",
         "ControlChangedPresentation",
@@ -264,3 +265,19 @@ def test_version_unknown_field_and_presentation_discriminant_drift_are_rejected(
     unknown_presentation = deepcopy(FIXTURE)
     unknown_presentation["recovery"]["presentation_tail"][0]["kind"]["kind"] = "opaque"
     _assert_both_reject(unknown_presentation)
+
+
+def test_day_night_is_day_night_or_absent_on_both_sides():
+    turn = deepcopy(FIXTURE)
+    turn["recovery"]["frame"]["projection"]["turn"]["day_night"] = "night"
+    RUST_VALIDATOR.validate(turn)
+    ProtocolV1ConformanceBundle.model_validate(turn)
+    turn["recovery"]["frame"]["projection"]["turn"]["day_night"] = "dusk"
+    _assert_both_reject(turn)
+
+    told = deepcopy(FIXTURE)
+    told["recovery"]["presentation_tail"][0]["kind"] = {"kind": "day_night", "to": "day"}
+    RUST_VALIDATOR.validate(told)
+    ProtocolV1ConformanceBundle.model_validate(told)
+    told["recovery"]["presentation_tail"][0]["kind"]["to"] = "dusk"
+    _assert_both_reject(told)

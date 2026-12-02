@@ -490,7 +490,6 @@ def serialize_observation(
         "turn": {
             "turn_number": int(obs.turn.turn_number),
             "creature_died_this_turn": obs.turn.creature_died_this_turn,
-            "day_night": obs.turn.day_night,
             "phase": enum_name(PhaseEnum, obs.turn.phase),
             "step": enum_name(StepEnum, obs.turn.step),
             "active_player_id": int(obs.turn.active_player_id),
@@ -511,6 +510,9 @@ def serialize_observation(
             include_details=include_details,
         ),
     }
+    # Absent while it is neither day nor night, as in native observation JSON.
+    if obs.turn.day_night is not None:
+        data["turn"]["day_night"] = obs.turn.day_night
 
     # Native visibility already authorizes these cards. Carry them through the
     # existing chooser-inspection surface; opponent.hand remains redacted in

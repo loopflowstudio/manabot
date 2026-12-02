@@ -18,6 +18,7 @@ use crate::{
         effect::CopyException,
         game_object::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
+            TransformingFaces,
         },
         permanent::CounterKind,
         permanent::{Permanent, SpellEntry},
@@ -846,6 +847,9 @@ impl Game {
     ) -> ProposedEvent {
         let from = self.state.zones.zone_of(object_id);
         entry = entry.for_zone(to_zone);
+        if to_zone == ZoneType::Battlefield {
+            entry.face = self.night_entry_face(object_id, entry.face);
+        }
         if to_zone == ZoneType::Battlefield
             && self
                 .battlefield_entry_face(object_id, &entry)
@@ -1102,11 +1106,7 @@ impl Game {
         }
         let entered_permanent = (to_zone == ZoneType::Battlefield).then(|| {
             match entry.face {
-                EntryFace::Front => {
-                    if self.enters_transformed_at_night(object_id) {
-                        self.turn_over(object_id, FormTransition::Transform);
-                    }
-                }
+                EntryFace::Front => {}
                 EntryFace::ModalBack => {
                     // A resolving spell copy already holds its selected face.
                     if !self.state[object_id].is_transformed() {
@@ -1138,7 +1138,6 @@ impl Game {
             if prepared {
                 self.prepare_inset(object_id);
             }
-            self.start_day_night_on_entry(permanent_id);
             permanent_id
         });
 
@@ -1224,23 +1223,23 @@ impl Game {
     /// Whether `permanent` can transform for `cause`: only a permanent with
     /// two transforming faces, never onto an instant or sorcery face (CR
     /// 701.27c), and one with daybound or nightbound only as day and night
-    /// change (CR 702.145). Entering transformed is not transforming (CR
+    /// turn it (CR 702.145). Entering transformed is not transforming (CR
     /// 712.14a) and does not ask.
     pub fn can_transform(&self, permanent: PermanentId, cause: TransformCause) -> bool {
-        let Some(object) = self.permanent_object(permanent) else {
-            return false;
-        };
-        let Some(faces) = default_content_pack().transforming_faces(&self.state[object]) else {
-            return false;
-        };
-        if faces.turned_over().shown().1.types.is_instant_or_sorcery() {
-            return false;
-        }
+        let keywords = self.characteristics(permanent).keywords;
         match cause {
-            TransformCause::DayNight => true,
+            TransformCause::DayNight => self
+                .state
+                .turn
+                .day_night
+                .is_some_and(|now| self.day_night_turns(permanent, keywords, now)),
             TransformCause::Instruction => {
-                let keywords = self.characteristics(permanent).keywords;
-                !keywords.has(Keyword::Daybound) && !keywords.has(Keyword::Nightbound)
+                !keywords.has(Keyword::Daybound)
+                    && !keywords.has(Keyword::Nightbound)
+                    && self
+                        .permanent_object(permanent)
+                        .and_then(|object| self.turnable_faces(object))
+                        .is_some()
             }
         }
     }
@@ -1248,39 +1247,47 @@ impl Game {
     /// Transform a double-faced permanent (CR 701.27a): it turns over and
     /// stays the same object, keeping its counters, damage, attachments and
     /// combat status. Anything [`Game::can_transform`] refuses stays as it is
-    /// (CR 701.27c). The transformation is counted (CR 701.27f), and "when
-    /// this transforms" abilities (CR 701.27e) see the event after the
-    /// permanent shows its new face, so an ability printed on the back face
-    /// triggers only on turning to that face.
+    /// (CR 701.27c).
     pub fn transform_permanent(&mut self, permanent: PermanentId, cause: TransformCause) {
-        if !self.can_transform(permanent, cause) {
-            return;
+        if self.can_transform(permanent, cause) {
+            self.commit_transform(permanent);
         }
+    }
+
+    /// Turn over a permanent already found able to transform. The
+    /// transformation is counted (CR 701.27f), and "when this transforms"
+    /// abilities (CR 701.27e) see the event after the permanent shows its new
+    /// face, so an ability printed on the back face triggers only on turning
+    /// to that face. Day and night turn their whole set through here
+    /// together, after deciding it.
+    pub(crate) fn commit_transform(&mut self, permanent: PermanentId) {
         let permanent_state = self.state.permanents[permanent].as_mut().unwrap();
         permanent_state.transforms += 1;
         let object = permanent_state.object;
-        self.turn_over(object, FormTransition::Transform);
+        let turned = self.turn_over(object, FormTransition::Transform);
+        debug_assert!(turned, "transform of a permanent that cannot turn over");
         self.emit(GameEvent::PermanentTransformed { permanent });
     }
 
+    /// `object`'s raw transforming faces when it can turn over to the
+    /// other: transformability comes from its physical backing (CR 712.9,
+    /// 712.10), and an instant or sorcery face is never turned up on the
+    /// battlefield (CR 701.27c).
+    pub(crate) fn turnable_faces(&self, object: ObjectId) -> Option<TransformingFaces> {
+        let faces = default_content_pack().transforming_faces(&self.state[object])?;
+        (!faces.turned_over().shown().1.types.is_instant_or_sorcery()).then_some(faces)
+    }
+
     /// Change the face a battlefield object shows without making a new
-    /// object; false when it cannot. Transformability comes from its physical
-    /// backing (CR 712.9, 712.10), and an instant or sorcery face is never
-    /// turned up on the battlefield. Copy exceptions apply once to the raw
-    /// face shown (CR 707.9b).
+    /// object; false when it cannot ([`Game::turnable_faces`]). Copy
+    /// exceptions apply once to the raw face shown (CR 707.9b).
     pub(crate) fn turn_over(&mut self, object: ObjectId, transition: FormTransition) -> bool {
         match transition {
             FormTransition::Transform => {
-                let Some(faces) = default_content_pack()
-                    .transforming_faces(&self.state[object])
-                    .map(|faces| faces.turned_over())
-                else {
+                let Some(faces) = self.turnable_faces(object) else {
                     return false;
                 };
-                if faces.shown().1.types.is_instant_or_sorcery() {
-                    return false;
-                }
-                self.state[object].show_transforming_face(faces);
+                self.state[object].show_transforming_face(faces.turned_over());
                 true
             }
             FormTransition::TurnFaceUp => self.state[object].turn_face_up(),

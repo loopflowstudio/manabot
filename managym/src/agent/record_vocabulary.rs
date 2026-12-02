@@ -267,7 +267,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         // printed card programs do not supply this zone's token.
         ("ZoneType", &["Stack"][..]),
         ("DamageTransform", &["Prevent", "PreventAll"][..]),
-        ("TriggerCondition", &["TappedForMana"][..]),
+        (
+            "TriggerCondition",
+            &["TappedForMana", "DayNightChanges"][..],
+        ),
         // Offered only by a resolved shield record, never printed.
         (
             "ReplacementEffect",

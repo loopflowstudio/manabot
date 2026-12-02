@@ -1478,9 +1478,9 @@ impl From<PyPlayer> for PlayerData {
 pub struct PyTurn {
     #[pyo3(get, set)]
     pub creature_died_this_turn: bool,
-    /// `"day"`, `"night"`, or None while it is neither (CR 726.1).
-    #[pyo3(get, set)]
-    pub day_night: Option<String>,
+    /// Read and written as `"day"`, `"night"`, or None while it is neither
+    /// (CR 732.1).
+    pub day_night: Option<DayNight>,
     #[pyo3(get, set)]
     pub turn_number: i32,
     #[pyo3(get, set)]
@@ -1494,11 +1494,34 @@ pub struct PyTurn {
 }
 
 #[cfg(feature = "python")]
+#[pymethods]
+impl PyTurn {
+    #[getter]
+    fn day_night(&self) -> Option<&'static str> {
+        self.day_night.map(DayNight::name)
+    }
+
+    #[setter]
+    fn set_day_night(&mut self, value: Option<String>) -> PyResult<()> {
+        self.day_night = value
+            .map(|name| {
+                DayNight::from_name(&name).ok_or_else(|| {
+                    PyValueError::new_err(format!(
+                        "day_night must be \"day\", \"night\" or None, not {name:?}"
+                    ))
+                })
+            })
+            .transpose()?;
+        Ok(())
+    }
+}
+
+#[cfg(feature = "python")]
 impl From<TurnData> for PyTurn {
     fn from(value: TurnData) -> Self {
         Self {
             creature_died_this_turn: value.creature_died_this_turn,
-            day_night: value.day_night.map(|when| when.name().into()),
+            day_night: value.day_night,
             turn_number: value.turn_number as i32,
             phase: value.phase.into(),
             step: value.step.into(),
@@ -1513,11 +1536,7 @@ impl From<PyTurn> for TurnData {
     fn from(value: PyTurn) -> Self {
         Self {
             creature_died_this_turn: value.creature_died_this_turn,
-            day_night: value.day_night.as_deref().map(|name| {
-                DayNight::from_name(name).unwrap_or_else(|| {
-                    panic!("day_night must be \"day\" or \"night\", not {name:?}")
-                })
-            }),
+            day_night: value.day_night,
             turn_number: value.turn_number.max(0) as u32,
             phase: value.phase.into(),
             step: value.step.into(),

@@ -1,7 +1,6 @@
 //! Tests for cards filed in `src/vow.rs`, in card order, then the day/night
 //! interactions the werewolves share.
 
-use managym::flow::zones::TransformCause;
 use crate::support::{
     game::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, force_lands,
@@ -17,17 +16,18 @@ use crate::support::{
         spend_colorless, target_opponent,
     },
 };
+use managym::flow::zones::TransformCause;
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     experience::PresentationKind,
     flow::turn::StepKind,
     state::{
         ability::{Ability, Actor, DayNight, Effect, TriggerCondition},
-        game_object::PlayerId,
-        predicate::CardPredicate,
         card::{BlockRestriction, Keyword, StaticAbility},
-        effect::Modification,
+        effect::{EffectDuration, Modification},
+        game_object::PlayerId,
         game_object::{ObjectId, PermanentId, Target},
+        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -213,7 +213,7 @@ fn into_the_night_is_told_as_night_falling() {
     s.game_mut().enable_presentation();
     cast(&mut s, "Into the Night");
     settle(&mut s);
-    let told: Vec<String> = s
+    let told: Vec<DayNight> = s
         .game()
         .presentation_facts(PlayerId(0))
         .into_iter()
@@ -223,7 +223,7 @@ fn into_the_night_is_told_as_night_falling() {
             _ => None,
         })
         .collect();
-    assert_eq!(told, ["night"]);
+    assert_eq!(told, [DayNight::Night]);
 }
 
 /// Howlpack Piper puts a creature card from your hand onto the battlefield
@@ -634,7 +634,8 @@ fn ragged_recluse_transforms_after_a_discard_into_an_attacking_witch() {
 
     let mut s = five_color_setup(&["Ragged Recluse"]);
     let recluse = s.force_permanent_on_battlefield(0, "Ragged Recluse");
-    s.game_mut().transform_permanent(recluse, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(recluse, TransformCause::Instruction);
     clear_summoning_sickness(&mut s, recluse);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, recluse);
@@ -904,10 +905,12 @@ fn day_and_night_alternate_with_the_active_players_casts() {
 fn a_daybound_permanent_transforms_no_other_way() {
     let mut s = five_color_setup(&["Fearful Villager"]);
     let villager = s.force_permanent_on_battlefield(0, "Fearful Villager");
-    s.game_mut().transform_permanent(villager, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(villager, TransformCause::Instruction);
     assert_eq!(name(&s, villager), "Fearful Villager");
     s.game_mut().scenario_set_day_night(DayNight::Night);
-    s.game_mut().transform_permanent(villager, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(villager, TransformCause::Instruction);
     assert_eq!(name(&s, villager), "Fearsome Werewolf");
 }
 
@@ -934,14 +937,135 @@ fn entering_transformed_at_night_is_not_a_transform() {
     settle(&mut s);
     let werewolf = only(&s, 0, "Fearsome Werewolf");
     assert_eq!(
-        s.game().state.permanents[werewolf].as_ref().unwrap().transforms,
+        s.game().state.permanents[werewolf]
+            .as_ref()
+            .unwrap()
+            .transforms,
         0
     );
     s.game_mut().scenario_set_day_night(DayNight::Day);
     assert_eq!(
-        s.game().state.permanents[werewolf].as_ref().unwrap().transforms,
+        s.game().state.permanents[werewolf]
+            .as_ref()
+            .unwrap()
+            .transforms,
         1
     );
+}
+
+/// A daybound permanent turned face up while it is neither makes it day
+/// (CR 702.145), as any change to its abilities is reconciled.
+#[test]
+fn a_werewolf_turned_face_up_while_it_is_neither_makes_it_day() {
+    let mut s = five_color_setup(&["Fearful Villager"]);
+    let cards = pin_top(&mut s, &["Fearful Villager"]);
+    s.game_mut().manifest(cards[0], PlayerId(0));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(day_night(&s), None);
+    s.set_player_mana_pool(0, "RRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let turn = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::TurnFaceUp { .. }))
+        .expect("turn face up");
+    s.step_action(turn);
+    while s.action_space().kind == ActionSpaceKind::PayOrNot {
+        let pay = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PayCost { .. }))
+            .expect("a payment");
+        s.step_action(pay);
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(day_night(&s), Some(DayNight::Day));
+    only(&s, 0, "Fearful Villager");
+}
+
+/// At night a daybound card is proposed with its back face, so entry
+/// replacements read the face that enters: the non-Human Fearsome Werewolf
+/// ignores "Humans your opponents control enter tapped".
+#[test]
+fn entry_replacements_see_the_face_a_werewolf_enters_with_at_night() {
+    let mut s = five_color_setup(&["Fearful Villager", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.game_mut().state[ogre_card]
+        .statics
+        .push(StaticAbility::OpponentsEnterTapped(CardPredicate::subtype(
+            "Human",
+        )));
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    cast(&mut s, "Fearful Villager");
+    settle(&mut s);
+    let werewolf = only(&s, 0, "Fearsome Werewolf");
+    let permanent = s.game().state.permanents[werewolf].as_ref().unwrap();
+    assert!(!permanent.tapped);
+    assert_eq!(permanent.transforms, 0);
+}
+
+/// A front-face daybound permanent phasing in at night transforms before
+/// the untap step's day/night check, and back again as two spells make it
+/// day; the night face's transform trigger waits for upkeep.
+#[test]
+fn a_werewolf_phasing_in_is_reconciled_before_the_day_night_check() {
+    let mut s = five_color_setup(&["Howlpack Piper", "Gray Ogre"]);
+    let piper = s.force_permanent_on_battlefield(1, "Howlpack Piper");
+    let affected = s.game().affected_permanent(piper).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [affected],
+        Modification::PhasedOut,
+        EffectDuration::UntilYourNextTurn,
+    );
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    assert_eq!(name(&s, piper), "Howlpack Piper");
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "RRR");
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(day_night(&s), Some(DayNight::Day));
+    assert_eq!(name(&s, piper), "Howlpack Piper");
+    assert_eq!(
+        s.game().state.permanents[piper]
+            .as_ref()
+            .unwrap()
+            .transforms,
+        2
+    );
+    assert_eq!(s.game().state.stack_objects.len(), 1, "Howler trigger");
+}
+
+/// A granted "whenever day becomes night or night becomes day" trigger has
+/// registered program tokens, so the policy input encodes it.
+#[test]
+fn a_granted_day_night_trigger_encodes_in_the_policy_input() {
+    use managym::agent::{
+        observation::Observation, observation_encoder::ObservationEncoderConfig,
+        observation_rows::InputRows,
+    };
+    let mut s = five_color_setup(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::GrantTriggered(Box::new(Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::DayNightChanges,
+            effects: vec![Effect::DrawCards {
+                count: managym::state::ability::EffectValue::Fixed(1),
+            }],
+        })),
+    );
+    s.game_mut().scenario_set_day_night(DayNight::Day);
+    let observation = Observation::for_player(s.game(), PlayerId(0));
+    InputRows::read(&observation, &ObservationEncoderConfig::default()).expect("encodes");
 }
 
 /// A token copy of a daybound permanent is no double-faced card, so at
@@ -958,7 +1082,10 @@ fn a_token_copy_made_at_night_enters_front_face_up_then_transforms() {
     settle(&mut s);
     let token = only(&s, 0, "Fearsome Werewolf");
     assert_eq!(
-        s.game().state.permanents[token].as_ref().unwrap().transforms,
+        s.game().state.permanents[token]
+            .as_ref()
+            .unwrap()
+            .transforms,
         1
     );
 }

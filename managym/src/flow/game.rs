@@ -870,11 +870,19 @@ impl TrackedState {
     }
 
     /// Advance to the next step; a new turn changes the active player and
-    /// resets the turn histories conditions read.
+    /// resets the turn histories conditions read. The outgoing active
+    /// player's cast count is kept for the untap step's day/night check
+    /// (CR 732.2) once it is day or night, or while a phased-out permanent
+    /// could make it so as it phases in before that check (CR 502.1).
     pub(crate) fn advance_step(&mut self) {
-        let turn_number = self.state.turn.turn_number;
+        let turn = &self.state.turn;
+        let turn_number = turn.turn_number;
+        let spells = (turn.day_night.is_some() || self.state.effects.any_phased_out())
+            .then(|| turn.spells_cast[turn.active_player.0].len() as u32)
+            .unwrap_or(0);
         self.state.turn.advance_step();
         if self.state.turn.turn_number != turn_number {
+            self.state.turn.previous_turn_spells = spells;
             self.revisions.characteristics += 1;
             self.revisions.triggers += 1;
         }

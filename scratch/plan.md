@@ -146,50 +146,24 @@ entry (F1), Arsonist as three sequential damage clauses (F2), graveyard-exile
 cost moving each card immediately (F3), linked play matched on the current
 printed set (F4).
 
-### Slice 8 — sync main, day/night boundary, wire values, conformance (next pass)
-Sync first: main is at `cbcfcdc92` (grouped card test binaries, VOW behind a set
-crate, inherited trigger placement changed at `8dac75d0f`). Register VOW tests
-in the right grouped binary; drop formatting-only hunks in
-`flow/mana/autotapper.rs`, `agent/env.rs`, `agent/heuristic/choices.rs`.
-- **F1 daybound boundary.** Repro: manifest Fearful Villager, turn it face up at
-  neither → `day_night == None` (should be day). Repro: at night with an
-  opposing "Humans enter tapped" static, cast Villager → enters as Fearsome
-  Werewolf *tapped* (replacement read the front face). Repro: phased-out
-  front-face Piper phases in at night before a two-spell turn → stays Piper,
-  transform count 0 (should flip to Howler at phase-in, back at day, Howler
-  trigger at upkeep). Fix: choose the nocturnal face in the prospective entry
-  shared by replacements and commit (re-evaluate after entry-copy choice);
-  replace `start_day_night_on_entry` with reconciliation whenever effective
-  keywords change (face-up, batch entry, phase-in before the untap check); at
-  neither, daybound beats nightbound; transform the eligible set together; keep
-  entering-transformed distinct from a transform event; retain the outgoing
-  active player's cast count where the first designation can arise in untap.
-  `can_transform(id, DayNight)` must itself check daybound/nightbound
-  eligibility; consolidate the physical-face checks in `disagrees_with`,
-  `can_transform`, `turn_over`. Scan one layer view, keep only IDs needing a
-  change (no persistent candidate index unless measured). Fix the test that
-  expects neither with a forced daybound permanent. CR 726 refs → CR 732.
-  Files: `flow/day_night.rs`, `zones.rs::battlefield_entry_face`,
-  `proposed_event.rs::choose_entry_copy`, `tick.rs`, `turn.rs`,
-  `decision.rs::FrameCompletion::TurnFaceUp`.
-- **F5 one designation vocabulary.** `"dusk"` passes the generated schema but
-  fails Python; the Python `Turn.day_night` setter accepts it and `validate()`
-  panics; native JSON omits the key at neither while
-  `experience_projection.serialize_observation` emits `null`. Reuse native
-  `DayNight` (lowercase wire) in `LegacyTurnView`/`PresentationKind`, validate
-  the setter with `ValueError`, same absent shape in both serializers, add
-  `DayNightPresentation` to `tests/academy/test_experience_protocol.py` parity
-  and a rejected third value. Register `TriggerCondition::DayNightChanges` in
-  `agent/record_vocabulary.rs` (fails
-  `observability::every_trigger_condition_and_ability_reaches_the_learning_tokens`)
-  and exercise a granted day/night trigger through the v11 program reader. LLM
-  history: render the committed transition in the viewer's decision history,
-  keep "It is night." in position text; test two successive night positions and
-  a replay fork so only the transition gets the event.
-- **F8 conformance.** `every_registered_real_card_matches_scryfall` fails: 52
-  missing face rows in `managym/tests/fixtures/scryfall_cards.json`. Append via
-  the refresh path (append text, never re-dump); add Daybound/Nightbound to the
-  per-face keyword checks.
+### Slice 8 — sync, day/night boundary, wire values, conformance: built (see git log after `2c77a2d7a`)
+Main synced at `7c4e08254`; formatting-only hunks restored (`2c77a2d7a`; local
+rustfmt still reformats main's autotapper/env/choices — never commit those).
+F1: night face chosen in `zone_move_proposal` and after entry copy
+(`Game::night_entry_face`); `sync_day_night` reconciles at neither (daybound
+beats nightbound) from one layer-board read, runs after phase-in in untap;
+`start_day_night_on_entry` deleted; `can_transform(DayNight)` checks
+eligibility; `turnable_faces` + `commit_transform` share the face checks;
+cast count kept when a permanent is phased out. F5: native `DayNight` in
+`LegacyTurnView`/`PresentationKind` (lowercase `DayNightWire` schema),
+`Turn.day_night` setter raises ValueError, Python projection omits it at
+neither, `DayNightChanges` registered. F8: 52 face rows appended,
+Daybound/Nightbound checked per face.
+Deferred to Slice 9: the protocol `*.schema.json` patches if the Rust schema
+tests show a derived diff (six files embed `LegacyTurnView.day_night`), and
+the LLM decision-history transition (needs a day/night field on native
+decision-memory record context; test two successive night positions and a
+replay fork).
 
 ### Slice 9 — one damage batch, batched exile cost, linked sets, damaged binding, prompt
 - **F2 Arsonist.** Lifelink Arsonist hitting Hill Giant + player gains 1 twice

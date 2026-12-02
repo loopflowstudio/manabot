@@ -1,28 +1,30 @@
-//! Day and night (CR 726) and the daybound and nightbound permanents that
+//! Day and night (CR 732) and the daybound and nightbound permanents that
 //! follow it (CR 702.145).
 //!
 //! A game starts neither day nor night. The designation lives on
 //! `TurnState::day_night` and, once set, only alternates. Three paths change
-//! it: the untap step's check of the previous turn's casts (CR 502.2),
+//! it: the untap step's check of the previous turn's casts (CR 732.2),
 //! "it becomes day/night" instructions (`Effect::SetDayNight`), and a
-//! daybound or nightbound permanent entering while it is neither
-//! (CR 702.145). Daybound and nightbound are static abilities, so
-//! [`Game::sync_day_night`] runs at every stabilization while it is day or
-//! night and turns over every permanent whose face disagrees, all at once.
+//! permanent with daybound or nightbound on the battlefield while it is
+//! neither (CR 702.145). Daybound and nightbound are static abilities, so
+//! [`Game::sync_day_night`] reconciles the board whenever it may have
+//! changed: at every stabilization, and in the untap step after phasing.
+//! A daybound card entering at night is proposed with its back face
+//! (CR 702.145), so entry replacements see the face that enters.
 //! Each change is announced as `GameEvent::DayNightChanged`.
 
 use crate::{
     cards::content_pack::default_content_pack,
-    flow::{event::GameEvent, game::Game, zones::TransformCause},
+    flow::{event::GameEvent, game::Game, proposed_event::EntryFace},
     state::{
         ability::DayNight,
-        card::Keyword,
+        card::{Keyword, Keywords},
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
     },
 };
 
 impl Game {
-    /// CR 502.2: if it's day and the previous turn's active player cast no
+    /// CR 732.2: if it's day and the previous turn's active player cast no
     /// spells during that turn, it becomes night; if it's night and they
     /// cast two or more, it becomes day.
     pub(crate) fn check_day_night_at_untap(&mut self) {
@@ -34,11 +36,11 @@ impl Game {
         }
     }
 
-    /// "It becomes day/night" (CR 726.2). Daybound and nightbound
+    /// "It becomes day/night" (CR 732.2). Daybound and nightbound
     /// permanents turn over as it changes (CR 702.145).
     /// The one writer of day and night: it announces the change before
     /// any permanent turns over, `from` absent when it was neither, which
-    /// "day becomes night or night becomes day" does not count (CR 726.2).
+    /// "day becomes night or night becomes day" does not count (CR 732.2).
     pub(crate) fn set_day_night(&mut self, to: DayNight) {
         let from = self.state.turn.day_night;
         if from == Some(to) {
@@ -49,65 +51,92 @@ impl Game {
         self.sync_day_night();
     }
 
-    /// The static parts of daybound and nightbound: at night every
-    /// front-face-up permanent with daybound transforms, by day every
-    /// back-face-up permanent with nightbound does (CR 702.145), as one
-    /// simultaneous turning over. A permanent that regains the ability
-    /// (an ability-loss effect ending, a face-down werewolf turned up)
-    /// transforms at the next stabilization (CR 702.145).
+    /// The static parts of daybound and nightbound (CR 702.145). While it
+    /// is neither, a permanent with daybound makes it day, else one with
+    /// nightbound makes it night. While it is day or night, every
+    /// front-face-up permanent with daybound transforms at night and every
+    /// back-face-up permanent with nightbound by day, as one simultaneous
+    /// turning over. A permanent that gains the ability (turned face up,
+    /// phased in, an ability-loss effect ending) is reconciled here too.
     pub(crate) fn sync_day_night(&mut self) {
-        let Some(now) = self.state.turn.day_night else {
-            return;
-        };
-        let turning: Vec<PermanentId> = [PlayerId(0), PlayerId(1)]
+        let permanents: Vec<PermanentId> = [PlayerId(0), PlayerId(1)]
             .into_iter()
-            .flat_map(|player| self.battlefield_permanents(player))
-            .filter(|&id| self.disagrees_with(id, now))
+            .flat_map(|player| self.iter_battlefield_permanents(player))
             .collect();
-        for id in turning {
-            self.transform_permanent(id, TransformCause::DayNight);
-        }
-    }
-
-    /// Whether `id` shows the face day/night `now` turns away from it.
-    fn disagrees_with(&self, id: PermanentId, now: DayNight) -> bool {
-        let Some(object) = self.permanent_object(id) else {
-            return false;
-        };
-        let Some(faces) = default_content_pack().transforming_faces(&self.state[object]) else {
-            return false;
-        };
-        let keyword = match (now, faces.back_up) {
-            (DayNight::Night, false) => Keyword::Daybound,
-            (DayNight::Day, true) => Keyword::Nightbound,
-            _ => return false,
-        };
-        self.characteristics(id).keywords.has(keyword)
-    }
-
-    /// CR 702.145: a permanent with daybound (nightbound) entering while
-    /// it is neither day nor night makes it day (night).
-    pub(crate) fn start_day_night_on_entry(&mut self, id: PermanentId) {
-        if self.state.turn.day_night.is_some() {
+        let now = self.state.turn.day_night;
+        let mut bound = Keywords::default();
+        let turning: Vec<PermanentId> = self.with_layer_board(|board| {
+            permanents
+                .into_iter()
+                .filter(|&id| {
+                    let Some(view) = board.get(id) else {
+                        return false;
+                    };
+                    let day = view.keywords.has(Keyword::Daybound);
+                    let night = view.keywords.has(Keyword::Nightbound);
+                    if day {
+                        bound.insert(Keyword::Daybound);
+                    }
+                    if night {
+                        bound.insert(Keyword::Nightbound);
+                    }
+                    (day || night)
+                        && now.is_some_and(|now| self.day_night_turns(id, view.keywords, now))
+                })
+                .collect()
+        });
+        if now.is_none() {
+            if bound.has(Keyword::Daybound) {
+                self.set_day_night(DayNight::Day);
+            } else if bound.has(Keyword::Nightbound) {
+                self.set_day_night(DayNight::Night);
+            }
             return;
         }
-        let keywords = self.characteristics(id).keywords;
-        if keywords.has(Keyword::Daybound) {
-            self.set_day_night(DayNight::Day);
-        } else if keywords.has(Keyword::Nightbound) {
-            self.set_day_night(DayNight::Night);
+        for id in turning {
+            self.commit_transform(id);
         }
     }
 
-    /// CR 702.145: at night a permanent with daybound represented by a
-    /// double-faced card enters transformed. A token copy is no card, so it
-    /// enters front face up and then transforms like any other.
-    pub(crate) fn enters_transformed_at_night(&self, object: ObjectId) -> bool {
-        self.state.turn.day_night == Some(DayNight::Night)
-            && self.state[object].kind() == ObjectKind::Card
-            && self.state[object].keywords.has(Keyword::Daybound)
-            && default_content_pack()
-                .transforming_faces(&self.state[object])
-                .is_some()
+    /// Whether day/night `now` turns `id`, which has `keywords`, over: a
+    /// transforming permanent (CR 712.9) showing the face `now` turns away
+    /// from, with the ability that turns it.
+    pub(crate) fn day_night_turns(
+        &self,
+        id: PermanentId,
+        keywords: Keywords,
+        now: DayNight,
+    ) -> bool {
+        let Some(faces) = self
+            .permanent_object(id)
+            .and_then(|object| self.turnable_faces(object))
+        else {
+            return false;
+        };
+        match (now, faces.back_up) {
+            (DayNight::Night, false) => keywords.has(Keyword::Daybound),
+            (DayNight::Day, true) => keywords.has(Keyword::Nightbound),
+            _ => false,
+        }
+    }
+
+    /// The face a battlefield entry proposed with `face` shows: at night a
+    /// daybound transforming double-faced card proposed front face up enters
+    /// transformed (CR 702.145, 712.14), so replacements see that face. A
+    /// token copy is no card, so it enters front face up and then transforms
+    /// like any other permanent.
+    pub(crate) fn night_entry_face(&self, object: ObjectId, face: EntryFace) -> EntryFace {
+        let card = self.state.entry_object(object);
+        let night = self.state.turn.day_night == Some(DayNight::Night);
+        if face == EntryFace::Front
+            && night
+            && card.kind() == ObjectKind::Card
+            && card.keywords.has(Keyword::Daybound)
+            && default_content_pack().transforming_faces(card).is_some()
+        {
+            EntryFace::Transformed
+        } else {
+            face
+        }
     }
 }

@@ -1381,6 +1381,11 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     assert serialize_observation(observation)["turn"]["creature_died_this_turn"]
     assert "It is night." in decision.text
     assert serialize_observation(observation)["turn"]["day_night"] == "night"
+    turn = observation.turn
+    with pytest.raises(ValueError, match="day_night"):
+        turn.day_night = "dusk"
+    turn.day_night = None
+    assert turn.day_night is None
     turn_state = observation_arrays(ObservationSpace(), observation)[
         "player_turn_state"
     ]

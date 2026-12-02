@@ -2,8 +2,9 @@
 
 - Day/night lives on `TurnState::day_night` (with `previous_turn_spells`),
   not a new `GameState` field: the turn state is already hashed, cloned and
-  walked, and the count is recorded only once it is day or night, so games
-  without daybound keep their canonical hashes. Reversible.
+  walked, and the count is recorded only once it is day or night or a
+  permanent is phased out (one could phase in before the untap check), so
+  games without daybound keep their canonical hashes. Reversible.
 - `GameEvent::DayNightChanged { from, to }` (Slice 6, steer) is emitted by
   `set_day_night` before any permanent turns over. Academy tells it as the
   `day_night` presentation kind (`to: "day" | "night"`, a plain string like
@@ -15,12 +16,15 @@
 - `TransformCause` lives in `flow::zones` beside `transform_permanent`; there
   is no third cause yet ("entering back face up" is no transform, CR
   712.14a, and never asks `can_transform`).
-- "Enters transformed at night" is decided at commit (`EntryFace::Front` arm
-  of `commit_zone_move`), not in `zone_move_proposal`: entry replacements see
-  the front face. No VOW card has an entry replacement that reads the face.
-- A daybound/nightbound permanent entering while it is neither sets day/night
-  at entry only; gaining daybound later while neither (copy/grant) does not.
-  No installed card does that.
+- "Enters transformed at night" is chosen in `zone_move_proposal` and again
+  after an entry-copy choice (`Game::night_entry_face`), so replacements see
+  the face that enters (Slice 8).
+- Day/night reconciliation (`sync_day_night`) runs at every stabilization and
+  right after phasing in the untap step: at neither, any daybound permanent
+  makes it day, else any nightbound one makes it night (Slice 8).
+- `DayNight` stays `Day`/`Night` in serde (learning tokens, rules JSON); the
+  experience wire uses a lowercase schema-only `DayNightWire` and a serde
+  `with` module in `experience.rs` rather than renaming the native enum.
 - Volatile Arsonist deals its damage as three sequential target clauses (Way
   of the Warlord precedent), not one simultaneous damage event.
 - `DayNight` serializes as `Day`/`Night` (learning tokens, rules JSON); the

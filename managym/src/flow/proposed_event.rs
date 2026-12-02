@@ -1485,7 +1485,7 @@ impl Game {
         self.state
             .entry_object_mut(*object)
             .become_copy_of(&source, &exceptions);
-        entry.face = EntryFace::Front;
+        entry.face = self.night_entry_face(*object, EntryFace::Front);
         entry.entry_copy = true;
     }
 
