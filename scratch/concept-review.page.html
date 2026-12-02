@@ -1,0 +1,68 @@
+<h1>Does a v11 decision keep its meaning when it is reopened?</h1>
+
+<p>This review covers the native decision, policy preparation, and capture recovery at <code>03b33ed5d</code> against <code>ea3c1fffa</code>. A player chooses a particular stack entry. The model and the text view should describe that same choice, and a saved policy should keep the inputs it was trained to read.</p>
+
+<h2>What the decision contains</h2>
+
+<table>
+<thead><tr><th>What the player or policy works with</th><th>What carries it</th><th>Match</th><th>Consequence</th></tr></thead>
+<tbody>
+<tr><td>The instruction asking for a choice and the work it is waiting on</td><td><code>ContinuationFrame</code> owns its program, reference slots, parent and asking marker. Preparation joins them before either backend scores the offers.</td><td>Yes</td><td>The asking frame includes its parent context. A spell further down the stack still contributes to the shared context.</td></tr>
+<tr><td>The rules of the ability, cast profile or mode being used</td><td>Native offers and frames supply the catalog coordinates and the result of checking the effective program against the printed one. A frame can carry its own program.</td><td>Yes</td><td>Omen keeps its slice on the stack. Bumi's distinct combinations keep their own clauses. A retained conditional trigger preserves the target ordering inside its condition.</td></tr>
+<tr><td>The particular activation selected as a target</td><td><code>ClauseTarget.stack_object_id</code> reaches the packed policy join. The text stack description reads <code>ClauseTarget.reference</code>, which holds the activation's source for compatibility.</td><td>No</td><td>Two activations from the same Wildheart Invoker produce identical text after either is selected.</td></tr>
+<tr><td>The program belonging to each stack entry in a reopened decision</td><td>Native association resolves stack IDs to rows. Text recovery additionally requires every stack entry to have a frame when IDs are present.</td><td>No</td><td>Removing one ID gives the policy reader a zero slice for that entry and gives the text reader an admission error.</td></tr>
+<tr><td>Score the captured offers again</td><td><code>ObservationBatch</code> retains the offer focus, program witness and named table widths. Viewer JSON keeps the canonical decision and its frame sidecar.</td><td>Yes</td><td>The packed route is the exact scoring contract. The viewer route can display the choice and uses the documented slice-zero fallback when it is repurposed for cast or activation scoring.</td></tr>
+<tr><td>Play a position with an existing v11 policy</td><td>Saved settings select the legacy architecture. <code>retained_programs</code> carries additional join inputs outside the ordinary fact stream.</td><td>Yes</td><td>A granted Boomerang activation keeps the ordinary fact bytes and still fits the saved legacy budget in the regression. The join reader counts the retained program against its own fact capacity.</td></tr>
+</tbody>
+</table>
+
+<h2>The same activation should have the same identity from offer to recovery</h2>
+
+<p>Activate Wildheart Invoker twice and cast Bolt Bend. The two target offers name different stack entries. After selection, Bolt Bend should describe the target by that stack alias. The source permanent still belongs in each activation's own description. The native frame already carries both facts, and the policy join follows the selected entry through a packed round trip.</p>
+
+<lf-component name="before-after">
+<slot name="before">
+<h3>The text reader uses the source</h3>
+<lf-file path="manabot/semantic/text_observation.py" lines="1409-1425"></lf-file>
+</slot>
+<slot name="after">
+<h3>Follow the selected stack identity</h3>
+<p>Use the stack alias supplied by the native target association. The policy projection already gives this identity precedence. Keep the source reference for historical captures and the legacy policy projection.</p>
+<lf-diff path="managym/src/policy_input/projection/objects.rs" lines="398-411"></lf-diff>
+</slot>
+</lf-component>
+
+<p>In the live probe, choosing stack ID 181 or 180 produced the same Bolt Bend line, including <code>targets clause 1: P1 (Wildheart Invoker)</code>. Reopening either capture reproduced the line. The expected aliases were <code>S2</code> and <code>S3</code>. Valid frame reordering should preserve those aliases and the displayed stack order. The existing regression for the policy reader verifies that both selections reach distinct rows.</p>
+
+<lf-file path="tests/model/test_explicit_joins.py" lines="403-449"></lf-file>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Bolt Bend loses the selected activation in text" recommendation="Fix here">
+<p>Use the existing <code>ClauseTarget.stack_object_id</code> when rendering an ability target. This needs no new capture field. Deriving the alias from the permanent or catalog ability index would leave two simultaneous activations ambiguous. Extend the two-activation check through text rendering and capture recovery, with the older witnessless capture still using its available source reference.</p>
+<lf-diff path="managym/src/agent/continuation.rs" lines="117-125"></lf-diff>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Text and policy disagree on a partial stack association" recommendation="Fix here">
+<p>The native validator checks the supplied identities for uniqueness, kind, definition and selectors. It accepts a missing identity within a witnessed set. The text adapter adds a completeness check after obtaining the association. With only Bolt Bend's frame ID removed, native JSON recovery accepted the capture and packed preparation changed the three stack slice rows from <code>[222, 1465, 1465]</code> to <code>[0, 1465, 1465]</code>. Text recovery rejected the same omission as a missing stack frame.</p>
+<p>Put completeness in the shared association. When frame IDs are present, every stack entry must have one frame, and the checked result can feed both readers. Keep the existing historical branch for a complete capture with no frame IDs. Filling individual gaps by position would make a valid reorder ambiguous. A partial capture can recover its exact association by reopening the intact capture or regenerating it from its replay.</p>
+<lf-file path="managym/src/agent/continuation.rs" lines="1627-1668"></lf-file>
+<lf-file path="managym/src/python/bindings.rs" lines="5254-5272"></lf-file>
+</lf-component>
+
+<h2>Questions for ship review</h2>
+
+<ol>
+<li><strong>Which capture contract should ship?</strong> Recommendation 1a keeps the existing fields, gives witnessed captures one complete stack association and preserves the historical fallback. The public field names, table names and packed numeric codes become compatibility commitments once published.</li>
+<li><strong>When should fresh models default to joins?</strong> Recommendation 2a reruns the TLA control on the merge revision. The last controlled comparison measured −3.2% Torch preparation, +6.8% MLX preparation against a target below 5%, and +4.4% Torch forward. MLX forward was inconclusive under shared load. Enabling with the measured cost documented is the other shipping choice.</li>
+</ol>
+
+<div data-choice="q1" data-label="1. Persisted capture contract">
+<button data-value="1a">1a. Keep the fields and share admission</button>
+<button data-value="1b">1b. Revisit the capture fields before shipping</button>
+</div>
+
+<div data-choice="q2" data-label="2. Fresh model default">
+<button data-value="2a">2a. Confirm the budget on the merge revision</button>
+<button data-value="2b">2b. Enable with measured cost documented</button>
+</div>
