@@ -214,7 +214,7 @@ land play reproduced on both forks. Those controls also settle the earlier
   JSON keys and token ids. Fix stale CR references (transform restrictions,
   result characteristics, turn history) in touched comments.
 
-### Slice 11 — rules timing (F1, F2, F3, F4, F7a): built (see commit "Reconcile day and night at event boundaries…")
+### Slice 11 — rules timing (F1, F2, F3, F4, F7a): built (`c5861a5fe`)
 Board-owned `day_night_bound`/`daybound_losses`, `settle_day_night` at batch
 and instruction boundaries, `Transforms { into }`, turn-1 skip, bite binds
 `EventBinding::Damage`, input-scale widths. Seven directed tests in vow.rs.
