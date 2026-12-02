@@ -1,6 +1,6 @@
 <h1>From a fresh worktree to a verified card change</h1>
 
-<p>This review covers checkout, local verification, the Rust gate and the measurements behind the build-machine choice. It compares <code>07acdcdea</code> with <code>origin/main</code> at <code>4433cd324</code>. Pass 36 routed two benchmark-only engine files to the examples that call them, by adding rows to a table. The engine has four such files. The fourth, <code>benchmark_search.rs</code>, is edited by this branch and still selects the most expensive local plan, none of whose checks compile it.</p>
+<p>This review covers checkout, local verification, the Rust gate and the measurements behind the build-machine choice. It compares <code>67bdf49e2</code> with <code>origin/main</code> at <code>4433cd324</code>. Pass 37 closed the benchmark routing series: one rule now routes every <code>managym/src/benchmark_*.rs</code> file, and the guide says where gated blocks in ordinary files are compiled. This pass looked at the route no earlier review examined, the planner’s fallback for a path it has no mapping for. The fallback runs the same Rust and Python checks for a README, a Svelte file and an unknown engine file, and records all three as passed.</p>
 
 <h2>The developer’s path</h2>
 
@@ -8,7 +8,8 @@
   <li>Open a worktree and change a TLA card and its shared state. Loopflow registers the checkout and tries to seed Cargo’s target from an idle sibling. Cargo validates the artifacts. A checkout without a usable seed can still build with the shared compiler cache.</li>
   <li>Run <code>uv run --no-sync python scripts/verify_plan.py run --base HEAD</code> while the edits are uncommitted. The planner selects card behavior, shared rules checks and any affected benchmark checks. If it selects Python checks, it builds and atomically installs the dev extension before pytest.</li>
   <li>Repair a failing check and rerun with the same base. The verifier discards the old receipt, reuses valid Cargo artifacts and reads fresh reports. It publishes a receipt after confirming the Git-visible inputs still match.</li>
-  <li>Push the change. Rust Tests runs the ordinary and benchmark-feature suites. Engine Budget measures release search and step workloads against their reference.</li>
+  <li>Record the result in a benchmark report or <code>AGENTS.md</code> and verify the pass again. This is where the fallback applies: either file alone selects the rules, conformance and vector binaries, an extension build and four Python files.</li>
+  <li>Push the change. Detect Changes chooses the jobs. Rust Tests runs the ordinary and benchmark-feature suites. Engine Budget measures release search and step workloads against their reference.</li>
 </ol>
 
 <h2>Do the concepts line up?</h2>
@@ -20,50 +21,64 @@
     <tr><td>A state change or a Python binding change</td><td>Per-set crates, <code>managym-engine</code>, top-level extension, released Rust sources</td><td>Yes</td><td>Shared state rebuilds its dependents. A warm binding edit reuses the engine. The wheel retains the extension entry point for installed source identity.</td></tr>
     <tr><td>A card and its behavior checks</td><td>Cargo metadata, <code>CardTestOwnership</code>, <code>CardTestSelection</code>, nextest JUnit</td><td>Yes</td><td>Ownership follows Cargo’s actual test roots and module mounts. Fresh JUnit proves a pass in each affected module.</td></tr>
     <tr><td>A testable benchmark and proof it ran</td><td>Cargo <code>test = true</code>, required features, <code>RustTestTarget</code>, fresh JUnit</td><td>Yes</td><td>Cargo identifies the tested examples and their features. Both gate invocations require a pass for each selected example.</td></tr>
-    <tr><td>A benchmark-only engine file</td><td><code>#[cfg(feature = "benchmark")]</code> in <code>lib.rs</code>; three of the four files as rows of <code>SHARED_EXAMPLE_INPUTS</code>; the fourth as an ordinary rules input</td><td>No</td><td>One idea has two representations. The engine marks all four files the same way. The verifier lists three by hand and treats the fourth as rules code.</td></tr>
-    <tr><td>Benchmark code inside a rules file</td><td><code>#[cfg(feature = "benchmark")]</code> blocks in eight engine files such as <code>flow/mana.rs</code> and <code>decision.rs</code></td><td>No</td><td>The local plan routes by file, so an edit to a gated block runs only checks built without the feature. Rust Tests compiles the feature on every Rust change. The guide does not say the local plan leaves this to the gate.</td></tr>
+    <tr><td>A benchmark-only engine file</td><td>One filename rule in <code>build_plan</code>; <code>#[cfg(feature = "benchmark")]</code> in <code>lib.rs</code></td><td>Yes</td><td>Pass 37 replaced the per-file table. All four files select the three feature examples and no ordinary checks. A compile break in the search helper now exits 101 with no receipt.</td></tr>
+    <tr><td>Which checks a changed path needs when it has no focused route</td><td><code>wider</code> in <code>build_plan</code>, with a two-entry skip list; <code>.github/ci/select-tests.sh</code> at the gate</td><td>No</td><td>One question has two owners that disagree. The gate selects no job for a README and only the frontend job for a Svelte file. The local plan runs the full fallback for both.</td></tr>
+    <tr><td>What a passing receipt says</td><td><code>result: passed</code>, with fallback paths listed under <code>wider</code></td><td>No</td><td>For a path no local check reads, the receipt records a pass that says nothing about it. The job that does check it is not named.</td></tr>
     <tr><td>Repair and retry</td><td>Checkout lock and digest, fresh nextest store, atomic extension install and receipt</td><td>Yes</td><td>A failed check leaves reusable artifacts and no receipt. A successful retry gets fresh results.</td></tr>
-    <tr><td>A Rust gate answer within eight minutes</td><td>Whole-job timings on hosted Ubuntu</td><td>Yes</td><td>The Pass 35 code finished in 380 s against 480 s. Pass 36 changed only the Python planner. Earlier runs with the same cache key ranged from 380 s to 574 s.</td></tr>
+    <tr><td>A Rust gate answer within eight minutes</td><td>Whole-job timings on hosted Ubuntu</td><td>Yes</td><td>The Pass 35 code finished in 380 s against 480 s. Earlier runs with the same cache key ranged from 380 s to 574 s. The job at this head was still running when this page was written.</td></tr>
     <tr><td>Where to build</td><td>Paired directed tests, one full-verifier receipt and Infrastructure Wave memory</td><td>Yes</td><td>The M4 Max is the measured default. The mini is the first overflow candidate after preparation.</td></tr>
   </tbody>
 </table>
 
-<h2>A benchmark-only file is whatever the engine gates on the feature</h2>
+<h2>The fallback answers a question the CI selector already answers</h2>
 
-<p>The last four passes each added one path to the benchmark route: the footprint helper, the curated directory, then the payment and layers helpers. The table that holds them promises a precise consumer per file. <code>benchmark_search.rs</code> has no such consumer. No tested example calls it. The feature build compiles it together with its timer call sites in <code>decision.rs</code> and <code>search_state.rs</code>, and its Python entry point is built only with <code>python,benchmark</code>.</p>
+<p>The planner sends every path without a focused route to one bucket. It was designed for lockfiles and shared engine types, where broad checks are the right answer. It also catches everything else in the repository. I ran <code>build_plan</code> and the CI selector on single paths at this head:</p>
+
+<table>
+  <thead><tr><th>Changed path</th><th>Local plan</th><th>Jobs the gate selects</th></tr></thead>
+  <tbody>
+    <tr><td><code>README.md</code>, <code>AGENTS.md</code>, <code>.lf/skills/implement.md</code></td><td>Full fallback</td><td>None</td></tr>
+    <tr><td><code>academy/ui/src/app.css</code></td><td>Full fallback</td><td>Frontend</td></tr>
+    <tr><td><code>managym/perf/baseline.json</code></td><td>Full fallback</td><td>Engine Budget</td></tr>
+    <tr><td><code>manabot/training/loops/self_play.py</code>, <code>docs/benchmarks/engine-rebuild.md</code></td><td>Full fallback</td><td>Integration</td></tr>
+    <tr><td><code>managym/examples/bench_steps.rs</code></td><td>Full fallback, which does not compile it</td><td>Rust Tests, Engine Budget</td></tr>
+    <tr><td><code>managym/src/python/deck_bindings.rs</code>, an unknown path</td><td>Full fallback</td><td>Every job</td></tr>
+    <tr><td><code>scratch/plan.md</code>, <code>docs/development.md</code></td><td>Nothing (skip list)</td><td>None</td></tr>
+  </tbody>
+</table>
+
+<p>The full fallback is three nextest commands (rules, conformance and the vector module), a dev extension build and four Python files. Its cost alone has not been measured. The one full-verifier receipt, for a state and card edit that also selects every card target, took 234.18 wall s and 944.24 CPU-s. This branch’s own diff contains <code>AGENTS.md</code>, three <code>.lf/</code> notes and two benchmark reports, each of which selects the fallback when a pass edits it.</p>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p>The engine declares four benchmark-only modules. The verifier names three.</p>
-    <lf-file path="managym/src/lib.rs" lines="3-10"></lf-file>
-    <lf-file path="scripts/verify_plan.py" lines="163-171"></lf-file>
-    <p>An edit to the fourth is a rules input, so it selects every card target, the rules and conformance binaries, the vector tests and four Python files. This is the planner’s output at this head:</p>
-    <pre>managym/src/benchmark_search.rs  wider=('managym/src/benchmark_search.rs',)
-  -p managym --test conformance_tests
-  -p managym --test rules_tests
-  -p managym-cards --test a_c --test catalog --test d_g --test fdn …
-  -p managym-engine --lib -E test(~agent::vector_env::tests::)
-  py tests/env/test_observation.py tests/env/test_vector_snapshot_slots.py
-     tests/infra/test_ci_selection.py tests/model/test_prepare_rows.py</pre>
-    <p>None of these commands enables <code>benchmark</code>, so none compiles the edited file. This branch changed its <code>Timer</code> from <code>pub(crate)</code> to <code>pub</code> so the bindings in the top crate can reach it.</p>
-    <lf-diff path="managym/src/benchmark_search.rs"></lf-diff>
+    <p>The planner skips two paths by hand and widens for the rest.</p>
+    <lf-file path="scripts/verify_plan.py" lines="402-405"></lf-file>
+    <lf-file path="scripts/verify_plan.py" lines="471-474"></lf-file>
+    <lf-file path="scripts/verify_plan.py" lines="500-502"></lf-file>
+    <p>The selector, edited by this branch and covered by <code>tests/infra/test_ci_selection.py</code>, already holds the complete version of the skip list and the safe default for unknown paths.</p>
+    <lf-file path=".github/ci/select-tests.sh" lines="72-73"></lf-file>
   </slot>
   <slot name="after">
-    <p><strong>Recommended.</strong> State the rule once: a file under <code>managym/src/</code> named <code>benchmark_*.rs</code> is an input of every Cargo-tested target that requires <code>benchmark</code>, and has no ordinary route. The three helper rows go away. The curated directory keeps its row because it belongs to the examples and crosses both feature sets.</p>
-    <p>Proposed, replacing the table and the per-name lookup:</p>
-    <pre>CURATED_EXAMPLES = {"bench_layers", "bench_search"}
-FEATURE_ONLY_SOURCES = "managym/src/benchmark_*.rs"
-
-inputs = [source.as_posix()]
-if name in CURATED_EXAMPLES:
-    inputs.append(CURATED_EXAMPLE_INPUTS)
-if "benchmark" in features:
-    inputs.append(FEATURE_ONLY_SOURCES)   # matched with fnmatch</pre>
-    <p>The same four-file edit then plans one command:</p>
-    <pre>-p managym --features benchmark --example bench_footprint
-   --example bench_layers --example bench_states</pre>
-    <p>The measurements on this branch show the precise rows save little. All of these targets share one engine build with the feature. The states example alone took 33.1 to 33.5 wall s and about 146 CPU-s in Pass 36. The layers and search examples together took 34.5 wall s and 145 CPU-s in Pass 35. With the build warm, all four feature binaries passed six tests in 5.93 wall s in Pass 34.</p>
-    <p>Passed over: a fourth row for <code>benchmark_search.rs</code>, since any choice of example would be arbitrary; and a test that compares the table with the modules in <code>lib.rs</code>, which keeps the table and adds a parser for it. Review 32 passed over the whole feature suite because it would slow card edits. A card edit never touches these four files, and a mixed edit keeps its card checks. The change is reversible.</p>
+    <p><strong>Recommended.</strong> A path with no focused route is passed to the selector, which stays the one owner of what an unmapped path affects. The planner reads three facts from its answer.</p>
+    <pre>jobs = gate_jobs(root, unmapped)       # one call to select-tests.sh
+if jobs["rust"]:
+    rust.update(BROAD_RUST)
+if jobs["python_unit"] or jobs["integration"]:
+    python.update(BROAD_PYTHON)
+gate = {path: its other selected jobs}  # shown in the preview and receipt</pre>
+    <p>The skip for <code>scratch/</code> and <code>docs/development.md</code> is deleted, since the selector covers both. The same paths then plan as follows:</p>
+    <table>
+      <thead><tr><th>Changed path</th><th>Local plan</th><th>Shown as left to the gate</th></tr></thead>
+      <tbody>
+        <tr><td><code>README.md</code>, <code>AGENTS.md</code>, <code>.lf/</code> notes</td><td>Nothing</td><td>No job</td></tr>
+        <tr><td><code>academy/ui/src/app.css</code></td><td>Nothing</td><td>Frontend</td></tr>
+        <tr><td><code>managym/perf/baseline.json</code></td><td>Nothing</td><td>Engine Budget</td></tr>
+        <tr><td><code>manabot/training/loops/self_play.py</code></td><td>Extension build and the four Python files</td><td>Integration</td></tr>
+        <tr><td><code>managym/examples/bench_steps.rs</code></td><td>Rust fallback</td><td>Engine Budget, which builds it</td></tr>
+        <tr><td>A binding file, a lockfile, an unknown path</td><td>Full fallback, as today</td><td>Every job</td></tr>
+      </tbody>
+    </table>
+    <p>Passed over: adding <code>*.md</code>, <code>.lf/</code> and <code>docs/</code> to the planner’s skip list, which grows the second copy; and keeping the fallback while documenting that it over-runs, which leaves the receipt claiming more than it checked. The change is reversible. It makes the planner depend on a Bash script, which the CI selection tests already run on every supported development machine.</p>
   </slot>
 </lf-component>
 
@@ -72,30 +87,32 @@ if "benchmark" in features:
 <table>
   <thead><tr><th>Interaction</th><th>What happens</th></tr></thead>
   <tbody>
-    <tr><td>Edit <code>benchmark_payments.rs</code> so the Kuruk setup stops tapping its target</td><td>Pass 36: the states witness exits 100 and leaves no receipt. Restoring the tap passes and writes a receipt. The proposed rule keeps this check and adds the layers and footprint binaries from the same build.</td></tr>
-    <tr><td>Break <code>Timer::new</code> in <code>benchmark_search.rs</code></td><td>Today the local plan runs for minutes and writes a passing receipt, because nothing compiled the file. Rust Tests fails after push when its feature step compiles the engine. Under the proposed rule the local feature build fails first.</td></tr>
-    <tr><td>Rename <code>benchmark_search::finish</code> without updating the bindings</td><td>Neither the local plan nor any CI job builds <code>python,benchmark</code>. <code>scripts/bench_local_update.py</code> then reports no attribution because the method is missing. I ran <code>cargo check --locked -p managym --lib --features python,benchmark</code> at this head. It passed in 14.48 s, so the combination compiles after the crate split. Question 2 asks whether a check should own it.</td></tr>
-    <tr><td>Edit only a gated timer call in <code>decision.rs</code></td><td>The file is a rules input, so the plan runs rules and card checks without the feature. Rust Tests compiles the feature. Adding the feature build to every rules edit would add about 33 wall s and 146 CPU-s to the card workflow this Task set out to shorten.</td></tr>
-    <tr><td>Add a fifth <code>benchmark_*.rs</code> module</td><td>Today it becomes a rules input until someone adds a row. Under the rule it is routed when it is created.</td></tr>
+    <tr><td>Edit a card, then note the result in <code>AGENTS.md</code> and verify</td><td>Today the note adds the whole fallback to the card checks. Under the proposal the plan is the card checks alone, and the preview lists the note as needing no job.</td></tr>
+    <tr><td>Break a Svelte component and run the verifier</td><td>Today the run spends minutes on Rust and Python checks and writes a passing receipt. The Academy UI job fails after push. Under the proposal the verifier prints that no local check was selected and names the frontend job, so the developer runs the frontend checks instead.</td></tr>
+    <tr><td>Break an unmapped <code>manabot</code> module</td><td>Today and under the proposal the four Python files run, and they may not import the module. The proposal drops the Rust commands, which a Python edit cannot affect, and names Integration as the job that owns the rest.</td></tr>
+    <tr><td>Edit a deck under <code>content/</code>, which the engine embeds</td><td>The selector selects every job for it, so the full fallback still runs. This is the counterexample to deciding by file extension: the selector, not the planner, knows which non-Rust files are build inputs.</td></tr>
+    <tr><td>Add a path the selector has never seen</td><td>The selector’s default is every job, so the plan widens fully. The promise that unmapped paths widen survives.</td></tr>
+    <tr><td>Break <code>Timer::new</code> in <code>benchmark_search.rs</code></td><td>Pass 37: the feature build fails with E0599, exit 101 and no receipt in 7.97 wall s. Restoring it passes five tests and writes a receipt.</td></tr>
+    <tr><td>Rename <code>benchmark_search::finish</code> without updating the bindings</td><td>No check builds <code>python,benchmark</code>. Review 33 compiled it once (14.48 s, passed) and the plan keeps it manual.</td></tr>
   </tbody>
 </table>
 
 <h2>What the measurements support</h2>
 
-<p>Seeding saved a median <strong>4.24 s within pairs</strong> across three checkout-to-passing-test trials with a shared state and TLA card edit. The arm medians were 59.75 s cold and 52.11 s seeded. The binding split reduced warm binding-only <code>maturin develop</code> from 34.90 s to 8.54 s, with identical Cargo unit counts in the state-and-card comparison. Keep the current profile and crate boundary. <a href="https://github.com/loopflowstudio/manabot/blob/07acdcdea/docs/benchmarks/worktree-seeding.md">Paired seeding report</a> · <a href="https://github.com/loopflowstudio/manabot/blob/07acdcdea/docs/benchmarks/engine-rebuild.md">Split and profile report</a></p>
+<p>Seeding saved a median <strong>4.24 s within pairs</strong> across three checkout-to-passing-test trials with a shared state and TLA card edit. The arm medians were 59.75 s cold and 52.11 s seeded. The binding split reduced warm binding-only <code>maturin develop</code> from 34.90 s to 8.54 s, with identical Cargo unit counts in the state-and-card comparison. Keep the current profile and crate boundary. <a href="https://github.com/loopflowstudio/manabot/blob/67bdf49e2/docs/benchmarks/worktree-seeding.md">Paired seeding report</a> · <a href="https://github.com/loopflowstudio/manabot/blob/67bdf49e2/docs/benchmarks/engine-rebuild.md">Split and profile report</a></p>
 
-<p>One full seeded verifier run took 234.18 wall s and 944.24 CPU-s. Keep heavy builds staggered on the M4 Max and prepare the mini for overflow. <a href="https://github.com/loopflowstudio/manabot/blob/07acdcdea/docs/benchmarks/seeded-verify-plan.json">Full verifier receipt</a> · <a href="https://github.com/loopflowstudio/manabot/blob/07acdcdea/.lf/wave/infra/MEMORY.md#rust-build-capacity-mtg-587-2026-12-01">Machine decision</a></p>
+<p>One full seeded verifier run took 234.18 wall s and 944.24 CPU-s. Keep heavy builds staggered on the M4 Max and prepare the mini for overflow. <a href="https://github.com/loopflowstudio/manabot/blob/67bdf49e2/docs/benchmarks/seeded-verify-plan.json">Full verifier receipt</a> · <a href="https://github.com/loopflowstudio/manabot/blob/67bdf49e2/.lf/wave/infra/MEMORY.md#rust-build-capacity-mtg-587-2026-12-01">Machine decision</a></p>
 
-<p>Ubuntu Rust Tests took <strong>380 s</strong> on the Pass 35 code. No Rust job has run since Pass 36, which changed <code>scripts/verify_plan.py</code>, its tests and the guide. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46871032354/job/143425268677">Pass 35 Rust Tests</a></p>
+<p>Ubuntu Rust Tests took <strong>380 s</strong> on the Pass 35 code. Passes 36 and 37 changed only the Python planner, its tests and the guide. The job at <code>67bdf49e2</code> was in progress when this page was written. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46875847648/job/143441954981">Rust Tests at this head</a></p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Route benchmark-only engine files by the feature that gates them" recommendation="Fix here">
-  <p>Pass 36 added the table this finding replaces, and this branch edits the one file the table omits. Replace the three helper rows with the rule above. Show that a <code>benchmark_search.rs</code> edit selects the feature examples and no card, rules or Python checks, that a compile break in it leaves no receipt, and that the Pass 36 payment witness still fails and recovers. Replace the per-file sentence in <code>docs/development.md</code> with the rule.</p>
+<lf-component name="decision" id="f1" title="1. Let the CI selector decide what an unmapped path needs locally" recommendation="Fix here">
+  <p>This branch added the fallback and its skip list, and edits the selector that already answers the same question. Replace the skip list and the single <code>wider</code> bucket with one selector call for the unmapped paths. Select the Rust fallback when it names Rust Tests and the Python fallback when it names Python Unit Tests or Integration. Show that a README or Svelte edit selects no local check, that an unmapped <code>manabot</code> module selects no Rust command, and that a lockfile, a binding file and an unknown path still select the full fallback.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Say that gated blocks in rules files are checked at the gate" recommendation="Fix here">
-  <p>The guide describes local benchmark routing file by file and is edited by this branch. Add one sentence: benchmark-gated code inside an ordinary engine file is compiled by Rust Tests, and the local plan does not build the feature for it. The routing itself does not change.</p>
+<lf-component name="decision" id="f2" title="2. Name what the local run left to the gate" recommendation="Fix here">
+  <p>The preview and the receipt list each unmapped path with the jobs the selector chose for it and that the local run did not represent. A passing receipt then states which changed paths it checked. This uses the answer finding 1 already fetches. Replace the guide’s sentence on lockfiles, shared types and paths outside the focused mappings with this rule.</p>
 </lf-component>
 
 <lf-component name="decision" id="f3" title="3. Verify released hook discovery" recommendation="File Task">
@@ -108,18 +125,19 @@ if "benchmark" in features:
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Benchmark-only engine files">
-  <p>How should the local plan route the four feature-gated engine files?</p>
-  <button data-value="a">1a. One rule: every tested target that requires the feature (recommended)</button>
-  <button data-value="b">1b. Keep the per-file table and add a row for the search file</button>
-  <button data-value="c">1c. Keep the table and test it against the modules in lib.rs</button>
+<div data-choice="q1" data-label="1. A changed path with no focused route">
+  <p>Who decides which local checks an unmapped path needs?</p>
+  <button data-value="a">1a. The CI selector: Rust and Python fallbacks follow the jobs it names (recommended)</button>
+  <button data-value="b">1b. The planner: extend its skip list to docs, notes and Markdown</button>
+  <button data-value="c">1c. Keep the full fallback for every unmapped path and document the cost</button>
 </div>
 
-<div data-choice="q2" data-label="2. The python,benchmark build">
-  <p>The search attribution bindings compile only with both features, and no check builds that combination. Should one?</p>
-  <button data-value="a">2a. No check; the attribution script reports a build without it (recommended)</button>
-  <button data-value="b">2b. Add a compile check to the local plan for the search file and the bindings</button>
-  <button data-value="c">2c. File a Task for a CI compile check</button>
+<div data-choice="q2" data-label="2. Paths the local run did not check">
+  <p>Should a run whose only changes belong to other jobs write a receipt?</p>
+  <button data-value="a">2a. No receipt; print the paths and their gate jobs (recommended)</button>
+  <button data-value="b">2b. Write a receipt with no checks and the gate jobs listed</button>
 </div>
 
-<p>On question 2: 2b adds a second kind of check to the planner, a compile with no test report to prove a pass, for a manual measurement tool. The crate split moved the bindings across a crate boundary, so the combination was worth checking once, and it passed.</p>
+<p>On question 2: today a run that selects nothing prints “No local checks selected.” and leaves no receipt. 2a keeps that behavior and adds the job names. 2b would make a receipt exist for a run that checked nothing, which a later reader could take for a pass.</p>
+
+<p>The benchmark routing series that occupied reviews 26 to 33 is closed at this head. I found no remaining path in it that selects a plan which cannot build the edited file. Findings 1 and 2 are independent of that series and are the only mismatch this pass found in the planner.</p>
