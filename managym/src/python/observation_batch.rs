@@ -516,6 +516,24 @@ fn _public_groups<'py>(
         first_fact, last_fact, board,
     );
 
+    let mut objects = Vec::with_capacity(group_roles.len());
+    let mut roles = Vec::with_capacity(group_roles.len());
+    let mut ordinals = Vec::with_capacity(group_roles.len());
+    for (object, role, ordinal) in group_roles {
+        objects.push(object);
+        roles.push(role);
+        ordinals.push(ordinal);
+    }
+    let role_columns = PyDict::new_bound(py);
+    role_columns.set_item("object", objects)?;
+    role_columns.set_item("role", roles)?;
+    role_columns.set_item("ordinal", ordinals)?;
+
+    let (steps, seats): (Vec<_>, Vec<_>) = passes.into_iter().unzip();
+    let pass_columns = PyDict::new_bound(py);
+    pass_columns.set_item("step", steps)?;
+    pass_columns.set_item("seat", seats)?;
+
     let result = PyDict::new_bound(py);
     result.set_item("cursor", cursor)?;
     result.set_item("game_over", game_over)?;
@@ -524,9 +542,9 @@ fn _public_groups<'py>(
     result.set_item("lands_played", lands_played)?;
     result.set_item("group_header", columns)?;
     result.set_item("role_offsets", role_offsets)?;
-    result.set_item("group_roles", group_roles)?;
+    result.set_item("roles", role_columns)?;
     result.set_item("pass_offsets", pass_offsets)?;
-    result.set_item("passes", passes)?;
+    result.set_item("passes", pass_columns)?;
     result.set_item(
         "boards",
         Py::new(py, batch(py, layout, config, boards.into_iter().map(Ok))?)?,

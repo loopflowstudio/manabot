@@ -136,8 +136,9 @@ to the correct turn.
    reads viewer-relative groups from a fact cursor and packs the slice's
    commit boards followed by the current board into v11 rows. The named
    `group_header` columns include the inclusive range `first_fact` through
-   `last_fact` and the slice-local `board` index, with `role_offsets`
-   indexing the ragged `group_roles` rows. To extend an open tail
+   `last_fact` and the slice-local `board` index. Use `role_offsets` to slice
+   the `roles` columns (`object`, `role`, `ordinal`) and `pass_offsets` to slice
+   the `passes` columns (`step`, `seat`) for each group. To extend an open tail
    (`tail_closed=False`), re-read from its `first_fact` to include its
    earlier passes. `game_over` and `won` describe the current position for
    the requested seat.

@@ -128,7 +128,8 @@ def measure(
     )
     groups = Counter(headers["kind"])
     offsets = result["role_offsets"]
-    assert all(row[0] > 0 for row in result["group_roles"])
+    objects = result["roles"]["object"]
+    assert all(coordinate > 0 for coordinate in objects)
     return {
         "steps": len(actions),
         "finished": int(finished),
@@ -137,8 +138,8 @@ def measure(
         "exported_boards": boards.batch_size,
         "groups": sum(groups.values()),
         **{name: groups[kind] for kind, name in enumerate(GROUPS, 1)},
-        "passes": len(result["passes"]),
-        "roles": len(result["group_roles"]),
+        "passes": len(result["passes"]["step"]),
+        "roles": len(objects),
         "max_roles_per_group": max(
             end - start for start, end in zip(offsets, offsets[1:])
         ),
