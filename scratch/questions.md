@@ -180,3 +180,14 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     repeat. Inspected ranks: rather than a separate constraint type, an
     evidence order of the library rearranges the group so every reader of
     a known rank sees the same thing from both roots. Reversible.
+
+13. **Concept review 7 questions 1–2 (2026-12-02, through `ea747ecf1`)**
+    unanswered; recommended "yes" taken for both: an inspected rank carries
+    the exact appearance while continuously visible and only the remembered
+    printing afterwards unless other evidence fixes the copy; the first
+    forage pick commits to the forage route, and the board and receipt
+    change once when the three-card cost (or Greatwurm's six counters)
+    completes, retaining every pick needed to resume. Alternatives passed
+    over: pinning every same-name observation to a physical card (discloses
+    the private selection); catching the stale-object panic (fork keeps a
+    different public history); per-pick payment (publishes false triggers).
