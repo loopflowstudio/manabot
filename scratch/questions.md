@@ -296,3 +296,9 @@ retained ability from the source's unfinalized layer view.
 - Use two named creature offers and an excluded land offer for the heuristic
   cutoff witness. This position keeps the choice at the boundary as the
   catalog grows.
+
+## Concept review 853fa97c1 (headless answers)
+
+- Q1: no ObservationBatch archive from f0096d010..45563971c is retained evidence (branch-only commits); drop the middle decode layout.
+- Q2: skip default `turn`/`aggregate` in `TurnHistory` serialization (recommended; matches MTG-542's two-field form). Alternative: always write four fields. For ship-review.
+- Q3: leave `SpellTargetQuantifier::Any` (MTG-542 already uses the name).

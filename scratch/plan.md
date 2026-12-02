@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-02).** All 278 ledger rows are classified (138 tested, 84 needs, 56 out-of-scope). Pass 11 synced main, converged the Werewolf and copy rules, recorded the preceding active seat and refreshed the v39 receipts. The decision memory and Academy Keep rail findings from `f85e4a4d1` remain deferred.
+**Status (2026-12-02).** All 278 ledger rows are classified (138 tested, 84 needs, 56 out-of-scope). Pass 11 synced main, converged the Werewolf and copy rules, recorded the preceding active seat and refreshed the v39 receipts. Pass 12 takes the three in-scope fixes from concept review `853fa97c1`. The decision memory and Academy Keep rail findings from `f85e4a4d1` remain deferred.
 
 ## User-visible outcome
 
@@ -204,6 +204,16 @@ Rule for convergence: this PR lands first. Where it introduces a hashed name tha
 5. **Preceding active seat and receipts** (`45563971c`, `29bd4fadd`) tracked the seat in `TurnCasts`, appended the v11 flag, kept both earlier archives readable, and recorded v39 native and Academy evidence. See [Pass 11 preceding active seat](report.md#pass-11-preceding-active-seat).
 6. **Before landing**: delete `scratch/` entirely in the final commit.
 
+### Pass 12 — Concept review `853fa97c1` fixes (next)
+
+Three in-scope fixes from the Pass 11 concept review; one batch, then land.
+
+1. **One spell-count reading.** Delete `EffectValue::SpellsCastThisTurn` (`managym/state/src/ability.rs:1193`, description arm `managym/src/agent/ability_description.rs:1520`, resolution arm `managym/src/flow/resolution.rs:569`); convert `managym/cards/src/cmr.rs:66` to `TurnHistory { who: You, count: SpellsCast, turn: ThisTurn, aggregate: Sum }`; add `(Variant, "EffectValue::SpellsCastThisTurn", Some("EffectValue::TurnHistory"))` in `managym/cards/src/token_renames.rs` beside the `SpellsCastLastTurn` entries. Keep the exhaustive `(count, turn)` match. Check: `tests/model/test_pinned_pilot.py`, the cmr card test, observability guard.
+2. **Short serialized `TurnHistory`** (review question 2 → a, recommended, *for review*): `#[serde(skip_serializing_if)]` on `turn` (`ThisTurn`) and `aggregate` (`Sum`) with matching `default`, so the common form hashes as MTG-542's two-field `TurnHistory { who, count }`. Passed over: always writing four fields, which forces MTG-542 to re-hash every card it trained against. Add a token test that the defaulted form's hashed structure equals the two-field form.
+3. **One earlier v11 archive layout** (review question 1: no archive from `f0096d010`..`45563971c` is retained evidence; the commit is branch-only). Drop the `before_preceding_active_seat` decode step in `managym/src/python/observation_batch/archive.rs` and the `before-preceding-active-seat` case in `tests/env/test_observation_batch_archive.py:107`; `remove_rules_examples_fields` truncates `player_turn_state` once. Rebuild the cp313 extension and rerun that test.
+
+Left as is: `SpellTargetQuantifier::Any` naming (question 3 → a; MTG-542 already steered to it). After Pass 12: rerun the pinned pilot and `public_api.py check`, then delete `scratch/` and land.
+
 Left to other branches (steered to them): MTG-577 drops its `PermanentTransformed`/`Transforms` duplicates, `previous_turn_spells`, renumbers `CARDS_DISCARDED`, hashes only `day_night`; MTG-542 renumbers its turn-state and permanent columns after ours and uses `SpellTargetFilter::Matches` with `SpellTargetQuantifier::Any` for both Danithas; MTG-543 converts our `UseToughnessIfGreater` combat use to `CombatRule`, `RevealOr` to `Pay(AnyOf[Reveal, Mana])`, `LayerCount::ChosenPlayerControls` to `EffectValue`, rebases onto `CopySpell`, adds copy durations with its layer-1 records, and retires `WasDealtNoncombatDamageThisTurn` for MTG-542's condition; MTG-611 settles copy-publication order (ours: publish after targets) against announce-on-stack and takes the next state-hash version.
 
 ## Deferred findings
@@ -217,5 +227,6 @@ Left to other branches (steered to them): MTG-577 drops its `PermanentTransforme
 
 - **Fold `CopyTriggeringObject` into `CopySpell`/a copy-object verb**: one token rename, no behavior change, seven card lines. Separate outcome.
 - **Fold legacy count conditions into `Condition::Compare`** (`SacrificedThisTurnAtLeast`, `OpponentLostLifeThisTurnAtLeast`, `CardsDrawnAtLeast`, siblings): pure rename with `token_renames.rs` entries and pinned-pilot check; no ledger row depends on it.
+- **One "turn taken" record** (concept review `853fa97c1`, finding 5): `TurnCasts.last_turn_player` lives with the casts because that struct crosses the turn boundary. When a second last-turn fact arrives (MTG-542 counters with `LastTurn`, or MTG-577 day/night), merge into one record holding active player, casts and counters for this and last turn. Needs a state-hash version; belongs to the branch adding the second fact.
 - **General alternative costs** ("this or mana" beyond `ForageOr`, `PayLifeOrMana`, Telepathy's): separate design.
 - **Life paid as a cost on spell copies**: settle when a rule or example covers it (choice 7).
