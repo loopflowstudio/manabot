@@ -638,12 +638,7 @@ fn this_turn_at_least_text(
             format!("{n} or more {many}")
         }
     };
-    // "life" at one, "2 or more life" above.
-    let life = if n == 1 {
-        "life".to_string()
-    } else {
-        format!("{n} or more life")
-    };
+    let life = amount("life", "life");
     let clause = match count {
         TurnCount::LifeGained => format!("{subject} gained {life}"),
         TurnCount::LifeLost => format!("{subject} lost {life}"),
@@ -667,11 +662,7 @@ fn this_turn_at_least_text(
             }
         }
         TurnCount::CardsFromLibraryToGraveyard => {
-            let cards = if n == 1 {
-                "a card was".to_string()
-            } else {
-                format!("{n} or more cards were")
-            };
+            let cards = amount("a card was", "cards were");
             let route = match who {
                 PlayerSelector::You => "your graveyard from your library",
                 PlayerSelector::EachPlayer => "graveyards from libraries",
