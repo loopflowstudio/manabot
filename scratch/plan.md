@@ -1,0 +1,3 @@
+The design and promotion criteria are in `experiments/reports/tla_turn_lambda.md`. The local CPU run exercised teacher loading, a training update, a changed-clock continuation and checkpoint discovery. Paid training has yet to start.
+
+Before the first Colab launch, integrate the ordinary software PR [#706](https://github.com/loopflowstudio/manabot/pull/706). Its tested head was `11f1354b7`. GitHub Actions run `46933725081` passed all checks on that head, but the PR's required status was still missing during GitHub's December 2 Actions and webhooks outage. Once GitHub reports the PR merged, base the experiment-only commit on updated main, push the launch revision, set the shared USD 25 limit, and quote the available Colab slots. The report gives the Stage 1 commands.
