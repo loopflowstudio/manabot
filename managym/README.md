@@ -214,10 +214,11 @@ are in the [README](../README.md#contracts-the-code-enforces).
 3. **`state/`**: the `managym-state` crate — rules vocabulary, game-state
    types (cards, zones, mana, effects) and `CardSets`, re-exported here as `managym::state`;
    **`src/state/`** adds players, decks and the canonical match-state hash
-4. **`cards/`**: the `managym-cards` crate — card set modules (one per printed set)
-   and their tests; exports the single link-time `managym_card_sets() -> CardSets`
-   provider. In `managym-engine` (`src/Cargo.toml`), `ContentPack` calls that
-   provider to register definitions and serve set and booster printing lookups.
+4. **`cards/`** holds first-printing set files in `src/<set>.rs`. Crates under
+   `sets/` compile them in place, individually or in alphabetical groups.
+   `managym-cards` collects the sets, tokens and emblems into its link-time
+   `managym_card_sets() -> CardSets` provider. The engine's `ContentPack`
+   reads the definitions and printing indexes through that provider.
    **`src/cards/`** also holds rules fixtures, authored setups, pool support and
    learning tokens
 5. **`src/format/`**: Format construction rules and card selection;
@@ -255,10 +256,9 @@ decklist data separate from card behavior; see
 Dependencies flow inside `managym-engine`: python → agent → flow → state/infra.
 Across crates, `managym` depends on both `managym-engine` (`src/`) and
 `managym-cards` (`cards/`), and both depend on `managym-state` (`state/`).
-`managym-engine` has no compile-time library dependency on `managym-cards`
-(only a dev-dependency for its unit tests); `managym-cards` dev-depends on
-`managym` for its card behavior tests. `cargo test` in this directory runs all
-four workspace members.
+The engine uses the catalog as a dev-dependency for its unit tests. Card tests
+link `managym` and share `managym-test-support` with rules tests. The support
+crate depends only on the engine, so card edits leave it fresh.
 
 Authored setups come from `AuthoredSetup::player_config` (Python:
 `managym.authored_deck_setup(setup, deck_key)`, naming the setup by preset or
@@ -301,13 +301,22 @@ group spans in `name_candidates[A,4]` at ordinary action capacity.
 See [policy inputs](../docs/observation-and-model.md#catalog-naming-input).
 
 Spell-level modes are announced before targets and payment. Independent target
-clauses use `Effect::TargetClause`; effects within a clause share its targets.
+clauses use `Effect::TargetClause` directly in the spell or ability program,
+or directly in a mode chosen before placement. Effects within a clause share
+its targets. A reflexive or delayed trigger starts its own program and chooses
+its own targets when it goes on the stack.
 Repeated specs in separate clauses may choose the same object. A resolving
 frame retains its active clause and each chosen slot's resolution-start eligibility
 across suspended decisions (CR 608.2b). Effects use those retained results; live
 presence checks separately prevent following departed objects (CR 400.7).
-A trigger's mode and target choices, changes of target, and resolution all
-check source-relative restrictions. A power bound reads the live source's
+A trigger's controller chooses its modes before their targets as it goes on
+the stack, including for inherited and delayed abilities. The stack shows
+the chosen modes. An intervening "if" must hold both when the ability
+triggers and when it resolves (CR 603.4). When a trigger needs an explicit
+program in the observation, it includes that condition during placement,
+on the stack, and in a suspended resolution.
+Mode and target choices, changes of target, and resolution all check
+source-relative restrictions. A power bound reads the live source's
 effective power or its last battlefield power after departure. “Another”
 excludes both graveyard arrivals of a departed melded source until each
 changes zones again. Illegal slots remain positional, and zero optional
@@ -385,21 +394,23 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 ```
 
-For a card edit, run its directed test from this directory:
+For a card edit, run these from `managym/`.
 
 ```bash
-cargo test -p managym-cards --test cards lea::ancestral_recall_draws_three -- --exact
+cargo check -p managym-cards
+CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
-The engine library stays fresh between card edits in the same target directory.
-[Card test filtering and rebuild behavior](cards/tests/cards/README.md)
+Pass all affected `--test <root>` flags to one invocation. Add directed
+engine or rules tests when `state/` or `src/` changes. CI runs the full suite.
+[Card test roots, filtering and rebuild behavior](cards/tests/cards/README.md)
 
-**CI runs `cargo test` in debug — validate in debug before landing.** The
-engine guards its invariants with `debug_assert!`, which compiles out of
-release entirely, so a test can pass green in `--release` and still fail CI.
+**CI runs the Rust suite in debug.** The engine guards its invariants with
+`debug_assert!`, which compiles out of release. A test can pass in
+`--release` and still fail CI.
 
 New registered real cards also need their Scryfall shell and Oracle text in
-`tests/fixtures/scryfall_cards.json`; `cargo test --test conformance_tests`
+`tests/fixtures/scryfall_cards.json`. The CI suite `conformance_tests`
 checks every registration against that snapshot. For an accepted rules-world
 change, record a new versioned conformance corpus and update the CI/test root
 without rewriting earlier receipts. The current corpus is
