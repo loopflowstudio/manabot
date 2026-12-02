@@ -29,6 +29,11 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
    Alternative: offers read the printed slice whenever the index is in range.
 3f. **Stacked spell frames miss rather than name a profile** (Q1a): writing
    `spell_profile` on stacked frames would change a released column's meaning.
+3f'. **Superseded by review `2a4aaa275` Q1a (pass 9):** stacked spell frames
+   write `spell_profile` and hold for printed Adventure/Omen/back faces; the
+   legacy reading masks it on stacked spell frames. Once captures carry it the
+   column's meaning cannot be narrowed. Alternatives: an appended relations
+   column, or keep the miss (3f).
 3g. **Fresh default after the cost measurement.** The TLA control exceeded
     the preparation target on Torch and MLX. The 32-token Omen probe also
     showed a large change in frame context with a nonzero fact output weight.
@@ -79,3 +84,8 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     offers. Packed captures retain the witness.
 20. Catalog keys with identical expanded token sequences share a slice
     row. This keeps the cached table bounded by distinct programs.
+21. Activation hold-or-miss ignores the whole mana cost (review `2a4aaa275`
+    Q2a), reversing "cost included" from `fb4df61dd`. Alternative: keep the
+    miss and rely on the restored ability number alone.
+22. Missed offers and missed stack rows read their `ability`/`mode` numbers
+    (Q3). Alternative: per-offer programs (fact rows for every model).

@@ -2,8 +2,9 @@
 
 Status: Passes 1–8 built and verified native join metadata, archive
 compatibility, retained programs and reference joins, parent and asking-frame
-context, and printed ability, mode and targeting-clause slices. The measured
-costs are recorded below for ship review.
+context, and printed ability, mode and targeting-clause slices. Concept review
+at `2a4aaa275` (`scratch/concept-review.html`) found that a missed offer has
+neither text nor number; pass 9 fixes it and narrows the miss.
 
 ## Docs
 
@@ -274,6 +275,36 @@ to flipping the fresh default in this PR at ship-review.
    the prepared spell collision (resolved by Decision 10).
 7. **One hold-or-miss rule and printed program slices**: `b44a25972` (native offers and frames, host joins, Torch and MLX).
 8. **Combined parity and public API verification**: `a92c395ea`. Timing and packed costs below.
+9. **Missed offers keep a name; price and printed profile are not misses** (next).
+   Review at `2a4aaa275`, recommendations taken headlessly:
+   - *Finding 1 + Q3*: in `managym/src/policy_input/projection/objects.rs`
+     (~450–462) mask `actions.ability` only when the offer's slice holds
+     (`reads_own_program` 0), as `mode` already is; apply the same rule to
+     `stack_selectors` (stack `ability`/`mode` read when the stack row misses).
+     Test: Kellan, Planar Trailblazer with Training Grounds gives two distinct
+     offer rows and logits (also Rhys the Redeemed) in
+     `tests/model/test_explicit_joins.py`. JSON-restored offers (no witness)
+     then behave like the legacy path.
+   - *Finding 2 + Q2a*: `activation_catalog_program`
+     (`managym/src/agent/continuation.rs` ~403) compares with the whole
+     `mana_cost` set aside and drops the `purpose` special case. Non-mana
+     costs, effects and grant origin still take part. Reverses "cost included"
+     from review `fb4df61dd`. Kellan + Training Grounds then holds. Directed
+     Rust test for a repriced activation holding and a granted one missing.
+   - *Finding 3 + Q1a* **[review; irreversible column meaning]**: stacked
+     spell frames write `spell_profile` and use
+     `spell_catalog_program(object, profile)` in place of the inline
+     `SpellProgram::of(front)` comparison in `stack_frame` (~920). Stacked
+     Omen/Adventure/back face then hold; prepared spells, their copies and
+     copies with exceptions stay misses. The legacy reading masks
+     `spell_profile` on stacked spell frames inside the 0.4.0 compatibility
+     graph; the pinned pilot decides. Passed over: an appended relations
+     column (second name for one idea) and keeping the miss (measured cost).
+   - *Finding 4*: falls out of finding 3; one function owns spell hold-or-miss.
+   - Re-measure the stacked Omen bytes and context (expect the 32-token
+     program gone) and update the Pass 8 cost note. Rebuild the dev wheel,
+     run the demo command, the pinned pilot, Rust observability audit and
+     the affected card roots with `CARGO_BUILD_JOBS=2`.
 
 Pass 2 verified slot permutation, live permanent and player references, departed
 definitions and gradients, typed relation overflow, and refusal of missing
@@ -446,18 +477,19 @@ is `managym/src/flow/resolution.rs::catalog_join_misses`.
 
 - **Kind-2 target and kind-8 remembered relation rows also carry `ordinal`.**
   Not checked whether any `frame.program` token refers to them by number.
-  Separate outcome (review `fb4df61dd`: file a Task once pass 7's spell misses
-  put more source programs on frames): read the token streams and either show
+  Separate outcome (reviews `fb4df61dd` and `2a4aaa275`: file a Task): read the token streams and either show
   none exist or join them as a sixth, append-only `program_role` code.
 - **Placement `asks` codes read the action-space kind** (review finding 5,
   dropped): with no pending choice or suspension, `OrderTriggers` and
   `ChooseTarget` are the only decisions a placement raises, so the kind is
   the fact.
-- **Program weight in frame context.** A frame's context is the mean of its
-  relation rows plus the sum of its program token outputs. Pass 8's Omen
-  probe produced a context change 7.1 times the initial context norm when
-  the fact output projection used 0.1 × identity. A trained policy's
-  program contribution remains unmeasured.
+- **Program weight in frame context** (review finding 5: file a Task).
+  A frame's context is the mean of its relation rows plus the sum of its
+  program token outputs. Pass 8's Omen probe produced a context change 7.1
+  times the initial context norm with the fact output projection at
+  0.1 × identity. After pass 9 removes repriced and stacked-profile misses,
+  train one short run with the flag on, read the fact output weight and
+  context norms, then choose between a mean and a learned scale.
 
 ## Exclusions
 
