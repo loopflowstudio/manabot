@@ -3,7 +3,8 @@
 Each revision seeds a private sccache in an unedited checkout. Timed edits
 run in separate targets, with Cargo artifacts recording freshness and the
 sccache server log attributing hits by crate. The worktree and test-profile
-comparisons use the installed checkout hook and the machine's Cargo cache.
+comparisons and the Python split probe use the installed checkout hook and
+the machine's Cargo cache.
 """
 
 import argparse
@@ -374,6 +375,14 @@ def cargo_artifacts(
     return artifacts
 
 
+def cargo_timing_units(timing: Path) -> list[TimingUnit]:
+    match = TIMING_UNITS.search(timing.read_text())
+    if match is None:
+        raise RuntimeError(f"Cargo unit timings missing from {timing}")
+    units: list[TimingUnit] = json.loads(match[1])
+    return units
+
+
 def measure(
     cache: Cache,
     tree: Path,
@@ -413,10 +422,7 @@ def measure(
         for key, value in after.items()
         if value != before.get(key, 0)
     }
-    match = TIMING_UNITS.search(timing.read_text())
-    if match is None:
-        raise RuntimeError(f"Cargo unit timings missing from {timing}")
-    units: list[TimingUnit] = json.loads(match[1])
+    units = cargo_timing_units(timing)
     ran_tests = command[1] == "test" and "--no-run" not in command
     return Sample(
         cohort,
@@ -857,10 +863,7 @@ def benchmark_checkout(
             run(["git", "worktree", "remove", "--force", str(tree)], cwd=repo)
 
 
-def worktree_build(
-    checkout: WorktreeCheckout, hook: Path, command: list[str]
-) -> WorktreeBuild:
-    tree, target, seed = checkout.tree, checkout.target, checkout.seed
+def worktree_build_env() -> dict[str, str]:
     env = {**os.environ, "CARGO_BUILD_JOBS": str(CARGO_JOBS)}
     for name in (
         "CARGO_TARGET_DIR",
@@ -870,10 +873,23 @@ def worktree_build(
         "CARGO_PROFILE_TEST_INCREMENTAL",
     ):
         env.pop(name, None)
+    return env
+
+
+def worktree_build(
+    checkout: WorktreeCheckout,
+    hook: Path,
+    command: list[str],
+    *,
+    env: dict[str, str] | None = None,
+) -> WorktreeBuild:
+    tree, target, seed = checkout.tree, checkout.target, checkout.seed
     timing = target / "cargo-timings/cargo-timing.html"
     timing.unlink(missing_ok=True)
     before = machine_cache(tree, hook, seed)
-    stdout, cargo = time_command(command, cwd=tree, env=env)
+    stdout, cargo = time_command(
+        command, cwd=tree, env=worktree_build_env() if env is None else env
+    )
     if not timing.is_file():
         raise RuntimeError(f"Cargo did not report timings in {target}")
     after = machine_cache(tree, hook, seed)
@@ -884,7 +900,11 @@ def worktree_build(
     target_kib = int(run(["du", "-sk", "."], cwd=target).split()[0])
     return WorktreeBuild(
         cargo=cargo,
-        tests_passed=test_count(command, stdout) if command[1] == "test" else None,
+        tests_passed=(
+            test_count(command, stdout)
+            if command[1] == "test" and "--no-run" not in command
+            else None
+        ),
         cargo_artifacts={"fresh": fresh, "compiled": len(artifacts) - fresh},
         local_artifacts=[
             artifact
@@ -905,6 +925,15 @@ def checkout_hook(repo: Path) -> Path:
     return Path(git_dir) / "hooks/loopflow-build-cache.py"
 
 
+def register_only_hook(hooks: Path, hook: Path) -> Path:
+    hooks.mkdir()
+    register = shlex.join([sys.executable, str(hook), "register"])
+    post_checkout = hooks / "post-checkout"
+    post_checkout.write_text(f"#!/bin/sh\nexec {register}\n")
+    post_checkout.chmod(0o700)
+    return hooks
+
+
 def compare_worktrees(repo: Path, revision: str, output: Path) -> None:
     receipt = benchmark(repo, pinned_sccache(), {"source": revision})
     revision = receipt.revisions["source"]
@@ -914,12 +943,7 @@ def compare_worktrees(repo: Path, revision: str, output: Path) -> None:
     with TemporaryDirectory(prefix="worktree-bench-", dir=repo.parent) as temporary:
         root = Path(temporary).resolve()
         # Both arms register at checkout. Only the ordinary hook seeds.
-        hooks = root / "cold-hooks"
-        hooks.mkdir()
-        register = shlex.join([sys.executable, str(hook), "register"])
-        post_checkout = hooks / "post-checkout"
-        post_checkout.write_text(f"#!/bin/sh\nexec {register}\n")
-        post_checkout.chmod(0o700)
+        hooks = register_only_hook(root / "cold-hooks", hook)
         for cohort in range(1, 4):
             order = ("seeded", "cold") if cohort % 2 else ("cold", "seeded")
             for arm in order:
@@ -1065,6 +1089,184 @@ def compare_test_profiles(
                             )
 
 
+def measure_extension(
+    checkout: WorktreeCheckout, hook: Path, command: list[str], env: dict[str, str]
+) -> dict[str, object]:
+    tree, target, seed = checkout.tree, checkout.target, checkout.seed
+    timing = target / "cargo-timings/cargo-timing.html"
+    timing.unlink(missing_ok=True)
+    before = machine_cache(tree, hook, seed)
+    _, usage = time_command(command, cwd=tree, env=env)
+    after = machine_cache(tree, hook, seed)
+    if not before.listed or not after.loaded:
+        raise RuntimeError("extension build did not use the registered Machine cache")
+    return {
+        "cargo": asdict(usage),
+        "cargo_units": cargo_timing_units(timing),
+        "target_allocated_bytes": int(run(["du", "-sk", "."], cwd=target).split()[0])
+        * 1024,
+        "cache_before_cargo": asdict(before),
+        "cache_after_cargo": asdict(after),
+        "shared_rust_cache_delta": rust_cache_delta(before, after),
+    }
+
+
+def compare_python_split(repo: Path, base: str, candidate: str, output: Path) -> None:
+    receipt = benchmark(repo, pinned_sccache(), {"base": base, "candidate": candidate})
+    hook = checkout_hook(repo)
+    hook_sha256 = hashlib.sha256(hook.read_bytes()).hexdigest()
+    env = worktree_build_env()
+    if not env.get("VIRTUAL_ENV"):
+        raise RuntimeError("activate a Python 3.13 environment with maturin")
+    env["PYO3_PYTHON"] = str(Path(env["VIRTUAL_ENV"]).absolute() / "bin/python")
+    check = [*CHECK, "managym", "--lib", "--features", "python"]
+    develop = [
+        "maturin",
+        "develop",
+        "--skip-install",
+        "--locked",
+        "--manifest-path",
+        MANIFEST,
+        "--features",
+        "python",
+        "--timings",
+    ]
+    state_card = TEST_EDITS[0]
+    samples: list[dict[str, object]] = []
+
+    def add_sample(
+        checkout: WorktreeCheckout,
+        cohort: int,
+        arm: str,
+        step: str,
+        command: list[str],
+        build: dict[str, object],
+    ) -> None:
+        samples.append(
+            {
+                "cohort": cohort,
+                "arm": arm,
+                "step": step,
+                "command": command,
+                "seed": checkout.seed,
+                "checkout": asdict(checkout.checkout),
+                **build,
+            }
+        )
+        write_receipt(
+            output,
+            {
+                **asdict(receipt),
+                "hook_sha256": hook_sha256,
+                "samples": samples,
+            },
+        )
+        print(f"{cohort} {arm} {step}: {build['cargo']}", flush=True)
+
+    with TemporaryDirectory(prefix="python-split-bench-", dir=repo.parent) as tmp:
+        root = Path(tmp).resolve()
+        with ExitStack() as stack:
+            checkouts = {
+                arm: stack.enter_context(benchmark_checkout(repo, root / arm, ref))
+                for arm, ref in receipt.revisions.items()
+            }
+            for arm, checkout in checkouts.items():
+                add_sample(
+                    checkout,
+                    0,
+                    arm,
+                    "check_setup",
+                    check,
+                    asdict(worktree_build(checkout, hook, check, env=env)),
+                )
+                add_sample(
+                    checkout,
+                    0,
+                    arm,
+                    "develop_setup",
+                    develop,
+                    measure_extension(checkout, hook, develop, env),
+                )
+            for cohort in range(1, 4):
+                for arm in tuple(checkouts) if cohort % 2 else reversed(checkouts):
+                    checkout = checkouts[arm]
+                    edit_source(
+                        checkout.tree, BINDINGS_SOURCE, f"binding probe {cohort}"
+                    )
+                    add_sample(
+                        checkout,
+                        cohort,
+                        arm,
+                        "bindings_check",
+                        check,
+                        asdict(worktree_build(checkout, hook, check, env=env)),
+                    )
+                    add_sample(
+                        checkout,
+                        cohort,
+                        arm,
+                        "bindings_develop",
+                        develop,
+                        measure_extension(checkout, hook, develop, env),
+                    )
+
+        for cohort in range(1, 4):
+            arms = receipt.revisions
+            for arm in tuple(arms) if cohort % 2 else reversed(arms):
+                with benchmark_checkout(
+                    repo, root / f"state-{cohort}-{arm}", arms[arm]
+                ) as checkout:
+                    for path in state_card.paths:
+                        edit_source(checkout.tree, path, f"state probe {cohort}")
+                    command = test_profile_command(
+                        test_mounts(checkout.tree), state_card, incremental=False
+                    )
+                    add_sample(
+                        checkout,
+                        cohort,
+                        arm,
+                        "state_card",
+                        command,
+                        asdict(worktree_build(checkout, hook, command)),
+                    )
+
+
+def compare_cold_workspace(repo: Path, base: str, candidate: str, output: Path) -> None:
+    receipt = benchmark(repo, pinned_sccache(), {"base": base, "candidate": candidate})
+    hook = checkout_hook(repo)
+    hook_sha256 = hashlib.sha256(hook.read_bytes()).hexdigest()
+    samples: list[dict[str, object]] = []
+    with TemporaryDirectory(prefix="workspace-build-bench-", dir=repo.parent) as tmp:
+        root = Path(tmp).resolve()
+        hooks = register_only_hook(root / "cold-hooks", hook)
+        for arm, ref in receipt.revisions.items():
+            with benchmark_checkout(
+                repo, root / arm, ref, cold_hooks=hooks
+            ) as checkout:
+                build = worktree_build(checkout, hook, SUITE)
+                samples.append(
+                    {
+                        "arm": arm,
+                        "step": "cold_workspace",
+                        "command": SUITE,
+                        "seed": checkout.seed,
+                        "checkout": asdict(checkout.checkout),
+                        **asdict(build),
+                    }
+                )
+                print(
+                    f"{arm} cold workspace: {build.cargo.wall_seconds:.2f}s", flush=True
+                )
+                write_receipt(
+                    output,
+                    {
+                        **asdict(receipt),
+                        "hook_sha256": hook_sha256,
+                        "samples": samples,
+                    },
+                )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", help="baseline with a monolithic card test root")
@@ -1075,10 +1277,25 @@ def main() -> None:
     parser.add_argument(
         "--test-profiles", metavar="REVISION", help="compare test incremental builds"
     )
+    revisions_only = parser.add_mutually_exclusive_group()
+    revisions_only.add_argument(
+        "--python-split",
+        action="store_true",
+        help="compare the Python crate boundary with --base and --candidate",
+    )
+    revisions_only.add_argument(
+        "--cold-workspace",
+        action="store_true",
+        help="compile workspace tests in empty targets with --base and --candidate",
+    )
     parser.add_argument("--output", type=Path, required=True, help="JSON receipt path")
     args = parser.parse_args()
     modes = sum(bool(mode) for mode in (args.worktrees, args.test_profiles, args.base))
-    if modes != 1 or bool(args.base) != bool(args.candidate):
+    if (
+        modes != 1
+        or bool(args.base) != bool(args.candidate)
+        or ((args.python_split or args.cold_workspace) and not args.base)
+    ):
         parser.error(
             "pass --worktrees, --test-profiles, or both --base and --candidate"
         )
@@ -1091,6 +1308,10 @@ def main() -> None:
         compare_worktrees(repo, args.worktrees, output)
     elif args.test_profiles:
         compare_test_profiles(repo, args.test_profiles, output)
+    elif args.python_split:
+        compare_python_split(repo, args.base, args.candidate, output)
+    elif args.cold_workspace:
+        compare_cold_workspace(repo, args.base, args.candidate, output)
     else:
         compare(repo, args.base, args.candidate, output)
 

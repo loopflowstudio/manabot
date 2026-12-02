@@ -1,4 +1,5 @@
 from dataclasses import replace
+import json
 from pathlib import Path
 import sys
 
@@ -51,6 +52,39 @@ def test_workspace_sample_records_the_target_it_built(
     )
     assert sample.debug_target is not None
     assert sample.debug_target.incremental_targets == ["catalog"]
+
+
+def test_cold_workspace_build_records_compilation_without_test_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "managym/target"
+    timing = target / "cargo-timings/cargo-timing.html"
+    usage = bench.CommandUsage(1.0, 1.5, 100, (2.0, 3.0, 4.0), (2.0, 3.0, 4.0))
+    cache = bench.MachineCache(True, True, 12, 0, 0, None, None)
+    monkeypatch.setattr(bench, "machine_cache", lambda *_: cache)
+
+    def compile_tests(
+        command: list[str], *, cwd: Path, env: dict[str, str] | None = None
+    ) -> tuple[str, bench.CommandUsage]:
+        assert command == bench.SUITE
+        assert cwd == tmp_path
+        assert not target.exists()
+        timing.parent.mkdir(parents=True)
+        timing.write_text("const UNIT_DATA = [];")
+        artifact = {
+            "reason": "compiler-artifact",
+            "manifest_path": str(tmp_path / "managym/Cargo.toml"),
+            "target": {"name": "rules", "kind": ["test"]},
+            "features": [],
+            "fresh": False,
+        }
+        return json.dumps(artifact, separators=(",", ":")), usage
+
+    monkeypatch.setattr(bench, "time_command", compile_tests)
+    checkout = bench.WorktreeCheckout(tmp_path, target, None, [], usage)
+    result = bench.worktree_build(checkout, tmp_path / "hook", bench.SUITE)
+    assert result.tests_passed is None
+    assert result.cargo_artifacts == {"fresh": 0, "compiled": 1}
 
 
 def test_edit_always_starts_from_committed_text(
