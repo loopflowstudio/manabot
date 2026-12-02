@@ -1550,8 +1550,7 @@ mod tests {
                 tap_source: false,
                 tap_count: 2,
                 tap_candidates: (6..12).map(PermanentId).collect::<Vec<_>>().into(),
-                exile_count: 0,
-                exile_candidates: Default::default(),
+                exile: None,
                 ..tapping_ability(vec![Mana::parse("RRR")])
             }],
         ));

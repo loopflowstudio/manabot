@@ -1594,6 +1594,8 @@ fn graveyard_exile_mana_ability_needs_the_cards_and_none_is_no_cost() {
         ability_index: 0,
     };
     let (game, ogre, _) = graveyard_mana_game(2, 1);
+    let red = ManaCost::parse("R");
+    assert!(!game.can_pay_with_mana_abilities(player, &red, None));
     assert!(!game
         .action_space()
         .unwrap()
@@ -1601,6 +1603,7 @@ fn graveyard_exile_mana_ability_needs_the_cards_and_none_is_no_cost() {
         .contains(&activate(ogre)));
 
     let (mut game, ogre, _) = graveyard_mana_game(0, 0);
+    assert!(game.can_pay_with_mana_abilities(player, &red, None));
     let ability = &game.characteristics(ogre).activated_abilities[0];
     assert!(ability.is_simple_mana_tap());
     step_action(&mut game, activate(ogre)).unwrap();

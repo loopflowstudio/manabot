@@ -463,8 +463,7 @@ impl PurposeProjection {
             if x.tap_source != y.tap_source
                 || x.tap_count != y.tap_count
                 || (x.tap_count != 0 && x.tap_candidates != y.tap_candidates)
-                || x.exile_count != y.exile_count
-                || (x.exile_count != 0 && x.exile_candidates != y.exile_candidates)
+                || x.exile != y.exile
                 || x.limited != y.limited
                 || x.sacrifice_source != y.sacrifice_source
                 || x.counter_cost != y.counter_cost
@@ -884,11 +883,7 @@ struct ManaActivation {
     tap_source: bool,
     tap_count: usize,
     tap_candidates: Arc<Vec<PermanentId>>,
-    /// Graveyard cards the cost exiles, and the unreserved cards it may
-    /// choose. The player picks them on the activation's own step; the
-    /// search only proves enough remain beside every other exile cost.
-    exile_count: usize,
-    exile_candidates: Arc<Vec<ObjectId>>,
+    exile: Option<ManaExileCost>,
     limited: bool,
     sacrifice_source: bool,
     counter_cost: Option<ManaCounterCost>,
@@ -912,6 +907,14 @@ impl ManaActivationKind {
             Self::Activated(index) => PaymentStep::Activate(permanent, index),
         }
     }
+}
+
+/// The player chooses `count` graveyard cards on the activation's own step.
+/// The planner shares the ordered candidates across branches to prove payment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ManaExileCost {
+    count: usize,
+    candidates: Arc<Vec<ObjectId>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2015,8 +2018,7 @@ impl PaymentModel<'_> {
         self.sources
             .iter()
             .flat_map(|source| &source.abilities)
-            .filter(|ability| ability.exile_count > 0)
-            .map(|ability| &ability.exile_candidates)
+            .filter_map(|ability| ability.exile.as_ref().map(|exile| &exile.candidates))
             .chain(
                 obligations
                     .iter()
@@ -2059,13 +2061,13 @@ impl PaymentModel<'_> {
         } else {
             cap
         };
-        if let Some(exile_count) = NonZeroUsize::new(ability.exile_count) {
+        if let Some(exile) = &ability.exile {
             uses = uses.min(
                 resources
-                    .exile_candidates(&ability.exile_candidates)
-                    .take(uses.saturating_mul(exile_count.get()))
+                    .exile_candidates(&exile.candidates)
+                    .take(uses.saturating_mul(exile.count))
                     .count()
-                    / exile_count.get(),
+                    / exile.count,
             );
         }
         assert_ne!(
@@ -2797,10 +2799,10 @@ impl PaymentModel<'_> {
                 remaining: ability.tap_count,
             });
         }
-        if ability.exile_count > 0 {
+        if let Some(exile) = &ability.exile {
             obligations.push(Obligation::Exile {
-                candidates: ability.exile_candidates.clone(),
-                remaining: ability.exile_count,
+                candidates: exile.candidates.clone(),
+                remaining: exile.count,
             });
         }
         obligations.push(Obligation::mana(ability.cost.clone()));
@@ -2895,7 +2897,7 @@ impl PaymentModel<'_> {
                 source
                     .abilities
                     .iter()
-                    .any(|ability| ability.exile_count > 0)
+                    .any(|ability| ability.exile.is_some())
             })
         {
             return obligations;
@@ -2929,24 +2931,26 @@ impl PaymentModel<'_> {
         if let Some(coupled) = &mut self.coupled {
             coupled.cards.extend_from_slice(cards);
         }
-        let taken = |ability: &ManaActivation| {
-            ability
-                .exile_candidates
-                .iter()
-                .any(|object| cards.contains(object))
-        };
+        let taken =
+            |exile: &ManaExileCost| exile.candidates.iter().any(|object| cards.contains(object));
         if !self
             .sources
             .iter()
-            .any(|source| source.abilities.iter().any(taken))
+            .flat_map(|source| &source.abilities)
+            .filter_map(|ability| ability.exile.as_ref())
+            .any(taken)
         {
             return;
         }
         for source in Arc::make_mut(&mut self.sources) {
-            for ability in &mut source.abilities {
-                if taken(ability) {
-                    ability.exile_candidates = ability
-                        .exile_candidates
+            for exile in source
+                .abilities
+                .iter_mut()
+                .filter_map(|ability| ability.exile.as_mut())
+            {
+                if taken(exile) {
+                    exile.candidates = exile
+                        .candidates
                         .iter()
                         .copied()
                         .filter(|object| !cards.contains(object))
@@ -3907,15 +3911,12 @@ impl Game {
                             outputs = production_alternatives(outputs, &bonuses);
                         }
                         let life_delta = self.mana_suffix_life_delta(player, source.object, suffix);
-                        let (exile_count, exile_candidates) = ability
-                            .graveyard_exile()
-                            .map_or_else(Default::default, |cost| {
-                                (
-                                    usize::from(cost.count),
-                                    self.mana_graveyard_exile_candidates(player, permanent, cost)
-                                        .into(),
-                                )
-                            });
+                        let exile = ability.graveyard_exile().map(|cost| ManaExileCost {
+                            count: usize::from(cost.count),
+                            candidates: self
+                                .mana_graveyard_exile_candidates(player, permanent, cost)
+                                .into(),
+                        });
                         Some(ManaActivation {
                             kind: ManaActivationKind::Activated(index),
                             automatic,
@@ -3932,8 +3933,6 @@ impl Game {
                                     .into()
                                 },
                             ),
-                            exile_count,
-                            exile_candidates,
                             limited: ability.is_use_limited() || ability.remove_counters.is_some(),
                             sacrifice_source: ability.sacrifice_source,
                             counter_cost: ability.remove_counters.map(|(kind, amount)| {
@@ -3957,8 +3956,9 @@ impl Game {
                                 reads: profile::ability_reads_board(
                                     &raw.activated_abilities[index],
                                 ),
-                                exiles: exile_count > 0,
+                                exiles: exile.is_some(),
                             },
+                            exile,
                         })
                     })
                     .chain(fixed_choice)
@@ -6091,8 +6091,7 @@ impl Game {
                 tap_source: true,
                 tap_count: 0,
                 tap_candidates: Default::default(),
-                exile_count: 0,
-                exile_candidates: Default::default(),
+                exile: None,
                 limited: false,
                 sacrifice_source: false,
                 counter_cost: None,
