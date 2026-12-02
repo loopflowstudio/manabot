@@ -60,3 +60,7 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     and replace the checkout extension atomically, as AGENTS.md requires.
     Use nextest's JSON list with the run's filter and profile so the test run
     can reuse the listed binaries.
+18. **Fourth concept review** (`08ad7f261`): focused Python passes always run the
+    Cargo-backed dev build (1a, not a source-bound artifact receipt); required exact
+    Rust names are validated inside the wider inventory and run once (2a); nested
+    seeding stays with LOO-1142.
