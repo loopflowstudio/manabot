@@ -3951,6 +3951,258 @@ fn retained_batch_state_based_departure_retains_linked_entry_and_lki() {
     assert_eq!(game.state.events.iter().filter(|event| matches!(event, GameEvent::CardMoved { departed: Some(object), from: Some(ZoneType::Battlefield), .. } if *object == source_ref)).count(), 1);
 }
 
+/// A pick that waits in a hidden zone stays an eligible pick of that zone in
+/// every sampled world: finishing the choice moves a card of the committed
+/// kind out of the committed zone, never a card the deal put there instead.
+#[test]
+fn hidden_selection_waiting_picks_survive_sampling() {
+    use crate::flow::decision::{Decision, EffectFrame};
+
+    let player = PlayerId(0);
+    // Discard two; sample after the first pick.
+    let (mut root, _, _) = fixture(player);
+    root.run_frame(EffectFrame::new(
+        player,
+        vec![Effect::Discard {
+            what: ObjectSelector::You,
+            count: 2,
+        }],
+    ));
+    root.publish_action_space(root.suspended_decision_action_space().unwrap());
+    let first = root
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find_map(|action| match action {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .unwrap();
+    checked_command(
+        &mut root,
+        Action::SelectCard {
+            player,
+            object: first,
+        },
+    );
+    let hand = root.state.zones.size(ZoneType::Hand, player);
+    let graveyard = root.state.zones.size(ZoneType::Graveyard, player);
+    for viewer in [player, PlayerId(1)] {
+        for seed in 0..8 {
+            let mut branch = root.clone();
+            branch.determinize(viewer, seed).unwrap();
+            let Decision::Discard { selected, .. } =
+                &branch.state.suspended_decision.as_ref().unwrap().decision
+            else {
+                panic!("discard retained");
+            };
+            let pick = selected[0];
+            assert!(
+                branch.state.zones.contains(pick, ZoneType::Hand, player),
+                "viewer {viewer:?} seed {seed}: the pick stays in hand"
+            );
+            if viewer == player {
+                assert_eq!(pick, first, "the chooser keeps its exact pick");
+            }
+            let second = branch
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .find_map(|action| match action {
+                    Action::SelectCard { object, .. } => Some(*object),
+                    _ => None,
+                })
+                .unwrap();
+            checked_command(
+                &mut branch,
+                Action::SelectCard {
+                    player,
+                    object: second,
+                },
+            );
+            assert_eq!(
+                branch.state.zones.zone_of(branch.state.now(pick)),
+                Some(ZoneType::Graveyard)
+            );
+            assert_eq!(branch.state.zones.size(ZoneType::Hand, player), hand - 2);
+            assert_eq!(
+                branch.state.zones.size(ZoneType::Graveyard, player),
+                graveyard + 2
+            );
+        }
+    }
+
+    // Look at ten, take up to two creatures; sample after choosing an Ogre,
+    // then again while the rest waits to go to the bottom.
+    let (mut root, _, _) = fixture(player);
+    root.run_frame(EffectFrame::new(
+        player,
+        vec![Effect::LookAndSelect {
+            max_mana_value: None,
+            random_order: false,
+            reveal: false,
+            to_battlefield: false,
+            look: 10.into(),
+            min_select: 0,
+            max_select: 2,
+            predicate: CardPredicate::creature(),
+        }],
+    ));
+    root.publish_action_space(root.suspended_decision_action_space().unwrap());
+    let looked = root.library_top_objects(player, 10);
+    let ogres: Vec<_> = looked
+        .iter()
+        .copied()
+        .filter(|object| root.state[*object].name == "Gray Ogre")
+        .collect();
+    assert!(ogres.len() >= 2, "two Ogres among the top ten");
+    let ogre = ogres[0];
+    checked_command(
+        &mut root,
+        Action::SelectCard {
+            player,
+            object: ogre,
+        },
+    );
+    let hand = root.state.zones.size(ZoneType::Hand, player);
+    let library = root.state.zones.size(ZoneType::Library, player);
+    for viewer in [player, PlayerId(1)] {
+        for seed in 0..8 {
+            let mut branch = root.clone();
+            branch.determinize(viewer, seed).unwrap();
+            let Decision::LookAndSelect {
+                selected, looked, ..
+            } = &branch.state.suspended_decision.as_ref().unwrap().decision
+            else {
+                panic!("selection retained");
+            };
+            let pick = selected[0];
+            assert!(looked.contains(&pick));
+            if viewer == player {
+                assert_eq!(pick, ogre, "the chooser keeps its exact pick");
+            }
+            checked_command(&mut branch, Action::Decline { player });
+            let arrived = branch.state.now(pick);
+            assert!(
+                branch.state.zones.contains(arrived, ZoneType::Hand, player),
+                "viewer {viewer:?} seed {seed}: the pick reaches the hand"
+            );
+            assert_eq!(
+                branch.state[arrived].name, "Gray Ogre",
+                "viewer {viewer:?} seed {seed}: a creature was chosen"
+            );
+            assert_eq!(branch.state.zones.size(ZoneType::Hand, player), hand + 1);
+
+            // The rest waits in the library for its bottom order.
+            let mut rest = branch.clone();
+            rest.determinize(viewer, seed + 100).unwrap();
+            let Decision::OrderLibrary { object_ids, .. } =
+                &rest.state.suspended_decision.as_ref().unwrap().decision
+            else {
+                panic!("bottom order retained");
+            };
+            let mut ordered = object_ids.clone();
+            assert_eq!(ordered.len(), 9);
+            assert!(ordered.iter().all(|object| rest.state.zones.contains(
+                *object,
+                ZoneType::Library,
+                player
+            )));
+            while matches!(
+                rest.state.suspended_decision.as_ref().map(|s| &s.decision),
+                Some(Decision::OrderLibrary { .. })
+            ) {
+                let action = rest.action_space().unwrap().actions[0].clone();
+                checked_command(&mut rest, action);
+            }
+            assert_eq!(rest.state.zones.size(ZoneType::Hand, player), hand + 1);
+            assert_eq!(
+                rest.state.zones.size(ZoneType::Library, player),
+                library - 1
+            );
+            let mut bottom: Vec<_> = rest
+                .state
+                .zones
+                .zone_objects(ZoneType::Library, player)
+                .iter()
+                .copied()
+                .take(9)
+                .collect();
+            bottom.sort_unstable();
+            ordered.sort_unstable();
+            assert_eq!(
+                bottom, ordered,
+                "viewer {viewer:?} seed {seed}: the rest is on the bottom"
+            );
+        }
+    }
+}
+
+/// A named search's picks wait where they are; a deal keeps each one a card
+/// of that name in that zone.
+#[test]
+fn hidden_selection_named_search_picks_survive_sampling() {
+    use crate::flow::decision::{Decision, EffectFrame, SuspendedResolution};
+
+    let player = PlayerId(0);
+    let (mut root, _, _) = fixture(player);
+    root.state.suspended_decision = Some(SuspendedResolution {
+        frame: EffectFrame::new(player, vec![]),
+        decision: Decision::SearchNamed {
+            player,
+            owner: player,
+            name: "Gray Ogre".into(),
+            remaining: 3,
+            picked: Vec::new(),
+        },
+    });
+    root.publish_action_space(root.suspended_decision_action_space().unwrap());
+    let ogre = root
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find_map(|action| match action {
+            Action::SelectCard { object, .. }
+                if root.state.zones.zone_of(*object) == Some(ZoneType::Library) =>
+            {
+                Some(*object)
+            }
+            _ => None,
+        })
+        .unwrap();
+    checked_command(
+        &mut root,
+        Action::SelectCard {
+            player,
+            object: ogre,
+        },
+    );
+    for viewer in [player, PlayerId(1)] {
+        for seed in 0..8 {
+            let mut branch = root.clone();
+            branch.determinize(viewer, seed).unwrap();
+            let Decision::SearchNamed { picked, .. } =
+                &branch.state.suspended_decision.as_ref().unwrap().decision
+            else {
+                panic!("search retained");
+            };
+            let pick = picked[0];
+            assert!(branch.state.zones.contains(pick, ZoneType::Library, player));
+            assert_eq!(branch.state[pick].name, "Gray Ogre");
+            if viewer == player {
+                assert_eq!(pick, ogre, "the chooser keeps its exact pick");
+            }
+            checked_command(&mut branch, Action::Decline { player });
+            let exiled = branch.state.now(pick);
+            assert_eq!(branch.state.zones.zone_of(exiled), Some(ZoneType::Exile));
+            assert_eq!(branch.state[exiled].name, "Gray Ogre");
+        }
+    }
+}
+
 #[test]
 fn hidden_selection_partial_discard_survives_both_samplers_and_divergent_commands() {
     use crate::{

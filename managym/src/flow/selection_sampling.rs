@@ -226,6 +226,15 @@ struct HiddenAllocation {
     ways: u128,
 }
 
+/// Every card of `owner`'s `zone`.
+fn zone_selection(owner: PlayerId, zone: ZoneType) -> ZoneSelection {
+    ZoneSelection {
+        owner,
+        zone,
+        predicate: CardPredicate::default(),
+    }
+}
+
 fn hidden_from(game: &Game, source: &ZoneSelection, viewer: PlayerId) -> bool {
     matches!(source.zone, ZoneType::Hand | ZoneType::Library)
         && !game.shares_information(viewer, source.owner)
@@ -823,7 +832,56 @@ impl Game {
         if let Some(suspended) = &self.state.suspended_decision {
             for part in suspended.continuation() {
                 match part {
-                    ResolutionRef::Frame(frame) => retain(&frame.selected_from, &frame.selected),
+                    ResolutionRef::Frame(frame) => {
+                        retain(&frame.selected_from, &frame.selected);
+                        // A look-and-select's rest stays in its owner's
+                        // library until it is put on the bottom.
+                        if let FrameCompletion::LibraryBottom {
+                            player, objects, ..
+                        } = &frame.completion
+                        {
+                            retain(&Some(zone_selection(*player, ZoneType::Library)), objects);
+                        }
+                    }
+                    // Picks wait in their zone until the choosing ends; a
+                    // deal must keep each one an eligible pick of that zone.
+                    ResolutionRef::Decision(Decision::Discard {
+                        player, selected, ..
+                    }) => retain(&Some(zone_selection(*player, ZoneType::Hand)), selected),
+                    ResolutionRef::Decision(Decision::LookAndSelect {
+                        player,
+                        predicate,
+                        selected,
+                        ..
+                    }) => retain(
+                        &Some(ZoneSelection {
+                            owner: *player,
+                            zone: ZoneType::Library,
+                            predicate: predicate.clone(),
+                        }),
+                        selected,
+                    ),
+                    ResolutionRef::Decision(Decision::SearchNamed {
+                        owner,
+                        name,
+                        picked,
+                        ..
+                    }) => {
+                        for pick in picked {
+                            let Some(zone) = self.state.zones.zone_of(*pick) else {
+                                continue;
+                            };
+                            let named = ZoneSelection {
+                                owner: *owner,
+                                zone,
+                                predicate: CardPredicate {
+                                    named: Some(name.clone()),
+                                    ..Default::default()
+                                },
+                            };
+                            retain(&Some(named), std::slice::from_ref(pick));
+                        }
+                    }
                     ResolutionRef::Decision(Decision::SelectCards {
                         from,
                         selected,
@@ -847,11 +905,7 @@ impl Game {
                 let Some((owner, object_ids)) = decision.library_inspection() else {
                     continue;
                 };
-                let source = Some(ZoneSelection {
-                    owner,
-                    zone: ZoneType::Library,
-                    predicate: Default::default(),
-                });
+                let source = Some(zone_selection(owner, ZoneType::Library));
                 let objects: Vec<_> = object_ids
                     .iter()
                     .filter_map(|object_id| self.state.live(*object_id))
@@ -878,11 +932,10 @@ impl Game {
                 if zone == ZoneType::Hand && self.shares_information(viewer, owner) {
                     continue;
                 }
-                slots.entry(object).or_default().require(&ZoneSelection {
-                    owner,
-                    zone,
-                    predicate: CardPredicate::default(),
-                });
+                slots
+                    .entry(object)
+                    .or_default()
+                    .require(&zone_selection(owner, zone));
             }
         }
         HiddenCommitments {
