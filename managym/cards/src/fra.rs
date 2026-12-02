@@ -4517,7 +4517,11 @@ fn lyra_tolarian_archangel() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
-                intervening_if: Some(Condition::CardsDrawnAtLeast { count: 3 }),
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::CardsDrawn,
+                    3,
+                )),
                 effects: vec![Effect::create_tokens("token.angel_3_3_u_flying", 1)],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {

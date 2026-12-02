@@ -463,9 +463,6 @@ pub enum Condition {
     OpponentControlsMoreCreatures,
     OpponentHasMoreCardsInHand,
     Always,
-    CardsDrawnAtLeast {
-        count: u32,
-    },
     /// "as long as there are `count` or more [predicate] cards in your
     /// graveyard".
     GraveyardAtLeast {
@@ -531,15 +528,6 @@ pub enum Condition {
     /// "if you've done all four this turn": waterbent, earthbent, firebent
     /// and airbent.
     BentAllFourThisTurn,
-    /// "if you've sacrificed `count` or more permanents this turn".
-    SacrificedThisTurnAtLeast {
-        count: u32,
-    },
-    /// "if an opponent lost `amount` or more life this turn" (Bloodchief
-    /// Ascension): any one opponent's total loss this turn.
-    OpponentLostLifeThisTurnAtLeast {
-        amount: u32,
-    },
     /// At least one alternative holds ("as long as you control a land
     /// creature or a land entered the battlefield under your control this
     /// turn").
@@ -548,7 +536,6 @@ pub enum Condition {
     /// The condition does not hold ("during an opponent's turn" is not
     /// `YourTurn`).
     Not(Box<Condition>),
-    CreatureDiedThisTurn,
     /// Whether a matching player performed any of these keyword actions this turn.
     PerformedThisTurn {
         who: Actor,
@@ -755,6 +742,18 @@ impl Condition {
         }
     }
 
+    /// "if [who] [did `count`] `at_least` or more times this turn", summed
+    /// over the selected players: "if a creature died this turn" is
+    /// `(EachPlayer, CreaturesDied, 1)`. With two players, "an opponent lost
+    /// N or more life" is the one opponent's `EachOpponent` sum.
+    pub fn this_turn_at_least(who: PlayerSelector, count: TurnCount, at_least: i32) -> Self {
+        Self::compare(
+            EffectValue::TurnHistory { who, count },
+            CompareOp::Ge,
+            at_least,
+        )
+    }
+
     fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
@@ -828,7 +827,6 @@ impl Condition {
             | Condition::OpponentHasMoreCardsInHand
             | Condition::YourTurn
             | Condition::Always
-            | Condition::CardsDrawnAtLeast { .. }
             | Condition::GraveyardAtLeast { .. }
             | Condition::AnyGraveyardAtLeast { .. }
             | Condition::ControlsAtLeast { .. }
@@ -837,7 +835,6 @@ impl Condition {
             | Condition::CardsInHandAtLeast { .. }
             | Condition::LifeAtLeast { .. }
             | Condition::UnspentManaAtLeast { .. }
-            | Condition::CreatureDiedThisTurn
             | Condition::PerformedThisTurn { .. }
             | Condition::DealtNoncombatDamage { .. }
             | Condition::SourceDealtCombatDamage
@@ -846,9 +843,7 @@ impl Condition {
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }
             | Condition::CastThisTurn(_)
-            | Condition::BentAllFourThisTurn
-            | Condition::SacrificedThisTurnAtLeast { .. }
-            | Condition::OpponentLostLifeThisTurnAtLeast { .. } => false,
+            | Condition::BentAllFourThisTurn => false,
         }
     }
 }
@@ -930,6 +925,10 @@ pub enum TurnCount {
     CardsFromLibraryToGraveyard,
     /// Creatures that died under the player's control (CR 700.4).
     CreaturesDied,
+    /// Cards drawn (CR 121.1).
+    CardsDrawn,
+    /// Permanents sacrificed (CR 701.21).
+    PermanentsSacrificed,
 }
 
 /// The turn whose completed events a condition reads.
@@ -1189,8 +1188,6 @@ pub enum EffectValue {
     AttackingMatching {
         predicate: CardPredicate,
     },
-    /// Permanents `controller` has sacrificed this turn.
-    PermanentsSacrificedThisTurn,
     /// "The number of spells you've cast this turn."
     SpellsCastThisTurn,
     /// Matching casts by the controller strictly before the triggering spell.
@@ -3572,13 +3569,15 @@ impl EffectValue {
     pub fn is_resolution_only(&self) -> bool {
         match self {
             Self::Half(inner) | Self::Scaled { value: inner, .. } => inner.is_resolution_only(),
-            Self::LifeTotal(who) | Self::LifeAboveStarting(who) => {
-                !matches!(who, PlayerSelector::You | PlayerSelector::EachOpponent)
+            // Player reads outside a resolution name players by their
+            // relation to the controller; a target names one only as the
+            // ability resolves.
+            Self::LifeTotal(who) | Self::LifeAboveStarting(who) | Self::TurnHistory { who, .. } => {
+                !matches!(
+                    who,
+                    PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer
+                )
             }
-            Self::TurnHistory { who, .. } => !matches!(
-                who,
-                PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer
-            ),
             Self::Property { of, .. }
             | Self::Objects { of, .. }
             | Self::DistinctManaValues { of } => match of.as_ref() {

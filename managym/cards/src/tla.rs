@@ -6,7 +6,7 @@ use managym_state::{
         DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, Except, KeywordAction,
         LinkedChooser, LinkedExile, LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per,
         PlayWindow, PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, AdditionalCost, BlockRestriction,
@@ -4287,7 +4287,11 @@ fn foggy_swamp_hunters() -> CardDefinition {
             toughness: Some(4),
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::This,
-                condition: Some(Condition::CardsDrawnAtLeast { count: 2 }),
+                condition: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::CardsDrawn,
+                    2,
+                )),
                 keywords: Keywords::of(&[Keyword::Lifelink, Keyword::Menace]),
             })],
             text_box: text_box.into(),
@@ -5693,7 +5697,7 @@ fn june_bounty_hunter() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             statics: vec![StaticAbility::CantBeBlockedIf(
-                Condition::CardsDrawnAtLeast { count: 2 },
+                Condition::this_turn_at_least(PlayerSelector::You, TurnCount::CardsDrawn, 2),
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 sacrifice: Some(SacrificeCost {
@@ -6495,7 +6499,11 @@ fn messenger_hawk() -> CardDefinition {
             }],
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::CardsDrawnAtLeast { count: 2 }),
+                Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::CardsDrawn,
+                    2,
+                )),
                 vec![Modification::pump(2, 0)],
             )],
             text_box: text_box.into(),
@@ -6880,10 +6888,17 @@ fn obsessive_pursuit() -> CardDefinition {
                             Effect::put_counters(
                                 ObjectSelector::Target(attacking_creature()),
                                 CounterKind::PlusOnePlusOne,
-                                EffectValue::PermanentsSacrificedThisTurn,
+                                EffectValue::TurnHistory {
+                                    who: PlayerSelector::You,
+                                    count: TurnCount::PermanentsSacrificed,
+                                },
                             ),
                             Effect::If {
-                                condition: Condition::SacrificedThisTurnAtLeast { count: 3 },
+                                condition: Condition::this_turn_at_least(
+                                    PlayerSelector::You,
+                                    TurnCount::PermanentsSacrificed,
+                                    3,
+                                ),
                                 then: vec![Effect::until_end_of_turn(
                                     ObjectSelector::Target(attacking_creature()),
                                     Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
@@ -7198,7 +7213,11 @@ fn phoenix_fleet_airship() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::SacrificedThisTurnAtLeast { count: 1 }),
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::PermanentsSacrificed,
+                    1,
+                )),
                 effects: vec![Effect::create_token_copies(ObjectSelector::This, 1)],
             }],
             statics: vec![StaticAbility::TypeGrant(StaticTypeGrant {

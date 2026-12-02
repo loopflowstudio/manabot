@@ -1755,9 +1755,6 @@ impl Game {
             }
             Condition::Always => true,
             Condition::YourTurn => self.active_player() == controller,
-            Condition::CardsDrawnAtLeast { count } => {
-                self.state.turn.history[controller.0].cards_drawn >= *count
-            }
             Condition::GraveyardAtLeast { count, predicate } => {
                 self.count_graveyard_matching(controller, predicate) >= *count
             }
@@ -1840,14 +1837,6 @@ impl Game {
                     })
             }
             Condition::BentAllFourThisTurn => self.state.turn.history[controller.0].bent == 0b1111,
-            Condition::SacrificedThisTurnAtLeast { count } => {
-                self.state.turn.history[controller.0].permanents_sacrificed >= *count
-            }
-            // Two players: the one opponent, as `PlayerSelector::EachOpponent`.
-            Condition::OpponentLostLifeThisTurnAtLeast { amount } => {
-                self.state.turn.history[1 - controller.0].life_lost >= *amount
-            }
-            Condition::CreatureDiedThisTurn => self.state.turn.creature_died_this_turn(),
             Condition::PerformedThisTurn { who, any_of } => {
                 self.state
                     .turn
@@ -2586,7 +2575,9 @@ mod cache_tests {
     #[test]
     fn counter_revision_reuses_unrelated_board_and_evicts_counter_readers() {
         use crate::flow::proposed_event::ProposedDamageTarget;
-        use crate::state::ability::{Aggregate, CompareOp, ObjectProperty, ObjectSelector, Scope};
+        use crate::state::ability::{
+            Aggregate, CompareOp, ObjectProperty, ObjectSelector, PlayerSelector, Scope, TurnCount,
+        };
 
         let mut game = Game::new(
             vec![
@@ -2635,7 +2626,11 @@ mod cache_tests {
             &mut life_loss_branch,
             attacker,
             StaticScope::This,
-            Some(Condition::OpponentLostLifeThisTurnAtLeast { amount: 4 }),
+            Some(Condition::this_turn_at_least(
+                PlayerSelector::EachOpponent,
+                TurnCount::LifeLost,
+                4,
+            )),
             2,
         );
         assert_eq!(life_loss_branch.characteristics(attacker).pt(), (2, 2));

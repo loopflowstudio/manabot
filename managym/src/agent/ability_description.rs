@@ -5,9 +5,9 @@
 use crate::cards::content_pack::default_content_pack;
 use crate::state::{
     ability::{
-        Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
-        DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, EntryCounters,
-        Except, HistoryTurn, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
+        Ability, Actor, AttackSize, CompareOp, Condition, DamageKind, DamageRecipientFilter,
+        DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue,
+        EntryCounters, Except, HistoryTurn, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
         ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec,
         TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnStep,
     },
@@ -583,6 +583,35 @@ fn ordinal(n: u32) -> String {
     }
 }
 
+/// The printed phrasing of a this-turn count threshold ("a creature died
+/// this turn"), where the card wording has one.
+fn this_turn_at_least_text(
+    left: &EffectValue,
+    op: CompareOp,
+    right: &EffectValue,
+) -> Option<String> {
+    let (EffectValue::TurnHistory { who, count }, CompareOp::Ge, EffectValue::Fixed(n)) =
+        (left, op, right)
+    else {
+        return None;
+    };
+    Some(match (who, count, n) {
+        (PlayerSelector::EachPlayer, TurnCount::CreaturesDied, 1) => {
+            "a creature died this turn".into()
+        }
+        (PlayerSelector::You, TurnCount::CardsDrawn, n) => {
+            format!("you have drawn at least {n} cards this turn")
+        }
+        (PlayerSelector::You, TurnCount::PermanentsSacrificed, n) => {
+            format!("you have sacrificed {n} or more permanents this turn")
+        }
+        (PlayerSelector::EachOpponent, TurnCount::LifeLost, n) => {
+            format!("an opponent lost {n} or more life this turn")
+        }
+        _ => return None,
+    })
+}
+
 pub(crate) fn condition_text(noun: &'static str, condition: &Condition) -> String {
     condition_text_in(TriggerText::symbolic(noun), condition)
 }
@@ -591,9 +620,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
     match condition {
         Condition::YourTurn => "it is your turn".into(),
         Condition::Always => "always".into(),
-        Condition::CardsDrawnAtLeast { count } => {
-            format!("you have drawn at least {count} cards this turn")
-        }
         Condition::AnyGraveyardAtLeast { count } => {
             format!("a graveyard has {count} or more cards in it")
         }
@@ -670,13 +696,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::LandEnteredThisTurn => {
             "a land entered the battlefield under your control this turn".into()
         }
-        Condition::SacrificedThisTurnAtLeast { count } => {
-            format!("you have sacrificed {count} or more permanents this turn")
-        }
-        Condition::OpponentLostLifeThisTurnAtLeast { amount } => {
-            format!("an opponent lost {amount} or more life this turn")
-        }
-        Condition::CreatureDiedThisTurn => "a creature died this turn".into(),
         Condition::PerformedThisTurn { who, any_of } => format!(
             "{} {} this turn",
             actor_noun(*who),
@@ -710,12 +729,15 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             }
         ),
         Condition::SourceDealtCombatDamage => "this permanent has dealt combat damage".into(),
-        Condition::Compare { left, op, right } => format!(
-            "{} {} {}",
-            value_description(triggering, left),
-            op.symbol(),
-            value_description(triggering, right)
-        ),
+        Condition::Compare { left, op, right } => this_turn_at_least_text(left, *op, right)
+            .unwrap_or_else(|| {
+                format!(
+                    "{} {} {}",
+                    value_description(triggering, left),
+                    op.symbol(),
+                    value_description(triggering, right)
+                )
+            }),
         Condition::AllOf(conditions) => conditions
             .iter()
             .map(|condition| condition_text_in(triggering, condition))
@@ -1421,6 +1443,10 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             who: PlayerSelector::EachPlayer,
             count: TurnCount::CreaturesDied,
         } => "the number of creatures that died this turn".into(),
+        EffectValue::TurnHistory {
+            who: PlayerSelector::You,
+            count: TurnCount::PermanentsSacrificed,
+        } => "the number of permanents you have sacrificed this turn".into(),
         EffectValue::TurnHistory { who, count } => {
             let who = player_description(who);
             match count {
@@ -1439,6 +1465,10 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                     format!(
                         "the number of creatures that died under the control of {who} this turn"
                     )
+                }
+                TurnCount::CardsDrawn => format!("the number of cards drawn this turn by {who}"),
+                TurnCount::PermanentsSacrificed => {
+                    format!("the number of permanents sacrificed this turn by {who}")
                 }
             }
         }
@@ -1465,9 +1495,6 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of attacking {} you control",
             predicate_description(predicate, "creatures")
         ),
-        EffectValue::PermanentsSacrificedThisTurn => {
-            "the number of permanents you have sacrificed this turn".into()
-        }
         EffectValue::SpellsCastBeforeTriggering(predicate) => format!(
             "the number of {} you cast before the triggering spell this turn",
             predicate_description(predicate, "spells")
@@ -2218,6 +2245,56 @@ mod tests {
         assert_eq!(
             condition_text("permanent", &condition),
             "you control 10 or more Gate permanents with different names"
+        );
+    }
+
+    #[test]
+    fn this_turn_thresholds_keep_their_printed_wording() {
+        let cases = [
+            (
+                PlayerSelector::EachPlayer,
+                TurnCount::CreaturesDied,
+                1,
+                "a creature died this turn",
+            ),
+            (
+                PlayerSelector::You,
+                TurnCount::CardsDrawn,
+                2,
+                "you have drawn at least 2 cards this turn",
+            ),
+            (
+                PlayerSelector::You,
+                TurnCount::PermanentsSacrificed,
+                3,
+                "you have sacrificed 3 or more permanents this turn",
+            ),
+            (
+                PlayerSelector::EachOpponent,
+                TurnCount::LifeLost,
+                2,
+                "an opponent lost 2 or more life this turn",
+            ),
+            (
+                PlayerSelector::EachPlayer,
+                TurnCount::CreaturesDied,
+                2,
+                "the number of creatures that died this turn ≥ 2",
+            ),
+        ];
+        for (who, count, at_least, text) in cases {
+            let condition = Condition::this_turn_at_least(who, count, at_least);
+            assert_eq!(condition_text("permanent", &condition), text);
+        }
+        assert_eq!(
+            value_description(
+                TriggerText::symbolic("permanent"),
+                &EffectValue::TurnHistory {
+                    who: PlayerSelector::You,
+                    count: TurnCount::PermanentsSacrificed,
+                },
+            ),
+            "the number of permanents you have sacrificed this turn"
         );
     }
 

@@ -547,9 +547,6 @@ impl Game {
                 .unwrap_or(0)
                 .max(0),
             EffectValue::CardsInHand => self.state.zones.size(ZoneType::Hand, controller) as i32,
-            EffectValue::PermanentsSacrificedThisTurn => {
-                self.state.turn.history[controller.0].permanents_sacrificed as i32
-            }
             EffectValue::SpellsCastBeforeTriggering(predicate) => {
                 let Some(Target::StackSpell(spell)) = frame.context else {
                     return 0;

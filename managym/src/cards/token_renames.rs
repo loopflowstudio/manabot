@@ -224,6 +224,25 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/EffectValue::LifeLostThisTurn", None),
     (Variant, "EffectValue::LoyaltyActivationsThisTurn", None),
     (Structure, "/EffectValue::LoyaltyActivationsThisTurn", None),
+    // `Condition::this_turn_at_least` compares the same value with a threshold.
+    (Variant, "EffectValue::PermanentsSacrificedThisTurn", None),
+    (
+        Structure,
+        "/EffectValue::PermanentsSacrificedThisTurn",
+        None,
+    ),
+    (Variant, "Condition::CardsDrawnAtLeast", None),
+    (Structure, "/Condition::CardsDrawnAtLeast", None),
+    (Variant, "Condition::SacrificedThisTurnAtLeast", None),
+    (Structure, "/Condition::SacrificedThisTurnAtLeast", None),
+    (Variant, "Condition::OpponentLostLifeThisTurnAtLeast", None),
+    (
+        Structure,
+        "/Condition::OpponentLostLifeThisTurnAtLeast",
+        None,
+    ),
+    (Variant, "Condition::CreatureDiedThisTurn", None),
+    (Structure, "/Condition::CreatureDiedThisTurn", None),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] =

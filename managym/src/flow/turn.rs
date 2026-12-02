@@ -202,6 +202,8 @@ impl PlayerTurnHistory {
             TurnCount::CardsDiscarded => self.cards_discarded,
             TurnCount::CardsFromLibraryToGraveyard => self.cards_from_library_to_graveyard,
             TurnCount::CreaturesDied => self.creatures_died,
+            TurnCount::CardsDrawn => self.cards_drawn,
+            TurnCount::PermanentsSacrificed => self.permanents_sacrificed,
         }
     }
 

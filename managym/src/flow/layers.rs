@@ -480,9 +480,9 @@ impl ReadSet {
             }
             EffectValue::DistinctManaValues { of } => self.selector(of),
             EffectValue::LifeTotal(_) | EffectValue::LifeAboveStarting(_) => self.state.life = true,
-            EffectValue::TurnHistory { .. }
-            | EffectValue::CardsDrawnMinus { .. }
-            | EffectValue::PermanentsSacrificedThisTurn => self.state.history = true,
+            EffectValue::TurnHistory { .. } | EffectValue::CardsDrawnMinus { .. } => {
+                self.state.history = true
+            }
             _ => {}
         }
     }
@@ -537,16 +537,12 @@ impl ReadSet {
             Condition::SourceTapped => self.state.tapped = true,
             Condition::AttackedThisTurn
             | Condition::LandEnteredThisTurn
-            | Condition::CardsDrawnAtLeast { .. }
             | Condition::BentAllFourThisTurn
-            | Condition::SacrificedThisTurnAtLeast { .. }
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }
-            | Condition::OpponentLostLifeThisTurnAtLeast { .. }
             | Condition::DealtNoncombatDamage { .. }
             | Condition::PerformedThisTurn { .. }
-            | Condition::SourceDealtCombatDamage
-            | Condition::CreatureDiedThisTurn => self.state.history = true,
+            | Condition::SourceDealtCombatDamage => self.state.history = true,
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
             Condition::LifeAtLeast { .. } | Condition::AtMostHalfStartingLife => {
                 self.state.life = true

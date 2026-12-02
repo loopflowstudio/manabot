@@ -1543,7 +1543,6 @@ fn condition_token(condition: &Condition) -> &'static str {
     match condition {
         Condition::YourTurn => "Condition::YourTurn",
         Condition::Always => "Condition::Always",
-        Condition::CardsDrawnAtLeast { .. } => "Condition::CardsDrawnAtLeast",
         Condition::GraveyardAtLeast { .. } => "Condition::GraveyardAtLeast",
         Condition::AnyGraveyardAtLeast { .. } => "Condition::AnyGraveyardAtLeast",
         Condition::ControlsAtLeast { .. } => "Condition::ControlsAtLeast",
@@ -1558,13 +1557,8 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
         Condition::WarpedThisTurn { .. } => "Condition::WarpedThisTurn",
         Condition::CastThisTurn(_) => "Condition::CastThisTurn",
-        Condition::SacrificedThisTurnAtLeast { .. } => "Condition::SacrificedThisTurnAtLeast",
-        Condition::OpponentLostLifeThisTurnAtLeast { .. } => {
-            "Condition::OpponentLostLifeThisTurnAtLeast"
-        }
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
-        Condition::CreatureDiedThisTurn => "Condition::CreatureDiedThisTurn",
         Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
         Condition::DealtNoncombatDamage { .. } => "Condition::DealtNoncombatDamage",
         Condition::SourceDealtCombatDamage => "Condition::SourceDealtCombatDamage",
@@ -1600,7 +1594,6 @@ fn condition_witnesses() -> Vec<Condition> {
     vec![
         Condition::YourTurn,
         Condition::Always,
-        Condition::CardsDrawnAtLeast { count: 2 },
         Condition::GraveyardAtLeast {
             count: 1,
             predicate: CardPredicate::creature(),
@@ -1633,15 +1626,12 @@ fn condition_witnesses() -> Vec<Condition> {
             ..Default::default()
         }),
         Condition::BentAllFourThisTurn,
-        Condition::SacrificedThisTurnAtLeast { count: 2 },
-        Condition::OpponentLostLifeThisTurnAtLeast { amount: 2 },
         Condition::AllOf(vec![Condition::YourTurn]),
         Condition::Compare {
             left: Box::new(EffectValue::LifeTotal(PlayerSelector::You)),
             op: managym::state::ability::CompareOp::Ge,
             right: Box::new(1.into()),
         },
-        Condition::CreatureDiedThisTurn,
         Condition::PerformedThisTurn {
             who: Actor::You,
             any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],
