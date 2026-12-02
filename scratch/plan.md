@@ -10,21 +10,38 @@ Integrated plan: Neon's kickoff (`95abcf478`) revised by Astra's concept review
 - `51b35d764` private Scene payment slice: live pooled-mana decision → `managym._managym._scene(env)` → `manabot/scene/input.py` → `backends/torch/scene_policy.py` → native step. Offers carry spent unit and remaining cost; offer permutation preserves the chosen action; Lesson-restricted green units differ. Passed: both directed Rust tests, both Torch tests, pinned v11 pilot, public API check. One-thread CPU probe (two offers, w160, 8 heads, 1 block): 8 / 52 / 383 µs median for observation / preparation / forward. CUDA training and strength unmeasured.
 - `9f1109776` concept review of the modal choice and the Scene slice (`scratch/concept-review.page.html`); dispositions below.
 
-## Concept review 2026-12-02 (modal choice + Scene slice): dispositions
+## Concept review 2026-12-02 (modal choice): settled
 
-The payment slice matched the public decision. The review identified the missing printed mode identity and the remaining Scene work below.
+Shared modes rule, printed-order picks for spells and triggers, `chosen_modes` for single-mode spells, Azula converted (Q1a/Q2a/Q3a), viewer ordering and payment purpose: all built in 1b/1c. Still open from it: `program_vocabulary` rebinding by `(kind, value)` word, Pass 3.
 
-1. **Shared modes rule — built in 1b.** The original Epiphany fixture stored 31 subsets and repeated its five clauses 80 times.
-2. **Azula carries the swap probe with Epiphany — take.** Its two modes have identical target requirements, the exact case eligibility text cannot separate. Confirm item 3 becomes "Azula and Epiphany carry the swap; Bumi for composition".
-3. **Scene shape — built in 1c.** Native rows, a prompt and role-tagged offer operands feed host preparation directly.
-4. **Payment purpose — built in 1b.** In 1c the prompt can identify the pending item through its about arrow.
-5. **Viewer ordering — built in 1b.** The viewer orders both player and pool rows.
-6. **`program_vocabulary` numbers words by sorted position — Pass 3.** Record `(kind, value)` words with Scene weights and rebind by them, as v11 catalog rebinding does.
+## Concept review 2026-12-02 (priority, `fb2cfa013`): dispositions
 
-Review questions, taken as recommended (headless; reversible until a Scene recording exists; flagged for ship-review):
-- Q1a: convert Azula in the same change, accepting refreshed Academy fixtures (`scripts/refresh_academy_fixtures.py`), a declared pinned-pilot break (`scripts/pinned_pilot.py record --reason`) and changed action-index replays for games casting it. Passed over 1b (Epiphany only): keeps both representations, and Azula is what training games contain.
-- Q2a: mode picks only in printed order (bullets after the last pick) for spells **and** triggers, so each set has one path. Changes trigger offers for "choose up to" cards such as Bumi; refresh their fixtures. Passed over 2b/2c: they leave equivalent sequences the policy must learn are the same.
-- Q3a: "choose one" spells move to `chosen_modes` with one entry; their offer sequence and replays are unchanged.
+`scratch/concept-review.page.html`. Modes rule, `chosen_modes` and the consuming-bullet target arrow are settled; do not reopen. The priority prompt names nothing, so the stack item being responded to reaches the decision only through learned attention.
+
+Review's diagnostic rerun (outside the checkout, 600 steps, w64, CPU, USD 0; reuses the report's held-out printings, so diagnosis only):
+
+| Seed | Input | Priority train | Priority held-out |
+| --- | --- | ---: | ---: |
+| 609 | as built | 112/224 | 40/80 |
+| 609 | about = top stack item | 224/224 | 76/80 |
+| 611 | as built / about | 224/224 / 224/224 | 80/80 / 80/80 |
+| 612 | as built / about | 224/224 / 224/224 | 80/80 / 80/80 |
+| 613 | as built / about | 224/224 / 224/224 | 76/80 / 64/80 |
+
+Targets were 80/80 everywhere. The report's miss was an optimizer stall on seed 609, not a missing input; naming the top item ends the stall but does not make held-out uniform (613: 64/80). Focusing Pass on the top item measured the same as the prompt join (609, 611).
+
+Findings and where they go:
+1. **Priority `about` = top stack item — Pass 2a.** In the priority arm with a non-empty stack, set the prompt's existing `about` join to the item that resolves if all pass; empty stack stays `None`. No new field, word or parameter. Does not fix decisions turning on a lower item (Bumi under Opt); done-when 3 keeps varying the lower item.
+2. **Report the criterion over five seeds — Pass 2a.** Every probe cell reports training, held-out and blanked accuracy per seed, so "input missing / not optimized / not generalized" separate. Re-run the binding probe as a new committed prediction on fresh held-out printings; consider more training creatures if held-out varies (eight creatures may be too few for a conjunction over card identity).
+3. **Pass states its consequence — Pass 2b.** Empty-stack Pass reads the step it advances to (prompt turn/phase columns); with a stack, the prompt `about` (finding 1) carries "resolve".
+4. **Hand and visible-zone rows from `board()` — Pass 2b.** `Projection::card` currently makes a row only when an offer or target names the object, so rows depend on legality. Allocate hand (and opponent hidden hand) rows in `board()`; keep lazy creation for last-known targets only.
+5. **Typed columns per row kind, attacking/blocking — Pass 2b.** Replace the shared `values: [i32; 10]` (slot 6 has three meanings; "attacker" currently reads as tapped) with per-kind column sets, attacking/blocking as arrows or flags, each column's kind declared natively once (as `ValueLayout`) so host scaling in `prepare` stops being a second column table.
+6. **Split `Role` — Pass 2b.** Row kind, prompt kind and offer role as separate vocabularies (same `Scene::` word macro); a row's text is not an `Operand`; zone becomes a column so `Graveyard` and `Card` are one kind. Irreversible once a Scene checkpoint records the words; must land before Pass 3 writes one.
+
+Review questions, taken as recommended (headless, reversible; flagged for ship-review):
+- Q1a: attach at the prompt's `about` (passed over 1b Pass focus / 1c both: measured alike, 1a reuses the join every other prompt has).
+- Q2a: done-when 2 and 3 require the criterion on every one of five seeds (passed over 4/5 or one seed: the goal is "learn reliably and not get stuck").
+- Q3a: findings 5 and 6 land with the Pass 2 widening, after the probe (passed over before: finding 1 is a few lines and answers the open criterion first).
 
 ## Outcome
 
@@ -300,7 +317,7 @@ item without private operands.
    creatures the spell's row differs too. A probe trained on balanced pairs,
    with held-out boards and card identities and with storage rows and offer
    order permuted, exceeds 95% on target-focused actions and on the
-   spell-focused counter/pass decision. Blanking only the arrow instruction
+   spell-focused counter/pass decision on every one of five seeds. Blanking only the arrow instruction
    drops it to chance. Bumi (including zero modes) passes as a composition
    case.
 3. **Pending at priority.** With a real choice between pass and another
@@ -351,9 +368,9 @@ item without private operands.
    - **1b built in `fd9744466` and `570e8ca15`.** Printed-order picks bind targets through resolution and preserve the heuristic’s two Azula targets. Epiphany’s five clauses use 206 tokens (was 2,892), Azula uses 83 (was 138), all other printed programs match, and the catalog maximum is 617.
    - `6863c5fff` refreshed four Academy demos and five navigation positions. The pinned v11 deal reproduced all 109 decisions and every probability exactly. M21 (11), TLA (495), CR 603 (13), the Craftwork Crusher, heuristic, v16, semantic, Scene and v11 catalog checks passed in debug. The release Engine Budget digest comparison belongs to hosted CI.
    - **1c built in `2172fa754`.** Native rows, a prompt and role-tagged offers feed Torch directly. Azula and Epiphany pass the pre-attention target swap and blanked-instruction control, Bumi’s lower trigger changes counter/pass odds and value beneath Opt, and the chooser’s entire input matches across two hidden deals until reveal. Six focused tests and the public API check passed. On a constructed 29-row Epiphany priority decision (two arrows, two offers, 239 packed words), one CPU thread at width 160 and eight heads took median 614 / 916 / 3,984 µs for native projection / host preparation / forward over 30 calls after five warmups.
-2. **Every decision.** The held-out probe (`170b26ada`, `experiments/reports/scene_mode_binding.md`) reached 40/40 on Unsummon targets but only 20/40 at priority for each spell; blanking the arrow instructions gave 20/40 in all four cells.
-   - **Return to review before widening coverage.** Pass 1c established that the source row changes, but that sensitivity did not yield the planned priority accuracy after 600 supervised updates. Diagnose whether a readout of the spell row can learn which mode targets the tapped attacker and compare it with the full policy’s counter/pass decision on the same boards. Use fresh held-out printings for any new claim after changing the model or training. The single-seed result does not identify which stage lost the signal.
-   - **After the binding criterion is met.** Extend `managym/src/scene/` over `Decision`, `PendingChoice` and `ActionSpaceKind` (each arm gets a position); cover done-when 3–6, strict capacity errors, random TLA and Foundations games without overflow, and p50/p95 rows with and without stacking. *Teaches* the real row, arrow and text sizes that set the caps.
+2. **Every decision.** First held-out probe (`170b26ada`, `experiments/reports/scene_mode_binding.md`): targets 40/40, priority 20/40 per spell on seed 609, blanked 20/40. Review `fb2cfa013` traced it to an optimizer stall (above).
+   - **2a (next, ~30 min).** Finding 1 in `managym/src/scene/` priority arm plus a directed test (about names the top item; empty stack `None`; viewer pair unchanged). Extend `experiments/scene_mode_binding.py` to five seeds (609, 611–614) reporting train / held-out / blanked per seed, fresh held-out creature printings, and commit the report's opening paragraph with the prediction before scoring. Criterion: >95% held-out on both decisions for both spells on every seed, blanked at chance. *Teaches* whether the direct join makes binding learnable reliably; a seed below 95% with training at 100% is a generalization question about probe size, recorded, not a reason to add model capacity.
+   - **2b (after 2a).** Findings 3–6, then extend `managym/src/scene/` over `Decision`, `PendingChoice` and `ActionSpaceKind` (each arm gets a position); cover done-when 3–6 (done-when 3 over five seeds), strict capacity errors, random TLA and Foundations games without overflow, and p50/p95 rows with and without stacking. *Teaches* the real row, arrow and text sizes that set the caps.
 3. **Checkpoints and two-family games.** Family admission, vocabulary rebinding by word (finding 6), packed
    capture and re-scoring, save/reopen, mixed evaluation through the child, scalar `sim`, native game child, Academy
    provider, search refusal; done-when 7 (Torch only; MLX deferred) and 8. *Teaches* whether the fork

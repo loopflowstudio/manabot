@@ -63,3 +63,9 @@ through a live Unsummon response. Either creature attacks on each board. These
 are labels for reading the binding, independent of whether either move would
 win the game. The 600-step local CPU cap and prediction were committed before
 scoring in `6e513fa8b`.
+
+## Concept review 2026-12-02 (priority), taken headlessly
+
+Q1a priority `about` = top stack item (not Pass focus); Q2a every one of five
+seeds for done-when 2 and 3; Q3a Role split and typed columns after the probe,
+in Pass 2b, before any Scene checkpoint. See `plan.md`.
