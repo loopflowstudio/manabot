@@ -31,3 +31,8 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 ## Implementation pass 2 (2026-12-01)
 
 8. **Re-record the `cr-examples` evidence and receipts in place.** `evidence-cr-examples.json` and the `*-cr-examples.json` authored-match receipts come from the unmerged parent MTG-588 (`f336d01fb`, not on `origin/main`). They are not frozen evidence yet, so they are overwritten for the current catalog rather than given a new suffix. If MTG-588 re-records first, take its files and record again on sync.
+
+## Realign after concept review (2026-12-01)
+
+9. **Seed both spellings on checkpoint load.** A writer's `Text("Ally")` row initializes the new `Text("Ally Token")` row and stays on the bare subtype. Alternative: leave the new row unseen. Marked for ship-review.
+10. **Historical "Ally" resolves to today's "Ally Token" printing in Academy**, label unchanged. Alternative: no alias. Marked for ship-review.
