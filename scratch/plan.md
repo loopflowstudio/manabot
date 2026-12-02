@@ -1,8 +1,9 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Pass 1 verified target seeding. Pass 2 measured whole-profile
-incremental and retained the shipped Cargo profiles. Pass 3 starts with the
-Python crate compile probe. The concept review choices are marked **[review]**.
+Status 2026-12-01: Passes 1–3 verified target seeding, retained the shipped
+Cargo profiles, and kept the measured Python crate split. Pass 4 compares
+build machines using the recorded CPU time, RSS, and disk use. The concept
+review choices are marked **[review]**.
 
 ## Done when
 
@@ -108,19 +109,8 @@ Python crate compile probe. The concept review choices are marked **[review]**.
 ### Pass 2 — Done
 - `b6fde6ec1`: three pairs per shape, 43 directed passes and 12 dev commands. First state+card 47.49 → 45.74 s, repeat 38.42 → 17.39 s, unedited checkout-to-pass 4.95 → 40.10 s. Use the shipped Cargo profiles for Pass 3. [Report and receipts](../docs/benchmarks/engine-rebuild.md).
 
-### Pass 3 — Split 1 step 1 (python + policy_input into the top crate)
-- First a compile probe: `cargo check --manifest-path managym/Cargo.toml --features python`
-  after the move, to size the `pub(crate)` reach before any cohort.
-- Mount `src/python/mod.rs` and `src/policy_input/mod.rs` in place from
-  `managym/extension.rs`; move the eight engine-type `#[pymethods]` blocks beside
-  their types behind the feature; make Python-only engine items `pub`. Python class
-  names/modules and `managym/__init__.pyi` unchanged.
-- Cohorts vs. Pass 2 baseline: `bindings.rs` edit (cargo check `--features python`
-  and `maturin develop`), state+card, and cold `cargo test --workspace --no-run`.
-  Keep only if it wins; update `engine-rebuild.md`.
-- Verify `tests/infra/test_release.py`, `tests/infra/test_ci_selection.py`,
-  `cargo clippy --all-targets --all-features -D warnings`, maturin build + Python contract tests,
-  and `.github/ci/select-tests.sh` if crate paths change.
+### Pass 3 — Done
+- `bbb484158`, `308893350`, `64ab260b2`: moved the Python entry point and policy input up while keeping engine-owned deck and format methods in place. Binding-only check and develop medians fell from 9.61 → 1.93 s and 34.90 → 8.54 s. All six state-and-card tests passed with identical Cargo unit counts, and the empty-target comparison built both arms. Example checks, wheel provenance and 164 focused Python tests passed. Strict Clippy and formatting reported existing violations. [Report and receipts](../docs/benchmarks/engine-rebuild.md).
 
 ### Pass 4 — Machine recommendation and docs
 - From Pass 1–3 CPU-s, wall s, peak RSS and target bytes: laptop >2 concurrent
@@ -128,9 +118,7 @@ Python crate compile probe. The concept review choices are marked **[review]**.
   (disk cleanup, rustc upgrade, sccache, 16 GB → 1–2 concurrent builds), Modal
   hourly vs. a monthly dedicated server with persistent cache (current published
   prices, break-even hours). Recommendation → PR description + Infrastructure Wave memory.
-- Reconcile `managym/README.md` with the crate boundary Pass 3 keeps. The
-  development guide links both committed benchmark reports. Note in closeout
-  that Pass 1 delivers MTG-264's warm-Rust-build half.
+- Note in closeout that Pass 1 delivers MTG-264's warm-Rust-build half.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

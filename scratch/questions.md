@@ -28,3 +28,9 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     pair for the test-to-dev artifact reuse probe with matching engine features.
     Check the Python-featured crate with Cargo after the plain build hit
     undefined Python symbols at the macOS link step.
+11. **Python split probe**: leave deck and format methods in the engine with
+    their PyO3 types. Keep vector load admission and publication in one Rust
+    call so a prepared load cannot be applied to another vector. Warm the
+    Python check and linked extension once per arm, then alternate the three
+    binding edits in those checkouts. Use fresh seeded checkouts for each
+    state-and-card sample.

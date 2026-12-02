@@ -1,4 +1,6 @@
-# Test-profile incremental builds
+# Rust rebuild measurements
+
+## Test-profile incremental builds
 
 Keep the current Cargo profiles. Whole-profile incremental shortened a second
 state-and-card edit in the same checkout and slowed the first tests after
@@ -43,7 +45,7 @@ daemon observations. The one-minute load at Cargo command boundaries ranged
 from 81 to 173. Ubuntu's 480 s Rust Tests budget is deferred to PR CI for the
 retained profile.
 
-## Reproduce
+### Reproduce
 
 Use the [installed Loopflow hook](worktree-seeding.md) with an idle built
 sibling. Run from the repository root.
@@ -82,3 +84,67 @@ freshness counts. System `time` supplies CPU time and peak RSS. `du -sk`
 includes the files cloned from the seed in each target. The
 `debug/incremental` bytes count worktree-owned files.
 [Raw paired receipt](engine-rebuild.json)
+
+## Python binding crate boundary
+
+Moving the extension module and private policy-input code into the top
+`managym` crate cuts the cost of editing `src/python/bindings.rs`. The rules
+engine keeps PyO3 implementations for its own types, including deck and
+format methods. Both arms use the retained Cargo profiles and keep the
+wheel source paths under `managym/src/`.
+
+Three alternating pairs measured a comment edit in `bindings.rs` after both
+the Python-featured check and the linked extension were warm. The candidate
+reused the engine in every pair. Cargo's timing report attributes about
+34–36 s to the engine on each baseline extension rebuild and zero on each
+candidate rebuild.
+
+| Command | Wall (s) | CPU-s | Peak RSS (MiB) |
+| --- | ---: | ---: | ---: |
+| Binding edit, Python-featured Cargo check | 9.61 → 1.93 | 9.40 → 1.54 | 1,483 → 383 |
+| Binding edit, `maturin develop` | 34.90 → 8.54 | 173.13 → 32.03 | 5,470 → 1,329 |
+| State and TLA card, first seeded test | 49.09 → 46.15 | 227.35 → 225.86 | 4,513 → 4,440 |
+
+The state-and-card test passed in all six checkouts. Each rebuilt 23 Cargo
+units and reused 59, with a median 3.13 GiB target in both arms. Within the
+shared cache, the second arm of each of the first two pairs logged 18 Rust
+hits and finished in about 37 s. The other runs took 46–57 s. This supports
+keeping the split without treating the state-and-card median as a speedup.
+
+One-time setup warms a distinct engine artifact for each arm. The retry's
+baseline setup reused artifacts produced by the preceding attempt. The setup
+rows record that cache difference and are excluded from the edit medians.
+
+Both arms compiled the workspace tests from empty Cargo targets. The baseline
+took 197.46 s and 847.00 CPU-s. The candidate took 89.88 s and 519.48 CPU-s.
+Both compiled 149 Cargo units. The shared daemon logged 45 and 68 Rust hits
+respectively, and the one-minute load varied from 114 to 281. This pair checks
+that the split still builds the full workspace from an empty target.
+
+The macOS debug wheel preserved the exact bytes at all 156 tracked Rust source
+and lockfile paths. The staged source archive selected `extension.rs`. Both
+Engine Budget examples type-checked, the Python crate type-checked with all
+features, and 164 focused Python, release and CI-selection tests passed.
+The local Rust 1.98.1 strict Clippy and workspace formatting checks reported
+existing violations. Full CI and the Ubuntu job budget remain pending.
+
+### Reproduce
+
+Run from the repository root with the installed Loopflow hook and an active
+CPython 3.13 environment containing Maturin.
+
+```bash
+uv run --no-project python scripts/bench_card_rebuild.py --python-split \
+  --base c3fb01104 --candidate bbb484158 --output /tmp/python-split.json
+
+uv run --no-project python scripts/bench_card_rebuild.py --cold-workspace \
+  --base c3fb01104 --candidate bbb484158 --output /tmp/python-split-cold.json
+```
+
+The benchmark runs one build command at a time with two Cargo jobs.
+`maturin develop --skip-install` builds the debug wheel and copies the extension
+in place. The state-and-card comparison uses a separate seeded checkout for
+each first test. Each sample records the load, target size, and shared
+sccache counters.
+[Raw binding and state-and-card receipt](python-split.json) ·
+[Raw empty-target workspace receipt](python-split-cold.json)
