@@ -1,9 +1,8 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–6 are built. The third concept review at `080e7d653`
-(`scratch/concept-review.page.html`, committed `ce81af4a1`) keeps the split, profiles,
-slot admission, extension provenance and machine decision, and finds three gaps in
-the Pass 6 verification runner, scheduled as Pass 7. Choices are marked **[review]**.
+Status 2026-12-01: Passes 1–7 are built. The third concept review at `080e7d653`
+(`scratch/concept-review.page.html`, committed `ce81af4a1`) led to the runner
+fixes in Pass 7. Choices are marked **[review]**.
 
 ## Done when
 
@@ -130,35 +129,19 @@ the Pass 6 verification runner, scheduled as Pass 7. Choices are marked **[revie
 ### Pass 6 — Done
 - `278dacc93`, `a95d01e00`: admission owns and drops scratch rows before publication, both bindings import `PyPlayerConfig` from its owner, and `scripts/verify_plan.py` plans and reuses focused checks. The dev wheel rebuilt in 39.30 wall s (170.13 CPU-s), and capacity rejection and retry passed with one and two workers. The pass scoped to these changes ran 2 Rust and 101 Python tests in 9.013 s and reused the receipt in 0.272 s. The receipt tests cover extension replacement, source and environment edits, failed and interrupted checks, and input drift during a check. The developer guide calls for rerunning Engine Budget on the integrated head after a sibling sync.
 
-### Pass 7 — Next: make a focused pass prove the native edit (review 3, findings 1–3)
-1. **Build the extension in the plan** (finding 1, choice 1a **[review]**; passed over
-   1b, a source-bound build receipt, which needs a second record and an owner for every
-   path that writes the `.so`). When the diff touches native build inputs
-   (`managym/**/*.rs`, `Cargo.toml`/`Cargo.lock`, `pyproject.toml`) and the plan selects
-   Python tests, `scripts/verify_plan.py` runs the documented dev extension build
-   (`uv run --extra play maturin develop --manifest-path managym/Cargo.toml --features python`
-   or the repo's equivalent) *before* computing the reuse key; Cargo decides whether it
-   has work. Fingerprint the resulting extension; publish a pass only after checks succeed.
-   Repro: an isolated checkout with `compile_error!` in `managym/src/python/bindings.rs`
-   selected no Rust command, 2 Python tests passed on the prebuilt `.so`, and the next
-   run printed "Reused pass". Regression test: real selected Python path with a prebuilt
-   artifact fails before pytest when the binding cannot build, leaves no receipt; fixing
-   the source and rerunning yields the first valid pass. Update `docs/development.md:146-164`
-   ("Rebuild the extension after native edits" becomes the plan's own step).
-2. **Every exact Rust test name must exist** (finding 2). `VECTOR_SLOTS`
-   (`scripts/verify_plan.py:73-76`) joins two `test(=…)` names; replacing one with a
-   nonexistent name still passed under `--no-tests fail`. Check exact names against the
-   selected inventory (e.g. `cargo nextest list` with the same filter, one build) and fail
-   naming the missing test; prefix/binary selections keep `--no-tests fail`.
-3. **Implement skill names the runner** (finding 3, choice 2a **[review]**; passed over
-   2b, an engine-only implement path). `.lf/skills/implement.md:11-20` tells agents to run
-   `uv run python scripts/verify_plan.py` for the pass and to keep directed card, engine and
-   example checks where they cover behavior outside the plan; the runner's elapsed/reuse
-   line is the per-pass evidence. Validate with `uv run python scripts/check_loopflow_workflows.py`.
-- Checks: `tests/infra/test_verify_plan.py`, one real broken-binding run and its fix in a
-  disposable checkout (remove at once), `check_loopflow_workflows.py`.
-- Teaches: whether a native-edit pass with the build step stays cheap enough to be the
-  default (record its elapsed beside Pass 6's 9.013 s / 0.272 s).
+### Pass 7 — Done
+- `c8af33df6`, `6a62d1a42`: the runner builds and atomically publishes the dev
+  extension before receipt lookup, validates each exact name against nextest,
+  and supplies per-pass evidence in the implement skill. Passed 21 runner tests,
+  workflow validation and both real slot tests. Substituting a missing slot
+  test failed at inventory with its name.
+- A disposable macOS arm64 CPython 3.13 checkout with a prebuilt extension
+  failed on `compile_error!` before pytest, preserved the extension, and left
+  no receipt (36.20 wall s, 150.20 CPU-s). The comment-only repair rebuilt the
+  binding and passed 60 tests in 11.541 s (34.89 CPU-s). A warm repeat reused
+  the receipt in 1.027 s (1.00 CPU-s, Cargo 0.03 s). One-minute load was
+  90.88–129.96. Pass 6's 9.013 s / 0.272 s used the prebuilt extension and a
+  different test selection. The disposable checkout was removed.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

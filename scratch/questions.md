@@ -55,3 +55,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     source-bound build receipt); exact Rust test names must exist; the shared implement
     skill names `scripts/verify_plan.py` and keeps directed checks (2a); PyO3 boundary
     still waits on a test-to-Maturin timing (3a).
+17. **Verifier build tools**: use the locked Maturin from the development
+    environment's `play` extra. Build a dev wheel for the running interpreter
+    and replace the checkout extension atomically, as AGENTS.md requires.
+    Use nextest's JSON list with the run's filter and profile so the test run
+    can reuse the listed binaries.

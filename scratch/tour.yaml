@@ -1,4 +1,4 @@
-at: a95d01e003807cd92fb4b377c35895ff1c215bdb
+at: 6a62d1a4285d09fed985db359b431be9b241670c
 first:
   - path: docs/development.md
     why: Worktree setup, local verification and integrated budget checks
@@ -9,7 +9,9 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Diff selection, serial checks and worktree receipt
+    why: Diff selection, native rebuild, exact tests and receipt
+  - path: .lf/skills/implement.md
+    why: Focused verification during each implementation pass
   - path: managym/src/extension.rs
     why: Extension entry point retained in release provenance
   - path: managym/Cargo.toml
@@ -29,7 +31,7 @@ first:
   - path: tests/infra/test_bench_card_rebuild.py
     why: Both build commands exercise the same lifecycle
   - path: tests/infra/test_verify_plan.py
-    why: Scope widening, receipt reuse and invalidation
+    why: Native build failure, exact matching and receipt reuse
 hide:
   - path: docs/benchmarks/engine-rebuild.json
     why: Generated Cargo profile samples
