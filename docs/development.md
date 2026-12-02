@@ -153,12 +153,12 @@ the focused mappings add representative rules, conformance and Python checks.
 The full suites run at the CI gate.
 
 When the plan selects Python checks and the diff touches native Rust sources or
-build manifests, it runs `maturin develop` with the dev profile before looking
-up a receipt. Cargo reuses a current build. The command uses the prepared uv
-environment and fingerprints the rebuilt extension from this checkout. It runs
-one Cargo command at a time with `CARGO_BUILD_JOBS=2` and two nextest test
-threads. Exact Rust test names must all appear in the nextest inventory.
-Python tests run after Rust tests.
+build manifests, it builds a dev wheel with Maturin in the prepared uv
+environment. Cargo reuses current build artifacts. The runner atomically
+replaces the local extension and fingerprints it before checking whether a
+receipt can be reused. It runs one Cargo command at a time with
+`CARGO_BUILD_JOBS=2` and two nextest test threads. Exact Rust test names must all
+appear in the nextest inventory. Python tests run after Rust tests.
 
 `.cache/verify-plan.json` records the last passing plan, elapsed time and
 whether a result was reused. Reuse requires the same checkout, source tree,

@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from zipfile import ZipFile
 
 import pytest
 
@@ -149,14 +150,17 @@ def test_binding_must_build_before_pytest_can_record_a_pass(
 
     binaries = checkout / ".cache/bin"
     binaries.mkdir(parents=True)
+    with ZipFile(checkout / ".cache/managym.whl", "w") as wheel:
+        wheel.writestr(f"managym/{extension.name}", b"rebuilt")
     uv = binaries / "uv"
     uv.write_text(
         "#!/bin/sh\n"
-        '[ "$1 $2 $3 $4" = "run --no-sync maturin develop" ] || exit 99\n'
+        '[ "$1 $2 $3 $4" = "run --no-sync maturin build" ] || exit 99\n'
         'case "$(cat managym/src/python/bindings.rs)" in\n'
         "  compile_error!*) exit 101 ;;\n"
         "esac\n"
-        f'printf rebuilt > "managym/{extension.name}"\n'
+        "for output_dir do :; done\n"
+        'cp .cache/managym.whl "$output_dir/"\n'
     )
     uv.chmod(0o755)
     monkeypatch.setenv("PATH", str(binaries) + os.pathsep + os.environ["PATH"])
@@ -169,9 +173,12 @@ def test_binding_must_build_before_pytest_can_record_a_pass(
     assert failure.value.returncode == 101
     assert not pytest_ran.exists()
     assert not receipt.exists()
+    assert extension.read_bytes() == b"prebuilt"
 
     bindings.write_text("// fixed binding\n")
-    verify_plan.run(checkout, "HEAD")
+    with extension.open("rb") as prebuilt:
+        verify_plan.run(checkout, "HEAD")
+        assert prebuilt.read() == b"prebuilt"
     assert pytest_ran.exists()
     result = json.loads(receipt.read_text())
     assert not result["reused"]

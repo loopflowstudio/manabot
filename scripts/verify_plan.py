@@ -13,13 +13,16 @@ import os
 from pathlib import Path
 import re
 import shlex
+from shutil import copyfileobj
 import stat
 import subprocess
 import sys
+import sysconfig
 from tempfile import TemporaryDirectory
 import time
 from typing import Literal
 from xml.etree import ElementTree
+from zipfile import BadZipFile, ZipFile
 
 
 @dataclass(frozen=True)
@@ -75,9 +78,14 @@ class VerificationPlan:
             "run",
             "--no-sync",
             "maturin",
-            "develop",
+            "build",
             "--locked",
-            "--skip-install",
+            "--profile",
+            "dev",
+            "--compatibility",
+            "linux",
+            "--interpreter",
+            sys.executable,
             "--manifest-path",
             "managym/Cargo.toml",
             "--features",
@@ -344,6 +352,35 @@ def receipt_inputs(
     }
 
 
+def build_extension(root: Path, command: tuple[str, ...], env: dict[str, str]) -> None:
+    package = Path("managym")
+    extension = package / f"_managym{sysconfig.get_config_var('EXT_SUFFIX')}"
+    # Stage the wheel and its extension on the checkout filesystem so the
+    # final rename preserves any existing process's memory-mapped extension.
+    with TemporaryDirectory(
+        dir=root / ".cache", prefix="verify-plan-extension-"
+    ) as tmp:
+        command = (*command, "--out", tmp)
+        print(shlex.join(command), flush=True)
+        subprocess.run(command, cwd=root, env=env, check=True)
+        wheels = list(Path(tmp).glob("*.whl"))
+        if len(wheels) != 1:
+            raise ValueError(
+                "The dev build must produce one wheel for this interpreter."
+            )
+        staged = Path(tmp) / extension.name
+        try:
+            with (
+                ZipFile(wheels[0]) as wheel,
+                wheel.open(extension.as_posix()) as source,
+            ):
+                with staged.open("wb") as target:
+                    copyfileobj(source, target)
+        except (BadZipFile, KeyError) as error:
+            raise ValueError(f"Cannot read {extension} from the dev wheel.") from error
+        staged.replace(root / extension)
+
+
 def execute_plan(root: Path, plan: VerificationPlan, env: dict[str, str]) -> None:
     for check in plan.rust:
         if isinstance(check.selection, tuple):
@@ -410,8 +447,7 @@ def run(root: Path, base: str | None) -> None:
         extension_command = plan.extension_command()
         if extension_command:
             tree_before_build = tree_digest(root)
-            print(shlex.join(extension_command), flush=True)
-            subprocess.run(extension_command, cwd=root, env=env, check=True)
+            build_extension(root, extension_command, env)
         inputs = receipt_inputs(root, plan, env)
         if extension_command:
             if inputs["tree_sha256"] != tree_before_build:
