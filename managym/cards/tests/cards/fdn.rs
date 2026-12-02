@@ -7113,14 +7113,16 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
 }
 
 /// Quilled Greatwurm's six counters are removed together once all six are
-/// chosen (CR 601.2h), before its mana is spent: a state trigger watching
-/// for no +1/+1 counters while mana is unspent sees that state once
-/// (CR 603.8).
+/// chosen (CR 601.2h). Its payer pays the total in either order: counters
+/// before the mana, so a state trigger watching for no +1/+1 counters while
+/// mana is unspent sees that state once (CR 603.8), or the mana first, so
+/// it never does.
 #[test]
 fn quilled_greatwurm_removes_its_six_counters_at_once() {
     use crate::support::{
         game::{five_color_unfunded_setup, inject_ability, move_from_library},
-        play::{choose, settle},
+        inspect::has_action,
+        play::{choose, fork_choosing, settle},
     };
     use managym::{
         agent::action::Action,
@@ -7170,6 +7172,44 @@ fn quilled_greatwurm_removes_its_six_counters_at_once() {
             .counters
             .get(CounterKind::PlusOnePlusOne)
     };
+    // CR 601.2h: the mana may go first, offered beside the first counter.
+    let description = |s: &Scenario| {
+        let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+        s.action_space()
+            .actions
+            .iter()
+            .zip(&obs.action_space.actions)
+            .find(|(a, _)| matches!(a, Action::PayCost { .. }))
+            .and_then(|(_, option)| option.description.clone())
+    };
+    assert_eq!(description(&s).as_deref(), Some("Pay {4}{G}{G} first"));
+    let mut mana_first = fork_choosing(&s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(mana_first.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(
+        crate::support::inspect::zone_of(&mana_first, wurm),
+        Some(ZoneType::Stack)
+    );
+    for picked in 0..6 {
+        assert_eq!(counters(&mana_first), 6, "after {picked} picks");
+        assert!(!has_action(&mana_first, |a| matches!(
+            a,
+            Action::PayCost { .. }
+        )));
+        choose(
+            &mut mana_first,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre_object),
+        );
+    }
+    assert_eq!(counters(&mana_first), 0);
+    settle(&mut mana_first);
+    assert_eq!(
+        mana_first
+            .battlefield_permanents_named(0, "Quilled Greatwurm")
+            .len(),
+        1
+    );
+    assert_eq!(mana_first.life(0), 20);
+
     for picked in 0..6 {
         assert_eq!(counters(&s), 6, "after {picked} picks");
         choose(

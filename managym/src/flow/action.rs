@@ -295,6 +295,12 @@ impl Game {
                             (cost.or_mana.as_ref()?, "sacrificing")
                         }
                         CostComponent::Forage { or_mana, .. } => (or_mana, "foraging"),
+                        CostComponent::RemoveCounters { .. }
+                        | CostComponent::Discard
+                        | CostComponent::ExileFromHand => {
+                            let (cost, _) = payment.mana();
+                            return Some(format!("Pay {} first", cost_label(cost)));
+                        }
                         _ => return None,
                     };
                     Some(format!("Pay {} instead of {instead}", cost_label(or_mana)))
@@ -1337,6 +1343,14 @@ impl Game {
                     .unwrap_or_default(),
             }
         };
+        // The total cost is paid in any order (CR 601.2h): `PayCost` spends
+        // the mana before this component.
+        let mana_first = |mut actions: Vec<Action>| -> Vec<Action> {
+            if self.offers_mana_first(player, payment) {
+                actions.push(Action::PayCost { player });
+            }
+            actions
+        };
         let (kind, actions, focus) = match &payment.owed[0] {
             CostComponent::TapPower { .. } => {
                 let Operation::Activation {
@@ -1366,12 +1380,12 @@ impl Game {
             ),
             CostComponent::Discard => (
                 ActionSpaceKind::Discard,
-                select(self.discard_candidates(player)),
+                mana_first(select(self.discard_candidates(player))),
                 Vec::new(),
             ),
             CostComponent::ExileFromHand => (
                 ActionSpaceKind::LookAndSelect,
-                select(self.exile_payment_objects(player, payment)),
+                mana_first(select(self.exile_payment_objects(player, payment))),
                 Vec::new(),
             ),
             CostComponent::Forage { or_mana, exiling } => {
@@ -1413,7 +1427,7 @@ impl Game {
                 ..
             } => (
                 ActionSpaceKind::LookAndSelect,
-                select(self.counter_removal_candidates(player, removing)),
+                mana_first(select(self.counter_removal_candidates(player, removing))),
                 Vec::new(),
             ),
             // Each mode is a kind of counter on the creature chosen

@@ -674,6 +674,7 @@ pub fn temple_scries_one_and_pays_either_color(name: &str, colors: &str) {
 /// `mountains` for its mana, and return it settled. The discard is player 0's
 /// pick under either payment setting, from a Gray Ogre and a Hill Giant and
 /// never the spell itself; the Giant is discarded and the receipt names it.
+/// The mana may also be paid first (CR 601.2h): the same discard follows.
 pub fn cast_discarding_a_chosen_card(name: &str, mountains: usize, auto: bool) -> Scenario {
     let mut s = five_color_unfunded_setup(&[name, "Gray Ogre", "Hill Giant"]);
     force_lands(&mut s, 0, "Mountain", mountains);
@@ -697,7 +698,16 @@ pub fn cast_discarding_a_chosen_card(name: &str, mountains: usize, auto: bool) -
     let mut expected = vec![ogre, giant];
     expected.sort();
     assert_eq!(offered, expected);
-    assert!(!has_action(&s, |a| matches!(a, Action::PayCost { .. })));
+    let mut first = fork_choosing(&s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(first.game().state.stack_objects.len(), 1, "auto={auto}");
+    assert_eq!(first.action_space().kind, ActionSpaceKind::Discard);
+    let mut offered = offered_cards(&first);
+    offered.sort();
+    assert_eq!(offered, expected);
+    assert!(!has_action(&first, |a| matches!(a, Action::PayCost { .. })));
+    select_card(&mut first, giant);
+    assert_eq!(zone_of(&first, giant), Some(ZoneType::Graveyard));
+    assert_eq!(usize::from(top_spell(&first).spent.total()), mountains);
     let context = s.game().decision_context(PlayerId(0)).unwrap();
     assert!(
         context.instruction.contains("to cast this spell"),

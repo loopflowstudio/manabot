@@ -320,3 +320,16 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     announced spell by `object_id` (falling back to the drawn card id);
     nothing in Academy changed for activations, which stay off the stack
     until paid (deferred Task). Reversible.
+
+26. **Pass 23 R5 shape (2026-12-02).** Rather than a new `Payment` with
+    a separate locked total and selection state, the existing `owed` order
+    carries the payer's choice: in an unstarted counter-removal, discard or
+    exile-from-hand step with payable mana owed, `PayCost` ("Pay {cost}
+    first") moves the `Mana` step to the front; once spent it returns,
+    owing nothing, behind the components still chosen
+    (`Payment::mana_spent`). Sacrifice and forage keep their order (their
+    `PayCost` already means "pay instead"), as do tap/crew steps (taps can
+    pay the mana). No separate mana-ability window inside payment: floating
+    mana at priority before casting gives the counters-first order with
+    six untapped Forests. Adds a decision to every discard-cost cast with
+    mana owed (Thrill of Possibility). Reversible.

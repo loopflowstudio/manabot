@@ -105,6 +105,13 @@ effect), CR 603.4 (intervening if), CR 704.4.
   (Gray Ogre control, fork at Food), vitest identity case. Card roots
   1658/1658 debug; engine filters 345/345; vitest view 331/331.
 
+- Pass 23a (this commit): R5. `PayCost` in an unstarted counter,
+  discard or exile-from-hand step spends the mana first
+  (`Payment::pay_mana_first`/`mana_spent`, questions.md #26). Tests:
+  `fdn::quilled_greatwurm_removes_its_six_counters_at_once` (counters
+  first 21, mana first 20), `cast_discarding_a_chosen_card` both orders.
+  Card roots all pass debug; engine payment filters pass.
+
 ## Concept review 10 (`scratch/concept-review.html`, reviewed a9d0d9a46..32eef0046)
 
 Keeps: CR 603.8 detection, waiting identity/rearm, kind-7 continuation,
@@ -184,9 +191,10 @@ at announcement and activation admission over complete target sets
 
 ## Next
 
-- **Pass 23 — payment order and release check (R5, R9).** Extension
-  rebuild, pilot first divergence, public API, Academy fixtures/digests,
-  conformance receipts.
+- **Pass 23b — release check (R9).** Extension rebuild once, pilot
+  decision 16 first divergence, Academy prefixes and demos first
+  divergence (now also the mana-first offer on discard costs), then
+  rerecord conformance digests, fixtures, pilot, public API.
 
 ## Deferred findings
 

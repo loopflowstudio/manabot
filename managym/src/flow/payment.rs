@@ -226,6 +226,23 @@ impl CostComponent {
             }
         }
     }
+
+    /// Whether its payer chooses how this component is paid, object by
+    /// object. `Mana` has its own step; the rest are paid as the payment
+    /// completes.
+    fn chosen(&self) -> bool {
+        !matches!(
+            self,
+            Self::Mana { .. }
+                | Self::Life(_)
+                | Self::RemoveSourceCounters(..)
+                | Self::AddCounters(..)
+                | Self::Loyalty(_)
+                | Self::Source(_)
+                | Self::ExileGrantor(_)
+                | Self::TapGrantor(_)
+        )
+    }
 }
 
 /// `object` paid one pip of `cost` without mana, a pip of `color` or {1} for
@@ -362,7 +379,11 @@ impl TapPayment {
 /// the receipt of what has been paid so far. The total cost is fixed when
 /// `Game::cost_components` builds `owed`; payment reads `owed`, never the
 /// definition again. There is exactly one `Mana` component: it stays until
-/// the mana is spent, and what follows it is paid as the payment completes.
+/// the payment completes, and what follows it then is paid as it does. The
+/// total is paid in any order (CR 601.2h): before choosing a counter, a
+/// discard or a card to exile, the payer may spend the mana first
+/// (`pay_mana_first`), and the step returns, settled, behind the choices
+/// still owed (`mana_spent`).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Payment<A = Box<ActivatedAbilityDefinition>> {
     #[serde(bound(serialize = "A: Borrow<ActivatedAbilityDefinition>"))]
@@ -452,6 +473,59 @@ impl<A> Payment<A> {
             })
             .expect("a payment has its mana component");
         (cost, help, &mut self.receipt)
+    }
+
+    /// Whether the payer may spend the mana before the component in front
+    /// (CR 601.2h): mana is owed and none of that component is chosen yet.
+    /// A state trigger can tell the orders apart (CR 603.8), such as one
+    /// watching for unspent mana as counters leave. Sacrifice and forage
+    /// already offer their own "pay instead" branch, and taps can pay the
+    /// mana themselves, so they keep their order.
+    pub fn mana_can_go_first(&self) -> bool {
+        let unchosen = match &self.owed[0] {
+            CostComponent::RemoveCounters {
+                choosing_from: None,
+                removing,
+                ..
+            } => removing.is_empty(),
+            CostComponent::Discard | CostComponent::ExileFromHand => true,
+            _ => false,
+        };
+        unchosen && self.mana().0.mana_value > 0
+    }
+
+    /// Spend the mana next, before the components still chosen.
+    pub(crate) fn pay_mana_first(&mut self) {
+        let index = self
+            .owed
+            .iter()
+            .position(|component| matches!(component, CostComponent::Mana { .. }))
+            .expect("a payment has its mana component");
+        let mana = self.owed.remove(index);
+        self.owed.insert(0, mana);
+    }
+
+    /// The mana has been spent. When it went first, its step, now owing
+    /// nothing, returns behind the components still chosen; whether one is
+    /// still owed.
+    pub(crate) fn mana_spent(&mut self) -> bool {
+        let Some(last) = self.owed.iter().rposition(CostComponent::chosen) else {
+            return false;
+        };
+        let index = self
+            .owed
+            .iter()
+            .position(|component| matches!(component, CostComponent::Mana { .. }))
+            .expect("a payment has its mana component");
+        let CostComponent::Mana { mut cost, help } = self.owed.remove(index) else {
+            unreachable!("found the mana component")
+        };
+        cost = ManaCost {
+            purpose: cost.purpose,
+            ..ManaCost::default()
+        };
+        self.owed.insert(last, CostComponent::Mana { cost, help });
+        true
     }
 
     /// Owe `extra` mana as well (a sacrifice cost's "or pay" branch).
@@ -1450,8 +1524,17 @@ impl Game {
             .filter(|rest| left.other_than(unit).spendable_units(&cost.less(rest)) == 0)
     }
 
+    /// Whether `PayCost` spends `payment`'s mana before the component in
+    /// front (`Payment::mana_can_go_first`): only when the mana can be paid
+    /// now, from the pool and mana abilities.
+    pub(crate) fn offers_mana_first(&self, player: PlayerId, payment: &Payment) -> bool {
+        payment.mana_can_go_first()
+            && self.can_pay_with_mana_abilities(player, payment.mana().0, None)
+    }
+
     /// `PayCost` while a cost is being paid: take a sacrifice cost's mana
-    /// branch, or pay the mana still owed.
+    /// branch, pay the mana still owed, or pay it before choosing the
+    /// component in front.
     pub(crate) fn pay_cost_action(&mut self, player: PlayerId) -> Result<(), AgentError> {
         let payment = self.pending_payment(player)?;
         let extra = match &payment.owed[0] {
@@ -1461,6 +1544,11 @@ impl Game {
                 .ok_or_else(|| AgentError("sacrifice required".into()))?,
             CostComponent::Forage { or_mana, exiling } if exiling.is_empty() => or_mana,
             CostComponent::Mana { .. } => return self.finish_mana_payment(player),
+            _ if self.offers_mana_first(player, payment) => {
+                let mut payment = payment.clone();
+                payment.pay_mana_first();
+                return self.advance_payment(player, payment);
+            }
             _ => return Err(AgentError("this cost is not paid with mana".into())),
         };
         let mut payment = payment.clone();
@@ -1502,6 +1590,9 @@ impl Game {
         player: PlayerId,
         mut payment: Payment,
     ) -> Result<(), AgentError> {
+        if payment.mana_spent() {
+            return self.advance_payment(player, payment);
+        }
         if payment.waterbends() {
             self.record_bending(player, crate::flow::turn::Bending::Water);
         }
