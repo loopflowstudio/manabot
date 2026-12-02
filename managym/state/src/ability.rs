@@ -2333,6 +2333,12 @@ pub enum Effect {
     },
     /// Shuffle the resolving player's library (CR 701.20).
     ShuffleLibrary,
+    /// The named player shuffles these objects into their library (CR 701.24d),
+    /// including when the selection is empty.
+    ShuffleIntoLibrary {
+        player: PlayerSelector,
+        what: ObjectSelector,
+    },
     /// "Remove up to `up_to` counters from [from]." With `chosen` unset the
     /// controller picks a present kind or stops; with it set, one counter of
     /// that kind is removed and the choice repeats for `up_to - 1`.
@@ -2549,6 +2555,8 @@ pub enum TargetRelation {
     /// A permanent controlled by the earlier target player or by the
     /// current or last known controller of the earlier target permanent.
     SameControllerAs(usize),
+    /// A card owned by the player targeted by the earlier clause.
+    OwnedByEarlier(usize),
 }
 
 impl ObjectSelector {
@@ -2898,6 +2906,7 @@ impl Effect {
             }
             | Effect::Sacrifice { what: selector, .. }
             | Effect::Move { what: selector, .. }
+            | Effect::ShuffleIntoLibrary { what: selector, .. }
             | Effect::MayCastExiled { what: selector, .. }
             | Effect::GrantPlay { what: selector, .. }
             | Effect::Prepare { what: selector }
@@ -3042,6 +3051,9 @@ impl Effect {
                 .iter()
                 .chain(otherwise.iter())
                 .find_map(Effect::target_spec),
+            Effect::ShuffleIntoLibrary { player, what } => {
+                player.target_spec().or_else(|| what.target_spec())
+            }
             Effect::ForPlayer { player, effects } => player
                 .target_spec()
                 .or_else(|| effects.iter().find_map(Effect::target_spec)),

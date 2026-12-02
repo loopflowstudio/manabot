@@ -1500,6 +1500,8 @@ pub enum StaticAbility {
     LookAtLibraryTop,
     /// Both players see the top card of this permanent's controller's library.
     RevealLibraryTop,
+    /// This permanent's controller sees their opponents' hands (CR 402.3).
+    OpponentsRevealHands,
     /// `who` can't cast spells that match `spells` after proposal choices (CR 601.3a).
     CantCast {
         who: crate::ability::Actor,
@@ -1707,6 +1709,11 @@ pub enum AdditionalCost {
     /// forage (CR 701.61) is to exile three cards from your graveyard or
     /// sacrifice a Food; the caster chooses as the cost is paid.
     ForageOr(ManaCost),
+    /// Reveal a matching card from your hand or pay this additional mana.
+    RevealOr {
+        predicate: CardPredicate,
+        mana: ManaCost,
+    },
     /// "You may pay [cost] rather than pay this spell's mana cost if
     /// [condition]" (CR 118.9): chosen like kicker, which marks the spell
     /// kicked. Its mana value is unchanged (CR 118.9c).
@@ -2202,6 +2209,7 @@ impl PrintedCharacteristics {
             | AdditionalCost::Delve
             | AdditionalCost::Bargain
             | AdditionalCost::ForageOr(_)
+            | AdditionalCost::RevealOr { .. }
             | AdditionalCost::AlternativeMana { .. }
             | AdditionalCost::Discard
             | AdditionalCost::ExileFromHandAlternative { .. } => None,
@@ -2246,6 +2254,14 @@ impl PrintedCharacteristics {
     pub fn forage_or(&self) -> Option<&ManaCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::ForageOr(mana) => Some(mana),
+            _ => None,
+        })
+    }
+
+    /// The card or additional mana that may pay the reveal cost.
+    pub fn reveal_or(&self) -> Option<(&CardPredicate, &ManaCost)> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::RevealOr { predicate, mana } => Some((predicate, mana)),
             _ => None,
         })
     }

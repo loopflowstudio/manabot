@@ -402,9 +402,7 @@ impl Game {
     pub(crate) fn exposed_opponent_hand(&self, viewer: PlayerId) -> Vec<ObjectId> {
         let owner = PlayerId(1 - viewer.0);
         let hand = self.state.zones.zone_objects(ZoneType::Hand, owner);
-        if self.shares_information(viewer, owner)
-            || self.inspects_zone(viewer, owner, ZoneType::Hand)
-        {
+        if self.sees_hand(viewer, owner) || self.inspects_zone(viewer, owner, ZoneType::Hand) {
             return hand.to_vec();
         }
         let Some(suspended) = &self.state.suspended_decision else {

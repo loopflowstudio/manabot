@@ -896,6 +896,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CastFromHandFree { .. } => "Effect::CastFromHandFree",
         Effect::CastFromGraveyard { .. } => "Effect::CastFromGraveyard",
         Effect::ShuffleLibrary => "Effect::ShuffleLibrary",
+        Effect::ShuffleIntoLibrary { .. } => "Effect::ShuffleIntoLibrary",
         Effect::ShuffleGraveyardIntoLibrary => "Effect::ShuffleGraveyardIntoLibrary",
         Effect::OwnerPutsIntoLibrary { .. } => "Effect::OwnerPutsIntoLibrary",
         Effect::RevealHandDiscardChosen { .. } => "Effect::RevealHandDiscardChosen",
@@ -930,7 +931,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 108;
+const EFFECT_VARIANTS: usize = 109;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1169,6 +1170,10 @@ fn effect_witnesses() -> Vec<Effect> {
             },
         },
         Effect::ShuffleLibrary,
+        Effect::ShuffleIntoLibrary {
+            player: PlayerSelector::TargetClause(0),
+            what: ObjectSelector::ClauseTarget(1),
+        },
         Effect::ShuffleGraveyardIntoLibrary,
         Effect::OwnerPutsIntoLibrary {
             top: false,
@@ -1902,6 +1907,11 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "stx",
             "ward_asks_spell_controller_and_counters_on_decline",
         ),
+        StaticAbility::OpponentsRevealHands => witnessed(
+            "StaticAbility::OpponentsRevealHands",
+            Seen::Via("the opposing hand's exact cards appear in the controller's view"),
+            "Telepathy", "lrw", "cr_701_20c_silvergill_can_reveal_an_already_revealed_card",
+        ),
         StaticAbility::RevealLibraryTop => witnessed(
             "StaticAbility::RevealLibraryTop",
             Seen::Via("both viewers see the top card only"),
@@ -2144,6 +2154,11 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "woe",
             "archons_glory_gains_flying_and_lifelink_only_when_bargained",
         ),
+        AdditionalCost::RevealOr { .. } => witnessed(
+            "AdditionalCost::RevealOr",
+            Seen::Actions("the qualifying card and additional mana are choices of one cost"),
+            "Silvergill Adept", "lrw", "cr_701_20c_silvergill_can_reveal_an_already_revealed_card",
+        ),
         AdditionalCost::ForageOr(_) => witnessed(
             "AdditionalCost::ForageOr",
             Seen::Actions("the Food, each graveyard card and the mana are actions of one cost step; what foraged is a receipt reference"),
@@ -2239,6 +2254,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Ward(PaymentCost::Waterbend { generic: 4 }),
         StaticAbility::LookAtLibraryTop,
         StaticAbility::RevealLibraryTop,
+        StaticAbility::OpponentsRevealHands,
         StaticAbility::LoyaltyAbilitiesCostAdditional(1),
         StaticAbility::CantCast {
             who: Actor::Opponent,
@@ -2343,6 +2359,10 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         },
         AdditionalCost::Bargain,
         AdditionalCost::ForageOr(ManaCost::parse("{B}")),
+        AdditionalCost::RevealOr {
+            predicate: CardPredicate::subtype("Merfolk"),
+            mana: ManaCost::parse("{3}"),
+        },
         AdditionalCost::AlternativeMana {
             cost: ManaCost::parse("{B}"),
             condition: Condition::Always,
@@ -2872,6 +2892,7 @@ fn every_target_relation_reaches_the_learning_tokens() {
         TargetRelation::DistinctFromEarlier,
         TargetRelation::AttachedToEarlier(0),
         TargetRelation::DifferentControllerFrom(0),
+        TargetRelation::OwnedByEarlier(0),
     ] {
         let name = format!("TargetRelation::{relation:?}");
         let name = name.split('(').next().unwrap();
@@ -2886,6 +2907,13 @@ fn every_target_relation_reaches_the_learning_tokens() {
             tokens_of(&spell(vec![clause])).contains(&(TokenKind::Variant, name_value(name))),
             "{name}"
         );
+    }
+    let loaming = tokens_of(&card_definition("Loaming Shaman"));
+    for name in [
+        "TargetRelation::OwnedByEarlier",
+        "Effect::ShuffleIntoLibrary",
+    ] {
+        assert!(loaming.contains(&(TokenKind::Variant, name_value(name))));
     }
 }
 

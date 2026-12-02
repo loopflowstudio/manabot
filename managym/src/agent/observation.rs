@@ -1624,7 +1624,8 @@ impl Observation {
             + game.emblems().count();
         let mut opp_cap = game.state.zones.size(ZoneType::Graveyard, other)
             + game.state.zones.size(ZoneType::Exile, other);
-        if game.shares_information(agent_player, other) {
+        let sees_opponent_hand = game.sees_hand(agent_player, other);
+        if sees_opponent_hand {
             opp_cap += game.state.zones.size(ZoneType::Hand, other);
         }
         self.agent_cards.reserve(agent_cap);
@@ -1658,16 +1659,18 @@ impl Observation {
                     add_object(object, ZoneType::Library);
                 }
             }
+            if perspective == agent_player || sees_opponent_hand {
+                for &object in game
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Hand, perspective)
+                    .iter()
+                {
+                    add_object(object, ZoneType::Hand);
+                }
+            }
             if !game.shares_information(agent_player, perspective) {
                 continue;
-            }
-            for object_id in game
-                .state
-                .zones
-                .zone_objects(ZoneType::Hand, perspective)
-                .iter()
-            {
-                add_object(*object_id, ZoneType::Hand);
             }
             if access == LibraryTopAccess::Controller {
                 if let Some(object) = top() {

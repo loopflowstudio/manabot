@@ -426,6 +426,14 @@ impl Game {
             TargetRelation::AttachedToEarlier(host) => others
                 .filter(|(other, _)| *other == host)
                 .any(|(_, chosen)| self.target_attached_to(target, chosen)),
+            TargetRelation::OwnedByEarlier(host) => self
+                .target_object(target)
+                .and_then(|object| self.state.object(object).ok())
+                .is_some_and(|object| {
+                    others.any(|(other, chosen)| {
+                        other == host && chosen == Target::Player(object.owner)
+                    })
+                }),
             TargetRelation::SameControllerAs(other_clause) => {
                 let mine = self.target_last_known_controller(target);
                 mine.is_some()
@@ -477,7 +485,8 @@ impl Game {
                         Some(
                             TargetRelation::AttachedToEarlier(host)
                             | TargetRelation::DifferentControllerFrom(host)
-                            | TargetRelation::SameControllerAs(host),
+                            | TargetRelation::SameControllerAs(host)
+                            | TargetRelation::OwnedByEarlier(host),
                         ) => host == clause,
                         None => false,
                     }

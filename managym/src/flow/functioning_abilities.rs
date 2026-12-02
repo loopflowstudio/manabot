@@ -143,6 +143,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::ActivatedAbilitiesCostLess { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::RevealLibraryTop
+        | StaticAbility::OpponentsRevealHands
         | StaticAbility::CantCast { .. }
         | StaticAbility::LoyaltyAbilitiesCostAdditional(_)
         | StaticAbility::LookAtLibraryTop

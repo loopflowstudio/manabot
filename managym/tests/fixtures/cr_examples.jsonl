@@ -145,13 +145,13 @@
 {"rule":"700.7","n":1,"status":"tested","test":"rules::cr_700_general::cr_700_7_delayed_destruction_finds_a_subject_that_stopped_being_a_creature","summary":"Delayed destruction can still find the subject after it loses creature type."}
 {"rule":"700.14","n":1,"status":"tested","test":"cards::blb::cr_700_14_bark_knuckle_boxer_expends_across_spells","summary":"Bark-Knuckle Boxer counts mana spent on multiple spells toward expend."}
 {"rule":"701.12a","n":1,"status":"needs","needs":["exchange-control"],"summary":"Exchanging control fails as a whole when one of the subjects is gone."}
-{"rule":"701.20c","n":1,"status":"needs","needs":["card-silvergill-adept","card-telepathy"],"summary":"An already-visible card can still be revealed to pay Silvergill Adept's cost."}
+{"rule":"701.20c","n":1,"status":"tested","test":"cards::lrw::cr_701_20c_silvergill_can_reveal_an_already_revealed_card","summary":"An already-visible card can still be revealed to pay Silvergill Adept's cost."}
 {"rule":"701.23b","n":1,"status":"tested","test":"cards::uds::cr_701_23b_splinter_requires_the_public_match","summary":"Splinter must find matching cards in public zones and can miss copies in hidden zones."}
 {"rule":"701.23c","n":1,"status":"tested","test":"cards::tmp::cr_701_23c_lobotomy_searches_an_empty_hands_owner_without_a_name","summary":"With no hand card to choose, Lobotomy cannot search for a matching name."}
 {"rule":"701.23f","n":1,"status":"needs","needs":["search-replacement"],"summary":"Aven Mindcensor limits what an opponent can see during Veteran Explorer's search."}
 {"rule":"701.24c","n":1,"status":"needs","needs":["counter-replacement"],"summary":"Guile's owner still shuffles after Guile is exiled in response to its trigger."}
 {"rule":"701.24c","n":2,"status":"tested","test":"cards::ody::cr_701_24c_recoup_exiles_zenith_and_still_shuffles","summary":"A flashbacked Black Sun's Zenith is exiled, and its library still shuffles."}
-{"rule":"701.24d","n":1,"status":"needs","needs":["card-loaming-shaman"],"summary":"Loaming Shaman shuffles even when the caster chose zero cards."}
+{"rule":"701.24d","n":1,"status":"tested","test":"cards::dis::cr_701_24d_loaming_shaman_shuffles_without_card_targets","summary":"Loaming Shaman shuffles even when the caster chose zero cards."}
 {"rule":"701.24g","n":1,"status":"tested","test":"cards::mir::cr_701_24g_gravebane_zombie_stays_above_the_shuffled_colossus","summary":"A shuffle replacement happens before the simultaneous move placing Gravebane Zombie on top."}
 {"rule":"701.27c","n":1,"status":"tested","test":"cards::isd::cr_701_27c_village_ironsmith_keeps_the_same_turn_pump","summary":"A temporary bonus survives a permanent's transformation."}
 {"rule":"701.27d","n":1,"status":"tested","test":"cards::isd::cr_701_27d_clone_of_wildblood_pack_cannot_transform","summary":"Copying Wildblood Pack supplies no second face for Clone to transform into."}

@@ -221,6 +221,18 @@ impl Game {
         }
     }
 
+    /// Reveal one card without moving it (CR 701.20b–c). Repeated reveals
+    /// still happen, but do not increase the minimum number of known copies.
+    pub(super) fn reveal_card_in_hand(&mut self, owner: PlayerId, object: ObjectId) {
+        let definition = self.state[object].definition_id;
+        self.remember_decklist(owner, &[object]);
+        self.state
+            .known_hand_mut(owner)
+            .entry(definition)
+            .or_insert(1);
+        self.emit(GameEvent::CardRevealed { owner, definition });
+    }
+
     /// `player` reveals their hand: every card in it becomes public
     /// definition knowledge, as with a card revealed into hand.
     pub(crate) fn reveal_hand(&mut self, player: PlayerId) {

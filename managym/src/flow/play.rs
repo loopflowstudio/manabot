@@ -556,12 +556,26 @@ impl Game {
         cast: CastChoices,
         targets: Option<&[Target]>,
     ) -> Option<ManaCost> {
+        self.spell_cost_with_additional_mana(player, object, cast, targets, None)
+    }
+
+    pub(super) fn spell_cost_with_additional_mana(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        targets: Option<&[Target]>,
+        additional_mana: Option<&ManaCost>,
+    ) -> Option<ManaCost> {
         let card_ref = cast.spell(&self.state[object]);
         let mut cost = self.casting_mana_cost(object, cast)?.with_x(cast.x);
         cost.purpose = SpendingContext::Cast {
             spell: SpellSnapshot(Arc::clone(card_ref)),
             from: self.casting_zone(object),
         };
+        if let Some(additional_mana) = additional_mana {
+            cost = cost.plus(&additional_mana.with_x(cast.x));
+        }
         if cast.flash_surcharge {
             cost = cost.plus(card_ref.flash_surcharge()?);
         }
@@ -845,10 +859,18 @@ impl Game {
         {
             return false;
         }
-        let Some(cost) = self.effective_spell_cost(player, object, cast, targets) else {
+        let card = cast.spell(&self.state[object]);
+        let additional_mana = card.reveal_or().and_then(|(predicate, mana)| {
+            self.reveal_cost_objects(player, object, predicate)
+                .next()
+                .is_none()
+                .then_some(mana)
+        });
+        let Some(cost) =
+            self.spell_cost_with_additional_mana(player, object, cast, targets, additional_mana)
+        else {
             return false;
         };
-        let card = cast.spell(&self.state[object]);
         let life = if cast.kicked {
             0
         } else {

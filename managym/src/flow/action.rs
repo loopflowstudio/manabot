@@ -283,6 +283,7 @@ impl Game {
                             (cost.or_mana.as_ref()?, "sacrificing")
                         }
                         CostComponent::Forage { or_mana, .. } => (or_mana, "foraging"),
+                        CostComponent::RevealOr { mana, .. } => (mana, "revealing a card"),
                         _ => return None,
                     };
                     Some(format!("Pay {} instead of {instead}", cost_label(or_mana)))
@@ -295,6 +296,7 @@ impl Game {
                 let name = &self.state[*object_id].name;
                 let paying = self.paying().and_then(|(_, _, component)| match component {
                     CostComponent::ExileFromHand => Some(format!("Exile {name} to pay")),
+                    CostComponent::RevealOr { .. } => Some(format!("Reveal {name} to pay")),
                     CostComponent::TapPower {
                         toward: Toward::Saddle,
                         ..
@@ -1265,6 +1267,21 @@ impl Game {
                 select(self.exile_payment_objects(player, payment)),
                 Vec::new(),
             ),
+            CostComponent::RevealOr { predicate, mana } => {
+                let spell = payment.operation.spell().expect("reveal is a spell cost");
+                let mut actions =
+                    select(self.reveal_cost_objects(player, spell, predicate).collect());
+                if self.payable_with_help_and_life(
+                    player,
+                    &self.pooled_mana(player),
+                    &payment.mana().0.plus(mana),
+                    crate::flow::payment::CostPermissionContext::from_help(payment.help()),
+                    payment.life(),
+                ) {
+                    actions.push(Action::PayCost { player });
+                }
+                (ActionSpaceKind::LookAndSelect, actions, Vec::new())
+            }
             CostComponent::Forage { or_mana, exiled } => {
                 let mut actions = select(self.forage_objects(player, payment));
                 if *exiled == 0

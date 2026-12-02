@@ -495,6 +495,8 @@ impl Game {
                     ("additional_cost", "Choose an untapped permanent to tap as an activation cost."),
                 CostComponent::Sacrifice(..) =>
                     ("additional_cost", "Choose an additional cost. A sacrifice selection is reserved until the announced payment completes."),
+                CostComponent::RevealOr { .. } =>
+                    ("additional_cost", "Reveal a matching card from your hand or pay the stated additional mana."),
                 CostComponent::Forage { .. } =>
                     ("additional_cost", "Forage or pay the stated mana instead. To forage, sacrifice a Food, which is reserved until the announced payment completes, or exile three cards from your graveyard one at a time; the first card exiled commits to exiling three."),
                 CostComponent::RemoveCounters { choosing_from: None, .. } =>

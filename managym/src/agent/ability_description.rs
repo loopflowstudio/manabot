@@ -983,6 +983,9 @@ fn relation_description(relation: Option<crate::state::ability::TargetRelation>)
                 clause + 1
             )
         }
+        Some(TargetRelation::OwnedByEarlier(clause)) => {
+            format!(" owned by the player targeted in clause {}", clause + 1)
+        }
         Some(TargetRelation::DifferentControllerFrom(clause)) => {
             format!(
                 " controlled by a different player than the target of clause {}",
@@ -1906,6 +1909,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         GainLife { amount: EffectValue::Fixed(amount) } => format!("You gain {amount} life"),
         GainLife { amount } => format!("You gain life equal to {}", value_description(triggering, amount)),
         Fight { first, second } => format!("{} fights {}", selector_description(triggering, first), selector_description(triggering, second)),
+        ShuffleIntoLibrary { player, what } => format!(
+            "{} shuffles {} into their library",
+            player_description(player),
+            selector_description(triggering, what)
+        ),
         ShuffleLibrary => "Shuffle your library".into(),
         Repeat { count, effect } => format!("Repeat {} times: {}", value_description(triggering, count), effects_description_in(triggering, std::slice::from_ref(effect))),
         OnNthResolutionThisTurn { n, effect } => format!("If this is resolution {n} of this ability this turn: {}",effects_description_in(triggering, std::slice::from_ref(effect))),

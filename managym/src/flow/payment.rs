@@ -136,6 +136,11 @@ pub enum CostComponent {
     /// Exile a matching card from hand rather than pay the mana cost
     /// (`AdditionalCost::ExileFromHandAlternative`).
     ExileFromHand,
+    /// Reveal a matching card in hand or pay the additional mana.
+    RevealOr {
+        predicate: CardPredicate,
+        mana: ManaCost,
+    },
     /// Sacrifice a matching permanent, or pay its `or_mana` instead; the
     /// second value is the part of the cost the sacrifice pays.
     Sacrifice(SacrificeCost, Toward),
@@ -687,6 +692,18 @@ impl Game {
             .collect()
     }
 
+    /// Eligible cards remain in hand, and the announced spell cannot reveal itself.
+    pub(crate) fn reveal_cost_objects<'a>(
+        &'a self,
+        player: PlayerId,
+        spell: ObjectId,
+        predicate: &'a CardPredicate,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        self.discard_candidates(player, Some(spell))
+            .into_iter()
+            .filter(|&object| self.object_matches_predicate(object, predicate))
+    }
+
     /// Whether `player` could forage for `spell` beside paying `cost` in mana.
     pub(super) fn can_forage(
         &self,
@@ -822,6 +839,24 @@ impl Game {
                         exiled: 0,
                     });
                 }
+                let cost = self
+                    .effective_spell_cost(player, *object, *cast, Some(targets))
+                    .unwrap_or_default();
+                if let Some((predicate, mana)) = card.reveal_or() {
+                    let total_with_mana = self
+                        .spell_cost_with_additional_mana(
+                            player,
+                            *object,
+                            *cast,
+                            Some(targets),
+                            Some(mana),
+                        )
+                        .expect("a payable spell has a mana cost");
+                    owed.push(CostComponent::RevealOr {
+                        predicate: predicate.clone(),
+                        mana: total_with_mana.less(&cost),
+                    });
+                }
                 if card.discard_cost() {
                     owed.push(CostComponent::Discard);
                 }
@@ -833,9 +868,6 @@ impl Game {
                         });
                     }
                 }
-                let cost = self
-                    .effective_spell_cost(player, *object, *cast, Some(targets))
-                    .unwrap_or_default();
                 let help = self.spell_help(player, *object, *cast, &cost);
                 owed.push(CostComponent::Mana { cost, help });
                 if let (false, Some(life)) = (cast.kicked, card.life_alternative()) {
@@ -1201,6 +1233,17 @@ impl Game {
                     .contribute(exiled, How::Exiled, Toward::Alternative);
                 payment.owed.remove(0);
             }
+            CostComponent::RevealOr { predicate, .. } => {
+                let spell = payment.operation.spell().expect("reveal is a spell cost");
+                if !self
+                    .reveal_cost_objects(player, spell, &predicate)
+                    .any(|card| card == object)
+                {
+                    return Err(AgentError("not a card this cost can reveal".into()));
+                }
+                self.reveal_card_in_hand(player, object);
+                payment.owed.remove(0);
+            }
             CostComponent::Sacrifice(cost, toward) => {
                 if !permanent.is_some_and(|id| {
                     self.payment_candidates(player, &payment.operation, &cost)
@@ -1371,7 +1414,8 @@ impl Game {
                 .or_mana
                 .as_ref()
                 .ok_or_else(|| AgentError("sacrifice required".into()))?,
-            CostComponent::Forage { or_mana, exiled: 0 } => or_mana,
+            CostComponent::Forage { or_mana, exiled: 0 }
+            | CostComponent::RevealOr { mana: or_mana, .. } => or_mana,
             CostComponent::Mana { .. } => return self.finish_mana_payment(player),
             _ => return Err(AgentError("this cost is not paid with mana".into())),
         };

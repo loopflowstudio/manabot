@@ -328,6 +328,7 @@ pub(crate) enum LibraryTopAccess {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlayerPlayRules {
     pub library_top: LibraryTopAccess,
+    reveals_opponents_hands: bool,
     pub cast_prohibitions: Vec<CardPredicate>,
     pub loyalty_adjustment: i32,
     pub free_from_hand: bool,
@@ -577,6 +578,9 @@ impl Game {
                         StaticAbility::RevealLibraryTop => {
                             permissions.library_top = LibraryTopAccess::Public;
                         }
+                        StaticAbility::OpponentsRevealHands => {
+                            permissions.reveals_opponents_hands = true;
+                        }
                         StaticAbility::CantCast { who, spells } => {
                             for (seat, rules) in play_rules.iter_mut().enumerate() {
                                 if who.includes(controller, PlayerId(seat)) {
@@ -710,6 +714,15 @@ impl Game {
                 play_rules,
             }
         })
+    }
+
+    /// The owner, their turn controller, or a functioning reveal static lets
+    /// the viewer identify the live cards in this hand.
+    pub(crate) fn sees_hand(&self, viewer: PlayerId, owner: PlayerId) -> bool {
+        self.shares_information(viewer, owner)
+            || self.with_layer_board(|board| {
+                board.play_rules[self.next_player(owner).0].reveals_opponents_hands
+            })
     }
 
     pub(crate) fn library_top_access(&self) -> [LibraryTopAccess; 2] {

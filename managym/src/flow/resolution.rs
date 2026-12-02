@@ -1017,7 +1017,10 @@ impl Game {
                     .map(|(_, slot)| (slot.requirement, slot.target))
                     .collect()
             };
-            let host_legal = matches!(relation, TargetRelation::AttachedToEarlier(_));
+            let host_legal = matches!(
+                relation,
+                TargetRelation::AttachedToEarlier(_) | TargetRelation::OwnedByEarlier(_)
+            );
             if self.relation_admits(requirement, clause, slots[index].target, others(host_legal)) {
                 continue;
             }
@@ -2475,6 +2478,15 @@ impl Game {
                         },
                     ],
                 ));
+                None
+            }
+            Effect::ShuffleIntoLibrary { player, what } => {
+                let owner = self.selected_players(player, frame).into_iter().next()?;
+                let events = self.select(what, frame).into_iter().map(|object| {
+                    self.zone_move_proposal(object, ZoneType::Library, ZoneEntry::default())
+                });
+                frame.batch =
+                    Some(self.event_batch(EventBinding::Shuffle { player: owner }, events));
                 None
             }
             Effect::ShuffleLibrary => {

@@ -1716,3 +1716,17 @@ must be exiled before the player can finish. The player may leave any number
 of matches in the hand or library. Lobotomy with an empty revealed hand
 still lets the caster inspect the searched zones and then shuffles the
 library.
+
+### Revealing a hand and paying by revealing a card
+
+Telepathy lets its controller see the opponent's hand. Those cards stay in
+hand and hidden-world sampling keeps their exact printings while they are
+visible. Silvergill Adept can reveal another Merfolk from its controller's
+hand even while Telepathy already shows it. Each explicit reveal emits a
+reveal event. The mana branch adds its cost before casting cost reductions.
+
+### Shuffling chosen graveyard cards
+
+Loaming Shaman's trigger first targets a player, then offers cards from that
+player's graveyard. The player shuffles their library after the chosen cards
+move, including when the controller chooses zero cards.

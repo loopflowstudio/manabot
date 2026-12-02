@@ -18,6 +18,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         duress(),
         fog_bank(),
         chimeric_staff(),
+        telepathy(),
     ]
 }
 
@@ -163,6 +164,22 @@ fn chimeric_staff() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn telepathy() -> CardDefinition {
+    CardDefinition {
+        key: "usg.telepathy",
+        scryfall_id: "51729f36-0a0c-47fb-a3bf-22afc78df7a4",
+        printed: PrintedCharacteristics {
+            name: "Telepathy".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::OpponentsRevealHands],
+            text_box: "Your opponents play with their hands revealed.".into(),
             ..Default::default()
         },
         ..Default::default()
