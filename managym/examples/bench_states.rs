@@ -2114,7 +2114,7 @@ fn run(
             let output = serde_json::to_value(output).unwrap();
             let payment = benchmark_payments::snapshot();
             let counters = benchmark_layers::snapshot();
-            work = json!({"plans":payment.plans,"calls":payment.calls,"states":payment.states,"max_plan_calls":payment.max_plan_calls,"cache_hits":payment.cache_hits,"cache_misses":payment.cache_misses,"witness_digest":payment.witness_digest,
+            work = json!({"models":payment.models,"plans":payment.plans,"calls":payment.calls,"states":payment.states,"max_plan_calls":payment.max_plan_calls,"cache_hits":payment.cache_hits,"cache_misses":payment.cache_misses,"witness_digest":payment.witness_digest,
                 "boards":counters.boards,"source_plans":counters.source_plans,"comparisons":counters.comparisons,"trigger_sources":counters.trigger_sources,"triggers_found":counters.triggers_found});
             if sample == 0 {
                 digest.update(

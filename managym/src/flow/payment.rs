@@ -844,23 +844,8 @@ impl Game {
                 &reserved,
             )
             .collect();
-        let remaining = usize::from(*remaining);
-        if matches.len() < remaining {
-            return Vec::new();
-        }
-        let mut candidates: Vec<ObjectId> = matches
-            .iter()
-            .copied()
-            .filter(|&object| {
-                self.graveyard_exile_choice_payable(
-                    player,
-                    payment.mana().0,
-                    &matches,
-                    remaining,
-                    object,
-                )
-            })
-            .collect();
+        let mut candidates =
+            self.payable_exile_choices(player, payment.mana().0, matches, usize::from(*remaining));
         candidates.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
         candidates
     }

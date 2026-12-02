@@ -556,6 +556,35 @@ fn payment_shared_outputs_keep_cached_witness_after_source_change() {
 }
 
 #[test]
+fn payment_cache_keeps_each_reserved_cards_first_exile_witness() {
+    let cache = std::cell::RefCell::new(super::PaymentCache::default());
+    let model = PaymentModel {
+        cache: Some(&cache),
+        ..forests(0)
+    };
+    let cards = [payment_object(3), payment_object(1), payment_object(2)];
+    let obligations = vec![Obligation::exile(cards.to_vec(), 2).unwrap(), pay("R")];
+    for _ in 0..2 {
+        for selected in cards {
+            let path = model.plan_with_reserved_card(
+                Mana::parse("R"),
+                obligations.clone(),
+                SourcePolicy::All,
+                Some(selected),
+            );
+            let expected: Vec<_> = cards
+                .into_iter()
+                .filter(|card| *card != selected)
+                .map(PaymentStep::Exile)
+                .chain([PaymentStep::Spend])
+                .collect();
+            assert_eq!(path, Some(expected));
+        }
+    }
+    assert_eq!(cache.borrow().entries.len(), cards.len());
+}
+
+#[test]
 fn payment_cache_keeps_selected_taps_and_exact_mutations() {
     let cache = std::cell::RefCell::new(super::PaymentCache::default());
     let mut model = PaymentModel {

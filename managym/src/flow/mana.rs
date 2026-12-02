@@ -1703,7 +1703,7 @@ impl PaymentSearch {
 /// Exact derived queries, copied by value with a fork and excluded from rules
 /// state. Each fork owns its FIFO; immutable entries can share their payload.
 /// FIFO bounds retention; equality includes ordered sources and callers,
-/// not just board revisions. A selected tap is part of the query identity.
+/// not just board revisions. A selected tap or graveyard card belongs to the key.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PaymentCache {
     entries: VecDeque<Arc<CachedPayment>>,
@@ -1722,6 +1722,12 @@ impl PaymentCache {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PaymentSelection {
+    Tap(PermanentId),
+    ReservedCard(ObjectId),
+}
+
 #[derive(Debug)]
 struct CachedPayment {
     sources: Arc<Vec<ManaSource>>,
@@ -1729,7 +1735,7 @@ struct CachedPayment {
     pool: Mana,
     obligations: Vec<Obligation>,
     policy: SourcePolicy,
-    tap: Option<PermanentId>,
+    selection: Option<PaymentSelection>,
     path: Option<Vec<PaymentStep>>,
 }
 
@@ -2833,7 +2839,12 @@ impl PaymentModel<'_> {
                 Some(PaymentCandidate::CountedTap(permanent)),
             )
         } else {
-            self.cached_plan(pool, obligations, SourcePolicy::All, Some(permanent))
+            self.cached_plan(
+                pool,
+                obligations,
+                SourcePolicy::All,
+                Some(PaymentSelection::Tap(permanent)),
+            )
         };
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::end_plan(&path);
@@ -2867,16 +2878,16 @@ impl PaymentModel<'_> {
             return None;
         }
         *remaining = remaining.checked_sub(1)?;
-        let mut model = self.clone();
-        model.reserve_cards(&[object]);
-        help::withdraw_card(&mut obligations, object);
-        model
-            .cached_plan(pool, obligations, SourcePolicy::All, None)
-            .map(|path| {
-                let mut path = path;
-                path.insert(0, PaymentStep::Exile(object));
-                path
-            })
+        self.cached_plan(
+            pool,
+            obligations,
+            SourcePolicy::All,
+            Some(PaymentSelection::ReservedCard(object)),
+        )
+        .map(|mut path| {
+            path.insert(0, PaymentStep::Exile(object));
+            path
+        })
     }
 
     /// Delve with no other graveyard-exile cost beside it takes every card
@@ -2961,25 +2972,30 @@ impl PaymentModel<'_> {
         }
     }
 
-    fn search_after_tap(
+    fn search_after_selection(
         &self,
         pool: Mana,
         mut obligations: Vec<Obligation>,
-        permanent: PermanentId,
+        selection: PaymentSelection,
     ) -> Option<Vec<PaymentStep>> {
-        let Obligation::Tap {
-            candidates,
-            remaining,
-        } = obligations.first_mut()?
-        else {
-            return None;
-        };
         let mut resources = self.resources();
-        let index = self
-            .tap_candidates(&resources, candidates)
-            .find(|index| self.sources[*index].permanent == permanent)?;
-        *remaining = remaining.checked_sub(1)?;
-        resources.untapped[index] = false;
+        match selection {
+            PaymentSelection::Tap(permanent) => {
+                let Obligation::Tap {
+                    candidates,
+                    remaining,
+                } = obligations.first_mut()?
+                else {
+                    return None;
+                };
+                let index = self
+                    .tap_candidates(&resources, candidates)
+                    .find(|index| self.sources[*index].permanent == permanent)?;
+                *remaining = remaining.checked_sub(1)?;
+                resources.untapped[index] = false;
+            }
+            PaymentSelection::ReservedCard(object) => resources.exile(object),
+        }
         let mut search = PaymentSearch::new(&obligations);
         self.witness(
             PaymentSearchState {
@@ -3001,14 +3017,36 @@ impl PaymentModel<'_> {
         obligations: Vec<Obligation>,
         policy: SourcePolicy,
     ) -> Option<Vec<PaymentStep>> {
+        self.plan_with_reserved_card(pool, obligations, policy, None)
+    }
+
+    fn plan_with_reserved_card(
+        &self,
+        pool: Mana,
+        obligations: Vec<Obligation>,
+        policy: SourcePolicy,
+        reserved: Option<ObjectId>,
+    ) -> Option<Vec<PaymentStep>> {
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::begin_plan(self.sources.len());
         let path = match &self.coupled {
             Some(coupled) if coupled.waterbend_shortfall(&self.sources, &pool, &obligations) => {
                 None
             }
-            Some(coupled) => coupled.plan(pool, obligations, policy, None),
-            None => self.cached_plan(pool, obligations, policy, None),
+            Some(coupled) => {
+                // Keep the card on the fork until the announced costs commit.
+                let mut coupled = std::borrow::Cow::Borrowed(coupled);
+                if let Some(card) = reserved {
+                    coupled.to_mut().cards.push(card);
+                }
+                coupled.plan(pool, obligations, policy, None)
+            }
+            None => self.cached_plan(
+                pool,
+                obligations,
+                policy,
+                reserved.map(PaymentSelection::ReservedCard),
+            ),
         };
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::end_plan(&path);
@@ -3038,20 +3076,20 @@ impl PaymentModel<'_> {
         pool: Mana,
         obligations: Vec<Obligation>,
         policy: SourcePolicy,
-        tap: Option<PermanentId>,
+        selection: Option<PaymentSelection>,
     ) -> Option<Vec<PaymentStep>> {
         let obligations = self.lower_uncontested_delve(obligations);
         // Arithmetic plans are cheaper than retaining and comparing a full
         // board key. Keep the cache for identity-preserving searches.
-        if tap.is_none() {
+        if selection.is_none() {
             if let Some(direct) = self.direct(&obligations, policy) {
                 let path = self.direct_witness(pool.clone(), &direct);
                 debug_assert_eq!(path, self.search(pool, obligations.clone(), policy));
                 return path;
             }
         }
-        let uncached = || match tap {
-            Some(permanent) => self.search_after_tap(pool.clone(), obligations.clone(), permanent),
+        let uncached = || match selection {
+            Some(pick) => self.search_after_selection(pool.clone(), obligations.clone(), pick),
             None => {
                 #[cfg(test)]
                 tests::SEARCHED.with(|searched| searched.set(searched.get() + 1));
@@ -3069,7 +3107,7 @@ impl PaymentModel<'_> {
             .find(|entry| {
                 entry.life == self.life
                     && entry.policy == policy
-                    && entry.tap == tap
+                    && entry.selection == selection
                     && entry.pool == pool
                     && entry.obligations == obligations
                     && (Arc::ptr_eq(&entry.sources, &self.sources) || entry.sources == self.sources)
@@ -3096,7 +3134,7 @@ impl PaymentModel<'_> {
             pool,
             obligations,
             policy,
-            tap,
+            selection,
             path: path.clone(),
         }));
         path
@@ -3137,27 +3175,48 @@ impl PaymentModel<'_> {
     /// building the witness when the direct answer applies, or when fixed
     /// sources alone already suffice under `SourcePolicy::All`.
     fn payable(&self, pool: Mana, obligations: Vec<Obligation>, policy: SourcePolicy) -> bool {
+        self.payable_with_reserved_card(pool, obligations, policy, None)
+    }
+
+    fn payable_with_reserved_card(
+        &self,
+        pool: Mana,
+        obligations: Vec<Obligation>,
+        policy: SourcePolicy,
+        reserved: Option<ObjectId>,
+    ) -> bool {
         if self.coupled.is_some() {
-            return self.plan(pool, obligations, policy).is_some();
+            return self
+                .plan_with_reserved_card(pool, obligations, policy, reserved)
+                .is_some();
         }
         let obligations = self.lower_uncontested_delve(obligations);
+        let exact = || match reserved {
+            Some(card) => self.search_after_selection(
+                pool.clone(),
+                obligations.clone(),
+                PaymentSelection::ReservedCard(card),
+            ),
+            None => self.search(pool.clone(), obligations.clone(), policy),
+        };
         if let Some(direct) = self.direct(&obligations, policy) {
             let payable = self.direct_payable(&pool, &direct);
             debug_assert_eq!(
                 payable,
-                self.search(pool, obligations.clone(), policy).is_some(),
+                exact().is_some(),
                 "direct payment answer differs from the search"
             );
             return payable;
         }
         if policy == SourcePolicy::All && self.fixed_sufficient(&pool, self.life, &obligations) {
             debug_assert!(
-                self.search(pool, obligations.clone(), policy).is_some(),
+                exact().is_some(),
                 "fixed-sufficient payment fast-path differed from the search"
             );
             return true;
         }
-        self.plan(pool, obligations, policy).is_some()
+        self.plan_with_reserved_card(pool, obligations, policy, reserved)
+            .is_some()
     }
 
     /// Direct-class obligation shape, independent of whether `self.sources`
@@ -3764,6 +3823,8 @@ impl Game {
     }
 
     fn pure_payment_model(&self, player: PlayerId) -> PaymentModel<'_> {
+        #[cfg(feature = "benchmark")]
+        crate::benchmark_payments::model();
         PaymentModel {
             cache: Some(&self.payment_cache),
             sources: self.shared_payment_sources(player),
@@ -5113,33 +5174,40 @@ impl Game {
         Some(start)
     }
 
-    /// Whether exiling `object` for an activation's graveyard cost, with
-    /// `remaining` cards still to choose from `candidates`, leaves `cost`
-    /// payable: a mana ability that exiles graveyard cards may not take a
-    /// card this cost needs.
-    pub(crate) fn graveyard_exile_choice_payable(
+    /// Keep each pick that leaves the remaining exiles and mana payable. The
+    /// ordered graveyard and mana sources are shared by every pick in this offer.
+    pub(super) fn payable_exile_choices(
         &self,
         player: PlayerId,
         cost: &ManaCost,
-        candidates: &[ObjectId],
+        candidates: Vec<ObjectId>,
         remaining: usize,
-        object: ObjectId,
-    ) -> bool {
-        let mut model = self.payment_model(player, None);
-        model.reserve_cards(&[object]);
-        let others: Vec<_> = candidates
-            .iter()
-            .copied()
-            .filter(|&other| other != object)
-            .collect();
-        let mut obligations: Vec<_> = Obligation::exile(others, remaining - 1)
+    ) -> Vec<ObjectId> {
+        if remaining == 0 || candidates.len() < remaining {
+            return Vec::new();
+        }
+        let model = self.payment_model(player, None);
+        let pool = self.pooled_mana(player);
+        let candidates = Arc::new(candidates);
+        let mut obligations: Vec<_> = Obligation::exile(candidates.clone(), remaining - 1)
             .into_iter()
             .collect();
         obligations.extend(Obligation::mana_and_life(
             cost,
             self.payment_life_owed(player),
         ));
-        model.payable(self.pooled_mana(player), obligations, SourcePolicy::All)
+        candidates
+            .iter()
+            .copied()
+            .filter(|&card| {
+                model.payable_with_reserved_card(
+                    pool.clone(),
+                    obligations.clone(),
+                    SourcePolicy::All,
+                    Some(card),
+                )
+            })
+            .collect()
     }
 
     pub(crate) fn can_pay_with_mana_abilities(
