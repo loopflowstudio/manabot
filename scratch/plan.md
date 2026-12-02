@@ -19,21 +19,11 @@ records the diagnostics and the pre-score prediction.
 
 Strength experiment and both endpoint schedules frozen in `3d54aac70`. The paired one-update L4 preflight published raw checkpoints and replayed all 12 training-deal games.
 
-### Next pass · Train and score the frozen cohort
-
-Use `experiments/tla_teacher_actor_rows.py` at `3d54aac70` and the dense
-tree `90e3e984f`. Follow `experiments/reports/tla_teacher_actor_rows.md` and
-the staged `.runs/mtg-575/strength/` runner. On a dedicated L4, run paired
-seeds 40901 and 40902 to u40 in balanced arm order, retaining raw policies
-every four updates. Keep the lease under `--hours 14 --max-usd 21` and keep
-all MTG-575 rentals within USD25. Retain the Etude records off the rental,
-then terminate it.
-
-Use the frozen held-out schedule for candidate versus dense and both arms
-against the heuristic, on the same 32 four-leg deals per comparison. Select
-equal-update and equal-time checkpoints before scoring. Report both side by
-side with the actual elapsed-time gap, wins, draws, losses and paired-deal
-intervals by seed. Leave how to weigh the two readings for review.
+The frozen L4 cohort reached u40 on both paired seeds. Etude scored all 320
+four-leg matches on the sealed checkpoint times after the metric reader fix
+in `8cf9a690a`. The [report](../experiments/reports/tla_teacher_actor_rows.md)
+gives both endpoint readings, residual time gaps and the excluded deal.
+Review weighs equal updates and equal time.
 
 ## Frozen-target cache comparison
 
@@ -167,7 +157,8 @@ deletion with HTTP 404.
 
 ## Earlier actor-only performance review
 
-Keep the dense teacher forward. On the same L4, the two sealed u2 receipts
+The first performance review retained the dense teacher forward. On the
+same L4, the two sealed u2 receipts
 give 5.22 / 4.81 s in native stepping and 1.18 / 1.23 s in observation
 encoding (baseline / candidate). Collection inference and action selection
 took 26.56 / 27.36 s at 77.9 / 82.5 rows per call. Each arm completed 259
