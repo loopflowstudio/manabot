@@ -7923,18 +7923,23 @@ fn gran_gran_does_not_count_the_lesson_being_cast() {
             })
             .collect();
         s.game_mut().scenario_refresh_priority().unwrap();
+        let before = managym::search_state::witness(s.game());
         assert_eq!(
             can_cast(&s, graveyard[0]),
             lessons == 4,
             "{lessons} Lessons"
         );
+        // Pricing the offer on its proposal leaves this position untouched.
+        assert_eq!(managym::search_state::witness(s.game()), before);
         if lessons == 4 {
-            choose(
-                &mut s,
-                |a| matches!(a, Action::CastSpell { object, .. } if *object == graveyard[0]),
-            );
-            settle(&mut s);
-            assert_eq!(zone_of(&s, graveyard[0]), Some(ZoneType::Exile));
+            let flashback = |a: &Action| matches!(a, Action::CastSpell { object, .. } if *object == graveyard[0]);
+            // The positional and Command paths both finish the {0} cast.
+            let (mut by_command, _) = crate::support::play::command(&mut s.clone(), flashback);
+            choose(&mut s, flashback);
+            for s in [&mut s, &mut by_command] {
+                settle(s);
+                assert_eq!(zone_of(s, graveyard[0]), Some(ZoneType::Exile));
+            }
         }
     }
 }
