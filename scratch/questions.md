@@ -177,3 +177,9 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     stack's existing source join. Alternative passed over: infer occurrence
     from definition, source or row position (loses two activations of one
     permanent).
+
+39. Pass 16 compares supplied object joins and uses the existing definition
+    check for a departed source. The capture-completeness promise remains Q1.
+    In MLX, float32 starts at the relation reduction and ends where context
+    joins the object and action streams. The eight parity cases pass with
+    the current checkpoint and tolerance contracts.
