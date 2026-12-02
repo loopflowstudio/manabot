@@ -260,8 +260,10 @@ and one epoch. Training uses `bf16` on Torch CUDA and MLX/MPS, and `float32`
 on Torch CPU and MPS. [Recipe](../manabot/recipes/tla_trophy.py)
 
 The cohort module defines launch presets and the frozen controls and anchors
-for each comparison version. The ledger records the comparison associated
-with each recipe version, guard readings, and promotion evidence.
+for each comparison version. The ledger's recipe table records promotion
+evidence and names the comparison available at promotion. Its comparison
+table lists the pinned runs, source revisions, anchors, guard ceilings, and
+heuristic versions.
 [Cohorts](../manabot/recipes/tla_trophy_cohort.py) · [Promotion ledger](../manabot/recipes/tla_trophy.md)
 
 The `tla-v3` recipe uses the `tla-v2` comparison, which has `MEDIUM` controls
@@ -379,14 +381,17 @@ its pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
 4. **Anchors.** Candidate endpoint against each anchor checkpoint in the cohort
    (deals 161–192). These deals keep the anchor tournament distinct when an
    anchor also serves as a control pin. Anchors are frozen checkpoints only.
-   Both registered comparisons use the champion
+   The `tla-v1` and `tla-v2` comparisons use the champion
    `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
 
-Each candidate seed plays every deal for its scheduled comparisons. Control and
-anchor checkpoints are unplaced opponents. All four families seat candidates
-through a `CheckpointSlot()`. Equal time groups candidates by control pin in
-one tournament for deals 1–32 and, where an endpoint uses that pin, a second
-for deals 33–160. A tournament can hold candidates at different updates.
+Each candidate seed plays every deal for its scheduled comparisons. The launch
+preset sets the default candidate seeds. The comparison supplies its own
+control roster, and the evaluator pairs checkpoints by updates or active
+training time. Control and anchor checkpoints are unplaced opponents.
+All four families seat candidates through a `CheckpointSlot()`. Equal time
+groups candidates by control pin in one tournament for deals 1–32 and, where
+an endpoint uses that pin, a second for deals 33–160. A tournament can hold
+candidates at different updates.
 Equal updates and equal time use `head_to_head` over fixed per-deal seating names
 (`{version}-{preset}-{name}-equal-time-deal-1` through `-deal-160`), so each
 candidate checkpoint's score is pooled across its paired controls. Etude's report
@@ -502,7 +507,7 @@ from one Etude job and policy role.
   (`{version}-{preset}-{name}-equal-updates-deal-N`) across tournaments, so
   swapping pins under an existing version mixes old and new opponents into the
   same curve. When fresh controls complete for a directly promoted recipe, pin
-  them under a new comparison version.
+  them under a new comparison version and add its row to the comparison table.
 - **Reading control pins.** To transcribe a completed verification or top-up
   run's checkpoints (URIs, SHA-256 digests, byte sizes, and `training_seconds`)
   into `manabot/recipes/tla_trophy_cohort.py`, run:
@@ -519,7 +524,8 @@ from one Etude job and policy role.
   `manabot/recipes/tla_trophy_cohort.py` (bumped `RECIPE_VERSION` and any new
   `Cohort` entry),
   and [`manabot/recipes/tla_trophy.md`](../manabot/recipes/tla_trophy.md) (new
-  ledger row, guard status, and notes).
+  recipe row, guard status, notes, and a comparison row if new controls are
+  pinned).
 - **Architecture.** `tla-v1` keeps the incumbent's eight 20-wide attention
   heads so its settings equal the pinned controls'. Any trial or promotion that
   chooses a new architecture — including `tla-v2` (`5×32`) and `tla-v3`

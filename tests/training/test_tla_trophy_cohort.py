@@ -1,10 +1,17 @@
 """Frozen comparison cohorts resolve verified checkpoint pins offline."""
 
+from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 import re
 
+from etude.eval.records import Benchmark, CheckpointPlayer, assemble
+from etude.experiment import state_of
+from etude.records import ArtifactRef
+from etude.train.read import read_all
 import pytest
 
+from manabot.eval.tla_control import ENDPOINT_DEALS, control_evaluations
 from manabot.recipes import tla_trophy_cohort
 from manabot.recipes.tla_trophy_cohort import (
     COHORTS,
@@ -12,16 +19,22 @@ from manabot.recipes.tla_trophy_cohort import (
     MEDIUM,
     RECIPE_VERSION,
     SMALL,
+    Cohort,
+    ControlRun,
     cohort,
 )
+from tests.fixtures.training_records import recording
+
+LEDGER = Path(tla_trophy_cohort.__file__).with_name("tla_trophy.md")
 
 
-def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
-    for version, selected in COHORTS.items():
+def assert_cohort_pins(cohorts: dict[str, Cohort]) -> None:
+    for version, selected in cohorts.items():
         assert version == selected.version
         for preset in (MEDIUM, LARGE):
             controls = selected.controls(preset)
-            assert tuple(control.seed for control in controls) == preset.seeds
+            assert controls
+            assert len({control.seed for control in controls}) == len(controls)
             for control in controls:
                 assert [pin.updates for pin in control.checkpoints] == list(
                     range(
@@ -51,6 +64,10 @@ def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
             selected.controls(SMALL)
         assert cohort(version) == selected
 
+
+def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
+    assert_cohort_pins(COHORTS)
+
     assert RECIPE_VERSION == "tla-v3"
     v1 = cohort("tla-v1")
     assert (v1.saturation_ceiling.attack, v1.saturation_ceiling.block) == (0.151, 0.111)
@@ -60,20 +77,131 @@ def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
     assert v2.heuristic_version == "native-v4"
 
 
-def test_ledger_names_a_comparison_and_its_control_runs_for_each_recipe() -> None:
-    ledger = Path(tla_trophy_cohort.__file__).with_name("tla_trophy.md").read_text()
-    rows = {
-        cells[1].strip().strip("`"): cells
-        for row in ledger.splitlines()
-        if row.startswith("| `tla-v")
-        for cells in (row.split("|"),)
-    }
-    assert COHORTS.keys() <= rows.keys()
-    assert RECIPE_VERSION in rows
-    for cells in rows.values():
-        comparison, control_runs = cells[7].strip().strip("`"), cells[8]
-        assert comparison in COHORTS
-        selected = cohort(comparison)
-        assert set(re.findall(r"`([^`\s]+/[^`\s]+)`", control_runs)) == {
-            f"{run.experiment}/{run.run}" for run in (*selected.medium, *selected.large)
+def ledger_rows(ledger: str, heading: str) -> dict[str, list[str]]:
+    _, title, body = ledger.partition(f"\n## {heading}\n")
+    assert title, heading
+    rows: dict[str, list[str]] = {}
+    for line in body.split("\n## ", 1)[0].splitlines():
+        if line.startswith("| `"):
+            version, *cells = (cell.strip() for cell in line.strip("|").split("|"))
+            version = version.strip("`")
+            assert version not in rows, version
+            rows[version] = cells
+    return rows
+
+
+def control_labels(runs: tuple[ControlRun, ...]) -> str:
+    return ", ".join(f"`{run.experiment}/{run.run}` (`{run.commit}`)" for run in runs)
+
+
+def assert_ledger(ledger: str, cohorts: dict[str, Cohort]) -> None:
+    recipes = ledger_rows(ledger, "Recipes")
+    comparisons = ledger_rows(ledger, "Comparisons")
+    assert RECIPE_VERSION in recipes
+    for comparison, *_ in recipes.values():
+        assert comparison.strip("`") in cohorts
+    assert comparisons.keys() == cohorts.keys()
+    for version, selected in cohorts.items():
+        medium, large, anchors, attack, block, heuristic = comparisons[version]
+        assert medium == control_labels(selected.medium)
+        assert large == control_labels(selected.large)
+        assert anchors == ", ".join(f"`{anchor.name}`" for anchor in selected.anchors)
+        assert attack.endswith("%") and block.endswith("%")
+        assert float(attack[:-1]) / 100 == pytest.approx(
+            selected.saturation_ceiling.attack
+        )
+        assert float(block[:-1]) / 100 == pytest.approx(
+            selected.saturation_ceiling.block
+        )
+        assert heuristic == f"`{selected.heuristic_version}`"
+
+
+def test_ledger_lists_recipe_versions_and_comparison_pins() -> None:
+    assert_ledger(LEDGER.read_text(), COHORTS)
+
+
+def test_three_control_seeds_schedule_without_a_recipe_promotion(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    retained = cohort("tla-v2")
+    controls = tuple(
+        replace(
+            retained.medium[0],
+            experiment="synthetic_controls",
+            run=f"w384l8@{seed}",
+            commit="0123456789ab",
+            seed=seed,
+            heuristic_tournaments=(),
+        )
+        for seed in (101, 102, 103)
+    )
+    new = replace(retained, version="tla-test", medium=controls)
+    cohorts = {**COHORTS, new.version: new}
+    monkeypatch.setattr(tla_trophy_cohort, "COHORTS", cohorts)
+    ledger = LEDGER.read_text()
+    retained_cells = ledger_rows(ledger, "Comparisons")[retained.version]
+    before_guards, heading, guards = ledger.partition("\n## Guard status")
+    new_row = (
+        "| `tla-test` | `synthetic_controls/w384l8@101` (`0123456789ab`), "
+        "`synthetic_controls/w384l8@102` (`0123456789ab`), "
+        "`synthetic_controls/w384l8@103` (`0123456789ab`) | "
+        + " | ".join(retained_cells[1:])
+        + " |"
+    )
+    assert tla_trophy_cohort.RECIPE_VERSION == "tla-v3"
+    assert_ledger(f"{before_guards.rstrip()}\n{new_row}\n{heading}{guards}", cohorts)
+    assert_cohort_pins(cohorts)
+
+    experiment, job = "synthetic_trial", "candidate"
+    for seed in MEDIUM.seeds:
+        run = f"{job}@{seed}"
+        with recording(
+            experiment=experiment,
+            run=run,
+            job=job,
+            seed=seed,
+            clocks=("updates", "training_seconds"),
+            directory=tmp_path,
+            strict=True,
+        ) as training:
+            training.checkpoint(
+                ArtifactRef(
+                    uri=f"r2://manabot/jobs/{experiment}/{run}/out/policies/u400.safetensors",
+                    sha256="1" * 64,
+                    size_bytes=1,
+                ),
+                {
+                    "updates": MEDIUM.updates,
+                    "training_seconds": controls[0].checkpoints[-1].training_seconds,
+                },
+            )
+
+    state = state_of(read_all(tmp_path, experiment), experiment, retained=())
+    assert {run.seed for run in state.runs} == set(MEDIUM.seeds)
+    checkpoints = [
+        checkpoint.key for run in state.runs for checkpoint in run.checkpoints
+    ]
+    assert len(checkpoints) == len(MEDIUM.seeds)
+    jobs = control_evaluations(state, name=job, preset=MEDIUM, version=new.version)
+    for family in ("equal-updates", "equal-time"):
+        tag = f"{new.version}-{MEDIUM.name}-{job}-{family}"
+        scheduled: Counter[tuple[str, str]] = Counter()
+        for evaluation in jobs:
+            assert isinstance(evaluation.tournament, Benchmark)
+            seating = evaluation.tournament.seatings[0]
+            if tag not in seating.tags:
+                continue
+            opponent = seating.players[1]
+            assert isinstance(opponent, CheckpointPlayer)
+            tournament, gaps = assemble([evaluation.recorded()]).resolve(
+                state.lines, experiment=experiment
+            )
+            assert not gaps
+            scheduled.update(
+                (opponent.name, call.checkpoint) for call in tournament.schedule()
+            )
+        assert scheduled == {
+            (control.player(MEDIUM.updates).name, checkpoint): ENDPOINT_DEALS
+            for control in controls
+            for checkpoint in checkpoints
         }
