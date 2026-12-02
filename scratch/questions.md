@@ -146,3 +146,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     edit shape as the prior benchmark. Use the prepared uv environment for the
     new worktree and include the verifier's dev wheel build and receipt in the
     measurement.
+
+38. **Fifteenth concept review** (`067b45f0c`): shared observation edits run the
+   `observability` card target beside selected set checks (1a, not the whole batch);
+   local required-test proof reads the run's own JUnit report (2a, not a separate
+   inventory); the verifier fixture must run, not skip, where CI selects it. Pass 19.

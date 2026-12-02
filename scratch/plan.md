@@ -1,6 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01. Passes 1–18 are built. Release acceptance and PR CI remain.
+Status 2026-12-01. Passes 1–18 are built; Pass 19 (review 15 at `067b45f0c`) is next.
+Release acceptance and PR CI follow it.
 Choices are marked **[review]**.
 
 ## Done when
@@ -196,6 +197,43 @@ Choices are marked **[review]**.
   275 other Rust, and 214 Python tests passed. The sample used the prepared uv
   environment and the installed nested-target hook. [Timing and test counts](../docs/benchmarks/seeded-verify-plan.json)
 
+### Pass 19 — Next (review 15, `067b45f0c`, against origin/main `8a44f87b9`)
+One pass, three Fix-here findings; answers 1a and 2a taken **[review]**.
+1. **Shared observation inputs reach their card witness.** `is_rules_input`
+   excludes all of `agent/`, and the `agent/observation_` prefix route
+   (`scripts/verify_plan.py:188-204, 242-249`) misses `agent/observation.rs`,
+   `agent/effect_execution.rs` and `agent/record_vocabulary.rs`; each selects zero
+   card targets. Give shared observation construction, effect projection and runtime
+   vocabulary one route to the `observability` card target (plus the existing
+   observation Rust/Python checks), reusing Cargo ownership and witness requirements.
+   Tests: shared-only edit and shared + set edit both select `observability`; a
+   broken projection fails it and leaves no receipt (the review's disposable
+   real-nextest fixture failed `observability::runtime_projection` once the
+   target was added). Counterexamples stay focused: set-only, vector-only,
+   `bindings.rs`-only. *Passed over:* 1b whole card batch for every `agent/` edit
+   (widens slot and binding work that has direct checks).
+2. **Required Rust tests proven from the run's own results.** `execute_plan`
+   (`scripts/verify_plan.py:411-436`) lists then runs nextest. Give each run with
+   required tests or card selections a fresh JUnit path (as CI does) and check
+   passing cases with `card_tests.junit_passes`/`require_card_tests`; drop the
+   separate list command from the verifier. Keep `card_tests.py`'s standalone
+   inventory mode for diagnosis and the benchmark's Cargo timing. A stale report,
+   a skipped witness or a missing required module leaves no receipt even when
+   nextest exits 0. Measure a warm rerun before/after (current inventory timing
+   includes the build, which moves to the run command). *Passed over:* 2b
+   separate inventory and execution.
+3. **The verifier's real fixture runs in CI.** `.github/ci/select-tests.sh:32-35`
+   routes `verify_plan.py`/`bench_card_rebuild.py` to Python Unit, but
+   `python-unit` (`.github/workflows/ci.yml:133-153`) has no nextest, so
+   `tests/infra/test_verify_plan.py:291` skips. Provision nextest (and the Rust
+   toolchain it needs) in the job that runs it and make that job fail rather than
+   skip when the fixture cannot run; keep Python Unit within its budget or move the
+   fixture to the Rust job. Locally, a `scripts/card_tests.py` edit selects the
+   verifier and benchmark infra tests; CI keeps `card_tests.py` → `rust python_unit`.
+
+Teaches: whether the receipt now fails for every shared-witness regression the
+review found, and the warm-rerun saving from one nextest invocation.
+
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
   `status`/`seed`/`register`, Loopflow `install`, `managym/target/.loopflow-seed`,
@@ -220,7 +258,7 @@ reserve, remove disposable worktrees at once. Don't change the sccache cap, rent
 machines, or modify `mini-heart`.
 
 ## Deferred findings
-- **Release check** after Pass 18: acceptance commands above, then CI on PR #696.
+- **Release check** after Pass 19: acceptance commands above, then CI on PR #696.
 - **Split 2 `managym-agent`** (own stacked Task after Pass 3 is measured): extract
   upper `agent/` (`env`, `vector_env`, `rollout_pool`, `heuristic`,
   `observation_{encoder,layout,json,rows,limits,extents}`, `effect_execution`, ~21k
@@ -233,7 +271,7 @@ machines, or modify `mini-heart`.
 - **PyO3 feature transition** (review Q3 → 3a, deferred): before any Split 1 step 2,
   measure a paired test-to-`maturin develop` workload that rebuilds the engine's
   Python feature variant. Own Task if wanted.
-- **LOO-1142** (reviews 3–12, File Task; status unverifiable locally at review 12) owns nested target discovery, a multi-workspace `status` schema and
+- **LOO-1142** (reviews 3–15, File Task; unstarted at review 15) owns nested target discovery, a multi-workspace `status` schema and
   target overrides. After it merges, reinstall the hook and check `status --json`
   for `seed.target == "managym/target"` and Cargo reuse on a fresh checkout.
 - **Ubuntu `Rust Tests` 480 s budget**: CI on PR #696 (preflight pending at
