@@ -142,59 +142,27 @@ effect), CR 603.4 (intervening if), CR 704.4.
   600/600, tla 496/496, fdn 203/203, observability 97/97; pinned pilot zero
   drift, public API clean, Academy digests refreshed.
 
+- Pass 15 (b5ef358c0..1c27bcdad): review 6's findings. Autotapper
+  formatting restored; Dragon Mage is one `DiscardHand { EachPlayer }`;
+  tap costs commit whole (`ManaUpfront.tapping`, receipt picks for
+  announced Tap/crew components, reserved in the payment model, tapped and
+  checked once at completion); placement offers, Decline, modes and forced
+  removal share `targets_completable` (ability targets satisfiable only
+  with another independently placeable ability in the group); inspected
+  ranks read through one `evidence_order` (public entrants at known ranks
+  of their printing) for unseen counts, known-library counts, fact
+  reservation, feasibility and inspection slots, and a dealt world draws a
+  random feasible arrangement. Debug: rules_tests 305/305, engine lib
+  600/600, tla 496/496, fdn 203/203, observability 97/97, possible-worlds
+  and search suites; pinned pilot passes, public API clean, Academy
+  digests refreshed (labels unchanged).
+
 ## Concept review 6 (`scratch/concept-review.html`, reviewed 4433cd324..75dba2aa2)
 
-Keeps: completed-action detection, source + ability/grant identity,
+All five findings built in pass 15. Keeps: completed-action detection, source + ability/grant identity,
 `FrameCompletion::Ability`, Visions/Zimone batches, kind-7 continuation,
 `is_copy`. Questions 1–2 unanswered; headless, recommended "yes" taken for
 both (questions.md #11). Reproductions are in the review.
-
-### Pass 15 (next): review 6's four findings plus one cleanup
-
-1. **Printing knowledge, not object identity, at an inspected rank.** Two
-   Clones on top, select one, opponent knows the top printing: today
-   `unseen_counts` (`agent/observation.rs`) differs by which copy was taken
-   and 16/16 sampled forks reproduce the true rank. A known printing at a
-   rank constrains which objects may occupy it; exact identity only for
-   evidence singling out the copy. Fix `selection_sampling.rs::{inspection_slots,
-   inspected_groups, rebind_commitments}`, `unseen_counts` and the library
-   reservation in `possible_worlds.rs` from one evidence source (one Clone
-   copy can satisfy both rank and entrant facts). Test: equal public rows
-   and feasible rank assignments from both roots through entry and bottom
-   placement; keep the known-Wind-Drake-on-top and exact-restore controls;
-   replace the assertion in
-   `cr_603_8_a_sampled_inspection_does_not_reveal_the_entrants_rank` that a
-   known top Clone must be the selected object.
-2. **Multi-permanent tap cost commits whole.** Supportive Parents + Gray
-   Ogre + Sol Ring with a "exactly one creature tapped" state ability ends
-   at 21 life; must stay 20. `mana.rs::apply_mana_cost_tap` taps and checks
-   CR 603.8 per pick (also used by the coupled planner); keep selected
-   identities on the cost, exclude them from later picks, tap all at
-   completion, check before producing mana. Same boundary in
-   `payment.rs::pay_with_object` multi-permanent tap; trace The Cabbage
-   Merchant's two Foods. A single-tap Forest keeps its check before
-   production. CR 118.3, 601.2h, 605.3b.
-3. **Dragon Mage discards both hands as one event.** `scg.rs::dragon_mage`
-   loops per seat; replace with `DiscardHand { who: EachPlayer }` then
-   draws in APNAP order one card at a time. Witness: active player's empty
-   hand + opponent-has-more watcher must not gain life. CR 101.4, 121.2c,
-   701.9a. Card-program change: check pinned pilot, refresh fixtures.
-4. **Placement offers only completable choices.** Two repeatable triggers
-   each needing a target ability, or one needing two distinct creatures
-   with one creature: `OrderTriggers`/`ChooseTarget` repeat forever.
-   `triggers.rs::placement_removes` accepts any ability-targeting clause and
-   stops at the first candidate; `flush_triggers` can publish a partial
-   target choice below its minimum. Share completion-aware target and mode
-   viability between offers and forced removal; keep the order choice when
-   another placeable ability can supply a target (including ordering the
-   unplaceable one first); keep optional clauses and once-per-turn
-   exhaustion. No Command limit. CR 104.4b, 115.5, 603.3b–d, 700.2a.
-5. Restore the two formatting-only hunks in `flow/mana/autotapper.rs`
-   (follow-up payment check, suffix sum) to upstream.
-
-Teaches: whether the trigger/selection boundary is complete across costs,
-card programs and placement; if review 7 finds only measurement or polish,
-advance.
 
 ## Deferred findings
 

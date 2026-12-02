@@ -166,3 +166,17 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     when the component is complete. Alternatives passed over: hiding the
     unseen count only in Academy (policy and search would still see it);
     publishing the half-paid board, which records false triggers in games.
+
+12. **Pass 15 choices (2026-12-02).** Crew (`TapPower`) follows the same
+    whole-cost commit as `Tap` components: CR 702.122a taps "any number of
+    untapped creatures" as one cost. Announced-cost picks stay on the
+    receipt (the one owner of contributions) and are recognized as the
+    untapped `How::Tapped` contributions; mana-ability picks live on
+    `ManaUpfront.tapping`, which has no receipt. Placement treats an
+    ability-targeting clause as satisfiable when any other independently
+    placeable ability is in the same group, without checking that ability
+    would be a legal target (`SpellOrAbilityWithSingleTarget`); the order
+    choice it keeps always places that ability, so the prompt cannot
+    repeat. Inspected ranks: rather than a separate constraint type, an
+    evidence order of the library rearranges the group so every reader of
+    a known rank sees the same thing from both roots. Reversible.
