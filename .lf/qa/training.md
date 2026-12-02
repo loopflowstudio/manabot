@@ -200,8 +200,11 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   For returning users, copy a pre-change Etude home and resume the same
   recipe to a later update. A home written before any card-definition change
   since (`git log <rev>..HEAD -- managym/cards/src`) is refused by design:
-  resume with `incompatible buffer semantic_cards.lengths`, `manabot sim` with
+  resume with `incompatible buffer <every changed buffer>; the card catalog
+  changed since the run started`, and a warm start or `manabot sim` with
   `checkpoint content binding differs`; use a later home or build main's.
+  After syncing main, rebuild the extension first: a stale `.so` hides the
+  catalog change.
   Policy files differ in their `bc` metadata between runs, so compare tensor
   bytes (parse the safetensors header), not whole files. Compare saved recipes by `snapshot_id` and
   confirm that the prior policy file is byte-identical.

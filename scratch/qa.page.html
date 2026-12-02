@@ -1,6 +1,46 @@
 <h1>MTG-629 QA: explicit run records and depth-stabilizer defaults</h1>
 <p>Driven through the real <code>etude train</code> CLI on CPU (Torch and MLX), a base-revision worktree for returning-user data, and Academy in headless Chromium.</p>
 
+<h2>Second pass, after pass 12 and compress (2026-12-02)</h2>
+<p>The diff since the first pass covers three things: the 0.4.0 removal markers and their release check, profiler labels for QK-normalized attention, and a refactor that shares save-header encoding. Main's card changes were merged in, so the extension was rebuilt (debug profile) before anything ran.</p>
+
+<h3>A. Release manager at 0.3.1 and at 0.4.0</h3>
+<p><code>pytest tests/infra/test_release.py -k deadlines</code> passes on 0.3.1. After a temporary bump of <code>pyproject.toml</code> to 0.4.0 (since restored), it fails and lists every marker:</p>
+<pre>AssertionError: Remove expired compatibility code for 0.4.0:
+  manabot/infra/config.py:446:        # compatibility: remove in 0.4.0 (implicit checkpoint configs)
+  manabot/model/architecture.py:19:# compatibility: remove in 0.4.0 (implicit checkpoint configs)
+  ...</pre>
+<p>The 17 markers fall into three graphs: implicit checkpoint configs (3), implicit training saves (13) and flat layout keywords (1). No trailing or misspelled markers exist outside the docs. One deprecation warning names 0.4.0 without a marker (<code>layout_bindings.rs:227</code>); it sits inside the marked flat-keywords graph.</p>
+
+<h3>B. Fresh run and resume after the header refactor</h3>
+<p><code>etude train manabot/recipes/local.py --experiment qa629 --until updates=1</code> took 16 s and produced this record:</p>
+<pre>{"seed":0,"backend":"torch","started_at_update":0,"qk":true,"z":0.0001,"target":1}</pre>
+<p>The save header's <code>inputs</code> holds the keys <code>behavior, collection, decks, policy_input, pretrained, teacher</code> in canonical JSON, the same shape as a save the first pass wrote before the refactor. <code>--resume --until updates=2</code> added <code>attempts/1.json</code> (<code>start_update: 1</code>, <code>restored_state_sha256</code>). Its settings are identical to attempt 0, and <code>config.json</code> matches attempt 0.</p>
+
+<h3>C. Returning user after a card-catalog change (fixed)</h3>
+<p>Resuming the first pass's run (written at <code>3ba9677af</code>) after main added card definitions is refused by design. The message used to name only one buffer and gave no next step:</p>
+<pre>etude: learner.safetensors: incompatible buffer name_candidates.definitions</pre>
+<p>The tempting remedy, a warm start from that run's last policy, is also refused (<code>checkpoint content binding differs ... run it from there</code>). The message now lists every changed buffer and gives the remedy that works:</p>
+<pre>etude: learner.safetensors: incompatible buffer name_candidates.definitions, name_candidates.program_rows,
+semantic_cards.definition_rows, ..., semantic_cards.tokens; the card catalog changed since the run started;
+resume from the revision that started the run</pre>
+<p>No attempt file or save was written. <code>test_resume_refuses_a_model_that_reads_its_inputs_differently</code> still passes (3 cases).</p>
+
+<h3>D. Profiling QK-normalized evaluation</h3>
+<p><code>experiments/eval_precision_profile.py capture --random-width 64 --heads 8 --deals 1 --slots 8 --device cpu</code> took 23 s and peaked at 680 MB RSS. The generated weights record <code>attention_qk_norm: true</code>. Then <code>replay --variant float32 --limit 8 --profile-calls 2</code>:</p>
+<pre>"profile_estimated_bucket_mean_seconds": {"attention": 0.263, "linear_and_mlp": 0.0215, "other": 0.0137, ...}
+profile.json: 16 policy.attention spans around aten::scaled_dot_product_attention</pre>
+<p>Attention time is attributed on the functional path that QK normalization takes.</p>
+
+<h3>Outcome of the second pass</h3>
+<ul>
+<li>Works: the record, resume and attempt history; the deadline check; profiler attribution with the new default.</li>
+<li>Fixed: the refusal after a catalog change now says why and what to do.</li>
+<li>Not checked: resuming a pre-refactor save on the current catalog. No such save exists, because every earlier QA home predates main's card changes. The refactor passes the same <code>canonical_json(setup_payload(...))</code> value, and fresh and old headers decode to the same canonical form.</li>
+<li>Still rough, from before this branch (<code>655e9daa2</code>): a profiler capture that fails after generating weights leaves <code>&lt;batches&gt;.safetensors</code> behind, and the retry refuses until someone deletes it.</li>
+</ul>
+
+<h2>First pass</h2>
 <h2>1. Fresh run writes an explicit record</h2>
 <p><code>etude train manabot/recipes/local.py --experiment qa629 --until updates=1</code> (7 s). The record appears at <code>out/runs/qa629/_training/{config.json, attempts/0.json}</code>. The documented <code>jq</code> readout:</p>
 <pre>{"seed": 0, "backend": "torch", "started_at_update": 0, "qk_norm": true,
@@ -36,7 +76,7 @@
 <p><code>/api/opponents</code> listed the new default-model checkpoint, the base-written one, the MLX child and the hosted released u1000 policy, all <code>available: true</code>. A game against the new checkpoint ran to turn 8: the bot cast spells, created an Ally token and attacked. The server logged no errors.</p>
 <img src="qa-academy-game.png" alt="Academy game against the new-qk checkpoint at turn 8" width="900">
 
-<h2>Outcome</h2>
+<h2>Outcome of the first pass</h2>
 <ul>
 <li><b>Works:</b> explicit records and hypers; exact replication from <code>config.json</code> (plain and warm-started); resume; loud refusal of pre-change saves, which now names their commit; old checkpoints load, list and warm-start; MLX child; Academy play.</li>
 <li><b>Not reached:</b> a real <code>etude continue</code> child (it needs a launched parent in a launcher pool, and local <code>launcher.sqlite</code> is uninitialized), so the <code>inputs/state-&lt;sha256&gt;/</code> archive and the continuation source key were not exercised here. Pass 11 covered them through the local Etude CLI. Sampled <code>UniformDecks</code> rosters (the Elemental/TLA recipes) were not run; <code>local</code> uses a fixed match.</li>

@@ -154,9 +154,18 @@ def decode_inputs(value: dict[str, object]) -> AdmittedSetup | TrainingInputs:
 
 
 def resume_buffers(saved: Mapping[str, object], built: Mapping[str, object]) -> None:
-    for key in sorted(saved.keys() | built.keys()):
-        if key not in built or saved.get(key) != built[key]:
-            raise ValueError(f"learner.safetensors: incompatible buffer {key}")
+    """Refuse a resume whose lookup buffers (card and name tables) changed."""
+    differ = [
+        key
+        for key in sorted(saved.keys() | built.keys())
+        if key not in built or saved.get(key) != built[key]
+    ]
+    if differ:
+        raise ValueError(
+            f"learner.safetensors: incompatible buffer {', '.join(differ)}; "
+            "the card catalog changed since the run started; resume from the "
+            "revision that started the run"
+        )
 
 
 def resume_setup(
