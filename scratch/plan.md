@@ -1,7 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01. Passes 1–22 are built. Local release acceptance is recorded
-below. PR #696 runs the release and CI jobs.
+Status 2026-12-01. Passes 1–22 are built. Local release acceptance and PR #696
+results are recorded below.
 Choices are marked **[review]**.
 
 ## Done when
@@ -273,6 +273,13 @@ The hook lists this checkout, the daemon loaded it, and the seed record names
 Rust sources. Strict Clippy exits 101 on four existing `managym-state` lints.
 Pass 22 changes no Rust source.
 
+PR #696 head `27f7d276c` passed [CI](https://github.com/loopflowstudio/manabot/actions/runs/46831485159)
+and [Release packages](https://github.com/loopflowstudio/manabot/actions/runs/46831485052),
+including Ubuntu and macOS install checks on Python 3.12 and 3.13. Ubuntu
+[Rust Tests](https://github.com/loopflowstudio/manabot/actions/runs/46831485159/job/143289629050)
+passed in 601 s from job start to job end (572 s in the test step), exceeding
+the 480 s budget by 121 s.
+
 ## Operational boundary
 No synthetic load; record 1-min load at command boundaries and report CPU-s
 beside wall s. `CARGO_BUILD_JOBS=2`, one Cargo invocation per target, check disk
@@ -295,8 +302,8 @@ machines, or modify `mini-heart`.
 - **LOO-1142** (reviews 3–18, File Task) owns nested target discovery, a multi-workspace `status` schema and
   target overrides, including seeding a configured alternate `target-dir` (review 18). After it merges, reinstall the hook and check `status --json`
   for `seed.target == "managym/target"` and Cargo reuse on a fresh checkout.
-- **Ubuntu `Rust Tests` 480 s budget**: measure from job start to job end on
-  PR #696. The budget is independent of the test result.
+- **Ubuntu `Rust Tests` 480 s budget**: PR #696 missed the budget by 121 s.
+  Investigating and reducing that runtime remains deferred.
 - **Router coverage beyond Pass 22**: observation-adjacent paths the planner
   still sends to the fallback; CI's full suites catch them. File a Task if a
   review shows the fallback missing a promised check.
