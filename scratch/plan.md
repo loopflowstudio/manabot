@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–15 are built. Review 12, release acceptance and PR CI follow.
+Status 2026-12-01: Passes 1–15 are built. Review 12 (`54d5b5d23`) queues Pass 16; release acceptance and PR CI follow.
 Choices are marked **[review]**.
 
 ## Done when
@@ -150,18 +150,27 @@ Choices are marked **[review]**.
 - `0178c2a37`, `8fc7d3d9f`: Cargo active targets, Rust before Maturin/pytest, staged slot outputs. Scoped verifier passed 36 Rust + 108 Python tests (93.99 wall s native rebuild, 23.25 s warm). Disposable-workspace probes in git (`e2f6175bd`).
 
 ### Pass 15 — Done
-- `7f3852e27`, `e3847e3c5`: live slot rollback APIs, shared Cargo card ownership, and one card-package nextest list and run. The catalog guard consumes CI's existing JUnit report. The verifier and current benchmark check nextest inventories by binary.
-- Real nextest passed both binaries after moving `h_l` outside the card package and deleting the old root. The guard, verifier and benchmark rejected an unrelated `lea` module and a conditional mount. A mounted module with only an ignored test also failed the verifier with no receipt. Passed 146 focused infrastructure tests, 37 vector Rust tests and 53 Python snapshot and capacity tests after a CPython 3.13 dev wheel build. Ruff and workflow lint passed.
-- Warm comparison on the M4 Max used the Pass 14 executor and the batched executor over the same built binaries and the same 20 tests (`catalog/scryfall`, `h_l/lea`). Three alternating pairs after warmup, two Cargo jobs and two test threads. Timings cover inventory checks and test execution. Planning and the initial build are outside the sample. One-minute load was 62.26 at every measured boundary.
+- `7f3852e27`, `e3847e3c5`: Cargo active-target card ownership shared by guard, verifier and benchmark; one card-package nextest list and run; CI guard reads existing JUnit; live slot rollback APIs. Warm executor median 0.658 → 0.378 wall s (3 alternating pairs, same 20 tests, load 62.26). Table in `049d7bb4a`. Review 12 confirms ownership lines up, so choice 1b (reject remaps) is not needed.
 
-  | Pair | Per-binary wall s | Batched wall s | Per-binary CPU-s | Batched CPU-s |
-  |---|---:|---:|---:|---:|
-  | 1 | 0.687 | 0.359 | 0.683 | 0.465 |
-  | 2 | 0.658 | 0.378 | 0.677 | 0.474 |
-  | 3 | 0.631 | 0.419 | 0.683 | 0.479 |
-  | Median | 0.658 | 0.378 | 0.683 | 0.474 |
-
-- Reviews 9–11 reopened card test ownership. If review 12 finds it still split, reject target remaps (choice 1b). Release acceptance, the hook reinstall and the Rust Tests budget on PR #696 are deferred.
+### Pass 16 — Next: shared card code reaches behavior tests; witnesses are obligations
+Review 12 (`54d5b5d23`) choices 1a and 2a. Both are `Fix here`.
+1. **Shared executable card input selects behavior targets** (`scripts/verify_plan.py:142` `card_check`).
+   Today `managym/cards/shared/**`, `tokens.rs` and other non-set `src/*.rs` fall to
+   `whole.add("catalog")`. Route shared code and tokens to every active card target
+   whole (the existing batched run); keep printings-only data (`reprints.tsv`,
+   `boosters.tsv`, other printing metadata) on catalog alone; set files keep module
+   filtering. Not per-function reach (1b): duplicates Rust dependency info, and a
+   missed mapping yields green receipts. Regression in `tests/infra/test_verify_plan.py`:
+   a shared helper change selects the behavior targets, and with the disposable
+   workspace a broken shared value fails the run naming the LEA test and writes no receipt.
+2. **`CATALOG_MODULES` are required before discovery** (`scripts/card_tests.py:18,145`).
+   Require each named module's file and its owning Cargo target to exist and mount it
+   before merging discovered set behavior files, so deleting `observability.rs` with its
+   root fails the standalone guard, CI's JUnit path and the verifier. A valid target
+   move with the witness mounted still passes. Set behavior files stay optional.
+3. Preview (`plan`) and receipt show the widened selections unchanged in form.
+Teaches: whether conservative shared selection keeps local card verification within
+the warm budget (time the batched run on a `shared/` edit; one sample, record load).
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
@@ -187,7 +196,7 @@ reserve, remove disposable worktrees at once. Don't change the sccache cap, rent
 machines, or modify `mini-heart`.
 
 ## Deferred findings
-- **Release check** after Pass 15: acceptance commands above, then CI on PR #696.
+- **Release check** after Pass 16: acceptance commands above, then CI on PR #696.
 - **Split 2 `managym-agent`** (own stacked Task after Pass 3 is measured): extract
   upper `agent/` (`env`, `vector_env`, `rollout_pool`, `heuristic`,
   `observation_{encoder,layout,json,rows,limits,extents}`, `effect_execution`, ~21k
@@ -200,7 +209,7 @@ machines, or modify `mini-heart`.
 - **PyO3 feature transition** (review Q3 → 3a, deferred): before any Split 1 step 2,
   measure a paired test-to-`maturin develop` workload that rebuilds the engine's
   Python feature variant. Own Task if wanted.
-- **LOO-1142** (reviews 3–9, File Task; status unverifiable locally at review 9) owns nested target discovery, a multi-workspace `status` schema and
+- **LOO-1142** (reviews 3–12, File Task; status unverifiable locally at review 12) owns nested target discovery, a multi-workspace `status` schema and
   target overrides. After it merges, reinstall the hook and check `status --json`
   for `seed.target == "managym/target"` and Cargo reuse on a fresh checkout.
 - **Ubuntu `Rust Tests` 480 s budget**: CI on PR #696 (preflight pending at

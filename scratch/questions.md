@@ -121,3 +121,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     catalog guard can check runnable modules without a second build or test run.
     The benchmark keeps timed Cargo artifact reporting and checks the warmed
     nextest inventory after each timed current-revision test.
+32. **Twelfth concept review** (`54d5b5d23`): shared card code and token edits
+    run every active card behavior target in the existing batch (1a, not deriving
+    narrower reach from Cargo's dependency graph); `CATALOG_MODULES` stay required
+    obligations that survive file and target deletion, while valid target moves pass
+    (2a, not optional witnesses). Both are Pass 16.
