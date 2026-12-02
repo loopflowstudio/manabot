@@ -1353,12 +1353,22 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::YouCycleThis,
         TriggerCondition::Blocks {
             subject: this(),
-            per: Per::Object,
+            attacker: None,
+        },
+        TriggerCondition::Blocks {
+            subject: this(),
+            attacker: Some(CardPredicate::default()),
         },
         TriggerCondition::BecomesBlocked {
             subject: this(),
-            by: CardPredicate::default(),
-            per: Per::Batch,
+            by: None,
+        },
+        TriggerCondition::BecomesBlocked {
+            subject: this(),
+            by: Some(CardPredicate {
+                colors_any: vec![Color::White],
+                ..Default::default()
+            }),
         },
         TriggerCondition::WasCast {
             condition: enters(),
@@ -2446,6 +2456,16 @@ fn every_trigger_condition_and_ability_reaches_the_learning_tokens() {
                 "{name}"
             );
         }
+        let (field, present) = match condition {
+            TriggerCondition::Blocks { attacker, .. } => ("attacker", attacker.is_some()),
+            TriggerCondition::BecomesBlocked { by, .. } => ("by", by.is_some()),
+            _ => continue,
+        };
+        assert_eq!(
+            tokens.contains(&(TokenKind::Field, name_value(field))),
+            present
+        );
+        assert!(!tokens.contains(&(TokenKind::Field, name_value("per"))));
     }
 }
 

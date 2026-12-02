@@ -1402,11 +1402,17 @@ impl Game {
                 }
             }
             (
-                TriggerCondition::Blocks { subject, per },
+                TriggerCondition::Blocks { subject, attacker },
                 GameEvent::BlocksAssigned { assignments },
             ) => {
+                let source = self.state.permanent_of(source_object);
                 let mut seen = BTreeSet::new();
-                for (attacker, blockers) in assignments {
+                for &(attacking, ref blockers) in assignments {
+                    if attacker.as_ref().is_some_and(|predicate| {
+                        !self.permanent_matches_with_source(attacking, predicate, source)
+                    }) {
+                        continue;
+                    }
                     for &blocker in blockers {
                         if self.subject_matches_permanent(
                             subject,
@@ -1414,21 +1420,22 @@ impl Game {
                             source_controller,
                             blocker,
                         ) {
-                            match per {
-                                Per::Object => emit(TriggerMember::Blocking(*attacker)),
-                                Per::Batch if seen.insert(blocker) => {
+                            match attacker {
+                                Some(_) => emit(TriggerMember::Blocking(attacking)),
+                                None if seen.insert(blocker) => {
                                     emit(TriggerMember::Blocking(blocker))
                                 }
-                                Per::Batch => {}
+                                None => {}
                             }
                         }
                     }
                 }
             }
             (
-                TriggerCondition::BecomesBlocked { subject, by, per },
+                TriggerCondition::BecomesBlocked { subject, by },
                 GameEvent::BlocksAssigned { assignments },
             ) => {
+                let source = self.state.permanent_of(source_object);
                 for (attacker, blockers) in assignments {
                     if !self.subject_matches_permanent(
                         subject,
@@ -1438,16 +1445,15 @@ impl Game {
                     ) {
                         continue;
                     }
-                    for &blocker in blockers {
-                        if self.permanent_matches_predicate(blocker, by) {
-                            match per {
-                                Per::Object => emit(TriggerMember::Blocking(blocker)),
-                                Per::Batch => {
-                                    emit(TriggerMember::Blocking(*attacker));
-                                    break;
+                    match by {
+                        Some(predicate) => {
+                            for &blocker in blockers {
+                                if self.permanent_matches_with_source(blocker, predicate, source) {
+                                    emit(TriggerMember::Blocking(blocker));
                                 }
                             }
                         }
+                        None => emit(TriggerMember::Blocking(*attacker)),
                     }
                 }
             }

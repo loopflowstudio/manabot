@@ -25,3 +25,8 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
     Pass 3. Bounded named searches retain their existing decline behavior.
     A search for all matches keeps its inspection prompt even when its
     name is undefined.
+12. The MTG-588 sync through `57d537d90` keeps Fling and adopts the parent's
+    counterpart predicate for Wall of Tears. It keeps the library redirect
+    token aliases and drops the retirement for the branch-only
+    `KeywordAction::Cycle`. Parent notes remain at
+    `57d537d90:scratch/questions.md`.

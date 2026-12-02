@@ -1,7 +1,7 @@
 //! Stronghold.
 use managym_state::{
     ability::{
-        Ability, Aggregate, Effect, ObjectProperty, ObjectSelector, Per, Scope, TargetSpec,
+        Ability, Aggregate, Effect, ObjectProperty, ObjectSelector, Scope, TargetSpec,
         TriggerCondition, TriggerSubject,
     },
     card::{
@@ -92,7 +92,7 @@ fn wall_of_tears() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Blocks {
                     subject: TriggerSubject::This,
-                    per: Per::Object,
+                    attacker: Some(CardPredicate::default()),
                 },
                 intervening_if: None,
                 effects: vec![Effect::CreateDelayedTrigger {

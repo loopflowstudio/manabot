@@ -18,8 +18,10 @@ first:
     why: Exact source ownership of continuous effect durations
   - path: managym/src/flow/zones.rs
     why: Two graveyard card arrivals from one meld departure
+  - path: managym/cards/src/sth.rs
+    why: Fling's sacrifice and the counterpart predicate on Wall of Tears
   - path: managym/tests/rules/cr_509_blockers.rs
-    why: Plain and per-blocker triggers on a double block
+    why: Plain and counterpart-qualified block triggers used by CR 700.1
   - path: managym/cards/tests/cards/uds.rs
     why: Required and optional matches in the Splinter example
   - path: managym/cards/tests/cards/tmp.rs

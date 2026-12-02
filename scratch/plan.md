@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1 and 2 and the search and library slice of Pass 3 are complete. Its MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. The parent Task's follow-up review is recorded at `58021cfde:scratch/plan.md`. See [the report](report.md) for counts and first runs.
+**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1 and 2 and the search and library slice of Pass 3 are complete. Its MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. The parent Task's follow-up review at `57d537d90:scratch/plan.md` includes the block-trigger counterpart predicates and refreshed MTG-588 receipts. See [the report](report.md) for counts and first runs.
 
 ## User-visible outcome
 
@@ -31,7 +31,7 @@ Settled direction from the updated MTG-589 Task brief and Jack Heart's steer com
 7. **Spell copies keep sacrifices and drop mana only.** `copy_stack_object` (`managym/src/flow/retarget.rs:341-351`) uses `PaymentReceipt::without_mana`, which clears mana and keeps `contributions` and life. No ledger example covers life paid as a cost. *Passed over*: clearing life too, which the name would hide. (Question 3.)
 8. **Pass 3 vocabulary follows the existing grammar** (findings 1–2 and the vocabulary list):
    - "If {G} was spent" is `EffectValue::ManaSpentToCast` narrowed by color, compared with `Condition::Compare`; no `Condition::ManaColorSpent`.
-   - `Crews`, `Transforms`, `BecomesBlocked` are events `{ subject: TriggerSubject, per, .. }` like `Attacks`, so descriptions and tokens come from the one template.
+   - `Crews` and `Transforms` are events `{ subject: TriggerSubject, per, .. }` like `Attacks`. The inherited `Blocks.attacker` and `BecomesBlocked.by` predicates distinguish plain declarations from occurrences that bind each matching counterpart.
    - Gravebane Zombie folds into one `Redirect::OwnerLibrary { end }` replacing `OwnerLibraryShuffled { reveal }` with a rename entry. *Alternative for review*: add `OwnerLibraryTop` and leave the fold separate; passed over because it is a second hashed name for one destination.
    - Telepathy's cost follows `ForageOr`'s shape (`RevealOr(ManaCost)`-style); a general alternative cost is separate.
    - `StaticAbility::UseToughnessIfGreater` takes an affected-creature predicate; `ReuseExhaustOnceEachTurn` stays one rule.

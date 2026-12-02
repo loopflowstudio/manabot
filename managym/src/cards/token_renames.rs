@@ -18,7 +18,6 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/Redirect::OwnerLibraryShuffled",
         Some("/Redirect::OwnerLibrary"),
     ),
-    (Variant, "KeywordAction::Cycle", None),
     (
         Variant,
         "ReplacementEffect::PreventCombatDamageToOrFromSelf",

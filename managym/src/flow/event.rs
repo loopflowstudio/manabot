@@ -188,7 +188,8 @@ pub enum GameEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         permanent_defenders: Option<Box<Vec<(ObjectEventRef, ObjectEventRef)>>>,
     },
-    /// The attackers and their blockers from one declaration, for rules triggers (CR 509.3).
+    /// Each blocked attacker and its nonempty list of blockers from one
+    /// completed declaration, for rules triggers (CR 509.3).
     BlocksAssigned {
         assignments: Vec<(PermanentId, Vec<PermanentId>)>,
     },
