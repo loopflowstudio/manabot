@@ -1,0 +1,80 @@
+<h1>MTG-588 concept review</h1>
+<p>This review covers the rules-example ledger and the engine concepts its core examples introduce. It compares <code>ae6893e5a</code> with its integrated base <code>ea3c1fffa</code> and checks the predicate design now on <code>origin/main</code> at <code>8a44f87b9</code>. The new play-rule and library-access records warranted another pass.</p>
+
+<p><strong>The biggest mismatch is library-top identity.</strong> The engine correctly remembers which card players saw after Melek leaves. When Melek returns, it gives the card the same exact object identity. CR 401.6 requires a new object when the same top card is revealed again after concealment. The current code uses remembered printing to detect a reveal, even though printing, visibility, and identity answer different questions. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">November 6, 2026 Comprehensive Rules, CR 401.5–6</a></p>
+
+<h2>Melek leaves and returns</h2>
+<ol>
+  <li><strong>Normal.</strong> Melek reveals a Bear Cub on top of the library. Both players can see the exact object. A hidden-world sample preserves that visible card. Drawing twice while Melek remains active records each draw as known to the opponent, as the existing card test shows.</li>
+  <li><strong>Concealment.</strong> Move Melek to hand. The opponent can still remember Bear Cub at position zero because the library order did not change. The native observation now omits its exact card row.</li>
+  <li><strong>Recovery.</strong> Return Melek to the battlefield. The opponent should see a fresh appearance for the same physical Bear Cub. A focused run through the native zone-move and observation paths showed the original observation ID returning. The native object also stayed at slot 1, generation 0.</li>
+  <li><strong>Counterexamples.</strong> Two effects that keep the card continuously public must preserve its appearance when one ends. A controller-only look must keep its existing private behavior. Distinct copies of the same printing must remain distinct. During cast, activation, or special-action choices, a new top must follow CR 401.5 visibility timing. A normal multi-card draw still exposes each departing top. <a href="https://magic.wizards.com/en/news/feature/commander-masters-release-notes">Wizards' Melek rulings</a></li>
+</ol>
+<pre><code>                  Observation ID    Remembered definition
+Before                     3                  101
+Concealed                  —                  101
+After                      3                  101  ← expected a fresh ID</code></pre>
+
+<h2>Do the concepts line up?</h2>
+<table>
+<thead><tr><th>What the player or card author knows</th><th>Engine owner</th><th>Match</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>A worked example has a test, a known bug, a mechanic it needs, or a scope reason</td><td>One ledger row and the guard's <code>Status</code></td><td>Yes</td><td>The guard resolves test paths through suite membership. Bug rows point to the ignored test that names the Task. Deferred examples have their own status.</td></tr>
+<tr><td>Only the chosen face qualifies for a cast route. An odd X can make an otherwise forbidden cast legal.</td><td><code>CastChoices</code>, <code>PlayRoute</code>, <code>permitted_priority_casts</code>, and <code>legal_x_values</code></td><td>Yes</td><td>Priority reuses the same admitted choices for offers and submission. Void Winnower's test checks both seats, the legal X set, and the damage after payment.</td></tr>
+<tr><td>A particular permanent's static restricts what a player can cast</td><td><code>CantCast { who, spells }</code> and <code>PlayerPlayRules.cast_prohibitions</code></td><td>No</td><td>The evaluated entry keeps the affected seat and drops the source the predicate API on <code>main</code> can require. The Void Winnower predicate works without source context.</td></tr>
+<tr><td>The library top is hidden, available to the controller, or public</td><td><code>LibraryTopAccess</code> on the layered board</td><td>Yes</td><td>A public grant subsumes a controller-only grant. The board result is a permission. Its execution still needs the reveal lifetime below.</td></tr>
+<tr><td>I remember its printing, and it is a new object when revealed again</td><td><code>LibraryKnowledge</code>, <code>record_revealed_library_top</code>, and <code>ObjectId</code></td><td>No</td><td>The reveal compares definitions at position zero. It has no record of the exact object's continuous public exposure.</td></tr>
+<tr><td>A white-black creature fails the nonblack filter</td><td><code>CardPredicate.not_colors</code> here, <code>none_of</code> on <code>main</code></td><td>No</td><td>Both express the same exclusion. Keep the ordinary color test inside the shared exclusion.</td></tr>
+<tr><td>A creature has no abilities after layers or in its last known state</td><td><code>no_abilities</code>, derived characteristics, and departed facts</td><td>Yes</td><td>The live and departed paths use their corresponding characteristics. The merged dependency scan needs to recurse through both predicate branches.</td></tr>
+<tr><td>A block declaration binds the creature named by the trigger wording</td><td><code>Blocks</code>, <code>BecomesBlocked</code>, and <code>TriggerMember::Combatant</code></td><td>Yes</td><td>The completed declaration supplies the subject and its counterparts. Card effects that change blocking outside declarations need their own event producer when implemented.</td></tr>
+<tr><td>This creature can't block at all</td><td><code>Restriction::CantBlock</code> and the old empty attacker predicate</td><td>No</td><td>The comments now name the intended spelling. The three existing definitions still use the other one.</td></tr>
+<tr><td>Cycling, delayed end-of-combat instructions, and loyalty costs</td><td><code>CardCycled</code> and <code>YouCycleThis</code>, <code>Effect::when_next</code>, and the signed loyalty delta on <code>PlayerPlayRules</code></td><td>Yes</td><td>Cycling dispatches the card's own trigger. Delayed effects capture the object at the time they are created. A layered loyalty modifier feeds both admission and payment.</td></tr>
+</tbody>
+</table>
+
+<h2>Finding 1 · Give the reveal transition one owner</h2>
+<p><strong>Fix here.</strong> Keep the layered visibility grant and the viewers' remembered positions. Record the interrupted reveal on the exact appearance until it is revealed again or leaves the library, even if a different card becomes top in between. Apply the transition in rules execution before computing or binding the next offers. Zone moves, cast completion, and published decisions then agree on the current appearance.</p>
+<lf-component name="before-after">
+  <slot name="before">
+    <p><strong>Built</strong></p>
+    <lf-file path="managym/src/flow/knowledge.rs" lines="125-161"></lf-file>
+  </slot>
+  <slot name="after">
+    <p><strong>Proposed</strong></p>
+    <pre><code>Layered grant and operation timing
+        ↓
+Synchronize exact top-card exposure
+  continuous reveal → keep the live appearance
+  reveal resumes on the same appearance → mint its successor
+        ↓
+Current object for offers and views
+Remembered printing for evidence and sampling</code></pre>
+  </slot>
+</lf-component>
+<p>The observation and hidden-world sampler should read the committed exposure together. Keep the physical card, its rank, and remembered printing through an appearance change. Bind library pins and other live references to the successor where required. Preserve the transition state across rollback and branch copies so replay reaches the same IDs. Do the ordinary no-effect work on the existing fast path. Verify the failing sequence, overlapping grants, and the first draw after completion. Add an assertion for the next public top after the original Chop Down or Giant Killer cast finishes.</p>
+<lf-file path="managym/src/flow/selection_sampling.rs" lines="431-445"></lf-file>
+<lf-diff path="managym/src/flow/statics.rs" lines="319-338"></lf-diff>
+
+<h2>Finding 2 · Use the shared predicate model during sync</h2>
+<p><strong>Fix here.</strong> The dry merge with <code>8a44f87b9</code> reports conflicts in the predicate, layering, combat, observation, and receipt paths. Use <code>none_of</code> over the existing color check for CR 608.2j and drop the proposed <code>not_colors</code> field and its token. Keep <code>no_abilities</code> and even mana value as positive facts. Have dependency and matching paths traverse both <code>any_of</code> and <code>none_of</code> and keep the white-black resolution test as the witness. <a href="https://github.com/loopflowstudio/manabot/commit/8a44f87b93e18e5b3760893c214fc79189bbe5af">Predicate change on main</a></p>
+<lf-diff path="managym/state/src/predicate.rs" lines="76-89"></lf-diff>
+<p>Keep the per-seat index for <code>CantCast</code> and retain its exact source alongside the predicate. Use the same cast characteristics, including the selected face and X, when matching restrictions in the offer path, during resolution, and at submission. The alternative is to forbid library and casting rules from specifying source-relative predicates in the catalog, which would discard expressiveness the engine now provides through <code>Asker</code>. Regenerate the current fixtures and receipts after the sync and run the pinned-pilot and Engine Budget checks against that revision.</p>
+<lf-file path="managym/src/flow/statics.rs" lines="579-591"></lf-file>
+<lf-file path="managym/src/flow/play.rs" lines="74-85"></lf-file>
+
+<h2>Finding 3 · Finish the existing cast oracle</h2>
+<p><strong>Fix here.</strong> The Horde half of the CR 601.3e example test checks its offer and selects it, then stops. Finish paying for Giant Killer and assert the front face reaches the stack from the library. The Melek half already supplies the target and pays. Apply the same source-zone and face assertions to that half, alongside its copy-trigger check. This exercises the boundary where the old top departs and the new one becomes visible.</p>
+<lf-file path="managym/cards/tests/cards/dgm.rs" lines="151-168"></lf-file>
+
+<h2>Separate outcomes</h2>
+<ul>
+  <li>Move the three old unconditional blocking definitions to <code>Restriction::CantBlock</code> and remove the empty-predicate fallback. Their serialized programs feed checkpoint tokens, so migrate them with the token and pinned-pilot checks in the existing Task. <a href="https://linear.app/loopflow/issue/MTG-649/use-one-static-rule-for-creatures-that-cant-block">MTG-649</a></li>
+  <li>The declared-blocker triggers cover the current event producer. When an effect first forces a creature to block or puts a creature onto the battlefield blocking, that work must emit the corresponding CR 509.3a–d occurrence and distinguish being blocked by a creature from being blocked by a direct effect.</li>
+  <li>The ledger's three ignored examples remain tied to the transient state-trigger and unnamed token rules already tracked. <a href="https://linear.app/loopflow/issue/MTG-611/detect-state-triggers-during-resolution-under-cr-6038">MTG-611</a> and <a href="https://linear.app/loopflow/issue/MTG-612/derive-unnamed-token-names-under-cr-1114">MTG-612</a></li>
+</ul>
+
+<h2>Review questions</h2>
+<ol>
+  <li><strong>Where should the reveal lifetime be owned?</strong> Recommend a rules-state transition shared by zone moves and operation completion. A publication-only fix would leave draws and other changes between decisions with mismatched identities.</li>
+  <li><strong>Which cast-predicate context survives layering?</strong> Recommend carrying the static source in the per-seat index and using <code>Asker</code> on every cast path. Keep permission indexing and the authored rule's source together before the new vocabulary ships.</li>
+</ol>
