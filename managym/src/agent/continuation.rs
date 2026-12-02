@@ -1604,6 +1604,18 @@ pub(crate) struct StackAssociations {
     ability_rows: std::collections::HashMap<i32, usize>,
 }
 
+/// Historical captures have no stack frame joins. A witnessed stack is complete.
+pub(crate) fn require_complete_stack_association(
+    linked_frames: usize,
+    stack_count: usize,
+) -> Result<(), &'static str> {
+    if linked_frames == 0 || linked_frames == stack_count {
+        Ok(())
+    } else {
+        Err("invalid continuation stack association: missing stack frame")
+    }
+}
+
 /// Check that separately captured frames describe the same public stack.
 pub(crate) fn stack_associations(
     obs: &super::observation::Observation,
@@ -1665,6 +1677,7 @@ pub(crate) fn stack_associations(
             Ok(Some(slot))
         })
         .collect::<Result<_, _>>()?;
+    require_complete_stack_association(seen.len(), obs.stack_objects.len())?;
     Ok(associations)
 }
 

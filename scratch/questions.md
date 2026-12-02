@@ -136,3 +136,6 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     so JSON recovery, packed preparation and text share one admission.
     Alternative passed over: fill missing frame IDs by position (ambiguous
     under valid reorders).
+32. Use the same ability alias in the stack summary and continuation
+    relations. Check completeness on packed header joins as well, since a
+    packed archive can be opened without its original viewer JSON.

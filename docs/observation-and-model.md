@@ -320,12 +320,15 @@ this decision.**
   stack. A repriced activation keeps its printed program, including the
   printed cost tokens. The payment frame carries the actual price. Stack
   frames join packed stack rows through the stack object's public identity.
-  Restoring separately captured frames checks that identity, the kind, source
-  definition and selectors. Text capture recovery uses the same association
-  in public stack order. Historical frames without identities keep positional
-  text recovery and the stack row's numeric selectors. Target relations for
-  abilities gather the particular stack entry, including copies or repeated
-  activations on the same source. Legacy policies gather the ability's source.
+  A capture with frame identities must associate every stack entry exactly
+  once. Viewer JSON recovery checks the identity, kind, source definition and
+  selectors. Packed preparation and archive recovery check that the joins
+  cover the stack. Text capture recovery uses the association in public stack
+  order. Target relations and text name the particular stack entry, including
+  copies or repeated activations on the same source. Historical frames without
+  identities keep positional text recovery and the stack row's numeric
+  selectors. Text targets without a stack identity and legacy policies use
+  the ability's source.
 - **Retained programs.** Spells with different effective rules, triggers with
   inline or composed effects, and activations whose non-mana costs, effects or
   origin differ from their printed row carry the effects they run.

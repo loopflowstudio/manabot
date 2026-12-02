@@ -644,6 +644,11 @@ class _Renderer:
             return self.definition(reference.definition) + " (no current object link)"
         return "unavailable or expired object"
 
+    def clause_target(self, target: managym.ClauseTarget) -> str:
+        if target.stack_object_id is not None:
+            return self.name(target.stack_object_id)
+        return self.fact_reference(target.reference)
+
     def action_verb(self, action: managym.Action) -> str:
         # One action type covers both taps; the native flag says which.
         if action.action_type == managym.ActionEnum.TAP_FOR_COST:
@@ -846,7 +851,7 @@ class _Renderer:
             division = getattr(target, "division", 0)
             share = f"; assigned {division}" if division else ""
             details.append(
-                f"target {ordinal}, clause {target.clause + 1}: {self.fact_reference(target.reference)}{share}; "
+                f"target {ordinal}, clause {target.clause + 1}: {self.clause_target(target)}{share}; "
                 f"Legal when resolution began: {eligibility}"
             )
         if relation.context is not None:
@@ -1416,7 +1421,7 @@ class _Renderer:
                 raise TextEncodingError("stack/continuation order mismatch")
             # Shared native frames own exact target incarnations and clauses.
             targets = [
-                f"clause {target.clause + 1}: {self.fact_reference(target.reference)}"
+                f"clause {target.clause + 1}: {self.clause_target(target)}"
                 for target in stack_frame.targets
             ]
             source = self.fact_reference(stack_frame.source)

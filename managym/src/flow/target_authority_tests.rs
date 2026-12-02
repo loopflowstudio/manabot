@@ -498,8 +498,10 @@ fn conditional_trigger_retains_the_placed_clauses_through_suspension() {
 fn granted_activation_retains_its_program_during_suspended_resolution() {
     use crate::{
         agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_layout::relation, observation_rows::InputRows,
+            observation::Observation,
+            observation_encoder::{ObservationEncodeError, ObservationEncoderConfig},
+            observation_layout::relation,
+            observation_rows::InputRows,
         },
         state::{card::StaticAbility, stack_object::StackObject},
     };
@@ -559,9 +561,15 @@ fn granted_activation_retains_its_program_during_suspended_resolution() {
     for (target, stack_slot) in [(original, 3.0), (copy, 2.0)] {
         let mut targeted = branch.clone();
         targeted.push_spell_to_stack(bolt, player, vec![target], vec![], Default::default());
-        let obs = Observation::for_player(&targeted, player);
+        let mut obs = Observation::for_player(&targeted, player);
         let rows = InputRows::read(&obs, &config).unwrap();
         assert_eq!(rows.row("relations", 1)[relation::STACK], stack_slot);
+        obs.continuation[0].stack_object_id = None;
+        assert!(matches!(
+            InputRows::read(&obs, &config),
+            Err(ObservationEncodeError::Unrepresentable(reason))
+                if reason == "invalid continuation stack association: missing stack frame"
+        ));
     }
     let stacked = Observation::for_player(&game, player);
     let program = stacked.continuation[0].program.clone();

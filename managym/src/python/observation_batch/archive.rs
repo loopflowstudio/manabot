@@ -3,6 +3,7 @@
 //! All indexing below follows layout-derived widths and bounds checked on borrowed bytes.
 use super::{FrozenTable, ObservationBatch, ObservationLayout, PackedTableLayout};
 use crate::agent::{
+    continuation::require_complete_stack_association,
     observation_encoder::{ActionOverflow, FactKind},
     observation_extents::{joins, Join},
     observation_layout::{
@@ -532,6 +533,8 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
             "invalid continuation frame reference",
         )?;
     }
+    require_complete_stack_association(stack_frames.len(), stack_count)
+        .map_err(PyValueError::new_err)?;
     for (key, col) in [
         ("relations", relation::PARENT),
         ("actions", action::CONTINUATION),

@@ -1,6 +1,7 @@
 """Continuation programs follow native frame and viewer-safe reference joins."""
 
 from dataclasses import replace
+from hashlib import sha256
 import json
 from pathlib import Path
 
@@ -18,7 +19,7 @@ from manabot.backends.torch.checkpoint import (
 )
 from manabot.backends.torch.learner import Learner as TorchLearner
 from manabot.backends.torch.policy import ActorCritic, ObjectEncoder, PolicyInference
-from manabot.env.observation import ObservationSpace, encode_policy_batch
+from manabot.env.observation import ObservationSpace, columns, encode_policy_batch
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.model.architecture import architecture_identity
 from manabot.model.writer_catalog import writer_catalog
@@ -28,6 +29,11 @@ from manabot.policy.checkpoint import canonical_parameters
 from manabot.policy.prepare import Prepared, reference_distribution
 from manabot.policy.protocol import Precision, Settings, Targets
 from manabot.semantic.learning import TOKEN_KINDS
+from manabot.semantic.text_observation import (
+    TextEncodingError,
+    capture_text_decision,
+    render_decision,
+)
 from manabot.verify.text_observation import priority_root
 import managym
 from tests.fixtures.observation_rows import observation_arrays, pack_rows, packed_batch
@@ -446,6 +452,74 @@ def test_targeted_abilities_on_one_source_join_distinct_stack_rows(
     )
     legacy = ActorCritic(space, ModelConfig(explicit_joins=False))
     assert legacy.prepare(archived).relation_objects[1][1] < focus
+
+    live = capture_text_decision(env)
+    alias = f"S{stack_slot + 2}"
+
+    def stack_lines(text: str) -> str:
+        return text.split("Stack (native order, top to bottom):\n", 1)[1].split(
+            "\n\n", 1
+        )[0]
+
+    payload = json.loads(live.capture_json)
+    frames = payload["frames"]
+
+    def capture_with(frames: list[dict[str, object]]) -> str:
+        data = {key: value for key, value in payload.items() if key != "digest"}
+        data["frames"] = frames
+        data["digest"] = sha256(
+            json.dumps(
+                data, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+            ).encode()
+        ).hexdigest()
+        return json.dumps(data)
+
+    stack = stack_lines(live.text)
+    assert f"targets clause 1: {alias}." in stack
+    assert f"target 1, clause 1: {alias};" in live.text
+    assert render_decision(live.capture_json).text == live.text
+    assert stack_lines(render_decision(capture_with(frames[::-1])).text) == stack
+
+    error = "invalid continuation stack association: missing stack frame"
+    incomplete = [dict(frame) for frame in frames]
+    incomplete[0].pop("stack_object_id")
+    with pytest.raises(ValueError, match=error):
+        managym.Observation.from_json(
+            stacked.toJSON(), continuation_json=json.dumps(incomplete)
+        )
+    with pytest.raises(TextEncodingError, match=error):
+        render_decision(capture_with(incomplete))
+
+    # Bypass JSON admission to exercise the packed readers independently.
+    kind, stack_column, valid = columns("relations", "kind", "stack", "valid")
+    relations = observation_arrays(space, stacked)["relations"][None]
+    bolt_bend = (relations[..., kind] == 1) & (relations[..., stack_column] == 1)
+    assert bolt_bend.sum() == 1
+    relations[..., stack_column][bolt_bend] = 0
+    incomplete_batch = packed_batch(
+        batch,
+        {
+            "relations": pack_rows(
+                space, "relations", relations, relations[..., valid] == 1
+            )
+        },
+    )
+    with pytest.raises(ValueError, match=error):
+        model.prepare(incomplete_batch)
+    with pytest.raises(ValueError, match=error):
+        managym.ObservationBatch.from_bytes(incomplete_batch.to_bytes())
+
+    for frame in incomplete:
+        frame.pop("stack_object_id", None)
+    incomplete[0]["targets"] = [
+        {
+            key: value
+            for key, value in frames[0]["targets"][0].items()
+            if key != "stack_object_id"
+        }
+    ]
+    historical = render_decision(capture_with(incomplete))
+    assert "targets clause 1: P1 (Wildheart Invoker)." in stack_lines(historical.text)
 
 
 def test_saved_policy_reads_archived_inline_trigger(tmp_path: Path) -> None:

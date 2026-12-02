@@ -1,11 +1,12 @@
 //! Bind printed coordinates and retained clause markers while all IDs are on the host.
 
 use super::{Batch, Prepared, OBJECTS};
-use crate::agent::continuation::kind;
+use crate::agent::continuation::{kind, require_complete_stack_association};
 use crate::cards::tokens::printed_programs::{
     CatalogSliceKey, ACTIVATION_SLICE, SPELL_SLICE, TRIGGER_SLICE,
 };
 use crate::policy_input::read_i32;
+use std::collections::HashSet;
 
 #[derive(Default)]
 struct FrameProgram {
@@ -99,6 +100,8 @@ impl Batch<'_> {
         for row in 0..self.rows {
             let mut frames = Vec::<FrameProgram>::new();
             let mut asking = None;
+            let mut stack_frames = HashSet::new();
+            let stack_count = stacks.count(row);
 
             for (slot, relation) in relations.group(row).enumerate() {
                 let relation_kind = relation_kind.integer(relation);
@@ -146,8 +149,9 @@ impl Batch<'_> {
                     let stack = stack_link.map_or(0, |link| link.integer(relation));
                     if stack != 0 {
                         if stack < 1
-                            || stack as usize > stacks.count(row)
+                            || stack as usize > stack_count
                             || stack as usize > stack_cap
+                            || !stack_frames.insert(stack)
                         {
                             return Err("invalid packed continuation stack association".into());
                         }
@@ -178,6 +182,7 @@ impl Batch<'_> {
                     }
                 }
             }
+            require_complete_stack_association(stack_frames.len(), stack_count)?;
 
             for (slot, (action, focus)) in actions.group(row).zip(focus.group(row)).enumerate() {
                 let key = if offer_misses.integer(action) != 0 {

@@ -5257,19 +5257,13 @@ fn _stack_frame_indexes(
     if stack.frame_rows.is_empty() {
         return Ok(None);
     }
-    let mut indexes = vec![None; observation.stack_objects.len()];
+    let mut indexes = vec![0; observation.stack_objects.len()];
     for (frame, slot) in stack.frame_rows.into_iter().enumerate() {
         if let Some(slot) = slot {
-            indexes[slot] = Some(frame);
+            indexes[slot] = frame;
         }
     }
-    indexes
-        .into_iter()
-        .collect::<Option<Vec<_>>>()
-        .map(Some)
-        .ok_or_else(|| {
-            PyValueError::new_err("invalid continuation stack association: missing stack frame")
-        })
+    Ok(Some(indexes))
 }
 
 #[cfg(feature = "python")]

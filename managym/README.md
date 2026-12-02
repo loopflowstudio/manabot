@@ -832,9 +832,10 @@ is evidence, not execution authority; clones need their own live capture.
 Frozen viewer JSON omits continuation frames. To reconstruct a complete
 stateless policy observation, use
 `Observation.from_json(viewer_json, continuation_json=frames_json)`; the frames
-pass through the same canonical validator as retained decision captures. When
-stack identities are present, text recovery uses the validated association
-and keeps the frame order for parent references.
+pass through the same canonical validator as retained decision captures. A
+capture with stack frame identities must associate every stack entry exactly
+once. Text uses that association to render the public stack and preserves
+frame order for parent references.
 Neither input creates an executable decision binding.
 
 
