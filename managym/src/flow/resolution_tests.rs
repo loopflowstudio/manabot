@@ -3672,20 +3672,8 @@ fn retained_batch_inspection_finishes_entry_before_more_selection_or_ordering() 
                 object: entrant,
             },
         );
-        assert_eq!(
-            game.state.zones.zone_of(game.state.now(entrant)),
-            Some(ZoneType::Library)
-        );
-        assert!(matches!(
-            game.state.suspended_decision.as_ref().unwrap().decision,
-            Decision::OrderReplacement { .. }
-        ));
-        checked_command(&mut game, Action::ChooseMode { player, mode: 0 });
-        assert_eq!(
-            game.state.zones.zone_of(game.state.now(entrant)),
-            Some(ZoneType::Battlefield)
-        );
         if max_select == 2 {
+            // The first pick waits in the library for the rest of the selection.
             assert!(matches!(
                 game.state.suspended_decision.as_ref().unwrap().decision,
                 Decision::LookAndSelect { .. }
@@ -3696,6 +3684,21 @@ fn retained_batch_inspection_finishes_entry_before_more_selection_or_ordering() 
                     player,
                     object: looked[1],
                 },
+            );
+        }
+        assert_eq!(
+            game.state.zones.zone_of(game.state.now(entrant)),
+            Some(ZoneType::Library)
+        );
+        assert!(matches!(
+            game.state.suspended_decision.as_ref().unwrap().decision,
+            Decision::OrderReplacement { .. }
+        ));
+        checked_command(&mut game, Action::ChooseMode { player, mode: 0 });
+        for object in &looked[..max_select] {
+            assert_eq!(
+                game.state.zones.zone_of(game.state.now(*object)),
+                Some(ZoneType::Battlefield)
             );
         }
         assert!(matches!(
@@ -5108,6 +5111,12 @@ fn hidden_knowledge_private_selection_does_not_disclose_departing_position() {
                     object: *selected,
                 },
             );
+            // The pick waits in the library until the selection ends.
+            assert!(branch
+                .state
+                .zones
+                .contains(*selected, ZoneType::Library, player));
+            checked_command(&mut branch, Action::Decline { player });
             assert!(branch.state.zones.contains(
                 branch.state.zones.successor(*selected).unwrap(),
                 ZoneType::Hand,

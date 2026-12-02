@@ -202,22 +202,39 @@ impl Game {
         player: PlayerId,
         entry: ZoneEntry,
     ) {
-        let definition = self.state.entry_object(object).definition_id;
-        self.remember_decklist(player, &[object]);
-        self.emit(GameEvent::CardRevealed {
-            owner: player,
-            definition,
-        });
-        let before = self.state.players[player.0]
-            .known_hand
-            .get(&definition)
-            .copied()
-            .unwrap_or(0);
-        let moved = self.move_object_with_entry(object, ZoneType::Hand, entry);
-        if self.state.object(moved).is_ok()
-            && self.state.zones.contains(moved, ZoneType::Hand, player)
-        {
-            self.set_known_hand_count(player, definition, before + 1);
+        self.reveal_objects_to_hand(&[object], player, entry);
+    }
+
+    /// Reveal each card, then put them all into the hand in one move.
+    pub(crate) fn reveal_objects_to_hand(
+        &mut self,
+        objects: &[ObjectId],
+        player: PlayerId,
+        entry: ZoneEntry,
+    ) {
+        let definitions: Vec<_> = objects
+            .iter()
+            .map(|&object| self.state.entry_object(object).definition_id)
+            .collect();
+        self.remember_decklist(player, objects);
+        for &definition in &definitions {
+            self.emit(GameEvent::CardRevealed {
+                owner: player,
+                definition,
+            });
+        }
+        let moved = self.move_objects_with_entry(objects, ZoneType::Hand, entry);
+        for (moved, definition) in moved.into_iter().zip(definitions) {
+            if self.state.object(moved).is_ok()
+                && self.state.zones.contains(moved, ZoneType::Hand, player)
+            {
+                let before = self.state.players[player.0]
+                    .known_hand
+                    .get(&definition)
+                    .copied()
+                    .unwrap_or(0);
+                self.set_known_hand_count(player, definition, before + 1);
+            }
         }
     }
 
@@ -825,16 +842,41 @@ impl Game {
         to_zone: ZoneType,
         entry: ZoneEntry,
     ) -> ObjectId {
-        if !self.state.zones.is_latest(object) {
-            return object;
+        self.move_objects_with_entry(&[object], to_zone, entry)[0]
+    }
+
+    /// Move `objects` to `to_zone` in one simultaneous event, returning
+    /// where each went (itself when it was stale or didn't move).
+    pub(crate) fn move_objects_with_entry(
+        &mut self,
+        objects: &[ObjectId],
+        to_zone: ZoneType,
+        entry: ZoneEntry,
+    ) -> Vec<ObjectId> {
+        let live: Vec<ObjectId> = objects
+            .iter()
+            .copied()
+            .filter(|&object| self.state.zones.is_latest(object))
+            .collect();
+        if live.is_empty() {
+            return objects.to_vec();
         }
-        let event = self.zone_move_proposal(object, to_zone, entry);
-        let batch = self.event_batch(EventBinding::None, [event]);
-        self.complete_immediate_batch(batch)
-            .into_iter()
-            .next()
-            .and_then(|result| result.arrivals().next())
-            .unwrap_or(object)
+        let events: Vec<_> = live
+            .iter()
+            .map(|&object| self.zone_move_proposal(object, to_zone, entry.clone()))
+            .collect();
+        let batch = self.event_batch(EventBinding::None, events);
+        let results = self.complete_immediate_batch(batch);
+        objects
+            .iter()
+            .map(|&object| {
+                live.iter()
+                    .position(|&moved| moved == object)
+                    .and_then(|index| results.get(index))
+                    .and_then(|result| result.arrivals().next())
+                    .unwrap_or(object)
+            })
+            .collect()
     }
 
     pub(crate) fn zone_move_proposal(

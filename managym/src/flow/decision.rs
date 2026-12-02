@@ -4155,8 +4155,8 @@ impl Game {
         })
     }
 
-    /// Put every selected card into the hand or onto the battlefield at once,
-    /// so a state trigger (CR 603.8) sees only the finished selection, then
+    /// Put every selected card into the hand or onto the battlefield in one
+    /// event, so a state trigger (CR 603.8) sees only the finished selection, then
     /// the rest on the bottom of the library.
     fn finish_look_and_select(&mut self, mut suspended: SuspendedResolution) {
         let Decision::LookAndSelect {
@@ -4189,14 +4189,11 @@ impl Game {
                 suspended.frame.batch = Some(self.event_batch(EventBinding::None, moves));
             }
         } else {
-            for object in selected {
-                if reveal {
-                    self.reveal_object_to_hand(object, player, ZoneEntry::default());
-                } else {
-                    self.move_object(object, ZoneType::Hand);
-                }
+            if reveal {
+                self.reveal_objects_to_hand(&selected, player, ZoneEntry::default());
+            } else {
+                self.move_objects_with_entry(&selected, ZoneType::Hand, ZoneEntry::default());
             }
-            self.check_state_triggers();
         }
         let next = self.library_order_decision(player, rest, LibraryEnd::Bottom, random_order);
         self.continue_resolution(suspended.frame, next);
@@ -4205,10 +4202,7 @@ impl Game {
     /// Exile the named search's picks together, shuffle the searched library
     /// and continue the resolving instruction.
     fn finish_named_search(&mut self, owner: PlayerId, picked: &[ObjectId], frame: EffectFrame) {
-        for &object in picked {
-            self.move_object(object, ZoneType::Exile);
-        }
-        self.check_state_triggers();
+        self.move_objects_with_entry(picked, ZoneType::Exile, ZoneEntry::default());
         self.shuffle_library(owner);
         self.run_frame(frame);
     }

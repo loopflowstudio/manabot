@@ -903,9 +903,20 @@ fn cr_603_2d_an_additional_time_doubles_a_state_trigger() {
         &mut s,
         |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
     );
-    let stacked = stacked_triggers(&s);
-    assert_eq!(stacked.len(), 2);
-    assert!(stacked
+    // Two occurrences from Katara, waiting for her controller to order them.
+    let state = &s.game().state;
+    let placement = state.trigger_placement.as_deref();
+    let waiting: Vec<_> = state
+        .pending_triggers
         .iter()
-        .all(|(_, from)| *from == Some(card_of(&s, katara))));
+        .chain(
+            placement
+                .into_iter()
+                .flat_map(|p| p.remaining.iter().chain(&p.placing)),
+        )
+        .collect();
+    assert_eq!(waiting.len() + state.stack_objects.len(), 2);
+    assert!(waiting
+        .iter()
+        .all(|trigger| trigger.source_ref() == Some(card_of(&s, katara))));
 }
