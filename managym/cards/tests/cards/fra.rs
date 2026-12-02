@@ -1,4 +1,4 @@
-use super::sos::cast_prepared_insets;
+use crate::cast_prepared_insets;
 
 #[test]
 fn prepared_insets_cast_from_exile() {
@@ -106,7 +106,10 @@ fn heartwood_mana_pays_its_prepared_spell_but_no_hand_spell() {
         assert_eq!(restored.to_json(), obs.to_json());
     }
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Heartwood").len(), 2);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Heartwood Token").len(),
+        2
+    );
 }
 
 /// Codie copies a spell cast from a prepared copy. Its copy is not a prepared
@@ -160,7 +163,10 @@ fn codie_copies_prepared_spells_and_prepares_each_creature() {
     resolve_top(&mut s);
     assert_eq!(prepared_spells(&s), [true, false]);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Heartwood").len(), 2);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Heartwood Token").len(),
+        2
+    );
     assert!(tethers(&s).is_empty());
 
     let ogre = crate::support::game::move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Hand);
@@ -241,9 +247,11 @@ fn theorist_loyalty_is_paid_before_resolution_and_shared_across_abilities() {
     assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 6);
     activate(&mut s, jace, 0);
     assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 7);
-    assert!(s.battlefield_permanents_named(0, "Illusion").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Illusion Token")
+        .is_empty());
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Illusion").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Illusion Token").len(), 2);
     assert!(!(0..3).any(|index| offers_ability(&mut s, jace, index)));
     let obs = Observation::for_player(s.game(), PlayerId(0));
     let row = obs
@@ -522,7 +530,7 @@ fn empower_choices_survive_doubling_and_spend_loyalty() {
     while s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
         s.step_action(0);
     }
-    let candidates = s.battlefield_permanents_named(0, "Jace");
+    let candidates = s.battlefield_permanents_named(0, "Jace Token");
     assert_eq!(candidates.len(), 4);
     assert_eq!(s.action_space().actions.len(), 4);
     for id in candidates {
@@ -530,7 +538,7 @@ fn empower_choices_survive_doubling_and_spend_loyalty() {
         let object = card_of(&fork, id);
         select_card(&mut fork, object);
         settle(&mut fork);
-        assert_eq!(fork.battlefield_permanents_named(0, "Jace"), [id]);
+        assert_eq!(fork.battlefield_permanents_named(0, "Jace Token"), [id]);
         assert_eq!(counters_of(&fork, id, CounterKind::Loyalty), 24);
         let before = hand(&fork, 0).len();
         activate(&mut fork, id, 1);
@@ -539,7 +547,7 @@ fn empower_choices_survive_doubling_and_spend_loyalty() {
         assert_eq!(counters_of(&fork, id, CounterKind::Loyalty), 21);
         cast_owned(&mut fork, "Protege's Awakening");
         settle(&mut fork);
-        assert_eq!(fork.battlefield_permanents_named(0, "Jace"), [id]);
+        assert_eq!(fork.battlefield_permanents_named(0, "Jace Token"), [id]);
         assert_eq!(counters_of(&fork, id, CounterKind::Loyalty), 45);
     }
 }
@@ -568,7 +576,7 @@ fn empower_measures_exiled_creatures_and_planeswalker_excess() {
     }
     cast_owned(&mut s, "Overwrite the Multiverse");
     settle(&mut s);
-    let jace = s.battlefield_permanents_named(0, "Jace")[0];
+    let jace = s.battlefield_permanents_named(0, "Jace Token")[0];
     assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 3);
     assert_eq!(counters_of(&s, mine, CounterKind::Loyalty), 4);
     cast_owned(&mut s, "Violent Echoes");
@@ -596,13 +604,13 @@ fn empower_resolves_after_lethal_damage_but_requires_legal_targets() {
     let card = card_of(&s, gone);
     s.game_mut().move_object(card, ZoneType::Hand);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Jace").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Jace Token").is_empty());
     let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
     cast_owned(&mut s, "No Admittance");
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert!(s.game().state.permanents[ogre].is_none());
-    let jace = s.battlefield_permanents_named(0, "Jace")[0];
+    let jace = s.battlefield_permanents_named(0, "Jace Token")[0];
     assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 1);
 }
 
@@ -637,7 +645,7 @@ fn empower_entry_and_way_triggers_put_counters_on_the_same_jace() {
         cast_owned(&mut s, name);
         settle(&mut s);
         total += amount;
-        let walkers = s.battlefield_permanents_named(0, "Jace");
+        let walkers = s.battlefield_permanents_named(0, "Jace Token");
         assert_eq!(walkers.len(), 1, "{name}");
         assert_eq!(
             counters_of(&s, walkers[0], CounterKind::Loyalty),
@@ -650,7 +658,7 @@ fn empower_entry_and_way_triggers_put_counters_on_the_same_jace() {
             "{name}"
         );
     }
-    let jace = s.battlefield_permanents_named(0, "Jace")[0];
+    let jace = s.battlefield_permanents_named(0, "Jace Token")[0];
     let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
     s.set_player_mana_pool(0, "R");
     cast_owned(&mut s, "Lightning Bolt");
@@ -734,7 +742,7 @@ fn proxy_protects_the_next_cast_and_plan_counts_only_noncreature_casts() {
         assert!(s.choose_target(Target::StackSpell(spell)));
         settle(&mut s);
         assert_eq!(zone_of(&s, ogre), Some(expected));
-        let jace = s.battlefield_permanents_named(0, "Jace")[0];
+        let jace = s.battlefield_permanents_named(0, "Jace Token")[0];
         assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 4);
     }
 }
@@ -767,7 +775,7 @@ fn empower_spells_and_graveyard_activation_keep_their_other_instructions() {
     activate_card(&mut s, crier, 0);
     settle(&mut s);
     assert_eq!(zone_of(&s, crier), Some(ZoneType::Exile));
-    let jace = s.battlefield_permanents_named(0, "Jace")[0];
+    let jace = s.battlefield_permanents_named(0, "Jace Token")[0];
     assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 2);
 
     s.set_player_mana_pool(0, "4WW");
@@ -838,7 +846,7 @@ fn enforcer_counts_creatures_on_resolution_and_machinations_allows_one_activatio
     let removed = card_of(&s, ogre);
     s.game_mut().move_object(removed, ZoneType::Hand);
     settle(&mut s);
-    let jace = s.battlefield_permanents_named(0, "Jace")[0];
+    let jace = s.battlefield_permanents_named(0, "Jace Token")[0];
     assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 1);
     s.advance_to_active_step(1, StepKind::Main);
     s.pass_priority();
@@ -967,8 +975,11 @@ fn kaito_emblem_creates_ninjas_for_spells_cast_by_either_player() {
         let ogre = move_from_library(&mut s, seat, "Gray Ogre", ZoneType::Hand);
         cast_card(&mut s, ogre);
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Ninja").len(), seat + 1);
-        assert!(s.battlefield_permanents_named(1, "Ninja").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Ninja Token").len(),
+            seat + 1
+        );
+        assert!(s.battlefield_permanents_named(1, "Ninja Token").is_empty());
     }
 }
 
@@ -1123,7 +1134,7 @@ fn kaitos_ninja_hits_a_player_and_adds_loyalty() {
     let kaito = enter_battlefield(&mut s, "Kaito, Cunning Infiltrator");
     activate(&mut s, kaito, 1);
     settle(&mut s);
-    let ninja = s.battlefield_permanents_named(0, "Ninja")[0];
+    let ninja = s.battlefield_permanents_named(0, "Ninja Token")[0];
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     activate(&mut s, kaito, 0);
@@ -1224,7 +1235,7 @@ fn way_grants_share_the_holders_loyalty_quota_and_leave_with_the_way() {
     activate(&mut s, jace, granted);
     assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 2);
     settle(&mut s);
-    let beasts = s.battlefield_permanents_named(0, "Beast");
+    let beasts = s.battlefield_permanents_named(0, "Beast Token");
     assert_eq!(beasts.len(), 1);
     assert!(keywords(&s, beasts[0]).has(Keyword::Trample));
     assert!(!(0..=granted).any(|index| offers_ability(&mut s, jace, index)));
@@ -1261,7 +1272,7 @@ fn way_grants_share_the_holders_loyalty_quota_and_leave_with_the_way() {
     }
     // The sixth planeswalker is the Jace token Way of the Mentor empowers.
     crate::support::play::enter_and_settle(&mut s, "Way of the Mentor");
-    holders.extend(s.battlefield_permanents_named(0, "Jace"));
+    holders.extend(s.battlefield_permanents_named(0, "Jace Token"));
     assert_eq!(holders.len(), 6);
     for walker in &holders {
         set_counters(&mut s, *walker, CounterKind::Loyalty, 10);
@@ -1374,11 +1385,18 @@ fn way_grants_resolve_through_their_holders() {
     let mut sacrificed = fork_selecting(&s, card_of(&s, ogre));
     settle(&mut sacrificed);
     assert!(sacrificed.game().state.permanents[ogre].is_none());
-    assert_eq!(sacrificed.battlefield_permanents_named(0, "Beast").len(), 1);
+    assert_eq!(
+        sacrificed
+            .battlefield_permanents_named(0, "Beast Token")
+            .len(),
+        1
+    );
     let mut kept = fork_choosing(&s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut kept);
     assert!(kept.game().state.permanents[ogre].is_some());
-    assert!(kept.battlefield_permanents_named(0, "Beast").is_empty());
+    assert!(kept
+        .battlefield_permanents_named(0, "Beast Token")
+        .is_empty());
 
     let (mut s, jace) = setup("Way of the Cryomancer", &["Lightning Bolt"]);
     activate(&mut s, jace, 3);
@@ -1395,7 +1413,7 @@ fn way_grants_resolve_through_their_holders() {
     move_from_library(&mut s, 0, "Forest", ZoneType::Hand);
     play_land(&mut s, "Forest");
     settle(&mut s);
-    let tokens = s.battlefield_permanents_named(0, "Jace");
+    let tokens = s.battlefield_permanents_named(0, "Jace Token");
     assert_eq!(tokens.len(), 1, "landfall empowers a Jace token");
     assert_eq!(counters_of(&s, tokens[0], CounterKind::Loyalty), 2);
     let lands: usize = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
@@ -1431,7 +1449,7 @@ fn sanctum_lurker_keeps_zero_loyalty_planeswalkers_until_it_leaves() {
     let theorist = "The Theorist, Jace Beleren";
     let mut s = five_color_setup(&["Sanctum Lurker", theorist, "Lightning Bolt"]);
     enter_and_settle(&mut s, "Sanctum Lurker");
-    let jace = s.battlefield_permanents_named(0, "Jace")[0];
+    let jace = s.battlefield_permanents_named(0, "Jace Token")[0];
     assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 1);
     activate(&mut s, jace, 0);
     settle(&mut s);
@@ -1586,7 +1604,7 @@ fn kiora_and_gideon_read_loyalty_activations() {
         if activated {
             activate(&mut s, jace, 3);
             settle(&mut s);
-            let leviathans = s.battlefield_permanents_named(0, "Leviathan");
+            let leviathans = s.battlefield_permanents_named(0, "Leviathan Token");
             assert_eq!(leviathans.len(), 1);
             assert!(keywords(&s, leviathans[0]).has(Keyword::Hexproof));
         }
@@ -1727,7 +1745,7 @@ fn garruk_curse_breaker_loyalty_abilities() {
     );
     activate(&mut s, garruk, 1); // -3 Beast
     settle(&mut s);
-    let beasts = s.battlefield_permanents_named(0, "Beast");
+    let beasts = s.battlefield_permanents_named(0, "Beast Token");
     assert_eq!(beasts.len(), 1);
     assert!(keywords(&s, beasts[0]).has(Keyword::Trample));
     assert_eq!(
@@ -1865,7 +1883,7 @@ fn garruk_veiled_butcher_loyalty_abilities() {
         "Garruk's static exiles opponent's dying creature"
     );
     assert!(
-        s.battlefield_permanents_named(0, "Beast").is_empty(),
+        s.battlefield_permanents_named(0, "Beast Token").is_empty(),
         "no Beast when you didn't sacrifice a creature"
     );
 
@@ -1881,7 +1899,7 @@ fn garruk_veiled_butcher_loyalty_abilities() {
         Some(ZoneType::Graveyard),
         "Garruk's static only exiles opponents' creatures"
     );
-    assert_eq!(s.battlefield_permanents_named(0, "Beast").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
 
     // -3: each opponent discards 2 cards; draw a card unless they discarded 2 nonland cards.
     // Case A: opponent discards 2 nonlands -> 0 draws.
@@ -1956,7 +1974,7 @@ fn jace_reality_sculptor_loyalty_abilities() {
     }
     activate(&mut s, jace, 0); // +1
     settle(&mut s);
-    let jace_tokens = s.battlefield_permanents_named(0, "Jace");
+    let jace_tokens = s.battlefield_permanents_named(0, "Jace Token");
     assert_eq!(jace_tokens.len(), 1);
     assert_eq!(
         counters_of(&s, jace_tokens[0], CounterKind::Loyalty),
@@ -3382,7 +3400,7 @@ fn integrated_doubling_season_planeswalker_entry_cost_and_empower() {
     activate(&mut s, jace, 0);
     settle(&mut s);
     assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 11);
-    let tokens = s.battlefield_permanents_named(0, "Jace");
+    let tokens = s.battlefield_permanents_named(0, "Jace Token");
     assert_eq!(tokens.len(), 1);
     assert_eq!(
         counters_of(&s, tokens[0], CounterKind::Loyalty),
@@ -3413,7 +3431,7 @@ fn integrated_machinations_instant_speed_jace_token_on_opponents_turn() {
     choose(&mut s, |a| matches!(a, Action::PassPriority { .. }));
     cast_card(&mut s, mach);
     settle(&mut s);
-    let token = s.battlefield_permanents_named(0, "Jace")[0];
+    let token = s.battlefield_permanents_named(0, "Jace Token")[0];
     assert_eq!(counters_of(&s, token, CounterKind::Loyalty), 8);
 
     // Opponent passes priority -> seat 0 activates the Jace token at instant speed on opponent's turn!
@@ -3458,7 +3476,7 @@ fn integrated_sanctum_lurker_zero_loyalty_and_way_growth() {
     let lurker_card = force_new_card_in_hand(&mut s, 0, "Sanctum Lurker");
     cast_card(&mut s, lurker_card);
     settle(&mut s);
-    let jace = s.battlefield_permanents_named(0, "Jace")[0];
+    let jace = s.battlefield_permanents_named(0, "Jace Token")[0];
     set_counters(&mut s, jace, CounterKind::Loyalty, 3);
     // -3 to 0 loyalty -> survives under Sanctum Lurker!
     activate(&mut s, jace, 1);
@@ -6325,7 +6343,7 @@ fn verdant_kraken_creates_a_forest_tentacle_on_both_upkeeps() {
     enter_battlefield(&mut s, "Verdant Kraken");
     s.advance_to_active_step(1, StepKind::Upkeep);
     settle(&mut s);
-    let tentacle = s.battlefield_permanents_named(0, "Forest Tentacle")[0];
+    let tentacle = s.battlefield_permanents_named(0, "Forest Tentacle Token")[0];
     let view = s.game().characteristics(tentacle);
     assert!(view.types.is_land() && view.types.is_creature());
     assert!(view.colors.contains(&Color::Green));
@@ -6341,7 +6359,7 @@ fn verdant_kraken_creates_a_forest_tentacle_on_both_upkeeps() {
     s.advance_to_active_step(0, StepKind::Upkeep);
     settle(&mut s);
     assert_eq!(
-        s.battlefield_permanents_named(0, "Forest Tentacle").len(),
+        s.battlefield_permanents_named(0, "Forest Tentacle Token").len(),
         2
     );
     tap_for_mana(&mut s, tentacle);

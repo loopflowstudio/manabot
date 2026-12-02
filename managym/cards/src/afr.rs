@@ -2,14 +2,21 @@
 use managym_state::{
     ability::{Ability, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerSubject},
     card::{
-        AdditionalCost, CardDefinition, CardType, CardTypes, PrintedCharacteristics, SacrificeCost,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType, CardTypes,
+        PrintedCharacteristics, SacrificeCost,
     },
+    effect::Modification,
     mana::ManaCost,
     predicate::CardPredicate,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![vampire_spawn(), deadly_dispute(), power_word_kill()]
+    vec![
+        vampire_spawn(),
+        deadly_dispute(),
+        power_word_kill(),
+        minsc_beloved_ranger(),
+    ]
 }
 
 fn deadly_dispute() -> CardDefinition {
@@ -55,11 +62,11 @@ fn power_word_kill() -> CardDefinition {
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
                 TargetSpec::Permanent {
                     predicate: CardPredicate {
-                        not_subtypes: vec![
-                            "Angel".into(),
-                            "Demon".into(),
-                            "Devil".into(),
-                            "Dragon".into(),
+                        none_of: vec![
+                            CardPredicate::subtype("Angel"),
+                            CardPredicate::subtype("Demon"),
+                            CardPredicate::subtype("Devil"),
+                            CardPredicate::subtype("Dragon"),
                         ],
                         card_type: Some(CardType::Creature),
                         ..Default::default()
@@ -92,6 +99,48 @@ fn vampire_spawn() -> CardDefinition {
                 }],
             )],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn minsc_beloved_ranger() -> CardDefinition {
+    CardDefinition {
+        key: "afr.minsc_beloved_ranger",
+        scryfall_id: "72405607-a60e-42af-b523-64008d3f89b9",
+        printed: PrintedCharacteristics {
+            name: "Minsc, Beloved Ranger".into(),
+            mana_cost: Some(ManaCost::parse("{R}{G}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Ranger".into()],
+            power: Some(3),
+            toughness: Some(3),
+
+            abilities: vec![Ability::enters(vec![Effect::create_tokens("token.boo", 1)])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{X}"),
+                restrictions: ActivationRestrictions {
+                    sorcery_timing: true,
+                    ..Default::default()
+                },
+                effects: vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        Modification::SetBasePt {
+                            power: Some(EffectValue::X),
+                            toughness: Some(EffectValue::X),
+                        },
+                    ),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        Modification::AddSubtypes(vec!["Giant".into()]),
+                    ),
+                ],
+                ..Default::default()
+            }],
+            text_box: "When Minsc enters, create Boo, a legendary 1/1 red Hamster creature token with trample and haste.\n{X}: Until end of turn, target creature you control has base power and toughness X/X and becomes a Giant in addition to its other types. Activate only as a sorcery.".into(),
             ..Default::default()
         },
         ..Default::default()

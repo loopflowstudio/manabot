@@ -453,11 +453,7 @@ fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
             name: "Moon witness".into(),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::SetsLandType(StaticLandType {
-                predicate: CardPredicate {
-                    card_type: Some(CardType::Land),
-                    nonbasic: true,
-                    ..Default::default()
-                },
+                predicate: CardPredicate::nonbasic_land(),
                 subtype: "Mountain".into(),
                 condition: Condition::Always,
             })],
@@ -511,11 +507,9 @@ fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
             types: CardTypes::new([CardType::Enchantment]),
             mana_cost: Some(managym::state::mana::ManaCost::parse("{3}{U}")),
             statics: vec![continuous(
-                StaticScope::All(CardPredicate {
-                    card_type: Some(CardType::Artifact),
-                    not_card_types: vec![CardType::Creature],
-                    ..Default::default()
-                }),
+                StaticScope::All(
+                    CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::creature()),
+                ),
                 vec![
                     Modification::BecomeCreature,
                     Modification::SetBasePt {
@@ -821,11 +815,7 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
         &[CardType::Creature],
         "{2}{R}",
         vec![StaticAbility::SetsLandType(StaticLandType {
-            predicate: CardPredicate {
-                card_type: Some(CardType::Land),
-                nonbasic: true,
-                ..Default::default()
-            },
+            predicate: CardPredicate::nonbasic_land(),
             subtype: "Mountain".into(),
             condition: Condition::Always,
         })],
@@ -1180,11 +1170,7 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
         &[CardType::Enchantment],
         "{2}{R}",
         vec![StaticAbility::SetsLandType(StaticLandType {
-            predicate: CardPredicate {
-                card_type: Some(CardType::Land),
-                nonbasic: true,
-                ..Default::default()
-            },
+            predicate: CardPredicate::nonbasic_land(),
             subtype: "Mountain".into(),
             condition: Condition::Always,
         })],
@@ -1278,10 +1264,7 @@ fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
     };
     let (mut s, ogre) = ogre_scenario();
     let scope = StaticScope::All(CardPredicate {
-        any_of: vec![CardPredicate {
-            namesake: true,
-            ..Default::default()
-        }],
+        any_of: vec![CardPredicate::namesake()],
         ..Default::default()
     });
     layer_fixture(

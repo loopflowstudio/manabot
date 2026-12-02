@@ -74,7 +74,7 @@ load for testing**; follow [TESTING.md](../TESTING.md) for resources and
 subprocesses, including benchmarks, debugging and demos.
 
 **Rust managym workspace** (`managym/Cargo.toml`, `managym/extension.rs`,
-`managym/src/**`, `managym/state/**`, `managym/cards/**`):
+`managym/src/**`, `managym/state/**`, `managym/cards/**`, `managym/tests/**`):
 
 ```bash
 cd managym
@@ -83,16 +83,19 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo nextest run   # or cargo test
 ```
 
-For a card-only change, run the directed test from `managym/`:
+For a card edit, run these from `managym/`.
 
 ```bash
-cargo test -p managym-cards --test cards lea::ancestral_recall_draws_three -- --exact
+cargo check -p managym-cards
+CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
-The test profile compiles the cards and top crates incrementally. The dev
-profile keeps ordinary builds cacheable across worktrees, including the engine
-library used when relinking the Python extension.
-[Card test workflow](../managym/cards/tests/cards/README.md) ·
+Pass every affected `--test <root>` in one invocation. Add directed rules,
+conformance or scenario tests when `state/` or `src/` changes. CI runs the
+full debug suite. Only `managym-cards` and its test binaries build
+incrementally in the test profile. Other crates can reuse `sccache` entries
+across worktrees.
+[Card test workflow and test roots](../managym/cards/tests/cards/README.md) ·
 [Rebuild measurements](benchmarks/card-rebuild.md)
 
 The dev profile builds at opt-level 1, keeping debug assertions and overflow
@@ -309,7 +312,7 @@ checks against an earlier catalog.
 
 ```bash
 cargo test --manifest-path managym/Cargo.toml --test conformance_tests
-cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards scryfall::
+cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog scryfall::
 cargo test --manifest-path managym/Cargo.toml --lib state_edit
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
 uv run --extra dev pytest tests/model/test_input_scales.py -q
@@ -995,9 +998,10 @@ unless `--allow-break --reason "<why>"` is passed explicitly.
 
 ### Build and verify
 
-Before publishing a release PR, update both Python project versions, all four
-Rust crate versions (`managym`, `managym-engine`, `managym-state`,
-`managym-cards`) and the exact `managym` dependency together. Refresh
+Before publishing a release PR, update both Python project versions, the Rust
+workspace version (`[workspace.package]` in `managym/Cargo.toml`, plus any
+workspace member that sets `version` directly) and the exact `managym`
+dependency together. Refresh
 `uv.lock` with `uv lock` and `managym/Cargo.lock` with
 `cargo metadata --manifest-path managym/Cargo.toml --format-version 1`, then run
 the release metadata check and `tests/infra/test_release.py` command below.

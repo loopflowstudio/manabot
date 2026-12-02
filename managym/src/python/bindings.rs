@@ -43,7 +43,7 @@ use crate::{
         },
         vector_env::ObservationRead,
     },
-    cards::content_pack::default_content_pack,
+    cards::content_pack::{default_content_pack, DefinitionKind},
     decision::Command as SemanticCommand,
     experience::{
         Command as ExperienceCommand, CommandId, MatchId, OfferId as ExperienceOfferId, PromptId,
@@ -62,7 +62,6 @@ use crate::{
     search_state::SearchStateWitness,
     state::{
         deck::Deck,
-        game_object::ObjectKind,
         mana::ManaCost,
         permanent::CounterKind,
         player::{DecklistDisclosure, PlayerConfig},
@@ -188,7 +187,7 @@ impl PyGameStateEdit {
             .map_err(|err| {
                 map_agent_err(AgentError(format!("game state edits: invalid zone: {err}")))
             })?;
-        validate_edit_card(&name, attached_to).map_err(map_agent_err)?;
+        validate_edit_card(default_content_pack(), &name, attached_to).map_err(map_agent_err)?;
         Ok(Self(GameStateEdit::MoveToBattlefield {
             player: Self::seat(player, "player")?,
             name,
@@ -5141,10 +5140,11 @@ fn content_pool(py: Python<'_>, name: &str) -> PyResult<PyObject> {
 #[pyfunction]
 fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
     let definitions = PyList::empty_bound(py);
-    for token in default_content_pack()
-        .definitions()
-        .filter(|row| row.kind == ObjectKind::Token)
-    {
+    for (_, row) in default_content_pack().rows() {
+        if row.kind != DefinitionKind::Token {
+            continue;
+        }
+        let token = &row.definition;
         let item = PyDict::new_bound(py);
         item.set_item("key", token.key)?;
         item.set_item("name", &token.name)?;
@@ -5207,6 +5207,17 @@ fn pool_rows<'py>(
         item.set_item("key", &row.key)?;
         item.set_item("scryfall_id", &row.scryfall_id)?;
         item.set_item("registry_name", &row.registry_name)?;
+        item.set_item(
+            "kind",
+            match row.kind {
+                DefinitionKind::Card => "card",
+                DefinitionKind::BackFace => "back_face",
+                DefinitionKind::MeldResult => "meld_result",
+                DefinitionKind::Token => "token",
+                DefinitionKind::Emblem => "emblem",
+            },
+        )?;
+        item.set_item("fixture", row.fixture)?;
         item.set_item(
             "eligibility",
             match row.eligibility {

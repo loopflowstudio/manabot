@@ -313,3 +313,79 @@ fn akroma_s_memorial_prevents_damage_and_blocks_from_black_and_red_sources() {
     assert_eq!(permanent(&s, cub).damage, 0);
     assert_eq!(s.life(1), 20, "prevented lifelink damage gains no life");
 }
+
+#[test]
+fn cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects() {
+    use crate::support::{game::until_end_of_turn, inspect::card_of};
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        mana::Color,
+    };
+
+    let mut s = five_color_setup(&["Muraganda Petroglyphs", "Runeclaw Bear", "Pacifism"]);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    s.force_permanent_on_battlefield(0, "Muraganda Petroglyphs");
+    assert_eq!(s.game().characteristics(bear).pt(), (4, 4));
+    for (modification, pt) in [
+        (
+            Modification::<managym::state::card::LayerValue>::AddKeywords(Keywords::of(&[
+                Keyword::Flying,
+            ])),
+            (2, 2),
+        ),
+        (Modification::SetColors([Color::Red].into()), (4, 4)),
+        (Modification::CantBeBlocked, (4, 4)),
+    ] {
+        let mut branch = s.clone();
+        let aura = move_to_hand(&mut branch, "Pacifism");
+        let definition = &mut branch.game_mut().state[aura];
+        use managym::state::card::{Restriction, StaticAbility, StaticRestriction, StaticScope};
+        definition.statics = vec![match modification {
+            Modification::CantBeBlocked => StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::Attached,
+                kind: Restriction::CantBeBlocked,
+                unless: None,
+            }),
+            modification => {
+                StaticAbility::continuous(StaticScope::Attached, None, vec![modification])
+            }
+        }];
+        cast_card(&mut branch, aura);
+        assert!(branch.choose_target(managym::state::game_object::Target::Permanent(bear)));
+        settle(&mut branch);
+        assert_eq!(branch.game().characteristics(bear).pt(), pt);
+    }
+    // Losing the granted ability immediately restores the bonus.
+    until_end_of_turn(
+        &mut s,
+        bear,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+    );
+    assert_eq!(s.game().characteristics(bear).pt(), (2, 2));
+    until_end_of_turn(&mut s, bear, Modification::LoseAllAbilities);
+    assert_eq!(s.game().characteristics(bear).pt(), (4, 4));
+    assert_eq!(s.game().state[card_of(&s, bear)].name, "Runeclaw Bear");
+}
+
+#[test]
+fn dryad_arbor_plays_as_a_land_and_is_subject_to_summoning_sickness() {
+    use crate::support::{
+        inspect::can_activate,
+        play::{play_land, tap_for_mana},
+    };
+    use managym::state::{mana::Color, player::ManaFloats};
+
+    let mut s = five_color_setup(&["Dryad Arbor"]);
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    let arbor = play_land(&mut s, "Dryad Arbor");
+    let view = s.game().characteristics(arbor);
+    assert!(view.is_land() && view.is_creature());
+    assert_eq!(view.colors, [Color::Green].into());
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(!can_activate(&s, arbor));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    tap_for_mana(&mut s, arbor);
+    assert!(crate::support::inspect::tapped(&s, arbor));
+}

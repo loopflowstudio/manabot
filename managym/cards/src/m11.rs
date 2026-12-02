@@ -34,6 +34,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         },
         reassembling_skeleton(),
         hoarding_dragon(),
+        redirect(),
     ]
 }
 
@@ -106,6 +107,27 @@ fn hoarding_dragon() -> CardDefinition {
                 },
             ],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn redirect() -> CardDefinition {
+    use managym_state::ability::TargetSpec;
+
+    CardDefinition {
+        key: "m11.redirect",
+        scryfall_id: "60bae44b-c6f2-40bf-a427-aee5cfbdfea9",
+        printed: PrintedCharacteristics {
+            name: "Redirect".into(),
+            mana_cost: Some(ManaCost::parse("{U}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::ChangeTarget {
+                target: TargetSpec::Spell,
+                may_keep: true,
+            }],
+            text_box: "You may choose new targets for target spell.".into(),
             ..Default::default()
         },
         ..Default::default()

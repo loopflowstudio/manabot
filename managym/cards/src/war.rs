@@ -204,7 +204,7 @@ fn bolt_bend() -> CardDefinition {
                     predicate: CardPredicate { min_power: Some(4), ..CardPredicate::creature() },
                 }),
             }],
-            spell_effects: vec![Effect::ChangeTarget { target: TargetSpec::SpellOrAbilityWithSingleTarget }],
+            spell_effects: vec![Effect::ChangeTarget { may_keep: false, target: TargetSpec::SpellOrAbilityWithSingleTarget }],
             text_box: "This spell costs {3} less to cast if you control a creature with power 4 or greater.\nChange the target of target spell or ability with a single target.".into(),
             ..Default::default()
         },

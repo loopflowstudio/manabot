@@ -81,7 +81,7 @@ fn take_single_output(s: &mut Scenario) {
 /// spell's cost is paid, either player's Heartbeat adds to the tapping
 /// player's pool, and the bonus is not itself a tap.
 #[test]
-fn heartbeat_of_spring_adds_one_mana_of_a_produced_type_to_the_tapping_player() {
+fn cr_605_4a_heartbeat_adds_mana_during_payment() {
     for controller in [0, 1] {
         let (mut s, lands) = heartbeat_setup(controller, &["Forest"]);
         assert_eq!(

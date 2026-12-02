@@ -98,10 +98,12 @@ fn an_offer_you_cant_refuse_pays_the_targeted_spells_controller_two_treasures() 
         settle(&mut s);
         assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
         assert_eq!(
-            s.battlefield_permanents_named(0, "Treasure").len(),
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
             treasures
         );
-        assert!(s.battlefield_permanents_named(1, "Treasure").is_empty());
+        assert!(s
+            .battlefield_permanents_named(1, "Treasure Token")
+            .is_empty());
         if countered {
             s.assert_life(1, 20);
         }
@@ -133,7 +135,7 @@ fn foundations_5d_involuntary_employment() {
     s.advance_to_active_step(1, StepKind::Main);
     assert_eq!(permanent(&s, id).controller, PlayerId(1));
     assert!(!keywords(&s, id).has(Keyword::Haste));
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
 
 #[test]

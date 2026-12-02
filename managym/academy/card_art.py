@@ -1,5 +1,8 @@
 """Same-origin Scryfall art, cached by printing identity with procedural fallback.
 
+Which printing a name shows is `card_faces.name_match`'s decision, so a token
+and a card sharing a name never borrow each other's art or credit.
+
 Only explicit requests fetch art; catalog enumeration never warms the cache.
 Credits are returned for requested names only, so another viewer's cached cards
 cannot disclose their game. One lock serializes cold requests and atomic writes.
@@ -18,6 +21,7 @@ from typing import Literal, TypedDict
 from urllib.request import Request, urlopen
 
 import managym
+from managym.academy.card_faces import NameRequest, definitions_by_label, name_match
 
 
 class ArtCredit(TypedDict):
@@ -38,15 +42,16 @@ def art_slug(name: str) -> str:
 
 
 @cache
-def printings() -> dict[str, str]:
-    """Scryfall id by name slug; back faces and unprinted tokens have none."""
-    rows = managym.content_pool(managym.WORLD_SETUP)["definitions"]
-    result: dict[str, str] = {}
-    # Supported cards precede token rows for a shared printed name.
-    for row in sorted(rows, key=lambda row: row["eligibility"] != "supported"):
-        if row.get("scryfall_id"):
-            result.setdefault(art_slug(row["registry_name"]), row["scryfall_id"])
-    return result
+def names_by_slug() -> dict[str, str]:
+    """The printed name each art slug stands for, retired token names included."""
+    return {art_slug(name): name for name in reversed(definitions_by_label())}
+
+
+def printing(slug: str, request: NameRequest) -> str | None:
+    """The Scryfall printing `slug` shows for this kind of request, if one."""
+    name = names_by_slug().get(slug)
+    match = name_match(name, request) if name is not None else None
+    return match.printing if match is not None else None
 
 
 def _fetch(url: str, accept: str) -> bytes:
@@ -78,8 +83,10 @@ class CardArt:
         self.last_request = 0.0
         self.failed: dict[Path, float] = {}
 
-    def image(self, slug: str, kind: Literal["art", "full"]) -> Path | None:
-        identity = printings().get(slug)
+    def image(
+        self, slug: str, kind: Literal["art", "full"], request: NameRequest = "object"
+    ) -> Path | None:
+        identity = printing(slug, request)
         if identity is None:
             return None
         size = "art_crop" if kind == "art" else "normal"
@@ -92,13 +99,17 @@ class CardArt:
     def back(self) -> Path | None:
         return self._cached(self.directory / "back-back.jpg", CARD_BACK)
 
-    def credits(self, names: list[str]) -> dict[str, ArtCredit]:
-        """Credits already cached for these names; never a cache-wide listing."""
+    def credits(
+        self, names: list[str], request: NameRequest = "object"
+    ) -> dict[str, ArtCredit]:
+        """Credits already cached for these names, matched as `image` matches
+        them so a credit names only art that was shown; never a cache-wide
+        listing."""
         result: dict[str, ArtCredit] = {}
         if not self.enabled:
             return result
         for name in names:
-            identity = printings().get(art_slug(name))
+            identity = printing(art_slug(name), request)
             path = self.directory / f"{identity}.json"
             if identity is None or not path.is_file():
                 continue

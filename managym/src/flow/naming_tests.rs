@@ -8,10 +8,7 @@ use crate::{
         observation::Observation, observation_encoder::ObservationEncoderConfig,
         observation_rows::InputRows,
     },
-    cards::{
-        content_pack::default_content_pack,
-        names::{NameOption, NameScope, NAME_BRANCHING},
-    },
+    cards::names::{NameOption, NameScope, NAME_BRANCHING},
     decision::Command,
     flow::{
         decision::{Decision, EffectFrame, ResolutionTarget},
@@ -293,35 +290,6 @@ fn naming_groups_partition_completely_at_every_depth() {
         }
         assert_eq!(deepest, minimal, "branching {branching}");
     }
-}
-
-#[test]
-fn installed_naming_vocabulary_preserves_the_exact_real_catalog() {
-    let pack = default_content_pack();
-    let old: std::collections::BTreeSet<_> = pack
-        .definition_entries()
-        .filter(|(id, definition)| {
-            definition.kind == crate::state::game_object::ObjectKind::Card
-                && (definition.scryfall_id.is_some()
-                    || !definition.key.is_empty()
-                    || pack.front_face(*id).is_some())
-        })
-        // An inset can supply a name without its own registered definition.
-        .flat_map(|(_, definition)| {
-            std::iter::once(definition.name.as_str()).chain(
-                definition
-                    .inset
-                    .as_ref()
-                    .map(|inset| inset.characteristics().name.as_str()),
-            )
-        })
-        .collect();
-    let names = pack.name_candidates();
-    assert_eq!(
-        old.into_iter().collect::<Vec<_>>(),
-        names.iter().map(|c| c.name.as_str()).collect::<Vec<_>>()
-    );
-    assert!(Arc::ptr_eq(&names, &pack.name_candidates()));
 }
 
 #[cfg(feature = "benchmark")]

@@ -1,5 +1,5 @@
 //! Gatecrash.
-use super::rtr::guildgate;
+use managym_cards_shared::guildgate;
 use managym_state::ability::{
     Ability, Actor, AttackSize, Effect, EffectValue, ObjectSelector, Per, PlayerSelector, Scope,
     TargetSpec, TriggerCondition, TriggerSubject,

@@ -11,7 +11,7 @@ use managym_state::{
     },
     effect::Modification,
     mana::ManaCost,
-    predicate::CardPredicate,
+    predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
 
@@ -24,6 +24,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         visions_of_beyond(),
         warstorm_surge(),
         angelic_destiny(),
+        jade_mage(),
+        sorin_s_thirst(),
+        garruks_horde(),
     ]
 }
 
@@ -219,10 +222,9 @@ fn adaptive_automaton() -> CardDefinition {
             statics: vec![
                 StaticAbility::HasChosenCreatureType,
                 StaticAbility::Continuous(StaticContinuous {
-                    scope: StaticScope::OtherYouControl(CardPredicate {
-                        chosen_subtype: true,
-                        ..CardPredicate::creature()
-                    }),
+                    scope: StaticScope::OtherYouControl(
+                        CardPredicate::creature().with_source(SourceRelation::ChosenSubtype),
+                    ),
                     condition: None,
                     characteristic_defining: false,
                     modifications: vec![Modification::ModifyPt {
@@ -230,6 +232,75 @@ fn adaptive_automaton() -> CardDefinition {
                         toughness: 1.into(),
                     }],
                 }),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn jade_mage() -> CardDefinition {
+    CardDefinition {
+        key: "m12.jade_mage",
+        scryfall_id: "32d6c8d3-04a1-4b35-b7d1-18bed82beaf4",
+        printed: PrintedCharacteristics {
+            name: "Jade Mage".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Shaman".into()],
+            power: Some(2),
+            toughness: Some(1),
+
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{G}"),
+                effects: vec![Effect::create_tokens("token.saproling", 1)],
+                ..Default::default()
+            }],
+            text_box: "{2}{G}: Create a 1/1 green Saproling creature token.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sorin_s_thirst() -> CardDefinition {
+    CardDefinition {
+        key: "m12.sorin_s_thirst",
+        scryfall_id: "1f14a435-811d-4057-93a9-ce74aa852a09",
+        printed: PrintedCharacteristics {
+            name: "Sorin's Thirst".into(),
+            mana_cost: Some(ManaCost::parse("{B}{B}")),
+            types: CardTypes::new([CardType::Instant]),
+
+            spell_effects: vec![
+                Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::Creature)),
+                Effect::gain_life(2),
+            ],
+            text_box: "Sorin's Thirst deals 2 damage to target creature and you gain 2 life."
+                .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn garruks_horde() -> CardDefinition {
+    let text_box = "Trample\nPlay with the top card of your library revealed.\nYou may cast creature spells from the top of your library. (Do this only any time you could cast that creature spell. You still pay the spell's costs.)";
+    CardDefinition {
+        key: "m12.garruks_horde",
+        scryfall_id: "563c6959-9131-40a6-97ec-12baf6fb7ca0",
+        printed: PrintedCharacteristics {
+            name: "Garruk's Horde".into(),
+            mana_cost: Some(ManaCost::parse("{5}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Beast".into()],
+            power: Some(7),
+            toughness: Some(7),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            statics: vec![
+                StaticAbility::RevealLibraryTop,
+                StaticAbility::CastFromLibraryTop(CardPredicate::creature()),
             ],
             text_box: text_box.into(),
             ..Default::default()

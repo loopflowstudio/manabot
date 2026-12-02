@@ -195,7 +195,7 @@ impl SpendPredicate {
                 source.creature && source.has_subtype(name)
             }
             (Self::CastSpell(predicate), SpendingContext::Cast { spell, .. }) => {
-                predicate.matches_printed_spell(&spell.0, ObjectKind::Card)
+                predicate.matches_printed_spell(&spell.0, ObjectKind::Card, None)
             }
             (Self::CastSubtype(name), SpendingContext::Cast { spell, .. }) => {
                 spell.0.has_subtype(name)
@@ -448,7 +448,7 @@ impl SpendEffect {
                 spell: predicate, ..
             }
             | Self::CopySpell { spell: predicate } => {
-                predicate.matches_printed_spell(spell, ObjectKind::Card)
+                predicate.matches_printed_spell(spell, ObjectKind::Card, None)
             }
         }
     }

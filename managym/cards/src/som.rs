@@ -20,6 +20,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         exsanguinate(),
         steel_hellkite(),
         painful_quandary(),
+        arc_trail(),
+        mimic_vat(),
     ]
 }
 
@@ -115,10 +117,7 @@ fn steel_hellkite() -> CardDefinition {
                     restrictions: ActivationRestrictions::once_each_turn(),
                     effects: vec![Effect::destroy(ObjectSelector::Each {
                         of: Scope::DamagedBySourceInCombat,
-                        predicate: CardPredicate {
-                            not_card_types: vec![CardType::Land],
-                            ..Default::default()
-                        },
+                        predicate: CardPredicate::nonland(),
                         except: None,
                         max_mana_value: None,
                         exact_mana_value: Some(Box::new(EffectValue::X)),
@@ -167,6 +166,108 @@ fn painful_quandary() -> CardDefinition {
                     }],
                 }],
             }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn arc_trail() -> CardDefinition {
+    use managym_state::ability::{TargetRelation, TargetRequirement, TargetSpec};
+
+    CardDefinition {
+        key: "som.arc_trail",
+        scryfall_id: "445e3a0a-29a7-4dc0-80fe-569b9e751db3",
+        printed: PrintedCharacteristics {
+            name: "Arc Trail".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::Simultaneously {
+                effects: vec![
+                    Effect::deal_damage(2, ObjectSelector::ClauseTarget(0)),
+                    Effect::deal_damage(1, ObjectSelector::ClauseTarget(1)),
+                ],
+            }],
+            targeting: vec![
+                TargetRequirement::one(TargetSpec::AnyTarget),
+                TargetRequirement {
+                    relation: Some(TargetRelation::DistinctFromEarlier),
+                    ..TargetRequirement::one(TargetSpec::AnyTarget)
+                },
+            ],
+            text_box: "Arc Trail deals 2 damage to any target and 1 damage to any other target."
+                .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn mimic_vat() -> CardDefinition {
+    use managym_state::{
+        ability::{CompareOp, Condition, TriggerSubject},
+        effect::EffectDuration,
+    };
+
+    let text_box = "Imprint — Whenever a nontoken creature dies, you may exile that card. If you do, return each other card exiled with this artifact to its owner's graveyard.\n{3}, {T}: Create a token that's a copy of a card exiled with this artifact. It gains haste. Exile it at the beginning of the next end step.";
+    let nontoken_creature = CardPredicate::creature().and_not(CardPredicate::token());
+    let imprint = Ability::Triggered {
+        condition: TriggerCondition::Dies {
+            subject: TriggerSubject::matching(Actor::AnyPlayer, nontoken_creature, false),
+        },
+        intervening_if: None,
+        effects: vec![
+            Effect::Remember {
+                what: ObjectSelector::ExiledWithSource,
+            },
+            Effect::MayExileTriggeringWithSource,
+            Effect::If {
+                condition: Condition::Moved,
+                then: vec![Effect::move_to(
+                    ObjectSelector::Remembered,
+                    ZoneType::Graveyard,
+                )],
+                otherwise: vec![],
+            },
+        ],
+    };
+    let create_copy = ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{3}"),
+        tap_source: true,
+        effects: vec![
+            Effect::create_token_copies(ObjectSelector::ExiledWithSource, 1),
+            Effect::If {
+                condition: Condition::compare(
+                    ObjectSelector::CreatedThisWay.count(),
+                    CompareOp::Gt,
+                    0,
+                ),
+                then: vec![
+                    Effect::ApplyContinuous {
+                        affected: ObjectSelector::CreatedThisWay,
+                        modification: Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                        duration: EffectDuration::Indefinite,
+                    },
+                    Effect::at_next_end_step(
+                        ObjectSelector::CreatedThisWay,
+                        vec![Effect::move_to(ObjectSelector::Remembered, ZoneType::Exile)],
+                    ),
+                ],
+                otherwise: vec![],
+            },
+        ],
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "som.mimic_vat",
+        scryfall_id: "736fff86-2417-4a77-b8eb-be2d1d142a9f",
+        printed: PrintedCharacteristics {
+            name: "Mimic Vat".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![imprint],
+            activated_abilities: vec![create_copy],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -169,3 +169,36 @@ fn mauler_counts_as_an_angel_elf_advisor_and_attacking_vampire() {
     s.assert_life(0, 25);
     s.assert_life(1, 15);
 }
+
+#[test]
+fn cr_107_1b_chameleon_colossus_negative_power_adds_no_bonus() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        play::{activate, settle, spend_colorless},
+    };
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Chameleon Colossus"]);
+    let colossus = s.force_permanent_on_battlefield(0, "Chameleon Colossus");
+    let resolve_bonus = |s: &mut _| {
+        activate(s, colossus, 0);
+        spend_colorless(s);
+        settle(s);
+    };
+
+    let mut unmodified = s.clone();
+    resolve_bonus(&mut unmodified);
+    assert_eq!(unmodified.game().characteristics(colossus).pt(), (8, 8));
+
+    until_end_of_turn(
+        &mut s,
+        colossus,
+        Modification::ModifyPt {
+            power: -6,
+            toughness: 0,
+        },
+    );
+    assert_eq!(s.game().characteristics(colossus).pt(), (-2, 4));
+    resolve_bonus(&mut s);
+    assert_eq!(s.game().characteristics(colossus).pt(), (-2, 4));
+}

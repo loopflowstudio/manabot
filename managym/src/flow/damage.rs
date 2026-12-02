@@ -227,7 +227,7 @@ impl Game {
 
     pub(super) fn can_gain_life(&self, player: PlayerId) -> bool {
         !self.life_total_cant_change(player)
-            && !self.has_functioning_static(None, |ability| {
+            && !self.has_functioning_static(None, |_, ability| {
                 matches!(ability, StaticAbility::PlayersCantGainLife)
             })
     }

@@ -21,6 +21,7 @@ use crate::{
         combat::CombatState,
         decision::SuspendedResolution,
         event::{EventLedger, GameEvent},
+        knowledge::LibraryTopAnnouncement,
         payment::Payment,
         priority::PriorityState,
         statics::DerivedCache,
@@ -34,7 +35,7 @@ use crate::{
             CardId, CardVec, IdGenerator, ObjectId, ObjectLkiLog, ObjectLookupError, ObjectVec,
             PermanentId, PermanentVec, PlayerId, Target,
         },
-        knowledge::LibraryKnowledge,
+        knowledge::{LibraryKnowledge, LibraryTopExposure},
         mana::ManaPool,
         permanent::{CounterKind, Permanent, SpellEntry},
         stack_object::{SpellLki, StackObject},
@@ -117,6 +118,10 @@ pub struct GameState {
     /// Physical appearances whose library rank was observed or chosen since the
     /// last rules shuffle. Private branch sampling reads these, rules play does not.
     pub(crate) library_order_pins: Box<[BTreeSet<ObjectId>; 2]>,
+    pub(crate) library_top_exposure: Option<Box<[LibraryTopExposure; 2]>>,
+    /// Tops still unchanged since casting, activation, or a special action
+    /// began. A new top stays hidden until the action finishes (CR 401.5).
+    pub(crate) library_top_announcement: Option<LibraryTopAnnouncement>,
     pub turn: TurnState,
     pub priority: PriorityState,
     pub stack_objects: Vec<StackObject>,
@@ -716,6 +721,7 @@ impl PendingChoice {
 /// - `life`: both life totals and this turn's life changes and noncombat
 ///   damage to players, which a static condition may read. Compared like
 ///   `mana_pools`.
+/// - `hand`: changes to hand sizes, read by effects such as Maro.
 /// - `counters`: non-P/T, non-keyword counters (loyalty, stun, quest, charge,
 ///   soul, etc.). Layers follow it only when a scope, condition, or value
 ///   inspects counters; `+1/+1`, `-1/-1`, and keyword counters advance
@@ -730,6 +736,7 @@ impl PendingChoice {
 pub(crate) struct Revisions {
     pub characteristics: u32,
     pub mana_pools: u32,
+    pub hand: u32,
     pub tapped: u32,
     pub triggers: u32,
     pub life: u32,
@@ -772,6 +779,45 @@ impl TrackedState {
 
     pub(crate) fn library_order_pins_mut(&mut self, owner: PlayerId) -> &mut BTreeSet<ObjectId> {
         &mut self.state.library_order_pins[owner.0]
+    }
+
+    pub(super) fn library_top_exposures_mut(
+        &mut self,
+    ) -> &mut Option<Box<[LibraryTopExposure; 2]>> {
+        &mut self.state.library_top_exposure
+    }
+
+    pub(super) fn library_top_exposure_mut(&mut self, owner: PlayerId) -> &mut LibraryTopExposure {
+        &mut self
+            .state
+            .library_top_exposure
+            .get_or_insert_with(Default::default)[owner.0]
+    }
+
+    pub(super) fn forget_library_appearance(&mut self, owner: PlayerId, object: ObjectId) {
+        if let Some(exposure) = &mut self.state.library_top_exposure {
+            let exposure = &mut exposure[owner.0];
+            exposure.revealed.remove(&object);
+            if exposure.current == Some(object) {
+                exposure.current = None;
+            }
+        }
+    }
+
+    pub(super) fn library_top_announcement_mut(&mut self) -> &mut Option<LibraryTopAnnouncement> {
+        &mut self.state.library_top_announcement
+    }
+
+    pub(super) fn renew_library_appearance(
+        &mut self,
+        owner: PlayerId,
+        object: ObjectId,
+    ) -> ObjectId {
+        self.forget_library_appearance(owner, object);
+        let renewed = self.state.zones.renew_library_appearance(owner, object);
+        self.state.library_order_pins[owner.0].remove(&object);
+        self.state.objects[object.slot()].id = self.state.id_gen.next_id();
+        renewed
     }
 
     pub(crate) fn priority_mut(&mut self) -> &mut PriorityState {
@@ -1104,6 +1150,12 @@ impl TrackedState {
         entry_copy: bool,
     ) -> ObjectId {
         let from_zone = self.state.zones.zone_of(object);
+        if from_zone == Some(ZoneType::Library) {
+            self.forget_library_appearance(self.state.objects[object.slot()].owner, object);
+        }
+        if to_zone == ZoneType::Hand || from_zone == Some(ZoneType::Hand) {
+            self.revisions.hand += 1;
+        }
         let touches = |zone: ZoneType| matches!(zone, ZoneType::Battlefield | ZoneType::Graveyard);
         if touches(to_zone) || from_zone.is_some_and(touches) {
             self.revisions.characteristics += 1;
@@ -1146,6 +1198,7 @@ impl DerefMut for TrackedState {
         self.revisions.triggers += 1;
         self.revisions.life += 1;
         self.revisions.counters += 1;
+        self.revisions.hand += 1;
         &mut self.state
     }
 }
@@ -1195,10 +1248,13 @@ pub struct Game {
     /// Private counters allocated only when enabled. Search clones omit them;
     /// rollback snapshots preserve them. Never hashed or exposed to policies.
     pub(crate) statistics: Option<Box<crate::flow::statistics::Statistics>>,
-    pub(crate) capture_originals:
-        std::collections::BTreeMap<usize, crate::flow::card_capture::CardSnapshot>,
+    /// Captured copy identities exist only while a diagnostic sink is enabled.
+    pub(crate) capture_originals: Option<
+        std::sync::Arc<std::collections::BTreeMap<usize, crate::flow::card_capture::CardSnapshot>>,
+    >,
     pub(crate) capture_drawing: Option<ObjectId>,
-    pub(crate) card_capture: Option<crate::flow::card_capture::CardCapture>,
+    /// The capture payload is allocated only for games that record it.
+    pub(crate) card_capture: Option<Box<crate::flow::card_capture::CardCapture>>,
     pub(crate) committed_choices: Option<std::sync::Arc<Vec<(usize, usize)>>>,
     /// Academy's told facts; like `statistics`, omitted by search clones,
     /// kept by rollback snapshots, never hashed.
@@ -1249,7 +1305,7 @@ pub struct Game {
 
 // Inline footprint on 64-bit hosts. Remeasure heap traffic and live banks
 // with bench_footprint before raising a ceiling. Object and Permanent repeat
-// for each occupied row. TrackedState holds six u32 revision counters (24 bytes)
+// for each occupied row. TrackedState holds seven u32 revision counters
 // beside GameState.
 #[cfg(target_pointer_width = "64")]
 const _: () = {

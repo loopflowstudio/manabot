@@ -172,18 +172,17 @@ def _coverage(coverage: list[Step]) -> None:
 
 
 def _experiment(experiment: list[Step]) -> None:
-    """Design, then run and report; only a finding ends in a person's review."""
-    assert experiment[0].label == "experiment-design"
-    router = _one(experiment, "experiment-tier")
-    routes = {path.name: [step.label for step in path.steps] for path in router.paths}
-    assert routes == {
-        "exploratory": ["experiment-run", "experiment-report"],
-        "finding": ["experiment-run", "experiment-report", "experiment-review"],
-    }
-    finding = next(path.steps for path in router.paths if path.name == "finding")
+    """Design, then loop(run, report, pr-publish, review), then deliver to main."""
+    assert [step.label for step in experiment[:5]] == [
+        "experiment-design",
+        "experiment-run",
+        "experiment-report",
+        "pr-publish",
+        "experiment-review",
+    ], experiment
     interactive = [step for step in _flatten(experiment) if step.interactive]
-    assert interactive == [finding[-1]]
-    assert finding[-1].returns_to == finding[0].key
+    assert interactive == [experiment[4]]
+    _delivery(experiment, experiment[1].key, review="experiment-review")
 
 
 def _performance(

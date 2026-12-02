@@ -280,7 +280,10 @@ pub enum CopyException<N = i32> {
 }
 
 impl<N> CopyException<N> {
-    pub fn resolve(&self, mut amount: impl FnMut(&N) -> i32) -> CopyException {
+    /// The same exception with each amount replaced by `amount` of it: read
+    /// at resolution into a number, or a resolved number back into a value
+    /// for description.
+    pub fn map<M>(&self, mut amount: impl FnMut(&N) -> M) -> CopyException<M> {
         match self {
             Self::SetBasePt { power, toughness } => CopyException::SetBasePt {
                 power: power.as_ref().map(&mut amount),

@@ -1279,6 +1279,7 @@ mod tests {
             vector_env::{SlotLoad, VectorEnv},
         },
         flow::setup::FAIL_CONSTRUCTION,
+        format,
         infra::profiler::InfoValue,
         state::{
             game_object::PlayerId,
@@ -1724,17 +1725,10 @@ mod tests {
             observation_encoder::{ActionOverflow, ObservationEncoderConfig},
             observation_rows::InputRows,
         };
-        let land_names: Vec<String> = crate::cards::content_pack::default_content_pack()
-            .definitions()
-            .filter(|def| {
-                def.kind == crate::state::game_object::ObjectKind::Card
-                    && def.printed.types.is_land()
-                    && crate::cards::content_pack::default_content_pack()
-                        .definition_id(&def.printed.name)
-                        .is_some()
-            })
-            .map(|def| def.printed.name.clone())
+        let land_names: Vec<String> = format::eligible_cards()
+            .filter(|card| card.types.is_land())
             .take(70)
+            .map(|card| card.name.clone())
             .collect();
         assert_eq!(land_names.len(), 70);
         let mut deck: BTreeMap<String, usize> =
@@ -1820,13 +1814,15 @@ mod tests {
 
         // A later root may use a deck nobody registered before training began.
         // An unadmitted replacement fails before any game and keeps prior decks.
+        // A token is never a deck entry, even under its full name (CR 111.4).
         let mut generated = deck("Island");
         generated.deck.main.insert("Cat-Gator".into(), 1);
         let mut invalid = generated.clone();
-        invalid.deck.main.insert("Ally".into(), 1);
-        assert!(vector
+        invalid.deck.main.insert("Ally Token".into(), 1);
+        let error = vector
             .set_training_decks(vec![decks[0].clone(), invalid], true)
-            .is_err());
+            .unwrap_err();
+        assert!(format!("{error:?}").contains("Ally Token"), "{error:?}");
         vector
             .reset_seeds_into(seeds.clone(), |_, _, _, _, _| Ok(()))
             .unwrap();

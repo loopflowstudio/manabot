@@ -4,9 +4,19 @@
 //! never replaces them with claims about a set of possible places. Hand
 //! minima remain on Player; both kinds of fact name definitions, not objects.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::card::CardDefId;
+use super::{card::CardDefId, game_object::ObjectId};
+
+/// Exact public appearances from continuous library-top effects (CR 401.6).
+/// Remembered definitions and private looks belong to LibraryKnowledge.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub(crate) struct LibraryTopExposure {
+    #[serde(serialize_with = "super::game_object::exact")]
+    pub current: Option<ObjectId>,
+    #[serde(serialize_with = "super::game_object::exact")]
+    pub revealed: BTreeSet<ObjectId>,
+}
 
 pub const KNOWN_LIBRARY_CAPACITY: usize = 10;
 /// The effective owner view can contain all ten public and ten private facts.

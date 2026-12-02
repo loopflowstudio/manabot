@@ -79,3 +79,7 @@
   how }` (`This` or `Grantor` × the receipt's `How`), not one variant per verb.
   Chosen-object costs keep `Sacrifice(SacrificeCost)`, `Discard`, `Exile` until
   11d reshapes `SacrificeCost`. Alternative: `Sacrifice { what }`-style verbs.
+- December 2 sync adopts main's Academy opening fixtures as the baseline for
+  Pass 12's refresh. The Academy recovery test keeps its historical
+  definition-ID mapping. Carth's loyalty adjustment counts source loyalty
+  additions and removals in the same net payment as the printed symbol.

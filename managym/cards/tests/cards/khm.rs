@@ -74,7 +74,7 @@ fn seize_the_spoils_discards_a_chosen_card_then_draws_two_and_makes_a_treasure()
         let s = crate::support::play::cast_discarding_a_chosen_card("Seize the Spoils", 3, auto);
         // The Ogre and two drawn cards.
         assert_eq!(s.zone_size(0, ZoneType::Hand), 3);
-        assert_eq!(s.battlefield_permanents_named(0, "Treasure").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     }
 }
 
@@ -274,7 +274,9 @@ fn foundations_5d_goldvein_pick() {
         attack_with(branch, attacker);
         branch.advance_to_active_step(0, StepKind::PostcombatMain);
         assert_eq!(
-            branch.battlefield_permanents_named(0, "Treasure").len(),
+            branch
+                .battlefield_permanents_named(0, "Treasure Token")
+                .len(),
             count
         );
     }
@@ -314,4 +316,30 @@ fn foundations_5f_axgard_cavalry() {
         asked.iter().all(|(creature, _)| *creature != ogre),
         "{asked:?}"
     );
+}
+
+#[test]
+fn cr_111_4_dwarven_reinforcements_unnamed_token_name() {
+    use crate::support::play::{cast, spend_colorless};
+
+    let mut s = five_color_setup(&["Dwarven Reinforcements"]);
+    cast(&mut s, "Dwarven Reinforcements");
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    let creatures: Vec<_> = s.game().state.permanents.iter().flatten().collect();
+    assert_eq!(creatures.len(), 2);
+    for permanent in creatures {
+        let token = &s.game().state[permanent.object];
+        assert_eq!(token.kind(), managym::state::game_object::ObjectKind::Token);
+        assert_eq!(token.subtypes, ["Dwarf", "Berserker"]);
+        assert_eq!(token.name, "Dwarf Berserker Token");
+    }
+    // Prose says "token" once.
+    let content = managym::cards::content_pack::default_content_pack();
+    assert_eq!(
+        content.token_noun("token.dwarf_berserker"),
+        "Dwarf Berserker token"
+    );
+    assert_eq!(content.token_noun("token.boo"), "Boo token");
 }

@@ -243,7 +243,7 @@ fn token_producer_rapacious_dragon() {
     use crate::support::{game::five_color_setup, play::enter_and_settle};
     let mut s = five_color_setup(&["Rapacious Dragon"]);
     enter_and_settle(&mut s, "Rapacious Dragon");
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
 }
 
 #[test]
