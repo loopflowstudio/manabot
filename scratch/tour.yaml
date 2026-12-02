@@ -1,4 +1,4 @@
-at: 39dd828bfef8d23dfc1e094683c2c8f2c2fc1843
+at: 5a4566d89d66bd6d0fd2894688dfe3705464ecb7
 first:
   - path: docs/development.md
     why: Worktree setup, scoped verification and CI report downloads
@@ -13,7 +13,7 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Cargo example discovery, curated inputs and per-example JUnit passes
+    why: Cargo example discovery, shared inputs and per-example passes
   - path: .github/workflows/ci.yml
     why: Ordinary and feature-gated reports share the Rust job
   - path: .github/ci/select-tests.sh
@@ -29,7 +29,7 @@ first:
   - path: scripts/bench_card_rebuild.py
     why: Compare seeded and cold targets on the same edit
   - path: tests/infra/test_verify_plan.py
-    why: Shared-input failures, repaired receipts and ignored example rejection
+    why: Helper and card routing, receipts and ignored example rejection
   - path: tests/infra/test_bench_card_rebuild.py
     why: Pair the same edit and reject incompatible Cargo targets
   - path: tests/infra/test_ci_selection.py
