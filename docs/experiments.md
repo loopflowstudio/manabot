@@ -382,21 +382,26 @@ its pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
    control, with deals 33–160 added in endpoint tournaments. Time ties use
    the earlier checkpoint.
 3. **Equal updates.** At each update both sides hold (`u100..u400` for `MEDIUM`,
-   every 200 for `LARGE`), every candidate checkpoint against every pinned
-   control seed (32 deals × 4 crossed deck/seat legs, or 160 deals at the
-   endpoint).
+   every 200 for `LARGE`), candidate checkpoints play every pinned control
+   seed. Progress checkpoints play 32 deals × 4 crossed deck/seat legs. The
+   last save at the preset's final update plays 160 deals and supplies the
+   heuristic top-up and anchor evaluations. Earlier saves at that update stay
+   on the progress grid.
 4. **Anchors.** Candidate endpoint against each anchor checkpoint in the cohort
    (deals 161–192). These deals keep the anchor tournament distinct when an
    anchor also serves as a control pin. Anchors are frozen checkpoints only.
    The `tla-v1` and `tla-v2` comparisons use the champion
    `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
 
-Each declared candidate seed with one learner line plays every deal for its
-scheduled comparisons. The launch preset sets the default candidate seeds.
-If independent attempts share a declared seed, evaluation skips that seed and
-keeps its existing match records. The comparison supplies its own
-control roster, and the evaluator pairs checkpoints by updates or active
-training time. Control and anchor checkpoints are unplaced opponents.
+Each declared seed plays every scheduled deal when it has one learner root
+with the declared job name and recorded training config. The launch preset
+sets the default seeds. Etude joins continuations to their original learner
+root. If two compatible independent attempts share a seed, evaluation skips
+that seed and keeps its existing match records. A smoke store can use the
+declared smoke config. When both configs are present, evaluation uses the full
+training config. The comparison supplies its control roster, and the evaluator
+pairs checkpoints by updates or active training time. Control and anchor
+checkpoints are unplaced opponents.
 All four families seat candidates through a `CheckpointSlot()`. Equal time
 groups candidates by control pin in one tournament for deals 1–32 and, where
 an endpoint uses that pin, a second for deals 33–160. A tournament can hold
@@ -485,15 +490,15 @@ from one Etude job and policy role.
   Etude still plots the scheduled comparisons.
 - **Endpoint results.** Use `endpoint_results()` for the score, deal coverage
   and execution receipts. Pass the same declared training job used for
-  scheduling. Its launch name and seeds select learner lines.
+  scheduling. Its launch name, recorded config and seeds select learner lines.
   The preset supplies the checkpoint grid and final update. Each family has
   one row per declared seed and frozen control run. A row with no endpoint
   has empty `candidate`, `control_pin` and `deals` fields and gives the reason
   in `missing`. The reasons cover a missing training line, a line with no
   saved checkpoint, a missing final-update checkpoint, training in progress
   for equal time, and an ended line with no time-comparable checkpoint.
-  An `ambiguous-training-line` row lists the independent learner roots in
-  `competing_lines`.
+  An `ambiguous-training-line` row lists the compatible independent learner
+  roots in `competing_lines`.
   Continuing a run can fill its existing rows with eligible candidate and
   control checkpoints. The row keeps the same control run as its identity.
   If a line saved several checkpoints at the final update, the equal-update

@@ -997,6 +997,12 @@ Etude requires every declared clock on each row, table and checkpoint. A
 missing checkpoint clock warns and skips recording; verify the recorded
 checkpoint, including downstream recipe outputs, rather than file existence.
 
+Read a learner root's recorded config through
+`TrainingRunSummary.stored.file.config_json`. Etude can carry that JSON in the
+run declaration or in its launch specification. Compare decoded JSON to the
+declared config before counting roots. Report job names can acquire config
+digest suffixes when a source contains several configs under one launch name.
+
 ### Etude card evaluation
 
 Etude page builds reload repository neighbours, including imported helpers.

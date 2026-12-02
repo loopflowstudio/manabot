@@ -11,6 +11,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
+import json
 from pathlib import Path
 from statistics import fmean
 from typing import TYPE_CHECKING, Literal
@@ -156,7 +157,7 @@ def endpoint_tournament(tag: str) -> str:
 class CandidateCheckpoints:
     line: Line
     saved: tuple[CheckpointRecord, ...]
-    final: tuple[CheckpointRecord, ...]
+    final: CheckpointRecord | None
     timed: tuple[TimeComparison, ...]
 
 
@@ -175,33 +176,55 @@ def candidate_roster[C: BaseModel](
     controls: Sequence[ControlRun],
     endpoint: EndpointFamily | None,
 ) -> CandidateRoster:
-    """Select checkpoints for declared seeds with a single learner root."""
-    by_seed: dict[int, list[Line]] = defaultdict(list)
+    """Select checkpoints from a single compatible launch per declared seed."""
+    config = training.config.model_dump(mode="json")
+    smoke = (
+        training.smoke.model_dump(mode="json") if training.smoke is not None else None
+    )
     seeds = set(training.seeds)
-    for line in lines:
-        seed = line.seed
-        if seed is not None and seed in seeds and line.launch == training.name:
-            by_seed[seed].append(line)
+    full_roots: dict[int, set[str]] = defaultdict(set)
+    smoke_roots: dict[int, set[str]] = defaultdict(set)
+    for run in state.runs:
+        seed = run.seed
+        if (
+            seed is None
+            or seed not in seeds
+            or run.launch != training.name
+            or run.continues is not None
+        ):
+            continue
+        record = run.stored.file if run.stored is not None else None
+        if record is None or record.config_json is None:
+            continue
+        try:
+            recorded = json.loads(record.config_json)
+        except json.JSONDecodeError:
+            continue
+        if recorded == config:
+            full_roots[seed].add(run.line)
+        elif smoke is not None and recorded == smoke:
+            smoke_roots[seed].add(run.line)
 
+    # Etude also calls eval_jobs with a smoke store and uses the same launch name.
+    by_seed = full_roots or smoke_roots
     competing_lines: dict[int, tuple[str, ...]] = {}
-    admitted: list[Line] = []
-    for seed, seed_lines in by_seed.items():
-        # Etude names each role of a root separately and joins its continuations.
-        roots = tuple(
-            sorted(
-                {line.name.removesuffix(in_role("", line.role)) for line in seed_lines}
-            )
-        )
+    admitted: set[str] = set()
+    for seed, roots in by_seed.items():
         if len(roots) > 1:
-            competing_lines[seed] = roots
+            competing_lines[seed] = tuple(sorted(roots))
         else:
-            admitted.extend(seed_lines)
+            admitted.update(roots)
 
     records = {c.key: c for run in state.runs for c in run.checkpoints}
     candidates = []
-    for line in admitted:
+    for line in lines:
+        # Etude names each role of a root separately and joins its continuations.
+        if line.name.removesuffix(in_role("", line.role)) not in admitted:
+            continue
         saved = tuple(records[ref.key] for ref in line.checkpoints)
-        final = tuple(c for c in saved if c.at.get("updates") == preset.updates)
+        final = next(
+            (c for c in reversed(saved) if c.at.get("updates") == preset.updates), None
+        )
         timed = (
             ()
             if endpoint == "equal-updates"
@@ -265,7 +288,7 @@ def comparison_jobs(
     stride = 2 * preset.checkpoint_every
     controls = selected.controls(preset)
     checkpoints = [checkpoint for c in candidates for checkpoint in c.saved]
-    endpoints = [checkpoint for c in candidates for checkpoint in c.final]
+    endpoints = [c.final for c in candidates if c.final is not None]
     timed = [
         pair
         for c in candidates
@@ -474,7 +497,7 @@ def seed_endpoint(
     if not candidate.saved:
         return "no-saved-checkpoint"
     if family == "equal-updates":
-        return candidate.final[-1] if candidate.final else "no-final-update"
+        return candidate.final if candidate.final is not None else "no-final-update"
     if not candidate.line.ended:
         return "training-in-progress"
     for pair in candidate.timed:

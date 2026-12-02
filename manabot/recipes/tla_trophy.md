@@ -55,7 +55,9 @@ Full-run `tla-v3` guard readings on a two-slot Colab L4 are pending.
 - **Endpoint coverage.** Each declared candidate seed and frozen control run
   has a row in both endpoint families. The row keeps its control run identity
   through continuation and shows the selected checkpoint once an endpoint is
-  eligible. [Read and recover endpoint deals](../../docs/experiments.md#read-and-recover-endpoint-deals)
+  eligible. The candidate's root must have the declared launch config. The
+  last save at the preset's final update supplies equal-update deals, the
+  heuristic top-up, and anchor deals. [Read and recover endpoint deals](../../docs/experiments.md#read-and-recover-endpoint-deals)
 - **Extending scored trials.** Use the trial's own Etude declaration for its
   scoring revision and environment. The table records standing scorer digests
   observed at specific revisions with the pinned corpus and catalog. Each

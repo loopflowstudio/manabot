@@ -183,6 +183,7 @@ def test_three_control_seeds_schedule_without_a_recipe_promotion(
     assert_cohort_pins(cohorts)
 
     experiment, job = "synthetic_trial", "candidate"
+    config = tla_trophy.preset_config(MEDIUM)
     for seed in MEDIUM.seeds:
         run = f"{job}@{seed}"
         with recording(
@@ -190,6 +191,7 @@ def test_three_control_seeds_schedule_without_a_recipe_promotion(
             run=run,
             job=job,
             seed=seed,
+            config=config,
             clocks=("updates", "training_seconds"),
             directory=tmp_path,
             strict=True,
@@ -216,7 +218,7 @@ def test_three_control_seeds_schedule_without_a_recipe_promotion(
         job,
         preset=MEDIUM,
         train=tla_trophy.train,
-        config=tla_trophy.preset_config(MEDIUM),
+        config=config,
         smoke=tla_trophy.smoke_config(),
     )
     jobs = control_evaluations(

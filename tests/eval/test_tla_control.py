@@ -32,9 +32,9 @@ from etude.jobs import (
     evaluation_group,
 )
 from etude.page import Page, build
-from etude.records import ArtifactRef, Continuation
+from etude.records import ArtifactRef, Continuation, RunRecord
 from etude.report import Include, Matches
-from etude.train.read import read_all
+from etude.train.read import RunData, read_all
 import pytest
 
 from experiments import eval_throughput, tla_trial_template, tla_trophies
@@ -126,8 +126,35 @@ def candidate(
     )
 
 
-def trial_state(*runs: TrainingRunSummary) -> ExperimentState:
-    return ExperimentState(experiment=EXPERIMENT, runs=runs)
+def trial_state(*runs: TrainingRunSummary, preset: Preset = MEDIUM) -> ExperimentState:
+    config = tla_trophy.preset_config(
+        preset, tla_trial_template.Config
+    ).model_dump_json()
+    return ExperimentState(
+        experiment=EXPERIMENT,
+        runs=tuple(
+            replace(
+                run,
+                stored=RunData(
+                    experiment=run.experiment,
+                    name=run.name,
+                    file=RunRecord(
+                        id=f"{run.experiment}/{run.name}",
+                        experiment=run.experiment,
+                        job_name=run.launch,
+                        seed=run.seed,
+                        config=config,
+                    ),
+                    checkpoints=run.checkpoints,
+                    outcome=None,
+                    writers=(),
+                ),
+            )
+            if run.state != "queued"
+            else run
+            for run in runs
+        ),
+    )
 
 
 def record_candidate(
@@ -136,6 +163,7 @@ def record_candidate(
     preset: Preset,
     updates: tuple[int, ...],
     *,
+    config: tla_trial_template.Config | None = None,
     continues: Continuation | None = None,
 ) -> None:
     with recording(
@@ -143,7 +171,9 @@ def record_candidate(
         run=run.name,
         job=run.launch,
         seed=run.seed,
-        config=tla_trophy.preset_config(preset, tla_trial_template.Config),
+        config=config
+        if config is not None
+        else tla_trophy.preset_config(preset, tla_trial_template.Config),
         clocks=("updates", "training_seconds"),
         continues=continues,
         directory=directory,
@@ -578,7 +608,9 @@ def test_presets_use_disjoint_tournament_names_and_tags() -> None:
         version=COMPARISON,
     )
     large = tla_control.control_evaluations(
-        trial_state(candidate(cohort(COMPARISON).large[0], end=LARGE.updates)),
+        trial_state(
+            candidate(cohort(COMPARISON).large[0], end=LARGE.updates), preset=LARGE
+        ),
         training=trial_training(LARGE),
         preset=LARGE,
         version=COMPARISON,
@@ -617,7 +649,7 @@ def test_fresh_large_run_schedules_deals_on_its_own_grid(
         end=end,
         state=run_state,
     )
-    state = trial_state(run)
+    state = trial_state(run, preset=LARGE)
     prefix = f"{COMPARISON}-large-{NAME}"
     jobs = tla_control.control_evaluations(
         state, training=trial_training(LARGE), preset=LARGE, version=COMPARISON
@@ -670,21 +702,6 @@ def test_fresh_large_run_schedules_deals_on_its_own_grid(
     else:
         assert heuristic_endpoint is None
         assert not anchors
-
-
-def test_evaluator_rejects_two_etude_jobs_with_the_same_launch_name(
-    tmp_path: Path,
-) -> None:
-    selected = cohort(COMPARISON)
-    record_candidate(tmp_path, candidate(selected.medium[0]), MEDIUM, (100,))
-    record_candidate(tmp_path, candidate(selected.large[0]), LARGE, (100,))
-    state = state_of(read_all(tmp_path, EXPERIMENT), EXPERIMENT, retained=())
-    assert {line.launch for line in state.lines} == {NAME}
-    assert len({line.job for line in state.lines}) == 2
-    with pytest.raises(ValueError, match="one job and role"):
-        tla_control.control_evaluations(
-            state, training=trial_training(), preset=MEDIUM, version=COMPARISON
-        )
 
 
 def test_same_preset_etude_continue_preserves_checkpoints_in_the_learner_line(
@@ -1338,6 +1355,165 @@ def test_endpoint_readout_scores_the_declared_verification_roster(
         )
 
 
+def test_same_launch_name_requires_matching_config(trial_records: Path) -> None:
+    first, _ = cohort(COMPARISON).medium
+    (training,) = tla_trial_template.training_jobs()
+    intended = candidate(first)
+    wrong = replace(intended, name=f"{intended.name}-older")
+    record_candidate(
+        trial_records,
+        wrong,
+        MEDIUM,
+        (400,),
+        config=training.config.model_copy(update={"epochs": 1}),
+    )
+    wrong_only = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
+    assert tla_trial_template.eval_jobs(wrong_only) == []
+    rows = tla_control.endpoint_results(
+        wrong_only,
+        training=training,
+        preset=MEDIUM,
+        version=COMPARISON,
+        family="equal-updates",
+        source=trial_records,
+    )
+    assert all(row.missing == "no-training-line" and not row.deals for row in rows)
+
+    record_candidate(trial_records, intended, MEDIUM, (400,))
+    records = read_all(trial_records, EXPERIMENT)
+    intended_only = state_of(
+        [record for record in records if record.name == intended.name],
+        EXPERIMENT,
+        retained=(),
+    )
+    with_both = state_of(records, EXPERIMENT, retained=())
+    assert {line.launch for line in with_both.lines} == {NAME}
+    assert len({line.job for line in with_both.lines}) == 2
+    original_jobs = tla_trial_template.eval_jobs(intended_only)
+    jobs = tla_trial_template.eval_jobs(with_both)
+    for family in ("heuristic", "equal-time", "equal-updates", "anchors"):
+        original = {
+            called.match.key
+            for job in family_jobs(original_jobs, family)
+            for called in schedule(job, intended_only).schedule()
+        }
+        assert original
+        assert {
+            called.match.key
+            for job in family_jobs(jobs, family)
+            for called in schedule(job, with_both).schedule()
+        } == original
+    assert {c.run for job in jobs for c in job.checkpoints} == {intended.name}
+
+    job = family_jobs(original_jobs, "equal-updates")[0]
+    match = next(iter(schedule(job, intended_only).schedule())).match
+    with evaluating(
+        job.tournament.environment,
+        experiment=EXPERIMENT,
+        matches=[match],
+        directory=trial_records,
+        run="intended-launch-eval",
+    ) as active:
+        active.store(match, endpoint_deal_result((1, 1, 1, 1)))
+    rows = tla_control.endpoint_results(
+        with_both,
+        training=training,
+        preset=MEDIUM,
+        version=COMPARISON,
+        family="equal-updates",
+        source=trial_records,
+    )
+    assert all(row.missing is None for row in rows if row.seed == first.seed)
+    assert [
+        (deal.match.key, deal.run, deal.score)
+        for row in rows
+        for deal in row.deals
+        if deal.run is not None
+    ] == [(match.key, "intended-launch-eval", 1)]
+
+
+def test_declared_smoke_config_schedules_heuristic_in_smoke_store(
+    trial_records: Path,
+) -> None:
+    first, _ = cohort(COMPARISON).medium
+    (training,) = tla_trial_template.training_jobs()
+    assert training.smoke is not None
+    initial = replace(first.checkpoints[0], updates=0, training_seconds=0)
+    smoke = candidate(replace(first, checkpoints=(initial,)), end=0)
+    record_candidate(trial_records, smoke, MEDIUM, (0,), config=training.smoke)
+    smoke_state = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
+    (heuristic,) = tla_trial_template.eval_jobs(smoke_state)
+    assert heuristic.name == f"{PREFIX}-heuristic"
+    assert len(schedule(heuristic, smoke_state).schedule()) == tla_control.DEALS
+
+    full = replace(candidate(first), name=f"{smoke.name}-full")
+    record_candidate(trial_records, full, MEDIUM, (400,))
+    mixed_state = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
+    jobs = tla_trial_template.eval_jobs(mixed_state)
+    assert {c.run for job in jobs for c in job.checkpoints} == {full.name}
+
+
+def test_final_update_families_schedule_the_last_save(trial_records: Path) -> None:
+    control = cohort(COMPARISON).medium[0]
+    run = candidate(control)
+    first = run.checkpoints[-1]
+    last = first.model_copy(
+        update={
+            "ordinal": first.ordinal + 1,
+            "artifact": first.artifact.model_copy(
+                update={
+                    "uri": first.artifact.uri.replace("u400", "u400-last"),
+                    "sha256": "2" * 64,
+                }
+            ),
+        }
+    )
+    record_candidate(
+        trial_records,
+        replace(run, checkpoints=Checkpoints((first, last))),
+        MEDIUM,
+        (400,),
+    )
+    state = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
+    assert tuple(c.key for c in state.run(run.name).checkpoints) == (
+        first.key,
+        last.key,
+    )
+    jobs = tla_trial_template.eval_jobs(state)
+    heuristic, top_up = family_jobs(jobs, "heuristic")
+    assert heuristic.name == f"{PREFIX}-heuristic"
+    assert {call.checkpoint for call in schedule(heuristic, state).schedule()} == {
+        first.key,
+        last.key,
+    }
+    equal_updates = family_jobs(jobs, "equal-updates")
+    anchors = family_jobs(jobs, "anchors")
+    assert len(equal_updates) == 2 and len(anchors) == 1
+    for job in [top_up, *equal_updates, *anchors]:
+        assert {call.checkpoint for call in schedule(job, state).schedule()} == {
+            last.key
+        }
+
+    (training,) = tla_trial_template.training_jobs()
+    rows = tla_control.endpoint_results(
+        state,
+        training=training,
+        preset=MEDIUM,
+        version=COMPARISON,
+        family="equal-updates",
+        source=trial_records,
+    )
+    admitted = [row for row in rows if row.seed == control.seed]
+    assert all(
+        row.candidate is not None and row.candidate.key == last.key for row in admitted
+    )
+    assert {deal.match.key for row in admitted for deal in row.deals} == {
+        call.match.key
+        for job in equal_updates
+        for call in schedule(job, state).schedule()
+    }
+
+
 def test_competing_roots_skip_the_seed_while_a_linked_continuation_plays(
     trial_records: Path,
 ) -> None:
@@ -1353,6 +1529,7 @@ def test_competing_roots_skip_the_seed_while_a_linked_continuation_plays(
         child,
         MEDIUM,
         (400,),
+        config=tla_trophy.preset_config(MEDIUM, tla_trial_template.Config, updates=500),
         continues=Continuation(
             parent=stored.file.source_key, clock="updates", value=200
         ),
