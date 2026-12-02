@@ -18,10 +18,9 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, Actor, AttackedKind, ContextRead,
-            DamageRecipientFilter, DelayedFrequency, Effect, EffectiveTrigger, KeywordAction, Per,
-            SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
-            TriggerRule, TriggerSubject, TurnStep,
+            Ability, Actor, AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency,
+            Effect, EffectiveTrigger, KeywordAction, Per, SpellTargetFilter, TargetRelation,
+            TargetRequirement, TargetSpec, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, PrintedCharacteristics},
@@ -606,16 +605,29 @@ impl Game {
                 {
                     placement.group += 1;
                 }
-                // CR 603.3d, 700.2a: a trigger with no legal target or mode
-                // for a required choice is removed as it would be put on the
-                // stack. Ordering it among the rest of the group about to be
-                // ordered changes nothing, so it goes first without a choice.
+                // CR 603.3d, 700.2a: a trigger that cannot complete a
+                // required choice is removed as it would be put on the stack.
+                // Ordering it among the rest of the group about to be ordered
+                // changes nothing, so it goes first without a choice. Only an
+                // ability of this group placeable on its own can supply an
+                // ability target to another (CR 603.3b).
                 let placement = self.state.trigger_placement.as_deref().unwrap();
-                let removed = placement
+                let group: Vec<&PendingTrigger> = placement
                     .remaining
                     .iter()
                     .filter(|t| placement.in_current_group(t))
-                    .find(|t| self.placement_removes(t))
+                    .collect();
+                let placeable: Vec<TriggerId> = group
+                    .iter()
+                    .filter(|t| !self.placement_removes(t, false))
+                    .map(|t| t.id)
+                    .collect();
+                let removed = group
+                    .iter()
+                    .find(|t| {
+                        !placeable.contains(&t.id)
+                            && self.placement_removes(t, placeable.iter().any(|id| *id != t.id))
+                    })
                     .map(|t| t.id);
                 let placement = self.state.trigger_placement_mut().as_mut().unwrap();
                 if let Some(id) = removed {
@@ -664,7 +676,7 @@ impl Game {
                 unchosen,
             }) = self.pending_mode_rule(&trigger)
             {
-                let legal = self.legal_trigger_modes(&trigger, modes, *unchosen);
+                let legal = self.legal_trigger_modes(&trigger, modes, *unchosen, false);
                 let min_required = if up_to.is_some() { *min } else { 1 };
                 let optional = up_to.is_some() && trigger.chosen_modes.len() >= *min;
                 if up_to.as_ref().is_some_and(|limit| {
@@ -702,29 +714,32 @@ impl Game {
             while let Some(requirement) = requirements.get(trigger.requirement_index) {
                 let count = trigger.clause_targets().count();
                 let controller = trigger.controller;
+                // Only targets after which every required target can still
+                // be chosen (CR 115.5, 603.3d).
                 let mut actions: Vec<_> = self
-                    .legal_clause_targets(requirement, controller, trigger.source_identity)
+                    .addable_trigger_targets(&trigger, requirement, &requirements)
                     .filter(|target| {
-                        self.can_add_clause_target(
-                            requirement,
-                            trigger.x,
-                            trigger.clause_targets(),
-                            *target,
-                        ) && self.trigger_relations_admit(&trigger, &requirements, *target)
+                        self.targets_completable(
+                            &with_trigger_target(&trigger, requirement, *target),
+                            &requirements,
+                            false,
+                        )
                     })
                     .map(|target| Action::ChooseTarget {
                         player: controller,
                         target,
                     })
                     .collect();
+                let can_stop = count >= requirement.min
+                    && self.targets_completable(&next_clause(&trigger), &requirements, false);
                 if actions.is_empty() {
-                    if count < requirement.min {
+                    if !can_stop {
                         continue 'placement;
                     }
                     trigger.requirement_index += 1;
                     continue;
                 }
-                if count >= requirement.min && requirement.max > requirement.min {
+                if can_stop && requirement.max > requirement.min {
                     actions.push(Action::Decline { player: controller });
                 }
                 self.state.trigger_placement_mut().as_mut().unwrap().placing = Some(trigger);
@@ -740,16 +755,11 @@ impl Game {
     }
 
     /// Whether placing `trigger` now certainly removes it for want of a
-    /// required mode or target (CR 603.3d, 700.2a), whatever is placed
-    /// before it. Placement puts only abilities on the stack, so a clause
-    /// or mode that can target an ability may yet find one.
-    fn placement_removes(&self, trigger: &PendingTrigger) -> bool {
-        let targets_a_placed_ability = |requirement: &TargetRequirement| {
-            matches!(
-                requirement.spec,
-                TargetSpec::Ability | TargetSpec::SpellOrAbilityWithSingleTarget
-            )
-        };
+    /// required mode or target (CR 603.3d, 700.2a). Placement puts only
+    /// abilities on the stack, so with `supplied` (another ability of its
+    /// group can be placed first) a clause that targets an ability counts as
+    /// satisfiable.
+    fn placement_removes(&self, trigger: &PendingTrigger, supplied: bool) -> bool {
         if let Some(Effect::TriggerModes {
             modes,
             min,
@@ -761,31 +771,68 @@ impl Game {
             if up_to.is_some() && trigger.chosen_modes.len() >= min_required {
                 return false;
             }
-            let legal = self.legal_trigger_modes(trigger, modes, *unchosen);
-            return (legal.is_empty() || trigger.chosen_modes.len() + legal.len() < min_required)
-                && !modes.iter().any(|mode| {
-                    effect_target_requirements(mode)
-                        .iter()
-                        .any(|requirement| targets_a_placed_ability(requirement))
-                });
+            let legal = self.legal_trigger_modes(trigger, modes, *unchosen, supplied);
+            return legal.is_empty() || trigger.chosen_modes.len() + legal.len() < min_required;
         }
         let Some(requirements) = self.trigger_requirements(trigger) else {
             return false;
         };
-        for requirement in &requirements[trigger.requirement_index.min(requirements.len())..] {
-            if targets_a_placed_ability(requirement)
-                || self
-                    .legal_clause_targets(requirement, trigger.controller, trigger.source_identity)
-                    .next()
-                    .is_some()
-            {
-                return false;
-            }
-            if requirement.min > 0 {
-                return true;
-            }
+        !self.targets_completable(trigger, &requirements, supplied)
+    }
+
+    /// Targets `trigger` may add to its current clause `requirement`.
+    fn addable_trigger_targets<'a>(
+        &'a self,
+        trigger: &'a PendingTrigger,
+        requirement: &'a TargetRequirement,
+        requirements: &'a [TargetRequirement],
+    ) -> impl Iterator<Item = Target> + 'a {
+        self.legal_clause_targets(requirement, trigger.controller, trigger.source_identity)
+            .filter(move |target| {
+                self.can_add_clause_target(
+                    requirement,
+                    trigger.x,
+                    trigger.clause_targets(),
+                    *target,
+                ) && self.trigger_relations_admit(trigger, requirements, *target)
+            })
+    }
+
+    /// Whether `trigger` can still choose every required target from its
+    /// current clause on (CR 115.5). With `supplied`, a clause that targets
+    /// an ability is satisfiable: an ability placed first can be its target.
+    /// The search stops at the first completion; a clause short of its
+    /// minimum candidates fails before any is tried.
+    fn targets_completable(
+        &self,
+        trigger: &PendingTrigger,
+        requirements: &[TargetRequirement],
+        supplied: bool,
+    ) -> bool {
+        let Some(requirement) = requirements.get(trigger.requirement_index) else {
+            return true;
+        };
+        if supplied && targets_an_ability(requirement) {
+            return self.targets_completable(&next_clause(trigger), requirements, supplied);
         }
-        false
+        let count = trigger.clause_targets().count();
+        if count >= requirement.min
+            && self.targets_completable(&next_clause(trigger), requirements, supplied)
+        {
+            return true;
+        }
+        let needed = requirement.min.saturating_sub(count).max(1);
+        let candidates: Vec<Target> = self
+            .addable_trigger_targets(trigger, requirement, requirements)
+            .collect();
+        candidates.len() >= needed
+            && candidates.into_iter().any(|target| {
+                self.targets_completable(
+                    &with_trigger_target(trigger, requirement, target),
+                    requirements,
+                    supplied,
+                )
+            })
     }
 
     /// The modal rule applies until the mode choice is complete.
@@ -799,14 +846,16 @@ impl Game {
         self.pending_trigger_rule(trigger)?.modes()
     }
 
-    /// Modes the placing trigger may choose next: every required target has
-    /// a legal candidate, it is not chosen already, and an "unchosen" rule's
-    /// source has not chosen it before.
+    /// Modes the placing trigger may choose next: it is not chosen already,
+    /// an "unchosen" rule's source has not chosen it before, and every
+    /// required target of the modes chosen with it can still be chosen
+    /// (`supplied` as in `targets_completable`).
     fn legal_trigger_modes(
         &self,
         trigger: &PendingTrigger,
         modes: &[Vec<Effect>],
         unchosen: bool,
+        supplied: bool,
     ) -> Vec<usize> {
         let source = trigger
             .source_ref()
@@ -818,18 +867,12 @@ impl Game {
         (0..modes.len())
             .filter(|mode| !trigger.chosen_modes.contains(mode) && !chosen_before.contains(mode))
             .filter(|mode| {
-                effect_target_requirements(&modes[*mode])
-                    .iter()
-                    .filter(|requirement| requirement.min > 0)
-                    .all(|requirement| {
-                        self.legal_clause_targets(
-                            requirement,
-                            trigger.controller,
-                            trigger.source_identity,
-                        )
-                        .take(requirement.min)
-                        .count()
-                            >= requirement.min
+                let mut with_mode = trigger.clone();
+                with_mode.chosen_modes.push(*mode);
+                with_mode.modes_chosen = true;
+                self.trigger_requirements(&with_mode)
+                    .is_none_or(|requirements| {
+                        self.targets_completable(&with_mode, &requirements, supplied)
                     })
             })
             .collect()
@@ -855,7 +898,7 @@ impl Game {
         };
         if trigger.controller != player
             || !self
-                .legal_trigger_modes(trigger, modes, *unchosen)
+                .legal_trigger_modes(trigger, modes, *unchosen, false)
                 .contains(&mode)
         {
             return Err(AgentError("illegal trigger mode".into()));
@@ -3289,3 +3332,34 @@ pub(crate) fn pending_trigger_mode(trigger: &PendingTrigger) -> Option<usize> {
 #[cfg(test)]
 #[path = "target_authority_tests.rs"]
 mod target_authority_tests;
+
+/// Whether a clause targets an ability, which placement itself can supply.
+fn targets_an_ability(requirement: &TargetRequirement) -> bool {
+    matches!(
+        requirement.spec,
+        TargetSpec::Ability | TargetSpec::SpellOrAbilityWithSingleTarget
+    )
+}
+
+/// `trigger` with its current clause finished.
+fn next_clause(trigger: &PendingTrigger) -> PendingTrigger {
+    let mut next = trigger.clone();
+    next.requirement_index += 1;
+    next
+}
+
+/// `trigger` with `target` chosen for its current clause, which completes at
+/// its maximum (as `Game::choose_trigger_target`).
+fn with_trigger_target(
+    trigger: &PendingTrigger,
+    requirement: &TargetRequirement,
+    target: Target,
+) -> PendingTrigger {
+    let mut next = trigger.clone();
+    next.targets.push(target);
+    next.target_req_indices.push(next.requirement_index);
+    if next.clause_targets().count() >= requirement.max {
+        next.requirement_index += 1;
+    }
+    next
+}

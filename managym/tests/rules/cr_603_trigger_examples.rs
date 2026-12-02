@@ -1826,6 +1826,91 @@ fn cr_603_3d_the_nonactive_players_target_less_triggers_loop_without_an_order() 
     );
 }
 
+/// "Counter target activated or triggered ability."
+fn counter_target_ability() -> Vec<Effect> {
+    vec![Effect::TargetClause {
+        requirement: TargetRequirement::one(TargetSpec::Ability),
+        effects: vec![Effect::CounterAbility {
+            what: ObjectSelector::Target(TargetSpec::Ability),
+        }],
+    }]
+}
+
+/// Abilities that need an ability to target, with nothing on the stack and
+/// nothing placeable to supply one, are removed whatever their order
+/// (CR 603.3d): their repetition is a mandatory loop (CR 104.4b).
+#[test]
+fn cr_104_4b_triggers_that_can_only_target_each_other_loop_without_an_order() {
+    let s = empty_hand_watchers(
+        false,
+        false,
+        &[counter_target_ability(), counter_target_ability()],
+    );
+    assert!(
+        s.game().state.mandatory_loop_draw(),
+        "{:?}",
+        s.action_space().kind
+    );
+}
+
+/// A placeable ability can supply the target of one put on the stack after
+/// it, so their order is a real choice, including the losing order.
+#[test]
+fn cr_603_3b_an_ability_that_can_target_a_placeable_one_keeps_the_order_choice() {
+    let s = empty_hand_watchers(
+        true,
+        false,
+        &[counter_target_ability(), vec![Effect::gain_life(1)]],
+    );
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 2);
+}
+
+/// "Destroy two target creatures" with one creature on the battlefield
+/// cannot be put on the stack (CR 115.5, 603.3d), so it offers no partial
+/// target choice; its repetition is a mandatory loop (CR 104.4b).
+#[test]
+fn cr_603_3d_a_trigger_short_of_its_minimum_targets_offers_no_target() {
+    use managym::state::ability::{CompareOp, Condition, EffectValue};
+
+    let mut s = five_color_setup(&["Sol Ring", "Gray Ogre"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let forest = move_to_hand(&mut s, "Forest");
+    let source = card_of(&s, artifact);
+    inject_ability(
+        &mut s,
+        source,
+        Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::State(Condition::compare(
+                EffectValue::CardsInHand,
+                CompareOp::Eq,
+                0,
+            )),
+            effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    min: 2,
+                    max: 2,
+                    ..TargetRequirement::one(TargetSpec::Creature)
+                },
+                effects: vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::Creature,
+                ))],
+            }],
+        },
+    );
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
+    );
+    assert!(
+        s.game().state.mandatory_loop_draw(),
+        "{:?}",
+        s.action_space().kind
+    );
+}
+
 #[test]
 fn cr_603_8_a_once_each_turn_state_trigger_without_a_target_ends_placement() {
     let s = empty_hand_targeting_a_creature(true, false);
