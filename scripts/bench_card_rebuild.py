@@ -1010,6 +1010,7 @@ def compare_worktrees(repo: Path, revision: str, output: Path) -> None:
     receipt = benchmark(repo, pinned_sccache(), {"source": revision})
     revision = receipt.revisions["source"]
     hook = checkout_hook(repo)
+    edit = STATE_CARD_EDIT
     samples: list[dict[str, object]] = []
     with TemporaryDirectory(prefix="worktree-bench-", dir=repo.parent) as temporary:
         root = Path(temporary).resolve()
@@ -1023,18 +1024,26 @@ def compare_worktrees(repo: Path, revision: str, output: Path) -> None:
                     repo, tree, revision, cold_hooks=hooks if arm == "cold" else None
                 ) as checkout:
                     mounts = test_mounts(tree)
-                    command = test_command(
-                        [mounts["lea"]], filters=[CARD_TESTS["lea"]], exact=True
-                    )
+                    command = test_profile_command(mounts, edit, incremental=False)
+                    edit_started = perf_counter()
+                    for path in edit.paths:
+                        edit_source(
+                            tree, path, f"worktree benchmark {cohort} {edit.name}"
+                        )
+                    edit_wall = perf_counter() - edit_started
                     build = worktree_build(checkout, hook, command, mounts=mounts)
                     wall = (
                         checkout.checkout["wall_seconds"]
+                        + edit_wall
                         + build["cargo"]["wall_seconds"]
                     )
                     samples.append(
                         {
                             "cohort": cohort,
                             "arm": arm,
+                            "edit": edit.name,
+                            "edited_paths": edit.paths,
+                            "edit_wall_seconds": edit_wall,
                             "checkout_command": checkout.checkout_command,
                             "test_command": command,
                             "checkout": checkout.checkout,
@@ -1061,8 +1070,9 @@ class TestEdit:
     paths: tuple[str, ...] = ()
 
 
+STATE_CARD_EDIT = TestEdit("state_card", "tla", (STATE_SOURCE, card_source("tla")))
 TEST_EDITS = (
-    TestEdit("state_card", "tla", (STATE_SOURCE, card_source("tla"))),
+    STATE_CARD_EDIT,
     TestEdit("flow_card", "tla", (FLOW_SOURCE, card_source("tla"))),
     TestEdit("card_tla", "tla", (card_source("tla"),)),
     TestEdit("card_lea", "lea", (card_source("lea"),)),
@@ -1194,7 +1204,7 @@ def compare_python_split(repo: Path, base: str, candidate: str, output: Path) ->
         "python",
         "--timings",
     ]
-    state_card = TEST_EDITS[0]
+    state_card = STATE_CARD_EDIT
     samples: list[dict[str, object]] = []
 
     def add_sample(

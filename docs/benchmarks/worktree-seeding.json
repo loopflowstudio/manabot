@@ -1,6 +1,6 @@
 {
   "revisions": {
-    "source": "9583adf64de61943a09da571527e42629d3e31e8"
+    "source": "1e551951b437921c6873d53e103745af69d287f6"
   },
   "machine": "macOS-26.7.4-arm64-arm-64bit-Mach-O",
   "logical_cpus": 16,
@@ -14,76 +14,93 @@
     {
       "cohort": 1,
       "arm": "seeded",
+      "edit": "state_card",
+      "edited_paths": [
+        "managym/state/src/card.rs",
+        "managym/cards/src/tla.rs"
+      ],
+      "edit_wall_seconds": 0.030891375005012378,
       "checkout_command": [
         "git",
         "worktree",
         "add",
         "--detach",
-        "/Users/jack/src/worktree-bench-4ci8vwqm/1-seeded",
-        "9583adf64de61943a09da571527e42629d3e31e8"
+        "/Users/jack/src/worktree-bench-cli8tzzd/1-seeded",
+        "1e551951b437921c6873d53e103745af69d287f6"
       ],
       "test_command": [
         "cargo",
         "test",
-        "--manifest-path",
-        "managym/Cargo.toml",
         "--locked",
         "--timings",
         "--message-format=json",
         "-p",
         "managym-cards",
         "--test",
-        "h_l",
+        "tla",
         "--",
-        "lea::ancestral_recall_draws_three",
+        "tla::aangs_iceberg_exiles_until_it_leaves_and_scries_only_if_sacrificed",
         "--exact"
       ],
       "checkout": {
-        "wall_seconds": 0.6423011660008342,
-        "cpu_seconds": 0.49,
-        "peak_rss_bytes": 121470976,
+        "wall_seconds": 1.1938074579957174,
+        "cpu_seconds": 0.72,
+        "peak_rss_bytes": 129155072,
         "load_before": [
-          136.5673828125,
-          175.09375,
-          158.09912109375
+          18.5810546875,
+          15.845703125,
+          15.5087890625
         ],
         "load_after": [
-          136.5673828125,
-          175.09375,
-          158.09912109375
+          19.8154296875,
+          16.14697265625,
+          15.61669921875
         ]
       },
       "cargo": {
-        "wall_seconds": 5.0928208340010315,
-        "cpu_seconds": 7.789999999999999,
-        "peak_rss_bytes": 357318656,
+        "wall_seconds": 50.88778870800161,
+        "cpu_seconds": 239.2,
+        "peak_rss_bytes": 4737744896,
         "load_before": [
-          136.5673828125,
-          175.09375,
-          158.09912109375
+          19.8154296875,
+          16.14697265625,
+          15.61669921875
         ],
         "load_after": [
-          131.4765625,
-          173.3984375,
-          157.60009765625
+          44.1337890625,
+          23.09375,
+          18.201171875
         ]
       },
-      "checkout_to_passing_test_seconds": 5.735122000001866,
+      "target_allocated_bytes": 6601027584,
+      "cache_before_cargo": {
+        "listed": true,
+        "loaded": false,
+        "pid": null,
+        "rust_hits": 0,
+        "rust_misses": 0,
+        "bytes_used": null,
+        "capacity_bytes": null
+      },
+      "cache_after_cargo": {
+        "listed": true,
+        "loaded": true,
+        "pid": 52189,
+        "rust_hits": 0,
+        "rust_misses": 26,
+        "bytes_used": 10735716456,
+        "capacity_bytes": 10737418240
+      },
+      "shared_rust_cache_delta": {
+        "hits": 0,
+        "misses": 26
+      },
       "tests_passed": 1,
       "cargo_artifacts": {
         "fresh": 59,
         "compiled": 23
       },
       "local_artifacts": [
-        {
-          "manifest": "managym/state/Cargo.toml",
-          "target": "managym_state",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
         {
           "manifest": "managym/cards/shared/Cargo.toml",
           "target": "managym_cards_shared",
@@ -94,8 +111,26 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/vow/Cargo.toml",
-          "target": "managym_cards_vow",
+          "manifest": "managym/cards/sets/a_c/Cargo.toml",
+          "target": "managym_cards_a_c",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/state/Cargo.toml",
+          "target": "managym_state",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/s_z/Cargo.toml",
+          "target": "managym_cards_s_z",
           "kinds": [
             "lib"
           ],
@@ -121,17 +156,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/fra/Cargo.toml",
-          "target": "managym_cards_fra",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/a_c/Cargo.toml",
-          "target": "managym_cards_a_c",
+          "manifest": "managym/cards/sets/d_g/Cargo.toml",
+          "target": "managym_cards_d_g",
           "kinds": [
             "lib"
           ],
@@ -148,53 +174,17 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/d_g/Cargo.toml",
-          "target": "managym_cards_d_g",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/hob/Cargo.toml",
-          "target": "managym_cards_hob",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/s_z/Cargo.toml",
-          "target": "managym_cards_s_z",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/tle/Cargo.toml",
-          "target": "managym_cards_tle",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/tokens/Cargo.toml",
-          "target": "managym_cards_tokens",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
           "manifest": "managym/cards/sets/tdm/Cargo.toml",
           "target": "managym_cards_tdm",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/fra/Cargo.toml",
+          "target": "managym_cards_fra",
           "kinds": [
             "lib"
           ],
@@ -211,24 +201,6 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/m/Cargo.toml",
-          "target": "managym_cards_m",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/fdn/Cargo.toml",
-          "target": "managym_cards_fdn",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
           "manifest": "managym/cards/sets/tla/Cargo.toml",
           "target": "managym_cards_tla",
           "kinds": [
@@ -238,8 +210,53 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/Cargo.toml",
-          "target": "managym_cards",
+          "manifest": "managym/cards/sets/m/Cargo.toml",
+          "target": "managym_cards_m",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/tokens/Cargo.toml",
+          "target": "managym_cards_tokens",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/hob/Cargo.toml",
+          "target": "managym_cards_hob",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/tle/Cargo.toml",
+          "target": "managym_cards_tle",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/vow/Cargo.toml",
+          "target": "managym_cards_vow",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/fdn/Cargo.toml",
+          "target": "managym_cards_fdn",
           "kinds": [
             "lib"
           ],
@@ -259,14 +276,12 @@
           "fresh": false
         },
         {
-          "manifest": "managym/tests/support/Cargo.toml",
-          "target": "managym_test_support",
+          "manifest": "managym/cards/Cargo.toml",
+          "target": "managym_cards",
           "kinds": [
             "lib"
           ],
-          "features": [
-            "fixtures"
-          ],
+          "features": [],
           "fresh": false
         },
         {
@@ -284,8 +299,19 @@
           "fresh": false
         },
         {
+          "manifest": "managym/tests/support/Cargo.toml",
+          "target": "managym_test_support",
+          "kinds": [
+            "lib"
+          ],
+          "features": [
+            "fixtures"
+          ],
+          "fresh": false
+        },
+        {
           "manifest": "managym/cards/Cargo.toml",
-          "target": "h_l",
+          "target": "tla",
           "kinds": [
             "test"
           ],
@@ -293,110 +319,105 @@
           "fresh": false
         }
       ],
-      "target_allocated_bytes": 1905954816,
       "seed": {
-        "source": "/Users/jack/src/manabot.mtg-589-turn-comprehensive-rules",
-        "commit": "d4815bf976",
+        "source": "/Users/jack/src/manabot.mtg-587-seed-fresh-worktrees",
+        "commit": "1e551951b4",
         "target": "managym/target"
       },
-      "cache_before_cargo": {
-        "listed": true,
-        "loaded": false,
-        "pid": null,
-        "rust_hits": 0,
-        "rust_misses": 0,
-        "bytes_used": null,
-        "capacity_bytes": null
-      },
-      "cache_after_cargo": {
-        "listed": true,
-        "loaded": true,
-        "pid": 61250,
-        "rust_hits": 20,
-        "rust_misses": 0,
-        "bytes_used": 10734152371,
-        "capacity_bytes": 10737418240
-      },
-      "shared_rust_cache_delta": {
-        "hits": 20,
-        "misses": 0
-      }
+      "checkout_to_passing_test_seconds": 52.11248754100234
     },
     {
       "cohort": 1,
       "arm": "cold",
+      "edit": "state_card",
+      "edited_paths": [
+        "managym/state/src/card.rs",
+        "managym/cards/src/tla.rs"
+      ],
+      "edit_wall_seconds": 0.029444125000736676,
       "checkout_command": [
         "git",
         "-c",
-        "core.hooksPath=/Users/jack/src/worktree-bench-4ci8vwqm/cold-hooks",
+        "core.hooksPath=/Users/jack/src/worktree-bench-cli8tzzd/cold-hooks",
         "worktree",
         "add",
         "--detach",
-        "/Users/jack/src/worktree-bench-4ci8vwqm/1-cold",
-        "9583adf64de61943a09da571527e42629d3e31e8"
+        "/Users/jack/src/worktree-bench-cli8tzzd/1-cold",
+        "1e551951b437921c6873d53e103745af69d287f6"
       ],
       "test_command": [
         "cargo",
         "test",
-        "--manifest-path",
-        "managym/Cargo.toml",
         "--locked",
         "--timings",
         "--message-format=json",
         "-p",
         "managym-cards",
         "--test",
-        "h_l",
+        "tla",
         "--",
-        "lea::ancestral_recall_draws_three",
+        "tla::aangs_iceberg_exiles_until_it_leaves_and_scries_only_if_sacrificed",
         "--exact"
       ],
       "checkout": {
-        "wall_seconds": 0.6951361249994079,
+        "wall_seconds": 0.7457591249985853,
         "cpu_seconds": 0.41000000000000003,
-        "peak_rss_bytes": 121372672,
+        "peak_rss_bytes": 129073152,
         "load_before": [
-          131.4765625,
-          173.3984375,
-          157.60009765625
+          44.1337890625,
+          23.09375,
+          18.201171875
         ],
         "load_after": [
-          131.4765625,
-          173.3984375,
-          157.60009765625
+          44.1337890625,
+          23.09375,
+          18.201171875
         ]
       },
       "cargo": {
-        "wall_seconds": 11.171895333998691,
-        "cpu_seconds": 20.56,
-        "peak_rss_bytes": 356876288,
+        "wall_seconds": 63.3455452920025,
+        "cpu_seconds": 259.24,
+        "peak_rss_bytes": 4791009280,
         "load_before": [
-          131.4765625,
-          173.3984375,
-          157.60009765625
+          44.1337890625,
+          23.09375,
+          18.201171875
         ],
         "load_after": [
-          121.26904296875,
-          169.111328125,
-          156.34716796875
+          44.50830078125,
+          27.84619140625,
+          20.3740234375
         ]
       },
-      "checkout_to_passing_test_seconds": 11.867031458998099,
+      "target_allocated_bytes": 725377024,
+      "cache_before_cargo": {
+        "listed": true,
+        "loaded": false,
+        "pid": null,
+        "rust_hits": 0,
+        "rust_misses": 0,
+        "bytes_used": null,
+        "capacity_bytes": null
+      },
+      "cache_after_cargo": {
+        "listed": true,
+        "loaded": true,
+        "pid": 54080,
+        "rust_hits": 0,
+        "rust_misses": 66,
+        "bytes_used": 10715482860,
+        "capacity_bytes": 10737418240
+      },
+      "shared_rust_cache_delta": {
+        "hits": 0,
+        "misses": 66
+      },
       "tests_passed": 1,
       "cargo_artifacts": {
         "fresh": 0,
         "compiled": 82
       },
       "local_artifacts": [
-        {
-          "manifest": "managym/state/Cargo.toml",
-          "target": "managym_state",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
         {
           "manifest": "managym/cards/shared/Cargo.toml",
           "target": "managym_cards_shared",
@@ -407,26 +428,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/h_l/Cargo.toml",
-          "target": "managym_cards_h_l",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/fra/Cargo.toml",
-          "target": "managym_cards_fra",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/d_g/Cargo.toml",
-          "target": "managym_cards_d_g",
+          "manifest": "managym/state/Cargo.toml",
+          "target": "managym_state",
           "kinds": [
             "lib"
           ],
@@ -443,8 +446,26 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/a_c/Cargo.toml",
-          "target": "managym_cards_a_c",
+          "manifest": "managym/cards/sets/sos/Cargo.toml",
+          "target": "managym_cards_sos",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/d_g/Cargo.toml",
+          "target": "managym_cards_d_g",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/fra/Cargo.toml",
+          "target": "managym_cards_fra",
           "kinds": [
             "lib"
           ],
@@ -461,8 +482,26 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/sos/Cargo.toml",
-          "target": "managym_cards_sos",
+          "manifest": "managym/cards/sets/h_l/Cargo.toml",
+          "target": "managym_cards_h_l",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/a_c/Cargo.toml",
+          "target": "managym_cards_a_c",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/m/Cargo.toml",
+          "target": "managym_cards_m",
           "kinds": [
             "lib"
           ],
@@ -472,6 +511,33 @@
         {
           "manifest": "managym/cards/tokens/Cargo.toml",
           "target": "managym_cards_tokens",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/tle/Cargo.toml",
+          "target": "managym_cards_tle",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/vow/Cargo.toml",
+          "target": "managym_cards_vow",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/fin/Cargo.toml",
+          "target": "managym_cards_fin",
           "kinds": [
             "lib"
           ],
@@ -500,8 +566,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/fin/Cargo.toml",
-          "target": "managym_cards_fin",
+          "manifest": "managym/cards/sets/hob/Cargo.toml",
+          "target": "managym_cards_hob",
           "kinds": [
             "lib"
           ],
@@ -518,44 +584,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/m/Cargo.toml",
-          "target": "managym_cards_m",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/vow/Cargo.toml",
-          "target": "managym_cards_vow",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/tla/Cargo.toml",
-          "target": "managym_cards_tla",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/hob/Cargo.toml",
-          "target": "managym_cards_hob",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/tle/Cargo.toml",
-          "target": "managym_cards_tle",
+          "manifest": "managym/cards/Cargo.toml",
+          "target": "managym_cards",
           "kinds": [
             "lib"
           ],
@@ -574,8 +604,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/Cargo.toml",
-          "target": "managym_cards",
+          "manifest": "managym/cards/sets/tla/Cargo.toml",
+          "target": "managym_cards_tla",
           "kinds": [
             "lib"
           ],
@@ -598,7 +628,7 @@
         },
         {
           "manifest": "managym/cards/Cargo.toml",
-          "target": "h_l",
+          "target": "tla",
           "kinds": [
             "test"
           ],
@@ -606,91 +636,95 @@
           "fresh": false
         }
       ],
-      "target_allocated_bytes": 450367488,
       "seed": null,
-      "cache_before_cargo": {
-        "listed": true,
-        "loaded": false,
-        "pid": null,
-        "rust_hits": 0,
-        "rust_misses": 0,
-        "bytes_used": null,
-        "capacity_bytes": null
-      },
-      "cache_after_cargo": {
-        "listed": true,
-        "loaded": true,
-        "pid": 61561,
-        "rust_hits": 65,
-        "rust_misses": 1,
-        "bytes_used": 10735124438,
-        "capacity_bytes": 10737418240
-      },
-      "shared_rust_cache_delta": {
-        "hits": 65,
-        "misses": 1
-      }
+      "checkout_to_passing_test_seconds": 64.12074854200182
     },
     {
       "cohort": 2,
       "arm": "cold",
+      "edit": "state_card",
+      "edited_paths": [
+        "managym/state/src/card.rs",
+        "managym/cards/src/tla.rs"
+      ],
+      "edit_wall_seconds": 0.032491250000020955,
       "checkout_command": [
         "git",
         "-c",
-        "core.hooksPath=/Users/jack/src/worktree-bench-4ci8vwqm/cold-hooks",
+        "core.hooksPath=/Users/jack/src/worktree-bench-cli8tzzd/cold-hooks",
         "worktree",
         "add",
         "--detach",
-        "/Users/jack/src/worktree-bench-4ci8vwqm/2-cold",
-        "9583adf64de61943a09da571527e42629d3e31e8"
+        "/Users/jack/src/worktree-bench-cli8tzzd/2-cold",
+        "1e551951b437921c6873d53e103745af69d287f6"
       ],
       "test_command": [
         "cargo",
         "test",
-        "--manifest-path",
-        "managym/Cargo.toml",
         "--locked",
         "--timings",
         "--message-format=json",
         "-p",
         "managym-cards",
         "--test",
-        "h_l",
+        "tla",
         "--",
-        "lea::ancestral_recall_draws_three",
+        "tla::aangs_iceberg_exiles_until_it_leaves_and_scries_only_if_sacrificed",
         "--exact"
       ],
       "checkout": {
-        "wall_seconds": 0.429068333000032,
-        "cpu_seconds": 0.36,
-        "peak_rss_bytes": 121487360,
+        "wall_seconds": 0.45311450000008335,
+        "cpu_seconds": 0.38,
+        "peak_rss_bytes": 129056768,
         "load_before": [
-          121.26904296875,
-          169.111328125,
-          156.34716796875
+          44.50830078125,
+          27.84619140625,
+          20.3740234375
         ],
         "load_after": [
-          121.26904296875,
-          169.111328125,
-          156.34716796875
+          44.50830078125,
+          27.84619140625,
+          20.3740234375
         ]
       },
       "cargo": {
-        "wall_seconds": 10.43730562500059,
-        "cpu_seconds": 20.47,
-        "peak_rss_bytes": 356876288,
+        "wall_seconds": 53.02227808399766,
+        "cpu_seconds": 239.72,
+        "peak_rss_bytes": 4810244096,
         "load_before": [
-          121.26904296875,
-          169.111328125,
-          156.34716796875
+          44.50830078125,
+          27.84619140625,
+          20.3740234375
         ],
         "load_after": [
-          111.55712890625,
-          165.43994140625,
-          155.19189453125
+          40.3466796875,
+          29.2783203125,
+          21.357421875
         ]
       },
-      "checkout_to_passing_test_seconds": 10.866373958000622,
+      "target_allocated_bytes": 719134720,
+      "cache_before_cargo": {
+        "listed": true,
+        "loaded": false,
+        "pid": null,
+        "rust_hits": 0,
+        "rust_misses": 0,
+        "bytes_used": null,
+        "capacity_bytes": null
+      },
+      "cache_after_cargo": {
+        "listed": true,
+        "loaded": true,
+        "pid": 59594,
+        "rust_hits": 45,
+        "rust_misses": 29,
+        "bytes_used": 10712859590,
+        "capacity_bytes": 10737418240
+      },
+      "shared_rust_cache_delta": {
+        "hits": 45,
+        "misses": 29
+      },
       "tests_passed": 1,
       "cargo_artifacts": {
         "fresh": 0,
@@ -725,8 +759,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/d_g/Cargo.toml",
-          "target": "managym_cards_d_g",
+          "manifest": "managym/cards/sets/fra/Cargo.toml",
+          "target": "managym_cards_fra",
           "kinds": [
             "lib"
           ],
@@ -743,6 +777,15 @@
           "fresh": false
         },
         {
+          "manifest": "managym/cards/sets/h_l/Cargo.toml",
+          "target": "managym_cards_h_l",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
           "manifest": "managym/cards/sets/s_z/Cargo.toml",
           "target": "managym_cards_s_z",
           "kinds": [
@@ -752,17 +795,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/fra/Cargo.toml",
-          "target": "managym_cards_fra",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/h_l/Cargo.toml",
-          "target": "managym_cards_h_l",
+          "manifest": "managym/cards/sets/d_g/Cargo.toml",
+          "target": "managym_cards_d_g",
           "kinds": [
             "lib"
           ],
@@ -779,6 +813,24 @@
           "fresh": false
         },
         {
+          "manifest": "managym/cards/sets/fin/Cargo.toml",
+          "target": "managym_cards_fin",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/hob/Cargo.toml",
+          "target": "managym_cards_hob",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
           "manifest": "managym/cards/sets/m/Cargo.toml",
           "target": "managym_cards_m",
           "kinds": [
@@ -788,8 +840,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/fin/Cargo.toml",
-          "target": "managym_cards_fin",
+          "manifest": "managym/cards/tokens/Cargo.toml",
+          "target": "managym_cards_tokens",
           "kinds": [
             "lib"
           ],
@@ -818,24 +870,6 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/vow/Cargo.toml",
-          "target": "managym_cards_vow",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/tokens/Cargo.toml",
-          "target": "managym_cards_tokens",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
           "manifest": "managym/cards/sets/tdm/Cargo.toml",
           "target": "managym_cards_tdm",
           "kinds": [
@@ -845,8 +879,17 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/hob/Cargo.toml",
-          "target": "managym_cards_hob",
+          "manifest": "managym/cards/sets/fdn/Cargo.toml",
+          "target": "managym_cards_fdn",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/vow/Cargo.toml",
+          "target": "managym_cards_vow",
           "kinds": [
             "lib"
           ],
@@ -856,15 +899,6 @@
         {
           "manifest": "managym/cards/sets/tle/Cargo.toml",
           "target": "managym_cards_tle",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/fdn/Cargo.toml",
-          "target": "managym_cards_fdn",
           "kinds": [
             "lib"
           ],
@@ -907,7 +941,7 @@
         },
         {
           "manifest": "managym/cards/Cargo.toml",
-          "target": "h_l",
+          "target": "tla",
           "kinds": [
             "test"
           ],
@@ -915,8 +949,71 @@
           "fresh": false
         }
       ],
-      "target_allocated_bytes": 450367488,
       "seed": null,
+      "checkout_to_passing_test_seconds": 53.50788383399777
+    },
+    {
+      "cohort": 2,
+      "arm": "seeded",
+      "edit": "state_card",
+      "edited_paths": [
+        "managym/state/src/card.rs",
+        "managym/cards/src/tla.rs"
+      ],
+      "edit_wall_seconds": 0.032639999997627456,
+      "checkout_command": [
+        "git",
+        "worktree",
+        "add",
+        "--detach",
+        "/Users/jack/src/worktree-bench-cli8tzzd/2-seeded",
+        "1e551951b437921c6873d53e103745af69d287f6"
+      ],
+      "test_command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--timings",
+        "--message-format=json",
+        "-p",
+        "managym-cards",
+        "--test",
+        "tla",
+        "--",
+        "tla::aangs_iceberg_exiles_until_it_leaves_and_scries_only_if_sacrificed",
+        "--exact"
+      ],
+      "checkout": {
+        "wall_seconds": 1.0107586670055753,
+        "cpu_seconds": 0.63,
+        "peak_rss_bytes": 129040384,
+        "load_before": [
+          40.3466796875,
+          29.2783203125,
+          21.357421875
+        ],
+        "load_after": [
+          40.3466796875,
+          29.2783203125,
+          21.357421875
+        ]
+      },
+      "cargo": {
+        "wall_seconds": 49.79975645800005,
+        "cpu_seconds": 237.15,
+        "peak_rss_bytes": 4802183168,
+        "load_before": [
+          40.3466796875,
+          29.2783203125,
+          21.357421875
+        ],
+        "load_after": [
+          35.20166015625,
+          29.40478515625,
+          21.84375
+        ]
+      },
+      "target_allocated_bytes": 5197389824,
       "cache_before_cargo": {
         "listed": true,
         "loaded": false,
@@ -929,75 +1026,16 @@
       "cache_after_cargo": {
         "listed": true,
         "loaded": true,
-        "pid": 63213,
-        "rust_hits": 65,
-        "rust_misses": 1,
-        "bytes_used": 10735905790,
+        "pid": 62219,
+        "rust_hits": 0,
+        "rust_misses": 26,
+        "bytes_used": 10715960410,
         "capacity_bytes": 10737418240
       },
       "shared_rust_cache_delta": {
-        "hits": 65,
-        "misses": 1
-      }
-    },
-    {
-      "cohort": 2,
-      "arm": "seeded",
-      "checkout_command": [
-        "git",
-        "worktree",
-        "add",
-        "--detach",
-        "/Users/jack/src/worktree-bench-4ci8vwqm/2-seeded",
-        "9583adf64de61943a09da571527e42629d3e31e8"
-      ],
-      "test_command": [
-        "cargo",
-        "test",
-        "--manifest-path",
-        "managym/Cargo.toml",
-        "--locked",
-        "--timings",
-        "--message-format=json",
-        "-p",
-        "managym-cards",
-        "--test",
-        "h_l",
-        "--",
-        "lea::ancestral_recall_draws_three",
-        "--exact"
-      ],
-      "checkout": {
-        "wall_seconds": 0.5720472920002067,
-        "cpu_seconds": 0.49,
-        "peak_rss_bytes": 121290752,
-        "load_before": [
-          111.55712890625,
-          165.43994140625,
-          155.19189453125
-        ],
-        "load_after": [
-          111.55712890625,
-          165.43994140625,
-          155.19189453125
-        ]
+        "hits": 0,
+        "misses": 26
       },
-      "cargo": {
-        "wall_seconds": 4.532885249998799,
-        "cpu_seconds": 7.64,
-        "peak_rss_bytes": 357302272,
-        "load_before": [
-          111.55712890625,
-          165.43994140625,
-          155.19189453125
-        ],
-        "load_after": [
-          107.98876953125,
-          163.8056640625,
-          154.6748046875
-        ]
-      },
-      "checkout_to_passing_test_seconds": 5.1049325419990055,
       "tests_passed": 1,
       "cargo_artifacts": {
         "fresh": 59,
@@ -1005,53 +1043,8 @@
       },
       "local_artifacts": [
         {
-          "manifest": "managym/state/Cargo.toml",
-          "target": "managym_state",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
           "manifest": "managym/cards/shared/Cargo.toml",
           "target": "managym_cards_shared",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/fin/Cargo.toml",
-          "target": "managym_cards_fin",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/a_c/Cargo.toml",
-          "target": "managym_cards_a_c",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/d_g/Cargo.toml",
-          "target": "managym_cards_d_g",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/h_l/Cargo.toml",
-          "target": "managym_cards_h_l",
           "kinds": [
             "lib"
           ],
@@ -1068,8 +1061,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/sos/Cargo.toml",
-          "target": "managym_cards_sos",
+          "manifest": "managym/state/Cargo.toml",
+          "target": "managym_state",
           "kinds": [
             "lib"
           ],
@@ -1077,8 +1070,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/fra/Cargo.toml",
-          "target": "managym_cards_fra",
+          "manifest": "managym/cards/sets/d_g/Cargo.toml",
+          "target": "managym_cards_d_g",
           "kinds": [
             "lib"
           ],
@@ -1086,8 +1079,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/fdn/Cargo.toml",
-          "target": "managym_cards_fdn",
+          "manifest": "managym/cards/sets/a_c/Cargo.toml",
+          "target": "managym_cards_a_c",
           "kinds": [
             "lib"
           ],
@@ -1104,8 +1097,35 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/tokens/Cargo.toml",
-          "target": "managym_cards_tokens",
+          "manifest": "managym/cards/sets/fra/Cargo.toml",
+          "target": "managym_cards_fra",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/sos/Cargo.toml",
+          "target": "managym_cards_sos",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/h_l/Cargo.toml",
+          "target": "managym_cards_h_l",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/fdn/Cargo.toml",
+          "target": "managym_cards_fdn",
           "kinds": [
             "lib"
           ],
@@ -1122,8 +1142,56 @@
           "fresh": false
         },
         {
+          "manifest": "managym/cards/sets/tla/Cargo.toml",
+          "target": "managym_cards_tla",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/fin/Cargo.toml",
+          "target": "managym_cards_fin",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/src/Cargo.toml",
+          "target": "managym_engine",
+          "kinds": [
+            "lib"
+          ],
+          "features": [
+            "fixtures",
+            "mimalloc"
+          ],
+          "fresh": false
+        },
+        {
           "manifest": "managym/cards/sets/vow/Cargo.toml",
           "target": "managym_cards_vow",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/tokens/Cargo.toml",
+          "target": "managym_cards_tokens",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/tdm/Cargo.toml",
+          "target": "managym_cards_tdm",
           "kinds": [
             "lib"
           ],
@@ -1149,53 +1217,12 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/tla/Cargo.toml",
-          "target": "managym_cards_tla",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/tdm/Cargo.toml",
-          "target": "managym_cards_tdm",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
           "manifest": "managym/cards/Cargo.toml",
           "target": "managym_cards",
           "kinds": [
             "lib"
           ],
           "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/src/Cargo.toml",
-          "target": "managym_engine",
-          "kinds": [
-            "lib"
-          ],
-          "features": [
-            "fixtures",
-            "mimalloc"
-          ],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/tests/support/Cargo.toml",
-          "target": "managym_test_support",
-          "kinds": [
-            "lib"
-          ],
-          "features": [
-            "fixtures"
-          ],
           "fresh": false
         },
         {
@@ -1213,8 +1240,19 @@
           "fresh": false
         },
         {
+          "manifest": "managym/tests/support/Cargo.toml",
+          "target": "managym_test_support",
+          "kinds": [
+            "lib"
+          ],
+          "features": [
+            "fixtures"
+          ],
+          "fresh": false
+        },
+        {
           "manifest": "managym/cards/Cargo.toml",
-          "target": "h_l",
+          "target": "tla",
           "kinds": [
             "test"
           ],
@@ -1222,12 +1260,75 @@
           "fresh": false
         }
       ],
-      "target_allocated_bytes": 1915207680,
       "seed": {
         "source": "/Users/jack/src/manabot.mtg-589-turn-comprehensive-rules",
-        "commit": "d4815bf976",
+        "commit": "931440e1f1",
         "target": "managym/target"
       },
+      "checkout_to_passing_test_seconds": 50.84315512500325
+    },
+    {
+      "cohort": 3,
+      "arm": "seeded",
+      "edit": "state_card",
+      "edited_paths": [
+        "managym/state/src/card.rs",
+        "managym/cards/src/tla.rs"
+      ],
+      "edit_wall_seconds": 0.03351458399993135,
+      "checkout_command": [
+        "git",
+        "worktree",
+        "add",
+        "--detach",
+        "/Users/jack/src/worktree-bench-cli8tzzd/3-seeded",
+        "1e551951b437921c6873d53e103745af69d287f6"
+      ],
+      "test_command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--timings",
+        "--message-format=json",
+        "-p",
+        "managym-cards",
+        "--test",
+        "tla",
+        "--",
+        "tla::aangs_iceberg_exiles_until_it_leaves_and_scries_only_if_sacrificed",
+        "--exact"
+      ],
+      "checkout": {
+        "wall_seconds": 0.7745573749998584,
+        "cpu_seconds": 0.5900000000000001,
+        "peak_rss_bytes": 129040384,
+        "load_before": [
+          35.20166015625,
+          29.40478515625,
+          21.84375
+        ],
+        "load_after": [
+          35.20166015625,
+          29.40478515625,
+          21.84375
+        ]
+      },
+      "cargo": {
+        "wall_seconds": 54.70094008400338,
+        "cpu_seconds": 268.59000000000003,
+        "peak_rss_bytes": 4799496192,
+        "load_before": [
+          34.94482421875,
+          29.44775390625,
+          21.90283203125
+        ],
+        "load_after": [
+          52.33837890625,
+          34.453125,
+          24.14697265625
+        ]
+      },
+      "target_allocated_bytes": 5197131776,
       "cache_before_cargo": {
         "listed": true,
         "loaded": false,
@@ -1240,75 +1341,16 @@
       "cache_after_cargo": {
         "listed": true,
         "loaded": true,
-        "pid": 65100,
-        "rust_hits": 20,
-        "rust_misses": 0,
-        "bytes_used": 10735905790,
+        "pid": 63603,
+        "rust_hits": 0,
+        "rust_misses": 22,
+        "bytes_used": 10713090436,
         "capacity_bytes": 10737418240
       },
       "shared_rust_cache_delta": {
-        "hits": 20,
-        "misses": 0
-      }
-    },
-    {
-      "cohort": 3,
-      "arm": "seeded",
-      "checkout_command": [
-        "git",
-        "worktree",
-        "add",
-        "--detach",
-        "/Users/jack/src/worktree-bench-4ci8vwqm/3-seeded",
-        "9583adf64de61943a09da571527e42629d3e31e8"
-      ],
-      "test_command": [
-        "cargo",
-        "test",
-        "--manifest-path",
-        "managym/Cargo.toml",
-        "--locked",
-        "--timings",
-        "--message-format=json",
-        "-p",
-        "managym-cards",
-        "--test",
-        "h_l",
-        "--",
-        "lea::ancestral_recall_draws_three",
-        "--exact"
-      ],
-      "checkout": {
-        "wall_seconds": 0.5768459159990016,
-        "cpu_seconds": 0.47,
-        "peak_rss_bytes": 121470976,
-        "load_before": [
-          107.98876953125,
-          163.8056640625,
-          154.6748046875
-        ],
-        "load_after": [
-          107.98876953125,
-          163.8056640625,
-          154.6748046875
-        ]
+        "hits": 0,
+        "misses": 22
       },
-      "cargo": {
-        "wall_seconds": 4.525385624998307,
-        "cpu_seconds": 7.52,
-        "peak_rss_bytes": 357302272,
-        "load_before": [
-          107.98876953125,
-          163.8056640625,
-          154.6748046875
-        ],
-        "load_after": [
-          103.9052734375,
-          162.0322265625,
-          154.10205078125
-        ]
-      },
-      "checkout_to_passing_test_seconds": 5.102231540997309,
       "tests_passed": 1,
       "cargo_artifacts": {
         "fresh": 59,
@@ -1316,62 +1358,8 @@
       },
       "local_artifacts": [
         {
-          "manifest": "managym/state/Cargo.toml",
-          "target": "managym_state",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
           "manifest": "managym/cards/shared/Cargo.toml",
           "target": "managym_cards_shared",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/tla/Cargo.toml",
-          "target": "managym_cards_tla",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/a_c/Cargo.toml",
-          "target": "managym_cards_a_c",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/n_r/Cargo.toml",
-          "target": "managym_cards_n_r",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/d_g/Cargo.toml",
-          "target": "managym_cards_d_g",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/h_l/Cargo.toml",
-          "target": "managym_cards_h_l",
           "kinds": [
             "lib"
           ],
@@ -1388,8 +1376,26 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/fra/Cargo.toml",
-          "target": "managym_cards_fra",
+          "manifest": "managym/state/Cargo.toml",
+          "target": "managym_state",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/a_c/Cargo.toml",
+          "target": "managym_cards_a_c",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/d_g/Cargo.toml",
+          "target": "managym_cards_d_g",
           "kinds": [
             "lib"
           ],
@@ -1406,6 +1412,33 @@
           "fresh": false
         },
         {
+          "manifest": "managym/cards/sets/n_r/Cargo.toml",
+          "target": "managym_cards_n_r",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/h_l/Cargo.toml",
+          "target": "managym_cards_h_l",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/hob/Cargo.toml",
+          "target": "managym_cards_hob",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
           "manifest": "managym/cards/sets/fin/Cargo.toml",
           "target": "managym_cards_fin",
           "kinds": [
@@ -1415,8 +1448,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/tokens/Cargo.toml",
-          "target": "managym_cards_tokens",
+          "manifest": "managym/cards/sets/fra/Cargo.toml",
+          "target": "managym_cards_fra",
           "kinds": [
             "lib"
           ],
@@ -1442,26 +1475,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/hob/Cargo.toml",
-          "target": "managym_cards_hob",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/vow/Cargo.toml",
-          "target": "managym_cards_vow",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/m/Cargo.toml",
-          "target": "managym_cards_m",
+          "manifest": "managym/cards/tokens/Cargo.toml",
+          "target": "managym_cards_tokens",
           "kinds": [
             "lib"
           ],
@@ -1478,12 +1493,50 @@
           "fresh": false
         },
         {
+          "manifest": "managym/cards/sets/m/Cargo.toml",
+          "target": "managym_cards_m",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/vow/Cargo.toml",
+          "target": "managym_cards_vow",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/tla/Cargo.toml",
+          "target": "managym_cards_tla",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
           "manifest": "managym/cards/Cargo.toml",
           "target": "managym_cards",
           "kinds": [
             "lib"
           ],
           "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/tests/support/Cargo.toml",
+          "target": "managym_test_support",
+          "kinds": [
+            "lib"
+          ],
+          "features": [
+            "fixtures"
+          ],
           "fresh": false
         },
         {
@@ -1495,17 +1548,6 @@
           "features": [
             "fixtures",
             "mimalloc"
-          ],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/tests/support/Cargo.toml",
-          "target": "managym_test_support",
-          "kinds": [
-            "lib"
-          ],
-          "features": [
-            "fixtures"
           ],
           "fresh": false
         },
@@ -1525,7 +1567,7 @@
         },
         {
           "manifest": "managym/cards/Cargo.toml",
-          "target": "h_l",
+          "target": "tla",
           "kinds": [
             "test"
           ],
@@ -1533,12 +1575,77 @@
           "fresh": false
         }
       ],
-      "target_allocated_bytes": 1915215872,
       "seed": {
         "source": "/Users/jack/src/manabot.mtg-589-turn-comprehensive-rules",
-        "commit": "834bb45dcf",
+        "commit": "931440e1f1",
         "target": "managym/target"
       },
+      "checkout_to_passing_test_seconds": 55.50901204300317
+    },
+    {
+      "cohort": 3,
+      "arm": "cold",
+      "edit": "state_card",
+      "edited_paths": [
+        "managym/state/src/card.rs",
+        "managym/cards/src/tla.rs"
+      ],
+      "edit_wall_seconds": 0.03087020899693016,
+      "checkout_command": [
+        "git",
+        "-c",
+        "core.hooksPath=/Users/jack/src/worktree-bench-cli8tzzd/cold-hooks",
+        "worktree",
+        "add",
+        "--detach",
+        "/Users/jack/src/worktree-bench-cli8tzzd/3-cold",
+        "1e551951b437921c6873d53e103745af69d287f6"
+      ],
+      "test_command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--timings",
+        "--message-format=json",
+        "-p",
+        "managym-cards",
+        "--test",
+        "tla",
+        "--",
+        "tla::aangs_iceberg_exiles_until_it_leaves_and_scries_only_if_sacrificed",
+        "--exact"
+      ],
+      "checkout": {
+        "wall_seconds": 0.5225722910035984,
+        "cpu_seconds": 0.43000000000000005,
+        "peak_rss_bytes": 129220608,
+        "load_before": [
+          50.78955078125,
+          34.4287109375,
+          24.19873046875
+        ],
+        "load_after": [
+          50.78955078125,
+          34.4287109375,
+          24.19873046875
+        ]
+      },
+      "cargo": {
+        "wall_seconds": 59.19435020899982,
+        "cpu_seconds": 261.77,
+        "peak_rss_bytes": 4744822784,
+        "load_before": [
+          50.78955078125,
+          34.4287109375,
+          24.19873046875
+        ],
+        "load_after": [
+          43.3046875,
+          35.46533203125,
+          25.29345703125
+        ]
+      },
+      "target_allocated_bytes": 719650816,
       "cache_before_cargo": {
         "listed": true,
         "loaded": false,
@@ -1551,77 +1658,16 @@
       "cache_after_cargo": {
         "listed": true,
         "loaded": true,
-        "pid": 65443,
-        "rust_hits": 20,
-        "rust_misses": 0,
-        "bytes_used": 10735905790,
+        "pid": 65296,
+        "rust_hits": 45,
+        "rust_misses": 22,
+        "bytes_used": 10725320028,
         "capacity_bytes": 10737418240
       },
       "shared_rust_cache_delta": {
-        "hits": 20,
-        "misses": 0
-      }
-    },
-    {
-      "cohort": 3,
-      "arm": "cold",
-      "checkout_command": [
-        "git",
-        "-c",
-        "core.hooksPath=/Users/jack/src/worktree-bench-4ci8vwqm/cold-hooks",
-        "worktree",
-        "add",
-        "--detach",
-        "/Users/jack/src/worktree-bench-4ci8vwqm/3-cold",
-        "9583adf64de61943a09da571527e42629d3e31e8"
-      ],
-      "test_command": [
-        "cargo",
-        "test",
-        "--manifest-path",
-        "managym/Cargo.toml",
-        "--locked",
-        "--timings",
-        "--message-format=json",
-        "-p",
-        "managym-cards",
-        "--test",
-        "h_l",
-        "--",
-        "lea::ancestral_recall_draws_three",
-        "--exact"
-      ],
-      "checkout": {
-        "wall_seconds": 0.41334366699811653,
-        "cpu_seconds": 0.36,
-        "peak_rss_bytes": 121454592,
-        "load_before": [
-          103.9052734375,
-          162.0322265625,
-          154.10205078125
-        ],
-        "load_after": [
-          103.9052734375,
-          162.0322265625,
-          154.10205078125
-        ]
+        "hits": 45,
+        "misses": 22
       },
-      "cargo": {
-        "wall_seconds": 13.30597220799973,
-        "cpu_seconds": 20.4,
-        "peak_rss_bytes": 356974592,
-        "load_before": [
-          103.9052734375,
-          162.0322265625,
-          154.10205078125
-        ],
-        "load_after": [
-          93.333984375,
-          156.8525390625,
-          152.392578125
-        ]
-      },
-      "checkout_to_passing_test_seconds": 13.719315874997847,
       "tests_passed": 1,
       "cargo_artifacts": {
         "fresh": 0,
@@ -1647,42 +1693,6 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/s_z/Cargo.toml",
-          "target": "managym_cards_s_z",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/a_c/Cargo.toml",
-          "target": "managym_cards_a_c",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/h_l/Cargo.toml",
-          "target": "managym_cards_h_l",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/n_r/Cargo.toml",
-          "target": "managym_cards_n_r",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
           "manifest": "managym/cards/sets/sos/Cargo.toml",
           "target": "managym_cards_sos",
           "kinds": [
@@ -1692,8 +1702,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/fra/Cargo.toml",
-          "target": "managym_cards_fra",
+          "manifest": "managym/cards/sets/s_z/Cargo.toml",
+          "target": "managym_cards_s_z",
           "kinds": [
             "lib"
           ],
@@ -1710,8 +1720,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/vow/Cargo.toml",
-          "target": "managym_cards_vow",
+          "manifest": "managym/cards/sets/a_c/Cargo.toml",
+          "target": "managym_cards_a_c",
           "kinds": [
             "lib"
           ],
@@ -1719,8 +1729,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/fdn/Cargo.toml",
-          "target": "managym_cards_fdn",
+          "manifest": "managym/cards/sets/n_r/Cargo.toml",
+          "target": "managym_cards_n_r",
           "kinds": [
             "lib"
           ],
@@ -1728,8 +1738,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/tle/Cargo.toml",
-          "target": "managym_cards_tle",
+          "manifest": "managym/cards/sets/h_l/Cargo.toml",
+          "target": "managym_cards_h_l",
           "kinds": [
             "lib"
           ],
@@ -1737,26 +1747,8 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/tla/Cargo.toml",
-          "target": "managym_cards_tla",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/fin/Cargo.toml",
-          "target": "managym_cards_fin",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
-          "manifest": "managym/cards/sets/m/Cargo.toml",
-          "target": "managym_cards_m",
+          "manifest": "managym/cards/sets/fra/Cargo.toml",
+          "target": "managym_cards_fra",
           "kinds": [
             "lib"
           ],
@@ -1773,15 +1765,6 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/sets/tdm/Cargo.toml",
-          "target": "managym_cards_tdm",
-          "kinds": [
-            "lib"
-          ],
-          "features": [],
-          "fresh": false
-        },
-        {
           "manifest": "managym/cards/sets/hob/Cargo.toml",
           "target": "managym_cards_hob",
           "kinds": [
@@ -1791,8 +1774,17 @@
           "fresh": false
         },
         {
-          "manifest": "managym/cards/Cargo.toml",
-          "target": "managym_cards",
+          "manifest": "managym/cards/sets/fin/Cargo.toml",
+          "target": "managym_cards_fin",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/fdn/Cargo.toml",
+          "target": "managym_cards_fdn",
           "kinds": [
             "lib"
           ],
@@ -1812,6 +1804,51 @@
           "fresh": false
         },
         {
+          "manifest": "managym/cards/sets/tle/Cargo.toml",
+          "target": "managym_cards_tle",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/m/Cargo.toml",
+          "target": "managym_cards_m",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/tdm/Cargo.toml",
+          "target": "managym_cards_tdm",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/vow/Cargo.toml",
+          "target": "managym_cards_vow",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/Cargo.toml",
+          "target": "managym_cards",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
+          "fresh": false
+        },
+        {
           "manifest": "managym/tests/support/Cargo.toml",
           "target": "managym_test_support",
           "kinds": [
@@ -1820,6 +1857,15 @@
           "features": [
             "fixtures"
           ],
+          "fresh": false
+        },
+        {
+          "manifest": "managym/cards/sets/tla/Cargo.toml",
+          "target": "managym_cards_tla",
+          "kinds": [
+            "lib"
+          ],
+          "features": [],
           "fresh": false
         },
         {
@@ -1838,7 +1884,7 @@
         },
         {
           "manifest": "managym/cards/Cargo.toml",
-          "target": "h_l",
+          "target": "tla",
           "kinds": [
             "test"
           ],
@@ -1846,30 +1892,8 @@
           "fresh": false
         }
       ],
-      "target_allocated_bytes": 450367488,
       "seed": null,
-      "cache_before_cargo": {
-        "listed": true,
-        "loaded": false,
-        "pid": null,
-        "rust_hits": 0,
-        "rust_misses": 0,
-        "bytes_used": null,
-        "capacity_bytes": null
-      },
-      "cache_after_cargo": {
-        "listed": true,
-        "loaded": true,
-        "pid": 66160,
-        "rust_hits": 65,
-        "rust_misses": 1,
-        "bytes_used": 10736687140,
-        "capacity_bytes": 10737418240
-      },
-      "shared_rust_cache_delta": {
-        "hits": 65,
-        "misses": 1
-      }
+      "checkout_to_passing_test_seconds": 59.74779270900035
     }
   ],
   "hook_sha256": "7342d2504a2fade62c5aee942f1409e6f6a8541f53c055d4a628175f1b8df95b"

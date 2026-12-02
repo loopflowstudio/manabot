@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -6,6 +8,92 @@ import sys
 import pytest
 
 from scripts import bench_card_rebuild as bench
+
+
+def test_worktree_pairs_build_the_same_state_and_card_edit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    hook = tmp_path / "hook.py"
+    hook.touch()
+    monkeypatch.setattr(bench, "checkout_hook", lambda _: hook)
+    monkeypatch.setattr(bench, "pinned_sccache", lambda: hook)
+    monkeypatch.setattr(
+        bench,
+        "benchmark",
+        lambda *_: bench.Benchmark(
+            {"source": "revision"}, "fixture", 2, "cargo", "rustc", "sccache", "", 2
+        ),
+    )
+    usage = bench.CommandUsage(
+        wall_seconds=1.0,
+        cpu_seconds=1.0,
+        peak_rss_bytes=100,
+        load_before=(1.0, 1.0, 1.0),
+        load_after=(1.0, 1.0, 1.0),
+    )
+
+    @contextmanager
+    def checkout(
+        repo: Path, tree: Path, revision: str, *, cold_hooks: Path | None = None
+    ) -> Iterator[bench.WorktreeCheckout]:
+        tree.mkdir()
+        assert (cold_hooks is not None) == tree.name.endswith("-cold")
+        yield bench.WorktreeCheckout(tree, tree / "managym/target", None, [], usage)
+
+    def edit(tree: Path, path: str, label: str) -> None:
+        source = tree / path
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text(label)
+
+    def build(
+        checkout: bench.WorktreeCheckout,
+        hook: Path,
+        command: list[str],
+        *,
+        mounts: dict[str, str],
+    ) -> bench.WorktreeBuild:
+        cohort = checkout.tree.name.split("-")[0]
+        for path in ("managym/state/src/card.rs", "managym/cards/src/tla.rs"):
+            assert (
+                checkout.tree / path
+            ).read_text() == f"worktree benchmark {cohort} state_card"
+        assert command[-5:] == [
+            "--test",
+            "tla",
+            "--",
+            "tla::aangs_iceberg_exiles_until_it_leaves_and_scries_only_if_sacrificed",
+            "--exact",
+        ]
+        assert "--config" not in command
+        return bench.WorktreeBuild(
+            cargo=usage,
+            target_allocated_bytes=0,
+            cache_before_cargo={},
+            cache_after_cargo={},
+            shared_rust_cache_delta=None,
+            tests_passed=1,
+            cargo_artifacts={},
+            local_artifacts=[],
+        )
+
+    monkeypatch.setattr(bench, "benchmark_checkout", checkout)
+    monkeypatch.setattr(bench, "edit_source", edit)
+    monkeypatch.setattr(bench, "worktree_build", build)
+    monkeypatch.setattr(bench, "test_mounts", lambda _: {"tla": "tla"})
+    receipt = tmp_path / "receipt.json"
+    bench.compare_worktrees(repo, "revision", receipt)
+    samples = json.loads(receipt.read_text())["samples"]
+    assert [(sample["cohort"], sample["arm"]) for sample in samples] == [
+        (1, "seeded"),
+        (1, "cold"),
+        (2, "cold"),
+        (2, "seeded"),
+        (3, "seeded"),
+        (3, "cold"),
+    ]
+    assert {sample["edit"] for sample in samples} == {"state_card"}
 
 
 def test_timed_command_records_cpu_and_peak_rss(tmp_path: Path) -> None:

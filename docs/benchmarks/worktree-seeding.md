@@ -1,53 +1,53 @@
-# Fresh Rust worktrees
+# Fresh Rust worktrees after a state and card edit
 
-On 2026-12-01, the median time from checkout to a passing Ancestral Recall
-test on the 16-core M4 Max fell from **11.87 s to 5.10 s** with the fixed
-Loopflow hook. Median checkout and Cargo CPU time fell from 20.83 to 8.13 CPU-s.
-All six runs passed exactly one test.
+On 2026-12-01, the median time from checkout to a passing directed TLA test
+on the 16-core M4 Max fell from **59.75 s to 52.11 s** with worktree seeding.
+The seeded arm finished sooner in all three pairs. Median checkout and Cargo
+CPU time fell from 259.65 to 239.92 CPU-s. All six runs passed exactly one test.
 
-| Pair | Arm | Checkout to pass (s) | CPU-s | Cargo fresh / rebuilt | Peak RSS (MiB) | Target `du` (GiB) | Shared Rust cache hits / misses |
+| Pair | Arm | Checkout to pass (s) | CPU-s | Cargo fresh / compiled | Peak RSS (MiB) | Target `du` (GiB) | Shared Rust cache hits / misses |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | Seeded | 5.74 | 8.28 | 59 / 23 | 340.8 | 1.78 | 20 / 0 |
-| 1 | Cold target | 11.87 | 20.97 | 0 / 82 | 340.3 | 0.42 | 65 / 1 |
-| 2 | Cold target | 10.87 | 20.83 | 0 / 82 | 340.3 | 0.42 | 65 / 1 |
-| 2 | Seeded | 5.10 | 8.13 | 59 / 23 | 340.8 | 1.78 | 20 / 0 |
-| 3 | Seeded | 5.10 | 7.99 | 59 / 23 | 340.8 | 1.78 | 20 / 0 |
-| 3 | Cold target | 13.72 | 20.76 | 0 / 82 | 340.4 | 0.42 | 65 / 1 |
+| 1 | Seeded | 52.11 | 239.92 | 59 / 23 | 4518.3 | 6.15 | 0 / 26 |
+| 1 | Cold target | 64.12 | 259.65 | 0 / 82 | 4569.1 | 0.68 | 0 / 66 |
+| 2 | Cold target | 53.51 | 240.10 | 0 / 82 | 4587.4 | 0.67 | 45 / 29 |
+| 2 | Seeded | 50.84 | 237.78 | 59 / 23 | 4579.7 | 4.84 | 0 / 26 |
+| 3 | Seeded | 55.51 | 269.18 | 59 / 23 | 4577.2 | 4.84 | 0 / 22 |
+| 3 | Cold target | 59.75 | 262.20 | 0 / 82 | 4525.0 | 0.67 | 45 / 22 |
 
-The ordinary checkout hook cloned from the same idle sibling in all three
-pairs. Its marker named `managym/target`, and Cargo reused 59 artifact units
-there while rebuilding the checkout-local crates and test. The cold arm
-registered through a temporary register-only hook and used the same shared
-`sccache`. Every checkout appeared in the on-disk inventory before Cargo and
-in the serving daemon's loaded roots after Cargo.
+Each pair used the same checkout revision, Cargo test profile, comment at the
+`CardType` declaration, and text change in the TLA card source. Both arms ran
+`tla::aangs_iceberg_exiles_until_it_leaves_and_scries_only_if_sacrificed`.
+The ordinary hook seeded `managym/target` from an idle sibling. It chose a
+different sibling for the last two pairs, but all three seeded builds reused
+59 Cargo units. The cold arm used a register-only hook. All six worktrees
+appeared in the on-disk inventory before Cargo and in the serving daemon's
+loaded roots after Cargo.
 
-The daemon reported 100% Rust cache hits in seeded windows and 98.5% in cold
-windows. These are shared-daemon counters. The cache was near its 10 GiB cap
-throughout, and these windows do not establish eviction as the cause of any
-miss. The seeded target held additional files from the sibling. The `du -sk`
-columns measure each target directory and cannot establish how many physical
-bytes the APFS clones added.
+The one-minute load ranged from 18.58 to 52.34. Shared-daemon cache counters
+include concurrent activity, so the measured difference covers the installed
+workflow under those conditions. The `du -sk` columns measure each target
+directory, including cloned files. They do not measure additional physical
+APFS usage. The earlier unedited Ancestral Recall comparison measured
+11.87 s cold and 5.10 s seeded on the same machine. [Unedited comparison and raw samples](https://github.com/loopflowstudio/manabot/tree/8f90fb22ab88b55232944859798c177b30e67660/docs/benchmarks)
 
 ## Reproduce
 
-Use Loopflow's installed hook with the nested-workspace fix. This run applied
-the fix to the Machine copy while the upstream task was open. [LOO-1142](https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees)
+Use Loopflow's installed hook with the nested-workspace fix. This run used
+the locally patched Machine copy while the upstream task was open. [LOO-1142](https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees)
 
 Run from the Manabot repository root with cargo-nextest installed and an idle
 built sibling.
 
 ```bash
 uv run --no-project --python 3.13 python scripts/bench_card_rebuild.py \
-  --worktrees 9583adf64 --output /tmp/worktree-seeding.json
+  --worktrees 1e551951b --output /tmp/worktree-seeding.json
 ```
 
-The benchmark runs one locked Cargo test at a time with two build jobs.
-Test inventory and timed builds run from `managym/`, as the verifier does.
-Before a seeded checkout enters the comparison, the benchmark checks that
-Cargo's effective target directory matches the hook's seed. A target override
-that puts Cargo elsewhere makes the cohort unavailable.
-The timing adds checkout and Cargo wall time, excluding status probes and cleanup.
-CPU-s and peak RSS come from the two commands' system `time` reports. The
-receipt records the hook hash, seed source, toolchain, target sizes, cache
-counters and load at command boundaries. The one-minute load ranged from 93 to
-137 during these runs. [Raw paired receipt](worktree-seeding.json)
+Cargo runs from `managym/` with the checked-in test profile and two build jobs.
+The benchmark checks Cargo's effective target against the hook's seed before
+timing the build. If Cargo resolves a different target, the cohort is
+unavailable. Wall time adds checkout, edit application and the Cargo test.
+CPU time sums the checkout and Cargo commands, and peak RSS is the larger of
+their reported maxima. The receipt records the hook hash, seed sources,
+toolchain, target sizes, cache counters and load at command boundaries.
+[Raw paired receipt](worktree-seeding.json)
