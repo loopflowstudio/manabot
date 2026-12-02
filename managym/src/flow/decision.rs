@@ -1606,21 +1606,19 @@ impl Game {
                         {
                             ability.source_object = source;
                         }
-                        self.emit_permanents_targeted(
-                            &ability.targets,
-                            Target::StackAbility(ability.id),
-                            ability.controller,
-                        );
+                        let target = Target::StackAbility(ability.id);
+                        let controller = ability.controller;
+                        self.emit_permanents_targeted(&ability.targets, target, controller);
                         let loyalty = ability.loyalty_change.map(|change| {
                             GameEvent::LoyaltyAbilityActivated {
-                                player: ability.controller,
+                                player: controller,
                                 source_object: ability.source_object,
                                 counters_removed: (-change).max(0) as u32,
                             }
                         });
                         let cycled = cycling.then_some(GameEvent::CardCycled {
                             object: ability.source_object,
-                            player: ability.controller,
+                            player: controller,
                         });
                         let ability =
                             crate::state::stack_object::StackObject::ActivatedAbility(ability);
@@ -1634,6 +1632,7 @@ impl Game {
                             self.emit_trigger_event(event);
                         }
                         self.complete_announcement(Announcement::Ability);
+                        self.record_public_stack(controller, target);
                     }
                     FrameCompletion::TurnFaceUp(object) => {
                         if self.state.permanent_of(object).is_some() {
@@ -3198,7 +3197,7 @@ impl Game {
             (
                 Decision::Scry {
                     player,
-                    looked: _,
+                    looked,
                     remaining,
                     top,
                     bottom,
@@ -3228,6 +3227,12 @@ impl Game {
                     }
                     self.put_on_top_of_library(*player, top);
                     self.remember_library_objects(*player, bottom);
+                    self.record_public_choice(
+                        *player,
+                        crate::agent::public_facts::PublicChoice::Scried,
+                        looked.len() as u32,
+                        bottom.len() as u32,
+                    );
                     self.run_frame(suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -4256,6 +4261,7 @@ impl Game {
             )
         });
         let batch = self.event_batch(EventBinding::None, events);
+        self.stage_public_surveil(*player, looked.len() as u32, graveyard.len() as u32);
         looked.retain(|object| !graveyard.contains(object));
         // A single kept card is already in order. The batch shifts its known
         // position when the selected cards actually leave the library.
