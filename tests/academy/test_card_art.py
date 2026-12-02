@@ -137,3 +137,9 @@ def test_source_launch_records_the_engine_version(
     assert managym.__version__ == managym._managym.__version__
     identities = recording.runtime_identities.__wrapped__()
     assert identities["managym_version"] == managym.__version__
+
+
+def test_a_retired_token_name_reads_its_current_printing() -> None:
+    assert printings()[art_slug("Ally")] == printings()[art_slug("Ally Token")]
+    assert printings()[art_slug("Treasure")] == printings()[art_slug("Treasure Token")]
+    assert art_slug("Island Token") not in printings()

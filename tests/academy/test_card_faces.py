@@ -50,3 +50,19 @@ def test_faces_print_cost_type_line_and_keywords_for_requested_names() -> None:
             "toughness": 1,
         },
     }
+
+
+def test_a_retired_token_name_reads_its_current_face() -> None:
+    """Recordings from before CR 111.4 naming say "Ally"; the label stays."""
+    with TestClient(server.app) as client:
+        names = ["Ally", "Treasure", "Elf Warrior", "Island Token"]
+        faces = client.get("/api/card-faces", params={"names": names}).json()
+        current = client.get(
+            "/api/card-faces",
+            params={"names": ["Ally Token", "Treasure Token", "Elf Warrior Token"]},
+        ).json()
+    assert faces == {
+        "Ally": current["Ally Token"],
+        "Treasure": current["Treasure Token"],
+        "Elf Warrior": current["Elf Warrior Token"],
+    }

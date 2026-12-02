@@ -94,8 +94,22 @@ def type_line(definition: dict[str, Any]) -> str:
 
 
 @cache
+def renamed_token_names() -> dict[str, str]:
+    """Each retired token name and the name its definition has now.
+
+    Recordings made before CR 111.4 naming label an unnamed token by its
+    subtypes ("Ally"); today the same definition is "Ally Token". Lookups
+    resolve the exact current name first and fall back to this table, so a
+    retained label keeps its face and art while the label itself is unchanged.
+    """
+    _, records = managym.catalog_token_renames()
+    return {old: new for space, old, new in records if space == "name" and new}
+
+
+@cache
 def faces() -> dict[str, CardFace]:
-    """Every defined face by printed name; a card wins over a token of its name."""
+    """Every defined face by printed name; a card wins over a token of its name.
+    A retired token name reads its current definition's face."""
     out: dict[str, CardFace] = {}
     definitions = sorted(
         json.loads(managym.card_definitions_json()), key=lambda d: d["is_token"]
@@ -112,6 +126,9 @@ def faces() -> dict[str, CardFace]:
                 toughness=definition.get("toughness"),
             ),
         )
+    for old, current in renamed_token_names().items():
+        if current in out:
+            out.setdefault(old, out[current])
     return out
 
 

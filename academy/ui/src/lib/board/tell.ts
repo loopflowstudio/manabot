@@ -95,6 +95,17 @@ const txt = (text: string): Segment => ({ text, card: null });
 const cardSeg = (name: string): Segment => ({ text: name, card: name });
 const cardOr = (name: string | null, role: string): Segment => (name ? cardSeg(name) : txt(role));
 
+/** A token's name as a counted noun. An unnamed token's name already ends in
+ * "Token" (CR 111.4: "Ally Token"), so only its display text is inflected and
+ * the canonical name stays the inspection target; a named token ("Boo") or an
+ * older recorded label ("Ally") takes the noun after it. */
+function tokenNoun(name: string, count: number): Segment[] {
+  if (/(^| )Token$/.test(name)) {
+    return [{ text: count === 1 ? name : `${name}s`, card: name }];
+  }
+  return [cardSeg(name), txt(count === 1 ? ' token' : ' tokens')];
+}
+
 function joinSegments(items: readonly Segment[]): Segment[] {
   const out: Segment[] = [];
   items.forEach((item, index) => {
@@ -344,18 +355,20 @@ export function tell(
     case 'token_created': {
       const who = subjectName(kind.player, players);
       const names = kind.objects.map(id => eventObjectName(event, id, fallbackLabels));
-      if (names.length === 1) {
-        const name = names[0];
-        if (!name) return [txt(`${who} created a token`)];
-        const article = /^[aeiou]/i.test(name) ? 'an' : 'a';
-        return [txt(`${who} created ${article} `), cardSeg(name), txt(' token')];
-      }
       const first = names[0];
-      if (first && names.every(name => name === first)) {
-        return [txt(`${who} created ${names.length} `), cardSeg(first), txt(' tokens')];
+      if (names.length > 1 && first && names.every(name => name === first)) {
+        return [txt(`${who} created ${names.length} `), ...tokenNoun(first, names.length)];
       }
-      const tokens = joinSegments(names.map(name => cardOr(name, 'a token')));
-      return [txt(`${who} created `), ...tokens, txt(' tokens')];
+      const created: Segment[] = [txt(`${who} created `)];
+      names.forEach((name, index) => {
+        if (index > 0) created.push(txt(index === names.length - 1 ? ' and ' : ', '));
+        if (!name) {
+          created.push(txt('a token'));
+          return;
+        }
+        created.push(txt(/^[aeiou]/i.test(name) ? 'an ' : 'a '), ...tokenNoun(name, 1));
+      });
+      return created;
     }
     case 'pt_changed': {
       const targets = joinSegments(kind.objects.map(id => obj(id, 'a creature')));

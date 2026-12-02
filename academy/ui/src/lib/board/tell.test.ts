@@ -280,6 +280,44 @@ describe('tell', () => {
     );
     expect(segmentText(twoAllies)).toBe('You created 2 Ally tokens');
 
+    const treasure = tell(
+      event(7, { kind: 'token_created', player: 0, objects: [{ entity: 44, incarnation: 0 }] }, {
+        labels: { objects: { '44:0': 'Treasure Token' } },
+      }),
+      EMPTY,
+      PLAYERS,
+    );
+    expect(segmentText(treasure)).toBe('You created a Treasure Token');
+    expect(treasure.find(s => s.card === 'Treasure Token')).toBeDefined();
+
+    const berserkers = tell(
+      event(8, { kind: 'token_created', player: 1, objects: [{ entity: 45, incarnation: 0 }, { entity: 46, incarnation: 0 }] }, {
+        labels: { objects: { '45:0': 'Dwarf Berserker Token', '46:0': 'Dwarf Berserker Token' } },
+      }),
+      EMPTY,
+      PLAYERS,
+    );
+    expect(segmentText(berserkers)).toBe('Heuristic created 2 Dwarf Berserker Tokens');
+    expect(berserkers.find(s => s.card === 'Dwarf Berserker Token')?.text).toBe('Dwarf Berserker Tokens');
+
+    const boo = tell(
+      event(9, { kind: 'token_created', player: 0, objects: [{ entity: 47, incarnation: 0 }] }, {
+        labels: { objects: { '47:0': 'Boo' } },
+      }),
+      EMPTY,
+      PLAYERS,
+    );
+    expect(segmentText(boo)).toBe('You created a Boo token');
+
+    const mixed = tell(
+      event(10, { kind: 'token_created', player: 0, objects: [{ entity: 48, incarnation: 0 }, { entity: 49, incarnation: 0 }] }, {
+        labels: { objects: { '48:0': 'Ally Token', '49:0': 'Boo' } },
+      }),
+      EMPTY,
+      PLAYERS,
+    );
+    expect(segmentText(mixed)).toBe('You created an Ally Token and a Boo token');
+
     const pump = tell(
       event(6, { kind: 'pt_changed', objects: [{ entity: 50, incarnation: 0 }, { entity: 51, incarnation: 0 }], power: 1, toughness: 0 }, {
         labels: { objects: { '50:0': 'Wandering Musicians', '51:0': 'Ally' } },

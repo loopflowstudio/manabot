@@ -318,10 +318,16 @@ export function fnv1a32(value: string): number {
   return hash;
 }
 
-/** The identity a pack names `name` by. Frozen packs name an unnamed token
- * by its subtypes; the game adds "Token" (CR 111.4). */
+/** The identity a pack names `name` by: the exact name first. Frozen packs
+ * name an unnamed token by its subtypes and the game adds "Token" (CR 111.4),
+ * so "Ally Token" falls back to the pack's token "Ally", never to a card
+ * ("Island Token" is not Island). */
 function packIdentity(pack: typeof CURATED_PACK, name: string) {
-  return pack.identities[name] ?? pack.identities[name.replace(/ Token$/, '')];
+  const exact = pack.identities[name];
+  if (exact) return exact;
+  const subtypes = name.match(/^(.+) Token$/)?.[1];
+  const token = subtypes === undefined ? undefined : pack.identities[subtypes];
+  return token?.kind === 'token' ? token : undefined;
 }
 
 export function resolveTreatment(name: string): ResolvedTreatment {
