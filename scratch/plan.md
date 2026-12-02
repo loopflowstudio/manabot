@@ -1,7 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–25 are built. Local acceptance and the PR #696
-results are recorded below.
+Status 2026-12-02. Passes 1–25 are built; Pass 26 (allocation route) is next.
+Local acceptance and the PR #696 results are recorded below.
 Choices are marked **[review]**.
 
 ## Done when
@@ -126,127 +126,15 @@ Choices are marked **[review]**.
 - `00e8ade0a`, `b6ce2316c`, `70e0d286d`, `7d7023665`: documented the hook prerequisite and cold fallback, moved the extension entry point into retained source, and consolidated slot loading and benchmark timing. The installed evaluation check exposed a stale read of the retired pilot fingerprint, which the last commit removes.
 - Cargo selected `managym/src/extension.rs` from the unpacked sdist. The macOS arm64 CPython 3.13 dev wheel and both sdists passed release validation with the manabot wheel, and the installed evaluation source hash included the extension entry point. Passed 35 vector Rust tests, the Python-feature and Engine Budget example checks, focused Python infra, conformance and evaluation tests, and the capacity and order regressions against the rebuilt extension. The LOO-1142 reinstall and Ubuntu CI budget remain deferred.
 
-### Passes 6–12 — Done
-- `278dacc93`, `a95d01e00` (6), `c8af33df6`, `6a62d1a42` (7), `7d47b14c7` (8),
-  `333a6d42f` (9), `0421301a3`, `3c6a83580` (10), `adcc70ef1` (11), `14c98f983`
-  (12): admission drops scratch rows before publication; `scripts/verify_plan.py`
-  builds the dev extension for Python selections, validates exact Rust names and
-  card-module inventory, runs every selected check and records base, HEAD,
-  checkout digest and per-file pytest outcomes **[review]**; card module names
-  come from the catalog's mount path grammar **[review]**; the implement skill
-  scopes evidence with `--base`. Last real runs: 47 Python tests with a dev
-  wheel in 59.78 wall s (246.34 CPU-s, load 46.22–41.66); a gated LEA test-root
-  edit failed at inventory naming `lea` (2.10 wall s); restored, all 72 `h_l`
-  tests passed (2.31 wall s). Pass 6–11 timings are in git history.
-
-### Pass 13 — Done
-- `f4a3dd7bf`, `5d4f49067`: install slot replacements after all writes succeed,
-  require runnable mounts for registration edits, and preview each Rust check's
-  commands and requirements. The scoped run from `9f5d27907` passed 36 vector
-  and 101 Python tests in 86.09 wall s (362.49 CPU-s, starting load 15.56).
-  With real nextest and the catalog guard in a disposable
-  fixture, a registration-only edit failed naming the gated LEA mount and left
-  no receipt. Restoring the mount let both card tests pass and wrote a receipt.
-
-### Pass 14 — Done
-- `0178c2a37`, `8fc7d3d9f`: Cargo active targets, Rust before Maturin/pytest, staged slot outputs. Scoped verifier passed 36 Rust + 108 Python tests (93.99 wall s native rebuild, 23.25 s warm). Disposable-workspace probes in git (`e2f6175bd`).
-
-### Pass 15 — Done
-- `7f3852e27`, `e3847e3c5`: Cargo active-target card ownership shared by guard, verifier and benchmark; one card-package nextest list and run; CI guard reads existing JUnit; live slot rollback APIs. Warm executor median 0.658 → 0.378 wall s (3 alternating pairs, same 20 tests, load 62.26). Table in `049d7bb4a`. Review 12 confirms ownership lines up, so choice 1b (reject remaps) is not needed.
-
-### Pass 16 — Done
-- `b6ef22220` routes shared card code to every active card target in one batch
-  and requires the catalog and observability witnesses. The old verifier passed
-  the broken shared-value fixture. The new verifier reported `lea::shared_value`
-  and left no receipt. Witness deletion failed in both guard modes and in the
-  verifier. A valid Cargo root move passed. The scoped verifier passed 19 catalog
-  and 67 Python tests in 22.75 wall s (44.33 CPU-s, one-minute load 16.67 to
-  22.28). The focused verifier and benchmark test files passed 85 tests.
-- One M4 Max sample after warming all card targets with the standalone guard.
-  A temporary comment in `managym/cards/shared/src/lib.rs` left the preview and
-  passing receipt with the same 16 targets and two commands. The batch passed
-  1,602 tests in 40.37 wall s (75.97 CPU-s, one-minute load 22.88 to 17.91).
-  Cargo's inventory build took 9.11 s and nextest execution took 25.52 s. The
-  JUnit guard passed against the resulting report. The source edit was restored.
-
-### Pass 17 — Done
-- `bbbbd6941` adds the shared card batch to test-support changes, including its
-  manifest, alongside the existing rules, conformance, vector and Python checks.
-  Set-only changes select their existing focused tests. The real-nextest
-  fixture failed at `lea::shared_value` with a broken helper and left no receipt.
-  The repaired helper passed and wrote a receipt with the same base.
-- The Rust job stages a nextest config that inherits `ci` and gives nextest, the
-  guard and the upload one fresh JUnit path. The workflow's nextest and guard
-  steps passed against five fixture tests with a relocated Cargo target and a
-  renamed repository JUnit file. The focused verifier and CI selection files
-  passed 145 tests. Actionlint passed.
-- One M4 Max sample with a temporary comment in `managym/tests/support/cards.rs`
-  and an existing warm target. The card batch passed 1,602 tests across 16
-  targets in 36.77 wall s (54.48 CPU-s, one-minute load 30.75 to 32.93).
-  The inventory build took 5.47 s and nextest execution took 25.79 s.
-  The timing covers the two card commands, excluding the rest of the plan.
-  The source edit was restored.
-
-### Pass 18 — Done
-- `c10b56909` runs the entire card batch for rules and state edits and routes
-  verifier and benchmark source changes to Python Unit. The real-nextest fixture
-  broke `ice::shared_value` with a shared rule edit and a LEA edit, left no
-  receipt, and passed with the repaired rule. The verifier and CI selection files
-  passed 149 tests.
-- The M4 Max seeded state-and-card edit passed the full verifier in 234.18 wall s
-  from checkout (944.24 CPU-s, one-minute load 16.23 to 60.64), with 1,602 card,
-  275 other Rust, and 214 Python tests passed. The sample used the prepared uv
-  environment and the installed nested-target hook. [Timing and test counts](../docs/benchmarks/seeded-verify-plan.json)
-
-### Pass 19 — Done
-- `cfaac6cd1` routes shared observation edits to the observability card target,
-  proves required passes from a fresh JUnit report per nextest run, and
-  provisions nextest in Python Unit. Broken projection fixtures with and
-  without a set edit left no receipt. Stale reports, skipped witnesses and
-  missing modules also left no receipt. The scoped verifier passed 275 Rust
-  and 322 Python tests in 134.601 s. Three warm LEA pairs reduced median Rust
-  execution from 0.297 to 0.187 wall s (0.354 to 0.248 CPU-s).
-  [Warm execution samples](../docs/benchmarks/engine-rebuild.md#warm-card-verification-with-junit-proof)
-
-### Pass 20 — Done
-- `8d3be6d1b` shares the observation module list between routing and the engine
-  filter. Continuation and shared effects select observability in the card batch
-  and run Python effect-token and admission checks. Local and CI reports require
-  the exhaustive effect witness by name. Real nextest fixtures rejected a broken
-  continuation with and without a LEA edit. Removed, ignored and filtered witnesses
-  failed both report checks despite another observability pass. The checks passed
-  after restoring the witness. Pure set, vector and binding routes stayed focused.
-- The scoped verifier passed 19 Rust and 114 Python tests in 52.18 wall s
-  (72.69 CPU-s, one-minute load 35.74 to 27.54). The Continuation and LEA plan
-  executed against the repository's sources and passed 108 card, 27 engine, and
-  61 Python tests in 33.26 wall s (56.83 CPU-s, load 25.87 to 26.75).
-
-### Pass 21 — Done
-- `c821a3cd1` routes layout bindings to focused Python checks, includes decision
-  memory and policy history in native observation verification, and records the
-  exact card witness in the passing receipt. The development guide and PR #696
-  explain the choice to reuse warm artifacts and rerun checks on identical trees.
-- A binding that omitted `program_token_kinds` built a dev wheel and failed during
-  pytest collection. Omitting only `program_boolean` failed the named-layout
-  assertion. Both failures left no receipt. Restoring the export passed 41 Python
-  tests with the same base in 13.77 wall s (37.06 CPU-s, load 23.45 to 18.91).
-- Passed 178 verifier and CI-selection tests and 46 native observation tests. The
-  scoped pass against `2d939137d` rebuilt the extension and passed 119 Python
-  tests in 53.41 wall s (72.89 CPU-s, load 18.91 to 24.88).
-
-### Pass 22 — Done
-- `b6bb89b4b` carries `benchmark` in the allocation check's preview, command
-  and receipt. The real nextest fixture exited 4 with default features, failed
-  with a broken assertion and left no receipt, then passed with the repaired
-  assertion on the same base. A disposable checkout with a workspace-local
-  Cargo target override was rejected before timing. The matching checkout
-  entered the comparison. Both temporary checkouts were removed.
-- The verifier, benchmark and CI selection tests passed 199 checks in 43.09 s.
-  The preceding PR run (46830541012) omitted passing test names from nextest's
-  output, failing two observation fixtures. `5982ba50f` asserts the engine
-  test pass from nextest's JUnit. The five focused fixtures passed with
-  `NEXTEST_STATUS_LEVEL=fail` in 9.30 wall s (8.61 CPU-s, one-minute load 32.81
-  to 28.62). Ruff lint and format checks passed.
+### Passes 6–22 — Done
+- `278dacc93` … `5982ba50f`: `scripts/verify_plan.py` plans from the diff, builds
+  the dev extension for Python selections, resolves card ownership from Cargo's
+  active targets, proves passes from a fresh nextest JUnit per run, stages slot
+  writes, and records base, HEAD, checkout digest and per-test outcomes
+  **[review]**. Each route was checked with a broken fixture that left no
+  receipt and a repair that wrote one. Timings and fixtures are in git history
+  and `docs/benchmarks/engine-rebuild.md`; the seeded full-verifier sample
+  (234.18 wall s, 944.24 CPU-s) is `docs/benchmarks/seeded-verify-plan.json`.
 
 ### Pass 23 — Done
 - `68daf5cd3` runs Cargo metadata, nextest and Maturin from `managym/`, records
@@ -311,6 +199,36 @@ Choices are marked **[review]**.
   seeded full-verifier sample and 11.87 to 5.10 s as an unedited checkout
   comparison. The build-machine section stays in the description. [PR #696](https://github.com/loopflowstudio/manabot/pull/696)
 
+### Pass 26 — Next: one route to the allocation check
+
+From concept review 22 (`scratch/concept-review.page.html`, on `8c2f85efe`).
+
+- **Fix here (finding 1, Q1 → 1a).** `scripts/verify_plan.py` selects
+  `ALLOCATION` from two branches (clone owners; regression file), and
+  `managym/src/allocator.rs`, `managym/Cargo.toml` and `managym/src/Cargo.toml`
+  fall through to broad checks without it. Give the named check one match set:
+  the regression file, `managym/src/flow/game.rs`,
+  `managym/state/src/game_object.rs`, the allocator and the two manifests that
+  wire `benchmark` to `managym-engine`. Broad checks stay where they apply; a
+  regression-file-only edit still runs the check alone; the ordinary
+  state-and-card plan is unchanged (do not add it to every broad plan — that
+  charges ordinary edits a benchmark build). Add a planner test per path.
+- **Proof.** In the real-nextest disposable fixture, drop the engine feature
+  from the top crate's `benchmark` list: ordinary tests pass, the allocation
+  command fails (review reproduced exit 101, missing function), the verifier
+  leaves no receipt; restore and rerun on the same base to write a receipt.
+- **Acceptance evidence (Q3 → 3a).** Close the Rust budget with a complete
+  Ubuntu `Rust Tests` job at the reviewed head or this fix, recording job wall s
+  beside the nextest and allocation step times. 601 s at `27f7d276c` predates
+  the standalone allocation step; `07ddabf6b`'s nextest step took 282 s before
+  cancellation. If a complete job exceeds 480 s, attribute the step costs and
+  record them under Deferred; do not change build or test layout in this Task.
+  Run 46839272105 (`8c2f85efe`) was in progress at realign.
+- Docs already fixed at realign (finding 2, Q2 → 2a; finding 3): the card test
+  guide's Cargo and nextest commands run from `managym/`; the CI selection table
+  in `docs/development.md` lists `verify_plan.py`/`card_tests.py` → Rust + Python
+  unit and `bench_card_rebuild.py` → Python unit.
+
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
   `status`/`seed`/`register`, Loopflow `install`, `managym/target/.loopflow-seed`,
@@ -372,8 +290,9 @@ machines, or modify `mini-heart`.
 - **LOO-1142** (reviews 3–18, File Task) owns nested target discovery, a multi-workspace `status` schema and
   target overrides, including seeding a configured alternate `target-dir` (review 18). After it merges, reinstall the hook and check `status --json`
   for `seed.target == "managym/target"` and Cargo reuse on a fresh checkout.
-- **Ubuntu `Rust Tests` 480 s budget**: PR #696 missed the budget by 121 s.
-  Investigating and reducing that runtime remains deferred.
+- **Ubuntu `Rust Tests` 480 s budget**: 601 s at `27f7d276c` (before the
+  standalone allocation step). Pass 26 records a complete job; reducing the
+  runtime, if still over, is its own Task with the step attribution.
 - **Router coverage beyond Pass 22**: observation-adjacent paths the planner
   still sends to the fallback; CI's full suites catch them. File a Task if a
   review shows the fallback missing a promised check.

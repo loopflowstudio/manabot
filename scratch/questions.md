@@ -208,3 +208,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 47. **Pass 25 card-batch commands.** Select `managym-engine` explicitly for the
     native `state_edit` filter. It covers `flow::state_edit::tests` and
     `agent::env::state_edit_tests`.
+
+## Concept review 22 (2026-12-02, headless answers taken)
+- Q1 allocation check after a feature-manifest edit: 1a, add the named check to the local plan and keep it in CI. Passed over 1b (CI only): manifest breaks then surface only after push.
+- Q2 card guide entry point: 2a, workspace-local commands throughout (applied at realign). Passed over 2b: root commands miss workspace-local Cargo config.
+- Q3 Rust budget evidence: 3a, a complete job at the reviewed head or the Pass 26 fix. Passed over 3b: 601 s predates the allocation step.

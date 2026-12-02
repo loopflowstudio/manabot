@@ -2,12 +2,12 @@
 
 A card's behavior tests live in the file named for its first printing.
 For example, `tests/cards/lea.rs` exercises cards defined in `src/lea.rs`.
-From the repository root, type-check the catalog and run the card's test.
-Inside `managym/`, omit `--manifest-path managym/Cargo.toml`.
+Run Cargo from `managym/` so workspace-local Cargo configuration applies.
+Type-check the catalog and run the card's test.
 
 ```sh
-cargo check --manifest-path managym/Cargo.toml -p managym-cards
-CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
+cargo check -p managym-cards
+CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
 After a card edit in a warm target, the check recompiles its set crate
@@ -33,17 +33,17 @@ To run all tests for one set, pass its test root. For a shared root, also
 filter by set:
 
 ```sh
-CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test tla
-CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test h_l lea::
+CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test tla
+CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::
 ```
 
-With nextest: `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test-threads 2 -p managym-cards --test h_l -E 'test(lea::)'`.
+With nextest: `CARGO_BUILD_JOBS=2 cargo nextest run --test-threads 2 -p managym-cards --test h_l -E 'test(lea::)'`.
 
 Run one Cargo build at a time. For a change across several sets, pass all
 affected roots together so Cargo builds shared dependencies once.
 
 ```sh
-CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test fra --test h_l --test catalog
+CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fra --test h_l --test catalog
 ```
 
 Run directed filters in `rules_tests`, `conformance_tests` or `scenario_tests`
@@ -106,10 +106,10 @@ suspended frames and last-known characteristics. The exact admission rules
 are in the [engine guide](../../../../docs/engine.md#program-token-vocabulary).
 
 Changes to an effect or runtime projection require the debug Rust suite and
-the exhaustive effect witness. Run the witness from the repository root.
+the exhaustive effect witness. Run the witness from `managym/`.
 
 ```sh
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 -p managym-cards --test observability -E 'test(observability::every_effect_variant_reaches_the_learning_tokens)'
+CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test observability -E 'test(observability::every_effect_variant_reaches_the_learning_tokens)'
 ```
 
 Add each new variant to `effect_witnesses` and its exhaustive variant map in
