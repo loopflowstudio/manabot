@@ -2,6 +2,7 @@
 
 - `e571a11ad` reduced the log to six group families with commit boards, seven public choices, live receipt-based roles, and a fact cursor with one tail flag.
 - `bcf316790` completed the read and storage pass (f1–f3) with named group columns, commit boards followed by the live board, complete ragged roles, and vector storage cloned by rollback.
+- `acb2f6e59` completed f5 with named `roles` and `passes` columns in the Python export and migrated the test, census reader and docs.
 
 The headless pass kept `tail_closed` so readers can close a group when the
 turn advances without appending a fact. Per-choice fields and kind
@@ -9,18 +10,14 @@ consolidation are deferred for consideration in PR 2. See
 `scratch/questions.md`.
 Jack Heart: "Let's get to the simplest, the most minimal model and then I'll take a look."
 
-## Next pass: f5 named role and pass columns (review `fcd8f15f1`)
+## Verification (`acb2f6e59`)
 
-The review found no wrong concept and called the branch ready to look at.
-One rule is half applied: the header is named columns, but `group_roles`
-`[(coordinate, role, ordinal)]` and `passes` `[(step, seat)]` in
-`_public_groups` are still positional tuples. Export them as named columns
-(`roles: {object, role, ordinal}`, `passes: {step, seat}`) in the binding,
-update the two Python assertions that index them and the docs sentence if
-one states tuple order. Nothing native changes. Took 1a headless; the
-alternative (1b, PR 2's wrapper names them) lost for the same reason it lost
-for the header. Then run the focused Python files on the rebuilt wheel and
-`scripts/public_api.py check`; no census rerun (no native change).
+The rebuilt CPython 3.13 wheel passed the API snapshot check. Across
+`tests/belief/test_public_facts.py`, `tests/belief/test_deck_hypothesis.py` and
+`tests/test_public_api_contract.py`, 22 tests passed on the first run and the
+public fact test passed after correcting its open-tail assertion. Two
+optional MLX tests skipped. The earlier census measures the same engine
+behavior, and its reader now uses the named columns.
 
 ## Verification (`bcf316790`)
 

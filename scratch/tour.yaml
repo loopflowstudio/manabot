@@ -1,4 +1,4 @@
-at: bcf31679043e03e3b81bc134d3639247f8ee5f27
+at: acb2f6e59395d4e489cb05d5786565dc1fe38bd0
 first:
   - path: docs/belief-and-memory.md
     why: Public history contract and planned hand prediction
@@ -9,7 +9,7 @@ first:
   - path: managym/src/agent/public_facts/groups.rs
     why: Cursor slices, pass folding and live board projection
   - path: managym/src/python/observation_batch.rs
-    why: Named group columns and packed v11 boards
+    why: Named group, role and pass columns alongside packed boards
   - path: managym/src/flow/card_capture.rs
     why: Rollback snapshots retain facts and their shared boards
   - path: managym/src/flow/tick.rs
@@ -19,7 +19,7 @@ first:
   - path: managym/src/agent/public_facts/tests.rs
     why: Viewer invariance, wide declarations and cursor boundaries
   - path: tests/belief/test_public_facts.py
-    why: Scalar Python export and viewer-relative role joins
+    why: Python columns, viewer-relative joins and ordered passes
   - path: scratch/plan.md
     why: Paired 64-game census and verification results
   - path: scratch/public_fact_census.py
