@@ -26,6 +26,7 @@ fn dispute_sacrifices_before_responses_draws_two_and_makes_live_treasure() {
     let food = permanent_named(&s, "Food Token");
     let food_card = s.game().state.permanents[food].as_ref().unwrap().object;
     cast(&mut s, "Deadly Dispute");
+    // Measured with Dispute already on the stack (CR 601.2a).
     let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
     select_card(&mut s, food_card);
     spend_colorless(&mut s);
@@ -33,7 +34,7 @@ fn dispute_sacrifices_before_responses_draws_two_and_makes_live_treasure() {
     settle(&mut s);
     assert_eq!(
         s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
-        hand + 1
+        hand + 2
     );
     let treasure = permanent_named(&s, "Treasure Token");
     let stack = s.game().state.stack_objects.len();

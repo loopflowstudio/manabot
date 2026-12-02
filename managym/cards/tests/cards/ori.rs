@@ -86,7 +86,10 @@ fn pyromancers_goggles_does_not_copy_other_spells_or_without_its_mana() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
         inspect::{card_of, tapped, top_spell},
-        play::{cast_card, pay_rest, settle_targeting_opponent, tap_for_mana, target_opponent},
+        play::{
+            cast_card, pay_rest, settle_targeting_opponent, spell_cast_count, tap_for_mana,
+            target_opponent,
+        },
     };
     use managym::state::player::ManaPayment;
 
@@ -100,11 +103,9 @@ fn pyromancers_goggles_does_not_copy_other_spells_or_without_its_mana() {
         }
         let reversal = force_new_card_in_hand(&mut s, 0, "Dramatic Reversal");
         cast_card(&mut s, reversal);
-        if !auto && s.game().state.stack_objects.is_empty() {
+        if !auto && spell_cast_count(&s) == 0 {
             tap_for_mana(&mut s, goggles);
-            if s.game().state.stack_objects.is_empty() {
-                pay_rest(&mut s);
-            }
+            pay_rest(&mut s);
         }
         assert!(tapped(&s, goggles), "auto={auto}");
         assert_eq!(s.game().state.stack_objects.len(), 1, "auto={auto}");
@@ -126,7 +127,7 @@ fn pyromancers_goggles_does_not_copy_other_spells_or_without_its_mana() {
     cast_card(&mut s, bolt);
     target_opponent(&mut s);
     tap_for_mana(&mut s, mountain);
-    while s.game().state.stack_objects.is_empty() {
+    while spell_cast_count(&s) == 0 {
         let frame = s.game().semantic_decision_frame().unwrap();
         let plain = frame
             .offers
@@ -185,7 +186,7 @@ fn pyromancers_goggles_does_not_copy_other_spells_or_without_its_mana() {
             );
             assert_eq!(fork.game().state.players[0].mana_pool.total(), 1);
         }
-        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(spell_cast_count(&s), 0, "the parent is still paying");
     }
 }
 

@@ -46,8 +46,7 @@ use crate::{
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::{
             Color, EmptyDisposition, Mana, ManaClass, ManaCost, ManaExpiry, ManaPool,
-            ManaRestriction, ManaSpendChoice, ManaTypeSet, SpellSnapshot, SpendOrder,
-            SpendingContext,
+            ManaRestriction, ManaSpendChoice, ManaTypeSet, SpendOrder, SpendingContext,
         },
         payment::{How, ManaOrigin, PaymentReceipt, SpentMana},
         permanent::{CounterKind, EntryChoice},
@@ -6051,8 +6050,7 @@ impl Game {
     /// Bounded mana-cost options for automatic source preference. Hand costs
     /// are deduplicated; this is not a count of playable cards. Each other
     /// castable card in the payer's hand at its cost with default cast
-    /// choices, less one copy of the spell being paid for, which is still in
-    /// hand at this boundary. Then each non-mana battlefield ability of a
+    /// choices (a spell being paid for is already on the stack). Then each non-mana battlefield ability of a
     /// permanent the payer controls with a positive mana cost as charged now.
     ///
     /// An ability is listed when its source's activations are not prohibited,
@@ -6070,10 +6068,6 @@ impl Game {
         cost: &ManaCost,
         model: &PaymentModel,
     ) -> autotapper::PaymentProbe {
-        let mut paying = match &cost.purpose {
-            SpendingContext::Cast { spell, .. } => Some(spell.clone()),
-            _ => None,
-        };
         let mut probe = autotapper::PaymentProbe::default();
         let mut instant = Vec::new();
         for card in self.state.zone_cards(ZoneType::Hand, player) {
@@ -6087,10 +6081,6 @@ impl Game {
             else {
                 continue;
             };
-            if paying.as_ref() == Some(&SpellSnapshot(object.copiable_definition())) {
-                paying = None;
-                continue;
-            }
             if followup.mana_value == 0 {
                 continue;
             }

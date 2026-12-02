@@ -2071,7 +2071,7 @@ impl Game {
                 let (cost, help) = match payment.owed.first() {
                     Some(CostComponent::Discard) => {
                         let mut actions: Vec<_> = if tail_payable {
-                            self.discard_candidates(player, None)
+                            self.discard_candidates(player)
                                 .into_iter()
                                 .map(|object| Action::SelectCard { player, object })
                                 .collect()
@@ -2345,7 +2345,7 @@ impl Game {
                 kind: ActionSpaceKind::Discard,
                 actions: select_objects(
                     *player,
-                    self.discard_candidates(*player, None)
+                    self.discard_candidates(*player)
                         .into_iter()
                         .filter(|object| !selected.contains(object)),
                     false,
@@ -2903,7 +2903,7 @@ impl Game {
                 }
                 let player = payment.player;
                 let object = *object;
-                if !self.discard_candidates(player, None).contains(&object) {
+                if !self.discard_candidates(player).contains(&object) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("discard cost must be a card in hand".into()));
                 }
@@ -3235,7 +3235,7 @@ impl Game {
                 let mut selected = std::mem::take(selected);
                 selected.push(*object_id);
                 let unselected = self
-                    .discard_candidates(player, None)
+                    .discard_candidates(player)
                     .iter()
                     .any(|object| !selected.contains(object));
                 if remaining > 0 && unselected {

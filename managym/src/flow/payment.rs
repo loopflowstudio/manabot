@@ -563,7 +563,7 @@ impl Game {
         }
         (matches!(payment.current(), Some(CostComponent::Mana { .. }))
             || self.can_pay_life(payment.player, payment.tail_life()))
-            && (discards == 0 || self.discard_candidates(payment.player, None).len() >= discards)
+            && (discards == 0 || self.discard_candidates(payment.player).len() >= discards)
     }
 
     /// Record that `payment`'s front component was paid and advance.
@@ -656,10 +656,7 @@ impl Game {
                     .filter_map(|id| self.permanent_object(id)),
             );
         }
-        let Operation::Spell(AnnouncedSpell { object: spell, .. }) = payment.operation else {
-            unreachable!("forage pays for a spell")
-        };
-        let mut graveyard = self.graveyard_payers(player, spell);
+        let mut graveyard = self.graveyard_payers(player);
         graveyard.retain(|object| !exiling.contains(object));
         graveyard.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
         if graveyard.len() >= FORAGE_CARDS - exiling.len()
@@ -670,43 +667,28 @@ impl Game {
         objects
     }
 
-    /// The cards in `player`'s graveyard that may be exiled to pay for
-    /// `spell` (delve, forage), in graveyard order. A spell cast from the
-    /// graveyard waits there until it is paid for, but it is being cast and
-    /// is no card its own cost can exile (CR 601.2a).
-    pub(crate) fn graveyard_payers(&self, player: PlayerId, spell: ObjectId) -> Vec<ObjectId> {
+    /// The cards in `player`'s graveyard that may be exiled to pay a cost
+    /// (delve, forage), in graveyard order. A spell being cast is already
+    /// on the stack (CR 601.2a), so it is never among them.
+    pub(crate) fn graveyard_payers(&self, player: PlayerId) -> Vec<ObjectId> {
         self.state
             .zones
             .zone_objects(ZoneType::Graveyard, player)
-            .iter()
-            .copied()
-            .filter(|object| *object != spell)
-            .collect()
+            .to_vec()
     }
 
     /// The cards `player` may discard to pay a "discard a card" cost: the
-    /// hand, less the spell being cast from it (`casting`).
-    pub(crate) fn discard_candidates(
-        &self,
-        player: PlayerId,
-        casting: Option<ObjectId>,
-    ) -> Vec<ObjectId> {
+    /// whole hand. A spell cast from it is already on the stack (CR 601.2a).
+    pub(crate) fn discard_candidates(&self, player: PlayerId) -> Vec<ObjectId> {
         self.state
             .zone_cards(ZoneType::Hand, player)
             .map(|card| self.state.object_of(card))
-            .filter(|object| Some(*object) != casting)
             .collect()
     }
 
-    /// Whether `player` could forage for `spell` beside paying `cost` in mana.
-    pub(super) fn can_forage(
-        &self,
-        player: PlayerId,
-        spell: ObjectId,
-        cost: &ManaCost,
-        life: u32,
-    ) -> bool {
-        self.graveyard_payers(player, spell).len() >= FORAGE_CARDS
+    /// Whether `player` could forage beside paying `cost` in mana.
+    pub(super) fn can_forage(&self, player: PlayerId, cost: &ManaCost, life: u32) -> bool {
+        self.graveyard_payers(player).len() >= FORAGE_CARDS
             && self.can_pay_mana_and_life(player, cost, None, life)
             || self
                 .sacrifice_candidates(player, &food(), Asker::Rules)
@@ -1266,10 +1248,7 @@ impl Game {
                 }
             }
             CostComponent::Discard => {
-                if !self
-                    .discard_candidates(player, payment.operation.spell())
-                    .contains(&object)
-                {
+                if !self.discard_candidates(player).contains(&object) {
                     return Err(AgentError("discard cost must be a card in hand".into()));
                 }
                 self.pending_choice = None;

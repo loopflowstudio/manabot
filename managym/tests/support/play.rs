@@ -495,12 +495,25 @@ pub fn tap_for_mana(s: &mut Scenario, source: PermanentId) {
     }
 }
 
+/// Spells cast this turn by either player. A spell is on the stack from
+/// announcement (CR 601.2a) but cast only once its costs are paid
+/// (CR 601.2i), when this count grows.
+pub fn spell_cast_count(s: &Scenario) -> usize {
+    s.game().state.turn.spells_cast.iter().map(Vec::len).sum()
+}
+
 /// Finish a manual payment whose remaining choices do not matter: pay, then
-/// spend the first unit offered until the spell is cast.
+/// spend the first unit offered until the spell is cast or the ability is
+/// put on the stack. Does nothing at priority, where no payment is pending
+/// (an automatic payment may already have finished).
 pub fn pay_rest(s: &mut Scenario) {
+    let cast = spell_cast_count(s);
     let stack = s.game().state.stack_objects.len();
     for _ in 0..32 {
-        if s.game().state.stack_objects.len() > stack {
+        if spell_cast_count(s) > cast
+            || s.game().state.stack_objects.len() > stack
+            || s.action_space().kind == ActionSpaceKind::Priority
+        {
             return;
         }
         let pay = s

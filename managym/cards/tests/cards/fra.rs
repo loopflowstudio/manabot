@@ -517,9 +517,7 @@ fn empower_choices_survive_doubling_and_spend_loyalty() {
     enter_battlefield(&mut s, "Doubling Season");
     enter_battlefield(&mut s, "Doubling Season");
     cast_owned(&mut s, "Protege's Awakening");
-    if s.game().state.stack_objects.is_empty() {
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     resolve_top(&mut s);
     while s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
         s.step_action(0);
@@ -592,9 +590,7 @@ fn empower_resolves_after_lethal_damage_but_requires_legal_targets() {
     let gone = put_onto_battlefield(&mut s, 1, "Gray Ogre");
     cast_owned(&mut s, "Academic Ascent");
     assert!(s.choose_target(Target::Permanent(gone)));
-    if s.game().state.stack_objects.is_empty() {
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     let card = card_of(&s, gone);
     s.game_mut().move_object(card, ZoneType::Hand);
     settle(&mut s);
@@ -1038,9 +1034,7 @@ fn chandra_emblem_is_the_source_of_its_targeted_damage() {
         .unwrap();
     let life = s.life(1);
     cast_owned(&mut s, "Gray Ogre");
-    if s.game().state.stack_objects.is_empty() {
-        crate::support::play::pay_rest(&mut s);
-    }
+    crate::support::play::pay_rest(&mut s);
     settle_targeting_opponent(&mut s);
     assert_eq!(s.life(1), life - 5);
     assert!(s.game().state.events.iter().any(|event| matches!(event, GameEvent::DamageDealt {source: Some(source), amount: 5, ..} if *source == emblem)));

@@ -1305,7 +1305,7 @@ impl Game {
             ),
             CostComponent::Discard => (
                 ActionSpaceKind::Discard,
-                select(self.discard_candidates(player, payment.operation.spell())),
+                select(self.discard_candidates(player)),
                 Vec::new(),
             ),
             CostComponent::ExileFromHand => (

@@ -433,21 +433,31 @@ impl Game {
             .retain(|restriction| restriction.until_turn_of != active);
     }
 
-    /// The grants naming this exact card in its current zone appearance (CR 400.7),
-    /// including the one a spell on the stack is being cast with.
+    /// The live grants naming this exact card in its current zone appearance
+    /// (CR 400.7).
     fn grants_naming(&self, object_id: ObjectId) -> impl Iterator<Item = &PlayGrant> {
-        let permissions = &self.state.cast_permissions;
-        permissions
+        self.state
+            .cast_permissions
             .grants
             .iter()
-            .chain(&permissions.announcing)
             .filter(move |grant| {
                 grant.object == object_id && self.state.zones.zone_of(object_id).is_some()
             })
     }
 
+    /// The grant a route names: a live grant on this appearance, or the
+    /// terms a spell being announced was cast with, which belong to that
+    /// cast alone and are no permission to play anything again.
     pub(super) fn grant_by_key(&self, object: ObjectId, key: usize) -> Option<&PlayGrant> {
-        self.grants_naming(object).find(|grant| grant.key == key)
+        self.grants_naming(object)
+            .find(|grant| grant.key == key)
+            .or_else(|| {
+                self.state
+                    .cast_permissions
+                    .announcing
+                    .as_ref()
+                    .filter(|grant| grant.object == object && grant.key == key)
+            })
     }
 
     /// The battlefield appearance keeping this particular spell copy prepared.

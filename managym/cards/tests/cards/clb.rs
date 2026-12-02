@@ -3,7 +3,7 @@
 use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand},
     inspect::{card_of, offer_labels, permanent_named, tapped, top_spell},
-    play::{cast_card, choose, settle, tap_for_mana},
+    play::{cast_card, choose, settle, spell_cast_count, tap_for_mana},
 };
 use managym::{
     agent::action::Action,
@@ -122,7 +122,7 @@ fn carnelian_orb_mana_floated_first_is_a_distinct_unit_the_player_may_keep() {
         &mut s,
         |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == last),
     );
-    while s.game().state.stack_objects.is_empty() {
+    while spell_cast_count(&s) == 0 {
         let labels = offer_labels(&s);
         assert!(
             labels.iter().any(|label| label.contains("haste")),

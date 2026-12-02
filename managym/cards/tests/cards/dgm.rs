@@ -61,16 +61,12 @@ fn mazes_end_counts_distinct_gate_names_after_the_search() {
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.set_player_mana_pool(0, "3");
         activate(&mut s, maze, 1);
-        if s.game().state.stack_objects.is_empty() {
-            pay_rest(&mut s);
-        }
+        pay_rest(&mut s);
         assert_eq!(zone_of(&s, source), Some(ZoneType::Hand));
         if let Some(herald) = herald {
             s.pass_priority();
             cast_card(&mut s, herald);
-            if s.game().state.stack_objects.len() == 1 {
-                pay_rest(&mut s);
-            }
+            pay_rest(&mut s);
             assert_eq!(s.game().state.stack_objects.len(), 2);
             resolve_top(&mut s);
             assert_eq!(zone_of(&s, herald), Some(ZoneType::Battlefield));

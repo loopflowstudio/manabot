@@ -12,7 +12,7 @@ use crate::support::{
     },
     play::{
         activate, attack_with, cast_owned, choose, choose_mode, pass_until, resolve_everything,
-        select_card, settle, spend_colorless, spend_named,
+        select_card, settle, spell_cast_count, spend_colorless, spend_named,
     },
 };
 use managym::{
@@ -994,7 +994,7 @@ fn uncles_musings_mana_made_during_payment_keeps_the_color_choice() {
             .position(|offer| offer.label.contains(first))
             .unwrap();
         let mut fork = fork_stepping(&s, index);
-        while fork.game().state.stack_objects.is_empty() {
+        while spell_cast_count(&fork) == 0 {
             spend_named(&mut fork, |label| label.contains("{G}"));
         }
         let spent = spell_spent(&fork, card);

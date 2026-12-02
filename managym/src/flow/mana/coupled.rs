@@ -913,8 +913,8 @@ impl CoupledSearch<'_, '_> {
     ) -> Option<Vec<PaymentStep>> {
         let player = self.payment.player;
         if profile.stateful_delve() && helped.cost.generic() > 0 {
-            if let Some(spell) = helped.permissions.help.delve {
-                for object in game.graveyard_payers(player, spell) {
+            if helped.permissions.help.delve.is_some() {
+                for object in game.graveyard_payers(player) {
                     if let Some(path) = self.after(
                         game.clone(),
                         obligations,

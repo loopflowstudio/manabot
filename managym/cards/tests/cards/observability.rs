@@ -21,8 +21,8 @@ use crate::support::{
     },
     inspect::{card_of, library_card},
     play::{
-        activate, cast, choose, choose_mode, pass_until, resolve_top, settle, spend_colorless,
-        tap_for_mana, target_opponent,
+        activate, cast, choose, choose_mode, pass_until, resolve_top, settle, spell_cast_count,
+        spend_colorless, tap_for_mana, target_opponent,
     },
 };
 use managym::agent::observation_layout::{
@@ -6044,14 +6044,10 @@ fn spend_riders_reach_the_pool_program_and_the_cast_receipt() {
 
 /// Cast `spell`, spending the rider unit first whenever a unit is offered.
 fn tap_for_mana_spent(s: &mut Scenario, spell: &str) {
+    let before = spell_cast_count(s);
     cast(s, spell);
     for _ in 0..16 {
-        if s.game()
-            .state
-            .stack_objects
-            .iter()
-            .any(|object| matches!(object, managym::state::stack_object::StackObject::Spell(_)))
-        {
+        if spell_cast_count(s) > before {
             return;
         }
         if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {

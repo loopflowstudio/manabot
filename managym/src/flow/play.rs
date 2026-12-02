@@ -853,11 +853,18 @@ impl Game {
     /// CR 601.2a: the card becomes the spell on the stack before any choice
     /// is announced; the grant it is cast with names the spell until its
     /// costs are paid. Returns the spell's stack appearance.
-    fn announce_spell(&mut self, player: PlayerId, object: ObjectId, cast: CastChoices) -> ObjectId {
+    fn announce_spell(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> ObjectId {
         let grant = cast.grant(self, object).cloned();
         let spell = self.push_spell_to_stack(object, player, Vec::new(), Vec::new(), cast);
-        self.state.cast_permissions.announcing =
-            grant.map(|grant| PlayGrant { object: spell, ..grant });
+        self.state.cast_permissions.announcing = grant.map(|grant| PlayGrant {
+            object: spell,
+            ..grant
+        });
         spell
     }
 
@@ -936,7 +943,7 @@ impl Game {
         } else {
             card.life_alternative().unwrap_or(0)
         };
-        if card.discard_cost() && self.discard_candidates(player, Some(object)).is_empty() {
+        if card.discard_cost() && self.discard_candidates(player).is_empty() {
             return false;
         }
         if cast.route == Some(PlayRoute::PrintedGraveyard)
@@ -953,7 +960,7 @@ impl Game {
                 .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life));
         }
         if let Some(or_mana) = card.forage_or() {
-            return self.can_forage(player, object, cost, life)
+            return self.can_forage(player, cost, life)
                 || self.can_pay_mana_and_life(player, &cost.plus(or_mana), None, life);
         }
         let help = self.spell_help(player, object, cast, cost);
@@ -1768,10 +1775,7 @@ impl Game {
         self.state
             .zone_cards(ZoneType::Hand, player)
             .map(|card| self.state.object_of(card))
-            .filter(|&other| {
-                other != object
-                    && self.object_matches_predicate(other, predicate, Asker::Source(object))
-            })
+            .filter(|&other| self.object_matches_predicate(other, predicate, Asker::Source(object)))
             .collect()
     }
 

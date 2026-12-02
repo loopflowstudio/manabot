@@ -5,7 +5,7 @@ use crate::support::{
     inspect::{card_of, has_action, library_card, now, offered_cards, top_spell, zone_of},
     play::{
         activate, cast, cast_card, cast_owned, castable, choose, choose_mode, select_card, settle,
-        spend_named,
+        spell_cast_count, spend_named,
     },
 };
 use managym::{
@@ -363,7 +363,7 @@ fn heartbeat_bonuses_commit_the_original_output_with_its_source() {
     choose_mode(&mut s, 0); // Produce {U}{R}.
     choose_mode(&mut s, 1); // First Heartbeat adds {R}.
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UURR"));
-    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(spell_cast_count(&s), 0, "the payment is still open");
     assert_eq!(mana_modes(&s), [0, 1]);
     choose_mode(&mut s, 0); // Second Heartbeat adds {U}.
 

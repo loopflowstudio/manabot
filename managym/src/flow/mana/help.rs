@@ -90,10 +90,10 @@ impl Game {
         cost: &ManaCost,
         help: Help,
     ) -> ManaCost {
-        let Some(spell) = help.delve else {
+        if help.delve.is_none() {
             return cost.clone();
-        };
-        let cards = self.graveyard_payers(player, spell).len();
+        }
+        let cards = self.graveyard_payers(player).len();
         cost.reduced_generic(cards.min(usize::from(u8::MAX)) as u8)
     }
 
@@ -164,10 +164,10 @@ impl Game {
         selected: Option<ObjectId>,
     ) -> Vec<ObjectId> {
         let cost = payment.mana().0;
-        let Some(spell) = payment.help().delve.filter(|_| cost.generic() > 0) else {
+        if payment.help().delve.is_none() || cost.generic() == 0 {
             return Vec::new();
-        };
-        let mut candidates = self.graveyard_payers(player, spell);
+        }
+        let mut candidates = self.graveyard_payers(player);
         if let Some(selected) = selected {
             candidates.retain(|&object| object == selected);
         }

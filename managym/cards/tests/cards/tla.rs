@@ -7912,11 +7912,8 @@ fn gran_gran_does_not_count_the_lesson_being_cast() {
     use crate::support::game::five_color_unfunded_setup;
 
     for lessons in [3, 4] {
-        let mut s = five_color_unfunded_setup(&[
-            "Iroh, Grand Lotus",
-            "Gran-Gran",
-            "Accumulate Wisdom",
-        ]);
+        let mut s =
+            five_color_unfunded_setup(&["Iroh, Grand Lotus", "Gran-Gran", "Accumulate Wisdom"]);
         s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
         s.force_permanent_on_battlefield(0, "Gran-Gran");
         let graveyard: Vec<_> = (0..lessons)
@@ -7926,7 +7923,11 @@ fn gran_gran_does_not_count_the_lesson_being_cast() {
             })
             .collect();
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert_eq!(can_cast(&s, graveyard[0]), lessons == 4, "{lessons} Lessons");
+        assert_eq!(
+            can_cast(&s, graveyard[0]),
+            lessons == 4,
+            "{lessons} Lessons"
+        );
         if lessons == 4 {
             choose(
                 &mut s,
