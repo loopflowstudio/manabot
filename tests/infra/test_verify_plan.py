@@ -367,7 +367,9 @@ def test_required_rust_tests_are_checked_in_the_selected_inventory(
         assert commands == [slots.command("list"), slots.command()]
 
 
-@pytest.mark.parametrize("edit", ("shared_filter", "cfg_before_path", "cfg_after_path"))
+@pytest.mark.parametrize(
+    "edit", ("shared_filter", "cfg_before_path", "cfg_after_path", "comment_before_cfg")
+)
 def test_each_affected_card_module_must_have_a_runnable_test(
     checkout: Path, monkeypatch: pytest.MonkeyPatch, edit: str
 ) -> None:
@@ -391,6 +393,9 @@ def test_each_affected_card_module_must_have_a_runnable_test(
                 '#[path = "cards/lea.rs"]', '#[cfg(any())]\n#[path = "cards/lea.rs"]'
             )
         )
+    elif edit == "comment_before_cfg":
+        mounts = mounts.replace("mod lea;", "// LEA behavior tests\nmod lea;")
+        target.write_text(mounts.replace("mod lea;", "#[cfg(any())]\nmod lea;"))
     elif edit == "cfg_after_path":
         target.write_text(mounts.replace("mod lea;", "#[cfg(any())]\nmod lea;"))
     else:
@@ -552,7 +557,8 @@ def test_diff_includes_commits_index_worktree_and_untracked_files(
     (checkout / "untracked.txt").touch()
     (checkout / "artifact.so").touch()
 
-    assert verify_plan.changed_paths(checkout, None) == (
+    base = verify_plan.resolve_base(checkout, None)
+    assert verify_plan.changed_paths(checkout, base) == (
         "committed.txt",
         "staged.txt",
         "tracked.txt",
@@ -563,6 +569,49 @@ def test_diff_includes_commits_index_worktree_and_untracked_files(
         "tracked.txt",
         "untracked.txt",
     )
+
+
+@pytest.mark.usefixtures("current_extension")
+def test_receipt_records_scope_and_reports_python_files_without_a_pass(
+    checkout: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for directory in ("tests/env", "tests/model"):
+        (checkout / directory).mkdir(parents=True)
+    passing = "tests/env/test_passing.py"
+    skipped = "tests/model/test_skipped.py"
+    empty = "tests/test_empty.py"
+    (checkout / passing).write_text(
+        "import pytest\n\n"
+        "def test_pass() -> None:\n"
+        "    assert True\n\n"
+        "@pytest.mark.skip(reason='optional dependency')\n"
+        "def test_skip() -> None:\n"
+        "    pass\n"
+    )
+    (checkout / skipped).write_text(
+        "import pytest\n\npytest.skip('optional dependency', allow_module_level=True)\n"
+    )
+    verify_plan.git(checkout, "add", passing, skipped)
+    commit(checkout)
+    (checkout / empty).touch()
+    head = verify_plan.git(checkout, "rev-parse", "HEAD").decode().strip()
+    base = verify_plan.git(checkout, "rev-parse", "HEAD^").decode().strip()
+
+    verify_plan.run(checkout, "HEAD^")
+
+    result = json.loads((checkout / ".cache/verify-plan.json").read_text())
+    assert result["result"] == "passed"
+    assert result["base"] == base
+    assert result["head"] == head
+    assert result["checkout_changes"] == verify_plan.checkout_changes(checkout, head)
+    assert result["python_files"] == {
+        passing: "passed",
+        skipped: "skipped",
+        empty: "no-tests",
+    }
+    output = capsys.readouterr().out
+    assert f"Python file {skipped} (skipped)" in output
+    assert f"Python file {empty} (no-tests)" in output
 
 
 @pytest.mark.usefixtures("current_extension")
@@ -638,9 +687,9 @@ def test_inputs_changed_by_a_check_leave_no_receipt(
 
     def edit(
         root: Path, plan: verify_plan.VerificationPlan, env: dict[str, str]
-    ) -> list[tuple[str, ...]]:
+    ) -> verify_plan.ExecutedChecks:
         source.write_text("# changed during checks")
-        return []
+        return verify_plan.ExecutedChecks([], {})
 
     monkeypatch.setattr(verify_plan, "execute_plan", edit)
     with pytest.raises(ValueError, match="inputs changed"):

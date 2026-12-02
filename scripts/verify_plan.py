@@ -93,7 +93,26 @@ class VerificationPlan:
         )
 
     def python_command(self) -> tuple[str, ...]:
-        return (sys.executable, "-m", "pytest", "-o", "addopts=", "-q", *self.python)
+        return (
+            sys.executable,
+            "-m",
+            "pytest",
+            "-o",
+            "addopts=",
+            "-o",
+            "junit_family=xunit1",
+            "-q",
+            *self.python,
+        )
+
+
+PythonOutcome = Literal["passed", "skipped", "no-tests"]
+
+
+@dataclass(frozen=True)
+class ExecutedChecks:
+    commands: list[tuple[str, ...]]
+    python_files: dict[str, PythonOutcome]
 
 
 def rust_binary(name: str, package: str = "managym") -> RustCheck:
@@ -128,15 +147,14 @@ CARD_REGISTRATION = (
 )
 
 
-def mounted_modules(source: Path, prefix: str) -> dict[str, str]:
-    # The catalog registration test requires these explicit path attributes.
-    return dict(
-        re.findall(
-            rf'^\s*#\[path = "{re.escape(prefix)}(\w+)\.rs"\]\s*'
-            r"(?:#\[[^\]]*\]\s*)*mod (\w+);",
-            source.read_text(),
-            flags=re.MULTILINE,
-        )
+def mounted_modules(source: Path, prefix: str) -> tuple[str, ...]:
+    # Match mounted_modules in the catalog's definitions.rs registration guard.
+    opening = f'#[path = "{prefix}'
+    closing = '.rs"]'
+    return tuple(
+        line[len(opening) : -len(closing)]
+        for raw_line in source.read_text().splitlines()
+        if (line := raw_line.strip()).startswith(opening) and line.endswith(closing)
     )
 
 
@@ -149,14 +167,14 @@ def card_checks(
         for source in cards.glob("sets/*/src/lib.rs")
         for name in mounted_modules(source, "../../../src/")
     }
-    mounts: dict[str, dict[str, str]] = defaultdict(dict)
+    mounts: dict[str, set[str]] = defaultdict(set)
     test_roots = {
         target.stem: mounted_modules(target, "cards/")
         for target in (cards / "tests").glob("*.rs")
     }
     for target, declarations in test_roots.items():
-        for name, module in declarations.items():
-            mounts[name][target] = module
+        for name in declarations:
+            mounts[name].add(target)
 
     whole = whole_binaries.copy()
     modules: dict[str, set[str]] = defaultdict(set)
@@ -171,8 +189,8 @@ def card_checks(
         )
         if is_card_test or is_set_source:
             if name in mounts:
-                for target, module in mounts[name].items():
-                    modules[target].add(module)
+                for target in mounts[name]:
+                    modules[target].add(name)
             elif is_card_test:
                 registration = True
                 owner = set_owners.get(name)
@@ -184,7 +202,7 @@ def card_checks(
             registration = True
             if name in test_roots:
                 whole.add(name)
-                modules[name].update(test_roots[name].values())
+                modules[name].update(test_roots[name])
         elif parts[:1] == ("sets",) and len(parts) >= 3:
             target = parts[1]
             registration |= parts[2:] == ("src", "lib.rs")
@@ -305,10 +323,21 @@ def untracked_paths(root: Path) -> set[str]:
     return git_paths(git(root, "ls-files", "-z", "--others", "--exclude-standard"))
 
 
-def changed_paths(root: Path, base: str | None) -> tuple[str, ...]:
+def resolve_revision(root: Path, revision: str) -> str:
+    return (
+        git(root, "rev-parse", "--verify", "--end-of-options", revision + "^{commit}")
+        .decode()
+        .strip()
+    )
+
+
+def resolve_base(root: Path, base: str | None) -> str:
     if base is None:
-        base = git(root, "merge-base", "HEAD", "origin/main").decode().strip()
-    revision = git(root, "rev-parse", "--verify", "--end-of-options", base + "^{tree}")
+        return git(root, "merge-base", "HEAD", "origin/main").decode().strip()
+    return resolve_revision(root, base)
+
+
+def changed_paths(root: Path, base: str) -> tuple[str, ...]:
     changed = git_paths(
         git(
             root,
@@ -316,19 +345,17 @@ def changed_paths(root: Path, base: str | None) -> tuple[str, ...]:
             "--name-only",
             "-z",
             "--no-renames",
-            revision.decode().strip(),
+            base,
             "--",
         )
     )
     return tuple(sorted(changed | untracked_paths(root)))
 
 
-def checkout_changes(root: Path) -> str:
+def checkout_changes(root: Path, head: str) -> str:
     """Detect edits to Git-visible source during a run."""
-    digest = hashlib.sha256(git(root, "rev-parse", "HEAD"))
-    digest.update(
-        git(root, "diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD")
-    )
+    digest = hashlib.sha256(head.encode())
+    digest.update(git(root, "diff", "--binary", "--no-ext-diff", "--no-textconv", head))
     files = []
     for name in sorted(untracked_paths(root)):
         path = root / name
@@ -377,9 +404,28 @@ def build_extension(
     return command
 
 
+def python_outcomes(report: Path, paths: tuple[str, ...]) -> dict[str, PythonOutcome]:
+    outcomes: dict[str, PythonOutcome] = dict.fromkeys(paths, "no-tests")
+    passed = False
+    for test in ElementTree.parse(report).iter("testcase"):
+        if test.find("failure") is not None or test.find("error") is not None:
+            continue
+        # xUnit 1 records the path for collection skips and ordinary test cases.
+        path = test.get("file", "")
+        if test.find("skipped") is None:
+            passed = True
+            if path in outcomes:
+                outcomes[path] = "passed"
+        elif outcomes.get(path) == "no-tests":
+            outcomes[path] = "skipped"
+    if not passed:
+        raise ValueError("Python selection produced no passing tests")
+    return outcomes
+
+
 def execute_plan(
     root: Path, plan: VerificationPlan, env: dict[str, str]
-) -> list[tuple[str, ...]]:
+) -> ExecutedChecks:
     commands = []
     for check in plan.rust:
         if check.needs_inventory:
@@ -415,21 +461,16 @@ def execute_plan(
         print(f"(cd managym && {shlex.join(command)})", flush=True)
         subprocess.run(command, cwd=root / "managym", env=env, check=True)
         commands.append(command)
+    python_files: dict[str, PythonOutcome] = {}
     if plan.python:
-        command = plan.python_command()
-        print(shlex.join(command), flush=True)
         with TemporaryDirectory(prefix="verify-plan-") as temp:
             report = Path(temp) / "pytest.xml"
-            command = (*command, "--junitxml", str(report))
+            command = (*plan.python_command(), "--junitxml", str(report))
+            print(shlex.join(command), flush=True)
             subprocess.run(command, cwd=root, env=env, check=True)
-            tests = ElementTree.parse(report).iter("testcase")
-            if not any(
-                all(test.find(tag) is None for tag in ("failure", "error", "skipped"))
-                for test in tests
-            ):
-                raise ValueError("Python selection produced no passing tests")
+            python_files = python_outcomes(report, plan.python)
         commands.append(command)
-    return commands
+    return ExecutedChecks(commands, python_files)
 
 
 def run(root: Path, base: str | None) -> None:
@@ -440,8 +481,10 @@ def run(root: Path, base: str | None) -> None:
         fcntl.flock(lock, fcntl.LOCK_EX)
         started = time.monotonic()
         receipt.unlink(missing_ok=True)
-        initial_changes = checkout_changes(root)
-        plan = build_plan(root, changed_paths(root, base))
+        head = resolve_revision(root, "HEAD")
+        base_commit = resolve_base(root, base)
+        initial_changes = checkout_changes(root, head)
+        plan = build_plan(root, changed_paths(root, base_commit))
         for note in plan.notes:
             print(note, flush=True)
         if not (plan.rust or plan.python):
@@ -453,16 +496,24 @@ def run(root: Path, base: str | None) -> None:
         commands = []
         if extension_command := plan.extension_command():
             commands.append(build_extension(root, extension_command, env))
-        commands.extend(execute_plan(root, plan, env))
-        if checkout_changes(root) != initial_changes:
+        executed = execute_plan(root, plan, env)
+        commands.extend(executed.commands)
+        if (
+            resolve_revision(root, "HEAD") != head
+            or checkout_changes(root, head) != initial_changes
+        ):
             raise ValueError(
                 "Verification inputs changed during the run. Run it again."
             )
 
         elapsed = round(time.monotonic() - started, 3)
         result = {
+            "base": base_commit,
+            "head": head,
+            "checkout_changes": initial_changes,
             "plan": asdict(plan),
             "commands": commands,
+            "python_files": executed.python_files,
             "result": "passed",
             "elapsed_seconds": elapsed,
         }
@@ -472,6 +523,9 @@ def run(root: Path, base: str | None) -> None:
             pending.replace(receipt)
         finally:
             pending.unlink(missing_ok=True)
+        for path, outcome in executed.python_files.items():
+            if outcome != "passed":
+                print(f"Python file {path} ({outcome})")
         print(f"Verified in {elapsed:.3f}s (.cache/verify-plan.json)")
 
 
@@ -486,7 +540,7 @@ def main() -> int:
     root = Path(__file__).resolve().parents[1]
     try:
         if args.action == "plan":
-            plan = build_plan(root, changed_paths(root, args.base))
+            plan = build_plan(root, changed_paths(root, resolve_base(root, args.base)))
             print(
                 json.dumps(
                     {

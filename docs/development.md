@@ -153,9 +153,10 @@ unstaged and non-ignored untracked files.
 Card set files and their behavior tests select the mounted module in the card
 test target. An edited test root or set registration selects the owning binary
 and requires the exact catalog registration check. An edited test root also
-requires a runnable test in every module it mounts. An unmounted card test
-selects the registration check and prints the missing mount. Card-only plans
-run Rust checks.
+requires a runnable test in every module it mounts. The verifier takes the
+module name from the filename stem in each `#[path = "cards/<set>.rs"]` line.
+An unmounted card test selects the registration check and prints the missing
+mount. Card-only plans run Rust checks.
 [Card test roots](../managym/cards/tests/cards/README.md#test-roots)
 
 Vector changes select the vector test module, including both required slot-load
@@ -174,9 +175,12 @@ This applies to whole-binary and shared filters. Python tests run after Rust
 tests.
 
 Each invocation of `run` executes the selected checks and can benefit from
-warm builds. `.cache/verify-plan.json` records the passing run's plan, commands,
-result and elapsed time. Failed or interrupted runs, empty plans and detected
-Git-visible edits during verification leave no passing receipt.
+warm builds. `.cache/verify-plan.json` records the resolved base commit, HEAD,
+Git-visible checkout digest, plan, commands, result and elapsed time. It records
+each selected Python file's outcome as `passed`, `skipped` or `no-tests`. A file
+with any passing test counts as passed. The runner prints the skipped and
+no-tests paths alongside a passing run. Failed or interrupted runs, empty plans
+and detected Git-visible edits during verification leave no passing receipt.
 
 ### Targeted checks
 
