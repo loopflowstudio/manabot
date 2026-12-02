@@ -56,72 +56,101 @@ effect), CR 603.4 (intervening if), CR 704.4.
   ([report](report.md#mtg-611-pass-6-state-check-cost)); the per-draw index
   rebuild stays (turn history bumps `characteristics`).
 
-## Concept review (`scratch/concept-review.html`, reviewed `c68e70a7a`)
+## Concept review 2 (`scratch/concept-review.html`, reviewed `36776b00b`)
 
-The checkpoint is wrong: revision sampling and UI-sized picks don't match
-completed rules actions. Reproduced counterexamples (temporary debug drivers):
+Review 1 (at `c68e70a7a`) is settled by passes 4–6. Review 2 kept the
+stack lifetime, APNAP placement and rearm at stack departure, and found that
+detection still runs inside half-finished rules actions. Reproductions are in
+the review; each finding below is queued in a pass.
 
-1. **Sozin split search** — selecting the first of two Gray Ogres queues an
-   exactly-one-card trigger before the second pick; opponent ends at 21,
-   expected 20. LookAndSelect putting three cards into an empty hand stacks a
-   watch-for-two trigger; expected zero.
-2. **Rearm at stack departure** — countering an empty-hand trigger with an
-   ability that then draws leaves zero triggers; expected one.
-   `counter_ability` removes via `stack_objects_mut`, which bumps no revision,
-   so `run_payment_frame` skips the check.
-3. **Resolving ability as a target** — "you may cast a spell from hand, then
-   draw" with only an ability-counter in hand: no cast offer, because
-   `resolve_top_of_stack` pops the ability before `legal_targets_for_spec`.
-4. **Mana activations in a payment** — two Sunbaked Canyons paying {R}{R}
-   at 20 life with a watch-for-19 gain-4: ends 18, expected 22. Refutes
-   [MTG-611 question 1](questions.md#mtg-611).
-5. **Linked return** — Day of Judgment with a linked return of a second Ogre:
-   no zero-creatures trigger. The follow-up `continue` at decision.rs ~1570
-   precedes detection. Same boundary in `proposed_event.rs::advance_immediate_batch`.
-6. **Effective ability** — granted empty-hand ability on Sol Ring: 0, expected
-   1. Printed ability with false intervening-if: 1, expected 0. Tome beside
-   Katara: one occurrence, expected two. `check_state_triggers_in` walks
-   printed abilities and builds `PendingTrigger` itself.
-7. **Copies** (source trace) — `retarget.rs::copy_stack_object` keeps source
-   and printed index, so a copy suppresses the original after it is countered.
-8. **Draw loop / perf** — per-card `zones.rs::draw` calls lose the
-   empty-library early exit; cold `trigger_index` builds the board to find
-   zero candidates; `indexed_sources` snapshots before the waiting check.
-   No release timings exist.
-9. **Pending trigger not projected at a decision** — at Scry the controller's
-   continuation lacks waiting-trigger kind 7; `append_private_frames` skips
-   the pre-placement queue. (Deferred, below.)
-10. **Cleanup** — delete `returns_to_printed_trigger` /
-    `resolves_printed_trigger` once the ability stays on the stack; the
-    two-trigger test (`cr_603_trigger_examples.rs` ~506) must assert source
-    and occurrence identity; revert formatting-only churn in `agent/env.rs`,
-    `agent/heuristic/choices.rs`, `flow/mana/autotapper.rs`,
-    `python/vector_env_bindings.rs`, FDN/FRA/RNA/USG card tests,
-    `learn_setup_tests.rs`, `decision_group.rs`, `structured_attacker_offers.rs`.
-
-Review questions 1–3 got no answer; headless, the recommended answers are
-taken (all "yes"). **For ship-review:** keeping the resolving triggered ability
-in `stack_objects` through resolution (as spells already are) adds a stack row
-to observations at decisions inside ability resolution. Alternative passed
-over: frame-chain suppression, which cannot supply the legal target in (3) or
-rearm in (2). If `tests/model/test_pinned_pilot.py` moves, record the break
-with `scripts/pinned_pilot.py record --reason` (rules-correct CR 608.2n view).
+Questions 1–3 got no answer; headless, the recommended "yes" is taken for
+all three (questions.md MTG-611 #3):
+1. The owner of each complete rules action checks state triggers (draws, bulk
+   moves), not the immediate batch of each member move.
+2. A granted occurrence carries its exact acquiring effect and slot.
+3. The waiting occurrence, resolving-stack link and copy status reach the
+   shared viewer-safe decision in this Task. **For ship-review:** this moves
+   review-1 finding 9 out of Deferred; new token names and column meanings
+   become checkpoint commitments once released. Alternative passed over:
+   a separate Task, which leaves this Task's new stack row and copy rearm
+   invisible to the deciding player.
 
 ## Remaining passes
 
-### Pass 4 — built (see Done)
+### Pass 7 — complete rules actions own detection, and fix regressions
 
-### Pass 5 — built (see Done)
+Sync MTG-588's tip (`a42d75916`, split card test roots) first.
 
-### Pass 6 — built (see Done)
+- **Draw**: drop the check inside `advance_immediate_batch` for draw moves;
+  check once per card after `cards_drawn` and `CardDrawn` (`zones.rs` ~357).
+  Probe: empty hand, zero draws, watch "one card in hand and zero draws";
+  one draw queues nothing.
+- **Discard**: `Decision::Discard` keeps chosen objects in the forkable
+  decision and batches the discard (with replacements) after the last pick;
+  per-card discard events and causes stay. Tests: Seeker's Folly-style
+  discard two with exactly-one watcher ends at 20; Kiora draw-two/discard-two.
+- **Bulk moves in `flow/resolution.rs`**: group members of one instructed
+  action — `PutTopCardsInHand` (Accumulate Wisdom, exactly-two watcher → 20),
+  Feldon's Cane shuffle (exactly-one remaining → 20), `finish_distinct_name_search`,
+  `OpponentSplitsRevealed`, `ExileEachLibraryTopCastFree`, `RemoveAllCounters`,
+  `DistributeCounters`. Keep follow-up instructions and exact source zones.
+- **Look-and-select bottom order**: `finish_look_and_select` defers
+  `library_order_decision` (randomness, knowledge) until the entry batch and
+  its replacement decisions finish. Test: Wind Drake above Clone, Clone to
+  battlefield, fork at the copy choice, check zones and library order.
+- **Bulk move API**: preserve proposal ordinals in `move_objects_with_entry`
+  results (input `[card already in hand, library card]` misattributes), drop
+  the quadratic search, give singletons a direct path over the same commit.
+- **Regressions from pass 5**: `project_decision` sends unregistered field
+  `picked` (debug panic at `continuation_frames` after one Sozin pick) —
+  reuse `selected`. Update `tests/.../test_named_search_recovery.py` oracle
+  (pick stays in source zone, private to searcher; reconnect, stale Command
+  rejected with unchanged digest, one public move) and the Choose/Finish
+  labels in `flow/action.rs`.
+- **Known hand count**: `RevealUntil` to hand of an already-known card
+  double-credits (`reveal_objects_to_hand` after `commit_zone_move`); use the
+  per-arrival reveal handling in `advance_event_batch`. Test with two copies
+  of one printing in a sampled fork.
+- One definition for the leaf predicate shared by `state_trigger_may_hold`
+  and `firing_state_triggers`.
+
+Teaches: whether moving checks to action owners leaves any intermediate state
+visible; whether the parity receipt divergence below is caused by these paths.
+
+### Pass 8 — occurrence identity, functioning zone, and the decision view
+
+- **Grant slot**: `enqueue_fired` writes slot zero for every grant and
+  `state_trigger_waiting` compares effect bytes. Keep a distinct slot per
+  effective ability (each granting modification in one effect) through
+  waiting, stacking and copying. Test: two grants from one effect (zero / one
+  card, both "draw, then scry 1"); at Scry the second waits.
+- **Graveyard sources**: include eligible graveyard sources in state checks
+  via existing zone-function rules (`build_trigger_index`, `graveyard_triggers`).
+  Test: `InGraveyard(State(CardsInHand == 1))` on a graveyard Ogre fires once;
+  leaving and returning is a new appearance.
+- **Projection** (Q3): `append_private_frames` emits the viewer-eligible
+  pending occurrence once as kind 7; `StackObjectData`/`project_stack_object`
+  and v11 carry the triggered-ability copy flag; `Projection::completion`
+  keeps a viewer-safe link to the resolving stack row. Fabled Passage fetch
+  fixture relation parents are `[0, 0, 2, 3]`, expected `[0, 1, 2, 3]`.
+  Check native JSON, scalar/vector v11, LLM text and Academy on one fork;
+  preserve saved column meanings; `pinned_pilot.py record --reason` if needed.
+
+### Pass 9 — recorded Command parity and paired timing
+
+- `test_checked_authored_match_parity_receipt` (UR Lessons vs GW Allies)
+  diverges after revision 23 (Accumulate Wisdom): at 138 offer 2 now means a
+  Plains tap, at 140 the tape plays Forest where only trigger order is
+  offered; the verifier then raises `KeyError: 'status'`. Compare recorded
+  and current offers at the first divergence; keep the old recording on its
+  engine, produce a separately identified current receipt if rules demand it,
+  and fix the verifier's error read.
+- Paired release `tome-draws`/`ogre-draws` after pass 7 (half-draw check gone)
+  before changing trigger-index invalidation.
 
 ## Deferred findings
 
-- **Waiting triggers at decisions are not projected** (review 9).
-  Pre-existing for event triggers queued during resolution. Needs
-  `agent/continuation.rs::append_private_frames` to emit viewer-eligible
-  pending occurrences once as kind 7, verified across native, v11, LLM text
-  and Academy with private source/target visibility. Separate Task.
+- Dedicated paired Engine Budget measurement (separate outcome; CI gates >10%).
 
 ## Checks left to CI
 

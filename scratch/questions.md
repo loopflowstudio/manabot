@@ -79,3 +79,10 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
    all: completed actions own detection with the resolving ability kept on
    the stack; simultaneous picks commit together; occurrence identity comes
    from the retained stack entry.
+
+3. **Concept review 2 questions 1–3 (2026-12-01, at `36776b00b`)**
+   unanswered; recommended "yes" taken for all: complete-action owners check
+   state triggers; grants carry exact slot; waiting occurrence, resolving
+   link and copy status are projected in this Task (reverses the earlier
+   deferral of review-1 finding 9). Reversible until the new projection
+   tokens ship.
