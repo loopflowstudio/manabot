@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1–7 are implemented. [The report](report.md) records the checks and follow-on mechanics.
+**Status (2026-12-01).** Passes 1–7 are implemented; no implementation work remains (decision pass 4: advance). Full Rust suites and Engine Budget stay with CI. [The report](report.md) records the checks and follow-on mechanics.
 
 ## User-visible outcome
 
@@ -68,10 +68,11 @@ Derived from `.lf/wave/coverage/GOAL.md` (faithful rules, one exact authority, o
 ## Acceptance check
 
 ```bash
-# 1. Ledger guard + all rules tests + card shell conformance + card tests (debug, 2 jobs, 2 threads)
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  -p managym -p managym-cards --test rules_tests --test conformance_tests \
-  --test semantic_conformance_tests --test cards --test-threads 2
+# 1. Ledger guard + rules tests + shell conformance, then every card test root
+#    (cards split into per-set test roots such as `h_l` and `observability` at sync `dfe52e83f`)
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml -p managym \
+  --test rules_tests --test conformance_tests --test semantic_conformance_tests --test-threads 2
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml -p managym-cards --test-threads 2
 
 # 2. Focused ledger guard demo
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
