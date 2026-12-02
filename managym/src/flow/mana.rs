@@ -31,9 +31,10 @@ use crate::{
             TappedForMana,
         },
         game::{ActivationSource, Game, PendingChoice},
+        knowledge::Announcement,
         payment::{CostComponent, CostPermissionContext, Help, Operation, Payment},
         proposed_event::{CounterProvenance, EventBinding, EventCause, ProposedEvent},
-        statics::Characteristics,
+        statics::{Asker, Characteristics},
         turn::StepKind,
     },
     state::{
@@ -3286,7 +3287,8 @@ impl Game {
                 chosen,
             )),
             Effect::AddManaPerColor { predicate } => {
-                let colors = self.colors_among_permanents(frame.controller, predicate);
+                let colors =
+                    self.colors_among_permanents(frame.controller, predicate, Asker::Frame(frame));
                 let mut output = Mana::default();
                 for color in Color::COLORS {
                     output.mana[color as usize] = u8::from(colors & color.bit() != 0);
@@ -3320,9 +3322,11 @@ impl Game {
         controller: PlayerId,
         cost: &mut ManaCost,
         reduction_per: Option<&CardPredicate>,
+        source: ObjectId,
     ) {
         if let Some(predicate) = reduction_per {
-            let count = self.count_battlefield_matching(controller, predicate);
+            let count =
+                self.count_battlefield_matching(controller, predicate, Asker::Source(source));
             *cost = cost.reduced_generic(u8::try_from(count).unwrap_or(u8::MAX));
         }
     }
@@ -3544,12 +3548,17 @@ impl Game {
                             automatic,
                             tap_source: ability.tap_source,
                             tap_count: ability.tap_cost.as_ref().map_or(0, |cost| cost.count),
-                            tap_candidates: ability
-                                .tap_cost
-                                .as_ref()
-                                .map_or_else(Default::default, |cost| {
-                                    self.tap_candidates(player, &cost.predicate).into()
-                                }),
+                            tap_candidates: ability.tap_cost.as_ref().map_or_else(
+                                Default::default,
+                                |cost| {
+                                    self.tap_candidates(
+                                        player,
+                                        &cost.predicate,
+                                        Asker::Source(source.object),
+                                    )
+                                    .into()
+                                },
+                            ),
                             limited: ability.is_use_limited() || ability.remove_counters.is_some(),
                             sacrifice_source: ability.sacrifice_source,
                             counter_cost: ability.remove_counters.map(|(kind, amount)| {
@@ -3747,7 +3756,13 @@ impl Game {
                     if *tap_remaining > 0 {
                         let tap = activation.tap_cost.as_ref().expect("outstanding tap cost");
                         result.push(Obligation::Tap {
-                            candidates: self.tap_candidates(player, &tap.predicate).into(),
+                            candidates: self
+                                .tap_candidates(
+                                    player,
+                                    &tap.predicate,
+                                    Asker::if_present(source.map(|source| source.object)),
+                                )
+                                .into(),
                             remaining: *tap_remaining,
                         });
                     }
@@ -4631,6 +4646,7 @@ impl Game {
 
     /// Produce mana and retain any triggered choice before advancing its caller.
     fn produce_fixed_tap(&mut self, player: PlayerId, permanent: PermanentId) -> Option<usize> {
+        self.begin_announcement(Announcement::Mana);
         let before = (self.pending_choice.is_none()
             && self.state.suspended_decision.is_none()
             && self.mana_capture(player).is_some())
@@ -4639,6 +4655,7 @@ impl Game {
         // The caller's decision is still active for an exact tap. Move it into
         // the bonus only when the payer must make a choice.
         let choice = self.produce_tap(player, AutomaticTap::fixed(permanent), Some(start));
+        self.complete_announcement(Announcement::Mana);
         if let Some(before) = before {
             let produced = self.state.players[player.0].mana_pool.total() - before;
             self.mana_capture(player).unwrap().float(produced);
@@ -5176,7 +5193,11 @@ impl Game {
             return Err(AgentError("illegal mana activation".into()));
         }
         self.begin_mana_activation(player, permanent, ability_index);
-        self.advance_mana_upfront()
+        self.advance_mana_upfront().inspect_err(|_| {
+            self.abort_announcement(Announcement::Mana);
+        })?;
+        self.state.priority_mut().clear_loop_watch();
+        Ok(())
     }
 
     fn begin_mana_activation(
@@ -5185,6 +5206,7 @@ impl Game {
         permanent: PermanentId,
         ability_index: usize,
     ) {
+        self.begin_announcement(Announcement::Mana);
         let characteristics = self.characteristics(permanent);
         let ability = &characteristics.activated_abilities[ability_index];
         let raw = self.layer_view(permanent);
@@ -5436,9 +5458,10 @@ impl Game {
         self.run_frame(costs);
     }
 
-    /// Read the paid activation's output once, then finish any suffix before
-    /// publishing its mana choice. The entry choice survives a sacrifice.
+    /// End the activation before evaluating its output or running its suffix
+    /// (CR 401.5, 605.3b). The entry choice survives a sacrifice.
     pub(crate) fn complete_mana_output(&mut self, pending: PendingManaOutput) {
+        self.complete_announcement(Announcement::Mana);
         let PendingManaOutput {
             player,
             source,
@@ -5571,6 +5594,8 @@ impl Game {
     /// The planner's estimate of the outputs of the triggered mana abilities
     /// that `producer` tapping `tapped` for mana would trigger, from the
     /// current board. Play reads them at production (`production_bonuses`).
+    /// Production shares one answer per predicate across trigger sources, so
+    /// the planner also matches without a trigger source.
     fn tap_bonuses(
         &self,
         triggers: &[ManaTrigger],
@@ -5582,12 +5607,10 @@ impl Game {
             .filter(|trigger| {
                 trigger.ability.who.includes(trigger.controller, producer)
                     && self.with_layer_view(tapped, |view| {
-                        super::layers::matches_view_after_tap(
-                            self,
-                            tapped,
-                            &trigger.ability.predicate,
-                            view,
-                        )
+                        let predicate = &trigger.ability.predicate;
+                        let source =
+                            self.object_predicate_source(Asker::SourceNotKept, predicate, |_| None);
+                        super::layers::matches_view_after_tap(self, tapped, predicate, view, source)
                     })
             })
             .map(|trigger| trigger.ability.output.clone())
@@ -5600,8 +5623,9 @@ impl Game {
         let mut matched = Vec::new();
         for trigger in self.mana_triggers() {
             let predicate = trigger.ability.predicate;
+            // Production reuses one result per predicate across all trigger sources.
             if !matched.contains(&predicate)
-                && self.permanent_matches_predicate(permanent, &predicate)
+                && self.permanent_matches_predicate(permanent, &predicate, Asker::SourceNotKept)
             {
                 matched.push(predicate);
             }
@@ -5640,9 +5664,9 @@ impl Game {
     /// Resolve `bonuses` after `tapped`'s production of `produced` into
     /// `player`'s pool (CR 605.4a): a fixed or single-type bonus adds at
     /// once; a choice among several produced types suspends as a
-    /// `ManaChoice` naming its source and holding the rest. Returns that
-    /// choice, or the caller's `resume` when every bonus resolved.
-    pub(crate) fn resolve_mana_bonuses(
+    /// `ManaChoice` naming its source and holding the rest. The caller
+    /// resumes after the last bonus.
+    pub(super) fn resolve_mana_bonuses(
         &mut self,
         player: PlayerId,
         tapped: ObjectId,

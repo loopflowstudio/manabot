@@ -550,7 +550,9 @@ impl<'a> Projection<'a> {
         match completion {
             FrameCompletion::Priority | FrameCompletion::Ability(_) => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
-            FrameCompletion::Continue => self.field("return", &"turn action"),
+            FrameCompletion::Continue | FrameCompletion::PlayLand => {
+                self.field("return", &"turn action")
+            }
             FrameCompletion::EndTurn => {
                 self.summary(|| {
                     "The turn is ending. Cleanup follows the state-based actions.".into()

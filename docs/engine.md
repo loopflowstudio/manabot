@@ -1283,13 +1283,7 @@ graveyard restores Monica Rambeau.
   with you as the actor:
 
   ```rust
-  condition: TriggerCondition::casts(
-      Actor::You,
-      CardPredicate {
-          not_card_types: vec![CardType::Creature],
-          ..Default::default()
-      },
-  ),
+  condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
   ```
 
   `casts` builds `Casts { who, predicate, nth: None }`. Changing `who` to
@@ -1356,6 +1350,65 @@ graveyard restores Monica Rambeau.
   printed characteristic, so copy effects copy `printed` and never token
   status; a token copy of a card is a token because it was created as one.
 
+### Predicates
+
+A card predicate filters candidates for triggers, targets, static effects and
+zone queries. All populated fields must match. A nonempty `any_of` requires at
+least one matching child. Each child of `none_of` must fail.
+[CardPredicate](../managym/state/src/predicate.rs)
+
+```rust
+// Valkyrie's Call: "nontoken, non-Angel creature"
+let predicate = CardPredicate::creature()
+    .and_not(CardPredicate::token())
+    .and_not(CardPredicate::subtype("Angel"));
+
+// Compound exclusion: "not a flying creature" -> !(creature && flying)
+let not_flying_creature = CardPredicate::excluding(CardPredicate {
+    keyword: Some(Keyword::Flying),
+    ..CardPredicate::creature()
+});
+```
+
+Common exclusions include `nonland()`, `noncreature()`, `nontoken()`,
+`nonbasic()` and `nonlegendary()`. Use `nonbasic_land()` to require a land
+as well. Academy describes simple exclusions using phrases such as
+“nontoken” and “without flying” and renders compound exclusions as “not (…)”.
+
+Use `SourceRelation` to compare a candidate with the asking ability's source.
+
+```rust
+// Banner of Kinship: "creatures you control of the chosen type"
+let chosen = CardPredicate::creature().with_source(SourceRelation::ChosenSubtype);
+
+// Phoenix Fleet Airship: "permanents named Phoenix Fleet Airship"
+let same_name = CardPredicate::namesake();
+```
+
+Every engine matching verb takes an `Asker` that identifies the source context.
+
+```rust
+game.object_matches_predicate(candidate, predicate, Asker::Source(source));
+game.permanent_matches_predicate(permanent, predicate, Asker::Frame(frame));
+game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rules);
+```
+
+- `Source` names the exact source appearance. `Entering` also supplies its
+  prospective entry choice. `Frame` reads the exact source of a resolving
+  ability and keeps that identity across offers and submission.
+- The source's effective name comes from the current layer context or its last
+  known information. A live or prospective source can supply an entry choice.
+  A source with no choice fails the chosen-value check. An unnamed source fails
+  the namesake check.
+- `Rules` identifies an engine-built predicate. `SourceNotKept` identifies
+  an authored predicate evaluated without a retained source.
+  Use `Asker::if_present` when the source may be unavailable during play.
+  The catalog audit rejects source relations in slots that can run without it.
+  [Catalog audit](../managym/cards/tests/cards/definitions.rs)
+- `CardPredicate::matches` checks the whole predicate, including
+  `any_of` and `none_of`, before matching. A missing required source triggers a
+  debug assertion and fails the entire predicate in release builds.
+
 ### Loyalty abilities
 
 The Theorist, Jace Beleren enters with three loyalty counters. Doubling Season
@@ -1366,6 +1419,12 @@ turn, even if control changes. The normal activation window is its
 controller’s main phase with an empty stack.
 An effect can grant instant timing for matching permanents. The turn limit
 still applies.
+
+The printed symbol, cost modifiers such as Carth the Lion, and additional
+loyalty counters put on or removed from the source combine into a single
+signed cost (CR 606.5). That cost determines the legal choices, is fixed
+before payment and moves the counters once. A net zero still uses the
+permanent's loyalty activation for the turn.
 
 For a [−X] ability, choose X before choosing targets. The offers run from
 zero through the loyalty available to pay the cost, including 256 when the
@@ -1875,6 +1934,21 @@ lists hold `ObjectId`s, and card-only readers narrow them through
 | Command | CR 408 | emblems (CR 114.1) and cards placed there by a format (CR 903.6) | `ObjectId` |
 
 Decklists and sideboards are outside the game and hold cards alone.
+
+A continuous library-top reveal keeps one appearance while the same card stays
+public, even when an overlapping grant ends. Revealing it again after it was
+concealed renews its appearance in place (CR 401.6). Both seats retain any
+printing they learned while it was public. A rules shuffle retires revealed
+appearances even when the same physical card returns to the top. An ordered
+placement retires revealed appearances it repositions (CR 701.20d). The
+physical cards stay in the library, and any ensuing top reveal uses the
+current object. A controller-only look provides
+private knowledge. A cast, activation or special action holds a changed top
+out of view until that operation commits (CR 401.5). A mana ability commits
+when its costs are paid, before any choice of output. When it pays for an
+enclosing spell or activation, that operation keeps the top concealed until
+its own costs are paid and it commits. An unknown replacement top stays
+eligible for sampling until a viewer learns it.
 
 ```rust
 for card in game.state.zone_cards(ZoneType::Hand, player) {

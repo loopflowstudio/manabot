@@ -216,6 +216,15 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "flying", None),
     (Field, "deathtouch", None),
     (Field, "combat", None),
+    // Source relations and composed exclusions replace these predicate fields.
+    (Field, "namesake", None),
+    (Field, "chosen_subtype", None),
+    (Field, "chosen_name", None),
+    (Field, "not_flying", None),
+    (Field, "not_subtypes", None),
+    (Field, "not_card_types", None),
+    (Field, "nonbasic", None),
+    (Field, "nonlegendary", None),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] =

@@ -94,3 +94,8 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
    link and copy status are projected in this Task (reverses the earlier
    deferral of review-1 finding 9). Reversible until the new projection
    tokens ship.
+
+4. **Sync onto main.** Keep the active MTG-611 plan, questions and report.
+   Look and Select uses the resolving frame for source-relative predicates
+   and commits all picks together. Visible library tops refresh after each
+   completed draw.

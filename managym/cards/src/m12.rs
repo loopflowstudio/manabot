@@ -11,7 +11,7 @@ use managym_state::{
     },
     effect::Modification,
     mana::ManaCost,
-    predicate::CardPredicate,
+    predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
 
@@ -221,10 +221,9 @@ fn adaptive_automaton() -> CardDefinition {
             statics: vec![
                 StaticAbility::HasChosenCreatureType,
                 StaticAbility::Continuous(StaticContinuous {
-                    scope: StaticScope::OtherYouControl(CardPredicate {
-                        chosen_subtype: true,
-                        ..CardPredicate::creature()
-                    }),
+                    scope: StaticScope::OtherYouControl(
+                        CardPredicate::creature().with_source(SourceRelation::ChosenSubtype),
+                    ),
                     condition: None,
                     characteristic_defining: false,
                     modifications: vec![Modification::ModifyPt {

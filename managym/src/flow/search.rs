@@ -103,7 +103,7 @@ impl Game {
                     ResolutionRef::Frame(frame) => fixed.extend(&frame.selected),
                     ResolutionRef::Decision(decision) => {
                         fixed.extend(decision.revealed_objects());
-                        if let Some((_, inspected)) = decision.inspected_library_objects() {
+                        if let Some((_, inspected)) = decision.library_inspection() {
                             fixed.extend(inspected);
                         }
                         let searched = match decision {
@@ -187,9 +187,11 @@ impl Game {
                 mix_seed(seed, attempt)
             };
             self.determinize_zones(perspective, commitments, sample_seed);
+            self.rebind_announced_library_tops();
             let mut rng = ChaCha8Rng::seed_from_u64(mix_seed(sample_seed, 241));
             if self.rebind_commitments(commitments, &mut rng) {
                 self.refresh_sampled_library_knowledge(perspective);
+                self.refresh_visible_library_tops();
                 self.assert_library_knowledge();
                 self.refresh_sampled_decision(perspective);
                 return Ok(());

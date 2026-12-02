@@ -101,7 +101,6 @@ impl Game {
         mut action_space: ActionSpace,
         aliases: crate::flow::interchangeable::ActionAliases,
     ) {
-        self.refresh_visible_library_tops();
         self.assert_library_knowledge();
         self.decision_epoch = self
             .decision_epoch
@@ -178,6 +177,7 @@ impl Game {
             self.on_step_start(step);
             self.state.set_step_initialized(true);
             self.state.set_turn_based_actions_complete(false);
+            self.refresh_visible_library_tops();
         }
 
         if let Some(space) = self.suspended_decision_action_space() {
@@ -496,7 +496,7 @@ impl Game {
             StepKind::Cleanup => {
                 let player = self.active_player();
                 let unlimited = self.has_no_maximum_hand_size_effect(player)
-                    || self.has_functioning_static(Some(player), |ability| {
+                    || self.has_functioning_static(Some(player), |_, ability| {
                         matches!(ability, StaticAbility::NoMaximumHandSize)
                     });
                 if !unlimited && self.state.zones.size(ZoneType::Hand, player) > 7 {
@@ -608,6 +608,7 @@ impl Game {
                 if !self.stack_is_empty() {
                     // CR 117.4, 405.2 — If all players pass with a nonempty stack, resolve top object.
                     self.resolve_top_of_stack();
+                    self.refresh_visible_library_tops();
                     self.presentation_cut();
                     if !self.state.turn.step_initialized || self.is_game_over() {
                         // A turn-ending resolution leaves this priority round.

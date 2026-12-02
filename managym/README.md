@@ -389,8 +389,11 @@ Public hand knowledge is a minimum multiset of `CardDefId` counts on `Player`,
 not a set of revealed physical cards. Exact library positions are retained
 per viewer in `Player.known_library`, and projected as `PlayerData.known_library`
 ([library knowledge](../docs/engine.md#remembered-library-positions)).
-Private moves discard uncertain locations; both world samplers preserve the
-remaining facts. Search forks by full clone: clone the
+Private moves discard uncertain locations and both world samplers preserve the
+remaining facts. Under CR 401.5, a top card that changes during a cast,
+activation or special action stays concealed through costs and nested mana
+abilities. The engine reveals it when the enclosing operation commits if a
+rule grants that access. Search forks by full clone: clone the
 `Game` before a normal Command `apply` and compare `search_state::witness` to
 check that the source is unchanged. Exercise nested choices through Commands,
 not by direct calls to resolution helpers.
@@ -993,8 +996,12 @@ control or phases out and leaves combat.
 `Game::object_pt` reads contextual power and toughness in every zone: the layered view on
 the battlefield, and characteristic-defining abilities with the spell's
 controller or card's owner elsewhere (including outside the game). Zone
-filters use `object_matches_predicate`; printed-only matching belongs to
-structural definition checks and private layer stages. `LookAndSelect` names
+filters evaluate `CardPredicate` through `object_matches_predicate` with an
+`Asker` that identifies the ability source, resolution frame, or source-free
+rules operation. Printed-only matching belongs to structural definition
+checks and private layer stages. [Predicates](../docs/engine.md#predicates)
+
+`LookAndSelect` names
 whether the remainder is random; chosen order suspends on native
 `OrderLibrary`, placing cards first-to-draw first through ordinary SelectCard
 Commands. Bottom ordering exposes the remaining inspected cards; Surveil uses
@@ -1548,6 +1555,8 @@ Supported `Decision` kinds and grouped activation thresholds:
 - **Scry bottom order:** `ScryChoice.bottom` uses top-to-bottom reading order
   (`bottom[0]` is drawn first among bottomed cards and `bottom[-1]` sits on the
   very bottom of the library), matching `OrderLibraryChoice` with `end="bottom"`.
+- Each `OrderLibrary` choice records the next card in the order. The engine
+  places all the ordered cards after the final choice.
 - **Purity boundary:** A grouped choice covers consecutive steps of one decision
   by one player. Between step `i` and step `i+1` (while the group is still
   active), the compiler verifies that no `CardDrawn` or `CardRevealed` event

@@ -2048,9 +2048,10 @@ def test_accumulate_wisdom_ordering_reaches_text_commands_and_policy_input() -> 
     decision = capture_text_decision(env)
     assert "Stage: order library bottom." in decision.text
     assert "; order library bottom" in decision.text
-    assert "Choose which remaining card to draw first." in decision.text
-    assert "Each choice commits immediately" in decision.text
-    assert "the last card is placed automatically" in decision.text
+    assert (
+        "Choose which remaining card to draw first among these cards." in decision.text
+    )
+    assert "The whole order goes on the bottom after the final choice." in decision.text
     assert len(decision.actions) == 2
     assert all(
         "next on the bottom" in action.description for action in decision.actions

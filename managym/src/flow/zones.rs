@@ -11,6 +11,7 @@ use crate::{
         proposed_event::{
             EntryFace, EventBinding, EventResult, PendingEvent, ProposedEvent, ZoneEntry,
         },
+        statics::Asker,
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
@@ -184,9 +185,10 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
+        asker: Asker<'_>,
     ) -> Vec<PermanentId> {
         self.iter_battlefield_permanents(player)
-            .filter(|id| self.permanent_matches_predicate(*id, predicate))
+            .filter(|id| self.permanent_matches_predicate(*id, predicate, asker))
             .collect()
     }
 
@@ -215,13 +217,63 @@ impl Game {
     }
 
     pub(crate) fn shuffle_library(&mut self, player: PlayerId) {
+        self.shuffle_library_with_selection(player, &mut []);
+    }
+
+    pub(super) fn shuffle_library_with_selection(
+        &mut self,
+        player: PlayerId,
+        selected: &mut [ObjectId],
+    ) {
         self.forget_library_order(player);
         self.state.library_order_pins_mut(player).clear();
+        // CR 701.20d. Retire every affected appearance even if its physical
+        // card comes back to the same rank. The surrounding instruction owns
+        // publication of the resulting top, including during announcements.
+        if let Some(state) = self.state.library_top_exposures_mut().as_mut() {
+            let revealed = std::mem::take(&mut state[player.0].revealed);
+            for object in revealed {
+                // Sampling can deal a previously seen physical card to
+                // another hidden zone without making a rules move.
+                if self.state.zones.zone_of(object) != Some(ZoneType::Library) {
+                    continue;
+                }
+                let renewed = self.state.renew_library_appearance(player, object);
+                // An instruction such as Cruel Tutor still puts the physical
+                // card it found on top after shuffling.
+                for found in selected.iter_mut().filter(|found| **found == object) {
+                    *found = renewed;
+                }
+            }
+        }
         let state = &mut *self.state;
         state
             .zones
             .shuffle(ZoneType::Library, player, &mut state.rng);
         self.assert_library_knowledge();
+    }
+
+    /// A rules placement retires a revealed object when its rank changes.
+    /// Sampling writes its hypothetical placements directly to the zones.
+    pub(super) fn place_in_library(
+        &mut self,
+        owner: PlayerId,
+        object: ObjectId,
+        index: usize,
+    ) -> ObjectId {
+        let library = self.state.zones.zone_objects(ZoneType::Library, owner);
+        let index = index.min(library.len() - 1);
+        if library[index] == object {
+            return object;
+        }
+        self.state
+            .zones
+            .reposition(ZoneType::Library, owner, object, index);
+        if self.was_revealed_in_library(owner, object) {
+            self.state.renew_library_appearance(owner, object)
+        } else {
+            object
+        }
     }
 
     /// Reveal before moving; public hand knowledge retains definition counts,
@@ -386,11 +438,17 @@ impl Game {
         )
     }
 
+    /// Cards currently in the seat's hand (the layer board's hand dependency).
+    pub(super) fn hand_size(&self, player: PlayerId) -> i32 {
+        self.state.zones.size(ZoneType::Hand, player) as i32
+    }
+
     pub fn draw_cards(&mut self, player: PlayerId, amount: usize) {
         self.draw(player, amount, false);
     }
 
     pub(super) fn draw(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
+        self.refresh_visible_library_tops();
         for _ in 0..amount {
             let Some(object) = self.state.zones.top(ZoneType::Library, player) else {
                 self.state.players[player.0].drew_when_empty = true;
@@ -412,6 +470,7 @@ impl Game {
                 });
                 game.presentation_drawn(player, drawn, draw_step);
             });
+            self.refresh_visible_library_tops();
         }
     }
 
@@ -630,10 +689,13 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
+        asker: Asker<'_>,
     ) -> usize {
-        self.iter_battlefield_permanents(player)
-            .filter(|id| self.permanent_matches_predicate(*id, predicate))
-            .count()
+        self.with_layer_board(|board| {
+            board
+                .matching_permanents(self, player, predicate, asker)
+                .count()
+        })
     }
 
     /// Count cards in a player's graveyard matching a predicate (e.g.
@@ -642,10 +704,13 @@ impl Game {
         &self,
         player: PlayerId,
         predicate: &CardPredicate,
+        asker: Asker<'_>,
     ) -> usize {
         self.state
             .zone_cards(ZoneType::Graveyard, player)
-            .filter(|card| self.object_matches_predicate(self.state.object_of(*card), predicate))
+            .filter(|card| {
+                self.object_matches_predicate(self.state.object_of(*card), predicate, asker)
+            })
             .count()
     }
 
@@ -868,7 +933,9 @@ impl Game {
     /// event moves it again. A move that does not happen (the object is
     /// already there, or already gone) returns `object` itself.
     pub fn move_object(&mut self, object: ObjectId, to_zone: ZoneType) -> ObjectId {
-        self.move_object_with_entry(object, to_zone, ZoneEntry::default())
+        let arrival = self.move_object_with_entry(object, to_zone, ZoneEntry::default());
+        self.refresh_visible_library_tops();
+        arrival
     }
 
     /// Put the selected card onto the battlefield face down in a fixture.
@@ -981,7 +1048,6 @@ impl Game {
         let owner = self.state.entry_object(prior_object).owner;
         match old_zone {
             Some(ZoneType::Library) => {
-                self.record_revealed_library_top(owner);
                 self.remember_library_decklist(owner);
                 self.state
                     .library_order_pins_mut(owner)
