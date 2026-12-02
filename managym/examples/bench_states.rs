@@ -2280,6 +2280,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use managym::state::card::Keyword;
 
     #[test]
     fn kuruk_land_drop_offers_exhaust_at_twenty_sources() {
@@ -2338,7 +2339,7 @@ mod tests {
                 assert!(view
                     .agent_permanents
                     .iter()
-                    .all(|p| p.characteristics.keywords.deathtouch));
+                    .all(|p| p.characteristics.keywords.has(Keyword::Deathtouch)));
             }
         }
         for size in [10, 12] {
