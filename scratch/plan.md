@@ -180,7 +180,7 @@ Steer from Jack Heart: *"Refactor on the code graph, based on main."* Because ki
 
 ## Next
 
-Review using `scratch/tour.yaml`. Strict Clippy reported five existing
+Decision pass 3 (after Pass 5): no implementation work remains; the post-Pass-4 review's label fixes landed in `ed4ab54f3`, and a grep finds no `_in_context`, `_rules_predicate`, `strip_graveyard_arrival`, bare `matches_view(…, None)` or mirrored negation fields. Review using `scratch/tour.yaml`. Strict Clippy reported five existing
 diagnostics in `managym-state` and 12 in the engine with `--no-deps`. The
 directed rules target also reported nine existing unused import warnings.
 The full debug suite, all-target Clippy and paired Engine Budget timing
