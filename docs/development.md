@@ -67,6 +67,70 @@ Retained experiments keep their original source and lock, including the v7
 representation study's historical Git source pin. Never downgrade the current
 launcher to reproduce a historical experiment; use its isolated frozen source.
 
+### Rust worktrees and build cache
+
+When working across multiple Git worktrees on one machine, manabot uses
+Loopflow's shared build cache (`scripts/build_cache.py` in `loopflow`) so a
+fresh worktree reuses compiled dependencies instead of building cold. Create a
+worktree and check its cache status from inside the new checkout:
+
+```bash
+git worktree add --detach ../manabot.try-seed HEAD
+cd ../manabot.try-seed
+python3 "$(git rev-parse --git-path hooks/loopflow-build-cache.py)" status
+```
+
+```text
+wrapper  ~/.local/share/loopflow/sccache/<rev>/bin/sccache (pinned)
+daemon   pid 7397, ~/.local/share/loopflow/sccache/<rev>/bin/sccache, up 18:09; configured idle timeout sccache default (600s) (next start)
+roots    87 of 87 loaded; this checkout loaded
+seed     managym/target from ../manabot at cbcfcdc923
+Rust     55 hits, 107 misses
+cache    10.0 GiB of 10.0 GiB
+```
+
+A directed test in `managym/` then compiles only the units Cargo marks stale:
+
+```bash
+cd managym
+CARGO_BUILD_JOBS=2 cargo test --locked -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
+```
+
+Manabot does not ship a separate cache script. Install or refresh the machine
+cache once from any manabot checkout using a local `loopflow` checkout:
+
+```bash
+uv run --with tomlkit python /path/to/loopflow/scripts/build_cache.py install
+```
+
+`install` configures the pinned `sccache` wrapper in `~/.cargo/config.toml`,
+records this repository's worktrees in `~/.cache/loopflow/sccache.json`, and
+installs `loopflow-build-cache.py` into the shared `.git/hooks/post-checkout`
+hook. On each new worktree checkout, the hook:
+
+- discovers every tracked `Cargo.lock` (`managym/Cargo.lock` here) and
+  copy-on-write clones an idle built sibling's
+  `managym/target/debug/{.fingerprint,build,deps}` into `managym/target`,
+  omitting `incremental/` and uplifted binaries so each checkout builds its own
+  executables and owns its incremental state;
+- writes `managym/target/.loopflow-seed` beside the cloned artifacts so `status`
+  only reports a seed that Cargo actually reads;
+- registers the checkout root in `~/.cache/loopflow/sccache.json` and reloads
+  the serving `sccache` daemon if the new root was not yet loaded.
+
+Seeding requires APFS (macOS) or a reflink-capable Linux filesystem and an idle
+sibling whose Cargo fingerprints predate the new checkout's files. When none is
+available, the checkout falls back to a cold `managym/target` backed by the
+shared `sccache`. For an existing worktree created before the hook was
+installed (or after clearing `managym/target`), run the hook directly:
+
+```bash
+HOOK="$(git rev-parse --git-path hooks/loopflow-build-cache.py)"
+python3 "$HOOK" seed           # no-op if managym/target already exists
+python3 "$HOOK" register       # refreshes ~/.cache/loopflow/sccache.json
+python3 "$HOOK" status --json  # machine-readable status and seed target
+```
+
 ## Validation by change area
 
 Polish and validate only the current branch scope. **NEVER intentionally induce
@@ -92,9 +156,10 @@ CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_
 
 Pass every affected `--test <root>` in one invocation. Add directed rules,
 conformance or scenario tests when `state/` or `src/` changes. CI runs the
-full debug suite. Only `managym-cards` and its test binaries build
-incrementally in the test profile. Other crates can reuse `sccache` entries
-across worktrees.
+full debug suite. The `test` profile builds incrementally per worktree (worktree
+seeds omit `incremental/`); the `dev` profile keeps `incremental = false` so
+ordinary builds reuse `sccache` entries across worktrees
+([Rust worktrees and build cache](#rust-worktrees-and-build-cache)).
 [Card test workflow and test roots](../managym/cards/tests/cards/README.md) ·
 [Rebuild measurements](benchmarks/card-rebuild.md)
 

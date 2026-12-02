@@ -225,10 +225,13 @@ are in the [README](../README.md#contracts-the-code-enforces).
    `mod.rs` owns the card axis and shared rule, `limited.rs` provides `CardPool`,
    `Limited` and `LimitedBuild`, and `constructed.rs` provides `Constructed`
 6. **`src/infra/`**: Logging and profiler infrastructure
-7. **`src/python/`**: PyO3 bindings and Rust→Python conversions
-8. **`extension.rs`** (root `Cargo.toml`): the thin `managym` crate (`cdylib` +
-   `rlib`), binaries, examples and integration tests that re-export `managym-engine`
-   and link `managym-cards`
+7. **`extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
+   `rlib`), binaries, examples and integration tests that re-export `managym-engine`,
+   link `managym-cards`, and under `--features python` compile **`src/python/`**
+   (PyO3 bindings and Rust→Python conversions) and **`src/policy_input/`** in place
+   so installed wheel source paths under `managym/src/` stay unchanged. Engine-owned
+   types that expose `#[pyclass]` or `#[pymethods]` keep those attributes in
+   `managym-engine` behind `feature = "python"`
 
 Each card is a function in the file of its first printing's set under
 `cards/src/`, returning the engine's own `CardDefinition` (key, Scryfall id and
@@ -253,9 +256,12 @@ filter. Known rules bugs are tracked as Tasks without revoking playability. Keep
 decklist data separate from card behavior; see
 [the content contract](../content/semantic/README.md).
 
-Dependencies flow inside `managym-engine`: python → agent → flow → state/infra.
-Across crates, `managym` depends on both `managym-engine` (`src/`) and
+Dependencies flow inside `managym-engine`: agent → flow → state/infra.
+Across crates, `managym` (including `src/python/` and `src/policy_input/` under
+`--features python`) depends on both `managym-engine` (`src/`) and
 `managym-cards` (`cards/`), and both depend on `managym-state` (`state/`).
+Editing `src/python/bindings.rs` therefore recompiles `managym` without
+rebuilding `managym-engine` or `managym-cards`.
 The engine uses the catalog as a dev-dependency for its unit tests. Card tests
 link `managym` and share `managym-test-support` with rules tests. The support
 crate depends only on the engine, so card edits leave it fresh.
@@ -415,6 +421,14 @@ checks every registration against that snapshot. For an accepted rules-world
 change, record a new versioned conformance corpus and update the CI/test root
 without rewriting earlier receipts. The current corpus is
 [semantic-kernel-w17-v2](../conformance/semantic-kernel-w17-v2/).
+
+For an edit limited to `src/python/bindings.rs`, type-check the top crate from
+`managym/` before rebuilding the extension (set `PYO3_PYTHON=../.venv/bin/python`
+if the default `python3` is newer than PyO3 supports):
+
+```bash
+cargo check -p managym --features python
+```
 
 After changing Rust, rebuild the Python extension into the uv-managed venv:
 
