@@ -51,3 +51,10 @@
   has both).
 - Slice 9: the graveyard-exile cost no longer excludes its own source; a
   predicate says "other" when a card needs it.
+- Slice 10: decision-history `DecisionContext.day_night` is recorded (JSON,
+  replay, forks, LLM text `time: day|night`, printed only once set) but not
+  encoded in the `decision_records` rows. The current observation already
+  carries day/night (player columns, `turn.day_night`), memory records hold
+  no other global turn state, and a new record feature would change the
+  memory model's input width for stored memory checkpoints. Revisit if a
+  memory-model study needs past day/night per choice.

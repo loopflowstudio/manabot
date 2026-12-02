@@ -181,17 +181,15 @@ Checked: vow (44), blb forage, observability forage, tla koh/jailer/exile,
 fdn departure/linked. New execution tokens `optional`, `cards to exile
 remaining` need the freeze checks below.
 
-### Slice 10 — decision-history day/night, rebuild, catalog freeze
-- `DecisionContext` (`agent/decision_memory.rs`, `deny_unknown_fields`) gains
-  `day_night: Option<DayNight>` (`serde(default, skip_serializing_if)` so old
-  records read and records at neither keep their bytes); mirror in
-  `managym/decision_memory.py`; `_memory_lines` prints it as a context field.
-  Decide whether decision-memory rows encode it (policy input shows
-  everything) or say why not; check `tests/model/test_pinned_pilot.py`.
-  Test two successive night positions and a replay fork.
-- Rebuild the extension once; rerun pinned pilot, record vocabulary,
-  public API, `scripts/refresh_academy_fixtures.py`,
-  `tests/semantic/test_text_observation.py` (Slice 8 setter assertion).
+### Slice 10 — decision-history day/night, rebuild, freeze: built (`05f3ee818`, fixtures in the next commit)
+`DecisionContext.day_night` (serde default/skip-if-none) recorded, mirrored in
+`managym/decision_memory.py`, printed as LLM `time:` once set; not encoded in
+memory rows (see questions.md). Extension rebuilt; public API, pinned pilot,
+record vocabulary/coverage, text observation (incl. setter) and choice
+navigation pass; Academy fixture digests refreshed.
+Remaining plan items not built: reserved-Command reconnect/stale-Command test,
+restricted-red mana receipt checks, §4 synergy scenarios and §5 stress states
+(card-perf).
 
 ---
 
