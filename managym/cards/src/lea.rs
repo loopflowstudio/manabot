@@ -38,6 +38,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         swamp(),
         wall_of_stone(),
         war_mammoth(),
+        howling_mine(),
     ]
 }
 
@@ -569,6 +570,36 @@ fn juggernaut() -> CardDefinition {
                     CardPredicate::subtype("Wall"),
                 )),
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn howling_mine() -> CardDefinition {
+    use managym_state::ability::{
+        Ability, Actor, Condition, PlayerSelector, TriggerCondition, TurnStep,
+    };
+
+    let text_box = "At the beginning of each player's draw step, if this artifact is untapped, that player draws an additional card.";
+    CardDefinition {
+        key: "lea.howling_mine",
+        scryfall_id: "51f8f6e1-a451-4262-90d3-5107caf54175",
+        printed: PrintedCharacteristics {
+            name: "Howling Mine".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Draw, Actor::AnyPlayer),
+                intervening_if: Some(Condition::Not(Box::new(Condition::SourceTapped))),
+                effects: vec![Effect::ForPlayer {
+                    player: PlayerSelector::TriggeringPlayer,
+                    effects: vec![Effect::DrawCards {
+                        count: EffectValue::Fixed(1),
+                    }],
+                }],
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

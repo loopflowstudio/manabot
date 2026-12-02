@@ -6,7 +6,7 @@ use managym_state::{
     predicate::CardPredicate,
 };
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![overrun(), rolling_thunder()]
+    vec![overrun(), rolling_thunder(), lobotomy()]
 }
 
 fn overrun() -> CardDefinition {
@@ -59,6 +59,56 @@ fn rolling_thunder() -> CardDefinition {
             text_box:
                 "Rolling Thunder deals X damage divided as you choose among any number of targets."
                     .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn lobotomy() -> CardDefinition {
+    use managym_state::{
+        ability::{EffectValue, PlayerSelector, TargetSpec},
+        zone::ZoneType,
+    };
+
+    let text_box = "Target player reveals their hand, then you choose a card other than a basic land card from it. Search that player's graveyard, hand, and library for all cards with the same name as the chosen card and exile them. Then that player shuffles.";
+    let hand = ObjectSelector::TargetPlayersZone {
+        spec: Box::new(TargetSpec::Player),
+        zone: ZoneType::Hand,
+    };
+    let search = Effect::SearchAndExileNamed {
+        player: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+        named: ObjectSelector::Selected,
+    };
+    CardDefinition {
+        key: "tmp.lobotomy",
+        scryfall_id: "ee7ba92d-d327-4b1c-be40-708c5abb27df",
+        printed: PrintedCharacteristics {
+            name: "Lobotomy".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::Reveal { what: hand.clone() },
+                Effect::SelectCards {
+                    from: hand,
+                    predicate: CardPredicate {
+                        any_of: vec![
+                            CardPredicate::nonland(),
+                            CardPredicate {
+                                nonbasic: true,
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    },
+                    max_mana_value: None,
+                    min: 1,
+                    max: EffectValue::Fixed(1),
+                    effects: vec![search.clone()],
+                    if_declined: vec![search],
+                },
+            ],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

@@ -1078,6 +1078,23 @@ impl Game {
         frame.batch = Some(self.graveyard_batch(EventBinding::Milled, object_ids));
     }
 
+    fn search_and_exile_named(
+        &mut self,
+        player: PlayerId,
+        owner: PlayerId,
+        name: Option<String>,
+        remaining: Option<usize>,
+    ) -> Option<Decision> {
+        self.remember_hand(owner);
+        self.emit(GameEvent::LibrarySearched { player: owner });
+        Some(Decision::SearchNamed {
+            player,
+            owner,
+            name: name.filter(|name| !name.is_empty()),
+            remaining,
+        })
+    }
+
     /// The players a selector names as the effect resolves; a target player
     /// that is no longer a legal target is skipped.
     fn selected_players(&self, selector: &PlayerSelector, frame: &EffectFrame) -> Vec<PlayerId> {
@@ -2132,6 +2149,10 @@ impl Game {
                 decision
             }
             Effect::Reveal { what } => {
+                if let Some((owner, ZoneType::Hand)) = self.selection_zone(what, frame) {
+                    self.reveal_hand(owner);
+                    return None;
+                }
                 let objects = self.select(what, frame);
                 self.remember_revealed_decklists(&objects);
                 for &object in &objects {
@@ -2660,14 +2681,31 @@ impl Game {
                 let Some(Target::Player(player)) = self.present_primary_target(frame) else {
                     return None;
                 };
-                self.remember_hand(player);
-                self.emit(GameEvent::LibrarySearched { player });
-                Some(Decision::SearchNamed {
-                    player: frame.controller,
-                    owner: player,
-                    name: name.clone(),
-                    remaining: *count,
-                })
+                self.search_and_exile_named(
+                    frame.controller,
+                    player,
+                    Some(name.clone()),
+                    Some(*count),
+                )
+            }
+            Effect::SearchAndExileNamed { player, named } => {
+                let owner = self.selected_players(player, frame).into_iter().next()?;
+                let name = self
+                    .select(named, frame)
+                    .first()
+                    .map(|&object| {
+                        self.state.permanent_of(object).map_or_else(
+                            || self.state[object].name.clone(),
+                            |id| self.layer_view(id).name.clone(),
+                        )
+                    })
+                    .or_else(|| match (named, frame.primary_target()) {
+                        (ObjectSelector::Target(_), Some(Target::Permanent(id))) => self
+                            .departed_permanent_lki(id)
+                            .map(|lki| lki.battlefield.name.clone()),
+                        _ => None,
+                    });
+                self.search_and_exile_named(frame.controller, owner, name, None)
             }
             Effect::OptionalManaPaymentX { if_paid } => Some(Decision::ChoosePaymentX {
                 player: frame.controller,

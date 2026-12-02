@@ -966,6 +966,9 @@ impl<'a> Projection<'a> {
         if let Some(reveal) = entry.shuffle_library {
             self.field("shuffle library after move", &reveal);
         }
+        if let Some(end) = entry.library_end {
+            self.field("library end", &end);
+        }
         if let Some(zone) = entry.cast_from {
             self.field("entry cast from", &zone);
         }
@@ -1803,13 +1806,16 @@ pub(crate) fn project_decision(
             remaining,
             ..
         } => {
-            let known = default_content_pack().catalog_name(name);
+            let known = name
+                .as_deref()
+                .and_then(|name| default_content_pack().catalog_name(name));
+            let name = name.as_deref().unwrap_or("undefined name");
             out.field_tokens("named search", &(owner, known, remaining));
-            out.note(|| {
-                format!(
-                    "named search: {name} (seat {}, up to {remaining})",
-                    owner.0 + 1
-                )
+            out.note(|| match remaining {
+                Some(limit) => {
+                    format!("named search: {name} (seat {}, up to {limit})", owner.0 + 1)
+                }
+                None => format!("named search: {name} (seat {}, all matches)", owner.0 + 1),
             });
         }
         Decision::SearchDistinctNames {

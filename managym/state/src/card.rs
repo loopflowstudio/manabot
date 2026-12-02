@@ -497,13 +497,20 @@ impl DamageTransform {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum GraveyardMover {
     This,
+    ThisPermanent,
     Matching(CardPredicate),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Redirect {
     Exile,
-    OwnerLibraryShuffled { reveal: bool },
+    OwnerLibrary {
+        /// An unspecified position shuffles the card into the library.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        end: Option<crate::ability::LibraryEnd>,
+        /// Reveal the card before it is shuffled into the library.
+        reveal: bool,
+    },
 }
 
 /// Which prospective permanent receives entry counters (CR 614.12).

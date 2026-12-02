@@ -509,3 +509,17 @@ fn cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry() {
     s.game_mut().transform_permanent(copy);
     assert_eq!(s.game().state[token].name, "Aang, Swift Savior");
 }
+
+#[test]
+fn howling_mine_gives_the_active_player_an_extra_draw() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Howling Mine"]);
+    s.force_permanent_on_battlefield(0, "Howling Mine");
+    s.advance_to_active_step(1, StepKind::Draw);
+    settle(&mut s);
+
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    s.assert_zone_size(1, ZoneType::Hand, 2);
+}

@@ -143,6 +143,7 @@ mod tmt;
 mod tokens;
 pub use emblems::emblem_catalog;
 mod tsp;
+mod uds;
 mod ulg;
 mod usg;
 mod vis;
@@ -338,6 +339,7 @@ const SETS: &[fn() -> Vec<CardDefinition>] = &[
     tmt::cards,
     tmp::cards,
     tsp::cards,
+    uds::cards,
     ulg::cards,
     usg::cards,
     vis::cards,

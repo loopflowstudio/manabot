@@ -69,3 +69,62 @@ fn foundations_5d_pacifism() {
         assert_eq!(attackers.contains(&target), allowed);
     }
 }
+
+#[test]
+fn cr_701_24g_gravebane_zombie_stays_above_the_shuffled_colossus() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, now, zone_of},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    for reverse in [false, true] {
+        let mut s = five_color_setup(&[
+            "Gravebane Zombie",
+            "Darksteel Colossus",
+            "Black Sun's Zenith",
+        ]);
+        let names = ["Gravebane Zombie", "Darksteel Colossus"];
+        let first = s.force_permanent_on_battlefield(1, names[usize::from(reverse)]);
+        let second = s.force_permanent_on_battlefield(1, names[usize::from(!reverse)]);
+        let (zombie, colossus) = if reverse {
+            (second, first)
+        } else {
+            (first, second)
+        };
+        let zombie = card_of(&s, zombie);
+        let colossus = card_of(&s, colossus);
+        let owner = PlayerId(1);
+        let library_before = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, owner)
+            .to_vec();
+        s.set_player_mana_pool(0, "BB11");
+        cast(&mut s, "Black Sun's Zenith");
+        choose_mode(&mut s, 11);
+        settle(&mut s);
+
+        assert_eq!(zone_of(&s, zombie), Some(ZoneType::Library));
+        assert_eq!(zone_of(&s, colossus), Some(ZoneType::Library));
+        let top = s.game().state.zones.top(ZoneType::Library, owner).unwrap();
+        assert_eq!(s.game().state[top].name, "Gravebane Zombie");
+        let arrivals = [now(&s, zombie), now(&s, colossus)];
+        let shuffled: Vec<_> = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, owner)
+            .iter()
+            .copied()
+            .filter(|object| !arrivals.contains(object))
+            .collect();
+        assert_ne!(shuffled, library_before);
+        assert_eq!(
+            s.game().state.players[1].known_library.public.get(&0),
+            Some(&s.game().state[top].definition_id)
+        );
+    }
+}

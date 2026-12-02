@@ -1813,6 +1813,13 @@ pub enum Effect {
         name: String,
         count: usize,
     },
+    /// Search a player's graveyard, hand and library for all cards sharing
+    /// the name of the selected object. A departed target uses its last
+    /// known name. An undefined name still searches and shuffles.
+    SearchAndExileNamed {
+        player: PlayerSelector,
+        named: ObjectSelector,
+    },
     /// Choose X and optionally pay that much generic mana during resolution.
     /// The paid branch reads X from the frame; `WhenYouDo` retains it.
     OptionalManaPaymentX {
@@ -2810,6 +2817,9 @@ impl Effect {
             Effect::SelectCards { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
+            | Effect::SearchAndExileNamed {
+                named: selector, ..
+            }
             | Effect::CopyTriggeringSpellForEach { each: selector }
             | Effect::ApplyContinuous {
                 affected: selector, ..
@@ -2924,7 +2934,8 @@ impl Effect {
             Effect::DiscardHand { who: player }
             | Effect::GivePlayerCounters { player, .. }
             | Effect::LoseLife { player, .. }
-            | Effect::DealDamageToPlayer { player, .. } => player.target_spec(),
+            | Effect::DealDamageToPlayer { player, .. }
+            | Effect::SearchAndExileNamed { player, .. } => player.target_spec(),
             Effect::TargetClause { requirement, .. } => Some(&requirement.spec),
             Effect::MillCards {
                 target,

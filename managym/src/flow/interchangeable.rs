@@ -1401,6 +1401,7 @@ impl<'a> ReferenceCensus<'a> {
             profile: _,
             prepared: _,
             shuffle_library: _,
+            library_end: _,
             tapped: _,
             counters: _,
             spell,

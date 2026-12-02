@@ -1122,10 +1122,13 @@ impl Game {
                 frame.can_decline = true;
             }
             Decision::SearchNamed {
-                owner, remaining, ..
+                owner,
+                name,
+                remaining,
+                ..
             } => {
-                frame.can_decline = true;
-                frame.mode = Some(*remaining);
+                frame.can_decline = self.can_stop_named_search(*owner, name.as_deref(), *remaining);
+                frame.mode = *remaining;
                 frame.context = Some(self.target_reference(Target::Player(*owner), viewer));
             }
             Decision::Payment(progress) => {
@@ -1623,8 +1626,8 @@ mod tests {
             Decision::SearchNamed {
                 player,
                 owner: player,
-                name: "Gray Ogre".into(),
-                remaining: 4,
+                name: Some("Gray Ogre".into()),
+                remaining: Some(4),
             },
             Decision::Payment(PaymentProgress::new(
                 player,

@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use super::decision::Decision;
 use crate::state::{
-    ability::{Actor, EffectValue},
+    ability::{Actor, EffectValue, LibraryEnd},
     card::{
         DamageRecipient, DamageSource, DamageTransform, EntryScope, GraveyardMover, Redirect,
         SpellProfile,
@@ -75,6 +75,9 @@ pub(crate) struct ZoneEntry {
     /// when requested. A replaced mill can shuffle without a zone change.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shuffle_library: Option<bool>,
+    /// An exact library position survives a simultaneous shuffle (CR 701.24g).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub library_end: Option<LibraryEnd>,
     /// Battlefield: enters tapped.
     pub tapped: bool,
     /// Battlefield: enters attacking this defender (CR 508.4).
@@ -241,6 +244,9 @@ impl ZoneEntry {
             _ => Self::default(),
         };
         entry.shuffle_library = self.shuffle_library;
+        if zone == ZoneType::Library {
+            entry.library_end = self.library_end;
+        }
         entry.discard = self.discard;
         entry.inspected_library_departure = self.inspected_library_departure;
         entry.library_top_departure = self.library_top_departure;
@@ -521,14 +527,20 @@ impl ReplacementCandidate {
                 ..
             } => "Exile instead".into(),
             ReplacementEffect::GraveyardInstead {
-                to: Redirect::OwnerLibraryShuffled { reveal },
+                to: Redirect::OwnerLibrary { end, reveal },
                 ..
-            } => if *reveal {
-                "Reveal and shuffle into owner's library"
-            } else {
-                "Shuffle into owner's library"
+            } => {
+                let action = match end {
+                    Some(LibraryEnd::Top) => "Put on top of owner's library",
+                    Some(LibraryEnd::Bottom) => "Put on bottom of owner's library",
+                    None => "Shuffle into owner's library",
+                };
+                if *reveal && end.is_none() {
+                    format!("Reveal and {}", action.to_lowercase())
+                } else {
+                    action.into()
+                }
             }
-            .into(),
             ReplacementEffect::ModifyLifeGain { additional, .. } => {
                 format!("Gain {additional} additional life")
             }
@@ -1109,6 +1121,7 @@ impl Game {
         let mut died = Vec::new();
         let mut destroyed = Vec::new();
         let mut shuffles = Vec::new();
+        let mut fixed_arrivals = Vec::new();
         let shuffle_moved = matches!(batch.binding, EventBinding::Moved { shuffle: true, .. });
         let mut hits = Vec::new();
         let mut totals: Vec<(ObjectId, u32)> = Vec::new();
@@ -1240,14 +1253,26 @@ impl Game {
                 self.order_meld_arrivals(&mut result, second_first, &batch.binding);
             }
             if result.committed {
-                if matches!(
-                    batch.binding,
-                    EventBinding::Moved {
-                        library_end: Some(crate::state::ability::LibraryEnd::Bottom),
+                let explicit_end = match event {
+                    ProposedEvent::ZoneMove {
+                        to: ZoneType::Library,
+                        entry,
                         ..
-                    }
-                ) {
+                    } => entry.library_end,
+                    _ => None,
+                };
+                let end = explicit_end.or(match batch.binding {
+                    EventBinding::Moved { library_end, .. } => library_end,
+                    _ => None,
+                });
+                if end == Some(LibraryEnd::Bottom) {
                     self.place_library_arrivals(&result, false);
+                }
+                if let Some(end) = end {
+                    fixed_arrivals.extend(result.arrivals().filter_map(|object| {
+                        (self.state.zones.zone_of(object) == Some(ZoneType::Library))
+                            .then_some((object, end))
+                    }));
                 }
                 if let Some((owner, definition, count)) = known_hand_entry {
                     self.set_known_hand_count(owner, definition, count);
@@ -1266,6 +1291,31 @@ impl Game {
             }
             results.push(result);
         }
+        // Keep only the positions and knowledge that survive the shuffle
+        // (CR 701.24g). Use the order already chosen for melded arrivals.
+        let mut fixed_positions: Vec<_> = fixed_arrivals
+            .into_iter()
+            .filter_map(|(object, end)| {
+                let owner = self.state[object].owner;
+                if !shuffles.iter().any(|(seat, _)| *seat == owner) {
+                    return None;
+                }
+                let position = self.library_from_top(owner).position(|id| id == object)?;
+                let knowledge = &self.state.players[owner.0].known_library;
+                Some((
+                    object,
+                    owner,
+                    end,
+                    position,
+                    knowledge.public.contains_key(&position),
+                    knowledge.own.contains_key(&position),
+                ))
+            })
+            .collect();
+        fixed_positions.sort_by_key(|&(_, _, end, position, _, _)| match end {
+            LibraryEnd::Top => usize::MAX - position,
+            LibraryEnd::Bottom => position,
+        });
         // CR 701.20d: a revealed library card becomes a new object when
         // shuffled. Renew it after all simultaneous moves have used the
         // pre-shuffle ordering. No zone-change event or arrival is produced.
@@ -1275,6 +1325,21 @@ impl Game {
                     .mint_appearance(object, owner, ZoneType::Library, false);
             }
             self.shuffle_library(owner);
+        }
+        for &(object, owner, end, _, _, _) in &fixed_positions {
+            let index = match end {
+                LibraryEnd::Top => usize::MAX,
+                LibraryEnd::Bottom => 0,
+            };
+            self.place_library_arrival(owner, object, index);
+        }
+        for (object, owner, _, _, public, own) in fixed_positions {
+            if public {
+                self.reveal_library_objects(owner, &[object]);
+            }
+            if own {
+                self.remember_library_objects(owner, &[object]);
+            }
         }
         // Derive control once all simultaneous moves are visible. An Aura
         // departing with its host cannot transfer the departing host back.
@@ -1828,7 +1893,7 @@ impl Game {
         let face = self.state.entry_object(object);
         self.matching_replacements(None, move |source, _, effect| match effect {
             ReplacementEffect::GraveyardInstead {
-                what: GraveyardMover::This,
+                what: GraveyardMover::This | GraveyardMover::ThisPermanent,
                 ..
             } => !in_hand && source == object,
             ReplacementEffect::GraveyardInstead {
@@ -2230,8 +2295,11 @@ impl Game {
             ) => {
                 *to = match *redirect {
                     Redirect::Exile => ZoneType::Exile,
-                    Redirect::OwnerLibraryShuffled { reveal } => {
-                        entry.shuffle_library = Some(reveal);
+                    Redirect::OwnerLibrary { end, reveal } => {
+                        entry.library_end = end;
+                        if end.is_none() {
+                            entry.shuffle_library = Some(reveal);
+                        }
                         ZoneType::Library
                     }
                 };

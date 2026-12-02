@@ -687,14 +687,14 @@ pub enum Decision {
         player: PlayerId,
         if_paid: Vec<Effect>,
     },
-    /// Privately search the owner's graveyard, hand and library for up to
-    /// `remaining` cards of a named identity. Every pick is an exact card;
-    /// stopping or reaching the bound shuffles the searched library.
+    /// Search for cards of a named identity. A bound permits choosing any
+    /// number up to that limit. Without a bound, public matches are mandatory
+    /// (CR 701.23b). Stopping or reaching the bound shuffles the library.
     SearchNamed {
         player: PlayerId,
         owner: PlayerId,
-        name: String,
-        remaining: usize,
+        name: Option<String>,
+        remaining: Option<usize>,
     },
     Payment(PaymentProgress),
     /// Spend one exact mana unit. Every option preserves saved obligations.
@@ -1396,9 +1396,23 @@ impl Game {
             .flat_map(move |zone| self.state.zones.zone_objects(zone, owner).iter().copied())
     }
 
-    pub(crate) fn named_search_cards(&self, owner: PlayerId) -> impl Iterator<Item = CardId> + '_ {
-        self.named_search_objects(owner)
-            .filter_map(|object| self.state.card_of(object))
+    pub(crate) fn can_stop_named_search(
+        &self,
+        owner: PlayerId,
+        name: Option<&str>,
+        remaining: Option<usize>,
+    ) -> bool {
+        remaining.is_some()
+            || !self
+                .state
+                .zones
+                .zone_objects(ZoneType::Graveyard, owner)
+                .iter()
+                .any(|&object| self.named_search_match(object, name))
+    }
+
+    fn named_search_match(&self, object: ObjectId, name: Option<&str>) -> bool {
+        self.state.card_of(object).is_some() && name == Some(self.state[object].name.as_str())
     }
 
     fn object_focus(&self, ids: &[ObjectId]) -> Vec<PublicId> {
@@ -2004,10 +2018,10 @@ impl Game {
                 kind: ActionSpaceKind::LookAndSelect,
                 actions: select_objects(
                     *player,
-                    self.card_objects(self.named_search_cards(*owner).filter(|card| {
-                        self.state[self.state.object_of(*card)].name == *name && *remaining > 0
-                    })),
-                    true,
+                    self.named_search_objects(*owner).filter(|&object| {
+                        *remaining != Some(0) && self.named_search_match(object, name.as_deref())
+                    }),
+                    self.can_stop_named_search(*owner, name.as_deref(), *remaining),
                 ),
                 focus: source_focus,
             },
@@ -2820,9 +2834,9 @@ impl Game {
                     object: object_id, ..
                 },
             ) => {
-                if *remaining == 0
+                if *remaining == Some(0)
                     || self.state[*object_id].owner != *owner
-                    || self.state[*object_id].name != *name
+                    || !self.named_search_match(*object_id, name.as_deref())
                     || !matches!(
                         self.state.zones.zone_of(*object_id),
                         Some(ZoneType::Hand | ZoneType::Library | ZoneType::Graveyard)
@@ -2832,8 +2846,10 @@ impl Game {
                     return Err(AgentError("illegal named-search card".into()));
                 }
                 self.move_object(*object_id, ZoneType::Exile);
-                *remaining -= 1;
-                if *remaining == 0 {
+                if let Some(remaining) = remaining {
+                    *remaining -= 1;
+                }
+                if *remaining == Some(0) {
                     self.shuffle_library(*owner);
                     self.run_frame(suspended.frame);
                 } else {
@@ -2841,7 +2857,15 @@ impl Game {
                 }
                 Ok(())
             }
-            (Decision::SearchNamed { owner, .. }, Action::Decline { .. }) => {
+            (
+                Decision::SearchNamed {
+                    owner,
+                    name,
+                    remaining,
+                    ..
+                },
+                Action::Decline { .. },
+            ) if self.can_stop_named_search(*owner, name.as_deref(), *remaining) => {
                 self.shuffle_library(*owner);
                 self.run_frame(suspended.frame);
                 Ok(())

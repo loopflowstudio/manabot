@@ -8,6 +8,16 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    (
+        Variant,
+        "Redirect::OwnerLibraryShuffled",
+        Some("Redirect::OwnerLibrary"),
+    ),
+    (
+        Structure,
+        "/Redirect::OwnerLibraryShuffled",
+        Some("/Redirect::OwnerLibrary"),
+    ),
     (Variant, "KeywordAction::Cycle", None),
     (
         Variant,

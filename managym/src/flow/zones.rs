@@ -780,7 +780,12 @@ impl Game {
     }
 
     /// Reposition an arrival both players could follow from its zone move.
-    fn place_library_arrival(&mut self, owner: PlayerId, object: ObjectId, index: usize) {
+    pub(super) fn place_library_arrival(
+        &mut self,
+        owner: PlayerId,
+        object: ObjectId,
+        index: usize,
+    ) {
         let from = self
             .library_from_top(owner)
             .position(|card| card == object)

@@ -361,7 +361,10 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
         .replacement_effects
         .push(ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::This,
-            to: Redirect::OwnerLibraryShuffled { reveal: false },
+            to: Redirect::OwnerLibrary {
+                end: None,
+                reveal: false,
+            },
         });
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::Target(

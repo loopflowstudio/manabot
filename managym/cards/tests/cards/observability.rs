@@ -820,6 +820,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::EachPlayerChoosesToExile { .. } => "Effect::EachPlayerChoosesToExile",
         Effect::NameAndExileFromTargetPlayer { .. } => "Effect::NameAndExileFromTargetPlayer",
         Effect::ExileNamed { .. } => "Effect::ExileNamed",
+        Effect::SearchAndExileNamed { .. } => "Effect::SearchAndExileNamed",
         Effect::OptionalManaPaymentX { .. } => "Effect::OptionalManaPaymentX",
         Effect::MayExileTriggeringWithSource => "Effect::MayExileTriggeringWithSource",
         Effect::ChooseExiledWithSource { .. } => "Effect::ChooseExiledWithSource",
@@ -921,7 +922,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 106;
+const EFFECT_VARIANTS: usize = 107;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1243,6 +1244,12 @@ fn effect_witnesses() -> Vec<Effect> {
             predicate: CardPredicate::creature(),
         },
         Effect::NameAndExileFromTargetPlayer { count: 4 },
+        Effect::SearchAndExileNamed {
+            player: PlayerSelector::TargetController,
+            named: ObjectSelector::Target(TargetSpec::Permanent {
+                predicate: CardPredicate::card_type(CardType::Artifact),
+            }),
+        },
         Effect::ExileNamed {
             name: "Gray Ogre".into(),
             count: 4,
@@ -6931,8 +6938,9 @@ fn counted_bonuses_read_counters_on_the_source() {
 #[test]
 fn graveyard_replacements_encode_the_mover_destination_and_reveal_instruction() {
     for (name, mover, redirect) in [
-        ("Progenitus", "This", "OwnerLibraryShuffled"),
-        ("Darksteel Colossus", "This", "OwnerLibraryShuffled"),
+        ("Progenitus", "This", "OwnerLibrary"),
+        ("Darksteel Colossus", "This", "OwnerLibrary"),
+        ("Gravebane Zombie", "ThisPermanent", "OwnerLibrary"),
         ("Dryad Militant", "Matching", "Exile"),
     ] {
         let tokens = tokens_of(&card_definition(name));
@@ -6946,7 +6954,7 @@ fn graveyard_replacements_encode_the_mover_destination_and_reveal_instruction() 
                 "{name}: {variant}"
             );
         }
-        if mover == "This" {
+        if redirect == "OwnerLibrary" {
             assert!(tokens.contains(&(TokenKind::Field, name_value("reveal"))));
         }
     }

@@ -6355,6 +6355,18 @@
     "toughness": null,
     "type_line": "Enchantment"
   },
+  "Gravebane Zombie": {
+    "name": "Gravebane Zombie",
+    "mana_cost": "{3}{B}",
+    "type_line": "Creature — Zombie",
+    "power": "3",
+    "toughness": "2",
+    "keywords": [],
+    "oracle_text": "If this creature would die, put it on top of its owner's library instead.",
+    "colors": [
+      "B"
+    ]
+  },
   "Gray Ogre": {
     "colors": [
       "R"
@@ -7022,6 +7034,16 @@
     "power": null,
     "toughness": null,
     "type_line": "Instant — Lesson"
+  },
+  "Howling Mine": {
+    "name": "Howling Mine",
+    "mana_cost": "{2}",
+    "type_line": "Artifact",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "At the beginning of each player's draw step, if this artifact is untapped, that player draws an additional card.",
+    "colors": []
   },
   "Humble Defector": {
     "colors": [
@@ -8417,6 +8439,19 @@
     "power": "2",
     "toughness": "2",
     "type_line": "Legendary Creature — Human Advisor"
+  },
+  "Lobotomy": {
+    "name": "Lobotomy",
+    "mana_cost": "{2}{U}{B}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Target player reveals their hand, then you choose a card other than a basic land card from it. Search that player's graveyard, hand, and library for all cards with the same name as the chosen card and exile them. Then that player shuffles.",
+    "colors": [
+      "B",
+      "U"
+    ]
   },
   "Long Feng, Grand Secretariat": {
     "colors": [
@@ -12390,6 +12425,18 @@
     "power": "3",
     "toughness": "4",
     "type_line": "Creature — Lizard"
+  },
+  "Splinter": {
+    "name": "Splinter",
+    "mana_cost": "{2}{G}{G}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Exile target artifact. Search its controller's graveyard, hand, and library for all cards with the same name as that artifact and exile them. Then that player shuffles.",
+    "colors": [
+      "G"
+    ]
   },
   "Springbloom Druid": {
     "colors": [

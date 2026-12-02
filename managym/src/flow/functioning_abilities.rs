@@ -238,7 +238,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::EntersAsCopy { .. } => FunctionZones::EnteringBattlefield,
         ReplacementEffect::ExileIfWouldDie { .. }
         | ReplacementEffect::GraveyardInstead {
-            what: GraveyardMover::Matching(_),
+            what: GraveyardMover::ThisPermanent | GraveyardMover::Matching(_),
             ..
         }
         | ReplacementEffect::EntersWithCounters {

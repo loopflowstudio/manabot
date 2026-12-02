@@ -551,6 +551,8 @@ impl Game {
                 Decision::AssignCombatDamage { .. } => ("assign_combat_damage", "Assign combat damage from the attacker."),
                 Decision::OrderReplacement { .. } => ("order_replacement", "Choose the next replacement to apply to the proposed event."),
                 Decision::ChoosePaymentX { .. } => ("resolution_payment", "Choose X for the optional payment, or decline. Targets are chosen only after payment."),
+                Decision::SearchNamed { name: None, .. } => ("private_search", "Inspect the searched zones, then stop and shuffle. There is no chosen name to match."),
+                Decision::SearchNamed { owner, name, remaining, .. } if !self.can_stop_named_search(*owner, name.as_deref(), *remaining) => ("private_search", "Choose a matching card to exile. You must exile all graveyard matches before you can stop and shuffle."),
                 Decision::SearchNamed { .. } => ("private_search", "Inspect the searched zones. Choose a matching card to exile, or stop and shuffle."),
                 Decision::Payment(progress) if matches!(progress.owed.first(), Some(CostComponent::Discard)) => ("resolution_payment", "Choose a card from your hand to discard, or decline."),
                 Decision::Payment(progress) if matches!(progress.owed.first(), Some(CostComponent::Life(_))) => ("resolution_payment", "Pay the stated life for the resolving effect, or decline. Paying is offered only when your life total is at least that amount, and the life is lost at once."),

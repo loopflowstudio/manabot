@@ -207,8 +207,11 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
         else {
             panic!("named continuation")
         };
-        assert_eq!(name, &names.get(index).unwrap().name);
-        assert_eq!(*remaining, 4);
+        assert_eq!(
+            name.as_deref(),
+            Some(names.get(index).unwrap().name.as_str())
+        );
+        assert_eq!(*remaining, Some(4));
         let capture = branch.capture_decision(PlayerId(0), 0).unwrap();
         let description = capture
             .frames
@@ -216,7 +219,10 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
             .filter_map(|frame| frame.effect_execution_description.as_deref())
             .find(|text| text.contains("named search:"))
             .unwrap();
-        assert!(description.contains(&format!("named search: {name} (seat 2, up to 4)")));
+        assert!(description.contains(&format!(
+            "named search: {} (seat 2, up to 4)",
+            name.as_deref().unwrap()
+        )));
         assert_eq!(description.matches(name).count(), 1);
         let searched = witness(&branch);
         for stale in &path {

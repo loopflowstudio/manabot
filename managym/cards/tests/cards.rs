@@ -287,6 +287,8 @@ mod tmp;
 mod tmt;
 #[path = "cards/tsp.rs"]
 mod tsp;
+#[path = "cards/uds.rs"]
+mod uds;
 #[path = "cards/ulg.rs"]
 mod ulg;
 #[path = "cards/usg.rs"]

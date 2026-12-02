@@ -1665,6 +1665,10 @@ library, and both viewers lose their knowledge of its position when the
 library is shuffled. Its old object reference expires. On the battlefield,
 losing all abilities removes the replacement.
 
+When Gravebane Zombie and Darksteel Colossus would die together, the
+Colossus is shuffled into the library and the Zombie remains on top.
+Both players can follow the Zombie's position after the shuffle.
+
 When Myojin of Night's Reach makes an opponent discard their hand, all its
 cards remain in hand until the replacement choices are complete. Wilt-Leaf
 Liege enters from that hand and still counts as discarded. Discarding the
@@ -1675,3 +1679,12 @@ alphabetical group, then the type. Both players can inspect the chosen type
 after entry. A changeling counts toward the fellowship counters and receives
 the bonus. Giada and Prime Speaker Zegana likewise count creatures already on
 the battlefield before a simultaneous entry.
+
+### Searching for matching names
+
+Splinter searches the artifact's controller's graveyard, hand, and library
+using the artifact's name as it last existed. Every match in the graveyard
+must be exiled before the player can finish. The player may leave any number
+of matches in the hand or library. Lobotomy with an empty revealed hand
+still lets the caster inspect the searched zones and then shuffles the
+library.
