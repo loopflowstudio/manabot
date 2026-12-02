@@ -13,7 +13,9 @@ use serde::Serialize;
 
 use crate::{
     agent::{
-        ability_description::{effects_description, mana_description, token_copies_description},
+        ability_description::{
+            counter_description, effects_description, mana_description, token_copies_description,
+        },
         continuation::{ContinuationFrame, VisibleReference},
     },
     cards::{
@@ -1113,9 +1115,14 @@ impl<'a> Projection<'a> {
                                 },
                             );
                             self.summary(|| {
-                                let noun = content.token_noun(key);
-                                let plural = if *count == 1 { "" } else { "s" };
-                                format!("Pending: create {count} {noun}{plural}.")
+                                format!(
+                                    "Pending: {}.",
+                                    pending_tokens_description(
+                                        *count,
+                                        &content.token_noun(key),
+                                        entry
+                                    )
+                                )
                             });
                         }
                         TokenSource::Copy { values, exceptions } => {
@@ -2020,6 +2027,43 @@ pub(crate) fn project_decision(
         | Decision::NameCard { .. } => return,
     }
     out.finish(frame);
+}
+
+/// "create 2 tapped Rat tokens attacking with a +1/+1 counter on each": the
+/// resolved count and the entry terms replacements settled (CR 111.2, 508.4,
+/// 614.1c), so the sentence matches what will enter.
+fn pending_tokens_description(count: i32, noun: &str, entry: &ZoneEntry) -> String {
+    let plural = count != 1;
+    let mut text = format!(
+        "create {count} {}{noun}{}",
+        if entry.tapped { "tapped " } else { "" },
+        if plural { "s" } else { "" },
+    );
+    if entry.attack_target.is_some() {
+        text.push_str(" attacking");
+    }
+    let counters: Vec<String> = entry
+        .counters
+        .iter()
+        .map(|(kind, amount)| {
+            let name = counter_description(kind);
+            if amount == 1 {
+                let article = if name.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                    "an"
+                } else {
+                    "a"
+                };
+                format!("{article} {name} counter")
+            } else {
+                format!("{amount} {name} counters")
+            }
+        })
+        .collect();
+    if !counters.is_empty() {
+        let each = if plural { "each" } else { "it" };
+        text.push_str(&format!(" with {} on {each}", counters.join(" and ")));
+    }
+    text
 }
 
 #[cfg(test)]

@@ -3248,6 +3248,44 @@ fn revenge_of_the_rats_counts_creature_cards_and_flashes_back() {
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
 }
 
+/// With two Doubling Seasons the controller orders the replacements; the
+/// pending creation names the entry term the card set (CR 111.2), so it reads
+/// as one tapped Rat token.
+#[test]
+fn revenge_of_the_rats_pending_creation_reads_tapped() {
+    use crate::support::{game::plant_in_graveyard, play::cast};
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    let mut s = five_color_setup(&["Revenge of the Rats", "Gray Ogre", "Doubling Season"]);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    cast(&mut s, "Revenge of the Rats");
+    let mut lines = Vec::new();
+    for _ in 0..20 {
+        let context = s.game().decision_context(PlayerId(0));
+        lines.extend(
+            context
+                .into_iter()
+                .flat_map(|context| context.pending)
+                .filter(|line| line.starts_with("Pending: create")),
+        );
+        let settled = s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty();
+        if !lines.is_empty() || settled {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    assert_eq!(lines, ["Pending: create 1 tapped Rat token."], "{lines:?}");
+}
+
 #[test]
 fn ravenous_amulet_drains_by_the_soul_counters_it_had_when_sacrificed() {
     use crate::support::{game::set_counters, inspect::counters_of, play::select_card};
