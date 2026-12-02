@@ -21,7 +21,7 @@ itself.
 ## Etude experiment files
 
 ```sh
-uv run etude report experiments/ --source r2://manabot/jobs --serve   # every experiment, with an index
+uv run etude report experiments/ --source r2://manabot/jobs --open   # every experiment, with an index
 uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 \
     --hours 11.9 --usd-per-run 9 --rent l4                            # launch what has not been run
 uv run etude train experiments/belief.py --job policy                 # train one declared job here

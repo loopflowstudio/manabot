@@ -44,18 +44,33 @@ Template/docs describe the retained-control comparison; one `COHORTS` registrati
 
 Template pins its comparison literal; teacher bound directly to `LARGE_40902.player(2000)`; ledger cites PR #691's interim reading (`+7.0 ± 8.6`, crosses zero) and attributes G4's `−10.9 ± 6.5 pp` to epoch arms on shared teacher deals; guide no longer promises one-change `tla-v2` trials.
 
-## Concept review (daedd8783, of `89fbb79cc`) — findings by substance
+## Concept reviews daedd8783, b5d7cdf38 — findings by substance
 
-1. **Omitting the comparison used the recipe version** (fixed in Pass 3). Defaults coupled trial opponents to recipe bumps, and the `tla-v3` alias created new seating names for the existing `tla-v2` pins. No stored report uses the alias.
-2. **Direct adoption needed an explicit guard policy** (fixed in Pass 3). Verification requires the guards. Direct adoption records pending measurements, and fresh controls get a new comparison version.
-3. **PR #697 copy** (Fix at publish) — title/body still say "Hold the trial" and link the deleted file. Describe the one-epoch standing recipe, the retained `tla-v2` comparison and pending verification; link archived declaration `68810557954e` and report `e699c4fc8`.
-4. **Legacy saved settings** (File Task) — MTG-629; see Deferred.
+Settled by Pass 3 (`d1ff3452a`): comparison is explicit (`COMPARISON = "tla-v2"`), no `tla-v3` alias, direct adoption records pending guards.
+
+Review `b5d7cdf38` (of `2552a02da`):
+
+1. **Recipe and comparison versions still coupled in checks** (Fix here → Pass 4). `tests/training/test_tla_trophy_cohort.py` requires every `COHORTS` key to be a recipe ledger row and every control roster's seeds to equal `preset.seeds`. A new comparison (e.g. three verified `w384l8` seeds) while `tla-v3` stays the recipe fails both; reproduced offline with synthetic entries.
+2. **Overlay scope** (docs fixed in this realign) — `Report.include` selects whole jobs (`run.split("@")[0]`); guide now says so and reads guards from pinned runs.
+3. **LARGE equal-time claim** (docs fixed) — preset table calls the solo-vs-packed equal-time reading diagnostic.
+4. **Recovery instructions** (docs fixed) — LARGE follow-up branches from the launch revision and launches that commit; scored trials evaluate from their recorded checkout. `etude report --serve` (rejected by installed CLI) → `--open` in `docs/experiments.md`, `README.md`, `experiments/README.md`.
+5. **PR #697 copy** (Fix at publish) — describe one-epoch standing recipe, retained `tla-v2` comparison, pending scores/guards; link archived declaration `68810557954e` and report `e699c4fc8`; the template's two-epoch example verifies nothing about the promoted default.
+6. **Legacy saved settings** — MTG-629; see Deferred.
 
 ## Pass 3 — complete (`d1ff3452a`)
 
-Trial helpers require a comparison, the template uses `tla-v2`, and the duplicate `tla-v3` registration is gone. The caller audit found only the template outside tests. The guide and ledger document retained pins and pending verification.
+Trial helpers require a comparison; template uses `tla-v2`; duplicate `tla-v3` registration removed. Editing `tla_control.py` rolls the evaluator digest; scored trials extend from their recorded revision.
 
-Editing `tla_control.py` changes the evaluator environment digest. Scored trials extend from their recorded revision. The archived `tla_w384l8_promotion` declaration selects `tla-v2` at `68810557954e`.
+## Pass 4 — next: give each version one owner
+
+Deliver, in one pass:
+
+- `manabot/recipes/tla_trophy.md`: recipe rows keep a "comparison" cell naming a registered comparison; add a separate comparison list/table (one row per `COHORTS` entry: version, pinned MEDIUM/LARGE runs with revisions, anchors, ceilings, heuristic version) so a comparison can exist without a same-named recipe row. Move the control-run columns there rather than duplicating them.
+- `tests/training/test_tla_trophy_cohort.py`: check (a) every recipe row's comparison is in `COHORTS`, (b) `RECIPE_VERSION` has a recipe row, (c) every `COHORTS` entry has exactly one comparison row whose runs equal its pins, (d) each control's checkpoint grid matches its preset and seeds are distinct — not equal to `preset.seeds`. Verify nothing in `tla_control.py` scheduling relies on control seeds equalling candidate seeds (if it pairs by seed, keep that and say so in the test name instead).
+- Add one offline test registering a synthetic three-seed comparison (monkeypatched `COHORTS`) that passes the checks and schedules via `control_evaluations` while `RECIPE_VERSION` stays `tla-v3`.
+- Teaches: whether the ledger/test split is clean enough that pinning harvested `w384l8` controls later is a pins-only PR.
+
+Acceptance: the block below plus the new test.
 
 ## Source of truth
 

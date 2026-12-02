@@ -34,7 +34,7 @@ runs track under its stem:
 uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 \
     --hours 11.9 --usd-per-run 9 --rent l4
 uv run etude eval experiments/elemental.py --source r2://manabot/jobs     # play what is new
-uv run etude report experiments/elemental.py --source r2://manabot/jobs --serve  # draw what it played
+uv run etude report experiments/elemental.py --source r2://manabot/jobs --open  # draw what it played
 ```
 
 `training_jobs()` returns every training job that should have been run by now,
@@ -320,7 +320,7 @@ uv run etude launch experiments/<name>.py --revision COMMIT \
 uv run etude launch experiments/<name>.py --revision COMMIT \
   --rent colab-l4-s2 --source r2://manabot/jobs
 uv run etude eval experiments/<name>.py --source r2://manabot/jobs
-uv run etude report experiments/<name>.py --source r2://manabot/jobs --serve
+uv run etude report experiments/<name>.py --source r2://manabot/jobs --open
 ```
 
 `uv run etude smoke experiments/<name>.py` trains one update on this computer,
@@ -341,7 +341,7 @@ variables, corpus input, machine setup, and extras, and raises `ValueError` if
 | --- | ---: | ---: | --- | --- | ---: | --- |
 | `SMALL` | 10 | 10 | `40902` | 1 h / $0.50 | 1 | Throughput and numerics only; no `eval_jobs`, no learning claim |
 | `MEDIUM` | 400 | 50 | `40901`, `40902` | 22 h / $3.00 | 4 | Exploratory screens (add a matched arm to isolate one factor while controls are retained) |
-| `LARGE` | 2,000 | 100 | `40902` | 80 h / $10.00 | 12 | Long-horizon verification (caveated at equal time while 1 solo seed meets a packed control) |
+| `LARGE` | 2,000 | 100 | `40902` | 80 h / $10.00 | 12 | Long-horizon verification (equal-time reading is diagnostic while 1 solo seed meets a packed control) |
 
 All three presets keep `IterationSchedule(steps=2000, reference_steps=10_000)`,
 so `SMALL` and `MEDIUM` follow the exact rate trajectory of `LARGE`.
@@ -416,18 +416,25 @@ totals USD 26.55. The one-seed `LARGE` fixture at control speed declares 24
 evaluation jobs and totals USD 28.20 with training.
 
 `control_report(name, preset, version=version)` draws those curves and overlays
-the control runs' training panels (combat saturation, RSS, peak VRAM when
-logged, pace, loss) with `Report.include`. It overlays the controls' heuristic
+training panels (combat saturation, RSS, peak VRAM when logged, pace, loss)
+from the control jobs with `Report.include`. The overlay selects whole Etude
+jobs, not pinned runs: a seed later added to a control job appears in those
+panels even though no comparison seats it. Read guards from the pinned control
+runs (`ControlRun.experiment` / `ControlRun.run`). It overlays the controls' heuristic
 curves only when the cohort was scored against the current heuristic version:
 the `tla-v1` controls were scored against `native-v3`, so that comparison's
 heuristic panel shows the candidate alone. The `tla-v2` `MEDIUM` controls were
 scored against `native-v4` and their heuristic curves appear in the overlay.
 
 Each trial file declares one preset, and `control_report` draws one preset.
-To follow a `MEDIUM` screen through `u2000`, copy the trial to a new experiment
-file (for example `experiments/<name>_large.py`) with `PRESET = LARGE` at the
-same git revision (if the standing recipe has since moved) and leave the
-finished `MEDIUM` file untouched. Budget roughly USD 1 for
+To follow a `MEDIUM` screen through `u2000`, branch from the revision that
+launched it, add a new experiment file there (for example
+`experiments/<name>_large.py`) with `PRESET = LARGE`, commit it and launch that
+commit with `--revision`, leaving the finished `MEDIUM` file untouched. The
+launch revision supplies the whole source tree, so a file copied into today's
+checkout would train today's recipe. Evaluate and report an existing scored
+trial from its recorded checkout: `manabot/eval/tla_control.py` is part of the
+evaluator environment digest. Budget roughly USD 1 for
 retraining the first 400 updates. Evaluation starts at the first checkpoint on the
 `LARGE` grid, and a failed run can still have an equal-time overlap endpoint.
 
@@ -571,7 +578,7 @@ def report() -> Report:
 ```
 
 For an experiment whose evaluations were played from the same revision,
-`uv run etude report <experiment file> --source r2://manabot/jobs --serve`
+`uv run etude report <experiment file> --source r2://manabot/jobs --open`
 draws it. A finished experiment's page is rebuilt from the revision that ran
 it, or from a file with its `report()` and no `eval_jobs` over its own run prefixes:
 `etude report` still calls `eval_jobs(state)`, and a seating derived from today's

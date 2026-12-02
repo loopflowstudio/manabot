@@ -3,3 +3,4 @@
 - Pass 3 points the template at `tla-v2` and drops the unused `tla-v3` alias comparison; fresh `w384l8` controls get a new comparison version on first use. Editing `tla_control.py` rolls the evaluator environment digest; scored trials extend from their recorded revision.
 - Should the trial template demonstrate an isolated factor with a matched one-epoch `w384l8` arm instead of the retained-control comparison? Taken: retained-control comparison (first launch runs on existing pins).
 - Smoke used the current checkout and a temporary Etude store. The launcher path can publish source refs, which belongs to the publish step.
+- Pass 4 (realign after `b5d7cdf38`): ledger lists comparisons in their own table, separate from recipe rows, so new controls can register while `tla-v3` stays the recipe. Alternative passed over: keep one table and allow comparison-only rows; rejected because rows would then mix two version types.
