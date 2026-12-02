@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–27 are built. Local acceptance and PR #696 results
+Status 2026-12-02. Passes 1–27 are built; Pass 28 is next (review 24). Local acceptance and PR #696 results
 are recorded below.
 Choices are marked **[review]**.
 
@@ -226,6 +226,44 @@ Choices are marked **[review]**.
   pytest cases, Ruff and Actionlint passed. The repository allocation witness
   passed in 2.62 wall s (2.52 CPU-s, one-minute load 36.96 at both boundaries).
 
+### Pass 28 — Next (twenty-fourth concept review, `f87885ed5`)
+
+Delivers a full Rust gate whose selection and report path cannot silently
+narrow or drift, and a complete Ubuntu `Rust Tests` timing. Teaches whether
+the job meets 480 s with the separate allocation/footprint steps.
+
+1. **Explicit full selection (review 1 → 1a).** Add `--ignore-default-filter`
+   to the CI full-suite `cargo nextest run --profile ci` (keep the profile for
+   timeouts, keep package scope and feature steps). The review reproduced with
+   nextest 0.9.138: a profile filter excluding `semantic_conformance_tests`
+   left a broken replay out of JUnit and every gate step exited 0; with the
+   flag it exited 100, the repair passed in a fresh report, and a 20 ms
+   timeout still fired. Add a fixture driving the workflow's shell block:
+   filtered failing replay → nonzero; repair → pass present in the fresh
+   report, card ownership passes. Keep the local filter/timeout regressions;
+   the local verifier keeps the profile's default filter (named checks still
+   reject an excluded witness).
+2. **One owner for the report path (review 2 → 2a).** The shared nextest
+   execution in `scripts/verify_plan.py` (`execute_rust_check`, ~line 510)
+   creates the fresh store and resolves the JUnit filename from the `ci`
+   profile's `[profile.ci.junit] path` in `managym/.config/nextest.toml`;
+   expose it so the workflow publishes that path before nextest (replace the
+   inline `store_dir`/`junit=` shell and the hardcoded `ci/junit.xml` in
+   both callers). Fail naming the expected location when an override sends
+   the report elsewhere. Tests: renamed `junit.path` passes in both callers;
+   a failing test still leaves a collectible report; a store override outside
+   the fresh store leaves no receipt. Replace workflow string assertions about
+   the filename/temp config with evidence that producer, guard and upload use
+   one path.
+3. **Complete Ubuntu `Rust Tests` timing (review 3 → 3a).** Every run since
+   `27f7d276c` was canceled by the next push; the latest, at `4b531c498`
+   (run 46843338866), ran nextest 08:40:32–08:46:25 (353 s) and was canceled
+   by the scratch-only `f87885ed5` push. After pushing the Pass 28 fix, push
+   nothing else until that run's Rust job completes (or dispatch CI on the
+   head). Record total job wall time and nextest, allocation, footprint and
+   ownership step times. If over 480 s, attribute the cost and move runtime
+   work to Deferred as its own Task.
+
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
   `status`/`seed`/`register`, Loopflow `install`, `managym/target/.loopflow-seed`,
@@ -292,14 +330,10 @@ machines, or modify `mini-heart`.
 - **PyO3 feature transition** (review Q3 → 3a, deferred): before any Split 1 step 2,
   measure a paired test-to-`maturin develop` workload that rebuilds the engine's
   Python feature variant. Own Task if wanted.
-- **LOO-1142** (reviews 3–18, File Task) owns nested target discovery, a multi-workspace `status` schema and
+- **LOO-1142** (reviews 3–18 and 24, File Task) owns nested target discovery, a multi-workspace `status` schema and
   target overrides, including seeding a configured alternate `target-dir` (review 18). After it merges, reinstall the hook and check `status --json`
   for `seed.target == "managym/target"` and Cargo reuse on a fresh checkout.
-- **Ubuntu `Rust Tests` 480 s budget** (review Q3 → 3a): 601 s at `27f7d276c` (before the
-  standalone allocation step). Close with a complete job at the reviewed
-  source or the Pass 27 fix, not the earlier over-budget job. Record total job wall time beside the nextest
-  and allocation step times. If the job exceeds 480 s, attribute the costs
-  before taking up runtime changes in a separate Task.
+- **Ubuntu `Rust Tests` 480 s budget**: scheduled as Pass 28 item 3; a runtime fix, if needed, is its own Task.
 - **Router coverage beyond Pass 22**: observation-adjacent paths the planner
   still sends to the fallback; CI's full suites catch them. File a Task if a
   review shows the fallback missing a promised check.

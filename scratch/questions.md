@@ -218,3 +218,9 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 - Q1 verification profile → 1a: run `ci` directly, vary only the nextest store/JUnit path via `--tool-config-file`. Reversible.
 - Q2 shared Rust test-config edit → 2a: add the named allocation check for nextest config and `Cargo.lock` diffs.
 - Q3 Rust job budget → 3a: close with a complete job at the reviewed source or its Pass 27 fix.
+
+## Twenty-fourth concept review (f87885ed5), taken headless
+- Q1 full Rust gate selection → 1a: `--ignore-default-filter` on the CI full-suite run, profile kept for timeouts. Passed over 1b (compare profile selection against the unfiltered inventory): a second source to reconcile every run. Reversible.
+- Q2 JUnit filename owner → 2a: the shared runner reads `[profile.ci.junit] path` from the workspace nextest config. Passed over 2b (define the name in the runner): duplicates what the profile declares.
+- Finding 3 (complete Rust job timing) → Pass 28; finding 4 (released hook) stays with LOO-1142.
+- Scratch-only pushes have canceled every Rust Tests run since `27f7d276c`; hold pushes until the timing run completes.
