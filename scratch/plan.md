@@ -46,12 +46,7 @@ Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin 
 
 Settled earlier: Passes 5–8 (`3eb8b9049`, `209d2efee`, `b99dd6c46`, `131d216b8`); Pass 9 `c180b7c02` precision label in the heuristic title. Review confirms PR #697 copy now matches the branch (previous finding 3 done) and the corpus/teacher/recovery concepts fit.
 
-**Pass 10 (next, Fix here):**
-
-1. **One scoring description per archived tournament.** `control_evaluations()` (`manabot/eval/tla_control.py:274-321`) builds `{tournament: precision}` per run and `update()`s per experiment, so a later run silently replaces an earlier description of the same `(experiment, tournament)`; review probe: giving `V2_MEDIUM_40902` a conflicting float32 entry, roster order decided whether the title showed `float32 candidate, bf16 archive`. Fix: key the description by `(experiment, tournament)` (build on the shared `V2_MEDIUM_HEURISTIC` constant in `tla_trophy_cohort.py`), admit repeated references that agree, raise on contradictory ones before assembling the overlay; distinct tournaments at different precisions stay valid and both appear in the title. Test the counterexample in both control orders; existing MEDIUM fixture keeps its labels, whole-tournament context and exact head-to-head pins. Use the same reference in the ledger check. Keep Etude's bare-name collision omissions at the selector boundary.
-2. **LARGE equal-time caveat in the report.** `head_to_head("Score at equal active training time", ...)` (`tla_control.py:346-353`) titles LARGE like MEDIUM, though `docs/experiments.md#presets` calls the solo-candidate vs packed-control reading diagnostic. Fix: LARGE's equal-time title carries the diagnostic qualification (solo candidate vs two-slot control); match selection and results unchanged. Test both presets' titles.
-
-Teaches: whether report edits stay outside the environment digest (expected: `tla_control.py` report code — check the environment probe before/after as in Pass 9).
+Pass 10 `872795f22` validates each archived tournament's heuristic version and precision before selection and labels the default solo LARGE candidate's equal-time comparison against the two-slot control diagnostic.
 
 **File Task / Deferred:** Etude delivers the declared environment to batch workers; Etude learner-line selection; MTG-629 saved defaults (all under `## Deferred findings`).
 
@@ -79,7 +74,7 @@ Read these before implementing Pass 1 so code, template docstring, and tests mat
 
 ## Publish
 
-PR #697 title and body replaced (review 07e42b758 confirms they match the branch). Refresh the body after Pass 10 if the report titles change. Review order is in `scratch/tour.yaml`.
+PR #697 title and body describe the promotion and MEDIUM chart. At publication, add the LARGE diagnostic title and pass 10 verification to the body. Review order is in `scratch/tour.yaml`.
 
 ## Acceptance
 
@@ -148,6 +143,11 @@ Results at `131d216b8`:
 Results at `c180b7c02`:
 
 - 38 comparison and cohort tests and the evaluation-child import check passed. The report page names `float32 candidate, bf16 archive`. The matching-precision fixture and the candidate-tournament collision fixture omit the precision note. Ruff, `git diff --check`, and `etude check experiments/tla_trial_template.py` passed.
+- The environment probe returned `be9eb18e11a803ec386b36b65358e3568b4bb2ce702a2ba62a14840a372c8d8d` before and after the edit.
+
+Results at `872795f22`:
+
+- 43 comparison and cohort tests passed, including conflicting versions and precisions in both control orders, distinct tournament precisions, and the MEDIUM source context and exact pins. Both compiled-page fixtures passed with their final equal-time titles. Ruff, `git diff --check`, and the Etude first-launch declaration check passed.
 - The environment probe returned `be9eb18e11a803ec386b36b65358e3568b4bb2ce702a2ba62a14840a372c8d8d` before and after the edit.
 
 ## Done when
