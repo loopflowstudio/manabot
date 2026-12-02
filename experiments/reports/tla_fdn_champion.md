@@ -1,0 +1,9 @@
+**Exploratory.** Train one stabilized w384l8 candidate for 2,000 updates and measure whether it improves on the frozen joint and TLA champions on each set’s held-out trophy deals.
+
+Each seat independently draws TLA or FDN with equal probability, then draws uniformly from that set’s playable training pools (7,859 TLA and 14,899 FDN). This gives each same-set matchup 25% of games in expectation and cross-set games the remaining 50%. Seed 65501 trains from fresh weights with the joint `fdn-tla@40902` u800 policy as teacher. Its policy weight fades linearly from 0.2 over 400 updates and its value weight is zero. Raw checkpoints are saved every 100 updates.
+
+At u400 (end of kickstarting) and u1000 (half the target), play 32 held-out deals per set against native-v4, the joint u800 teacher, the TLA w160l8 u2000 champion and the candidate at half its current updates. At u2000, use 160 deals per set against the same four opponents. Each deal crosses decks and seats in four policy-only games. The holdouts contain 873 TLA pools and 1,655 FDN pools. Report FDN and TLA separately, with uncertainty clustered by deal. One training seed measures this checkpoint’s play and leaves run-to-run variability unknown.
+
+Training uses Colab under a cumulative ceiling of 250 CU ($25 at the launcher’s $0.10/CU), including retries. Use `colab-g4-s4` or `colab-l4-4x-s2` as capacity and the remaining budget permit. Resume the same learner across Colab windows, counting each attempt against that limit. Evaluations run on the owned `mini-r2` pool. If the budget runs out, report the last completed milestone and its actual update.
+
+Set the shared limit with `uv run etude limit set tla_fdn_champion --max-usd 25`. Select `--job w384l8 --seed 65501` for the Colab training launch and `--stage evaluate --pool mini-r2` for the evaluation launch.

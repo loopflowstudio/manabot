@@ -1,0 +1,1 @@
+MTG-655 design assumptions, 2026-12-02. Use one fresh seed (65501) for exploratory checkpoint selection. Score the fade endpoint and halfway point on 32 deals per opponent before the 160-deal endpoint. The experiment-wide ceiling is the standing $25 limit (250 Colab CU at $0.10/CU) including retries.
