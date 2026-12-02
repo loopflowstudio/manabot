@@ -997,7 +997,7 @@ policy input, LLM text and learning tokens together.</p>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    
+
     <p><strong>As built</strong></p>
     <pre><code>struct PublicBoard {
     observation: Observation,
@@ -1009,11 +1009,11 @@ _public_groups(...) -> {
   "lands_played": [...],    # row-aligned side list
   ...
 }</code></pre>
-  
+
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    
+
     <p><strong>Proposed (separate outcome, not built)</strong></p>
     <pre><code>// TurnData gains lands_played, appended as a
 // named v11 column; every observation carries it.
@@ -1024,7 +1024,7 @@ _public_groups(...) -> {
   "boards": ObservationBatch,   # the count is a column
   ...
 }</code></pre>
-  
+
   </div>
 </div>
 

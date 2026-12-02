@@ -125,3 +125,8 @@ Testing membership on the board keeps both checks aligned as costs evolve.
 - Every turn records `DeclareAttackers` and `DeclareBlockers` groups, even
   when they are empty. In seed 11, combat declaration groups were 56 of 269
   groups. PR 2's wrapper can drop them or keep them as signal.
+
+## Publication scope
+
+- GitHub's `main` and the checked-out local `main` differ in the Experiments
+  Wave files. Keep the Wave on local `main` and omit it from PR 1's diff.
