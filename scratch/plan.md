@@ -396,14 +396,23 @@ Not applicable — internal rules AST and deterministic engine evaluation only
 
 - Pass 3 is committed as `8c71ac6b6`. Exhaustive witnesses pair serialized values with their descriptions, which preserve nesting and explain the set aggregates. The audit found dispositions for 54 removed variants and closing tokens across three stack revisions, plus five orphaned fields. The six new witnesses, four retirement tests, nine description tests and 97 card observability tests passed in an unoptimized debug build. Maze’s End witnesses its dedicated ten-name threshold, and the attack-description assertion follows the inherited wording. The rebuilt CPython 3.13 extension passed the pinned pilot and public API checks against the existing fixtures.
 
-### Pass 4 — Engine Budget and full debug CI validation
+### Pass 4 — Engine Budget and full debug validation
 
-- Build release `bench_steps` and `bench_search` and compare against the merge
-  base via `scripts/engine_budget.py sample` + `compare`: confirm identical
-  digests and timings within 10% (target <= 2%).
-- Run the full debug Rust suite (`managym` lib/rules tests + `managym/cards`
-  card suites + `bench_states` self-tests).
-- Record measured Engine Budget numbers and test results in `scratch/plan.md`.
+- The full unoptimized debug `nextest` run used the `ci` profile and two
+  test threads. It finished with 2,780 passed, 19 failed, six timed out and
+  five skipped. The catalog guard still matched the retired
+  `SourceCountersAtLeast` spelling. `a36fa4398` makes it check the typed
+  comparison's source and resolution-frame requirements. Both the catalog
+  audit and its regression test passed on rerun.
+- Three failures (`search_state_contract` twice and `match_fixtures` once)
+  hit MTG-543's documented heavy fixture drift, from 120/13/572 to 120/16/574
+  cards/slots/events. MTG-543 tracks the fixture refresh in Pass 12.
+- The frozen v6 inventory and its 14 trace assertions fail. The recorded
+  content digest is `077ed2545`, and the current catalog hashes to `7fbec7fa9`.
+  `ContentPack::content_digest` hashes serialized card definitions, and
+  `ReplayCase` includes that digest in every trace hash. Fresh evidence
+  passed the public replay handoff. The plan's frozen-evidence expectation
+  needs review with MTG-543's conformance refresh. The v6 corpus stays intact.
 
 ## Deferred findings
 

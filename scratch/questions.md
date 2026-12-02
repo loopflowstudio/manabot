@@ -54,3 +54,9 @@
 - Kept MTG-622's plan at the shared path. The incoming commits update only
   MTG-543's Pass 12 notes. Its cast-window verification and MTG-589 integration
   direction are at `7420322e6:scratch/plan.md`.
+
+## Pass 4 verification choice
+
+- Used `CARGO_PROFILE_TEST_OPT_LEVEL=0` for the local debug suite after the
+  optimized debug build made slow progress on the shared host. Nextest keeps
+  the `ci` profile's test timeouts and Rust keeps debug assertions enabled.

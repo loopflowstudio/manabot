@@ -1,4 +1,4 @@
-at: 8c71ac6b6336749da9c8ee8542d610b699e87e0d
+at: a36fa43989bc53a317260c65613ff604bf6660b0
 first:
   - path: docs/engine.md
     why: Card author examples for composing numeric expressions
@@ -24,3 +24,5 @@ first:
     why: A count condition depends on a type change
   - path: managym/cards/tests/cards/observability.rs
     why: Printed program tokens and Station stack text
+  - path: managym/cards/tests/cards/definitions.rs
+    why: Catalog comparisons read their available context
