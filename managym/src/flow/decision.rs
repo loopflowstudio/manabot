@@ -93,8 +93,12 @@ pub struct PendingManaOutput {
 /// decision. Spells leave the stack as the final part of resolution (CR 608.2m).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum FrameCompletion {
-    /// A completed root ability restarts the priority round.
+    /// A completed root effect restarts the priority round.
     Priority,
+    /// A resolving activated or triggered ability stays on the stack until
+    /// its last instruction finishes (CR 608.2n); it then leaves and the
+    /// priority round restarts.
+    Ability(PublicId),
     /// The committed manifest payment reveals this exact appearance when paid.
     TurnFaceUp(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
     /// A turn action or rule batch returns to the existing tick/priority state.
@@ -148,30 +152,6 @@ pub enum FrameCompletion {
 }
 
 impl FrameCompletion {
-    /// The caller chain `SuspendedResolution::continuation` walks.
-    fn returns_to_printed_trigger(&self, source: Option<ObjectId>, ability_index: usize) -> bool {
-        match self {
-            Self::Frame(parent) | Self::Event { frame: parent, .. } => {
-                parent.resolves_printed_trigger(source, ability_index)
-            }
-            Self::Decision(caller) | Self::DiscardDuringResolution(caller) => {
-                caller.frame.resolves_printed_trigger(source, ability_index)
-            }
-            Self::ManaOutput(output) => output
-                .caller
-                .resolves_printed_trigger(source, ability_index),
-            Self::StateBased { next } => next.returns_to_printed_trigger(source, ability_index),
-            Self::DiscardPayment(_)
-            | Self::Paid { .. }
-            | Self::Activated { .. }
-            | Self::EndTurn
-            | Self::Priority
-            | Self::TurnFaceUp(_)
-            | Self::Continue
-            | Self::Spell { .. } => false,
-        }
-    }
-
     fn then(&mut self, completion: FrameCompletion) {
         match self {
             Self::Continue => *self = completion,
@@ -347,21 +327,6 @@ impl EffectFrame {
     pub fn source_ref(&self) -> Option<ObjectId> {
         self.source_identity.and_then(|source| source.reference())
     }
-    /// Whether this frame or a caller it returns to resolves the printed
-    /// triggered ability `ability_index` of `source` (CR 603.8, 608.2n).
-    pub(crate) fn resolves_printed_trigger(
-        &self,
-        source: Option<ObjectId>,
-        ability_index: usize,
-    ) -> bool {
-        (self.ability == Some(ability_index)
-            && self.acquired.is_none()
-            && self.source_ref() == source)
-            || self
-                .completion
-                .returns_to_printed_trigger(source, ability_index)
-    }
-
     pub(crate) fn resolve_for(&mut self, player: PlayerId) {
         let controller = self.resolving_controller.unwrap_or(self.controller);
         self.controller = player;
@@ -1184,6 +1149,7 @@ impl SuspendedResolution {
                 | FrameCompletion::Activated { .. }
                 | FrameCompletion::EndTurn
                 | FrameCompletion::Priority
+                | FrameCompletion::Ability(_)
                 | FrameCompletion::TurnFaceUp(_)
                 | FrameCompletion::Continue
                 | FrameCompletion::Spell { .. } => {}
@@ -1527,9 +1493,6 @@ impl Game {
     }
 
     pub(crate) fn run_payment_frame(&mut self, mut frame: EffectFrame) -> Result<(), AgentError> {
-        // CR 603.8: state triggers see each committed state between
-        // instructions, not only the state the whole resolution leaves.
-        let mut checked = None;
         while !self.is_game_over() {
             self.refresh_control();
             if let Some(mut batch) = frame.batch.take() {
@@ -1544,6 +1507,9 @@ impl Game {
                         return Ok(());
                     }
                     BatchProgress::Complete { results, followups } => {
+                        // CR 603.8: a state trigger sees each completed
+                        // event, before a linked return or the next instruction.
+                        self.check_state_triggers();
                         self.bind_event_results(&mut frame, &batch, &results);
                         // Cards returning as a linked exile ends are the
                         // instruction's next simultaneous event; its bound
@@ -1571,10 +1537,6 @@ impl Game {
                         }
                     }
                 }
-            }
-            if checked != Some(self.state.revisions()) {
-                self.check_state_triggers_in(Some(&frame));
-                checked = Some(self.state.revisions());
             }
             if frame.iteration.is_some() {
                 frame = frame.next_iteration();
@@ -1799,6 +1761,10 @@ impl Game {
                         self.emit(GameEvent::SpellResolved { object_id: object });
                     }
                     FrameCompletion::Priority => self.capture_resolution(&frame),
+                    FrameCompletion::Ability(id) => {
+                        self.remove_stack_ability(id);
+                        self.capture_resolution(&frame);
+                    }
                 }
                 self.restart_priority_round();
                 return Ok(());
@@ -1807,6 +1773,11 @@ impl Game {
                 *self.state.suspended_decision_mut() =
                     Some(SuspendedResolution { frame, decision });
                 return Ok(());
+            }
+            if frame.batch.is_none() {
+                // CR 603.8: an instruction that committed without an event
+                // batch is complete here.
+                self.check_state_triggers();
             }
             // A chosen permanent belongs to the one instruction that ran.
             frame.chosen = None;
@@ -2891,7 +2862,7 @@ impl Game {
                     return Err(AgentError("illegal named-search card".into()));
                 }
                 self.move_object(*object_id, ZoneType::Exile);
-                self.check_state_triggers_in(Some(&suspended.frame));
+                self.check_state_triggers();
                 *remaining -= 1;
                 if *remaining == 0 {
                     self.shuffle_library(*owner);
@@ -3350,7 +3321,7 @@ impl Game {
                 };
                 if suspended.frame.batch.is_none() {
                     // CR 603.8: each card reaches the hand before the next pick.
-                    self.check_state_triggers_in(Some(&suspended.frame));
+                    self.check_state_triggers();
                 }
 
                 let more_selectable = looked

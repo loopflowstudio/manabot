@@ -490,11 +490,13 @@ impl<'a> Chooser<'a> {
         reserved: Option<usize>,
         followup: &ManaCost,
     ) -> bool {
-        model.tapped(taps.iter().copied().chain(reserved)).payable(
-            leftover.clone(),
-            vec![Obligation::mana(followup.clone())],
-            SourcePolicy::FixedOnly,
-        )
+        model
+            .tapped(taps.iter().copied().chain(reserved))
+            .payable(
+                leftover.clone(),
+                vec![Obligation::mana(followup.clone())],
+                SourcePolicy::FixedOnly,
+            )
     }
 
     /// Follow-ups no payment of this cost can keep are outside this set: the
@@ -740,8 +742,8 @@ impl Chooser<'_> {
         let classes = self.classes();
         let mut ahead = vec![0; classes.len() + 1];
         for (position, class) in classes.iter().enumerate().rev() {
-            ahead[position] = ahead[position + 1]
-                + class.output.usable_total(self.cost) * class.members.len() as u16;
+            ahead[position] =
+                ahead[position + 1] + class.output.usable_total(self.cost) * class.members.len() as u16;
         }
         let best_rank = self.rank(&taps);
         let mut search = ClassSearch {

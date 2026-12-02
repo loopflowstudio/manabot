@@ -611,12 +611,11 @@ impl Game {
     }
 
     pub(crate) fn resolve_top_of_stack(&mut self) {
-        // A resolving spell stays on the stack through suspended decisions
-        // (CR 608.2m). Abilities can move straight into the resolution frame.
-        let stacked = match self.state.stack_objects.last() {
-            None => return,
-            Some(spell @ StackObject::Spell(_)) => spell.clone(),
-            Some(_) => self.pop_stack().unwrap(),
+        // A resolving spell or ability stays on the stack until its
+        // resolution finishes (CR 608.2m, 608.2n): it can still be targeted
+        // and its state trigger can't fire again meanwhile (CR 603.8).
+        let Some(stacked) = self.state.stack_objects.last().cloned() else {
+            return;
         };
         let source = stacked.effect_source();
         let Some(targets) = self.resolution_targets(&stacked, source) else {
@@ -629,6 +628,7 @@ impl Game {
                     ..EffectFrame::new(spell.controller, Vec::new())
                 });
             } else {
+                self.remove_stack_ability(stacked.id());
                 self.presentation_ability_fizzled(&stacked);
             }
             return;
@@ -688,10 +688,9 @@ impl Game {
     /// Counter an activated or triggered ability: it is removed from the
     /// stack and does nothing (CR 701.6b).
     pub(crate) fn counter_ability(&mut self, id: PublicId, by: Option<ObjectId>) {
-        let Some(index) = self.stack_index_of(Target::StackAbility(id)) else {
+        let Some(ability) = self.remove_stack_ability(id) else {
             return;
         };
-        let ability = self.state.stack_objects_mut().remove(index);
         self.emit(GameEvent::AbilityCountered {
             ability: id,
             source_object: ability.source_object(),
@@ -823,6 +822,7 @@ impl Game {
             attached: ability.attached,
             grantor: ability.granted_by.map(|grant| grant.grantor),
             acquired: ability.acquired,
+            completion: FrameCompletion::Ability(ability.id),
             ..EffectFrame::for_stack(ability.controller, effects, targets)
         };
         self.run_frame(frame);
@@ -870,6 +870,7 @@ impl Game {
             ability,
             ability_face: ability.map(|_| triggered.source_definition_id),
             acquired: triggered.acquired,
+            completion: FrameCompletion::Ability(triggered.id),
             ..EffectFrame::for_stack(triggered.controller, effects, targets)
         };
         // CR 603.4: recheck before counting a resolution. The frame keeps
@@ -877,6 +878,7 @@ impl Game {
         if intervening_if.as_ref().is_some_and(|condition| {
             !self.check_condition(condition, source_controller, Some(&frame))
         }) {
+            self.remove_stack_ability(triggered.id);
             return;
         }
 
@@ -2542,12 +2544,7 @@ impl Game {
                 // Drawing from an empty library sets `drew_when_empty`; the player
                 // loses via state-based actions (CR 704.5c), same as the draw step.
                 let count = self.effect_value(count, frame).max(0) as usize;
-                // CR 121.2: cards are drawn one at a time, and a state
-                // trigger sees each intermediate hand (CR 603.8).
-                for _ in 0..count {
-                    self.draw_cards(frame.controller, 1);
-                    self.check_state_triggers_in(Some(frame));
-                }
+                self.draw_cards(frame.controller, count);
                 None
             }
             Effect::CreateEmblem { key } => {

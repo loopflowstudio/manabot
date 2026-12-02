@@ -1589,10 +1589,13 @@ impl Game {
     /// returning the root's results.
     /// An optional entry copy is declined: no caller can ask for it.
     pub(crate) fn complete_immediate_batch(&mut self, mut batch: EventBatch) -> Vec<EventResult> {
+        // CR 603.8: a state trigger sees each completed event.
         let (results, mut followups) = self.advance_immediate_batch(&mut batch);
+        self.check_state_triggers();
         while !followups.is_empty() {
             let mut next = self.event_batch(EventBinding::None, followups);
             followups = self.advance_immediate_batch(&mut next).1;
+            self.check_state_triggers();
         }
         results
     }

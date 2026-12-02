@@ -5256,6 +5256,7 @@ impl Game {
 
     fn apply_mana_cost_tap(&mut self, permanent: PermanentId) {
         self.tap_permanent(permanent, false);
+        self.check_state_triggers();
         if let Some(SuspendedResolution {
             decision: Decision::ManaUpfront { tap_remaining, .. },
             ..
@@ -5383,6 +5384,9 @@ impl Game {
         if activation.life_cost > 0 {
             self.change_life(player, -(activation.life_cost as i32));
         }
+        // CR 603.8: the paid costs are a state a state trigger sees, even
+        // inside another payment.
+        self.check_state_triggers();
         let source = self.state.permanents[permanent].as_ref();
         let output = PendingManaOutput {
             player,

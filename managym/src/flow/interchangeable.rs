@@ -1260,7 +1260,10 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_frame_completion(&mut self, completion: &FrameCompletion) {
         match completion {
-            FrameCompletion::Priority | FrameCompletion::Continue | FrameCompletion::EndTurn => {}
+            FrameCompletion::Priority
+            | FrameCompletion::Ability(_)
+            | FrameCompletion::Continue
+            | FrameCompletion::EndTurn => {}
             FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
             FrameCompletion::StateBased { next } => self.walk_frame_completion(next),
             FrameCompletion::DiscardPayment(payment) => self.walk_payment(payment),

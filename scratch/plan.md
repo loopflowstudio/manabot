@@ -27,6 +27,16 @@ effect), CR 603.4 (intervening if), CR 704.4.
   nextest 26/26. These outcomes must survive: Dark Depths → Marit Lage, Tome's
   fourth counter stacks above Scry, countering Tome with four counters
   rearms it, Maro survives with the life gain waiting.
+- Pass 4: resolving activated and triggered abilities stay on the stack
+  (`FrameCompletion::Ability(id)`, removed by `remove_stack_ability`, which
+  also serves counter and fizzle and checks state triggers at departure);
+  frame-chain helpers deleted. State triggers are checked after each completed
+  event batch (before linked returns), each instruction without a batch, each
+  card of `zones.rs::draw`, each immediate batch (life costs) and each
+  mana-cost tap/activation. Tests for review cases 2–5 plus source/occurrence
+  identity in the two-trigger test; formatting churn reverted. Finding: test
+  setups that move a card to hand after injecting a watcher now see that state
+  (immediate batches are checked), so watchers are injected after setup moves.
 
 ## Concept review (`scratch/concept-review.html`, reviewed `c68e70a7a`)
 
@@ -81,28 +91,7 @@ with `scripts/pinned_pilot.py record --reason` (rules-correct CR 608.2n view).
 
 ## Remaining passes
 
-### Pass 4 — the stack owns the occurrence; detection at completed actions
-
-The MTG-588 sync brings in `8dac75d0f` (inherited trigger modes and targets
-before they stack) and includes `e9565f7ba` (resolution payment changes).
-Reuse their capture and placement APIs.
-
-- `resolve_top_of_stack` keeps `StackObject::TriggeredAbility` on the stack;
-  its frame refers back by stack id; completion removes that id (also when a
-  spell was cast above it). EndTheTurn still clears it (CR 725.1b).
-- `state_trigger_waiting` reads unplaced triggers and `stack_objects` only;
-  delete the frame-chain helpers and their `active_frame` plumbing if unused.
-- Detection boundaries (replace the revision diff): after each completed event
-  batch and before its follow-ups/linked returns (`run_payment_frame`,
-  `advance_immediate_batch`), after each direct-effect instruction, after
-  each draw inside the existing `zones.rs` draw loop (restore early exit),
-  after each mana activation and direct tap/life cost commit (with the caller
-  still on the stack), and at stack departure (`counter_ability`, any removal).
-- Tests (rules binary): cases 2, 3 (cast and decline branches, fork at the
-  cast offer), 4, 5; two-trigger test asserts identities; existing 603.8 /
-  704.4 / Tome / Dark Depths cases stay green. Revert churn (10).
-- Teaches: whether stack retention disturbs observation/continuation tests
-  and the pinned pilot.
+### Pass 4 — built (see Done)
 
 ### Pass 5 — simultaneous selections, effective abilities, copies, cost
 

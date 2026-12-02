@@ -548,7 +548,7 @@ impl<'a> Projection<'a> {
         // Restarting priority is the default return of a root ability and
         // retains nothing; every other destination is a fact.
         match completion {
-            FrameCompletion::Priority => {}
+            FrameCompletion::Priority | FrameCompletion::Ability(_) => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
             FrameCompletion::Continue => self.field("return", &"turn action"),
             FrameCompletion::EndTurn => {

@@ -2,8 +2,8 @@ use crate::support::{
     game::{five_color_setup, inject_ability, move_to_hand, until_end_of_turn, Scenario},
     inspect::{card_of, permanent_of, tapped, zone_of},
     play::{
-        activate, cast, cast_card, choose, pass_until, play_land, resolve_top, settle,
-        spend_colorless, tap_for_mana,
+        activate, cast, cast_card, choose, enter_and_settle, pass_until, play_land, resolve_top,
+        settle, spend_colorless, tap_for_mana,
     },
 };
 use managym::{
@@ -12,12 +12,13 @@ use managym::{
     state::{
         ability::{
             Ability, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, ObjectSelector,
-            PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
+            PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
         },
         card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticScope},
         effect::Modification,
-        game_object::{PermanentId, Target},
+        game_object::{ObjectId, PermanentId, PublicId, Target},
         predicate::CardPredicate,
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
@@ -478,6 +479,8 @@ fn cr_603_8_another_state_trigger_fires_during_a_resolving_one_which_then_rearms
     let mut s = five_color_setup(&["Sol Ring"]);
     let empty = s.force_permanent_on_battlefield(0, "Sol Ring");
     let single = s.force_permanent_on_battlefield(0, "Sol Ring");
+    // The Forest is in hand before the watchers exist.
+    let forest = move_to_hand(&mut s, "Forest");
     watch_hand_size(
         &mut s,
         empty,
@@ -490,19 +493,235 @@ fn cr_603_8_another_state_trigger_fires_during_a_resolving_one_which_then_rearms
         ],
     );
     watch_hand_size(&mut s, single, 1, vec![Effect::gain_life(1)]);
-    let forest = move_to_hand(&mut s, "Forest");
     choose(
         &mut s,
         |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
     );
     // Playing the only card empties the hand; one occurrence goes on the stack.
-    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let [(resolved, from)] = stacked_triggers(&s)[..] else {
+        panic!("one empty-hand occurrence");
+    };
+    assert_eq!(from, Some(card_of(&s, empty)));
     resolve_top(&mut s);
     pass_until(&mut s, ActionSpaceKind::Priority);
     // The hand held one card between the draw and the discard, so the other
     // state trigger fired (CR 603.8). The hand is empty again once the first
     // occurrence has left the stack, so it triggers anew.
     s.assert_zone_size(0, ZoneType::Hand, 0);
-    assert_eq!(s.game().state.stack_objects.len(), 2);
     s.assert_life(0, 20);
+    let mut sources: Vec<_> = stacked_triggers(&s)
+        .into_iter()
+        .map(|(id, source)| {
+            assert_ne!(id, resolved, "a new occurrence, not the resolved one");
+            source
+        })
+        .collect();
+    sources.sort();
+    let mut expected = vec![Some(card_of(&s, empty)), Some(card_of(&s, single))];
+    expected.sort();
+    assert_eq!(sources, expected);
+}
+
+/// Each triggered ability on the stack: its stack id and exact source.
+fn stacked_triggers(s: &Scenario) -> Vec<(PublicId, Option<ObjectId>)> {
+    s.game()
+        .state
+        .stack_objects
+        .iter()
+        .map(|item| match item {
+            StackObject::TriggeredAbility(trigger) => (trigger.id, trigger.source_ref()),
+            other => panic!("expected only triggered abilities, found {other:?}"),
+        })
+        .collect()
+}
+
+/// A Gray Ogre whose activated ability does `effects`; abilities with a
+/// stack target choose it when activated.
+fn ogre_ability(s: &mut Scenario, seat: usize, effects: Vec<Effect>) -> PermanentId {
+    let ogre = s.force_permanent_on_battlefield(seat, "Gray Ogre");
+    let card = card_of(s, ogre);
+    s.game_mut().state[card].activated_abilities = vec![ActivatedAbilityDefinition {
+        effects,
+        ..Default::default()
+    }];
+    ogre
+}
+
+#[test]
+fn cr_603_8_countered_state_trigger_triggers_again_before_the_counter_finishes() {
+    let mut s = five_color_setup(&["Sol Ring", "Gray Ogre"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    watch_hand_size(&mut s, artifact, 0, vec![Effect::gain_life(1)]);
+    let counter = ogre_ability(
+        &mut s,
+        0,
+        vec![
+            Effect::CounterAbility {
+                what: ObjectSelector::Target(TargetSpec::Ability),
+            },
+            Effect::DrawCards { count: 1.into() },
+        ],
+    );
+    let forest = move_to_hand(&mut s, "Forest");
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
+    );
+    let [(countered, _)] = stacked_triggers(&s)[..] else {
+        panic!("one empty-hand occurrence");
+    };
+    activate(&mut s, counter, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::StackAbility(countered)));
+    }
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    // The hand was still empty when the occurrence left the stack, so it
+    // triggered again before the draw (CR 603.8).
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+    let [(rearmed, source)] = stacked_triggers(&s)[..] else {
+        panic!("the countered state trigger fires again");
+    };
+    assert_ne!(rearmed, countered);
+    assert_eq!(source, Some(card_of(&s, artifact)));
+}
+
+#[test]
+fn cr_608_2n_a_spell_cast_during_an_ability_can_target_that_ability() {
+    use crate::support::game::force_new_card_in_hand;
+
+    let mut s = five_color_setup(&["Lightning Bolt", "Gray Ogre"]);
+    let ogre = ogre_ability(
+        &mut s,
+        0,
+        vec![
+            Effect::CastFromHandFree {
+                predicate: CardPredicate {
+                    card_type: Some(CardType::Instant),
+                    ..Default::default()
+                },
+            },
+            Effect::DrawCards { count: 1.into() },
+        ],
+    );
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().state[bolt].targeting = vec![TargetRequirement::one(TargetSpec::Ability)];
+    s.game_mut().state[bolt].spell_effects = vec![Effect::CounterAbility {
+        what: ObjectSelector::Target(TargetSpec::Ability),
+    }];
+    activate(&mut s, ogre, 0);
+    let resolving = s.game().state.stack_objects.last().unwrap().id();
+    resolve_top(&mut s);
+    // The resolving ability is still on the stack (CR 608.2n), the only
+    // legal target of the spell offered during it.
+    let casts = |action: &Action| {
+        matches!(action, Action::CastSpell { object, .. } | Action::SelectCard { object, .. }
+            if *object == bolt)
+    };
+    assert!(s.action_space().actions.iter().any(casts));
+    let mut declined = s.clone();
+
+    choose(&mut s, casts);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::StackAbility(resolving)));
+    }
+    settle(&mut s);
+    // The ability finished, drawing, before the spell resolved without its target.
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+
+    choose(&mut declined, |action| {
+        matches!(action, Action::Decline { .. })
+    });
+    settle(&mut declined);
+    assert_eq!(zone_of(&declined, bolt), Some(ZoneType::Hand));
+    declined.assert_zone_size(0, ZoneType::Hand, 2);
+}
+
+#[test]
+fn cr_603_8_life_paid_for_each_mana_ability_of_a_payment_is_seen() {
+    use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
+    use managym::state::{
+        ability::{CompareOp, Condition, EffectValue},
+        mana::ManaCost,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Sol Ring", "Sunbaked Canyon", "Day of Judgment"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let source = card_of(&s, artifact);
+    inject_ability(
+        &mut s,
+        source,
+        Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::State(Condition::compare(
+                EffectValue::LifeTotal(PlayerSelector::You),
+                CompareOp::Eq,
+                19,
+            )),
+            effects: vec![Effect::gain_life(4)],
+        },
+    );
+    let canyons = [
+        s.force_permanent_on_battlefield(0, "Sunbaked Canyon"),
+        s.force_permanent_on_battlefield(0, "Sunbaked Canyon"),
+    ];
+    let spell = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
+    s.game_mut().state[spell].mana_cost = Some(ManaCost::parse("{R}{R}"));
+    s.game_mut().state[spell].spell_effects = Vec::new();
+    cast_card(&mut s, spell);
+    for canyon in canyons {
+        tap_for_mana(&mut s, canyon);
+    }
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+    s.assert_life(0, 18);
+    // Life was 19 between the two activations (CR 603.8).
+    settle(&mut s);
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn cr_603_8_the_board_before_a_linked_return_is_seen() {
+    use managym::state::ability::{CompareOp, Condition};
+
+    let mut s = five_color_setup(&[
+        "Sol Ring",
+        "Banishing Light",
+        "Day of Judgment",
+        "Gray Ogre",
+    ]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let source = card_of(&s, artifact);
+    let creatures = ObjectSelector::each(
+        Scope::Battlefield,
+        CardPredicate {
+            card_type: Some(CardType::Creature),
+            ..Default::default()
+        },
+    );
+    inject_ability(
+        &mut s,
+        source,
+        Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::State(Condition::compare(
+                creatures.count(),
+                CompareOp::Eq,
+                0,
+            )),
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let exiled = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let exiled = card_of(&s, exiled);
+    enter_and_settle(&mut s, "Banishing Light");
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+
+    destroy_permanent_types(&mut s, vec![CardType::Creature, CardType::Enchantment]);
+    // The exiled Ogre returns as a later one-shot effect (CR 610.3), after
+    // the board held no creature.
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Battlefield));
+    settle(&mut s);
+    s.assert_life(0, 21);
 }

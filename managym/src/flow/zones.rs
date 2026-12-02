@@ -348,6 +348,9 @@ impl Game {
                 nth_this_turn: self.state.turn.history[player.0].cards_drawn,
             });
             self.presentation_drawn(player, drawn, draw_step);
+            // CR 121.2: cards are drawn one at a time, and a state trigger
+            // sees each intermediate hand (CR 603.8).
+            self.check_state_triggers();
         }
     }
 
@@ -675,8 +678,14 @@ impl Game {
         self.state.stack_objects_mut().push(stack_object);
     }
 
-    pub(crate) fn pop_stack(&mut self) -> Option<StackObject> {
-        self.state.stack_objects_mut().pop()
+    /// Remove an activated or triggered ability from the stack, wherever it
+    /// is (resolved, countered or fizzled). Its state trigger can fire again
+    /// once it has left (CR 603.8).
+    pub(crate) fn remove_stack_ability(&mut self, id: PublicId) -> Option<StackObject> {
+        let index = self.stack_index_of(Target::StackAbility(id))?;
+        let ability = self.state.stack_objects_mut().remove(index);
+        self.check_state_triggers();
+        Some(ability)
     }
 
     pub(crate) fn stack_is_empty(&self) -> bool {
