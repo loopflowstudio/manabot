@@ -530,9 +530,9 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   config (<field>)` (or `teacher policy ...`). For the real trophy journey,
   `tla_trophy.settings` needs `experiments/data/mtg409/pools-v2/corpus.json`
   (`doppler run -p manabot -c prd -- uv run --extra artifacts python -m
-  manabot.data fetch <path>`) and the standing `tla-v2` teacher; sibling
+  manabot.data fetch <path>`) and the standing kickstart teacher; sibling
   checkouts' `.runs/` often hold it as `00002000-raw.safetensors` (27,688,498
-  bytes; check `sha256` against `cohort(RECIPE_VERSION).teacher`). Its 8-head
-  model refuses as a warm start into the 5x32 recipe by design; use it as
-  teacher only with `tla_trophy.smoke_config` values (`device: cpu`,
+  bytes). Check its digest against `tla_trophy.teacher_input().sha256`. The
+  8-head checkpoint requires the teacher binding with the 6x64 recipe. Use
+  `tla_trophy.smoke_config` values (`device: cpu`,
   `streams: 2`, `rows: 64`), about 2.5 min for one update.

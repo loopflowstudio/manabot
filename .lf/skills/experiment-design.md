@@ -13,10 +13,11 @@ Design the smallest experiment that answers the question.
    needed.
 3. **Finding:** open `experiments/reports/<name>.md` with one paragraph—the
    question, what is measured against what, the strongest confound and a cost
-   cap—and commit it before scoring. Name the control, matching clock
-   (learner decisions, hours or dollars), independent training seeds and paired
-   evaluation deals. Say which results would justify the candidate's cost
-   over the incumbent. Keep the prediction separate from that judgment.
+   cap—and commit it before any scored run. Name the control, the matching
+   clock (learner decisions, hours or dollars), independent training seeds
+   and paired evaluation deals. State the open decision and which results
+   would favor each option, including what would justify the candidate's
+   cost. Write your prediction separately and leave the verdict until scoring.
    If a signal matters at rare tactical decisions, define those positions
    before scoring and report performance there alongside the overall metric.
    Use game outcomes for claims about win rate.
@@ -31,6 +32,10 @@ Design the smallest experiment that answers the question.
    machinery belongs in `manabot/` or Etude, tested once there.
 5. If the experiment needs software beyond its module, land that as an
    ordinary PR from this checkout first.
+
+When existing evidence has already led to a decision to promote, update the
+standing recipe now and cite the previous recipe's commit. Treat outstanding
+comparisons as follow-up measurements. [Recipe promotion](../../docs/experiments.md#promotion-top-up-and-pruning)
 
 Ask about a judgment that changes what the result would mean; otherwise
 choose and record the choice in the report as an assumption.
