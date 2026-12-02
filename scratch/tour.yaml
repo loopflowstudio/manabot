@@ -1,41 +1,47 @@
-at: d2897fc711eeb308317c26cb6adb9b0c53f2a918
+at: 6e23e66e7573bea86e0d790cd12735a4d6c9919d
 first:
   - path: docs/experiments.md
-    why: Trial workflow, launch config admission, and deal recovery
+    why: Launching trials and reading endpoint evidence
   - path: manabot/recipes/tla_trophy.md
-    why: Promotion evidence, retained controls, and revision-scoped digests
+    why: Promotion evidence, retained controls and guard readings
   - path: manabot/recipes/tla_trophy.py
-    why: Standing recipe version, model, learning rule, and teacher
+    why: Standing model, learning settings and kickstart teacher
   - path: manabot/recipes/tla_trophy_cohort.py
-    why: Frozen checkpoint pins and evaluated jobs by tournament
+    why: Frozen opponents, checkpoint grids and heuristic archives
   - path: experiments/tla_trial_template.py
-    why: Candidate job declaration and explicit tla-v2 comparison
+    why: Two-epoch candidate with its declared comparison
   - path: manabot/eval/tla_control.py
-    why: Recorded launch binding and shared final checkpoint selection
+    why: Learner selection, checkpoint schedules and scored endpoints
   - path: manabot/recipes/tla_trophy_pools.py
-    why: Digest-verified split order and pool support checks
+    why: Verified pool order and deck construction
   - path: manabot/eval/tla_trophy_deals.py
-    why: Corpus positions, selected-pool admission, and scoring identity
+    why: Selected pools, worker receipts and scoring identity
   - path: experiments/eval_throughput.py
-    why: Shared pairing and the managed callback fingerprint
+    why: Throughput callback and shared pairing rules
   - path: experiments/tla_trophies.py
-    why: Filtered pairing for historical schedules
+    why: Filtered pool positions in historical schedules
   - path: manabot/eval/agents.py
-    why: Resident cache binds to the selected inference target
+    why: Policy cache for the selected inference target
   - path: manabot/eval/batch_play.py
-    why: Batch play uses the supplied worker cache
+    why: Worker cache used for batched games
   - path: manabot/eval/card_metrics.py
-    why: Card evidence delivery shared by both arenas
+    why: Card evidence shared by both arenas
   - path: tests/training/test_tla_trophy_recipe.py
-    why: Training settings and standing teacher binding
+    why: Standing settings and retained training recipes
   - path: tests/training/test_tla_trophy_cohort.py
-    why: Ledger checks, registration conflicts, and control scheduling
+    why: Ledger pins and control seed coverage
   - path: tests/eval/test_tla_control.py
-    why: Config binding, continuations, final saves, and retained scores
+    why: Scheduling, checkpoint grids and match identities
+  - path: tests/eval/test_tla_endpoints.py
+    why: Missing seeds, complete deals and recovery
+  - path: tests/eval/test_tla_report.py
+    why: Archived overlays and placement on compiled pages
+  - path: tests/eval/test_tla_trophy_deals.py
+    why: Corpus positions, scoring fingerprint and worker receipts
   - path: tests/eval/test_eval_throughput.py
-    why: Managed fingerprint isolation and agreement on deal pairing
+    why: Managed callback identity and local pairing agreement
   - path: tests/eval/test_card_evaluation.py
-    why: Shared card evidence handoff still verifies and delivers
+    why: Verification and delivery of card evidence
 hide:
   - path: scratch/concept-review.html
-    why: Generated reading page from the concept review source
+    why: Generated from the concept review source
