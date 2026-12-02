@@ -21,4 +21,4 @@ Both Etude runs use commit `68810557954e32f5028d2eb3bb906e0b5b38556f`.
 | 40901 | `tla_w384l8_promotion/w384l8-qk@40901` |
 | 40902 | `tla_w384l8_promotion/w384l8-qk@40902` |
 
-2026-12-02 UTC — Colab refused the initial two-slot allocation at 02:52 (“too many active sessions or capacity limit”). Etude acquired no machine on that attempt and queued both seeds for `colab-l4-s2`.
+2026-12-02 UTC — Colab refused the initial two-slot allocation at 02:52 (“too many active sessions or capacity limit”). Etude queued both seeds for `colab-l4-s2`. As of 02:55, two further allocation attempts had acquired no machine. Both runs were waiting for capacity, with training, checkpoint evaluation and the promotion decision pending.
