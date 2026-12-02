@@ -1,74 +1,80 @@
-<h1>Standing TLA training and frozen comparisons</h1>
-<p>This review follows a trophy trial from choosing the standing recipe through scoring and recovery. It covers <code>89fbb79cc</code> against the Task base <code>8857f06e5</code>. The evaluator, its hashed source files, and the resume path match current <code>origin/main</code> at <code>ea3c1fffa</code>.</p>
+<h1>Standing TLA recipes and frozen trial evidence</h1>
+<p>This review covers choosing a training recipe, choosing its opponents, and recovering a scored trial. It compares <code>2552a02da</code> with the Task base <code>1549f0bed</code> and checks the same paths against <code>origin/main</code> at <code>8a44f87b9</code>.</p>
 
 <h2>Do the concepts line up?</h2>
 <table>
   <thead><tr><th scope="col">What the researcher does</th><th scope="col">What the code uses</th><th scope="col">Fits?</th></tr></thead>
   <tbody>
-    <tr><td>Train the standing hero</td><td><code>tla_trophy.settings(Config)</code> builds a one-epoch <code>w384l8</code> learner with QK-RMSNorm and logit z-loss. The backend and device determine precision.</td><td><strong>Yes.</strong> One training entry point owns the promoted settings.</td></tr>
-    <tr><td>Choose the budget and checkpoint grid</td><td><code>Preset</code> and <code>training_job</code> bind limits, seeds, and the grid. <code>MEDIUM</code> has 400 updates, a 50-update interval, and seeds 40901 and 40902.</td><td><strong>Yes.</strong> The same grid can be used for different recipes.</td></tr>
-    <tr><td>Choose the opponents for a trial</td><td>The copied template passes a literal <code>COMPARISON</code> to evaluation and reporting. <code>Cohort</code> binds controls, anchors, and guard reference values. The generic helpers still use <code>RECIPE_VERSION</code> if the caller omits the choice.</td><td><strong>No.</strong> The training version still selects evidence on a reachable path.</td></tr>
-    <tr><td>Decide what a score measures</td><td><code>ControlRun</code> and <code>ControlCheckpoint</code> pin the opponents, bytes, and training clocks. The template adds two epochs to the standing settings and compares that whole candidate with retained <code>w160l8</code> controls.</td><td><strong>Yes.</strong> The template and guide identify the whole-recipe comparison and the matched arm needed for an isolated effect.</td></tr>
-    <tr><td>Start from the champion when kickstarting</td><td><code>tla_trophy.TEACHER</code> names the champion's pinned <code>u2000</code> checkpoint. <code>teacher_input()</code> delivers it through Etude with a digest and size. Evaluation selects anchors separately.</td><td><strong>Yes.</strong> The same checkpoint can fill two roles. Changing report opponents cannot switch the training teacher.</td></tr>
-    <tr><td>Decide what to train today and what strength to claim</td><td>The ledger promotes directly from exploratory studies and records the missing direct score and full-run guards. The guide also describes verified promotion through a release candidate.</td><td><strong>No.</strong> The guide's blanket rule that every guard must hold leaves the status of a directly adopted default unclear.</td></tr>
-    <tr><td>Recover an interrupted run and reopen its report</td><td>Etude records the source and learner line. Manabot checks saved model settings and input readings before restoring tensors. The report uses the comparison selected by the experiment file it opens.</td><td><strong>Yes, from the recorded revision.</strong> The run's source and declaration together recover the training settings and opponent selection.</td></tr>
+    <tr><td>Train today's hero</td><td><code>tla_trophy.settings()</code> builds one-epoch <code>w384l8</code> with QK-RMSNorm and logit z-loss. The backend and device determine precision.</td><td><strong>Yes.</strong> Training has a single entry point for the standing settings.</td></tr>
+    <tr><td>Choose a budget and checkpoint grid</td><td><code>Preset</code> supplies update targets, checkpoint cadence, caps, and default candidate seeds. The cohort test also makes those seeds the exact frozen control roster.</td><td><strong>No.</strong> The two-seed default and a verified three-to-five-seed control set serve different purposes.</td></tr>
+    <tr><td>Choose what a trial measures</td><td>A literal <code>COMPARISON</code> selects the cohort in scheduling and reporting. The template's two-epoch <code>w384l8</code> candidate faces two-epoch <code>w160l8</code> controls.</td><td><strong>Yes.</strong> The guide describes a whole-recipe comparison and calls for a matched arm to isolate epochs.</td></tr>
+    <tr><td>Register fresh controls for the same hero</td><td><code>Cohort.version</code> supplies the seating namespace. The ledger test requires every cohort key in the recipe column.</td><td><strong>No.</strong> Registration still implies a same-named recipe promotion.</td></tr>
+    <tr><td>Kickstart from a pinned teacher</td><td><code>tla_trophy.TEACHER</code> binds the champion's <code>u2000</code> checkpoint. <code>teacher_input()</code> passes its digest and byte size to Etude. The comparison selects anchors independently.</td><td><strong>Yes.</strong> One artifact can serve in both roles. Changing report opponents leaves training's teacher alone.</td></tr>
+    <tr><td>Read a score and its control health context</td><td><code>ControlRun.player()</code> pins each opponent's checkpoint. <code>Report.include</code> selects external training by experiment and job name.</td><td><strong>No.</strong> A later seed under the same job can enter the health overlays even when the comparison never seated it.</td></tr>
+    <tr><td>Adopt a promising recipe and know what has been verified</td><td>The ledger records direct adoption and pending guards. Two-slot same-class training is required for an equal-time finding. The guide describes the retained solo-versus-packed <code>LARGE</code> comparison as caveated verification.</td><td><strong>No.</strong> The <code>LARGE</code> curve is a timing diagnostic until its workloads match. The pending <code>MEDIUM</code> verification remains meaningful on matched hosts.</td></tr>
+    <tr><td>Resume an interrupted trial or start a longer follow-up</td><td>Etude records the source and learner line. Manabot checks model settings and input readings before restoring tensors. A new <code>LARGE</code> file needs its own source revision.</td><td><strong>No.</strong> The guide tells readers to copy to a new file at the same revision. The revision passed to launch must include that file.</td></tr>
   </tbody>
 </table>
 
-<h2>The biggest mismatch is the implicit choice of opponents</h2>
-<p>A researcher should be able to advance the standing recipe, reopen an earlier trial, and see the same opponents. Training starts from the selected recipe revision. The trial chooses a frozen comparison once and uses it for scheduling and reporting. The ledger records the recipe and the comparison that informed or accompanies it.</p>
+<h2>The biggest mismatch is registering evidence as if it were a recipe change</h2>
+<p>A researcher who finishes new controls should be able to pin them, select them in the next trial, and reopen earlier results against the opponents those trials actually played. The training recipe continues to have its own version and source revision.</p>
 <lf-component name="before-after">
-  <slot name="before"><h3>The branch requires an explicit choice in the template</h3>
-    <p>The template binds both calls to its literal, and the teacher now belongs to training. The same evaluator and report APIs still accept an omitted <code>version</code>. On this branch, an omitted choice selects <code>tla-v3</code>. At the base it selected <code>tla-v2</code>.</p>
+  <slot name="before"><h3>Today the APIs agree, but the ledger test couples them</h3>
+    <p>The template made opponent selection explicit. Registering a comparison with a distinct identifier works in <code>control_report()</code>, then fails the ledger check. Adding a third control seed also fails the preset check. Both failures were reproduced offline with synthetic cohort entries.</p>
     <lf-diff path="experiments/tla_trial_template.py" lines="21-23"></lf-diff>
-    <lf-file path="manabot/eval/tla_control.py" lines="200-211"></lf-file>
-    <lf-file path="manabot/eval/tla_control.py" lines="346-353"></lf-file></slot>
-  <slot name="after"><h3>Let the declaration own the choice</h3>
-    <p>Require an explicit comparison at cohort lookup, scheduling, and reporting. Keep the standing recipe version with the training settings. Make fixtures that exercise comparison behavior name their comparison explicitly. Preserve every comparison identifier that has recorded evidence.</p>
-    <p>The evaluator hashes its own bytes. A signature edit changes the environment identity even when the deal and player are identical. Use the recorded source when extending an already-scored trial. Before changing the signature, check an existing archived comparison through report and evaluation; if it must accept new work from the current checkout under the old identity, freeze the legacy default in the imported cohort binding and keep new declarations explicit until that identity can roll.</p>
-    <lf-file path="experiments/tla_trial_template.py" lines="54-59"></lf-file>
-    <lf-file path="manabot/eval/tla_control.py" lines="238-249"></lf-file>
-    <lf-file path="manabot/eval/tla_control.py" lines="382-403"></lf-file></slot>
+    <lf-diff path="tests/training/test_tla_trophy_cohort.py" lines="19-25"></lf-diff>
+    <lf-diff path="tests/training/test_tla_trophy_cohort.py" lines="69-79"></lf-diff></slot>
+  <slot name="after"><h3>Give each version one owner</h3>
+    <p>Keep the recipe version with the training settings and the comparison version with its pins. In the ledger, let recipe rows reference a comparison entry and let comparison entries stand on their own. Check recipe references, registered comparison entries, and control pins directly. Validate the frozen seed identities and their checkpoint grids independently of the candidate launch defaults.</p>
+    <p>Use the existing comparison identifiers and keep the seating names they have already produced. A same-settings alias adds a second set of names for the same opponents. Replacing a scored identifier's pins can pool old and new opponents into one curve, so issuing a new identifier for genuinely new pins is the durable choice.</p>
+    <lf-diff path="manabot/recipes/tla_trophy_cohort.py" lines="503-521"></lf-diff>
+    <lf-diff path="docs/experiments.md" lines="491-498"></lf-diff></slot>
 </lf-component>
 
-<h2>One trial through launch, interruption, and recovery</h2>
+<h2>One trial through launch, refusal, and recovery</h2>
 <ol>
-  <li><strong>Launch.</strong> Copy the template, choose <code>MEDIUM</code>, and freeze its source. Its candidate trains stabilized <code>w384l8</code> for two epochs per update because the example overrides the standing recipe's one epoch. Evaluation compares it with both retained two-epoch <code>w160l8</code> controls. Equal time requires a checkpoint within the 15% tolerance for each control and comparable two-slot L4 training. Equal updates compare common checkpoints. A one-epoch <code>w384l8</code> question needs a matched learner arm.</li>
-  <li><strong>Interruption.</strong> The archived promotion trial shows the failure before the first checkpoint. Its recorded Colab refusal left two queued runs and nothing to score at that snapshot. Retry the admitted job with the same source when capacity returns. If a run already saved state, retry that run from its last state, or use <code>etude continue</code> to start a child when extending its target. Trying to restore a 160-wide learner into the current 384-wide configuration raises a model-settings error before restoring tensors.</li>
-  <li><strong>Recovery.</strong> The archived declaration at <code>68810557954e</code> explicitly selected <code>tla-v2</code>. Use that revision's experiment file to evaluate or reopen its report. Parent and child checkpoints on the same learner line still qualify. The next fresh trial can use the current training revision and keep the existing comparison until different opponents are ready.</li>
-  <li><strong>Counterexample.</strong> In an offline fixture, both retained comparison names found the same 16 delivered equal-time matches and scheduled zero new ones. With its evaluation declaration loaded, each report drew two 70% points. Both names recovered the same scores in this fixture. They still declare different seating and tournament names for the same pins. If fresh opponents were put under a comparison that already has scores, both sets of tournaments could feed the same per-deal seating names. Give any fresh cohort a new identifier and test that the original report still reads its original opponent set.</li>
+  <li><strong>Launch.</strong> Copy the template and freeze the source that contains it. <code>MEDIUM</code> starts seeds 40901 and 40902 and saves every 50 updates through u400. The example overrides the hero to two epochs. Its <code>tla-v2</code> comparison pins both <code>w160l8</code> opponents. At equal time, a candidate checkpoint needs a pin within the 15% tolerance from each control and a comparable training workload. Equal updates and anchor scores remain available as distinct readings.</li>
+  <li><strong>Failure.</strong> The earlier one-epoch promotion trial's archived report records a Colab refusal before the first checkpoint. The two queued seeds had no score or guard readings at that snapshot. Changing the default recipe can proceed on the documented exploratory evidence. Changing the machine just to obtain capacity would lose the equal-time claim.</li>
+  <li><strong>Recovery.</strong> Retry the admitted runs on their recorded source when capacity returns. For an already saved learner, the run's source and state recover its model, teacher and input readings. A restored 160-wide learner under the new 384-wide settings would fail admission before tensors load. Continue the original learner line where appropriate. To evaluate the archived trial or reopen a later report for it, recover the whole checkout for <code>68810557954e</code>. Copying just the declaration into today's checkout would use a different evaluator digest.</li>
+  <li><strong>Counterexample.</strong> Suppose the new <code>w384l8</code> controls finish on three seeds while <code>tla-v3</code> remains the standing recipe. The registry and evaluator can accept an independent comparison version. The current ledger and seed checks reject it. The proposed checks accept those new records while the archived <code>tla-v2</code> scores still resolve to the original opponent pins.</li>
 </ol>
-<lf-file path="tests/eval/test_tla_control.py" lines="427-456"></lf-file>
+<lf-file path="tests/eval/test_tla_control.py" lines="439-473"></lf-file>
+<p><a href="https://github.com/loopflowstudio/manabot/blob/68810557954e32f5028d2eb3bb906e0b5b38556f/experiments/tla_w384l8_promotion.py">Archived trial declaration</a> · <a href="https://github.com/loopflowstudio/manabot/blob/e699c4fc8/experiments/reports/tla_w384l8_promotion.md">Archived capacity report</a></p>
 
 <h2>Findings</h2>
-<lf-component name="decision" id="f1" title="Finish separating the recipe from the comparison" recommendation="Fix here">
-  <p>The branch changes the default behind three comparison lookups. The test that changes the template's comparison to <code>tla-v1</code> checks the two explicit calls, while other fixtures still use omitted versions. A future recipe advance can switch those callers or leave them looking for a nonexistent cohort even when a trial's intended opponents have not changed. Prefer one explicit choice in the declaration. Exercise the actual schedule and report on a previously scored comparison as well as a fresh comparison.</p>
-  <p><code>tla-v3</code> currently copies the full <code>tla-v2</code> cohort except for its version. For a fresh declaration, reuse <code>tla-v2</code> unless the new namespace has already entered recorded evidence or has another concrete use. If a <code>tla-v3</code> report has been stored, keep its pins and names. The offline probe covered match reuse, and the live archive's <code>tla-v3</code> usage was unverified.</p>
-  <lf-diff path="manabot/recipes/tla_trophy_cohort.py" lines="515-519"></lf-diff>
-  <lf-file path="manabot/recipes/tla_trophy_cohort.py" lines="521-524"></lf-file>
-  <lf-file path="tests/eval/test_tla_control.py" lines="256-282"></lf-file>
+<lf-component name="decision" id="f1" title="Finish separating recipe versions from comparison versions" recommendation="Fix here">
+  <p>The branch changes the ledger and its tests to express two version types. Remove the remaining same-name and same-seed requirements there. A new comparison with three verified seeds must be valid while <code>tla-v3</code> remains the recipe and a fresh <code>MEDIUM</code> screen still launches two candidates. Say that the template selects the retained comparison. That choice applies to the trial, while the training recipe can run on its own.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="State what verification is still owed after direct adoption" recommendation="Fix here">
-  <p>The ledger now attributes the interim stabilizer result to its kickstarted workload and leaves the direct from-scratch score and full-run guards pending. Carry that distinction into the guide. Scope the guard requirement to a verification claim. A direct adoption can proceed before a Colab run verifies it and records the pending measurements with the decision. Where the ledger still says a future <code>tla-v2</code> run will replace the <code>LARGE</code> baseline, describe those same pins as retained and give fresh controls a new comparison identifier. Keep the historical scores and receipts.</p>
-  <lf-diff path="docs/experiments.md" lines="445-471"></lf-diff>
-  <lf-diff path="docs/experiments.md" lines="483-501"></lf-diff>
-  <lf-file path="manabot/recipes/tla_trophy.md" lines="19-37"></lf-file>
-  <lf-file path="manabot/recipes/tla_trophy.md" lines="61-69"></lf-file>
-  <p><a href="https://github.com/loopflowstudio/manabot/pull/691">Interim stabilizer report</a></p>
+<lf-component name="decision" id="f2" title="Give control overlays the scope they actually have" recommendation="Fix here">
+  <p>The branch's guide calls the external training overlays the control runs' panels. The report strips <code>@seed</code> before including a job. If a top-up adds an unpinned seed to <code>screen-ep2</code>, its training rows can enter the overlay while the head-to-head still uses the two pinned opponents. State the job-level overlay scope in the guide and use the pinned run identities when checking guards. This keeps the charts and avoids pretending that Etude's current <code>Include</code> API has a run selector.</p>
+  <lf-file path="manabot/eval/tla_control.py" lines="345-368"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Publish the change the branch actually makes" recommendation="Fix here">
-  <p>PR #697 still says to hold the trial and links to a file deleted on this branch. Update the title and body at publication to describe the standing one-epoch recipe, the retained comparison, and pending verification. Link to the archived declaration and report at their commits for recovery.</p>
-  <p><a href="https://github.com/loopflowstudio/manabot/pull/697">Promotion PR</a> · <a href="https://github.com/loopflowstudio/manabot/blob/68810557954e32f5028d2eb3bb906e0b5b38556f/experiments/tla_w384l8_promotion.py">Archived trial declaration</a></p>
+<lf-component name="decision" id="f3" title="Make the retained LARGE timing claim consistent with the verification rule" recommendation="Fix here">
+  <p>The guide says a mismatched training workload voids the equal-time objective, yet lists the retained solo-versus-packed <code>LARGE</code> result as caveated verification. Keep the historical timing curve and mark it diagnostic in the new comparison guidance. A verified equal-time claim needs matched packing. Reusing the old score is valid for the declared equal-update and anchor questions.</p>
+  <lf-file path="docs/experiments.md" lines="338-347"></lf-file>
+  <lf-diff path="docs/experiments.md" lines="441-449"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="Read legacy saved settings under MTG-629" recommendation="File Task">
-  <p>MTG-629 already owns the changes to <code>ModelConfig</code>, <code>DampedPolicyLearning</code>, and saved configuration. It needs to fill fields omitted by older checkpoints with their historical values. This recipe supplies its promoted values explicitly.</p>
+<lf-component name="decision" id="f4" title="Make the source recovery instructions executable" recommendation="Fix here">
+  <p>Etude's explicit launch revision supplies the source tree. An older tree cannot contain a newly copied <code>LARGE</code> declaration. For a new follow-up, start from the earlier source, commit the new declaration there, and launch that commit. For an existing scored trial, run evaluation and reporting from its recorded checkout. The checked-in evaluator is part of the environment digest. The opening example also uses <code>etude report --serve</code>, which the installed CLI does not accept. Use <code>--open</code> for the HTML report.</p>
+  <lf-diff path="docs/experiments.md" lines="426-437"></lf-diff>
+  <lf-file path="docs/experiments.md" lines="316-324"></lf-file>
+  <lf-file path="manabot/eval/tla_control.py" lines="237-249"></lf-file>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="Describe the promotion at publication" recommendation="Fix here">
+  <p>PR #697's current title and body still describe a capacity hold and link the deleted trial report. At publication, describe the adopted one-epoch recipe, the retained <code>tla-v2</code> comparison, and pending direct scores and guards. Link the archived declaration and archived report so the interrupted trial is recoverable. The template's two-epoch example supplies no verification of the promoted default.</p>
+  <p><a href="https://github.com/loopflowstudio/manabot/pull/697">Promotion PR</a></p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="Preserve legacy saved configuration under MTG-629" recommendation="File Task">
+  <p>The open MTG-629 already owns <code>ModelConfig</code>, <code>DampedPolicyLearning</code>, and legacy checkpoint defaults. This recipe supplies the promoted QK-RMSNorm flag and z-loss weight explicitly. The earlier run's omitted fields must continue to read as their historical values through that migration.</p>
 </lf-component>
 
 <h2>Questions</h2>
 <ol>
-  <li><div data-question="q1" data-label="Comparison identity"><p>Has a stored report already used the <code>tla-v3</code> comparison name? Keep any name and pins in recorded evidence. For an unused name, point the template and ledger to the retained <code>tla-v2</code> comparison.</p><textarea></textarea></div></li>
-  <li><div data-question="q2" data-label="Archived evaluation"><p>Do previously scored trials need to add games from current source, or is the recorded revision the supported path for extending those records? This determines whether the existing evaluator environment digest must survive the signature cleanup.</p><textarea></textarea></div></li>
+  <li><div data-question="q1" data-label="Comparison records"><p>Should the ledger list comparisons independently so a new cohort can be registered while the standing recipe stays at <code>tla-v3</code>?</p><textarea></textarea></div></li>
+  <li><div data-question="q2" data-label="Template baseline"><p>Should the first copied trial keep the ready-to-run retained comparison, or include a matched one-epoch <code>w384l8</code> job to isolate epochs at the cost of training another arm?</p><textarea></textarea></div></li>
 </ol>
