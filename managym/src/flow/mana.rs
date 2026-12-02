@@ -3558,7 +3558,7 @@ impl Game {
                                     self.tap_candidates(player, &cost.predicate).into()
                                 }),
                             limited: ability.is_use_limited() || ability.remove_counters.is_some(),
-                            sacrifice_source: ability.sacrifice_source,
+                            sacrifice_source: ability.sacrifices_source(),
                             counter_cost: ability.remove_counters.map(|(kind, amount)| {
                                 ManaCounterCost {
                                     kind,
@@ -3574,7 +3574,7 @@ impl Game {
                                 counters: ability.remove_counters.is_some()
                                     || ability.add_counters.is_some(),
                                 life: ability.life_cost > 0 || !suffix.is_empty(),
-                                sacrifices: ability.sacrifice_source,
+                                sacrifices: ability.sacrifices_source(),
                                 rule_source: self.supplies_payment_rules(source.object, raw),
                                 unverified_suffix: life_delta.is_none(),
                                 reads: profile::ability_reads_board(
@@ -3654,8 +3654,8 @@ impl Game {
         if ability.has_grantor_cost() {
             model.reserve(SourceReservation::owed(
                 self.state.permanent_of(ability.granted_by?.grantor)?,
-                ability.tap_grantor,
-                ability.exile_grantor,
+                ability.taps_grantor(),
+                ability.exiles_grantor(),
             ));
         }
         Some((model, ability.life_cost))
@@ -6118,7 +6118,7 @@ impl Game {
                     return probe;
                 }
                 let single_use =
-                    ability.tap_source || ability.sacrifice_source || ability.is_use_limited();
+                    ability.tap_source || ability.sacrifices_source() || ability.is_use_limited();
                 if ability.zone != ActivationZone::Battlefield
                     || ability.mana_cost.mana_value == 0
                     || ability.mana_choices().is_some()

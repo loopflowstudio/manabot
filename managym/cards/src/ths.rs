@@ -1,14 +1,15 @@
 use managym_state::ability::{Aggregate, ObjectProperty};
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, Per, TargetRequirement,
-        TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
         ReplacementEffect,
     },
     mana::{Mana, ManaCost},
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
 };
@@ -203,7 +204,7 @@ fn burnished_hart() -> CardDefinition {
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),
                     EffectValue::Fixed(2),

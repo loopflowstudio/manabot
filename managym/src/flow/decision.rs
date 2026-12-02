@@ -66,7 +66,7 @@ impl ManaUpfrontActivation {
             remove_counters: raw.remove_counters,
             add_counters: raw.add_counters,
             life_cost: raw.life_cost,
-            sacrifice_source: raw.sacrifice_source,
+            sacrifice_source: raw.sacrifices_source(),
             output: output.clone(),
             suffix: suffix.to_vec(),
         }

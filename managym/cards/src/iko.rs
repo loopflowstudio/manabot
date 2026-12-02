@@ -5,8 +5,8 @@ use managym_state::{
         TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::ManaCost,
@@ -57,7 +57,7 @@ fn fiend_artisan() -> CardDefinition {
                     another: true,
                     or_mana: None,
                 }),
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::SelectCards {
                     from: ObjectSelector::Zone(ZoneType::Library),
                     predicate: CardPredicate::creature(),

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use sha2::{Digest, Sha256};
 
+use crate::state::{ability::PaymentCost, payment::How};
 use crate::{
     agent::action::Action,
     decision::Command,
@@ -3742,7 +3743,7 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
         mana_cost: ManaCost::parse("{1}"),
         life_cost: 2,
         tap_source: true,
-        sacrifice_source: true,
+        costs: vec![PaymentCost::source(How::Sacrificed)],
         effects: vec![Effect::Modal {
             modes: vec![
                 vec![Effect::add_mana(Mana::parse("U"))],

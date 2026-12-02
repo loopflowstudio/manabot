@@ -5,11 +5,13 @@
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
-        ObjectSelector, Per, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, TargetSpec, TriggerCondition,
+        TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, StaticAbility, StaticKeywordGrant, StaticScope, StaticTypeGrant,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics, StaticAbility, StaticKeywordGrant, StaticScope,
+        StaticTypeGrant,
     },
     effect::Modification,
     mana::ManaCost,
@@ -69,7 +71,7 @@ fn lumen_class_frigate() -> CardDefinition {
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 station: true,
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::Charge,
@@ -142,10 +144,10 @@ Equip {1}"#;
                     vec![Modification::pump(1, 1)],
                 ),
                 StaticAbility::AttachedHas(ActivatedAbilityDefinition {
-                    sorcery_timing: true,
+                    restrictions: ActivationRestrictions::sorcery(),
                     mana_cost: ManaCost::parse("{15}"),
                     reduce_by_source_power: true,
-                    exile_grantor: true,
+                    costs: vec![PaymentCost::grantor(How::Exiled)],
                     effects: vec![Effect::ControlPlayer {
                         what: ObjectSelector::Target(TargetSpec::Opponent),
                         duration: PlayerControlDuration::NextTurn,

@@ -7,6 +7,7 @@ use super::{
     },
     game_object::ObjectId,
     mana::{Color, Colors, Mana, ManaCost},
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -834,21 +835,17 @@ impl ActivatedAbilityDefinition {
         self.mana_cost.x > 0 || self.loyalty == Some(LoyaltyCost::MinusX)
     }
 
-    /// Each object may activate this ability only once (exhaust, power-up
-    /// or "activate only once").
-    pub fn once_per_object(&self) -> bool {
-        self.once_only || self.exhaust || self.power_up
-    }
-
     /// Whether activating the ability spends one of its uses on the object.
     pub fn is_use_limited(&self) -> bool {
-        self.once_per_object() || self.once_each_turn || self.loyalty.is_some()
+        self.restrictions.once_per_object()
+            || self.restrictions.once_each_turn
+            || self.loyalty.is_some()
     }
 
     /// Equip attaches the Equipment to a creature its controller controls (CR 702.6).
     pub fn equip(mana_cost: ManaCost) -> Self {
         Self {
-            sorcery_timing: true,
+            restrictions: ActivationRestrictions::sorcery(),
             mana_cost,
             effects: vec![Effect::AttachSourceTo {
                 what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
@@ -865,17 +862,17 @@ impl ActivatedAbilityDefinition {
             || self.loyalty.is_some()
             || self.sacrifice.is_some()
             || self.waterbend
-            || self.exile_source
-            || self.return_source
-            || self.discard_source
-            || self.discard_card
+            || self.pays_with(ObjectSelector::This, How::Exiled)
+            || self.pays_with(ObjectSelector::This, How::Returned)
+            || self.discards_source()
+            || self.discards_card()
             || self.has_grantor_cost()
             || self.tap_power().is_some()
             || self.station
         {
             return None;
         }
-        let finite = self.sacrifice_source
+        let finite = self.sacrifices_source()
             || self.tap_source
             || self.is_use_limited()
             || self.tap_cost.as_ref().is_some_and(|cost| cost.count > 0)
@@ -967,13 +964,63 @@ impl ActivatedAbilityDefinition {
     /// Whether part of the cost is paid by the permanent that granted this
     /// ability (exiling or tapping it), which the activation then names.
     pub fn has_grantor_cost(&self) -> bool {
-        self.exile_grantor || self.tap_grantor
+        self.costs.iter().any(|cost| {
+            matches!(
+                cost,
+                PaymentCost::Object {
+                    what: ObjectSelector::Grantor,
+                    ..
+                }
+            )
+        })
+    }
+
+    /// Whether a cost does `how` to the object `what` names.
+    pub fn pays_with(&self, what: ObjectSelector, how: How) -> bool {
+        self.costs.iter().any(|cost| {
+            matches!(cost, PaymentCost::Object { what: paid, how: done }
+                if *paid == what && *done == how)
+        })
+    }
+
+    /// "Sacrifice this": the activation consumes its source.
+    pub fn sacrifices_source(&self) -> bool {
+        self.pays_with(ObjectSelector::This, How::Sacrificed)
+    }
+
+    /// "Exile [the permanent granting this ability]".
+    pub fn exiles_grantor(&self) -> bool {
+        self.pays_with(ObjectSelector::Grantor, How::Exiled)
+    }
+
+    /// "Tap [the permanent granting this ability]" (Fishing Pole); the
+    /// grantor must be untapped.
+    pub fn taps_grantor(&self) -> bool {
+        self.pays_with(ObjectSelector::Grantor, How::Tapped)
+    }
+
+    /// Discard this card (cycling, CR 702.29); only hand abilities do.
+    pub fn discards_source(&self) -> bool {
+        self.pays_with(ObjectSelector::This, How::Discarded)
+    }
+
+    /// "Discard a card": a chosen card from hand.
+    pub fn discards_card(&self) -> bool {
+        self.costs.contains(&PaymentCost::Discard)
     }
 
     /// Whether paying the cost removes the source permanent from the
     /// battlefield (sacrificed, exiled, or returned to hand).
     pub fn source_leaves(&self) -> bool {
-        self.sacrifice_source || self.exile_source || self.return_source
+        self.costs.iter().any(|cost| {
+            matches!(
+                cost,
+                PaymentCost::Object {
+                    what: ObjectSelector::This,
+                    how: How::Sacrificed | How::Exiled | How::Returned,
+                }
+            )
+        })
     }
 
     /// For a known mana ability, does activation change anything besides
@@ -984,8 +1031,8 @@ impl ActivatedAbilityDefinition {
             || self.add_counters.is_some()
             || self.source_leaves()
             || self.sacrifice.is_some()
-            || self.discard_source
-            || self.discard_card
+            || self.discards_source()
+            || self.discards_card()
             || self.tap_cost.is_some()
             || self.tap_power().is_some()
             || self.station
@@ -1102,6 +1149,9 @@ impl std::fmt::Display for LoyaltyCost {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct ActivatedAbilityDefinition {
+    /// Activation costs paid together with the mana, tap and counter
+    /// costs below (CR 602.2b). `PaymentCost::Object` names the source or
+    /// grantor; read those through [`Self::pays_with`] and its named forms.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub costs: Vec<PaymentCost>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1112,13 +1162,6 @@ pub struct ActivatedAbilityDefinition {
     /// Omitted for battlefield abilities so existing definition digests hold.
     #[serde(skip_serializing_if = "is_battlefield")]
     pub zone: ActivationZone,
-    /// Discard this card as an activation cost (cycling, CR 702.29); only
-    /// hand abilities carry it.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub discard_source: bool,
-    /// Discard a chosen card from hand as an activation cost.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub discard_card: bool,
     /// "Tap an untapped [predicate] you control" as an activation cost; the
     /// source itself qualifies, and summoning sickness doesn't matter (not a
     /// {T} cost, CR 302.6).
@@ -1130,63 +1173,18 @@ pub struct ActivatedAbilityDefinition {
     /// 602.2b): paid with the other costs, before the ability is on the stack.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub add_counters: Option<(CounterKind, u16)>,
-    /// Exhaust: each object may activate this ability only once (CR 702.177a).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exhaust: bool,
-    /// Power-up: "costs less if this permanent entered this turn"; each
-    /// object may activate it only once.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub power_up: bool,
-    /// "Activate only once": each object may activate this ability only
-    /// once (CR 602.5b, CR 400.7).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub once_only: bool,
-    /// "Activate only once each turn" (CR 602.5b); counted per object.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub once_each_turn: bool,
     /// "Costs {1} less to activate for each [predicate] you control."
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost_reduction_per: Option<CardPredicate>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub reduce_by_source_power: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile_grantor: bool,
-    /// "Tap [the permanent granting this ability]" as an activation cost
-    /// (Fishing Pole). Not a {T} cost, so summoning sickness doesn't matter
-    /// (CR 302.6); the grantor must be untapped.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub tap_grantor: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sacrifice: Option<SacrificeCost>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub own_turn_only: bool,
-    /// "Activate only if [condition]" (CR 602.5b), asked of the activating
-    /// player when the ability is offered and activated, never again on
-    /// resolution.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub condition: Option<Condition>,
-    /// "Activate only as a sorcery" (CR 602.5d).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub sorcery_timing: bool,
-    /// "Activate only ... before attackers are declared": before the turn's
-    /// declare attackers step.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub before_attackers: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub life_cost: u32,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tap_source: bool,
     pub mana_cost: ManaCost,
-    /// Sacrifice the source permanent as an additional activation cost
-    /// (e.g. Clue tokens' "{2}, Sacrifice this token: Draw a card.").
-    pub sacrifice_source: bool,
-    /// Exile the source permanent as an activation cost ("{T}, Exile this
-    /// artifact: ...").
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile_source: bool,
-    /// Return the source to its owner’s hand as an activation cost.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub return_source: bool,
     /// Waterbend cost (CR-style alternative payment): the generic part of
     /// `mana_cost` may be paid by tapping untapped artifacts/creatures the
     /// activating player controls, {1} per permanent tapped. Taps count as
@@ -1207,6 +1205,9 @@ pub struct ActivatedAbilityDefinition {
     /// The least X the activation may announce ("X can't be 0", CR 107.3).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x_min: u8,
+    /// When and how often the ability may be activated (CR 602.5).
+    #[serde(skip_serializing_if = "ActivationRestrictions::is_none")]
+    pub restrictions: ActivationRestrictions,
     /// Set only on abilities `Characteristics::activated_abilities` lists
     /// from a grantor; printed abilities have none.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1218,6 +1219,71 @@ pub struct ActivatedAbilityDefinition {
     pub acquired: Option<crate::ability::GrantKey>,
     /// Resolution effects in printed order ("draw a card, then discard a card").
     pub effects: Vec<Effect>,
+}
+
+/// "Activate only ..." restrictions on an activated ability (CR 602.5b,
+/// 602.5d): when it may be activated and how often each object may use it.
+/// Legality is checked as the ability is offered and activated, never again
+/// on resolution.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct ActivationRestrictions {
+    /// "Activate only as a sorcery" (CR 602.5d).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sorcery_timing: bool,
+    /// "Activate only during your turn."
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own_turn_only: bool,
+    /// "Activate only ... before attackers are declared": before the turn's
+    /// declare attackers step.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub before_attackers: bool,
+    /// "Activate only if [condition]", asked of the activating player.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Condition>,
+    /// "Activate only once": each object may activate this ability only
+    /// once (CR 602.5b, CR 400.7).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub once_only: bool,
+    /// "Activate only once each turn" (CR 602.5b); counted per object.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub once_each_turn: bool,
+    /// Exhaust: each object may activate this ability only once (CR 702.177a).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exhaust: bool,
+    /// Power-up: "costs less if this permanent entered this turn"; each
+    /// object may activate it only once.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub power_up: bool,
+}
+
+impl ActivationRestrictions {
+    /// "Activate only as a sorcery."
+    pub fn sorcery() -> Self {
+        Self {
+            sorcery_timing: true,
+            ..Self::default()
+        }
+    }
+
+    /// "Activate only once each turn."
+    pub fn once_each_turn() -> Self {
+        Self {
+            once_each_turn: true,
+            ..Self::default()
+        }
+    }
+
+    /// No restriction: the ability may be activated whenever its controller
+    /// has priority and can pay.
+    pub fn is_none(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Each object may activate this ability only once (exhaust, power-up
+    /// or "activate only once").
+    pub fn once_per_object(&self) -> bool {
+        self.once_only || self.exhaust || self.power_up
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]

@@ -5,8 +5,8 @@ use managym_state::{
         TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, ReplacementEffect,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
     },
     effect::Modification,
     mana::ManaCost,
@@ -106,7 +106,7 @@ fn alacrian_jaguar() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 saddle: Some(1),
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::Saddled,

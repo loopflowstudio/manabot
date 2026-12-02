@@ -158,7 +158,7 @@ impl Characteristics {
     /// Dynamic outputs and reductions can change without changing source plans.
     pub(super) fn has_dynamic_activations(&self) -> bool {
         self.activated_abilities.iter().any(|ability| {
-            ability.power_up
+            ability.restrictions.power_up
                 || ability.reduce_by_source_power
                 || ability.cost_reduction_per.is_some()
                 || ability.has_dynamic_mana_output()
@@ -1052,7 +1052,9 @@ impl Game {
                     ability.effects[0] = output;
                 }
             }
-            if ability.power_up && permanent.entered_this_turn(self.state.turn.turn_number) {
+            if ability.restrictions.power_up
+                && permanent.entered_this_turn(self.state.turn.turn_number)
+            {
                 if let Some(cost) = &self.state[permanent.object].mana_cost {
                     ability.mana_cost = ability.mana_cost.reduced_by(cost);
                 }
@@ -1935,7 +1937,7 @@ impl Game {
     /// granting permanent is untapped. Summoning sickness doesn't matter
     /// (CR 302.6). True for an ability without that cost.
     pub(crate) fn can_tap_grantor(&self, ability: &ActivatedAbilityDefinition) -> bool {
-        !ability.tap_grantor
+        !ability.taps_grantor()
             || ability
                 .granted_by
                 .and_then(|grant| self.state.permanent_of(grant.grantor))

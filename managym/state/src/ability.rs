@@ -1294,6 +1294,15 @@ pub enum PaymentCost {
         what: ObjectSelector,
     },
     Behold(BeholdCost),
+    /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
+    /// sacrifice, exile, return to hand or discard the source (`This`), or
+    /// exile or tap the permanent that granted the ability (`Grantor`).
+    /// Tapping the grantor is not a {T} cost, so its summoning sickness
+    /// doesn't matter (CR 302.6). `how` is the receipt's word for the act.
+    Object {
+        what: ObjectSelector,
+        how: How,
+    },
 }
 
 /// Choose permanents you control or reveal cards from your hand (CR 701.64).
@@ -1321,6 +1330,22 @@ impl BeholdCost {
 }
 
 impl PaymentCost {
+    /// Pay by doing `how` to the ability's own source.
+    pub const fn source(how: How) -> Self {
+        Self::Object {
+            what: ObjectSelector::This,
+            how,
+        }
+    }
+
+    /// Pay by doing `how` to the permanent that granted the ability.
+    pub const fn grantor(how: How) -> Self {
+        Self::Object {
+            what: ObjectSelector::Grantor,
+            how,
+        }
+    }
+
     /// The mana this cost states, or `None` for a nonmana payment. For readers of a definition (a ward's price); a
     /// payment being made owes `CostComponent`s.
     pub fn mana(&self) -> Option<ManaCost> {
@@ -1333,7 +1358,8 @@ impl PaymentCost {
             | Self::Sacrifice(_)
             | Self::RemoveCounters { .. }
             | Self::Exile { .. }
-            | Self::Behold(_) => None,
+            | Self::Behold(_)
+            | Self::Object { .. } => None,
             Self::All(parts) => parts
                 .iter()
                 .filter_map(Self::mana)

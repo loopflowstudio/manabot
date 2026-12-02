@@ -1,11 +1,12 @@
 //! Battle for Zendikar.
 use managym_state::{
-    ability::{Ability, Effect, EffectValue, ObjectSelector, TargetSpec},
+    ability::{Ability, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         ManaAbility, PrintedCharacteristics, SacrificeCost,
     },
     mana::{Mana, ManaCost},
+    payment::How,
     predicate::CardPredicate,
 };
 
@@ -32,7 +33,7 @@ fn felidar_cub() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::destroy(ObjectSelector::Target(
                     TargetSpec::Permanent {
                         predicate: CardPredicate {
@@ -65,7 +66,7 @@ fn hedron_archive() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
                 tap_source: true,
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 ..Default::default()
             }],

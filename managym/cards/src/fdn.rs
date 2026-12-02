@@ -6,14 +6,16 @@ use managym_state::ability::{
     TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
-    ActivatedAbilityDefinition, ActivationZone, AdditionalCost, BlockRestriction, CardDefinition,
-    CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
-    EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect,
-    Restriction, SacrificeCost, SourceQuality, SpellCostReduction, StaticAbility,
-    StaticKeywordGrant, StaticRestriction, StaticScope, TargetCostReduction,
+    ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+    BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
+    DamageTransform, EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility,
+    PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SourceQuality,
+    SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
+    TargetCostReduction,
 };
 use managym_state::effect::{CopyException, Modification};
 use managym_state::mana::{Color, Mana, ManaCost};
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 use managym_state::zone::ZoneType;
@@ -677,7 +679,7 @@ fn fishing_pole() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             subtypes: vec!["Equipment".into()],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions::sorcery(),
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::AttachSourceTo {
                     what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
@@ -687,7 +689,7 @@ fn fishing_pole() -> CardDefinition {
             statics: vec![StaticAbility::AttachedHas(ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 tap_source: true,
-                tap_grantor: true,
+                costs: vec![PaymentCost::grantor(How::Tapped)],
                 effects: vec![Effect::put_counters(
                     ObjectSelector::Grantor,
                     CounterKind::Bait,
@@ -749,7 +751,7 @@ fn ravenous_amulet() -> CardDefinition {
                         another: false,
                         or_mana: None,
                     }),
-                    sorcery_timing: true,
+                    restrictions: ActivationRestrictions::sorcery(),
                     effects: vec![
                         Effect::draw_cards(EffectValue::Fixed(1)),
                         Effect::put_counters(ObjectSelector::This, CounterKind::Soul, 1),
@@ -759,7 +761,7 @@ fn ravenous_amulet() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{4}"),
                     tap_source: true,
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::LoseLife {
                         player: PlayerSelector::EachOpponent,
                         amount: EffectValue::Property {
@@ -1345,7 +1347,7 @@ fn midnight_snack() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}{B}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::LoseLife {
                     player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
                     amount: EffectValue::player(
@@ -3327,7 +3329,7 @@ fn treetop_snarespinner() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Reach, Keyword::Deathtouch]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}{G}"),
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::put_counters(
                     ObjectSelector::Target(TargetSpec::CreatureYouControl),
                     CounterKind::PlusOnePlusOne,
@@ -3495,8 +3497,8 @@ fn suspicious_shambler() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Graveyard,
                 mana_cost: ManaCost::parse("{4}{B}{B}"),
-                sorcery_timing: true,
-                exile_source: true,
+                restrictions: ActivationRestrictions::sorcery(),
+                costs: vec![PaymentCost::source(How::Exiled)],
                 effects: vec![Effect::create_tokens("token.zombie", EffectValue::Fixed(2))],
                 ..Default::default()
             }],
@@ -3680,7 +3682,7 @@ fn tinybones_bauble_burglar() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{B}"),
                 tap_source: true,
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::ForPlayer {
                     player: PlayerSelector::EachOpponent,
                     effects: vec![Effect::discard()],
@@ -3761,7 +3763,7 @@ fn celestial_armor() -> CardDefinition {
                 ],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions::sorcery(),
                 mana_cost: ManaCost::parse("{3}{W}"),
                 effects: vec![Effect::AttachSourceTo {
                     what: ObjectSelector::Target(TargetSpec::CreatureYouControl),

@@ -188,7 +188,8 @@ impl Game {
                 }
                 let grantor = self.state.permanent_of(ability.granted_by?.grantor)?;
                 // Two grantors of one ability differ only by the grantor named.
-                let (also_tap, grantor_cost) = match (ability.exile_grantor, ability.tap_source) {
+                let (also_tap, grantor_cost) = match (ability.exiles_grantor(), ability.tap_source)
+                {
                     (true, _) => ("", "exile"),
                     (false, true) => (", {T},", "tap"),
                     (false, false) => ("", "tap"),
@@ -872,12 +873,6 @@ impl Game {
                     .is_err()
                     || !permanent.can_pay_counters(ability)
                     || permanent.activation_used(ability_index, ability)
-                    || (ability.discard_card
-                        && self
-                            .state
-                            .zone_cards(ZoneType::Hand, player)
-                            .next()
-                            .is_none())
                 {
                     continue;
                 }

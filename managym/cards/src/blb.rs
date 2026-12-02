@@ -6,8 +6,8 @@ use managym_state::{
         PlayerSelector, TargetSpec, TriggerCondition, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
-        PrintedCharacteristics,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
+        CardType, CardTypes, PrintedCharacteristics,
     },
     mana::ManaCost,
     predicate::CardPredicate,
@@ -183,7 +183,7 @@ power: Some(2),
 toughness: Some(1),
 keywords: Keywords::of(&[Keyword::Changeling]),
 activated_abilities: vec![ActivatedAbilityDefinition {
-once_each_turn: true, mana_cost: ManaCost::parse("{1}"),
+ restrictions: ActivationRestrictions::once_each_turn(), mana_cost: ManaCost::parse("{1}"),
 effects: vec![Effect::mana_choice(["W", "U", "B", "R", "G"].map(Mana::parse))],
 ..Default::default()
 }],

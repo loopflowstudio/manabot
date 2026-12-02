@@ -80,11 +80,12 @@ use managym::{
             TriggerSubject, TurnStep,
         },
         card::{
-            ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardType, Keyword,
-            Keywords, ObjectDefinition, PrintedCharacteristics, Restriction, SacrificeCost,
-            SetCharacteristics, SpellCostReduction, StaticAbility, StaticKeywordGrant,
-            StaticLandType, StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
-            TargetCostReduction, TriggeredManaAbility, TriggeredManaOutput,
+            ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
+            CardType, Keyword, Keywords, ObjectDefinition, PrintedCharacteristics, Restriction,
+            SacrificeCost, SetCharacteristics, SpellCostReduction, StaticAbility,
+            StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
+            StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction, TriggeredManaAbility,
+            TriggeredManaOutput,
         },
         mana::{Mana, ManaCost},
         payment::How,
@@ -2929,7 +2930,7 @@ fn sorcery_timing_reaches_the_activated_ability_tokens() {
     let definition = ObjectDefinition::face(PrintedCharacteristics {
         name: "Gray Ogre".into(),
         activated_abilities: vec![ActivatedAbilityDefinition {
-            sorcery_timing: true,
+            restrictions: ActivationRestrictions::sorcery(),
             effects: vec![Effect::Surveil { count: 1 }],
             ..Default::default()
         }],
@@ -6741,12 +6742,20 @@ fn self_entry_adds_to_the_learning_tokens_for_another_nontoken_cat() {
 #[test]
 fn player_control_card_costs_and_trigger_threshold_reach_learning_tokens() {
     let bracelet = tokens_of(&card_definition("The Dominion Bracelet"));
-    for field in ["exile_grantor", "reduce_by_source_power"] {
-        let at = bracelet
-            .iter()
-            .position(|token| *token == (TokenKind::Field, name_value(field)))
-            .unwrap();
-        assert_eq!(bracelet[at + 1], (TokenKind::Boolean, 1));
+    let at = bracelet
+        .iter()
+        .position(|token| *token == (TokenKind::Field, name_value("reduce_by_source_power")))
+        .unwrap();
+    assert_eq!(bracelet[at + 1], (TokenKind::Boolean, 1));
+    for variant in [
+        "PaymentCost::Object",
+        "ObjectSelector::Grantor",
+        "How::Exiled",
+    ] {
+        assert!(
+            bracelet.contains(&(TokenKind::Variant, name_value(variant))),
+            "{variant}"
+        );
     }
     let cube = tokens_of(&card_definition("Construct a Cosmic Cube"));
     assert!(cube.contains(&(
@@ -6797,8 +6806,10 @@ fn counter_costs_state_and_untap_triggers_and_counter_counts_reach_the_tokens() 
     assert!(tome.contains(&(TokenKind::Variant, name_value("Condition::Compare"))));
     assert!(amulet.contains(&(TokenKind::Variant, name_value("ObjectProperty::Counters"))));
     let pole = tokens_of(&card_definition("Fishing Pole"));
-    assert!(pole.contains(&(TokenKind::Field, name_value("tap_grantor"))));
     for variant in [
+        "PaymentCost::Object",
+        "ObjectSelector::Grantor",
+        "How::Tapped",
         "TriggerCondition::BecomesUntapped",
         "TriggerSubject::Attached",
     ] {

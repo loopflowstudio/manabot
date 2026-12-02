@@ -1,15 +1,17 @@
 //! Core Set 2020.
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerQuantity,
-    PlayerSelector, Scope, SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec,
-    TriggerCondition, TriggerSubject, TurnStep,
+    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
+    PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, TargetRelation, TargetRequirement,
+    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
-    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
+    ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+    Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility,
+    StaticScope,
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::{Color, Mana, ManaCost};
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
@@ -209,15 +211,18 @@ fn cryptic_caves() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 tap_source: true,
-                sacrifice_source: true,
-                condition: Some(Condition::at_least(
-                    ObjectSelector::each_you_control(CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    })
-                    .count(),
-                    5,
-                )),
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                restrictions: ActivationRestrictions {
+                    condition: Some(Condition::at_least(
+                        ObjectSelector::each_you_control(CardPredicate {
+                            card_type: Some(CardType::Land),
+                            ..Default::default()
+                        })
+                        .count(),
+                        5,
+                    )),
+                    ..Default::default()
+                },
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],

@@ -1939,7 +1939,7 @@ impl Observation {
                     characteristics
                         .activated_abilities
                         .get(**index)
-                        .is_some_and(|ability| ability.exhaust)
+                        .is_some_and(|ability| ability.restrictions.exhaust)
                 })
                 .count() as i32,
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,

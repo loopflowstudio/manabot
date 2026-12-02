@@ -1,7 +1,7 @@
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, TargetRequirement,
+        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -9,6 +9,7 @@ use managym_state::{
     },
     effect::Modification,
     mana::{Mana, ManaCost},
+    payment::How,
     predicate::CardPredicate,
 };
 
@@ -89,7 +90,7 @@ fn evolving_wilds() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),
                     EffectValue::Fixed(1),

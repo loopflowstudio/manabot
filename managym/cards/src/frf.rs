@@ -5,8 +5,9 @@ use managym_state::{
         PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, Restriction, StaticAbility, StaticRestriction, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics, Restriction, StaticAbility, StaticRestriction,
+        StaticScope,
     },
     effect::{EffectDuration, Modification},
     mana::ManaCost,
@@ -77,7 +78,10 @@ fn humble_defector() -> CardDefinition {
             toughness: Some(1),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
-                own_turn_only: true,
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    ..Default::default()
+                },
                 effects: vec![
                     Effect::draw_cards(EffectValue::Fixed(2)),
                     Effect::TargetClause {

@@ -356,6 +356,15 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "flying", None),
     (Field, "deathtouch", None),
     (Field, "combat", None),
+    // Source, grantor and discard costs became `PaymentCost::Object`
+    // (`ObjectSelector` × `How`) and `PaymentCost::Discard` in `costs`.
+    (Field, "sacrifice_source", None),
+    (Field, "exile_source", None),
+    (Field, "return_source", None),
+    (Field, "discard_source", None),
+    (Field, "discard_card", None),
+    (Field, "exile_grantor", None),
+    (Field, "tap_grantor", None),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] =

@@ -294,6 +294,14 @@ impl CostComponent {
                 chosen: Vec::new(),
             }],
             PaymentCost::Life(life) => vec![Self::Life(*life)],
+            PaymentCost::Object {
+                what: ObjectSelector::This,
+                how,
+            } => vec![Self::Source(*how)],
+            // The grantor is an exact permanent only the activation knows
+            // (`Game::cost_components` binds it); payability is checked
+            // with the grant (`Game::can_tap_grantor`).
+            PaymentCost::Object { .. } => Vec::new(),
             PaymentCost::All(parts) => {
                 let components: Vec<_> = parts.iter().flat_map(Self::resolving).collect();
                 if components.is_empty() {
@@ -1248,7 +1256,7 @@ impl Game {
                 if let Some((cost, toward)) = ability.chosen_tap() {
                     owed.push(CostComponent::Tap(cost, toward));
                 }
-                if ability.discard_card {
+                if ability.discards_card() {
                     owed.push(CostComponent::Discard);
                 }
                 if let Some(cost) = &ability.sacrifice {
@@ -1261,7 +1269,15 @@ impl Game {
                         .mana_cost
                         .with_x(u8::try_from(*x).expect("payable mana X"))
                 };
-                for component in ability.costs.iter().flat_map(CostComponent::resolving) {
+                let paid_later = |cost: &&PaymentCost| {
+                    matches!(cost, PaymentCost::Discard | PaymentCost::Object { .. })
+                };
+                for component in ability
+                    .costs
+                    .iter()
+                    .filter(|cost| !paid_later(cost))
+                    .flat_map(CostComponent::resolving)
+                {
                     if let CostComponent::Mana { cost: extra, .. } = component {
                         cost = cost.plus(&extra);
                     } else {
@@ -1300,24 +1316,19 @@ impl Game {
                 if ability.life_cost > 0 {
                     owed.push(CostComponent::Life(ability.life_cost));
                 }
-                if ability.exile_grantor {
-                    owed.push(CostComponent::ExileGrantor(
-                        ability.granted_by.expect("attached ability grant").grantor,
-                    ));
+                let grantor = || ability.granted_by.expect("attached ability grant").grantor;
+                if ability.exiles_grantor() {
+                    owed.push(CostComponent::ExileGrantor(grantor()));
                 }
-                if ability.tap_grantor {
-                    owed.push(CostComponent::TapGrantor(
-                        ability.granted_by.expect("attached ability grant").grantor,
-                    ));
+                if ability.taps_grantor() {
+                    owed.push(CostComponent::TapGrantor(grantor()));
                 }
-                for (owes, how) in [
-                    (ability.tap_source, How::Tapped),
-                    (ability.sacrifice_source, How::Sacrificed),
-                    (ability.exile_source, How::Exiled),
-                    (ability.return_source, How::Returned),
-                    (ability.discard_source, How::Discarded),
-                ] {
-                    if owes {
+                if ability.tap_source {
+                    owed.push(CostComponent::Source(How::Tapped));
+                }
+                // The source's own costs last, in one fixed order.
+                for how in [How::Sacrificed, How::Exiled, How::Returned, How::Discarded] {
+                    if ability.pays_with(ObjectSelector::This, how) {
                         owed.push(CostComponent::Source(how));
                     }
                 }

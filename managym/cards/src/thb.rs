@@ -1,7 +1,7 @@
 //! Theros Beyond Death.
 use managym_state::ability::{
-    Ability, Actor, CompareOp, Condition, Effect, ObjectSelector, PlayerSelector, TargetSpec,
-    TriggerCondition, TriggerSubject, TurnStep,
+    Ability, Actor, CompareOp, Condition, Effect, ObjectSelector, PaymentCost, PlayerSelector,
+    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -9,6 +9,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 use managym_state::zone::ZoneType;
@@ -77,7 +78,7 @@ fn soul_guide_lantern() -> CardDefinition {
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     tap_source: true,
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     effects: vec![Effect::ForPlayer {
                         player: PlayerSelector::EachOpponent,
                         effects: vec![Effect::exile(ObjectSelector::Zone(ZoneType::Graveyard))],
@@ -86,7 +87,7 @@ fn soul_guide_lantern() -> CardDefinition {
                 },
                 ActivatedAbilityDefinition {
                     tap_source: true,
-                    sacrifice_source: true,
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
                     mana_cost: ManaCost::parse("{1}"),
                     effects: vec![Effect::draw_cards(1.into())],
                     ..Default::default()

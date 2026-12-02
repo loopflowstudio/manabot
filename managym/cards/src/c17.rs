@@ -5,8 +5,8 @@ use managym_state::{
         TriggerCondition,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics,
     },
     effect::{EffectDuration, Modification},
     mana::{Mana, ManaCost},
@@ -81,7 +81,7 @@ fn ramos_dragon_engine() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 remove_counters: Some((CounterKind::PlusOnePlusOne, 5)),
-                once_each_turn: true,
+                restrictions: ActivationRestrictions::once_each_turn(),
                 effects: vec![Effect::AddMana {
                     mana: Mana::parse("WWUUBBRRGG"),
                     amount: EffectValue::Fixed(1),

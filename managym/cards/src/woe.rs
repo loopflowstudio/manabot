@@ -4,8 +4,8 @@ use managym_state::ability::{
     TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
-    ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-    Keywords, PrintedCharacteristics, SpellCostReduction, StaticAbility,
+    ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType,
+    CardTypes, Keyword, Keywords, PrintedCharacteristics, SpellCostReduction, StaticAbility,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Mana, ManaCost};
@@ -68,7 +68,7 @@ fn scarecrow_guide() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Reach]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                once_each_turn: true,
+                restrictions: ActivationRestrictions::once_each_turn(),
                 mana_cost: ManaCost::parse("1"),
                 effects: vec![Effect::any_color_mana()],
                 ..Default::default()
