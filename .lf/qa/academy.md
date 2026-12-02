@@ -618,3 +618,8 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   folded `action-option` rows only edits the draft, and the game stalls at
   the same decision count. Set Replay turn to Off (button named `Off`);
   at 1.4 s a game of about 70 decisions does not finish in four minutes.
+- Card art without the SPA: `ACADEMY_CARD_ART_DIR=$PWD/.runs/<dir> uv run --no-sync
+  uvicorn managym.academy.server:app --port <unused>`, then
+  `curl /api/card-art/full/<slug>.jpg` (slug = lowercased name, non-alphanumerics
+  to `-`) and `/api/card-art/credits?names=<name>`. A name shared by a card and a
+  token (Ajani's Pridemate) must return the card's printing id; fixtures return 204.

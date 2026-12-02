@@ -177,6 +177,9 @@ class PoolDefinition(TypedDict):
     key: str | None
     scryfall_id: str | None
     registry_name: str
+    # Native pool rows always include both fields.
+    kind: NotRequired[Literal["card", "back_face", "meld_result", "token", "emblem"]]
+    fixture: NotRequired[bool]
     eligibility: Literal["eligible", "unsupported"]
     reason: str | None
 

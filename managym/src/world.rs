@@ -2,12 +2,10 @@
 //!
 //! The world carries no version label: its cards are identified by their
 //! digest ([`world_identity`]), and `WORLDS.md` keeps the history of the
-//! numbered worlds earlier revisions recorded. The world's cards are
-//! every definition in `managym-cards`, whatever its set; a card is *supported*
-//! when its set file defines it as a non-token card. Tokens and rules fixtures
-//! are not deck entries. Known rules bugs do not revoke playability.
-//! [`set_cards`] narrows the pool to chosen
-//! sets for deck generation or validation.
+//! numbered worlds earlier revisions recorded. The world pool includes every
+//! registered definition. Printed front-face cards are eligible for decks
+//! regardless of set or known rules bugs. [`set_cards`] narrows the pool to
+//! chosen sets for deck generation or validation.
 //!
 //! This is an eligibility check only. Deck construction policy (counts,
 //! formats, sideboards) belongs to the deck-admission caller.
