@@ -1,43 +1,39 @@
-<h1>When a card cohort exposes an engine gap</h1>
-<p>MTG-619 · Review of the five coverage skills at <code>c9e1fc071</code> against checkout base <code>8857f06e5</code>.</p>
-<p>Can the author of a second card reuse the rule, and can the reviewer tell what justified it? The plan, finding and fix pass fit that interaction. Two instructions give different answers about what counts as finished.</p>
+<h1>Can the reviewer still find the reason for a shared rule?</h1>
+<p>MTG-619 · Five coverage skills at <code>2d1efef21</code>, compared with <code>8857f06e5</code>. A cohort author and a reviewer need to share one decision about each changed rule, even when several implementation sessions separate them.</p>
 
-<h2>Follow one cost across two sets</h2>
-<p>Scavenger Regent and Gideon the Oathless both say “Ward—Discard a card.” Their catalog definitions already spell the cost identically.</p>
-<lf-component name="before-after">
-<slot name="before"><h3>Scavenger Regent</h3><lf-file path="managym/cards/src/tdm.rs" lines="66-69"></lf-file></slot>
-<slot name="after"><h3>Gideon the Oathless</h3><lf-file path="managym/cards/src/fra.rs" lines="1985-1988"></lf-file></slot>
-</lf-component>
-<p><strong>Normal path.</strong> A third card with that ward cost can use the same definition. The author runs the affected card root and the final handoff checks, recording the tested commit. With only card authoring since review, the reviewer reuses fresh results and can leave the page alone.</p>
-<p><strong>Failure and recovery.</strong> Suppose the third card needs a new payment choice and its author adds a second spelling for discard. Review follows both callers, records the split as <em>Fix here</em> and checks the precedent for the new choice. If the plan lacks that evidence, the reviewer supplies the source scenario and expected outcome. Realignment schedules the shared-owner fix and carries the citation into the plan. A fix pass runs the affected checks against the new revision. Both existing cards must still offer the legal payments and preserve the recorded choice on replay.</p>
+<h2>Follow a ward cost through two slices</h2>
+<p>Scavenger Regent and Gideon the Oathless already use the same discard payment for ward. A third card with that cost can reuse the catalog expression. The author runs the affected card tests. Research starts when the cohort changes the shared payment mechanism.</p>
+<lf-file path="managym/cards/src/tdm.rs" lines="66-69"></lf-file>
+<lf-file path="managym/cards/src/fra.rs" lines="1985-1988"></lf-file>
+<p>Suppose the first slice reshapes ward payment. Its plan names a peer-engine source, explains the choice for managym, and identifies the Rust test for the offered payment. The author implements it. A second slice still has cards to build. At this point the reviewer will need the first slice’s reasoning and the performance step will need its board shape.</p>
 
-<h2>What each step owns</h2>
-<table><thead><tr><th>What the author or reviewer needs</th><th>Workflow record or action</th><th>Aligned?</th></tr></thead><tbody>
-<tr><td>Keep one spelling for a shared rule</td><td>card-batch plans the unification in this cohort. card-implement migrates callers or names the remaining slice.</td><td>Yes</td></tr>
-<tr><td>Explain why the new payment choice fits</td><td>The plan holds the adopt/diverge note. The inherited and card-specific review instructions set different expectations for checking it.</td><td>No · finding 1</td></tr>
-<tr><td>Know which consumer checks are current</td><td>Implementation records results and revision in the plan. Review compares the handoff to the tested revision.</td><td>Yes</td></tr>
-<tr><td>Keep cleanup in the cohort</td><td>concept-review gives the finding one disposition. realign schedules each Fix here and preserves reasons for exceptions.</td><td>Yes</td></tr>
-<tr><td>Know whether cleanup hurt play or search throughput</td><td>card-implement asks for a speedup in each owner. card-perf measures whole workloads against the base.</td><td>No · finding 2</td></tr>
+<table><thead><tr><th>What the person needs</th><th>Where it lives</th><th>Aligned?</th></tr></thead><tbody>
+<tr><td>Reuse the same ward cost across sets</td><td>Both card definitions use <code>StaticAbility::Ward(PaymentCost::Discard)</code>. A cohort that extends a split owns its unification.</td><td>Yes</td></tr>
+<tr><td>Retrieve a finished slice’s rationale and workload</td><td>The plan holds them, but the implementation loop can shorten their containing slice before either consumer reads it.</td><td>No · 1</td></tr>
+<tr><td>Verify one precedent and its test</td><td>The inherited review and two passages in the card review describe the citation check.</td><td>No · 2</td></tr>
+<tr><td>Tell whether a cleanup changes throughput</td><td>Implementation names the workload when execution changes. A speedup claim requires measurement. A rename alone needs no claimed gain.</td><td>Yes</td></tr>
+<tr><td>Recover from a missed interaction</td><td>Review records the source scenario and expected outcome. Realign schedules a Fix here finding. The final fix pass records the handoff checks and tested revision.</td><td>Yes</td></tr>
 </tbody></table>
 
-<h2>Biggest mismatch · one design decision, two research requirements</h2>
+<h2>What should survive when a slice closes?</h2>
 <lf-component name="before-after">
-<slot name="before"><h3>Current review</h3><p>The inherited rule permits a relevant precedent from one engine. The card-specific rule directs the reviewer to inspect all three, even if the plan contains the relevant source and regression case.</p><lf-diff path=".lf/skills/concept-review.md" lines="41-43"></lf-diff><lf-file path=".lf/skills/card-review.md" lines="29-34"></lf-file></slot>
-<slot name="after"><h3>Recommended handoff</h3><p>Give each changed mechanism one source-cited design note in the plan. Review the cited implementation or regression against the actual behavior. Consult another engine when the first leaves a rules or scaling question open. Use the existing recovery path when evidence is missing.</p><lf-diff path=".lf/skills/card-review.md" lines="10-13"></lf-diff></slot>
+<slot name="before"><h3>A finished slice becomes a commit reference</h3><p>Place the note and workload under slice one in the plan. Follow “When deciding a loop” in <code>lf help card-implement</code> and collapse that slice before returning <code>iterate</code>. The evidence is recoverable in git, but the next review reads the current plan and treats a missing note as research to perform again.</p>
+<lf-file path=".lf/skills/realign.md" lines="14-20"></lf-file>
+<lf-diff path=".lf/skills/card-review.md" lines="10-14"></lf-diff></slot>
+<slot name="after"><h3>Keep the mechanism note through its last reader</h3><p>Keep a short entry per changed mechanism in the plan, outside completed slice summaries. Review can check the source, decision and test there. Card-perf can read the associated workload after realignment. A commit remains enough for the finished slice itself.</p>
+<lf-diff path=".lf/skills/card-batch.md" lines="38-42"></lf-diff>
+<lf-file path=".lf/skills/card-implement.md" lines="8-13"></lf-file></slot>
 </lf-component>
 
 <h2>Findings</h2>
-<lf-component name="decision" id="precedent" title="1. Reuse the checked precedent across planning, implementation and review" recommendation="Fix here">
-<p>Reproduce with a shared payment change whose plan cites a Phase source case, explains the divergence and names the corresponding Rust assertion. Read <code>lf help card-review</code> from this checkout. The inherited instruction accepts that source, while item 3 still calls for Forge and XMage. <code>card-batch.md</code> step 2 and <code>card-implement.md</code> under “Write directed regression tests” repeat the three-engine instruction.</p>
-<p>Align those instructions around the cited scenario and the question it answers. Preserve the three engines as sources, Manabot’s adoption criteria, and the directed Rust test. Repeating a survey at each handoff adds work even when the reviewer can verify the decision directly against its source.</p>
+<lf-component name="decision" id="keep-evidence" title="1. Preserve evidence across slice compaction" recommendation="Fix here">
+<p>Target the design-note placement in <code>card-batch.md</code> step 2, the inherited iterate handoff in <code>card-implement.md</code>, and “Keep the plan short” in <code>realign.md</code>. A two-slice cohort reproduces the gap even if the first slice’s source, test and stress shape were all recorded correctly. Recover an already-compacted entry from the slice commit, then verify its citation. Repeat the peer-engine lookup from scratch only if the original evidence is missing or inadequate.</p>
+<p>Keeping every completed slice in full would also preserve the evidence, but would make every later session read implementation history. Retaining the few fields the next steps actually consume fits the existing plan.</p>
 </lf-component>
-<lf-component name="decision" id="speed" title="2. Tie performance claims to the workload that measures them" recommendation="Fix here">
-<p>In <code>card-implement.md</code>, follow the instruction to rename a helper across callers when its original name is too narrow. A name-only cleanup can produce identical machine instructions. It meets the clarity goal and can pass the performance gate, yet “each owner … faster” still calls for additional optimization.</p>
-<lf-diff path=".lf/skills/card-implement.md" lines="8-10"></lf-diff>
-<lf-file path=".lf/skills/card-perf.md" lines="30-33"></lf-file>
-<p>Keep performance a goal of every slice. Name the affected workload when execution changes, use the existing base comparison and stress states to judge it, and claim a speedup only when measured. A per-owner speed requirement would send this rename into unrelated implementation work.</p>
+<lf-component name="decision" id="one-review-rule" title="2. Give citation verification one owner in the compiled review" recommendation="Fix here">
+<p>Run <code>lf help card-review</code> and read “Cite prior art for shared rules mechanisms,” the paragraph before item 1, and the opening of item 3. They now agree on the evidence standard. All three still instruct the same reviewer to check the citation, so changing that rule requires coordinated edits.</p>
+<p>Keep source selection, verification and missing-note recovery in <code>concept-review.md</code>, which also runs on its own. Trim the repeated instructions in <code>card-review.md</code> and keep its card-specific work in item 3: check the directed interaction, filter proposed techniques against managym’s constraints, and give realign a concrete missed case. Moving the entire rule into the card skill would lose it in a standalone concept review.</p>
 </lf-component>
 
-<h2>Questions</h2>
-<div data-question="q1" data-label="1. Prior-art evidence"><p>1. When the cited regression explains the design and its edge case, what unresolved question would justify consulting another engine?</p><textarea></textarea></div>
-<div data-question="q2" data-label="2. Performance evidence"><p>2. Should a clarity-only rename with identical execution satisfy the slice’s performance goal?</p><textarea></textarea></div>
+<h2>Question</h2>
+<div data-question="q1" data-label="1. Lifetime of mechanism evidence"><p>1. Should the plan keep each mechanism’s note and workload available through review and performance measurement? The recommendation keeps them there so both readers can work from the same record.</p><textarea></textarea></div>
