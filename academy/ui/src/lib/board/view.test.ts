@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { CardState, ExperienceFrame, PermanentState } from '$lib/types';
-import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
+import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, NO_VISIBLE_ZONE_CARDS, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
 import { decidesBy, shortName } from '$lib/opponent-name';
 import { counterTerms, inspected, offeredCards, permissionTerms, stackInspection, type InspectBoard, type InspectSelection } from './inspect';
 import { historyScope } from './replay';
@@ -780,6 +780,24 @@ describe('the spell being cast', () => {
     expect(names(after)).toEqual(['Divide by Zero']);
     expect(names(before)).toEqual([]);
     expect(names(after)).toEqual(['Divide by Zero']);
+  });
+
+  it('keeps an open exile list whose only card is hidden from the viewer, saying none is visible rather than none is there', () => {
+    const learn = navigation.LEARN.frame;
+    const scope = `${learn.match_id}:0`;
+    const open: ZoneSelection = { player: 1, zone: 'Exile', scope };
+    // The opponent foretold a card: it is in exile but not drawn for this viewer, so its exile list is empty.
+    const hiddenOnly = structuredClone(learn);
+    hiddenOnly.projection.opponent.exile = [];
+    // A later stop also exiles a face-up Mountain, which the viewer sees.
+    const withMountain = structuredClone(learn);
+    withMountain.projection.opponent.exile = [{ ...learn.projection.agent.graveyard[0], id: 80, name: 'Mountain', zone: 'EXILE' }];
+    const shown = (frame: ExperienceFrame) =>
+      openZoneCards(open, `${frame.match_id}:${frame.projection.agent.player_index}`, [frame.projection.agent, frame.projection.opponent])?.map(card => card.name);
+    expect(shown(withMountain)).toEqual(['Mountain']);
+    expect(shown(hiddenOnly)).toEqual([]);
+    expect(shown(withMountain)).toEqual(['Mountain']);
+    expect(NO_VISIBLE_ZONE_CARDS).toBe('No cards visible at this stop');
   });
 
   it('drops an open exile list under another viewer, whose board lacks the cards only the owner saw', () => {

@@ -212,9 +212,17 @@ export interface ZoneSelection {
 }
 
 /**
- * The open zone's cards on the shown board, read again at every stop: empty
- * when the zone is empty there (the list stays open), null under another game
- * or viewer, whose cards the list must not keep.
+ * What an open zone list says when the viewer sees none of its cards at this
+ * stop. The zone may still hold cards hidden from the viewer (a foretold card),
+ * so the text never claims it is empty; the plate keeps the public count.
+ */
+export const NO_VISIBLE_ZONE_CARDS = 'No cards visible at this stop';
+
+/**
+ * The open zone's cards the viewer sees on the shown board, read again at
+ * every stop: empty when none is visible there (the list stays open, and the
+ * zone may still hold hidden cards), null under another game or viewer, whose
+ * cards the list must not keep.
  */
 export function openZoneCards(selection: ZoneSelection, scope: string, players: readonly PlayerState[]): CardState[] | null {
   if (selection.scope !== scope) return null;

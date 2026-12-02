@@ -35,13 +35,7 @@ Stacked on MTG-588. Outcome: an unnamed token's name is its subtypes plus "Token
 
 - Pass 15 (`8404cc587`, review 12 / questions.md #37, #38): open zone lists keep `view.ts::ZoneSelection` (player, zone, game:viewer scope) and read cards each stop via `openZoneCards`/`zoneCards` (Plate shares them); empty zone stays open ("No cards here at this stop"); scope or branch change closes it; unjoined spells preview by recorded label (`stackInspection`). Passing: vitest view/inspect (Learn empty-stop round trip, viewer change drops owner-only exile, twoOpts name-only and exact-id, departed-source ability), svelte-check. Not run: mounted Board (no component-mount harness). All planned passes built.
 
-## Next: pass 16 (review 13, questions.md #39)
-
-Review 13 (`0b4054f7a`, against `2512b1208`) confirmed all 64 token names (55 derived, 9 explicit) and every Academy join; one in-scope defect remains. Reproduction: closed-decklist native game, seed 7, seat one foretells Dwarven Reinforcements; seat zero's exile plate reads 1 but the open exile dialog, after a round trip from a position with a face-up Mountain also exiled, says "No cards here at this stop". The zone selection rereads correctly; the empty-list text claims the zone is empty.
-
-- `Board.svelte:2227`: empty branch reads "No cards visible at this stop" (the plate keeps the public count; dialog stays open). Fix the `view.ts::openZoneCards` return comment the same way (empty list = no visible cards, not an empty zone).
-- Regression in `view.test.ts`: same viewer, exile with one hidden card and then a face-up card, round trip returns `[]` then `['Mountain']`, and the displayed empty text. No placeholder objects for unseen cards.
-- Teaches nothing new; after it, the only remaining work is release `bench_states` for card-perf.
+- Pass 16 (review 13, questions.md #39): open zone list with no visible cards reads `view.ts::NO_VISIBLE_ZONE_CARDS` ("No cards visible at this stop") in Board; `openZoneCards` comment says empty = none visible. Passing: vitest view (hidden-only exile ↔ face-up Mountain round trip), svelte-check. All planned passes built.
 
 ## Remaining (review/CI)
 
