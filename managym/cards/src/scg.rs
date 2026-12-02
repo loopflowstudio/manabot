@@ -8,7 +8,6 @@ use managym_state::{
     card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
     mana::ManaCost,
     predicate::CardPredicate,
-    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -36,12 +35,8 @@ fn dragon_mage() -> CardDefinition {
                 },
                 intervening_if: None,
                 effects: vec![
-                    Effect::ForPlayer {
-                        player: PlayerSelector::EachPlayer,
-                        effects: vec![Effect::move_to(
-                            ObjectSelector::Zone(ZoneType::Hand),
-                            ZoneType::Graveyard,
-                        )],
+                    Effect::DiscardHand {
+                        who: PlayerSelector::EachPlayer,
                     },
                     Effect::ForPlayer {
                         player: PlayerSelector::EachPlayer,
