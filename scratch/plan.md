@@ -9,10 +9,9 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–6 are committed. The fourth concept review (41a371adb) found the
-record directory still ambiguous for compact vs qualified Etude addresses and
-the recorded parent address guessed. Pass 7 fixes both and documents the
-publication limit. The path layout is open for ship-review.
+Passes 1–7 are committed. The compact and qualified Etude addresses now
+resolve to distinct record directories. The path layout and remote fetch
+contract are open for ship-review.
 
 ## User-visible outcome
 
@@ -153,8 +152,8 @@ a genuinely changed backend still conflicts. Implement checks
   `capture_predicate`, record that the caller must supply it and any producer
   or retained-state identity available (review Q3: no portable format now).
 - **Continued child:** the first attempt names the exact inherited save under
-  the child's `out/inputs/state-<sha256>/` and records the parent address
-  and clock. Etude prunes ordinary same-run saves on its existing schedule.
+  the child's `out/inputs/state-<sha256>/` and records Etude's parent source key,
+  clock and value. Etude prunes ordinary same-run saves on its existing schedule.
 - Install inputs before committing the attempt. Local publication uses
   atomic replacement or rename from hidden staging paths.
 
@@ -231,17 +230,9 @@ passed over as a second retrieval path Etude should own).
 - Pass 5 `209a7cb06` binds policy loading and receipts, commits attempts before config, retains the child's starting save, and documents snapshot dependencies.
 - Pass 6 `aa50df355` scopes Etude records by experiment and run name, retains all input policies, and installs inherited state after root admission.
 
-- **Pass 7 (next, ~30 min):** (a) `record_directory` → `runs/<declaration.id>/_training/`;
-  extend the fetch test (`tests/training/test_self_play_loop.py`) with a
-  compact parent `probe` copied into qualified child `probe/probe` and one
-  refused root replay: child has no config after refusal, its own config and
-  `inputs/state-…` after retry, parent records untouched. (b) Drop
-  `continuation.run`; assert the record carries the handed `Continuation` and
-  `save`. (c) Docs: replace `runs/<experiment>/<run>/` in `AGENTS.md`,
-  `docs/experiments.md`, `docs/training.md` (demo path becomes
-  `out/runs/local/_training/config.json`), `manabot/README.md`; state the
-  eventually-consistent remote fetch. Teaches: whether any consumer besides
-  the writer and tests derives the path.
+- Pass 7 `56a89caaf` uses the verbatim Etude address with a reserved
+  `_training` leaf, preserves the supplied continuation with the inherited
+  save, and documents eventually consistent remote fetch.
 
 Pass 6 passed 29 targeted Torch tests, the Torch-free MLX continuation exercise,
 and the public API check. Etude's output selection refused the child's
@@ -251,6 +242,16 @@ save that survived parent pruning. Both warm-start inputs loaded from
 their retained copies after deleting the producer directory. The local
 CLI completed two updates and matched the config, attempt and initial
 checkpoint fields under the documented compact-run layout.
+
+Pass 7 passed 12 focused pytest cases, the Torch-free MLX continuation
+exercise and the public API check. The compact `probe` parent and qualified
+`probe/probe` child shared a local name. The failed root replay published
+no child record or archive. Retry published both, and the archive's checksums
+matched after pruning the parent save. The child retained byte-identical
+copies of the parent's records. The two-update local CLI smoke matched the
+config, initial attempt and checkpoint under `out/runs/local/_training/`.
+The path search found additional test readers in the MLX continuation and
+training corpus fixtures.
 
 The full acceptance command remains for CI.
 
@@ -314,6 +315,6 @@ Demo: `uv run etude train manabot/recipes/local.py`, then open
   `inputs/decks-<digest>.json` / `inputs/policy-<sha256>.safetensors` /
   `inputs/state-<sha256>/`. This is
   the first version future readers rely on — confirm the path form before ship.
-- **Continued child runs.** A child inherits the parent's `runs/…/<parent>/`
-  records untouched and writes its own under its address after validating
-  roots; a same-run resume keeps the original bytes.
+- **Continued child runs.** A child inherits the records in the parent's
+  `runs/<parent-address>/_training/` and writes its own after validating roots.
+  A same-run resume keeps the original config bytes.

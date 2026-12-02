@@ -1,4 +1,4 @@
-at: aa50df3559f4febd101eebe2c2b2d656d2c4922e
+at: 56a89caafcccee8a4e6e8c5b5ae5769f2879abab
 first:
   - path: docs/training.md
     why: Run record contract and exact input retrieval
@@ -9,7 +9,7 @@ first:
   - path: manabot/training/learning.py
     why: Default z-loss and serialized learning settings
   - path: manabot/training/state/run_record.py
-    why: Run-scoped records and verified input copies
+    why: Stored Etude addresses and verified input copies
   - path: manabot/training/loops/self_play.py
     why: Policy admission, staged state, and attempt sequence
   - path: manabot/training/state/continuation.py
@@ -17,7 +17,7 @@ first:
   - path: manabot/training/rollout/collection.py
     why: Collector and run record share a deck digest
   - path: tests/training/test_self_play_loop.py
-    why: Child refusal, retry, and warm-start recovery tests
+    why: Compact parent, qualified child, refusal and recovery
   - path: tests/training/test_mlx_continuation.py
     why: Failed root replay preserves previous records
   - path: tests/model/test_attention_stabilization.py
