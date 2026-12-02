@@ -236,9 +236,10 @@ map (tested via truncated readings).
 refreshed (digests only, labels verified); four protocol schema tests and
 `test_text_observation.py` pass.
 
-### Slice 13 — synergy scenarios and release check
-§4 scenarios 1–4 in vow.rs (5 is covered by the review controls); final
-release checks. §5 stress states belong to card-perf (deferred below).
+### Slice 13 — synergy scenarios and release check: built
+§4 scenarios 1–4 as the last four tests in vow.rs; the vow root passes in
+debug (56). Public API check and workflow validation pass; no engine change,
+so no extension rebuild or fixture refresh. §5 stress states stay deferred.
 
 ## Deferred findings
 - §5 stress states (card-perf, `managym/examples/bench_states.rs`), including

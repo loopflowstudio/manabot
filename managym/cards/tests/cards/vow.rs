@@ -1610,3 +1610,230 @@ fn a_bite_names_only_the_creature_it_damaged_this_way() {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Synergies across the cohort
+// ---------------------------------------------------------------------------
+
+/// A full day and night cycle. Day starts when Fearful Villager enters; a
+/// turn without spells makes it night at the next untap, turning every
+/// werewolf over together, and Wildsong Howler triggers in the upkeep. Wolf
+/// Strike bites with the night bonus. The opponent's second spell gets a
+/// Wolf from Howling Moon and makes it day again, and turning back to Howlpack
+/// Piper triggers nothing.
+#[test]
+fn werewolves_turn_over_through_a_day_night_day_cycle() {
+    let mut s = five_color_setup(&[
+        "Fearful Villager",
+        "Howlpack Piper",
+        "Avabruck Caretaker",
+        "Howling Moon",
+        "Wolf Strike",
+        "Gray Ogre",
+        "Flourishing Hunter",
+    ]);
+    cast(&mut s, "Fearful Villager");
+    settle(&mut s);
+    assert_eq!(day_night(&s), Some(DayNight::Day));
+    let villager = only(&s, 0, "Fearful Villager");
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(day_night(&s), Some(DayNight::Day));
+    let piper = s.force_permanent_on_battlefield(0, "Howlpack Piper");
+    let caretaker = s.force_permanent_on_battlefield(0, "Avabruck Caretaker");
+    s.force_permanent_on_battlefield(0, "Howling Moon");
+    let hunter = s.force_permanent_on_battlefield(1, "Flourishing Hunter");
+    let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
+
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(day_night(&s), Some(DayNight::Night));
+    let names = |s: &Scenario| [villager, piper, caretaker].map(|id| name(s, id));
+    assert_eq!(
+        names(&s),
+        [
+            "Fearsome Werewolf",
+            "Wildsong Howler",
+            "Hollowhenge Huntmaster"
+        ]
+    );
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "night turning Piper over triggers Wildsong Howler"
+    );
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+
+    // Fearsome Werewolf is a 4/3; at night Wolf Strike's +2/+0 makes its
+    // bite lethal to a 6/6.
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "GGG");
+    cast(&mut s, "Wolf Strike");
+    assert!(s.choose_target(Target::Permanent(villager)));
+    assert!(s.choose_target(Target::Permanent(hunter)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[hunter].is_none());
+
+    // One spell on a night turn keeps it night.
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(day_night(&s), Some(DayNight::Night));
+    let wolves = s.battlefield_permanents_named(0, "Wolf").len();
+    for spells in 1..=2 {
+        s.set_player_mana_pool(1, "RRR");
+        let spell = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, spell);
+        settle(&mut s);
+        let made = s.battlefield_permanents_named(0, "Wolf").len() - wolves;
+        assert_eq!(made, usize::from(spells == 2));
+    }
+
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(day_night(&s), Some(DayNight::Day));
+    assert_eq!(
+        names(&s),
+        ["Fearful Villager", "Howlpack Piper", "Avabruck Caretaker"]
+    );
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "turning back into Howlpack Piper triggers nothing"
+    );
+}
+
+/// Into the Night makes it night as it resolves, turning a werewolf over
+/// before its discard is chosen; discarding two draws three, and the
+/// discards transform Ragged Recluse at the end step.
+#[test]
+fn into_the_night_turns_the_pack_and_its_discards_transform_ragged_recluse() {
+    let mut s = five_color_setup(&[
+        "Into the Night",
+        "Ragged Recluse",
+        "Fearful Villager",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let villager = s.force_permanent_on_battlefield(0, "Fearful Villager");
+    let recluse = s.force_permanent_on_battlefield(0, "Ragged Recluse");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    cast(&mut s, "Into the Night");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(day_night(&s), Some(DayNight::Night));
+    assert_eq!(name(&s, villager), "Fearsome Werewolf");
+    assert_eq!(name(&s, recluse), "Ragged Recluse", "not a werewolf");
+    select_card(&mut s, ogre);
+    select_card(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 3);
+    assert_eq!(s.game().state.turn.history[0].cards_discarded, 2);
+
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(name(&s, recluse), "Odious Witch");
+    assert_eq!(day_night(&s), Some(DayNight::Night));
+}
+
+/// At night Dire-Strain Anarchist attacks and deals 2 to Howlpack Avenger
+/// and 2 to the opponent at once; Avenger answers its 2 damage at the
+/// opponent, and Ballista Wielder then pings the would-be blocker so it
+/// can't block.
+#[test]
+fn anarchist_damage_feeds_howlpack_avenger_and_ballista_wielder_clears_a_blocker() {
+    let mut s = five_color_setup(&[
+        "Volatile Arsonist",
+        "Ill-Tempered Loner",
+        "Ballista Watcher",
+        "Gray Ogre",
+    ]);
+    let arsonist = s.force_permanent_on_battlefield(0, "Volatile Arsonist");
+    let loner = s.force_permanent_on_battlefield(0, "Ill-Tempered Loner");
+    let ballista = s.force_permanent_on_battlefield(0, "Ballista Watcher");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    assert_eq!(
+        [arsonist, loner, ballista].map(|id| name(&s, id)),
+        [
+            "Dire-Strain Anarchist",
+            "Howlpack Avenger",
+            "Ballista Wielder"
+        ]
+    );
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, arsonist);
+    let mut hit_avenger = false;
+    for _ in 0..30 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                if !hit_avenger && s.choose_target(Target::Permanent(loner)) {
+                    hit_avenger = true;
+                } else {
+                    target_opponent(&mut s);
+                }
+            }
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ if s.game().state.stack_objects.is_empty() => break,
+            _ => s.pass_priority(),
+        }
+    }
+    assert!(hit_avenger);
+    assert_eq!(s.game().state.permanents[loner].as_ref().unwrap().damage, 2);
+    s.assert_life(1, 16);
+
+    s.set_player_mana_pool(0, "RRR");
+    activate(&mut s, ballista, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
+    assert!(s.game().cant_block(ogre));
+    s.assert_life(1, 16);
+}
+
+/// Howlpack Piper puts Flourishing Hunter, a Wolf, onto the battlefield and
+/// untaps; Desperate Farmer leaves it tapped. Hunter gains the greatest other
+/// toughness. Putting it onto the battlefield is not casting it, so Ascendant
+/// Packleader grows only on a cast spell of mana value 4, and Packsong Pup
+/// grows at combat beside the pack.
+#[test]
+fn howlpack_piper_brings_in_the_pack_and_packleader_grows_on_casts() {
+    for (card, wolf) in [("Flourishing Hunter", true), ("Desperate Farmer", false)] {
+        let mut s = five_color_setup(&[
+            "Howlpack Piper",
+            "Ascendant Packleader",
+            "Packsong Pup",
+            "Flourishing Hunter",
+            "Desperate Farmer",
+            "Hill Giant",
+        ]);
+        let piper = s.force_permanent_on_battlefield(0, "Howlpack Piper");
+        clear_summoning_sickness(&mut s, piper);
+        let packleader = s.force_permanent_on_battlefield(0, "Ascendant Packleader");
+        let pup = s.force_permanent_on_battlefield(0, "Packsong Pup");
+        let creature = force_new_card_in_hand(&mut s, 0, card);
+        activate(&mut s, piper, 0);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        select_card(&mut s, creature);
+        settle(&mut s);
+        only(&s, 0, card);
+        assert_eq!(
+            s.game().state.permanents[piper].as_ref().unwrap().tapped,
+            !wolf
+        );
+        s.assert_life(0, if wolf { 22 } else { 20 });
+        assert_eq!(counters(&s, packleader), 0, "not cast");
+
+        s.set_player_mana_pool(0, "RRRR");
+        cast(&mut s, "Hill Giant");
+        settle(&mut s);
+        assert_eq!(counters(&s, packleader), 1);
+
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert_eq!(counters(&s, pup), 1);
+    }
+}
