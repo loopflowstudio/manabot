@@ -1,13 +1,13 @@
 <h1>MTG-587 build and verification review</h1>
 
-<p>This review follows a Manabot card or rules edit from a fresh worktree to local evidence and the PR gate. It compares <code>9e419b9a1</code> with <code>origin/main</code> at <code>8a44f87b9</code>. Shared card code now reaches all active card targets, and the catalog and observability witnesses survive file and target deletion. The biggest remaining mismatch is that a shared card scenario can change while local verification runs zero card tests.</p>
+<p>This review follows a Manabot card or rules edit from a fresh worktree to a local receipt and the PR gate. It compares <code>338811635</code> with <code>origin/main</code> at <code>8a44f87b9</code>. The largest mismatch is that a change to shared rules can get a passing local receipt while skipping the card tests that exercise the changed rule.</p>
 
-<h2>Follow a shared combat scenario</h2>
+<h2>Follow a card edit that changes Scry</h2>
 
 <ol>
-  <li><strong>Normal.</strong> Open a worktree, edit <code>printed_creature_combat</code>, and run the diff from the commit before the edit. The helper drives scenarios for Brazen Scourge, Bear Cub, and cards in other sets. Keep the normal rules checks for shared test support and use the existing card batch to exercise the scenarios that call it. Cargo decides what the seed can reuse.</li>
-  <li><strong>Failure.</strong> An incorrect expected damage total should fail a card behavior test during that run. Today the helper's path goes through the general fallback. The actual Manabot preview selects rules, conformance, vector and Python checks with no card target. CI still runs the card tests, so the error can surface after a passing local run.</li>
-  <li><strong>Recovery.</strong> Fix the helper and rerun with the same <code>--base</code>. The card batch should stay in the plan while the helper remains in the diff. A passing receipt should follow the Rust results and the selected Python checks, with reusable builds available throughout.</li>
+  <li><strong>Open and edit.</strong> Create a worktree, edit a Theros card and adjust the engine's Scry resolution. The checkout hook can seed <code>managym/target</code> from an idle sibling. Cargo checks freshness and builds missing units if the seed is unavailable or stale.</li>
+  <li><strong>Check the edit.</strong> The Theros scenarios should run, along with card scenarios in other sets that execute the same rule. Glider Kids in TLA checks that choosing the bottom moves the inspected card there. On the real checkout, planning the Theros source plus <code>flow/decision.rs</code> selects only <code>s_z</code> filtered to <code>ths</code>, alongside representative rules, conformance, vector and Python checks. Planning only <code>flow/decision.rs</code> selects zero card targets.</li>
+  <li><strong>Recover.</strong> If an untouched set's scenario fails, keep the worktree and warm artifacts. Fix the rule and rerun with the original <code>--base</code>. The same card batch should stay selected while the shared input remains in the diff. The receipt should identify the passing base, HEAD, checkout digest and selected checks.</li>
 </ol>
 
 <h2>Do the concepts line up?</h2>
@@ -15,71 +15,74 @@
 <table>
   <thead><tr><th>What the developer wants</th><th>Code and records</th><th>Match</th><th>What happens</th></tr></thead>
   <tbody>
-    <tr><td>Open a warm worktree</td><td>Loopflow checkout hook, sccache registration, <code>.loopflow-seed</code>, Cargo freshness</td><td>Yes</td><td>The installed Machine copy reports this checkout registered and loaded and the seed at <code>managym/target</code>. On a miss Cargo builds normally. Loopflow owns installation.</td></tr>
-    <tr><td>Edit a card, its rules, or a Python binding</td><td>Set crates, <code>managym-engine</code>, <code>managym</code> extension crate, Cargo profiles</td><td>Yes</td><td>The split reuses the engine on a binding-only edit. State and card edits rebuild their dependents. Cargo still builds a Python-featured engine when the extension needs that variant.</td></tr>
-    <tr><td>Preview or run the current edit</td><td><code>--base</code>, <code>VerificationPlan</code>, required Rust tests and card modules</td><td>Yes</td><td>A pass can pin its starting commit. Preview shows what will run. A rerun executes the selected checks and records outcomes and a Git-visible checkout digest. Selected Python checks rebuild through Cargo after Rust passes.</td></tr>
-    <tr><td>Test a set or shared production card change</td><td><code>CardTestOwnership</code>, <code>CardTestSelection</code>, one nextest inventory and run</td><td>Yes</td><td>Set edits select the set's mounted module when present. Shared executable card inputs select all card targets. Printing data selects the catalog. Required witnesses stay required when files or targets disappear.</td></tr>
-    <tr><td>Test a change to the scenarios cards share</td><td><code>managym-test-support</code>, Cargo dev-dependency, <code>build_plan</code> fallback</td><td>No</td><td>Card tests depend on the support crate, while the planner treats that crate as a general edit with no card obligations. A support-only diff can omit the test that exercises the change.</td></tr>
-    <tr><td>Inspect CI evidence for the same run</td><td>nextest JUnit report, <code>check_catalog</code>, Rust timing artifact</td><td>No</td><td>Nextest chooses the output from configuration and Cargo's target directory. The guard and upload each assume the conventional path. A successful run can leave neither consumer with its report.</td></tr>
-    <tr><td>Retry a rejected vector slot load</td><td><code>load_slots_into</code>, <code>load_slots_staged</code>, Python packed observations and step outcomes</td><td>Yes</td><td>The engine installs games, setup and seeds after successful output preparation. Python stages its rows and outcomes together. Native callbacks own any writes to their external destinations.</td></tr>
-    <tr><td>Install a release and identify the engine in an evaluation</td><td><code>src/extension.rs</code>, staged sdist, wheel source bundle, runtime fingerprint</td><td>Yes</td><td>The build entry point is included under the same installed source path that evaluation fingerprints. The plan records a macOS development wheel check. The release matrix remains an acceptance step.</td></tr>
-    <tr><td>Choose where to build</td><td>Paired local timings, Cargo units, CPU-s, memory and disk observations</td><td>Yes</td><td>The measured laptop workload supports keeping the M4 Max as default and staggering heavy builds. The mini is a local overflow candidate after disk and cache setup. Remote throughput and Ubuntu job time need their own evidence.</td></tr>
+    <tr><td>Open a warm worktree</td><td>Loopflow checkout hook, sccache registration, <code>.loopflow-seed</code>, Cargo freshness</td><td>Yes</td><td>The measured Machine patch seeded <code>managym/target</code>. The seed is an optimization and Cargo owns validity. Installation of the upstream version is still pending.</td></tr>
+    <tr><td>Rebuild what an edit touches</td><td>Set crates, <code>managym-engine</code>, the <code>managym</code> extension crate, Cargo profiles</td><td>Yes</td><td>Set-only and binding-only edits benefit from their crate boundaries. State edits rebuild their dependents. The engine still has a Python-featured variant.</td></tr>
+    <tr><td>Run the tests for a set, a shared card helper, or a scenario helper</td><td><code>CardTestOwnership</code>, <code>CardCheck</code>, Cargo targets, nextest inventory</td><td>Yes</td><td>Set edits follow their mounted module. Shared card code and shared test-support edits select the active card batch. The catalog and observability witnesses are required even when a file or target disappears.</td></tr>
+    <tr><td>Run card scenarios for a rules or state edit</td><td><code>build_plan</code>, <code>all_card_targets</code>, representative fallback</td><td>No</td><td>Shared rules code is a dependency of card tests. Local routing treats it as a generic edit and only adds card scenarios for sets separately named in the diff.</td></tr>
+    <tr><td>Rerun the current edit and show what passed</td><td><code>--base</code>, <code>VerificationPlan</code>, <code>.cache/verify-plan.json</code></td><td>Yes</td><td>Preview describes the checks. Run executes them and records outcomes. Rust runs first, then Cargo checks the extension build inputs before selected Python checks. A failure or detected checkout change clears the passing receipt.</td></tr>
+    <tr><td>Check changes to the verifier and benchmark in the PR gate</td><td>Local script-to-test routes, <code>select-tests.sh</code>, Python Unit job</td><td>No</td><td>The scripts have focused tests under <code>tests/infra/</code>. A source-only edit to either script selects Integration, whose test paths omit those files.</td></tr>
+    <tr><td>Inspect evidence from the Rust CI run</td><td>Job-owned JUnit path, nextest, card ownership guard, artifact upload</td><td>Yes</td><td>The job allocates a fresh path for nextest to write and for the guard and upload to read. A relocated Cargo target and a renamed workspace JUnit path passed the Pass 17 fixture.</td></tr>
+    <tr><td>Retry a rejected vector slot load</td><td><code>load_slots_into</code>, <code>load_slots_staged</code>, packed rows and step outcomes</td><td>Yes</td><td>The engine commits replacement games, setups and seeds after output preparation succeeds. Python publishes its staged rows and outcomes on success. Native writers own their external side effects.</td></tr>
+    <tr><td>Install an engine release and identify it in an evaluation</td><td><code>src/extension.rs</code>, staged sdist, wheel source bundle, evaluation fingerprint</td><td>Yes</td><td>The extension build entry point lives in the retained source inventory. The macOS development packaging probe exercised that path. The release matrix remains pending.</td></tr>
+    <tr><td>Choose where to build</td><td>Paired local timings, Cargo units, CPU-s, RSS and target size</td><td>Yes</td><td>The measurements support keeping the M4 Max and staggering heavy builds. The mini remains the first local overflow candidate after setup. The timings cover named workloads and give no wall-time comparison with another machine.</td></tr>
   </tbody>
 </table>
 
-<h2>Follow shared scenario changes to the tests that use them</h2>
+<h2>Let shared rules select the card batch</h2>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p><strong>Current.</strong> Cargo knows that card targets link the shared scenario crate. The planner's card-input path check is confined to the card workspace directory and active test roots. The general fallback omits card targets.</p>
+    <p><strong>Current.</strong> The card test package links Manabot's rules engine through <code>managym</code>. The planner fans out shared test support and configuration, then handles a rules implementation change through the generic fallback.</p>
     <lf-file path="managym/cards/Cargo.toml" lines="27-30"></lf-file>
-    <lf-diff path="scripts/verify_plan.py" lines="195-210"></lf-diff>
-    <lf-diff path="scripts/verify_plan.py" lines="254-266"></lf-diff>
+    <lf-diff path="scripts/verify_plan.py" lines="188-207"></lf-diff>
+    <lf-diff path="scripts/verify_plan.py" lines="257-269"></lf-diff>
   </slot>
   <slot name="after">
-    <p><strong>Recommended.</strong> A change anywhere in <code>managym/tests/support/</code> also adds the existing shared card batch. Keep the representative rules checks because those tests use the crate too. Use Cargo's active card targets and the same witness obligations as for a shared production card edit. The preview and receipt already represent that batch.</p>
-    <lf-file path="managym/tests/support/cards.rs" lines="20-45"></lf-file>
-    <lf-file path="managym/cards/tests/cards/kld.rs" lines="382-386"></lf-file>
+    <p><strong>Recommended.</strong> A shared rules or state change adds the existing card batch to the representative checks. Cargo supplies active targets, and the verifier applies the same per-target obligations it uses for shared card and scenario code. Keep a pure Theros edit focused on <code>ths</code> and a binding-only edit on its targeted Python checks.</p>
+    <lf-file path="managym/src/flow/decision.rs" lines="3237-3252"></lf-file>
+    <lf-file path="managym/cards/tests/cards/tla.rs" lines="4545-4554"></lf-file>
   </slot>
 </lf-component>
 
-<p>On the real checkout, planning <code>managym/tests/support/cards.rs</code>, <code>game.rs</code> or its manifest selected zero card targets. Planning <code>managym/cards/shared/src/lib.rs</code> selected 16. In a disposable Cargo workspace, the existing card batch passed with a working shared helper, failed at <code>lea::behavior</code> when only the helper's return value changed, and passed again after repair. Catalog and observability passed in all three runs. This tested the proposed batch with real nextest. The planner has yet to route the support edit into it.</p>
+<p>A disposable Cargo workspace tested the interaction with real nextest. With a broken rule and an edit to LEA, the current verifier passed its representative rules test and LEA and wrote a receipt. The existing whole-card batch failed <code>ice::shared_rule</code> in the same binary and left no passing receipt. Restoring the expected behavior passed under the same base and changed paths. The fixture used a small representative rules target and omitted Python. The Manabot Scry example was checked through the real planner without changing game behavior.</p>
 
-<p>Keep individual set edits narrow. The support crate is already a shared dependency, and a static map from functions to caller sets would have to follow indirect calls such as <code>Scenario</code> methods. The existing batch costs more when shared inputs change. A warm production-helper edit through that batch took 40.37 s in one M4 Max sample. The support-crate timing still needs measurement if it will drive a tighter selection.</p>
+<p>Keep the routing at the shared rules and state boundary. A per-mechanic map from Rust files to sets would need ongoing maintenance as cards adopt existing mechanics and call them indirectly. Expanding on every Rust edit would also rerun card targets for binding-only changes. The change is reversible and needs no receipt schema change. Measure the full checkout-to-receipt path for a seeded state-and-card edit before updating the machine estimate. Pass 17's 36.77 s warm test-support sample covers only the card batch, and the earlier state-and-card timings cover a single directed test.</p>
 
-<h2>Build and machine evidence</h2>
+<h2>What the build measurements support</h2>
 
-<p>On the M4 Max, fixing the seed destination cut the median fresh checkout to a directed pass from 11.87 s to 5.10 s. Whole-profile incremental shortened the repeat state-and-card test from 38.42 s to 17.39 s, while the unedited first Cargo test rose from 4.28 s to 39.42 s. Retaining the current profiles fits short-lived worktrees. Moving the Python boundary reduced a warm binding edit's <code>maturin develop</code> from 34.90 s to 8.54 s. The state-and-card comparison rebuilt the same number of Cargo units on both sides. Keep using the laptop and stagger heavy builds. The mini and rental options are estimates, and the matched-feature test-to-dev probe gives no timing for switching to the Python feature variant.</p>
+<p>On the M4 Max the corrected hook cut median checkout to a directed pass from 11.87 s to 5.10 s. Whole-profile incremental shortened a repeat state-and-card test from 38.42 s to 17.39 s, while the unedited first Cargo test rose from 4.28 s to 39.42 s. Retaining the current profiles fits fresh worktrees. The Python crate split cut a warm binding edit's <code>maturin develop</code> from 34.90 s to 8.54 s. The state-and-card comparison rebuilt the same number of units in both arms. Keep the measured laptop setup while release acceptance and Ubuntu timing are checked.</p>
 <lf-file path="docs/benchmarks/worktree-seeding.md" lines="9-22"></lf-file>
 <lf-file path="docs/benchmarks/engine-rebuild.md" lines="13-26"></lf-file>
 <lf-file path="docs/benchmarks/engine-rebuild.md" lines="96-112"></lf-file>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Check the card scenarios that use shared test support" recommendation="Fix here">
-  <p>The branch owns local diff routing and already batches shared card changes. Apply that batch to the test-support crate as well. Exercise a support-only edit with a failure in a card target, then restore the helper and rerun the same scope. The failed run should leave no passing receipt. Keep set-only edits on their current path.</p>
+<lf-component name="decision" id="f1" title="1. Check card behavior when shared rules change" recommendation="Fix here">
+  <p>The branch owns the shared-input routing. Apply the existing batch to rules implementation and state inputs, including their Cargo manifests and the Rust lockfile. Preserve the targeted routes for bindings and observation work. Test a rules-only change and a rules-plus-set change, with a regression in an untouched set that prevents a passing receipt. Measure the seeded state-and-card route through the receipt.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Give the CI test run and its consumers one report path" recommendation="Fix here">
-  <p>The new guard reads a conventional target-relative path while the producer follows nextest's configuration. In a clean fixture with a relocated target and an absolute JUnit output, real nextest passed and the guard accepted that report. The same guard failed to open the workflow's hard-coded path. Let the Rust job allocate one fresh report path and tell nextest, the guard and the upload step which path to use. Deriving a path after the run would require both Cargo's target metadata and nextest's effective configuration, and still needs a way to identify the current run's report.</p>
-  <lf-file path="managym/.config/nextest.toml" lines="13-15"></lf-file>
-  <lf-file path=".github/workflows/ci.yml" lines="93-108"></lf-file>
+<lf-component name="decision" id="f2" title="2. Run developer-tool tests on source-only changes" recommendation="Fix here">
+  <p>The branch adds or extends both tools and their infra suites. The CI selector returns <code>python_unit=false</code> and <code>integration=true</code> for each script alone. Route edits to either script to Python Unit, where the tests already run, and assert both source-only routes in the selector tests. Preserve the Rust gate for the card ownership script used there.</p>
+  <lf-diff path="scripts/verify_plan.py" lines="243-250"></lf-diff>
+  <lf-diff path=".github/ci/select-tests.sh" lines="30-35"></lf-diff>
+  <lf-file path=".github/ci/select-tests.sh" lines="65-71"></lf-file>
+  <lf-file path=".github/workflows/ci.yml" lines="145-153"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Deliver the nested target hook through Loopflow" recommendation="File Task">
-  <p>LOO-1142 owns the hook. The local Machine patch reports <code>managym/target</code> and the daemon has loaded this worktree. The upstream Task status could not be resolved from this checkout. Acceptance needs an installed upstream release, a fresh checkout, and measured Cargo reuse at its actual target. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a></p>
+<lf-component name="decision" id="f3" title="3. Deliver nested target discovery through Loopflow" recommendation="File Task">
+  <p>LOO-1142 owns the installed checkout hook in Loopflow and is unstarted. Manabot documents the local Machine patch and has paired measurements from it. Acceptance still needs the released hook installed, followed by a fresh checkout with the correct seed location and measured Cargo reuse. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a></p>
 </lf-component>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Shared test support">
-  <p>How should a change to the test-support crate reach the card scenarios?</p>
-  <button data-value="a">1a. Add the existing card batch to the representative rules checks (recommended)</button>
-  <button data-value="b">1b. Track and maintain which scenarios use each helper</button>
+<div data-choice="q1" data-label="1. Shared rules verification">
+  <p>How should local verification cover card scenarios after a shared rules or state edit?</p>
+  <button data-value="a">1a. Add the existing card batch and time the full run (recommended)</button>
+  <button data-value="b">1b. Keep the directed local run and leave cross-set behavior to the PR gate</button>
 </div>
 
-<div data-choice="q2" data-label="2. CI report ownership">
-  <p>Who should choose the report path for the Rust job?</p>
-  <button data-value="a">2a. Let the job allocate one path and pass it to all three users (recommended)</button>
-  <button data-value="b">2b. Resolve the path from Cargo and nextest configuration after the run</button>
+<div data-choice="q2" data-label="2. Developer-tool CI">
+  <p>Which CI jobs should a source-only change to the verifier or benchmark select?</p>
+  <button data-value="a">2a. Python Unit, which runs their infra tests (recommended)</button>
+  <button data-value="b">2b. Python Unit and Integration</button>
 </div>
