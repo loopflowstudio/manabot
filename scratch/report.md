@@ -698,6 +698,32 @@ passed against the existing CPython 3.13 extension, including the frozen Arena
 v1 frame hash. Four Academy board checks passed for hand visibility and
 offer placement.
 
+## Publication verification
+
+The ledger classifies all 278 examples. Of the 144 MTG-588 left open,
+92 have executable witnesses and 52 name missing mechanics. Three inherited
+witnesses remain ignored under MTG-611 and MTG-612.
+
+Rules, Scryfall shell conformance, and semantic conformance passed 312 tests.
+The card suite passed all 1,708 selected tests. Disabling incremental
+compilation resolved a macOS linker error and exposed the Motorist witness's
+old assumption that a reserved creature taps immediately.
+The witness now checks that both Motorists stay untapped during selection and
+that the chosen contributors tap when crew commits.
+
+The CPython 3.13 release extension rebuilt successfully. Across 202 Python
+checks, 200 passed on the first run, including the pinned pilot, saved
+observation archives, Academy demos and both authored-match receipts. The two
+LLM text inventory checks were missing entries for double-faced orientation
+and previous-turn cast counts, which the text already renders. All 14 selected
+inventory and turn checks passed after the entries were added. The public API
+snapshot matched. All 585 Academy board and protocol tests passed, and Svelte
+reported zero errors and warnings.
+
+The changed test passes rustfmt. The workspace format check identifies
+inherited lines, and strict Clippy reports four diagnostics on declarations
+already present in the base.
+
 ## Remaining mechanics
 
 The 84 `needs` rows reference 70 mechanics. The 52 MTG-589 rows reference

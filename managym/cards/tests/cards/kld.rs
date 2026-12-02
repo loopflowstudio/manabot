@@ -469,7 +469,7 @@ fn cr_208_3a_veteran_motorist_pumps_a_noncreature_vehicle() {
         Err(SemanticError::StaleRevision { .. })
     ));
     assert_eq!(witness(s.game()), before);
-    assert!(tapped(&s, motors[0]));
+    assert!(motors.iter().all(|&motorist| !tapped(&s, motorist)));
     assert!(s.game().state.stack_objects.is_empty());
     let offers = s.game().semantic_decision_frame().unwrap().offers;
     assert!(offers.iter().any(|offer| offer.label == "Finish crewing"));
@@ -485,6 +485,7 @@ fn cr_208_3a_veteran_motorist_pumps_a_noncreature_vehicle() {
             let last_tap = selection_command(&line, second);
             line.game_mut().execute_semantic_command(&last_tap).unwrap();
         }
+        assert!(tapped(&line, motors[0]));
         assert_eq!(tapped(&line, motors[1]), count == 2);
         while line.action_space().kind == ActionSpaceKind::OrderTriggers {
             line.step_action(0);
