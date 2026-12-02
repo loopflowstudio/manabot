@@ -34,3 +34,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     Python check and linked extension once per arm, then alternate the three
     binding edits in those checkouts. Use fresh seeded checkouts for each
     state-and-card sample.
+12. **Machine comparison**: estimate overlapping builds from the measured
+    serial CPU-s and wall time. Start the 8-core mini at one heavy build after
+    cleanup and cache setup. Compare the USD list price of a packed 4-core,
+    16 GiB Modal Sandbox with a persistent 8-core NVMe Linux host as a budget
+    reference. Checkout-to-pass times on the mini and rentals are unmeasured.

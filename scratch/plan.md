@@ -1,9 +1,10 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–3 verified target seeding, retained the shipped
-Cargo profiles, and kept the measured Python crate split. Pass 4 compares
-build machines using the recorded CPU time, RSS, and disk use. The concept
-review choices are marked **[review]**.
+Status 2026-12-01: All four passes are complete. Target seeding, the retained
+Cargo profiles, and the Python crate split are documented with receipts.
+The build machine recommendation keeps the M4 Max as the default and uses the
+mini as the first overflow option once prepared. Ubuntu timing remains for CI.
+The concept review choices are marked **[review]**.
 
 ## Done when
 
@@ -112,13 +113,9 @@ review choices are marked **[review]**.
 ### Pass 3 — Done
 - `bbb484158`, `308893350`, `64ab260b2`: moved the Python entry point and policy input up while keeping engine-owned deck and format methods in place. Binding-only check and develop medians fell from 9.61 → 1.93 s and 34.90 → 8.54 s. All six state-and-card tests passed with identical Cargo unit counts, and the empty-target comparison built both arms. Example checks, wheel provenance and 164 focused Python tests passed. Strict Clippy and formatting reported existing violations. [Report and receipts](../docs/benchmarks/engine-rebuild.md).
 
-### Pass 4 — Machine recommendation and docs
-- From Pass 1–3 CPU-s, wall s, peak RSS and target bytes: laptop >2 concurrent
-  Tasks (CPU-s / 16 cores, disk headroom), `mini` estimate plus prerequisites
-  (disk cleanup, rustc upgrade, sccache, 16 GB → 1–2 concurrent builds), Modal
-  hourly vs. a monthly dedicated server with persistent cache (current published
-  prices, break-even hours). Recommendation → PR description + Infrastructure Wave memory.
-- Note in closeout that Pass 1 delivers MTG-264's warm-Rust-build half.
+### Pass 4 — Done
+- Keep three or more Tasks on the M4 Max and stagger overlapping heavy builds. Prepare `mini-heart` for one overflow build at a time before renting. Compare occasional Modal use at USD 0.95184/h against the USD 198/month OVHcloud Advance-2 (208 h/month, plus setup). Keep the build machine section of the PR description through publication. [Infrastructure Wave memory](../.lf/wave/infrastructure/MEMORY.md#rust-build-capacity-mtg-587-2026-12-01)
+- Pass 1 covers MTG-264's warm-Rust-build work on this Machine. The remaining MTG-264 work is diff-scoped verification. LOO-1142 tracks the upstream hook change.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
