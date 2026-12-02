@@ -9,9 +9,10 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–5 are committed. Pass 5 closes the four gaps in the second concept
-review (`scratch/concept-review.page.html`, 1d49eabab). The run-record paths
-remain open for ship-review.
+Passes 1–5 are committed. The third concept review
+(`scratch/concept-review.page.html`, c4ddf679c, reviewing 2e3ff0fca) found
+three in-scope gaps in the run record; pass 6 fixes them. Everything else in
+the review is aligned.
 
 ## User-visible outcome
 
@@ -161,6 +162,54 @@ a genuinely changed backend still conflicts. Implement checks
 - Install inputs before committing the attempt. Local publication uses
   atomic replacement or rename from hidden staging paths.
 
+### Third review: records must carry their run's identity at fetch time
+
+Review repros (c4ddf679c, all on 2e3ff0fca):
+
+1. **Parent records leak into a child.** Etude copies the parent's whole `out/`
+   into a child and publishes it even when the child fails. A child whose
+   resume was refused (changed horizon) published the parent's `config.json`
+   and `attempts/0.json` as its own; after a successful retry the child wrote
+   `config.json` and `attempts/1.json`, but `attempts/0.json` still belonged
+   to the parent. Owner filtering inside the writer cannot help a child that
+   never reaches the writer.
+2. **Policy locator without a retrievable copy.** A warm-started
+   `fresh_iteration` from a standalone producer (no published output
+   membership) recorded `review/producer`, the raw key and a `file:` URI and
+   wrote no companion; moving the producer file made the record unusable.
+3. **Refused admission publishes the child's state archive.** After restore,
+   an injected root-replay refusal stopped admission, yet Etude published the
+   five members of `inputs/state-<sha256>/` (~4 MB Gray Ogre) with no attempt
+   referring to them.
+
+Decisions (review recommendations, taken for a headless run; *for review*):
+
+- **Address-scoped record paths.** Write each Etude run's records under
+  `out/runs/<experiment>/<run>/config.json` and
+  `out/runs/<experiment>/<run>/attempts/<start_update>.json`, where the
+  segments come from `run_address(...)` (`run_record.py:20`). The writer
+  finds the first committed attempt only in its own directory; a missing child
+  config means the child has not been admitted. Content-addressed inputs stay
+  at `out/inputs/…` (shared, dedup by digest). `fresh_iteration` without an
+  Etude run uses `out/` itself as scope (no `runs/` segment). Delete the
+  owner filtering in `first_attempt`/`write_run_record` that this replaces.
+  *Passed over:* deleting inherited files at self_play start (fails when setup
+  dies before the loop) and fetch-time owner checks (every consumer must
+  repeat them).
+- **Policies always get a companion.** Always install
+  `out/inputs/policy-<sha256>.safetensors` from the admitted snapshot (existing
+  install path, dedup by checksum); record the Etude `Input` locator and
+  producer coordinates beside it as provenance when verified. Drop the
+  "locator instead of companion" branch — no durable-locator check exists in
+  Etude 0.5.1, and a verified local file is not a retrievable one. Cost: one
+  retained copy per selected policy.
+- **Stage the inherited state until admission.** `retain_state`
+  (`self_play.py:1206`) copies into a hidden staging dir under `out/`
+  (dot-prefixed, not published) and restores from that copy; after root
+  validation, install it to `inputs/state-<sha256>/` with `os.replace`
+  immediately before `write_run_record`. A refused admission leaves only the
+  hidden staging dir (remove it on refusal).
+
 ### Unchanged
 
 - Public API snapshot: `scripts/public_api.py` records field presence and
@@ -181,6 +230,20 @@ a genuinely changed backend still conflicts. Implement checks
 - Pass 3 `736a319c1`: full attempt settings and reward, implicit/declared clocks, snapshot requirements, continued parent's save.
 - Pass 4 `55b8ed578`: exact raw/EMA policy bytes via verified Etude keys, checksum companions otherwise; fresh deck-belief iteration fits and publishes.
 - Pass 5 `209a7cb06` binds policy loading and receipts, commits attempts before config, retains the child's starting save, and documents snapshot dependencies.
+- **Pass 6 (next):** the three third-review fixes above, in
+  `manabot/training/state/run_record.py`, `manabot/training/loops/self_play.py`
+  (and `fresh_iteration`'s writer), plus docs (`docs/training.md`,
+  `docs/experiments.md`, `manabot/README.md`, `AGENTS.md` run-record sentence:
+  "commits `out/attempts/<start_update>.json` … `out/config.json`" →
+  address-scoped paths). Tests to add/change in
+  `tests/training/test_self_play_loop.py`: (a) parent trains to update 1, child
+  with changed horizon is refused, retry succeeds — parent and child
+  addresses each fetch their own config and attempts, child dir has none of the
+  parent's; (b) warm start from a producer whose directory is then removed —
+  the record's companion still loads and matches the checksum; (c) injected
+  root-replay refusal after restore leaves no `inputs/state-*` member. Rerun
+  the targeted Torch tests from pass 5 and the local CLI smoke. Teaches
+  whether the address-scoped layout stays readable for the demo.
 
 The targeted Torch run passed 29 tests covering admission, warm starts,
 teacher resume and stop boundaries. The retained-state storage case passed
@@ -203,8 +266,8 @@ uv run pytest tests/model/test_pinned_pilot.py tests/test_public_api_contract.py
 ```
 
 Demo: `uv run etude train manabot/recipes/local.py`, then open
-`out/config.json` (`"attention_qk_norm": true`, `"logit_z_loss": 0.0001`, …),
-`out/attempts/0.json`, and the first policy's header.
+`out/runs/<experiment>/<run>/config.json` (`"attention_qk_norm": true`,
+`"logit_z_loss": 0.0001`, …), `…/attempts/0.json`, and the first policy's header.
 
 ## Deferred findings
 
@@ -224,15 +287,19 @@ Demo: `uv run etude train manabot/recipes/local.py`, then open
   a save has `Counts.learning` and there is no earlier attempt for this run address.)
 - `learner_digest` treated as new evidence version.
 - `RunSettings`/`SelfPlayRecipe` keep `exclude_if`; explicitness lives in the run record.
-- Each attempt carries complete resolved settings (review Q1); durable Etude
-  locator for policies with companion fallback (review Q2).
+- Each attempt carries complete resolved settings (review Q1).
+- Policies always retain a checksum companion; the Etude locator is provenance
+  only (third review Q2).
+- Record paths carry the run address even when fetching from that run
+  (third review Q1).
 - Continued runs retain their exact inherited save; ordinary retries keep
   rolling retention (second review Q1).
 - `config.json` is a view of the earliest committed attempt (second review Q2).
-- Run record layout: `config.json` + `attempts/<start_update>.json` +
+- Run record layout: `runs/<experiment>/<run>/config.json` +
+  `runs/<experiment>/<run>/attempts/<start_update>.json` +
   `inputs/decks-<digest>.json` / `inputs/policy-<sha256>.safetensors` /
   `inputs/state-<sha256>/`. This is
   the first version future readers rely on — confirm the path form before ship.
-- **Continued child runs.** When Etude hands the parent output to a child, the
-  child writes its own `config.json` after validating roots. Ownership comes
-  from `run.address`; a same-run resume keeps the original bytes.
+- **Continued child runs.** A child inherits the parent's `runs/…/<parent>/`
+  records untouched and writes its own under its address after validating
+  roots; a same-run resume keeps the original bytes.
