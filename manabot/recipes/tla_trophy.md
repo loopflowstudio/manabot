@@ -54,11 +54,15 @@ Full-run `tla-v3` guard readings on a two-slot Colab L4 are pending.
 - **Retained controls.** The trial template selects the `tla-v2` comparison available at `tla-v3` promotion. Its `MEDIUM` controls trained `w160l8` with two epochs and were scored against the `native-v4` heuristic. Its `LARGE` baseline comes from `tla-v1` (`w160l8`, `native-v3`). Candidate-only trials compare the full recipe against those pins. A future `w384l8` control set needs its own comparison version. [Running a trial](../../docs/experiments.md#running-a-trial)
 - **Extending scored trials.** Evaluate and report from the trial's recorded
   revision to keep its original environment. For the pinned corpus and
-  catalog, the standing scorer with policy catalog admission has source digest
+  catalog, the standing scorer that pairs by verified corpus position has source
+  digest `d74a204f10b90284c31ee9eabc9f24a4b19206824502a7488c1f3e3f16908cc0`
+  and environment identity
+  `d7134ee670e349ce08d183821156168e53200f1386a54187305cca1cb19489b6`.
+  Each completed match records the loaded engine fingerprint and the inference
+  backend and device. The scorer at `72102c221` used source digest
   `bff047de140c73cdd04e471aeaedb0522e7075053651f0de9099184ca9f6144b`
   and environment identity
   `a7cabd3b7ccd43dabcf2b6a8fe3b2601cc01708c48e78e3cfed8f0668481af0b`.
-  Each completed match records the loaded engine fingerprint.
   At `8ef95c2ef`, the scorer with corpus admission used source digest
   `6783d69c249ba3ade7decfa929c51394a33685bf2ca8516ee06bef5b0bb64274`
   and environment identity

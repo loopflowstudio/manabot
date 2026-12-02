@@ -456,9 +456,12 @@ commit with `--revision`, leaving the finished `MEDIUM` file untouched. The
 launch revision supplies the whole source tree, so a file copied into today's
 checkout would train today's recipe. Evaluate and report an existing scored
 trial from its recorded checkout to use its original evaluator environment.
-New standing trials verify the held-out corpus against its pinned SHA-256
-before pairing. The environment records the scoring sources and card catalog.
-Etude stores the loaded engine fingerprint with each completed match.
+New standing trials verify the corpus against its pinned SHA-256 and resolve
+each deal by position in the held-out split. If either selected pool contains
+unsupported cards, the match reports the pool ID and card names. Other deals
+keep their assigned pools. The environment records the scoring sources and
+card catalog. Each completed match stores the loaded engine fingerprint and
+the policy's inference backend and device.
 Budget roughly USD 1 for retraining the first 400 updates. Evaluation starts
 at the first checkpoint on the `LARGE` grid, and a failed run can still have an
 equal-time overlap endpoint.

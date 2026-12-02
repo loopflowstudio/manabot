@@ -1076,6 +1076,10 @@ Etude evaluation tables use `seat` for the participant's index in
 `Match.players`, and `game_seat` for its native game seat (0 is on the play).
 Store loaded runtime fingerprints in `Result.execution`. Etude persists that
 field on completed matches outside the portable environment and match keys.
+Record inference backend and device from the selection that supplies the
+worker's policy cache. Standing TLA deal positions address the digest-verified
+held-out split. Resolve those positions before checking the selected pools for
+card support.
 Join results to `seats` on `(run, match, seat)` and to `players` on `player`;
 group native play/draw reports by `game_seat`. Etude's conversion owns the
 historical `player`/`seat` column rename; never rewrite retained tables for it.

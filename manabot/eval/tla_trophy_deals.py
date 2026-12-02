@@ -1,6 +1,7 @@
 """Play standing TLA trophy deals through the batched, replay-checked arena.
 
-Deal configs and pool order fix the crossed deck and seat assignments.
+Deal configs address the verified held-out corpus order. The selected pools
+must be playable in the loaded catalog.
 The worker and its playing helpers define the Etude evaluation environment.
 """
 
@@ -13,6 +14,8 @@ from etude.eval.records import Code, Environment, Match
 from etude.eval.result import Emit, Result, Tables
 from pydantic import Field
 
+from manabot.eval.agent_loader import select_device
+from manabot.eval.agents import resident_policies
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
 from manabot.infra.identity import StrictModel
@@ -23,7 +26,8 @@ from manabot.recipes.tla_trophy_pools import (
     corpus_input,
     corpus_path,
     deck,
-    read_playable_pools,
+    read_pools,
+    unsupported_pool_cards,
 )
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.matchup import DeckMatchup
@@ -62,6 +66,12 @@ def held_out_pairing(
     arena: str = "tla-trophies",
 ) -> PairingSpec:
     first, second = pools[deal.first], pools[deal.second]
+    for pool in (first, second):
+        unsupported = unsupported_pool_cards(pool)
+        if unsupported:
+            raise ValueError(
+                f"pool {pool.id} has unsupported cards: {', '.join(unsupported)}"
+            )
     matchup = DeckMatchup(
         population_sha256=corpus_sha256,
         entries=(first.id, second.id),
@@ -85,8 +95,14 @@ def trophy_heuristic(version: str | None) -> Code:
 
 def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
     corpus_sha256 = corpus_input().sha256
-    pools = read_playable_pools(corpus_path(), corpus_sha256, "held_out")
-    fingerprints = process_fingerprints()
+    pools = read_pools(corpus_path(), corpus_sha256, "held_out")
+    target = select_device()
+    policies = resident_policies(target)
+    execution = {
+        **process_fingerprints(),
+        "backend": "mlx" if target == "mlx" else "torch",
+        "device": "mps" if target == "mlx" else target,
+    }
 
     def pairing_spec(match: Match[Deal]) -> PairingSpec:
         return held_out_pairing(
@@ -95,10 +111,10 @@ def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
 
     def emit_result(match: Match[Deal], result: Tables | Result | Exception) -> None:
         if isinstance(result, Result):
-            result = replace(result, execution={**result.execution, **fingerprints})
+            result = replace(result, execution={**result.execution, **execution})
         emit(match, result)
 
-    play_deals(matches, emit_result, pairing_spec)
+    play_deals(matches, emit_result, pairing_spec, policies=policies)
 
 
 def scoring_sources() -> list[Path]:
