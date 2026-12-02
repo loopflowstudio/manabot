@@ -260,6 +260,7 @@ def write_card_report(root: Path, *, observability: bool = True) -> Path:
 def nextest_report(command: tuple[str, ...]) -> Path:
     assert command[1:3] == ("nextest", "run")
     assert command[command.index("--profile") + 1] == "ci"
+    assert command.count("--ignore-default-filter") == 1
     assert command[-2] == "--tool-config-file"
     config_path = Path(command[-1].removeprefix("manabot:"))
     config = tomllib.loads(config_path.read_text())
@@ -376,10 +377,14 @@ def test_benchmark_check_runs_selected_targets_and_requires_named_passes(
     checkout = card_checkout
     monkeypatch.setenv("CARGO_TARGET_DIR", str(checkout / "managym/target"))
     report_name = "reports/rust-checks.xml"
-    profile = "[profile.ci]\nfail-fast = false\n"
-    junit_config = f'[profile.ci.junit]\npath = "{report_name}"\n'
-    local_config = profile + junit_config
-    write_source(checkout, NEXTEST_CONFIG, local_config)
+    extra_test = "extra_footprint_test"
+    write_source(
+        checkout,
+        NEXTEST_CONFIG,
+        "[profile.ci]\nfail-fast = false\n"
+        f"default-filter = 'not test(={extra_test})'\n"
+        f'[profile.ci.junit]\npath = "{report_name}"\n',
+    )
     output = checkout / ".cache/github-output"
     runner_temp = checkout / ".cache/runner-temp"
     runner_temp.mkdir(parents=True)
@@ -424,7 +429,6 @@ def test_benchmark_check_runs_selected_targets_and_requires_named_passes(
     (checkout / ALLOCATION_SOURCE).write_text(allocation + "// touched\n")
     footprint = checkout / FOOTPRINT_SOURCE
     second_harness = f"#[test]\nfn {second_required}() {{}}\n"
-    extra_test = "extra_footprint_test"
     extra_harness = f"#[test]\nfn {extra_test}() {{ assert_eq!(1, 2); }}\n"
     footprint.write_text(FOOTPRINT_HARNESS + second_harness + extra_harness)
     local = gate[:-1]
@@ -453,13 +457,15 @@ def test_benchmark_check_runs_selected_targets_and_requires_named_passes(
     assert argv[argv.index("--test") + 1] == "content_pack_clone_allocations"
     assert argv[argv.index("--example") + 1] == "bench_footprint"
     assert "-E" not in argv
-    assert "--ignore-default-filter" not in argv
+    assert argv.count("--ignore-default-filter") == 1
 
-    assert subprocess.run(local_run, cwd=checkout, check=False).returncode == 100
+    failed_local = subprocess.run(
+        local_run, cwd=checkout, capture_output=True, text=True
+    )
+    assert failed_local.returncode == 100
+    assert shlex.join(argv) + " " in failed_local.stdout
     assert not receipt.exists()
 
-    ci_config = profile + f"default-filter = 'not test(={extra_test})'\n" + junit_config
-    write_source(checkout, NEXTEST_CONFIG, ci_config)
     assert subprocess.run(gate, cwd=checkout, check=False).returncode == 100
     failed_report = published_junit(output, runner_temp, report_name)
     required_passes = {binary: set(tests) for binary, tests in requirements.items()}
@@ -487,7 +493,6 @@ def test_benchmark_check_runs_selected_targets_and_requires_named_passes(
         ),
     ):
         footprint.write_text(original_harness + additional_harness + repaired_extra)
-        write_source(checkout, NEXTEST_CONFIG, local_config)
         rejected = subprocess.run(
             local_run, cwd=checkout, capture_output=True, text=True
         )
@@ -511,7 +516,6 @@ def test_benchmark_check_runs_selected_targets_and_requires_named_passes(
 
     footprint.write_text(FOOTPRINT_HARNESS + second_harness + repaired_extra)
     subprocess.run(local_run, cwd=checkout, check=True)
-    write_source(checkout, NEXTEST_CONFIG, ci_config)
     output.unlink()
     ci = subprocess.run(gate, cwd=checkout, check=True, capture_output=True, text=True)
     repaired_report = published_junit(output, runner_temp, report_name)
@@ -530,7 +534,8 @@ def test_benchmark_check_runs_selected_targets_and_requires_named_passes(
     assert executed["cwd"] == planned["cwd"]
     assert executed["argv"][:-2] == argv
     assert executed["argv"][-2] == "--tool-config-file"
-    assert shlex.join([*argv, "--ignore-default-filter"]) + " " in ci.stdout
+    assert shlex.join(argv) + " " in ci.stdout
+    assert executed["argv"][-1] not in failed_local.stdout
     assert executed["argv"][-1] not in ci.stdout
 
 
@@ -641,29 +646,21 @@ def test_config_edits_apply_ci_policy_before_writing_a_receipt(
     receipt = root / ".cache/verify-plan.json"
     env = {**os.environ, "CARGO_BUILD_JOBS": "2"}
 
-    for policy, status in (
-        (f"[profile.ci]\ndefault-filter = 'not test(={witness})'\n", 1),
-        (
-            "[[profile.ci.overrides]]\n"
-            f"filter = 'test(={witness})'\n"
-            'slow-timeout = { period = "20ms", terminate-after = 1 }\n',
-            100,
-        ),
-    ):
-        config.write_text(original + "\n" + policy)
-        assert verify_plan.changed_paths(root, base) == (NEXTEST_CONFIG,)
-        verify_plan.execute_rust_check(root, rules, env)
-        verify_plan.execute_rust_check(
-            root, verify_plan.CardCheck(ALL_CARD_SELECTIONS), env
-        )
-        if status == 1:
-            with pytest.raises(ValueError, match=witness):
-                verify_plan.run(root, base)
-        else:
-            with pytest.raises(subprocess.CalledProcessError) as failure:
-                verify_plan.run(root, base)
-            assert failure.value.returncode == status
-        assert not receipt.exists()
+    config.write_text(
+        original
+        + "\n[[profile.ci.overrides]]\n"
+        + f"filter = 'test(={witness})'\n"
+        + 'slow-timeout = { period = "20ms", terminate-after = 1 }\n'
+    )
+    assert verify_plan.changed_paths(root, base) == (NEXTEST_CONFIG,)
+    verify_plan.execute_rust_check(root, rules, env)
+    verify_plan.execute_rust_check(
+        root, verify_plan.CardCheck(ALL_CARD_SELECTIONS), env
+    )
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        verify_plan.run(root, base)
+    assert failure.value.returncode == 100
+    assert not receipt.exists()
 
     report_name = "reports/rust-checks.xml"
     renamed = original.replace("junit.xml", report_name)
@@ -1072,7 +1069,7 @@ def test_required_witness_cannot_disappear(
 
 
 @pytest.mark.usefixtures("require_nextest")
-@pytest.mark.parametrize("excluded", ("removed", "ignored", "filtered"))
+@pytest.mark.parametrize("excluded", ("removed", "ignored"))
 def test_exact_effect_witness_must_pass_in_local_and_ci_reports(
     card_checkout: Path, monkeypatch: pytest.MonkeyPatch, excluded: str
 ) -> None:
@@ -1084,19 +1081,17 @@ def test_exact_effect_witness_must_pass_in_local_and_ci_reports(
     source = root / OBSERVABILITY_TEST
     behavior = "#[test]\nfn other_observability_test() {}\n"
     config = root / NEXTEST_CONFIG
-    original_config = config.read_text()
-    if excluded == "filtered":
-        config.write_text(
-            f"[profile.default]\ndefault-filter = 'not test(={EFFECT_WITNESS})'\n"
-            + original_config
-        )
+    config.write_text(
+        f"[profile.default]\ndefault-filter = 'not test(={EFFECT_WITNESS})'\n"
+        + config.read_text()
+    )
     subprocess.run(
         ("cargo", "generate-lockfile", "--offline"), cwd=workspace, check=True
     )
     verify_plan.git(root, "add", "managym/Cargo.lock", NEXTEST_CONFIG)
     commit(root)
     witness = {"removed": "", "ignored": "#[ignore]\n" + EFFECT_WITNESS_SOURCE}
-    source.write_text(behavior + witness.get(excluded, EFFECT_WITNESS_SOURCE))
+    source.write_text(behavior + witness[excluded])
 
     receipt = root / ".cache/verify-plan.json"
     write_source(root, ".cache/verify-plan.json", '{"result": "passed"}')
@@ -1107,7 +1102,7 @@ def test_exact_effect_witness_must_pass_in_local_and_ci_reports(
         verify_plan.run(root, "HEAD")
     assert not receipt.exists()
 
-    command = card_tests.card_command("run", ALL_CARD_SELECTIONS)
+    command = verify_plan.CardCheck(ALL_CARD_SELECTIONS).command().argv
     report = target / "nextest/ci/junit.xml"
     subprocess.run(command, cwd=workspace, check=True)
     assert card_tests.junit_passes(report)["managym-cards::observability"] == {
@@ -1116,10 +1111,6 @@ def test_exact_effect_witness_must_pass_in_local_and_ci_reports(
     with pytest.raises(ValueError, match=error):
         card_tests.check_catalog(root, report)
 
-    if excluded == "filtered":
-        config.write_text(original_config)
-        verify_plan.git(root, "add", NEXTEST_CONFIG)
-        commit(root)
     source.write_text(behavior + EFFECT_WITNESS_SOURCE)
     verify_plan.run(root, "HEAD")
     result = json.loads(receipt.read_text())
@@ -1139,6 +1130,7 @@ def test_exact_effect_witness_must_pass_in_local_and_ci_reports(
     report.unlink()
     subprocess.run(command, cwd=workspace, check=True)
     card_tests.check_catalog(root, report)
+    card_tests.check_catalog(root)
 
 
 def test_required_witness_may_move_with_its_cargo_target(card_checkout: Path) -> None:
@@ -1319,6 +1311,30 @@ def test_benchmark_edits_select_only_the_affected_check(
     assert isinstance(benchmark, verify_plan.RustCheck)
     assert benchmark.features == ("benchmark",)
     assert benchmark.required_tests == {binary: tuple(BENCHMARK_REQUIREMENTS[binary])}
+
+
+def test_benchmark_only_inputs_need_no_ordinary_route(
+    card_checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = "managym/tests/additional_benchmark.rs"
+    implementation = "managym/src/additional_benchmark.rs"
+    write_source(card_checkout, harness, "#[test]\nfn required_test() {}\n")
+    write_source(card_checkout, implementation, "// Feature-only implementation\n")
+    target = verify_plan.BenchmarkTarget(
+        "test",
+        "additional_benchmark",
+        ("required_test",),
+        benchmark_only_inputs=(harness, implementation),
+    )
+    monkeypatch.setattr(
+        verify_plan, "BENCHMARK_TARGETS", (*verify_plan.BENCHMARK_TARGETS, target)
+    )
+
+    plan = verify_plan.build_plan(card_checkout, (harness, implementation))
+
+    assert plan.rust == (verify_plan.benchmark_check((target,)),)
+    assert plan.wider == plan.python == ()
+    assert plan.cargo_metadata is None
 
 
 def test_binding_edit_selects_only_snapshot_checks(card_checkout: Path) -> None:

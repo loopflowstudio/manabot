@@ -22,6 +22,7 @@ CARGO_METADATA_ARGS = (
     "--format-version",
     "1",
 )
+NEXTEST_CI_ARGS = ("--profile", "ci", "--ignore-default-filter")
 CARD_ROOT = CARGO_WORKSPACE / "cards"
 CARD_PACKAGE = "managym-cards"
 CATALOG_MODULES = {
@@ -275,8 +276,7 @@ def nextest_command(
         "nextest",
         action,
         "--locked",
-        "--profile",
-        "ci",
+        *NEXTEST_CI_ARGS,
         "--cargo-profile",
         "test",
         *options,

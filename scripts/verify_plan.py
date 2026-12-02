@@ -152,26 +152,16 @@ def engine_tests(filterset: str, *, required_tests: tuple[str, ...] = ()) -> Rus
 
 
 ALLOCATION_TEST = "content_pack_clone_allocations_do_not_scale_with_definition_bytes"
-ALLOCATION_SOURCE = "managym/tests/content_pack_clone_allocations.rs"
-ALLOCATION_PATHS = {
-    ALLOCATION_SOURCE,
-    "managym/src/flow/game.rs",
-    "managym/state/src/game_object.rs",
-    "managym/src/allocator.rs",
-}
 FOOTPRINT_TEST = "tests::bank_admission_includes_both_roots_and_inline_storage"
-FOOTPRINT_PATHS = {
-    "managym/examples/bench_footprint.rs",
-    "managym/src/benchmark_footprint.rs",
-}
 
 
 @dataclass(frozen=True)
 class BenchmarkTarget:
     kind: Literal["test", "example"]
     target: str
-    paths: set[str]
     required_tests: tuple[str, ...]
+    benchmark_only_inputs: tuple[str, ...]
+    shared_inputs: tuple[str, ...] = ()
 
     def binary_id(self) -> str:
         prefix = "example/" if self.kind == "example" else ""
@@ -180,9 +170,25 @@ class BenchmarkTarget:
 
 BENCHMARK_TARGETS = (
     BenchmarkTarget(
-        "test", "content_pack_clone_allocations", ALLOCATION_PATHS, (ALLOCATION_TEST,)
+        "test",
+        "content_pack_clone_allocations",
+        (ALLOCATION_TEST,),
+        benchmark_only_inputs=("managym/tests/content_pack_clone_allocations.rs",),
+        shared_inputs=(
+            "managym/src/flow/game.rs",
+            "managym/state/src/game_object.rs",
+            "managym/src/allocator.rs",
+        ),
     ),
-    BenchmarkTarget("example", "bench_footprint", FOOTPRINT_PATHS, (FOOTPRINT_TEST,)),
+    BenchmarkTarget(
+        "example",
+        "bench_footprint",
+        (FOOTPRINT_TEST,),
+        benchmark_only_inputs=(
+            "managym/examples/bench_footprint.rs",
+            "managym/src/benchmark_footprint.rs",
+        ),
+    ),
 )
 
 
@@ -305,7 +311,6 @@ def is_rules_input(path: str) -> bool:
     return path.startswith("managym/state/") or (
         path.startswith("managym/src/")
         and path.endswith(".rs")
-        and path not in FOOTPRINT_PATHS
         and path != "managym/src/extension.rs"
         and not path.startswith(
             ("managym/src/python/", "managym/src/policy_input/", "managym/src/agent/")
@@ -321,26 +326,31 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     wider = []
     card_sources: dict[str, Path] = {}
     cargo_metadata = None
-    shared_test_config = not SHARED_TEST_CONFIG.isdisjoint(changed)
+    benchmark_only_inputs = {
+        path for target in BENCHMARK_TARGETS for path in target.benchmark_only_inputs
+    }
+    ordinary_paths = tuple(
+        path for path in changed if path not in benchmark_only_inputs
+    )
+    changed_set = set(changed)
+    shared_test_config = not SHARED_TEST_CONFIG.isdisjoint(changed_set)
     all_card_targets = shared_test_config or any(
         path.startswith("managym/tests/support/") or is_rules_input(path)
-        for path in changed
+        for path in ordinary_paths
     )
     if (root / card_tests.CARD_ROOT / "Cargo.toml").is_file() and (
         all_card_targets
         or any(
             path.endswith(".rs") or Path(path).is_relative_to(card_tests.CARD_ROOT)
-            for path in changed
+            for path in ordinary_paths
         )
     ):
         cargo_metadata = Command(CARGO_CWD, card_tests.CARGO_METADATA_ARGS)
         card_sources = card_tests.card_test_sources(root)
     active_roots = set(card_sources.values())
-    for path in changed:
+    for path in ordinary_paths:
         file = Path(path)
         if path.startswith("scratch/") or path == "docs/development.md":
-            continue
-        if path == ALLOCATION_SOURCE or path in FOOTPRINT_PATHS:
             continue
         if file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
@@ -415,7 +425,10 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     benchmarks = tuple(
         target
         for target in BENCHMARK_TARGETS
-        if shared_test_config or not target.paths.isdisjoint(changed)
+        if shared_test_config
+        or not changed_set.isdisjoint(
+            (*target.benchmark_only_inputs, *target.shared_inputs)
+        )
     )
     if benchmarks:
         rust.add(benchmark_check(benchmarks))
@@ -550,7 +563,6 @@ def execute_rust_check(
     check: RustCheck | CardCheck | Command,
     env: dict[str, str],
     *,
-    ignore_default_filter: bool = False,
     github_output: Path | None = None,
 ) -> Command:
     profile = "ci"
@@ -584,8 +596,6 @@ def execute_rust_check(
             f"[store]\ndir = {json.dumps(str(store), ensure_ascii=False)}\n"
         )
         command = check if isinstance(check, Command) else check.command()
-        if ignore_default_filter:
-            command = command.with_args("--ignore-default-filter")
         command = command.with_args("--tool-config-file", f"manabot:{config}")
         # GitHub Actions can collect JUnit even when nextest exits nonzero.
         if github_output is not None:
@@ -733,19 +743,12 @@ def main() -> int:
             else:
                 check = Command(
                     CARGO_CWD,
-                    (
-                        "cargo",
-                        "nextest",
-                        "run",
-                        "--profile",
-                        "ci",
-                    ),
+                    ("cargo", "nextest", "run", *card_tests.NEXTEST_CI_ARGS),
                 )
             execute_rust_check(
                 root,
                 check,
                 dict(os.environ),
-                ignore_default_filter=True,
                 github_output=Path(output) if output else None,
             )
     except subprocess.CalledProcessError as error:

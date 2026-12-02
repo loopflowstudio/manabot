@@ -180,15 +180,18 @@ snapshot tests, including forced-action rejection and signed-record validation.
 Edits to the content-pack clone allocation test, `managym/src/flow/game.rs`,
 `managym/state/src/game_object.rs` or `managym/src/allocator.rs` select the
 allocation test target. Edits to `managym/examples/bench_footprint.rs` or
-`managym/src/benchmark_footprint.rs` select the footprint example target. Shared
-Cargo and nextest configuration selects both, including edits to the workspace
-lockfile and either feature manifest (`managym/Cargo.toml`, `managym/src/Cargo.toml`).
+`managym/src/benchmark_footprint.rs` select the footprint example target.
+The footprint files and allocation harness select only their benchmark target.
+Shared engine inputs also select the ordinary rules and card checks. Shared Cargo
+and nextest configuration selects both benchmark targets, including edits to the
+workspace lockfile and either feature manifest (`managym/Cargo.toml`,
+`managym/src/Cargo.toml`).
 The Rust CI job runs both targets in one nextest invocation with Cargo's
 `benchmark` feature. The local verifier runs the targets affected by the diff
-with the same feature and honors the `ci` profile's default filter. Each run
-checks a fresh JUnit report for every required test declared for each selected
-target. Any executed test failure fails the run. The
-preview and passing receipt show the features and required test names by binary.
+with the same feature. Each run checks a fresh JUnit report for every required
+test declared for each selected target. Any selected test failure fails the run.
+The preview and passing receipt show the features and required test names by
+binary.
 Lockfiles, shared types and paths outside the focused mappings add
 representative rules, conformance and Python checks.
 The full suites run at the CI gate.
@@ -201,9 +204,11 @@ inputs, including embedded data, even for Python-only changes. The runner
 atomically replaces the local extension after a successful build and starts
 pytest from the repository root. It runs one Cargo command at a time with
 `CARGO_BUILD_JOBS=2` and two nextest test
-threads. The verifier runs the checked-in `ci` profile directly, including its
-filters and timeouts, and gives each invocation a fresh nextest store. The
-report must appear at the JUnit path configured under `[profile.ci.junit]`
+threads. The local verifier and CI use the checked-in `ci` profile's timeouts
+and bypass its default filter with `--ignore-default-filter`. Explicit binary
+and test filters still apply. Card test inventories use the same selection policy.
+The verifier gives each invocation a fresh nextest store. The report must appear
+at the JUnit path configured under `[profile.ci.junit]`
 in `managym/.config/nextest.toml`, under the fresh store's `ci` directory. The
 verifier checks it for each required Rust test and at least one pass per
 affected card module in its owning binary. This applies to whole-binary and

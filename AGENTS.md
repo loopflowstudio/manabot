@@ -649,8 +649,9 @@ admission. Admission-rejection fixtures must mark the config as submitted
   any test after 5 minutes.
   Limit nextest builds with `CARGO_BUILD_JOBS=2`, and tests with
   `--test-threads 2`; nextest `-j` aliases test threads, not build jobs.
-  The diff verifier and CI run the checked-in `ci` profile directly and use
-  `--tool-config-file` to give each nextest run a fresh report store.
+  The diff verifier and CI keep the checked-in `ci` timeouts and use
+  `--ignore-default-filter` for every Rust check. Explicit test filters still
+  apply. `--tool-config-file` gives each nextest run a fresh report store.
   While editing cards, run `cargo check -p managym-cards` from `managym/`.
   Run the affected card test roots together with
   `CARGO_BUILD_JOBS=2`, adding directed rules tests for engine or state
