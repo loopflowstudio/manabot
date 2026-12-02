@@ -1,5 +1,11 @@
 # Learning which creature a mode targets
 
+Does naming the top stack item at priority let the Scene policy identify a printed mode’s target on fresh creature printings across five seeds? For seeds 609, 611, 612, 613 and 614, we predict above 95% held-out accuracy on both decisions for each spell, and 50% in each cell when only the arrow instructions are blanked. Any intact cell at or below 95% or blanked cell away from 50% refutes the prediction. Each seed gets 600 AdamW updates on one local CPU thread, with USD 0 rental spend.
+
+Keep the original eight training creatures and evaluate all ten pairs of Erudite Wizard, Goblin Boarders, Icewind Elemental, Vampire Nighthawk and Elvish Regrower. Each creature can attack, tap and receive either mode. Train a fresh actor for each seed and report its training, held-out and blanked held-out decisions separately. Use the same held-out row and offer permutations for all five actors.
+
+## Original single-seed probe
+
 Can the scalar Scene policy learn a printed mode’s target on unseen creature printings? On balanced legal swaps for Azula Always Lies and Sublime Epiphany, we predict over 95% correct for each spell on each of two supervised decisions, and 50% when only the arrow instructions are blanked at evaluation. Any cell at or below 95%, or a blanked result above chance on the matched pairs, refutes the prediction for this run. The cap is 600 optimizer steps on one local CPU thread with zero rental spend.
 
 One of two creatures attacks. After both printed modes have targets, the priority label is Counterspell if the first chosen mode targets the tapped attacker, otherwise pass. In a branch that casts Unsummon, the target label is the first mode’s recipient. These labels test identification of the binding. Both creatures take each role on each board. Training and evaluation use disjoint creature printings, and both shuffle object rows and offers. Score the native action selected from the full legal list. Use one initialization (609), one shared actor, frontier-small width 64 and four heads with Scene’s existing single attention block. Read the held-out split only at the end.
