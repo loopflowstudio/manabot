@@ -287,22 +287,21 @@ or digest before using it.
     settings = config["settings"] | {"deck_source": decks}
     ```
 
-  - **Pretrained and teacher policies** record the byte SHA-256 and the
-    producer experiment, run and update when present. The learner loads the
-    admitted bytes. The saved settings omit a supplied `pretrained` or
-    `teacher`; `inputs.pretrained` and `inputs.teacher` hold the references
-    in place of worker paths. `path` names the retained copy under the consuming run's
-    `out/inputs/policy-<sha256>.safetensors`. Fetch it with
-    `etude fetch RUN NAME`, using `path` as `NAME`. Verify the SHA-256 and use
-    that file for `settings.pretrained` or `settings.teacher` when recreating
-    the setup. If the producer's output is on the local Etude track and its
-    checksum matches, `artifact` records the exact raw or EMA Etude `Input`
-    as provenance. The policy checksums enter `learner_digest`, so staging
-    the same inputs under different filenames preserves learner identity.
-    On retry, self-play loads and verifies the retained copies from the first
-    committed attempt, even if the recipe paths have disappeared. If a recipe
-    path supplies different bytes, start a new run to use that policy. A
-    missing or damaged retained copy fails admission with its expected SHA-256.
+  - **Pretrained and teacher policies.** When a recipe supplies a policy,
+    the saved settings omit its worker path. Read the reference from
+    `inputs.pretrained` or `inputs.teacher`. It records the SHA-256 of the bytes the
+    learner loads, their `path` relative to the consuming run's `out/`
+    (`inputs/policy-<sha256>.safetensors`), and any known producer
+    experiment, run and update. A verified local Etude source also records
+    its exact raw or EMA `Input` in `artifact`.
+
+    To recreate the run, fetch each policy with `etude fetch RUN NAME` using
+    its recorded `path` as `NAME`. Verify the SHA-256 and set `pretrained` or
+    `teacher` to the fetched file. The checksum enters `learner_digest`, so
+    changing the filename preserves learner identity. A retry verifies and loads
+    the first attempt's retained copy even if the recipe path has disappeared.
+    A missing or damaged copy fails admission with its expected SHA-256.
+    A different policy at the recipe path requires a new run.
   - **Inherited state** is retained once by a continued child after game-root
     validation. The child's initial attempt and config record `continuation`
     with Etude's parent source key, clock and value, and the

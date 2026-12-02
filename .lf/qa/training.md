@@ -536,21 +536,13 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   model refuses as a warm start into the 5x32 recipe by design; use it as
   teacher only with `tla_trophy.smoke_config` values (`device: cpu`,
   `streams: 2`, `rows: 64`), about 2.5 min for one update.
-- Run records (`out/runs/<address>/_training/config.json`, `attempts/<start>.json`,
-  `out/inputs/`): `etude train manabot/recipes/local.py --until updates=1`
-  takes about 7 s. To prove a record replicates its run, a `.runs/` recipe
-  reads `config.json`, builds `SelfPlay.model_validate(settings | {"match":
-  inputs.decks} | {role: out / inputs[role].path for pretrained/teacher})`,
-  and calls `self_play(..., updates=record["horizon"], kind=, recipe=)` under
-  `track(clocks=CLOCKS, config=...)`; train it under another `--experiment`
-  and compare safetensors tensor bytes (parse the 8-byte header with `json`;
-  the venv has no `safetensors` package). In MTG-629 all 142 tensors matched
-  for a plain and a warm-started run; only `source`/`bc` metadata differed.
-  A run written by the base revision (worktree at `git merge-base`, reuse
-  this checkout's `.so` when `managym/` is unchanged, `PYTHONPATH` at the
-  worktree) must refuse `--resume` here naming its commit and leave `out/`
-  untouched. Warm-starting a checkpoint from before a model default changed
-  needs that field pinned in a `.runs/` recipe (`model_copy` the model).
-  A refused run keeps its name; pick a new `--experiment`. Driving Academy
-  with Playwright: `click()` on `action-option` can wait 30 s per stalled
-  decision, so bound loops by time or screenshot `/?game=<id>` instead.
+- To check run replication, train the local recipe with `--until updates=1`.
+  Rebuild its settings from `config.json` and its retained inputs, then run
+  `self_play` under a fresh `--experiment` with the recorded seed, backend
+  and `updates=record["target_updates"]`. Compare each named raw and EMA
+  tensor byte-for-byte at matching updates. Repeat with a warm start.
+  [Run record and input reconstruction](../../docs/training.md#run-record)
+- For historical recovery, try `--resume` on a copy of a pre-change save
+  missing learning settings. Verify that the refusal names the save's commit
+  and leaves `out/` untouched. For a warm start from its published policy,
+  use a fresh experiment name and the checkpoint's model settings.

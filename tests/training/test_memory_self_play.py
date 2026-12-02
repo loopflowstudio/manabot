@@ -92,10 +92,6 @@ def test_rates_follow_decisions_independently_of_update_count() -> None:
             iteration_schedule=IterationSchedule(steps=100),
             decision_schedule=LearnerDecisionSchedule(transitions=1000),
         )
-    assert (
-        DampedPolicyLearning(gradient="damped_policy").model_dump()["decision_schedule"]
-        is None
-    )
 
 
 def test_memory_settings_refuse_incomplete_declarations() -> None:
@@ -110,12 +106,6 @@ def test_memory_settings_refuse_incomplete_declarations() -> None:
             settings(learner_transitions=40).model_dump()
             | {"learning": {"gradient": "damped_policy"}}
         )
-    assert (
-        SelfPlay(
-            match=gray_ogre_match(), learning={"gradient": "damped_policy"}
-        ).model_dump()["collection_rows"]
-        is None
-    )
 
 
 def test_decision_target_stops_the_loop_and_memory_branch_starts_from_control(

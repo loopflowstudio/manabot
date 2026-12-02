@@ -337,17 +337,19 @@ def test_half_parity_uses_measured_dtype_tolerances() -> None:
 
 
 @pytest.mark.parametrize("name", sorted(BACKENDS))
-@pytest.mark.parametrize("term", ["reference_forward_kl", "logit_z_loss"])
+# Amplify the nearly zero forward KL so it is measurable in the float32 loss.
+@pytest.mark.parametrize(
+    ("term", "penalty_weight"), [("reference_forward_kl", 100.0), ("logit_z_loss", 1.0)]
+)
 def test_actor_filtered_penalty_matches_its_reported_value(
     name: str,
     term: Literal["reference_forward_kl", "logit_z_loss"],
+    penalty_weight: float,
     captured: tuple[PolicyCheckpoint, RolloutBatch],
 ) -> None:
     weights, batch = captured
     backend = installed_backend(name)
     results: list[UpdateDiagnostics] = []
-    # Keep the nearly zero forward KL measurable in the float32 loss delta.
-    penalty_weight = 100.0 if term == "reference_forward_kl" else 1.0
     for coefficient in (0.0, penalty_weight):
         learning = LEARNING.model_copy(
             update={"filter_scope": "actor", term: coefficient}

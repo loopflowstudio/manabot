@@ -341,15 +341,16 @@ def test_resume_requires_the_saved_learning_settings(
     assert not (child_out / "inputs").exists()
 
     del saved["extra"]["learning"]
+    saved["commit"] = "a" * 40
     state.write_text(json.dumps(saved))
     with recording(
         experiment="test", run="policy", clocks=CLOCKS, directory=track, resume=True
     ) as run:
         with pytest.raises(
-            ValueError,
-            match="predates recorded learning settings.*revision that started the run",
-        ):
+            ValueError, match="predates recorded learning settings"
+        ) as error:
             self_play(settings, run, updates=2)
+        assert f"revision that started the run ({saved['commit']})" in str(error.value)
     assert config_path.read_bytes() == config
     assert attempt_path.read_bytes() == attempt
     assert list((records / "attempts").iterdir()) == [attempt_path]

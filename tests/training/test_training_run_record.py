@@ -119,6 +119,8 @@ def test_run_record_preserves_settings_and_records_effective_targets(
     assert resolved["model"].keys() == ModelConfig.model_fields.keys()
     assert resolved["observation"].keys() == ObservationConfig.model_fields.keys()
     assert resolved["learning"].keys() == DampedPolicyLearning.model_fields.keys()
+    assert resolved["collection_rows"] is None
+    assert resolved["learning"]["decision_schedule"] is None
     match = config["inputs"]["decks"]
     assert match["decklists"] == "open"
     assert config["inputs"]["collection"] == {

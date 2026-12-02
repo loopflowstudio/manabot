@@ -142,7 +142,7 @@ def continuation_header(
     has_ema: bool,
     host_digest: str,
     sampling_path: Path,
-    inputs: str | None,
+    setup: AdmittedSetup | TrainingInputs | None,
 ) -> dict[str, str]:
     header = {
         "schema": "canonical-v1",
@@ -155,8 +155,8 @@ def continuation_header(
         "continuation_sha256": host_digest,
         "sampling_sha256": file_sha256(sampling_path),
     }
-    if inputs is not None:
-        header["inputs"] = inputs
+    if setup is not None:
+        header["inputs"] = canonical_json(setup_payload(setup)).decode()
     if settings.hand_belief is not None:
         digests = {}
         for name in HAND_CONTINUATION_FILES:
@@ -201,7 +201,7 @@ def export_continuation(
             has_ema=ema is not None,
             host_digest=host_digest,
             sampling_path=sampling,
-            inputs=canonical_json(setup_payload(setup)).decode(),
+            setup=setup,
         )
         | {
             "param_steps": canonical_json(adam.param_steps).decode(),
@@ -316,9 +316,7 @@ def restore_continuation(
         has_ema=ema is not None,
         host_digest=host_sha256(host_bytes),
         sampling_path=sampling_path,
-        inputs=canonical_json(setup_payload(saved_inputs)).decode()
-        if saved_inputs is not None
-        else None,
+        setup=saved_inputs,
     )
     expected_keys = expected_header.keys() | {"sampling_domain", "param_steps"}
     # compatibility: remove in 0.4.0 (implicit training saves)
