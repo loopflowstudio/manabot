@@ -21,20 +21,24 @@ two spellings.
    triggers, effects, replacements) that compose—reshaping cramped existing
    types when needed—instead of specialized variants that fuse multiple axes
    for one card. Before choosing a representation for any new or reshaped
-   shared mechanism, check how [Phase (`phase-rs/phase`)](https://github.com/phase-rs/phase)
-   — Rust peer (`crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`,
-   `crates/engine/src/types/{mana,game_state_size}.rs`) — as well as
-   [Forge](https://github.com/Card-Forge/forge) and
-   [XMage](https://github.com/magefree/mage) solve the same rules problem.
-   Identify rules edge cases, interactions and scaling traps that card text
-   can miss. Examine module boundaries for a clearer division of ownership
-   and primitives that compose. Design for Manabot's single-authority
+   shared mechanism, read how a peer engine solves the same rules problem,
+   starting with the closest precedent:
+   [Phase (`phase-rs/phase`)](https://github.com/phase-rs/phase)
+   (Rust peer: `crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`,
+   `crates/engine/src/types/{mana,game_state_size}.rs`),
+   [Forge](https://github.com/Card-Forge/forge) or
+   [XMage](https://github.com/magefree/mage). Consult another engine only
+   when the first leaves a rules or scaling question open. Identify rules edge
+   cases, interactions and scaling traps that card text can miss. Examine
+   module boundaries for a clearer division of ownership and primitives that
+   compose. Design for Manabot's single-authority
    rules, RL and self-play throughput, fast exact search forks, compact inline
    `Game` and `ManaCost` layouts, low decision branching under `skip_trivial`,
    and learnable append-only v11 observations. Adopt a pattern only after
-   you can explain why it fits those priorities. Record that reasoning and
-   the cases that shaped the design in `scratch/plan.md` (skip parser, IR or
-   storage rewrites). State direct Comprehensive Rules ownership and
+   you can explain why it fits those priorities. Give each changed shared
+   mechanism one design note in `scratch/plan.md`: the engine source or
+   regression test it cites, why you adopt or diverge, and the directed Rust
+   test that covers it (skip parser, IR or storage rewrites). State direct Comprehensive Rules ownership and
    wire/observation shapes up front.
 3. Cut the buildable cards into mechanism-ordered slices sized for roughly
    30–50 minutes of implementation each (one shared primitive with every card
@@ -42,9 +46,10 @@ two spellings.
    one-card slices (unless one card alone exercises a new primitive) and avoid
    oversized multi-primitive slices that saturate context. List the slices in
    build order, riskiest primitive first.
-4. Read the same engines' regression and edge-case tests. Turn relevant cases
-   into planned directed Rust tests using managym's fixtures and record the
-   source scenario and expected rules outcome. Give each slice the
+4. Read the cited engine's regression and edge-case tests for each mechanism.
+   Turn relevant cases into planned directed Rust tests using managym's
+   fixtures and record the source scenario and expected rules outcome in that
+   mechanism's design note. Give each slice the
    [card test roots](../../managym/cards/tests/cards/README.md) for its changed
    set files, any focused engine or state test filters, the interactions that
    show its cards working together,

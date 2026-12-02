@@ -6,29 +6,34 @@ extends: implement
 **Build one planned slice per session.** Complete the next 30–50 minute
 cohort slice or the batched review fixes. Return `iterate` if slices remain.
 Treat engine clarity, simplicity, elegance and performance as goals alongside
-faithful card behavior: leave each owner you touch cleaner, simpler and faster
-than you found it.
+faithful card behavior: leave each owner you touch cleaner and simpler than you
+found it. Performance stays a goal of every slice. When the slice changes what
+executes, name the affected workload in `scratch/plan.md` so the base
+comparison and `card-perf` [stress states](../../docs/development.md#stress-states)
+judge it; claim a speedup only when it is measured.
 
 **Compose orthogonal, CR-faithful primitives.** Reshape cramped types before
 adding multi-axis variants, and model rules state directly. When a new card
 reuses an effect helper, check that its verb describes the action for every
 caller. If it only fits the original use, rename it across callers in this slice.
 When the slice adds to a split vocabulary or edits a cramped owner, unify it
-in this slice or add a unification slice to the plan. For a shared mechanism
-first identified during implementation, inspect the prior art from
-[`card-batch`](card-batch.md) and record what you adopt or diverge from in
-`scratch/plan.md` before finishing the slice.
+in this slice or add a unification slice to the plan. Each changed shared
+mechanism has one design note in `scratch/plan.md` (see
+[`card-batch`](card-batch.md)): its cited engine source or regression, why it
+adopts or diverges, and its directed Rust test. For a mechanism first
+identified during implementation, write that note before finishing the slice.
 Keep offers complete under `skip_trivial`, preserve replay/forks and viewer
 privacy, append (never reorder) v11 observation columns, leave frozen v9/v10
 inputs untouched, and retire removed enum/record tokens in
 `managym/src/cards/token_renames.rs` so `tests/model/test_pinned_pilot.py`
 stays at zero drift.
 
-**Write directed regression tests.** Read the relevant regression and edge-case
-tests in [Phase](https://github.com/phase-rs/phase),
-[Forge](https://github.com/Card-Forge/forge) and [XMage](https://github.com/magefree/mage),
-starting with the cases referenced in the plan. Recreate applicable interactions
-with managym's Rust fixtures and assert the rules outcome that exposes the bug.
+**Write directed regression tests.** Build the directed Rust test each design
+note names, recreating the cited interaction with managym's fixtures and
+asserting the rules outcome that exposes the bug. Read another engine's tests
+([Phase](https://github.com/phase-rs/phase),
+[Forge](https://github.com/Card-Forge/forge), [XMage](https://github.com/magefree/mage))
+only when the cited source leaves a rules or scaling question open.
 
 **Update ledgers and defer branch-wide refreshes.** Update the set ledger
 (`fdn.jsonl`, `fra.jsonl`, etc.) for the cards built in this slice; mark cards

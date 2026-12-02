@@ -32,29 +32,16 @@ MTG-485 comparative prior-art scope.
     passed on `1e0829d42` (all 6 graphs compiled; all skills resolve).
   - Obsolete symbols deleted: none.
 
-- **Slice 2 — Resolve concept-review findings** — **next** (review `bebb23375`,
-  `scratch/concept-review.page.html`).
-  1. *One prior-art evidence rule.* `card-batch.md` step 2 (lines ~24-28),
-     `card-implement.md` (~18-29) and `card-review.md` item 3 (~29-34) say
-     "check Phase, Forge and XMage", while `concept-review.md` (~41) accepts one
-     relevant precedent. Align all four on: each changed shared mechanism gets
-     one source-cited design note in the plan (engine source or regression,
-     adopt/diverge reason, matching directed Rust test); review verifies that
-     citation against actual behavior; consult another engine only when the
-     first leaves a rules or scaling question open; missing evidence uses the
-     existing recovery path (reviewer supplies it). Keep the three engines as
-     named sources and Manabot's filter constraints.
-  2. *Performance goal is measured, not per-owner.* `card-implement.md` line 9
-     "cleaner, simpler and faster" makes a pure rename fail. Rewrite: every
-     slice keeps performance a goal; when execution changes, name the affected
-     workload and judge it with the existing base comparison and `card-perf`
-     stress states; claim a speedup only when measured.
-  - Review choice (headless, reversible): answered the review's two questions
-    as "another engine only for an open rules/scaling question" and
-    "identical-execution rename satisfies the goal". Alternative passed over:
-    keep the mandatory three-engine survey — repeats work each handoff.
-  - Verify: `uv run --no-project --with pydantic python scripts/check_loopflow_workflows.py`
-    and `lf help card-review` shows one consistent instruction.
+- **Slice 2 — Resolve concept-review findings** — **done** (see commit after
+  `d6d0d4df3`). One prior-art rule across card-batch, card-implement,
+  card-review and concept-review: one source-cited design note per changed
+  shared mechanism (source, adopt/diverge, directed Rust test); reviewers verify
+  it and consult another engine only for an open rules/scaling question.
+  card-implement's performance goal now names the workload and claims speedups
+  only when measured. Review choice (headless, reversible): recommended answers
+  to both review questions; passed over a mandatory three-engine survey.
+  Verified: `check_loopflow_workflows.py` passes; `lf help card-review` reads
+  one consistent rule.
 
 ## Card / engine / performance surfaces
 
