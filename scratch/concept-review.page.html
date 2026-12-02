@@ -1,85 +1,102 @@
 <h1>From a fresh worktree to a verified card change</h1>
 
-<p>This review follows MTG-587 from opening a worktree to reading the merge-gate evidence and deciding where to build. It covers <code>cecbf1d78</code> against <code>origin/main</code> at <code>8a44f87b9</code>. The full nextest suite publishes its failure report. The allocation check uses the same runner and discards its report, the biggest remaining mismatch.</p>
+<p>This review follows a state-and-card edit from checkout through local verification and the Rust merge gate. It covers <code>948eecb31</code> against the branch merge base <code>8a44f87b9</code>, with the CI comparison also checked against current <code>origin/main</code> at <code>4433cd324</code>. Pass 29 preserved allocation failure evidence. The biggest remaining mismatch is that the gate promises two benchmark-feature checks but requires a named pass for only one.</p>
 
-<h2>Open a worktree, edit a card, and verify it</h2>
+<h2>What a developer should be able to do</h2>
 
 <ol>
-  <li>Open a fresh worktree and edit a TLA card and the shared state type it uses. Run <code>uv run --no-sync python scripts/verify_plan.py run --base HEAD</code> while the changes are uncommitted. The hook can supply a compatible seed. Cargo compiles missing or invalidated units in the same checkout either way.</li>
-  <li>The verifier resolves active card test targets through Cargo, runs the affected card and representative rules checks, and rebuilds the Python extension before checking the Python caller. A shared test-policy edit also selects the named clone-allocation regression under the <code>benchmark</code> feature. A failed build or required test leaves the checkout without a passing receipt. Fix the edit and rerun using the same base. Valid Cargo artifacts can be reused and the pass evidence comes from the retry.</li>
-  <li>Push the change. The Rust gate runs the full default-package suite, including the semantic replay corpus, and the separate benchmark-feature allocation and footprint checks. If the allocation witness fails after the full suite passes, the job correctly fails. The downloadable Rust report comes from the earlier full-suite step, and the allocation failure is available in the log.</li>
-  <li>Give each CI nextest invocation a fresh report that remains downloadable after its step exits. A compile error can leave the report absent. After repairing a test failure, the new run has its own report. Keep the full-suite report as the evidence for card ownership.</li>
+  <li>Open a worktree, edit a TLA card and the shared state it uses, and run <code>uv run --no-sync python scripts/verify_plan.py run --base HEAD</code> with the edit uncommitted. A warm sibling can seed the target. With no suitable sibling, Cargo can still build and use the shared compiler cache.</li>
+  <li>The verifier resolves the card tests through Cargo, selects the affected rules and Python checks, and builds the dev extension when Python needs it. A failure clears any prior passing receipt. Repair the edit and rerun with the same base. Cargo reuses valid build output and the verifier records a pass for the repaired inputs.</li>
+  <li>Push the change. CI runs the full ordinary Rust suite and reports the separate benchmark-feature checks for clone allocation and snapshot footprint. If either benchmark test breaks or is ignored, the gate should fail and the report should identify what ran. A repair supplies a fresh report. Recheck job wall time against the eight-minute budget on the integrated tree.</li>
 </ol>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-  <thead><tr><th>What the developer does</th><th>What the code uses</th><th>Match</th><th>What happens</th></tr></thead>
+  <thead><tr><th>Developer action</th><th>Code and records</th><th>Match</th><th>Assessment</th></tr></thead>
   <tbody>
-    <tr><td>Open a worktree ready to build</td><td>Loopflow checkout hook, sccache root registration, <code>.loopflow-seed</code> and Cargo fingerprints</td><td>Yes</td><td>The measured nested-target hook puts disposable build artifacts where Cargo looks. Cargo owns reuse decisions. Release verification of that hook is tracked in LOO-1142.</td></tr>
-    <tr><td>Rebuild the parts affected by the edit</td><td>Per-set crates, <code>managym-engine</code>, the <code>managym</code> extension and Cargo feature profiles</td><td>Yes</td><td>A warm binding edit reuses the engine. The shared state edit still invalidates downstream crates. Engine-owned Python types keep their methods alongside the Rust definitions.</td></tr>
-    <tr><td>Check the cards and shared rules touched by the diff</td><td><code>CardTestOwnership</code>, <code>CardCheck</code>, <code>VerificationPlan</code> and fresh JUnit results</td><td>Yes</td><td>The card catalog guard and verifier resolve active test roots through Cargo. The verifier requires a pass for each required card module and the named witnesses for the checks that declare them. Broader coverage comes from CI.</td></tr>
-    <tr><td>Retry a failed check with the same edit scope</td><td>Checkout lock and digest, staged extension replacement, staged slot loads and the passing receipt</td><td>Yes</td><td>The verifier clears the previous receipt before starting and checks the Git-visible inputs again before publishing a pass. The extension is installed after the wheel builds. A failed vector slot admission preserves the available slots for retry.</td></tr>
-    <tr><td>Run the full Rust merge gate with its timeouts</td><td><code>rust-suite</code>, <code>--ignore-default-filter</code>, the checked-in <code>ci</code> profile and the separate feature checks</td><td>Yes</td><td>The ordinary suite keeps its Cargo package scope and runs tests even when a profile default filter excludes them. The named allocation check still verifies its exact pass under the benchmark feature.</td></tr>
-    <tr><td>Open the report for the CI check that ran</td><td><code>execute_rust_check</code>, the configured JUnit path, GitHub step output and artifact upload</td><td>No</td><td>The checked-in profile owns the filename for both nextest checks. Only <code>rust-suite</code> asks the runner to publish and keep its report. The allocation step uses the lifetime meant for local checks.</td></tr>
-    <tr><td>Install the extension and identify the engine that produced evaluation evidence</td><td><code>src/extension.rs</code>, staged sdists, retained wheel sources and evaluation fingerprints</td><td>Yes</td><td>The wheel retains the extension entry point and the engine source paths used for provenance. Release jobs at <code>27f7d276c</code> exercised Ubuntu and macOS with Python 3.12 and 3.13.</td></tr>
-    <tr><td>Choose where to build</td><td>Paired directed-test receipts, one seeded verifier sample and the Infrastructure Wave decision</td><td>Yes</td><td>The measured default is the M4 Max with staggered heavy builds. The mini is the first overflow candidate after preparation. Rental and mini throughput remain estimates.</td></tr>
+    <tr><td>Open a worktree ready to build</td><td>Loopflow checkout hook, sccache registration, <code>.loopflow-seed</code> and Cargo fingerprints</td><td>Yes</td><td>The Machine hook owns the seed and registration. Cargo decides which cloned units it can reuse. The measured deployment used a locally patched hook. LOO-1142 owns released-hook verification.</td></tr>
+    <tr><td>Rebuild only what the edit invalidates</td><td>Per-set crates, <code>managym-engine</code>, the <code>managym</code> extension and Cargo profiles</td><td>Yes</td><td>A bindings-only edit can reuse the engine. Shared state still invalidates downstream crates. The extension entry point and source paths survive packaging for evaluation provenance.</td></tr>
+    <tr><td>Check the cards and shared rules touched by the diff</td><td><code>CardTestOwnership</code>, <code>CardCheck</code>, <code>VerificationPlan</code> and fresh JUnit results</td><td>Yes</td><td>Cargo locates active card test targets. Local and CI checks read results in those targets and require card-module passes and the named tests they declare.</td></tr>
+    <tr><td>Retry the same scope after a failure</td><td>Checkout lock, Git-visible digest, staged extension and slot loads, <code>.cache/verify-plan.json</code></td><td>Yes</td><td>The verifier clears the last receipt before execution and checks the inputs again before publishing. A failed slot admission preserves the slots for retry.</td></tr>
+    <tr><td>Run the ordinary Rust merge gate and open its report</td><td><code>rust-suite</code>, the checked-in <code>ci</code> profile, a fresh nextest store and <code>rust-test-junit</code></td><td>Yes</td><td>The suite bypasses default filters and keeps the timeouts. The card-ownership guard reads that invocation’s JUnit. Pass 29 also made the allocation invocation’s failure report downloadable.</td></tr>
+    <tr><td>Verify a change to snapshot footprint</td><td>Bare <code>cargo test --example bench_footprint</code> in CI and broad default-feature checks locally</td><td>No</td><td>The CI step can succeed with zero footprint tests. The local plans for the example and its implementation select neither the target nor its Cargo feature.</td></tr>
+    <tr><td>Get the Rust gate’s answer within eight minutes</td><td>The ordinary suite and benchmark build in one job, hosted Cargo defaults for the suite and a two-job cap in the allocation command</td><td>No</td><td>A local scheduling choice carries into the hosted check. The observed gate can exceed budget before allocation starts. <code>Tests Result</code> reports functional success. Job duration is a separate measurement.</td></tr>
+    <tr><td>Choose where to build</td><td>Paired directed-test receipts, one full verifier sample and the Infrastructure Wave decision</td><td>Yes</td><td>The M4 Max remains the measured default, with heavy builds staggered. The mini is the first overflow candidate after preparation. The mini and rental hosts have no measured throughput for this workload.</td></tr>
   </tbody>
 </table>
 
-<h2>Keep the allocation report through the CI step</h2>
+<h2>Require evidence for both benchmark-feature checks</h2>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p><strong>At the reviewed revision.</strong> Both CI commands use <code>execute_rust_check</code>. The suite supplies the step output path. The allocation command omits it, so the runner deletes its temporary report as the command exits. The workflow uploads the suite’s report.</p>
-    <lf-diff path=".github/workflows/ci.yml" lines="90-114"></lf-diff>
-    <lf-file path="scripts/verify_plan.py" lines="686-709"></lf-file>
+    <p>Both checks build with the same <code>benchmark</code> feature in sequence. The allocation command requires the exact test in JUnit. The footprint command uses a separate driver and accepts Cargo’s exit status. A local edit to <code>bench_footprint.rs</code> or <code>benchmark_footprint.rs</code> falls through to the ordinary verification plan.</p>
+    <lf-diff path=".github/workflows/ci.yml" lines="90-123"></lf-diff>
+    <lf-file path="scripts/verify_plan.py" lines="154-168"></lf-file>
   </slot>
   <slot name="after">
-    <p><strong>Proposed.</strong> Pass the CI output path for both nextest commands and upload the allocation step’s published path under its own artifact name. The shared runner already resolves the profile filename, confines it to the fresh store and publishes it before starting nextest. The allocation test, suite selection, timeouts and local cleanup keep their current meaning.</p>
-    <lf-file path="scripts/verify_plan.py" lines="533-565"></lf-file>
-    <lf-file path="managym/.config/nextest.toml" lines="3-14"></lf-file>
+    <p><strong>Recommended.</strong> Describe the benchmark-feature build once, with required tests keyed by nextest binary ID. CI selects both targets in one invocation and requires both named passes in that invocation’s JUnit. Local planning selects the affected target and includes both when shared build policy changes. Use the existing report publication and pass parser. Replace the new allocation artifact name with <code>rust-benchmark-junit</code> for future runs. The card guard continues reading the ordinary suite’s report.</p>
+    <lf-file path="managym/examples/bench_footprint.rs" lines="87-99"></lf-file>
+    <lf-file path="scripts/card_tests.py" lines="306-316"></lf-file>
   </slot>
 </lf-component>
 
-<p>I ran the workflow’s allocation command with nextest 0.9.138 in a disposable Cargo workspace. The named benchmark-feature test first failed, then passed after repair. Both invocations used a renamed report path, <code>reports/rust-checks.xml</code>, in the checked-in profile shape.</p>
+<p>I checked the two local plans against this checkout and exercised both CI targets in a disposable Cargo workspace with nextest 0.9.138. The fixture used the real target and test names.</p>
 
 <table>
-  <thead><tr><th>Allocation command</th><th>Failing test</th><th>Repaired test</th></tr></thead>
+  <thead><tr><th>Footprint change</th><th>Observed</th><th>Required result</th></tr></thead>
   <tbody>
-    <tr><td>At the reviewed revision</td><td>Exit 100. The terminal showed the failure. No step output or retained JUnit.</td><td>Exit 0. No step output or retained JUnit.</td></tr>
-    <tr><td>Existing report-retention option enabled in the fixture</td><td>Exit 100. The published fresh report contains the failure.</td><td>Exit 0. A different fresh report records the pass.</td></tr>
+    <tr><td>Both tests pass</td><td>One nextest invocation produces a JUnit with the allocation integration test and <code>managym::example/bench_footprint</code>.</td><td>The gate accepts both exact passes.</td></tr>
+    <tr><td>The footprint assertion fails</td><td>Nextest exits 100 and the same report includes the footprint failure and the allocation pass.</td><td>CI uploads that report and fails the gate. An affected local run leaves no passing receipt.</td></tr>
+    <tr><td>The footprint test is ignored while allocation passes</td><td>The current Cargo example command exits 0 with zero passes. The combined nextest probe also exits 0, even with <code>--no-tests fail</code>. Its JUnit contains only the allocation pass.</td><td>Require an exact pass for each binary. A rerun after repair uses a fresh store and must report the restored footprint test.</td></tr>
   </tbody>
 </table>
 
-<p>Two separate artifacts preserve the existing suite artifact and its card-ownership consumer. A combined artifact would need distinct internal filenames and would change the suite artifact’s layout. The steps already run separately with different Cargo features, so the repair needs no new build, parser or result format. It is reversible.</p>
+<p>A separate footprint step could require the named pass and publish a third artifact. One benchmark-feature invocation has a single build configuration, one report for both results, and one producer for local and CI checks. The existing allocation downloads remain available for the runs that produced them. The footprint step took 0.33 s to compile after allocation on the over-budget run, so this is a coverage fix with little expected wall-time gain. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46848134049/job/143345888796">Pass 29 Rust job and logs</a></p>
 
-<p>Pass 28 closes the previous review’s coverage and filename findings. The workflow fixture with a filtered, deliberately broken replay fails and leaves JUnit for that invocation. The repaired run writes a new report at the renamed path and the card guard reads it. The focused reviewer checks also exercised a local filter exclusion, a timeout and a store override. The completed Ubuntu Rust job at <code>1bdee5612</code> took 467 s against 480 s, with 364 s in nextest and 82 s in the allocation step. The workflow as a whole was canceled. The completed Rust job supplies one passing timing with 13 s of margin. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46845060963/job/143335408659">Ubuntu Rust job</a></p>
+<h2>Where the time goes</h2>
 
-<h2>What the measurements support</h2>
+<table>
+  <thead><tr><th>Ubuntu Rust job</th><th>Job wall time</th><th>Ordinary build</th><th>Ordinary tests</th><th>Benchmark work</th><th>Cache</th></tr></thead>
+  <tbody>
+    <tr><td><a href="https://github.com/loopflowstudio/manabot/actions/runs/46845060963/job/143335408659">Pass 28 PR job</a></td><td>467 s</td><td>225 s</td><td>137 s</td><td>82 s allocation, 1 s footprint step</td><td>Exact hit</td></tr>
+    <tr><td><a href="https://github.com/loopflowstudio/manabot/actions/runs/46847974222/job/143345116016">Main at the Pass 29 merge parent</a></td><td>445 s</td><td>235 s</td><td>118 s</td><td>67 s for the combined build</td><td>Restore-key hit</td></tr>
+    <tr><td><a href="https://github.com/loopflowstudio/manabot/actions/runs/46848134049/job/143345888796">Pass 29 PR job</a></td><td>630 s</td><td>296 s</td><td>198 s</td><td>102 s allocation, under 1 s footprint</td><td>Restore-key hit from a different cache entry</td></tr>
+  </tbody>
+</table>
 
-<p>Seeding saved a paired median of 4.24 s from checkout to one passing TLA test after a state and card edit. The arm medians were 59.75 s cold and 52.11 s seeded, with 59 reused Cargo units in each seeded run. The cold targets still used the shared compiler cache. The separate 11.87 s to 5.10 s result measures an unedited checkout. <a href="https://github.com/loopflowstudio/manabot/blob/cecbf1d78a360c376fa655e6da9f3c35859c7139/docs/benchmarks/worktree-seeding.md">Paired worktree receipts</a></p>
-<lf-diff path="docs/benchmarks/worktree-seeding.md" lines="1-33"></lf-diff>
+<p>The Pass 29 ordinary-suite step alone took 497 s. The named allocation test executed in 0.097 s and its report upload took 2 s. Pass 28 had a different main parent and ran 60 fewer tests. The same-parent main run used the previous workflow, a different cache entry and a different runner. A paired run is needed to isolate the cost of the workflow changes.</p>
 
-<p>Keep the binding split and the current test profile. The warm binding rebuild fell from 34.90 s to 8.54 s, and the paired state-and-card edit rebuilt the same Cargo units. Whole-profile incrementality improved a repeat state-and-card test from 38.42 s to 17.39 s and slowed first-pass LEA and unedited tests. The measurements support leaving further crate extraction to a later decision backed by an edit shape it would improve. <a href="https://github.com/loopflowstudio/manabot/blob/cecbf1d78a360c376fa655e6da9f3c35859c7139/docs/benchmarks/engine-rebuild.md">Build and profile receipts</a></p>
-<lf-diff path="docs/benchmarks/engine-rebuild.md" lines="97-113"></lf-diff>
+<p>The smallest CI experiment is to compare the two-job allocation build with Cargo’s hosted default on the same integrated source and comparable cache restores. The default already serves the full suite and the pre-branch benchmark command. Keep the two-job bound in the local verifier, where worktrees share one machine. Record build, test and whole-job time on the ordinary runner. If the ordinary suite alone still exceeds budget, compare the slow smoke fixtures and their compiled units with the same main parent before moving work to more runners. The existing coverage and per-test limits are the acceptance criteria on either run.</p>
+<lf-file path="scripts/verify_plan.py" lines="686-712"></lf-file>
+<lf-file path="docs/development.md" lines="542-557"></lf-file>
 
-<p>Keep the M4 Max as the default and stagger heavy builds. The 234.18 s seeded verifier sample used 944.24 CPU-s and covered the diff-scoped Rust and Python checks, including the dev wheel build. Four simultaneous directed builds would demand about 19.6 core-equivalents at the measured serial rate on a 16-core laptop. That is a capacity estimate. The mini and remote options need measured throughput before they displace the laptop. <a href="https://github.com/loopflowstudio/manabot/blob/cecbf1d78a360c376fa655e6da9f3c35859c7139/.lf/wave/infra/MEMORY.md#rust-build-capacity-mtg-587-2026-12-01">Machine decision</a></p>
+<h2>What the local measurements support</h2>
+
+<p>For the shared state and TLA edit, seeding saved a median of 4.24 s per pair from checkout to one passing test. The cold and seeded arm medians were 59.75 s and 52.11 s. Cold targets could still use sccache. The separate 11.87 s to 5.10 s result covered an unedited checkout. <a href="https://github.com/loopflowstudio/manabot/blob/948eecb31bba5224bf49db8583350ef02f157428/docs/benchmarks/worktree-seeding.md">Paired seeding receipts</a></p>
+
+<p>A warm binding edit’s extension rebuild fell from 34.90 s to 8.54 s after the split. Paired state-and-card edits rebuilt the same units. Whole-profile incrementality made repeat state-and-card tests faster and first builds slower. Keep the binding split and the current profiles. <a href="https://github.com/loopflowstudio/manabot/blob/948eecb31bba5224bf49db8583350ef02f157428/docs/benchmarks/engine-rebuild.md">Rebuild receipts</a></p>
+
+<p>The retained directed state-and-card workload used 225.86 CPU-s and 4,440 MiB peak RSS. The full seeded verifier used 944.24 CPU-s over 234.18 wall s in one sample. Keep the M4 Max and stagger overlapping heavy builds. Prepare the mini for one overflow build before considering remote capacity. The local measurements support that ordering. The Ubuntu CI result measures a different workload. <a href="https://github.com/loopflowstudio/manabot/blob/948eecb31bba5224bf49db8583350ef02f157428/.lf/wave/infra/MEMORY.md#rust-build-capacity-mtg-587-2026-12-01">Machine decision</a></p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Retain the allocation check’s fresh report in CI" recommendation="Fix here">
-  <p>The branch added the allocation nextest step and unified the report producer. Use the existing publication path for the allocation invocation and give its workflow step a separate upload. Extend the workflow fixture to confirm that a failed named test remains in the reported JUnit and that a repaired run publishes a different report. Upload only when that invocation supplied a path and a report exists.</p>
+<lf-component name="decision" id="f1" title="1. Require both benchmark-feature passes" recommendation="Fix here">
+  <p>The branch split the benchmark commands and added exact proof and publication for allocation. Apply the same proof to footprint using the shared build and report. Route edits to the footprint example and its implementation to that test. Exercise a broken assertion and an ignored test while allocation still passes, then verify the repaired run records both passes.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Verify the released nested-target hook" recommendation="File Task">
-  <p>LOO-1142 owns the hook outside this diff. The cohorts used the locally patched Machine copy. After the hook ships, reinstall it and verify that a fresh worktree reports Cargo’s effective target, the serving daemon loads the checkout and a directed test reuses Cargo units. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a></p>
+<lf-component name="decision" id="f2" title="2. Establish the eight-minute Rust gate on the integrated tree" recommendation="Fix here">
+  <p>The branch brought the local two-job build cap into CI and changed the gate’s command layout. Sync the current main parent through Loopflow before the timing comparison. Measure hosted Cargo scheduling and investigate the ordinary suite against that same parent with comparable cache states. Preserve the full suite, exact benchmark tests and card ownership evidence. The 630 s pass exceeded the time budget by 150 s.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Verify released hook discovery" recommendation="File Task">
+  <p>LOO-1142 already owns the machine hook outside this diff. Reinstall its released version and check that a new worktree reports Cargo’s effective target, the daemon loads its checkout and a directed build reuses seeded Cargo units. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a></p>
 </lf-component>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. CI report layout">
-  <p>Where should the allocation report appear?</p>
-  <button data-value="a">1a. Publish it as a separate allocation artifact (recommended)</button>
-  <button data-value="b">1b. Put both reports in one artifact with distinct filenames</button>
+<div data-choice="q1" data-label="1. Benchmark-feature evidence">
+  <p>How should the required benchmark-feature tests be run and reported?</p>
+  <button data-value="a">1a. One invocation with both named passes and one report (recommended)</button>
+  <button data-value="b">1b. Separate invocations and artifacts for allocation and footprint</button>
 </div>
