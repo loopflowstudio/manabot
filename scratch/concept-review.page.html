@@ -1,102 +1,103 @@
-<h1>MTG-589 rules concept review</h1>
+<h1>MTG-589 rules concept review: Pass 11 convergence</h1>
 
-<p>I reviewed how a Comprehensive Rules example becomes a playable decision, how that decision is recorded, and what each seat sees on recovery. The comparison covers <code>10fee9a6e</code> against its merged MTG-588 base <code>4433cd324</code>.</p>
+<p>I took the shared rules vocabulary that Pass 11 changed so this PR can land ahead of the VOW and FRA branches: turn history, the preceding active seat, transform and cast-target predicates, entry copies and the retained copy ability. That is where the work since the last review (<code>f85e4a4d1</code>) added or changed rules types and an observation column. The review reads <code>HEAD</code> <code>64cdc3a4b</code> against <code>origin/main</code>, and against the sibling checkouts for MTG-542 and MTG-577 that have to rebase onto it. The earlier findings on decision memory and Academy's Keep rail stay deferred in the plan and are not repeated here.</p>
 
-<p><strong>The biggest mismatch is when a target assignment becomes public.</strong> The engine and the live decision views wait until the copy's targets are complete. Opt-in decision memory gives the other seat each intermediate replacement target as soon as the actor chooses it. At the same time, that memory collapses two separately targeted stack abilities to their shared source.</p>
+<p><strong>The biggest mismatch is "how many spells were cast".</strong> A person has one idea: a count of something, by some players, in this turn or the last. The code now has the general reading and still keeps the specific one it replaces, and the general reading carries a name that already means something else in the turn state.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
   <thead><tr><th>What a person works with</th><th>What the code owns</th><th>Match</th><th>Review</th></tr></thead>
   <tbody>
-    <tr><td>A rules citation and its witness</td><td>Edition and ordinal, <code>Status</code>, registered Rust tests, and <code>#[ignore]</code></td><td>Yes</td><td>All 278 examples have a disposition. The 138 tested rows link to executable witnesses, including three with an ignored bug witness. The ledger gives the 84 needs rows mechanic names and the 56 out-of-scope rows a reason.</td></tr>
-    <tr><td>Play the card named by the example</td><td>Debut definitions, shared effect vocabulary, and scenario tests</td><td>Yes</td><td>The same card definitions serve the rules tests and playable catalog. Within MTG-589's 144 rows, 92 have witnesses and 52 name their dependencies.</td></tr>
-    <tr><td>Replace how a permanent enters</td><td><code>ZoneEntry</code> and the proposed event's replacement history</td><td>Yes</td><td>After an entry copy, the engine reevaluates the prospective permanent. The Altered Ego witness checks the counters from the applicable replacement.</td></tr>
-    <tr><td>Read what a card copies, which face it shows, and what affects it now</td><td>Copiable values, <code>CopyException</code>, face orientation, and layers</td><td>Yes</td><td>Copy exceptions change the copiable values. Physical orientation tracks the faces of the underlying card. Continuous effects still apply to the resulting permanent.</td></tr>
-    <tr><td>Read casts from the preceding turn taken</td><td><code>TurnCasts</code>, <code>SpellsCastLastTurn</code>, and the last-turn observation column</td><td>Yes</td><td>One record moves across the turn boundary. Rules, text, and packed observations read the same previous turn. Snapshots share the record until a write.</td></tr>
-    <tr><td>Name a card, find its copies, or divide revealed cards</td><td><code>NameScope</code>, <code>SearchNamed</code>, and <code>PartitionPiles</code></td><td>Yes</td><td>A group narrows the vocabulary before the player commits a name. Search requires matching public cards. Both viewers see the public pile contents.</td></tr>
-    <tr><td>See a revealed card and retain what was learned</td><td>Viewer-scoped visibility, exact zone appearances, and <code>SeenLedger</code></td><td>Yes</td><td>Removing Telepathy hides the hand and preserves known printings. A shuffle retires prior library appearances and preserves Gravebane Zombie's instructed position.</td></tr>
-    <tr><td>Choose crew or saddle contributors, then tap them together</td><td><code>TapPower</code>, reserved appearances, and <code>PaymentReceipt</code></td><td>Yes</td><td>The player can finish at enough power or add another legal contributor. Reserving a lord before or after the creature it pumps uses the same pre-payment power.</td></tr>
-    <tr><td>Track exhaust use and the current permission to use it again</td><td>Shared announcement, use history, and effective reuse permission</td><td>Yes</td><td>An activation records that the ability was used. A continuous effect can change the current permission.</td></tr>
-    <tr><td>Prepare copies and commit their resolution order</td><td><code>PendingCopy</code>, <code>OrderSpellCopies</code>, and stack publication</td><td>Yes</td><td>A copy retains announced choices and applicable payment evidence. The copy's final assignment publishes together. Mirrorwing's order restores as a prefix and publishes at completion.</td></tr>
-    <tr><td>Choose and resume changing one exact stack entry</td><td><code>Target</code>, <code>VisibleTarget</code>, <code>RetargetSubjectView</code>, and the v11 stack join</td><td>Yes</td><td>Pass 10 names the exact stack target in initial offers and restored frames. Packed references join that stack row. The separate source link still identifies the permanent that produced the ability.</td></tr>
-    <tr><td>Inspect the exact permanent that Keep will retain</td><td><code>KeepTargetView</code>, typed offer subjects, and Academy preview</td><td>No</td><td>Keep carries the right ID and label. Its placement is a prompt button, which bypasses the board's target preview. The rail includes inspection for earlier chosen targets and omits the currently inherited one.</td></tr>
-    <tr><td>Resume a draft while the other seat sees committed play</td><td><code>Decision::Retarget</code>, viewer frames, and opt-in decision memory</td><td>No</td><td>The live continuation is actor-scoped. The memory log publishes each replacement pick to the other seat before the new assignment is on the stack.</td></tr>
-    <tr><td>Remember which public ability was targeted</td><td><code>DecisionReference</code> snapshots</td><td>No</td><td>Memory records a card appearance for the ability's source. Distinct abilities from that source produce identical target references.</td></tr>
-    <tr><td>Reopen saved evidence</td><td>Packed layout digest, viewer frame version, and replay Commands</td><td>Yes</td><td>The archive validates its original layout before filling appended columns. A frozen witness checks the retained Arena v1 frame hash. Current frames bind restored assignments and keep the original offer binding.</td></tr>
+    <tr><td>"The number of spells [players] cast [this turn / last turn]"</td><td><code>EffectValue::TurnHistory { who, count, turn, aggregate }</code>, <code>EffectValue::SpellsCastThisTurn</code>, <code>TurnCasts</code></td><td>No</td><td>One idea under two names. <code>SpellsCastThisTurn</code> is exactly <code>TurnHistory { You, SpellsCast, ThisTurn, Sum }</code> and both read <code>casts.this_turn</code>. One card uses the old name.</td></tr>
+    <tr><td>A count of this turn's events per player (life gained, cards drawn, …)</td><td><code>PlayerTurnHistory</code>, read by <code>LifeGainedThisTurn(who)</code>, <code>LifeLostThisTurn(who)</code>, <code>LoyaltyActivationsThisTurn(who)</code>, …</td><td>No</td><td>One name for two ideas. <code>EffectValue::TurnHistory</code> does not read <code>PlayerTurnHistory</code>; it reads <code>TurnCasts</code>. The values that do read <code>PlayerTurnHistory</code> are not <code>TurnHistory</code>. MTG-542 resolves this by moving eight counters under <code>TurnCount</code>; here the name arrives before the thing it names.</td></tr>
+    <tr><td>The preceding turn taken: whose it was and what was cast in it</td><td><code>TurnCasts.last_turn</code> and <code>TurnCasts.last_turn_player</code>; <code>TurnData.last_turn_player_id</code>; the <code>was_active_last_turn</code> column</td><td>Yes</td><td>One record crosses the turn boundary and the tensor, text and JSON read it. No rule on this branch reads the seat yet; day and night (CR 730.2, MTG-577) is the reader and drops its own <code>previous_turn_spells</code> counter for it. The seat is a turn fact stored in a struct named for casts, which is tolerable while casts are the only last-turn record.</td></tr>
+    <tr><td>Reopen rows saved before this PR</td><td><code>archive.rs</code> <code>decode</code>: current layout, then "minus <code>was_active_last_turn</code>", then "minus all rules-example fields"</td><td>No</td><td>A concept the code has and nobody meets. The middle layout existed only between two commits of this branch (the test cites <code>f0096d010</code>, which is not on <code>main</code>). <code>main</code> has none of the appended columns, so a released reader needs one earlier layout, not two.</td></tr>
+    <tr><td>"Whenever this transforms into [a face]"</td><td><code>TriggerCondition::Transforms { subject, into: Option&lt;CardPredicate&gt;, or_enters }</code></td><td>Yes</td><td>The resulting permanent is matched by the same predicate every other event uses. MTG-577's duplicate variants fold into it.</td></tr>
+    <tr><td>"A spell that targets [only] X"</td><td><code>SpellTargetFilter::{Any, Matches { quantifier, player, permanent }}</code>, <code>SpellTargetQuantifier::{Any, Only}</code></td><td>Mostly</td><td>One filter serves Frontline Heroism and both Danithas. <code>Any</code> means "no filter" on the outer enum and "at least one target matches" on the inner one, and <code>Matches</code> with neither subject is representable and never true.</td></tr>
+    <tr><td>A permanent enters as a copy</td><td><code>ReplacementEffect::EntersAsCopy { on: EntryCopyScope, exceptions, additional_counters }</code></td><td>Yes</td><td><code>EntryCopyScope::{This, OtherYouControl}</code> mirrors <code>EntryScope</code>. Essence of the Wild now takes exceptions and counters through the same path as Clone.</td></tr>
+    <tr><td>A permanent becomes a copy and keeps the ability that did it</td><td><code>Effect::BecomeCopy { what, of, exceptions, retain_ability }</code>; <code>copiable_ability</code> on the pending activation, payment, stack object and frame</td><td>Yes</td><td>The written ability is bound at announcement, before payment can change the board, and the priced cost travels beside it (CR 707.9b). The carrier's type says <code>CopyException</code> where the fact is "an ability", and it serializes as <code>copy_ability</code>; both are cosmetic.</td></tr>
   </tbody>
 </table>
 
-<h2>One copy, one point of publication</h2>
+<h2>One count, one reading</h2>
 
-<p>When Teach by Example copies Biogenic Upgrade, the actor can change the new copy's targets one slot at a time. On reconnect the actor should see the exact choices already made and the next inherited target. The other seat should see the copy and its completed assignment together when they reach the stack.</p>
+<p>Walk the Huntmaster example. On the opponent's turn two spells are cast; at the next upkeep the front face asks "were no spells cast last turn" and the back asks "did a player cast two or more". Both now read one record through one value, with <code>Sum</code> or <code>Max</code> over each player. That part is right. The failure case is a card author writing "the number of spells you've cast this turn": two variants answer, with two learning tokens for the same rules text, and the description code has two templates for it.</p>
 
 <lf-component name="before-after">
   <slot name="before">
-    <h3>Memory publishes the first slot</h3>
-    <p>Decision memory classifies every <code>ChooseTarget</code> as public. The tick commits its record when that raw action succeeds. The retarget branch can still have two slots to choose.</p>
-    <lf-file path="managym/src/agent/decision_memory.rs" lines="970-979"></lf-file>
-    <lf-file path="managym/src/flow/tick.rs" lines="47-61"></lf-file>
+    <h3>Two readings of the same record</h3>
+    <lf-file path="managym/state/src/ability.rs" lines="1106-1118"></lf-file>
+    <lf-file path="managym/state/src/ability.rs" lines="1191-1200"></lf-file>
+    <lf-file path="managym/src/flow/resolution.rs" lines="552-571"></lf-file>
   </slot>
   <slot name="after">
-    <h3>Publish the completed assignment</h3>
-    <p>Proposed. Use the continuation and its bound actions to resume the draft. Emit public memory from the assignment that actually reaches the stack, using the same native targets and publication point. The retarget loop already owns that boundary and handles slots that required no offer.</p>
-    <lf-diff path="managym/src/flow/retarget.rs" lines="320-353"></lf-diff>
-    <lf-diff path="managym/src/agent/effect_execution.rs" lines="1989-2013"></lf-diff>
+    <h3>Proposed: the general reading is the only one</h3>
+    <p>Delete <code>SpellsCastThisTurn</code>, convert its one card (<code>managym/cards/src/cmr.rs:66</code>) and add its rename beside the two already written for <code>SpellsCastLastTurn</code>. Serialize <code>turn</code> and <code>aggregate</code> only when they differ from <code>ThisTurn</code> and <code>Sum</code>, so the common form is the short one and matches what MTG-542 already writes.</p>
+<pre>TurnHistory {
+    who: PlayerSelector,
+    count: TurnCount,
+    #[serde(skip_serializing_if = "HistoryTurn::is_this_turn")]
+    turn: HistoryTurn,
+    #[serde(skip_serializing_if = "Aggregate::is_sum")]
+    aggregate: Aggregate,
+}
+
+// token_renames.rs
+(Variant, "EffectValue::SpellsCastThisTurn", Some("EffectValue::TurnHistory")),</pre>
+    <p>MTG-542's shape, which this must absorb without a second rename:</p>
+<pre>// manabot.mtg-542-close-fra-part, managym/state/src/ability.rs
+TurnHistory { who: PlayerSelector, count: TurnCount }
+enum TurnCount { LifeGained, LifeLost, LoyaltyActivations, CardsDiscarded,
+                 CardsFromLibraryToGraveyard, CreaturesDied, CardsDrawn,
+                 PermanentsSacrificed }</pre>
   </slot>
 </lf-component>
 
-<h3>Normal path, failure, and recovery</h3>
+<h3>Normal path, failure, recovery</h3>
 
-<p>The same-source Bolt Bend witness selects one of two Weaponize the Monsters activations. The restored frame and packed input identify the selected activation. A stale revision or unknown offer leaves the game at that choice. A fresh Command changes just that activation's target. The same-name Counterspell witness keeps the selected Lightning Bolt and then resolves the copy to counter it. The expired Fork target remains legal to keep with no live inspection link.</p>
-
-<p>The memory reproduction enabled capture just before selecting the first slot of the Biogenic Upgrade copy. Each branch was snapshotted and restored immediately after the choice. The other seat's live context had no retarget assignment in all three branches.</p>
-
-<pre>Choice                    Restored actor prefix   Copies on stack   Other seat's memory
-Target first Wind Drake   permanent 373          0                 ChooseTarget, Wind Drake appearance 181
-Target second Wind Drake  permanent 374          0                 ChooseTarget, Wind Drake appearance 360
-Keep Gray Ogre            permanent 370          0                 no visible choice</pre>
-
-<p>The scope boundary therefore fails even though the established recovery tests pass. A recovery witness with decision memory enabled should compare both seats before and after publication. The actor's successfully submitted prefix must survive a restore, and a rejected command must leave the draft and records intact. When the final copy appears, its public record should agree with the native target order and shares. A forced slot, a repeated name, and an expired inherited target all need to survive the same path.</p>
+<p><strong>Normal.</strong> Werewolf front and back, split casts and a single caster, are covered by the Huntmaster witness and unchanged by the proposal. <strong>Failure.</strong> A stored checkpoint that learned the <code>SpellsCastThisTurn</code> token must keep its row; the rename entry does that, and <code>tests/model/test_pinned_pilot.py</code> is the check. <strong>Recovery.</strong> When MTG-542 rebases, its eight counters become <code>TurnCount</code> variants and its cards keep the two-field serialized form only if the defaults are skipped; otherwise every one of its <code>TurnHistory</code> uses hashes a different structure from the one it trained and tested against. <strong>Counterexample kept.</strong> <code>TurnCount::SpellsCast</code> with <code>LastTurn</code> is the only pair that has a record today. Once other counters join, <code>(count, LastTurn)</code> for a counter with no last-turn record must not compile into a silent zero; the exhaustive <code>match (count, turn)</code> in <code>resolution.rs</code> already forces that decision per variant and should stay.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="target-publication" title="1. Publish memory at the completed assignment" recommendation="Fix here">
-  <p>This work. Interpret target choice in its native decision context. The same raw action selects an ordinary target or extends a suspended assignment. Preserve the latter in the actor's resumable state and record the final public result at <code>publish_copy</code> or <code>publish_targets</code>. A viewer-side filter would leave the intermediate choice in the native log and policy input. Retain the ordinary announcement path and the accepted-action journal, which serves replay and recovery.</p>
+<lf-component name="decision" id="one-spell-count" title="1. Fold SpellsCastThisTurn into TurnHistory" recommendation="Fix here">
+  <p>This work. Pass 11's own rule is to take the general shape here so no later branch retires our token; the same change left the specific variant it generalizes. One card line, one rename entry, one deleted description arm and one deleted resolution arm. Passed over: leaving it for the deferred "fold legacy counts" outcome, because that outcome is about counters this PR did not touch, and this one is a duplicate this PR created.</p>
 </lf-component>
 
-<lf-component name="decision" id="target-memory-identity" title="2. Remember the stack entry that was selected" recommendation="Fix here">
-  <p>This work. With decision memory enabled just before Bolt Bend's initial choice, selecting either ability records <code>Weaponize the Monsters</code> at appearance <code>101</code>. Use the exact public stack reference that the live decision already supplies. Capture the source's visible description as provenance if needed. Store the identity at emission so resolution, a later activation, or a source leaving play cannot rebind it. Treat raw IDs as provenance, and keep existing records readable. This also provides the identity needed when a completed retarget assignment names a stack ability.</p>
-  <lf-file path="managym/src/agent/decision_memory.rs" lines="492-512"></lf-file>
-  <lf-diff path="managym/src/agent/continuation.rs" lines="462-501"></lf-diff>
+<lf-component name="decision" id="history-defaults" title="2. Skip the default turn and aggregate when serializing" recommendation="Fix here">
+  <p>This work, and it cannot be undone cheaply after merge: the serialized structure is hashed into learning tokens. Skipping <code>ThisTurn</code> and <code>Sum</code> makes this PR's <code>TurnHistory</code> a superset of MTG-542's two-field form. Passed over: renaming the value to avoid the clash with <code>PlayerTurnHistory</code>. MTG-542 already uses this name for readings of that struct, so the name becomes true when it lands; a different name here would cost that branch a rename.</p>
 </lf-component>
 
-<lf-component name="decision" id="inspect-inherited-target" title="3. Let Academy inspect the target of Keep" recommendation="Fix here">
-  <p>This work. Keep one legal offer beside the prompt. Reuse the rail's existing target inspection for the exact inherited appearance, including keyboard access. An unavailable target keeps the offer and has no inspection link. Moving the offer onto the permanent would change how the confirmation is placed and could tie it to an object the rules still let the player keep after it has left.</p>
-  <lf-file path="academy/ui/src/lib/board/view.ts" lines="139-155"></lf-file>
-  <lf-diff path="academy/ui/src/lib/board/Rail.svelte" lines="433-452"></lf-diff>
+<lf-component name="decision" id="one-earlier-layout" title="3. Read one earlier archive layout, not two" recommendation="Fix here">
+  <p>This work. <code>origin/main</code> has neither <code>spells_cast_last_turn</code> nor <code>was_active_last_turn</code>, so the only earlier v11 layout a released reader can meet is the one before all of this PR's columns. Drop the "before-preceding-active-seat" step in <code>decode</code> and its test case; <code>remove_rules_examples_fields</code> then truncates <code>player_turn_state</code> once. Keep it only if an archive written from this branch between <code>f0096d010</code> and <code>45563971c</code> is retained evidence (question 1).</p>
+  <lf-file path="managym/src/python/observation_batch/archive.rs" lines="307-324"></lf-file>
 </lf-component>
 
-<h3>Separate outcome · Publish execution results from the ledger</h3>
+<lf-component name="decision" id="target-filter-any" title="4. Two meanings of Any in the cast-target filter" recommendation="Drop">
+  <p>Naming only. <code>SpellTargetQuantifier::Any</code> reads as "no restriction" next to <code>SpellTargetFilter::Any</code>; <code>AtLeastOne</code> would say what it checks. MTG-542 was steered to these exact names, so changing them now is churn on two branches for a hashed token nobody has trained on. Worth doing only if finding 2 already forces a coordinated rebase.</p>
+  <lf-file path="managym/state/src/ability.rs" lines="682-701"></lf-file>
+</lf-component>
 
-<p>MTG-630 owns release reporting. It can join each ledger citation to a witness's run result or ignore reason. MTG-611 and MTG-612 are already named on the three ignored witnesses. The report maps the remaining mechanics to rows and proposes follow-on groups.</p>
-
-<p>The copy-spell and library-redirect token renames become compatibility commitments once released weights use them. Preserve the recorded reader contracts when updating decision memory and check existing pilot behavior before shipping.</p>
-<lf-diff path="managym/src/cards/token_renames.rs" lines="11-35"></lf-diff>
+<lf-component name="decision" id="last-turn-record" title="5. The preceding turn as one record" recommendation="File Task">
+  <p>Separate outcome. <code>last_turn_player</code> sits in <code>TurnCasts</code> because that struct is what crosses the turn boundary. When a second last-turn fact appears (MTG-542's counters with <code>LastTurn</code>, or day and night reading it), the honest shape is one "turn taken" record holding its active player, casts and counters, with <code>this_turn</code> and <code>last_turn</code> as two values of it. It takes a state-hash version and the snapshot key change, so it belongs with the branch that adds the second fact. Direction on this PR was to file nothing; it stays a note in the plan.</p>
+  <lf-file path="managym/src/flow/turn.rs" lines="340-352"></lf-file>
+</lf-component>
 
 <h2>Questions for review</h2>
 
-<div data-question="q1" data-label="1. Target publication">
-  <p>1. Can memory read the published assignment at the native stack boundary while the saved continuation remains the authority for an actor's draft?</p>
+<div data-question="q1" data-label="1. Intermediate archives">
+  <p>1. Was any <code>ObservationBatch</code> archive written from this branch between <code>f0096d010</code> and <code>45563971c</code> and kept as evidence? If not, finding 3 deletes the middle layout.</p>
   <textarea></textarea>
 </div>
 
-<div data-question="q2" data-label="2. Stack identity in memory">
-  <p>2. What is the smallest compatible record that can preserve a stack entry and its source after both leave play?</p>
-  <textarea></textarea>
+<div data-choice="q2" data-label="2. TurnHistory serialized form">
+  <p>2. Which serialized form should the learning tokens commit to?</p>
+  <button data-value="a">a. Skip default turn and aggregate (recommended; matches MTG-542)</button>
+  <button data-value="b">b. Always write all four fields; MTG-542 rebases its cards onto that</button>
 </div>
 
-<div data-question="q3" data-label="3. Inspect Keep">
-  <p>3. Should the inherited target use the same inspection control as earlier chosen targets, with the existing Keep control submitting the action?</p>
-  <textarea></textarea>
+<div data-choice="q3" data-label="3. Quantifier name">
+  <p>3. Rename <code>SpellTargetQuantifier::Any</code> to <code>AtLeastOne</code> before the token ships?</p>
+  <button data-value="a">a. Leave it (recommended)</button>
+  <button data-value="b">b. Rename here and steer MTG-542</button>
 </div>
