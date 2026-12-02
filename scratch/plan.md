@@ -1,12 +1,10 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Passes 1–13 are built. Review `440caf0ff` (against `22c379344`)
-found one in-scope gap: a spell that pauses for a choice during resolution
-(Opt's scry) has its program on the stack frame, outside the asking frame's
-parent chain. Pass 14 closes it after syncing `origin/main` `8a44f87b9`.
-The capture contract (Q1a/1b, now including the Omen profile) and the fresh
-default (Q2) go to ship review. Pass 14 is the last planned implementation
-pass; advance after it unless its check finds broken promised behavior.
+Status: Passes 1–14 are built on `origin/main` `8a44f87b9`. Pass 13 preserved
+exact stack operands and resolving-ability programs. Pass 14 closes the
+remaining spell ancestry gap from review `440caf0ff`. The capture contract
+(Q1a/1b, including the Omen profile) and the preparation budget for the
+fresh default (Q2a/2b) go to ship review.
 
 ## Docs
 
@@ -278,32 +276,7 @@ to flipping the fresh default in this PR at ship-review.
 12. **Stack target aliases and complete stack associations** (`e1ff779c5`).
 
 13. **Exact stack operands through resolution** (`75c7ea506`).
-14. **Spell resolution owns its stack program** (next). Sync `origin/main`
-    `8a44f87b9` first (source-relative card filters in play, trigger and
-    resolution paths). Then:
-    - Native: when a spell's resolution opens a root frame, write the root's
-      existing `ContinuationFrame.stack_object_id` from the completion's exact
-      spell identity (no new field; the resolving-ability path already gives
-      its root the program). Never pick the top stack row or match by
-      definition/position: a spell whose instruction casts another spell
-      must still name its own entry.
-    - Host (`explicit_joins` only): join the root to the stack frame with that
-      `stack_object_id`, and pass its printed slice or retained program to the
-      root so child scopes inherit it through parent propagation. One program
-      owner: do not copy the program onto the root (second contribution and a
-      second fact-budget charge). Legacy policies keep their previous parent
-      readings and predictions.
-    - Capture: the link survives packed gather/reopen and viewer JSON through
-      the existing stack association checks.
-    - Tests: extend the positive resolving-ability test to spells. Opt paused
-      for scry (today frames 0 stack/slice 995, 1 root, 2 → 1, 3 → 2): assert
-      the stack owner lies on the asking frame's prepared ancestry, live and
-      reopened packed; another pending spell stays in the shared mean and
-      never becomes the parent; a retained-program spell; legacy prediction
-      unchanged.
-    - Rerun the capture, pinned-pilot and contract checks on the synced
-      revision. This teaches whether the merged revision is ready for ship
-      review.
+14. **Suspended spell resolution inherits its exact stack program** (`7e5567010`; contract fixture correction `da0647c2e`).
 
 ### Verification so far (detail in the pass commits)
 
@@ -333,6 +306,25 @@ to flipping the fresh default in this PR at ship-review.
   58 current-world, monitoring, and choice cases. The two corrected retarget
   assertions and the two corrected preference fits passed on focused reruns.
   The standalone public API snapshot and Ruff passed.
+- Pass 14 links the root only while the exact spell is on the stack. Two
+  identical Opts distinguish object identity from definition, and swapping
+  the packed order leaves the same owner in the asking ancestry. A prepared
+  Peer Review passes its retained program through that same edge. Packed
+  gather/reopen, viewer JSON and text recovery preserve the link. Substituting
+  the other Opt as parent fails admission. A legacy policy with a nonzero
+  fact head gives bitwise-identical predictions with and without the link.
+- The combined run found seven capacity assertions still expecting 13 fact
+  columns after pass 13 appended `facts.reference_stack`. Those contracts
+  now use the native `FACT_DIM`, as does the corresponding checkpoint test.
+  All nine focused capacity cases passed after the correction. The combined
+  run passed 390 cases, including capture, pinned pilot, and public API and
+  package contracts. Five focused debug Rust continuation tests, the
+  standalone public API snapshot and Ruff passed.
+- The MLX bfloat16 ObjectEncoder readout gate failed in the batch and in
+  isolation. The Fabled Passage row differed by 0.01101 at an absolute
+  tolerance of 0.01. The six-position fixture contains no resolving-spell
+  links, and the failing row has an empty stack. This run leaves the bfloat16
+  readout gate unverified. The tolerance and backend precision are unchanged.
 - The Rust observation field audit under the post-sync per-set test root and
   workspace-wide rustfmt differences outside the passes are left to CI.
 

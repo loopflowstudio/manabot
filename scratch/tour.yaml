@@ -1,4 +1,4 @@
-at: 46a66efcb40f00d4725321cbe635c5eff5553890
+at: da0647c2e0d082d32e999e5f8a4a7e7d0d7da005
 first:
   - path: docs/observation-and-model.md
     why: Describes policy reads, capture recovery and legacy budgets
@@ -15,7 +15,7 @@ first:
   - path: managym/src/flow/decision.rs
     why: Retains the program across suspended resolution
   - path: managym/src/agent/continuation.rs
-    why: Projects frame programs and validates captured stack identities
+    why: Links spell resolution roots to their exact stack entries
   - path: managym/src/agent/effect_execution.rs
     why: Captures exact stack operands by execution token position
   - path: managym/src/agent/observation_layout.rs
@@ -35,15 +35,15 @@ first:
   - path: manabot/semantic/text_observation.py
     why: Renders public stack order and exact ability target aliases
   - path: managym/src/python/observation_batch/archive.rs
-    why: Checks packed stack selectors and restores historical layouts
+    why: Validates packed spell links and restores historical layouts
   - path: managym/src/python/policy_input_bindings.rs
     why: Applies the join reader's combined fact budget
   - path: managym/src/policy_input/projection/records.rs
     why: Routes execution tokens to exact stack rows
   - path: managym/src/policy_input/projection/slices.rs
-    why: Validates stack coordinates and binds printed resolution slices
+    why: Resolves stack program owners and binds printed slices
   - path: managym/src/policy_input/projection/objects.rs
-    why: Uses those bindings when reading numeric selectors
+    why: Schedules exact spell parents for joined policies
   - path: manabot/policy/prepare.py
     why: Gives both backends the same prepared routes
   - path: manabot/backends/torch/facts.py
@@ -53,7 +53,7 @@ first:
   - path: manabot/verify/decision_memory.py
     why: Exercises packed policy recovery and viewer JSON
   - path: tests/model/test_explicit_joins.py
-    why: Covers both retarget branches, resolution and capture recovery
+    why: Covers suspended spells, repeated printings and legacy predictions
   - path: tests/model/test_choice_separability.py
     why: Includes printed slices in the choice ablations
   - path: managym/src/flow/target_authority_tests.rs
@@ -62,6 +62,10 @@ first:
     why: Checks reordered, invalid and historical stack captures
   - path: tests/env/test_observation_batch_archive.py
     why: Rejects an out-of-bounds packed stack association
+  - path: tests/verify/test_native_observation_contract.py
+    why: Checks exact scalar and vector fact capacities
+  - path: tests/model/test_capacity.py
+    why: Checks fact capacity through checkpoint export and reload
 hide:
   - path: tests/public_api.json
     why: Generated snapshot of the published fields
