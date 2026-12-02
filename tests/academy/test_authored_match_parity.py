@@ -92,3 +92,24 @@ def test_divergence_survives_context_manager_unwinding() -> None:
     with pytest.raises(ParityDivergence, match="state_witness"):
         with scope():
             raise ParityDivergence("headless", 37, "state_witness", "a", "b")
+
+
+def test_live_rejection_reports_the_server_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    decisions = authored_match_parity._load_authority()["decisions"]
+    first_hero = next(row for row in decisions if int(row["actor"]) == 0)
+    rejection = {"type": "error", "code": "stale_revision"}
+    outcomes = iter(
+        [
+            {"frame": {"status": "playing", "revision": first_hero["from_revision"]}},
+            rejection,
+        ]
+    )
+    monkeypatch.setattr(
+        authored_match_parity, "_receive_outcome", lambda websocket: next(outcomes)
+    )
+    with pytest.raises(ParityDivergence) as raised:
+        authored_match_parity._run_live(decisions)
+    assert raised.value.field == "command_status"
+    assert raised.value.actual == rejection

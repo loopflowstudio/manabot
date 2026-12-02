@@ -31,9 +31,9 @@ from managym.decision import (
 ROOT = Path(__file__).parents[1]
 RECEIPT_PATH = (
     ROOT
-    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-examples-announcement.json"
+    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-state-triggers.json"
 )
-AUTHORITY_SHA256 = "6bc335d32e0cbb124532d33776651bfa5b267b48ba8d96259f3d679d1ce9c26b"
+AUTHORITY_SHA256 = "8c9940c934513dee0c163bb5876754aab2afd4a212b8941e1e75bd303d67782d"
 TERMINAL_STATE = "9f75a97a1b8b7e9d16079c2be29d80eb450dad087aa87e0fdb633b95363f9108"
 
 COMMAND_COUNT = 174
@@ -530,13 +530,16 @@ def _run_live(
                             {"type": "command", "command": deepcopy(row["command"])}
                         )
                         payload = _receive_outcome(websocket)
-                        _equal(
-                            "live",
-                            int(row["from_revision"]),
-                            "command_status",
-                            "accepted",
-                            payload["status"],
-                        )
+                        # A rejection arrives as another message type with
+                        # no status; report the whole message as the actual.
+                        if payload.get("status") != "accepted":
+                            raise ParityDivergence(
+                                "live",
+                                int(row["from_revision"]),
+                                "command_status",
+                                "accepted",
+                                payload,
+                            )
                         payload = {"frame": payload["update"]["frame"]}
         finally:
             server._new_game_session = original_factory
