@@ -145,8 +145,7 @@ pub struct ContinuationFrame {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effect_execution_references: Vec<VisibleReference>,
     /// Every retained fact as `name: value` text. Filled only by
-    /// `Game::describe_effect_execution` (decision context and capture); a policy
-    /// observation leaves it absent.
+    /// decision context and capture. Policy observations leave it absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effect_execution_description: Option<String>,
     /// Plain-language pending work for the same viewer-safe Academy decision,
@@ -517,6 +516,14 @@ impl Game {
     /// The native observation owns the result. Nonacting viewers receive only
     /// public stack facts, never another player's announced private choices.
     pub fn continuation_frames(&self, viewer: PlayerId) -> Vec<ContinuationFrame> {
+        self.build_continuation_frames(viewer, false)
+    }
+
+    pub(crate) fn build_continuation_frames(
+        &self,
+        viewer: PlayerId,
+        text: bool,
+    ) -> Vec<ContinuationFrame> {
         // Same top-to-bottom ordering as Observation.stack_objects.
         let mut frames = Vec::new();
         if let Some(opening) = self.state.opening() {
@@ -609,6 +616,7 @@ impl Game {
                 });
             }
         }
+        self.project_effect_execution(viewer, &mut frames, text);
         frames
     }
 
@@ -669,6 +677,17 @@ impl Game {
             .collect()
     }
 
+    pub(super) fn viewer_pending_triggers(
+        &self,
+        viewer: PlayerId,
+    ) -> impl Iterator<Item = &crate::flow::trigger::PendingTrigger> {
+        self.state
+            .trigger_placement
+            .iter()
+            .flat_map(|placement| placement.remaining.iter().chain(placement.placing.iter()))
+            .filter(move |trigger| self.decision_controller(trigger.controller) == viewer)
+    }
+
     /// The acting viewer's announcement, resolution and placement frames.
     fn append_private_frames(&self, viewer: PlayerId, frames: &mut Vec<ContinuationFrame>) {
         let mut parent = None;
@@ -693,12 +712,7 @@ impl Game {
                 controller: placement.controller().0,
                 ..ContinuationFrame::default()
             });
-            for trigger in placement
-                .remaining
-                .iter()
-                .chain(placement.placing.iter())
-                .filter(|t| self.decision_controller(t.controller) == viewer)
-            {
+            for trigger in self.viewer_pending_triggers(viewer) {
                 let mut source = trigger
                     .source_ref()
                     .map(|r| self.visible_reference(r, viewer))
@@ -749,7 +763,6 @@ impl Game {
                     frame.program(&effects);
                 }
                 frame.mode = crate::flow::triggers::pending_trigger_mode(trigger);
-                super::effect_execution::project_pending_trigger(self, trigger, viewer, &mut frame);
                 frames.push(frame);
             }
         }
@@ -819,9 +832,6 @@ impl Game {
                     ability.ability_index,
                     ability.triggering_amount,
                 );
-                if frame.trigger_damage > 0 {
-                    super::effect_execution::project_trigger_damage(self, viewer, &mut frame);
-                }
                 frame.inherited_from = ability
                     .source_lki
                     .as_ref()
@@ -850,7 +860,6 @@ impl Game {
             object.target_divisions(),
             viewer,
         );
-        super::effect_execution::project_stack_object(self, object, viewer, &mut frame, false);
         frame
     }
 
@@ -868,7 +877,6 @@ impl Game {
             targeting.cast.spell(&self.state[targeting.object]),
             &targeting.chosen_modes,
         );
-        super::effect_execution::project_target_modes(self, viewer, frame, &targeting.chosen_modes);
         frame.active_clause = Some(targeting.requirement_index);
         frame.targets = self.clause_targets(
             &targeting.chosen,
@@ -932,13 +940,6 @@ impl Game {
                     }
                     _ => {}
                 }
-                // What this payment still owes beyond its mana and has already
-                // committed: mana as it was produced, and the objects that
-                // paid, as references. The source's own printed cost is paid
-                // as the payment completes.
-                super::effect_execution::project_pending_payment(
-                    self, payment, viewer, &mut frame, false,
-                );
             }
             PendingChoice::ChooseTargets { targeting, .. } => {
                 self.fill_spell_targeting(targeting, viewer, &mut frame);
@@ -979,7 +980,6 @@ impl Game {
                     &spell.target_divisions,
                     viewer,
                 );
-                super::effect_execution::project_division(self, spell, viewer, &mut frame, false);
             }
             PendingChoice::SpellMode {
                 object,
@@ -1071,64 +1071,7 @@ impl Game {
             ..ContinuationFrame::default()
         };
         frame.program(&effect.program);
-        super::effect_execution::project_frame(self, effect, viewer, &mut frame, false);
         frame
-    }
-
-    /// Render the viewer's own suspended frames' effect execution as text:
-    /// the complete `name: value` description and plain-language summaries.
-    /// This is a presentation product of decision context and capture; the
-    /// policy observation leaves both fields empty and never builds strings.
-    pub(crate) fn describe_effect_execution(
-        &self,
-        viewer: PlayerId,
-        frames: &mut [ContinuationFrame],
-    ) {
-        // Stack frames lead, top to bottom; their receipts are public.
-        for (frame, object) in frames.iter_mut().zip(self.state.stack_objects.iter().rev()) {
-            debug_assert!(matches!(frame.kind, kind::SPELL..=kind::TRIGGERED_ABILITY));
-            super::effect_execution::project_stack_object(self, object, viewer, frame, true);
-        }
-        if self.action_space().and_then(|s| s.player) != Some(viewer) || self.is_game_over() {
-            return;
-        }
-        if let Some(PendingChoice::DivideAmongTargets { spell, .. }) = &self.pending_choice {
-            let frame = frames
-                .iter_mut()
-                .find(|frame| frame.kind == kind::ANNOUNCEMENT)
-                .expect("announcing division");
-            super::effect_execution::project_division(self, spell, viewer, frame, true);
-        }
-        if let Some(PendingChoice::Pay { payment, .. }) = &self.pending_choice {
-            let frame = frames
-                .iter_mut()
-                .find(|frame| frame.kind == kind::ANNOUNCEMENT)
-                .expect("the pending payment's announcement frame");
-            super::effect_execution::project_pending_payment(self, payment, viewer, frame, true);
-        }
-        let mut parts = self
-            .state
-            .cast_caller
-            .as_deref()
-            .into_iter()
-            .chain(self.state.suspended_decision.as_ref())
-            .flat_map(SuspendedResolution::continuation);
-        for frame in frames
-            .iter_mut()
-            .filter(|f| matches!(f.kind, kind::RESOLUTION | kind::OBLIGATION))
-        {
-            match parts.next() {
-                Some(ResolutionRef::Frame(effect)) => {
-                    debug_assert_eq!(frame.kind, kind::RESOLUTION);
-                    super::effect_execution::project_frame(self, effect, viewer, frame, true);
-                }
-                Some(ResolutionRef::Decision(decision)) => {
-                    debug_assert_eq!(frame.kind, kind::OBLIGATION);
-                    super::effect_execution::project_decision(self, decision, viewer, frame, true);
-                }
-                None => unreachable!("suspended frames outnumber the retained caller chain"),
-            }
-        }
     }
 
     fn resolution_decision_frame(
@@ -1223,7 +1166,6 @@ impl Game {
             }
             _ => {}
         };
-        super::effect_execution::project_decision(self, decision, viewer, &mut frame, false);
         frame
     }
 

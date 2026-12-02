@@ -2121,14 +2121,23 @@ impl PrintedCharacteristics {
     }
 
     pub fn spell_effects_for_modes(&self, chosen: &[usize]) -> Vec<Effect> {
-        let mut effects = Vec::new();
-        for effect in &self.spell_effects {
-            match effect {
-                Effect::Modal(rule) => effects.extend(rule.selected(chosen).cloned()),
-                _ => effects.push(effect.clone()),
-            }
-        }
-        effects
+        self.spell_effects_in_modes(chosen).cloned().collect()
+    }
+
+    /// The announced spell's program, borrowing its effects for inspection.
+    pub fn spell_effects_in_modes<'a>(
+        &'a self,
+        chosen: &'a [usize],
+    ) -> impl Iterator<Item = &'a Effect> {
+        self.spell_effects.iter().flat_map(move |effect| {
+            let (plain, modal) = match effect {
+                Effect::Modal(rule) => (None, Some(rule)),
+                _ => (Some(effect), None),
+            };
+            plain
+                .into_iter()
+                .chain(modal.into_iter().flat_map(|rule| rule.selected(chosen)))
+        })
     }
 
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Vec<TargetRequirement> {
