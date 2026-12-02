@@ -1,4 +1,4 @@
-at: e47e5dd67fe85fa29285a6d9b9faa93e31c9a062
+at: d4f9726edf49ebc3be5269aa6da924e51343a80f
 first:
   - path: docs/development.md
     why: Worktree setup, scoped verification and CI report downloads
@@ -13,7 +13,7 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Benchmark target selection and required JUnit passes
+    why: Required test declarations and JUnit checks by Cargo target
   - path: .github/workflows/ci.yml
     why: Combined benchmark gate and suite-only card ownership
   - path: managym/.config/nextest.toml
@@ -27,7 +27,7 @@ first:
   - path: scripts/bench_card_rebuild.py
     why: Compare seeded and cold targets on the same edit
   - path: tests/infra/test_verify_plan.py
-    why: Added benchmark failure, repair and ignored required test
+    why: Missing either footprint pass fails local and CI checks
   - path: tests/infra/test_bench_card_rebuild.py
     why: Pair the same edit and reject incompatible Cargo targets
   - path: .github/ci/select-tests.sh

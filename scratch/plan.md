@@ -1,7 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–31 are built; Pass 32 is next (review 28). Local acceptance and PR #696 results
-are recorded below. The released hook check stays with LOO-1142.
+Status 2026-12-02. Passes 1–32 are built. Pass 32 met the Ubuntu Rust Tests
+budget on PR #696. The released hook check stays with LOO-1142.
 Choices are marked **[review]**.
 
 ## Done when
@@ -227,26 +227,34 @@ Choices are marked **[review]**.
   downloaded `rust-benchmark-junit` report.
   [PR run 46855382042](https://github.com/loopflowstudio/manabot/actions/runs/46855382042/job/143370809480)
 
-### Pass 32 — Next (review 28, `f9315f9ae`)
+### Pass 32 — Done (review 28, `f9315f9ae`)
 
-- Review 28 found the whole-target fix works, but `scripts/verify_plan.py:170-193`
-  still declares one `BenchmarkTest` per test: a second required test under
-  `bench_footprint` repeats the Cargo argument and `benchmark_check`'s dict
-  keeps only the last name. Reproduced by the reviewer in a disposable
-  workspace: with the original footprint case ignored and a new one passing,
-  local and CI checks both accepted the run.
-- Replace `BenchmarkTest` with `BenchmarkTarget` (Q1 → 1a **[review]**): Cargo
-  selector, affected paths, tuple of required names; one record for the
-  allocation integration target, one for the footprint example. Local diff
-  selection and CI (`verify_plan.py:419`, `:730`) both map each selected target
-  to one Cargo argument pair and its full tuple in `RustCheck.required_tests`.
-  Update `docs/development.md` if it names the per-test records.
-- Extend the nextest fixture in `tests/infra/test_verify_plan.py`: two required
-  footprint cases reach the local preview and the CI check; either missing pass
-  fails the run while the other succeeds; repair passes in a fresh report.
-- Gate: focused verify-plan pytest, Ruff, then one Ubuntu Rust Tests timing
-  against the 480 s budget at the pushed head (hold scratch-only pushes until it
-  completes). Done when that run passes; then advance.
+- `d4f9726ed` declares one `BenchmarkTarget` per Cargo selector, with affected
+  paths and every required test name (Q1 → 1a **[review]**). Local and CI share
+  the same assembly of selectors and JUnit requirements. Review 28 reproduced
+  the former overwrite by adding a second required footprint test while the
+  first was ignored.
+- The nextest fixture declares two required footprint tests. The local preview
+  lists both with one Cargo selector. Ignoring either test fails both entry
+  points while the other passes. The repair produces a fresh CI report and a
+  local receipt. The fixture still checks that a failing additional test
+  surfaces in both entry points, including under the CI default filter.
+- The pass-scoped verifier passed 121 tests in 68.76 wall s (88.15 CPU-s).
+  Ruff lint, format and `git diff --check` passed.
+- Ubuntu Rust Tests attempt 1 passed in **599 s**, 119 s over budget. It had
+  the same main parent, runner image and exact Rust cache key as Pass 31. Its
+  main suite built in 290 s and ran 2,703 passing tests in 198 s, compared
+  with 232 s and 137 s in Pass 31. The benchmark step took 84 s for two
+  passing tests, compared with 69 s in Pass 31. Ubuntu Python Unit passed
+  in 231 s. [Attempt 1](https://github.com/loopflowstudio/manabot/actions/runs/46858358789/job/143381063906)
+- Ubuntu Rust Tests attempt 2 passed in **419 s**, 61 s under budget at the
+  same commit, runner image and exact cache key. The main suite built in
+  210 s and ran the same 2,703 passing tests in 110 s. The benchmark step
+  took 61 s and both required tests passed. The two attempts show a 180 s
+  spread for the same revision. [Attempt 2](https://github.com/loopflowstudio/manabot/actions/runs/46858358789/job/143387611230)
+- The Academy UI job failed the game-history resume assertion at
+  `academy/ui/e2e/game-history.spec.ts:98`, as it did on Pass 31. The aggregate
+  CI check is red. Academy diagnosis remains for review.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
