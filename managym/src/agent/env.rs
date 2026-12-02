@@ -57,6 +57,17 @@ pub struct HandSnapshot {
     pub cards: BTreeMap<String, usize>,
 }
 
+#[cfg(feature = "python")]
+#[pyo3::pymethods]
+impl HandSnapshot {
+    fn __repr__(&self) -> String {
+        format!(
+            "HandSnapshot(player={}, game_id={}, seed={}, revision={}, cards={:?})",
+            self.player, self.game_id, self.seed, self.revision, self.cards
+        )
+    }
+}
+
 // A live game's lifetime token never enters replay or world hashes.
 // Process-wide allocation distinguishes resets, vector replacements and branches.
 static GAME_GENERATION: AtomicU64 = AtomicU64::new(1);
@@ -245,7 +256,13 @@ impl PreparedPossibleWorldMaterializer {
 }
 
 impl Env {
-    pub(crate) fn set_profiler_enabled(&mut self, enabled: bool) {
+    /// Identifies the current game for checking whether a capture is still live.
+    #[cfg(feature = "python")]
+    pub fn capture_generation(&self) -> u64 {
+        self.capture_generation
+    }
+
+    pub fn set_profiler_enabled(&mut self, enabled: bool) {
         if self.profiler.is_enabled() != enabled {
             self.profiler = Profiler::new(enabled, 64);
         }
@@ -424,7 +441,7 @@ impl Env {
         })
     }
 
-    pub(crate) fn enable_decision_events(&mut self) {
+    pub fn enable_decision_events(&mut self) {
         self.decision_events = true;
     }
 
@@ -808,7 +825,7 @@ impl Env {
 
     /// Current chooser view preserving the last step's emitted events, matching
     /// what scalar `Env::reset` / `Env::step` returns to external callers.
-    pub(crate) fn decision_observation(&self) -> Result<Observation, AgentError> {
+    pub fn decision_observation(&self) -> Result<Observation, AgentError> {
         let mut obs = self.observation_for_player(self.current_agent_index().unwrap_or(0))?;
         if self.decision_events {
             obs.recent_events.clone_from(&self.heuristic_events);
@@ -839,17 +856,16 @@ impl Env {
 
     /// Apply one prompt-bound submission against an action-aligned decision surface.
     #[cfg(feature = "python")]
-    pub(crate) fn apply_offer_submission(
+    pub fn apply_offer_submission(
         &mut self,
         offers: &DecisionSurface,
         submission: &DecisionSubmission,
     ) -> Result<(Observation, f64, bool, bool, InfoDict, usize), AgentError> {
         self.require_external_chooser()?;
         let mut result = {
-            let game = self
-                .game
-                .as_mut()
-                .ok_or_else(|| AgentError("env.apply_offer_submission called before reset".to_string()))?;
+            let game = self.game.as_mut().ok_or_else(|| {
+                AgentError("env.apply_offer_submission called before reset".to_string())
+            })?;
             let agent = current_agent(game)?;
             let done = game
                 .apply_offer_submission(offers, submission)
@@ -1460,7 +1476,8 @@ impl Env {
     }
 
     #[cfg(feature = "python")]
-    pub(crate) fn scene(&self) -> Result<crate::scene::Scene, AgentError> {
+    #[doc(hidden)]
+    pub fn scene(&self) -> Result<crate::Scene, AgentError> {
         let game = self
             .game
             .as_ref()
@@ -1538,7 +1555,7 @@ impl Env {
         Ok(Observation::for_player(game, game.agent_player()))
     }
 
-    pub(crate) fn restore_frame_candidates(
+    pub fn restore_frame_candidates(
         &self,
         take: impl FnOnce(&str) -> Result<bool, AgentError>,
     ) -> Result<(), AgentError> {
@@ -1550,7 +1567,7 @@ impl Env {
 
     /// Replay the operation payload of a retained boundary intervention.
     #[cfg(feature = "python")]
-    pub(crate) fn apply_intervention_json(&mut self, raw: &str) -> Result<(), AgentError> {
+    pub fn apply_intervention_json(&mut self, raw: &str) -> Result<(), AgentError> {
         let op = serde_json::from_str(raw)
             .map_err(|e| AgentError(format!("invalid snapshot intervention: {e}")))?;
         self.apply_intervention(op)
@@ -1602,7 +1619,7 @@ impl Env {
 
     /// Recompute pre-Command identity from the current authority, without views.
     #[cfg(feature = "python")]
-    pub(crate) fn selected_identity(&self) -> Result<SearchStateIdentity, AgentError> {
+    pub fn selected_identity(&self) -> Result<SearchStateIdentity, AgentError> {
         let game = self
             .game
             .as_ref()
@@ -1831,7 +1848,7 @@ impl Env {
             .map_err(AgentError::from)
     }
 
-    pub(crate) fn determinize_checked(
+    pub fn determinize_checked(
         &mut self,
         perspective: usize,
         seed: u64,
@@ -1883,7 +1900,7 @@ impl Env {
             .map_err(AgentError::from)
     }
 
-    pub(crate) fn flat_mc_scores_checked(
+    pub fn flat_mc_scores_checked(
         &self,
         worlds: usize,
         rollouts: usize,
@@ -2067,7 +2084,7 @@ impl Env {
             .map_err(AgentError::from)
     }
 
-    pub(crate) fn rollout_pool_checked(
+    pub fn rollout_pool_checked(
         &self,
         worlds: usize,
         rollouts: usize,

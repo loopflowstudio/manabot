@@ -46,7 +46,7 @@ struct Offer {
 }
 
 #[pyclass(frozen, get_all, name = "_Scene")]
-pub(crate) struct Scene {
+pub struct Scene {
     rows: Vec<Row>,
     prompt_kind: Word,
     about: Option<usize>,

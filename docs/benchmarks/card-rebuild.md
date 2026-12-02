@@ -192,8 +192,10 @@ These are single runs, not a paired comparison.
 ## Reproduce
 
 Run from the repository root with the pinned Loopflow sccache configured as
-Cargo's `rustc-wrapper`. The driver uses private caches and temporary
-worktrees and writes each verified sample to a new receipt.
+Cargo's `rustc-wrapper` and cargo-nextest installed. The driver uses private
+caches and temporary worktrees and writes each verified sample to a new
+receipt. It checks the current arm's active card-test mounts and lists their
+runnable tests after measuring Cargo.
 
 ```sh
 uv run --no-project python scripts/bench_card_rebuild.py \

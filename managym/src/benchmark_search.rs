@@ -21,10 +21,11 @@ pub fn finish() -> BTreeMap<&'static str, Cost> {
     COSTS.with(|costs| costs.borrow_mut().take().unwrap_or_default())
 }
 
-pub(crate) struct Timer(Option<(Instant, &'static str)>);
+/// Record an inclusive timing from construction until drop.
+pub struct Timer(Option<(Instant, &'static str)>);
 
 impl Timer {
-    pub(crate) fn new(category: &'static str) -> Self {
+    pub fn new(category: &'static str) -> Self {
         Self(COSTS.with(|costs| costs.borrow().is_some().then(|| (Instant::now(), category))))
     }
 }
