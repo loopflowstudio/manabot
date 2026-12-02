@@ -46,14 +46,10 @@ Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin 
 
 Settled earlier: run-level heuristic evidence, recipe-owned version, shared-match recovery (Pass 5 `3eb8b9049`); source-tournament label, worker/report split (Pass 6 `209d2efee`); arena identity over scorer, rules and catalog, include collisions (Pass 7 `b99dd6c46`); corpus admission before pairing, package-derived scoring sources, loaded engine fingerprints, candidate-name reservation (Pass 8 `131d216b8`; review confirms corpus recovery and visible omissions fit).
 
-1. **Heuristic overlay mixes precisions** (Fix here, Pass 9). Retained MEDIUM archives score in `bf16` (`experiments/tla_aligned_bf16.py:54`, commit `19cf5408d24b`); the candidate's `held_out_deal(index)` scores `float32`. Fix: add `precision: EvalPrecision` to `HeuristicEvaluation` (`manabot/recipes/tla_trophy_cohort.py:48`), set it from each frozen declaration (`V2_MEDIUM_HEURISTIC` → `bf16`; check LARGE and `tla-v1` sources at their commits), and in `control_report()` (`manabot/eval/tla_control.py:309-325`) name candidate and archive precisions in the heuristic title whenever they differ. Do not change the scorer's default precision (would change games and reuse keys). Test: rendered report title names `float32` candidate and `bf16` archive; a matching-precision fixture omits the note. Report-only edit, so the environment identity must stay `be9eb18e…`.
+1. **Heuristic overlay precision** (Pass 9 `c180b7c02`). The chart names the candidate and archive precisions when they differ. The retained `tla-v2` MEDIUM declaration passes `bf16` at `19cf5408d24b`. At `c7209b4711a0` and `82c5d1d1b7cf`, the `tla-v1` MEDIUM and shared LARGE declarations inherit the original float32 scorer. The standing candidate uses `held_out_deal(index)` at float32.
 2. **Worker admission against the declared environment** (File Task → Deferred). Etude's `play_batch(matches, emit)` receives no `Environment`, and `Match` carries none (`etude/eval/records.py:499`); review probe stored a stale-catalog result under the original key. Putting the identity in `Deal` would change match keys and strand scores. Needs an Etude change to hand the declared environment to batch callbacks.
 3. **PR #697 copy** (Fix at publish) — one-epoch `tla-v3`, retained `tla-v2` comparison, pending direct score and full-run guards; link archived declaration `68810557954e` and capacity report `e699c4fc8` plus the precision correction; template and synthetic checks verify workflow only; attribute completed `l4_depth_stabilizers` figures to the Task brief (PR #691 holds the interim).
 4. **Etude learner-line selection** and **MTG-629 saved defaults** — Deferred.
-
-## Pass 9 (next)
-
-Deliver finding 1 in one short pass, then publish (finding 3). Teaches whether every retained archive's precision is recoverable from its frozen declaration. Verify with `tests/eval/test_tla_control.py tests/training/test_tla_trophy_cohort.py` and the environment identity probe.
 
 ## Source of truth
 
@@ -79,7 +75,7 @@ Read these before implementing Pass 1 so code, template docstring, and tests mat
 
 ## Publish
 
-Replace PR #697's placeholder title and body (finding 4). Suggested title is “Promote stabilized w384l8 to the standing TLA trophy recipe.” Review order is in `scratch/tour.yaml`.
+Replace PR #697's placeholder title and body (finding 3). Suggested title is “Promote stabilized w384l8 to the standing TLA trophy recipe.” Review order is in `scratch/tour.yaml`.
 
 ## Acceptance
 
@@ -144,6 +140,11 @@ Results at `131d216b8`:
 - Offline fixtures reject a reordered corpus at both input locations before resolving a deal. Restoring the exact bytes recovers the same matchup and Etude match key. The rendered heuristic chart names the archive displaced by the candidate's base and endpoint tournaments. Both control pins still appear in the equal-update and equal-time schedules.
 - Editing a Torch policy helper, native rules file or embedded setup changes the environment. Report edits keep it. The 537 scoring files hash identically in the checkout and extracted commit. Fresh source digest is `6783d69c249ba3ade7decfa929c51394a33685bf2ca8516ee06bef5b0bb64274`. Environment identity is `be9eb18e11a803ec386b36b65358e3568b4bb2ce702a2ba62a14840a372c8d8d` for this corpus and catalog. Extend scored trials from their recorded revision.
 - An Etude CPU worker played one real held-out pairing with the pinned standing teacher and `native-v4` in 28 seconds. The stored match held four replay blobs and the loaded engine fingerprints. The smoke used a temporary store and measured software behavior.
+
+Results at `c180b7c02`:
+
+- 38 comparison and cohort tests and the evaluation-child import check passed. The report page names `float32 candidate, bf16 archive`. The matching-precision fixture and the candidate-tournament collision fixture omit the precision note. Ruff, `git diff --check`, and `etude check experiments/tla_trial_template.py` passed.
+- The environment probe returned `be9eb18e11a803ec386b36b65358e3568b4bb2ce702a2ba62a14840a372c8d8d` before and after the edit.
 
 ## Done when
 
