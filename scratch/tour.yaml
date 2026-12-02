@@ -1,4 +1,4 @@
-at: 55b8ed578c9db37952e4e424819538c5044e1875
+at: 209a7cb06da5baf216efc207b88fbf08f32e68af
 first:
   - path: docs/training.md
     why: Run record contract and exact input retrieval
@@ -9,15 +9,15 @@ first:
   - path: manabot/training/learning.py
     why: Default z-loss and serialized learning settings
   - path: manabot/training/state/run_record.py
-    why: Resolved settings, attempt history, and verified input locators
+    why: Verified input copies and committed attempt history
   - path: manabot/training/loops/self_play.py
-    why: Run admission and shared policy and belief publication
+    why: Policy admission, restoration, and attempt sequence
   - path: manabot/training/state/continuation.py
-    why: Restored save folder and historical observation settings
+    why: Saved tensors, roots, and historical observation settings
   - path: manabot/training/rollout/collection.py
     why: Collector and run record share a deck digest
   - path: tests/training/test_self_play_loop.py
-    why: Resume, exact policy retrieval, and fresh belief training
+    why: Admission failure recovery and retained input tests
   - path: tests/training/test_mlx_continuation.py
     why: Failed root replay preserves previous records
   - path: tests/model/test_attention_stabilization.py

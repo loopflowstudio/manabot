@@ -9,10 +9,9 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–4 are committed. The second concept review
-(`scratch/concept-review.page.html`, 1d49eabab, 23d8b1419 vs origin/main
-`ea3c1fffa`) found four new `Fix here` gaps, each reproduced locally by the
-reviewer; pass 5 closes them. Its earlier seven findings are closed (passes 3–4).
+Passes 1–5 are committed. Pass 5 closes the four gaps in the second concept
+review (`scratch/concept-review.page.html`, 1d49eabab). The run-record paths
+remain open for ship-review.
 
 ## User-visible outcome
 
@@ -35,8 +34,9 @@ reviewer; pass 5 closes them. Its earlier seven findings are closed (passes 3–
    `out/config.json` (the initial admitted configuration) plus, for a sampled
    roster, a content-addressed `out/inputs/decks-<digest>.json` companion, and per
    admitted attempt `out/attempts/<start_update>.json` carrying that attempt's
-   complete resolved settings. A reader can fetch the config or any attempt,
-   retrieve and verify every input it names, and start the same setup.
+   complete resolved settings. The record describes how to retrieve and verify
+   policy, deck and inherited-state files. Callers supply their snapshot
+   components again, and same-run retry saves follow Etude's rolling retention.
 4. **Old evidence keeps working.** Existing checkpoints load bit-exact and keep
    their `architecture.identity`; old in-flight runs either resume with
    identical semantics or refuse loudly; old recipe declarations still reach
@@ -117,13 +117,10 @@ a genuinely changed backend still conflicts. Implement checks
   the first `publish`/update (`self_play.py:1314-1327`), so a refused recovery or
   root-replay failure never replaces the previous record. `fresh_iteration`
   writes at the same point in its flow.
-- **`out/config.json`:** written once per run by its first admitted attempt. A continued child
-  may inherit a parent's file and writes its own after root validation. Keys: `settings` (explicit `SelfPlay`), `backend`, `seed`, `kind`,
-  `recipe`, `etude_run` (the live run's `address` or null for `fresh_iteration`),
-  `learner_digest`, `horizon` (the schedule's configured value),
-  `started_at_update` (0 for a fresh run; N when an older run first gains a
-  config on resume, so it is not mistaken for the original settings), and
-  `inputs` (below). The recipe's `updates` argument is not the target.
+- **`out/config.json`** is the earliest committed attempt of its run address
+  with `start_update` presented as `started_at_update`. It includes that
+  attempt's effective target and source revision. If config writing is
+  interrupted, the loop derives it from the first committed attempt on retry.
 - **`out/attempts/<start_update>.json`** per admitted attempt (review Q1,
   recommended direction taken): the *same* projection as `config.json`'s
   `settings` — the full resolved `SelfPlay` as admitted by this attempt, plus
@@ -151,19 +148,18 @@ a genuinely changed backend still conflicts. Implement checks
   `out/inputs/policy-<sha256>.safetensors`. Writer experiment/run/update stay
   as provenance only — one update publishes both raw and EMA files, so the
   coordinates alone are ambiguous (review repro: two update-1 policies, same
-  coordinates, different digests). `learner_digest` must hash input byte
-  identities, not worker staging paths. *For review:* passed over always
-  copying a companion (portable, more storage).
+  coordinates, different digests). The loop loads and records a single private
+  snapshot per selected policy. Its checksum feeds `learner_digest` and
+  teacher resume. Workers' input paths are represented by the receipts.
 - **Reward and caller-supplied inputs:** resolve `RewardConfig` once, use it
   for collection and the record. For `snapshot_vector`/`scorer`/`bank`/
   `capture_predicate`, record that the caller must supply it and any producer
   or retained-state identity available (review Q3: no portable format now).
-- **Continued child:** the first attempt from inherited state records Etude's
-  parent continuation coordinate and a route to its save (parent state stays
-  with its owner), so a reader never mistakes `started_at_update=N` for a fresh
-  start or another parent's save at the same N.
-- All writes atomic via dotfile temp + `os.replace`; Etude skips dotfiles and
-  `.partial` (`etude/carriage.py:319`).
+- **Continued child:** the first attempt names the exact inherited save under
+  the child's `out/inputs/state-<sha256>/` and records the parent address
+  and clock. Etude prunes ordinary same-run saves on its existing schedule.
+- Install inputs before committing the attempt. Local publication uses
+  atomic replacement or rename from hidden staging paths.
 
 ### Unchanged
 
@@ -184,47 +180,16 @@ a genuinely changed backend still conflicts. Implement checks
 - Pass 2 `208e60ac7`: run records and exact inputs after root admission.
 - Pass 3 `736a319c1`: full attempt settings and reward, implicit/declared clocks, snapshot requirements, continued parent's save.
 - Pass 4 `55b8ed578`: exact raw/EMA policy bytes via verified Etude keys, checksum companions otherwise; fresh deck-belief iteration fits and publishes.
+- Pass 5 `209a7cb06` binds policy loading and receipts, commits attempts before config, retains the child's starting save, and documents snapshot dependencies.
 
-### Pass 5 (next): close the second review's four gaps
+The targeted Torch run passed 29 tests covering admission, warm starts,
+teacher resume and stop boundaries. The retained-state storage case passed
+with Etude membership verification after parent pruning. Its archived Gray
+Ogre save and manifest total 3,961,378 bytes. The Torch-free MLX
+continuation test, public API check and local CLI smoke also passed. The
+smoke compared config and attempt and verified the saved checkpoint fields.
 
-Delivers a run record whose every reference survives the parent advancing,
-names the bytes actually loaded, and can never show a config without its
-attempt. Teaches whether retained continuation state is affordable in storage.
-
-1. **Admitted policy is what loads** (review: "Bind the receipt to the policy
-   bytes loaded by the worker"; repro: swapping the staged file between load and
-   record recorded the update-1 digest for an update-0 load). Admit each selected
-   policy once (`run_record.py:294-313`, `self_play.py:504-526`): checksum, then
-   load, record the locator/companion, check teacher continuation and compute
-   `learner_digest` from that one admitted input. If the worker path is mutable,
-   load from the immutable companion copy. Worker staging paths leave the
-   portable settings. Test: replace the staged file after admission; the
-   record and the loaded weights agree.
-2. **One commit point for admission** (repro: failure after `config.json`
-   left quota 4 with no attempt; retry ran with quota 8). Write inputs, then
-   `attempts/<start_update>.json`, then `config.json` derived from the earliest
-   committed attempt of this run address; a missing config with attempts
-   present is regenerated from that attempt (`run_record.py:351-370`). Test
-   an injected failure after each write.
-3. **Continued run's starting state is retained** (repro: child named
-   `state/<save>`; parent resumed to 2 and Etude pruned the old directory).
-   At the restore boundary (`self_play.py:1181-1207`), retain the inherited
-   save (tensors, Adam, RNG/host state, replayed roots) once as a content-addressed
-   verified artifact (`out/inputs/state-<sha256>/` with a file-digest manifest)
-   and put that reference in the child's first attempt, keeping parent address
-   and clock as lineage. Ordinary same-run retries record their restored state
-   digest only and follow Etude's rolling retention. Test: extend
-   `test_self_play_loop.py:413-443` so the parent advances and prunes, then the
-   child's reference still fetches and verifies. *For review:* passed over
-   retaining every resumed boundary (replay-any-attempt, multiplies storage)
-   and naming the parent's current save (wrong weights).
-4. **Docs state what snapshot receipts reproduce**: `docs/experiments.md:250-261`
-   and `docs/training.md#run-record` say caller-supplied snapshot components
-   (vector, bank, scorer, capture predicate) are recorded by producer and bank
-   state digest only and must be supplied again.
-
-Checks: the targeted run-record/resume tests touched, `scripts/public_api.py check`,
-then the acceptance command below for CI.
+The full acceptance command remains for CI.
 
 ```bash
 uv run python scripts/public_api.py check && \
@@ -256,7 +221,7 @@ Demo: `uv run etude train manabot/recipes/local.py`, then open
 - Record-less old saves refuse resume rather than infer z-loss 0. (Note: if
   refused, an older run without `Counts.learning` cannot reach `write_run_record`
   to write `started_at_update=N`, so `started_at_update > 0` only triggers when
-  a save has `Counts.learning` without an existing `out/config.json`.)
+  a save has `Counts.learning` and there is no earlier attempt for this run address.)
 - `learner_digest` treated as new evidence version.
 - `RunSettings`/`SelfPlayRecipe` keep `exclude_if`; explicitness lives in the run record.
 - Each attempt carries complete resolved settings (review Q1); durable Etude
