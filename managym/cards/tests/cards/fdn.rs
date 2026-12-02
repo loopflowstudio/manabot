@@ -6034,6 +6034,45 @@ fn reassembling_skeleton_returns_only_its_activated_appearance_tapped() {
     );
 }
 
+/// Academy names an ability's source in a public zone only while it is the
+/// exact appearance that activated it (CR 400.7): a graveyard card that left
+/// and returned is a new object, though it keeps its public card id.
+#[test]
+fn reassembling_skeleton_ability_names_its_graveyard_source_until_it_moves() {
+    use crate::support::{game::move_from_library, play::activate_card};
+    use managym::agent::observation::Observation;
+    use managym::experience::SubjectRef;
+    let mut s = five_color_setup(&["Reassembling Skeleton"]);
+    s.set_player_mana_pool(0, "1B");
+    let skeleton = move_from_library(&mut s, 0, "Reassembling Skeleton", ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, skeleton, 0);
+    let key = format!("stack_source:{}", s.game().state.stack_objects[0].id().0);
+    let graveyard_id = |s: &Scenario| -> u32 {
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        let [card] = observation
+            .agent_cards
+            .iter()
+            .filter(|card| card.zone == ZoneType::Graveyard)
+            .collect::<Vec<_>>()[..]
+        else {
+            panic!("one graveyard card");
+        };
+        card.id as u32
+    };
+    let Some(SubjectRef::Object { id }) = s.game().presentation_subjects().get(&key).cloned()
+    else {
+        panic!("the graveyard source is named");
+    };
+    assert_eq!(id.entity, graveyard_id(&s));
+
+    let exiled = move_card(&mut s, skeleton, ZoneType::Exile);
+    assert!(!s.game().presentation_subjects().contains_key(&key));
+    move_card(&mut s, exiled, ZoneType::Graveyard);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(!s.game().presentation_subjects().contains_key(&key));
+}
+
 #[test]
 fn suspicious_shambler_exiles_as_cost_and_creates_two_zombies() {
     use crate::support::{game::move_from_library, inspect::zone_of, play::activate_card};

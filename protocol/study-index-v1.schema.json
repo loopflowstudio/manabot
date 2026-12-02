@@ -2688,6 +2688,15 @@
           "format": "uint32",
           "minimum": 0
         },
+        "source_object": {
+          "description": "The `id` the board draws for an ability's source while that exact\nappearance is in a public zone other than the stack. Omitted once it has\nleft, for spells, and in frames recorded before it was carried.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
         "source_permanent": {
           "type": [
             "integer",

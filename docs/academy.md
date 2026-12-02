@@ -773,8 +773,11 @@ The rail flows from the past into the present:
 - **On the stack**: when spells or abilities are on the stack, they appear
   inline at the live tip of History (top first, pushing older history upward so
   the latest moves stay visible), each entry with its card and who controls it;
-  an ability reads as what it does ("You gain 3 life") and shows its source
-  while that is still on the battlefield. A stack entry an action applies to
+  an ability quotes its text ("“You gain 3 life”", in its controller's words,
+  with that controller beneath it) and shows its source while that exact
+  object is still visible: on the battlefield, or a card in a graveyard, exile
+  or the command zone, which stays there with its own choices. The recorded
+  stack entries alone set the rows and their order. A stack entry an action applies to
   is outlined. A line joins every spell or
   ability on the stack to each of its targets. A spell you are casting, or an
   ability you are activating, sits at the top with a dashed border (**casting**,
@@ -789,7 +792,9 @@ The rail flows from the past into the present:
   prompt, the stack, buttons, menus and choices render as symbols rather than
   braced text. **Rules detail** holds the engine's full instruction. Passing
   priority and paying a cost are the primary button (Space), labelled with what
-  it does next: **Resolve** and the spell on top of the stack, the step it moves
+  it does next: **Pass priority** while something is on the stack (the
+  prompt names it: a spell by its name, an ability as "Your opponent's
+  activated ability" or "Your triggered ability"), the step it moves
   to ("To combat", "To blockers"), or the cost ("Pay {1}{U}", with the lands it
   taps dashed on the board and named in the button's accessible name; see
   [Previewing payments](#previewing-payments)). The label stays on one line; a

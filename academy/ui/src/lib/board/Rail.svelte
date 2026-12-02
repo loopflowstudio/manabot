@@ -19,7 +19,7 @@
   import { formatScore, markText, type DecisionMark } from '$lib/analysis';
   import ManaText from './ManaText.svelte';
   import Thumb from './Thumb.svelte';
-  import { stackName, stackProvenance, stackSubjectName, type PlacedOffer, type StackItem, type BoardView } from './view';
+  import { stackAccessibleName, stackName, stackProvenance, stackSubjectName, type PlacedOffer, type StackItem, type BoardView } from './view';
 
   interface Props {
     view: BoardView;
@@ -192,7 +192,7 @@
     return '';
   }
 
-  /** A spell is its card on the stack; an ability stands for its source while that is on the battlefield. */
+  /** A spell is its card on the stack; an ability stands for its source while that exact appearance is visible. */
   function stackSubjects(item: StackItem): ObjectRenderId[] {
     const entity = item.card?.id ?? item.source?.id;
     return entity === undefined ? [] : [{ entity, incarnation: 0 }];
@@ -342,7 +342,7 @@
                 data-travel-source={item.entry.source_permanent !== undefined ? `perm:${item.entry.source_permanent}` : undefined}
                 data-travel-side={mine(item.entry.controller) ? 'you' : 'opponent'}
                 data-travel-name={stackSubjectName(item) ?? stackName(item)}
-                aria-label={`${item.entry.label}${provenance.map(tag => `, ${tag}`).join('')}${targets.length ? `, targeting ${targets.join(' and ')}` : ''}${damageHistory ? `. ${damageHistory}` : ''}, ${mine(item.entry.controller) ? 'yours' : opponentName + "'s"}${item.offers.length ? ` — ${item.offers.map(placed => placed.offer.label).join('; ')}` : ''}`}
+                aria-label={`${stackAccessibleName(item)}${provenance.map(tag => `, ${tag}`).join('')}${targets.length ? `, targeting ${targets.join(' and ')}` : ''}${damageHistory ? `. ${damageHistory}` : ''}, ${mine(item.entry.controller) ? 'yours' : opponentName + "'s"}${item.offers.length ? ` — ${item.offers.map(placed => placed.offer.label).join('; ')}` : ''}`}
                 onclick={event => onstack(item, event.currentTarget)}
                 {...hover(stackSubjectName(item) ?? stackName(item), stackSubjects(item))}>
                 <Thumb name={stackSubjectName(item)} />

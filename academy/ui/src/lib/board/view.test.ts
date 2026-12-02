@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { ExperienceFrame, PermanentState } from '$lib/types';
-import { NO_RIBBON_OVERRIDES, fitRow, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackName, stackSubjectName, boardView, unpilePlanned, type PermanentItem, type PileShape, type BoardView } from './view';
+import { NO_RIBBON_OVERRIDES, fitRow, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, unpilePlanned, type PermanentItem, type PileShape, type BoardView } from './view';
 import { decidesBy, shortName } from '$lib/opponent-name';
 import { counterTerms, permissionTerms } from './inspect';
 
@@ -559,21 +559,77 @@ describe('the spell being cast', () => {
     expect(boardView(frame, PLAYERS).stack.map(item => item.card?.id)).toEqual([23]);
   });
 
-  it('names an ability by its description and pictures its source while that is on the battlefield', () => {
+  it('quotes an ability\'s text and pictures its source while that is on the battlefield', () => {
     const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
     frame.projection.decision_context = undefined;
     const source = frame.projection.agent.battlefield[0];
     frame.projection.stack_objects = [
-      { id: 90, kind: 'triggered_ability', controller: 0, label: 'You gain 3 life', source_permanent: source.id },
+      { id: 90, kind: 'triggered_ability', controller: 0, label: 'You gain 3 life', source_permanent: source.id, source_object: source.id },
       { id: 89, kind: 'activated_ability', controller: 0, label: 'You gain 3 life', source_permanent: 9999 },
     ];
     const [present, departed] = boardView(frame, PLAYERS).stack;
-    expect(stackName(present)).toBe('You gain 3 life');
+    expect(stackName(present)).toBe('“You gain 3 life”');
+    expect(stackAccessibleName(present)).toBe('Triggered ability “You gain 3 life”');
     expect(present.source?.id).toBe(source.id);
     expect(stackSubjectName(present)).toBe(source.name);
-    expect(stackName(departed)).toBe('You gain 3 life');
+    expect(stackName(departed)).toBe('“You gain 3 life”');
     expect(departed.source).toBeNull();
     expect(stackSubjectName(departed)).toBeNull();
+  });
+
+  /** Reassembling Skeleton activated from the graveyard: card 16, stack entry 85. */
+  function skeleton(exact: boolean): ExperienceFrame {
+    const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
+    frame.projection.decision_context = undefined;
+    const base = frame.projection.agent.hand[0];
+    frame.projection.agent.graveyard = [{ ...base, id: 16, name: 'Reassembling Skeleton', zone: 'GRAVEYARD' }];
+    frame.projection.stack_objects = [{ id: 85, kind: 'activated_ability', controller: 0,
+      label: 'Return this card from your graveyard to the battlefield tapped', source_permanent: 16, ...(exact ? { source_object: 16 } : {}) }];
+    return frame;
+  }
+
+  it('pictures an ability\'s source in the graveyard without moving it or taking its offers', () => {
+    const frame = skeleton(true);
+    frame.offers = [{ ...frame.offers[0], id: 1, verb: 'activate', label: 'Activate Reassembling Skeleton', focus: [16], source: null,
+      subjects: [{ role: 'source', object: { subject: { kind: 'object', id: { entity: 16, incarnation: 1 } }, display_id: 16 } }] } as typeof frame.offers[0]];
+    const view = boardView(frame, PLAYERS);
+    const [item] = view.stack;
+    expect(item.source?.id).toBe(16);
+    expect(stackSubjectName(item)).toBe('Reassembling Skeleton');
+    expect(item.card).toBeNull();
+    expect(item.offers).toEqual([]);
+    expect(frame.projection.agent.graveyard.map(card => card.id)).toEqual([16]);
+  });
+
+  it('never names a card that left and returned as an ability\'s source', () => {
+    const [item] = boardView(skeleton(false), PLAYERS).stack;
+    expect(item.source).toBeNull();
+    expect(stackSubjectName(item)).toBeNull();
+  });
+
+  it('draws exactly the recorded entries when an older entry has no object id', () => {
+    // Biogenic Upgrade divided two counters and one: its label carries the shares.
+    const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
+    frame.projection.decision_context = undefined;
+    const base = frame.projection.agent.hand[0];
+    frame.projection.agent.stack = [{ ...base, id: 2, name: 'Biogenic Upgrade', zone: 'STACK' }];
+    frame.projection.opponent.stack = [];
+    frame.projection.stack_objects = [{ id: 122, kind: 'spell', controller: 0, label: 'Biogenic Upgrade (2 to Gray Ogre, 1 to Hill Giant)' }];
+    const view = boardView(frame, PLAYERS);
+    expect(view.stack.map(item => item.entry.id)).toEqual([122]);
+    expect(view.you.hand.map(item => item.card.id)).not.toContain(2);
+  });
+
+  it('keeps two older Opts as their two entries and no more', () => {
+    const view = boardView(twoOpts(false), PLAYERS);
+    expect(view.stack.map(item => item.entry.id)).toEqual([85, 84]);
+  });
+
+  it('draws spell cards as rows only in a recording with no entries', () => {
+    const frame = twoOpts(true);
+    frame.projection.stack_objects = undefined;
+    const view = boardView(frame, PLAYERS);
+    expect(view.stack.map(item => [item.entry.label, item.card?.id])).toEqual([['Opt', 73], ['Opt', 23]]);
   });
 
   it('draws blockers opposite the attackers they block without reordering idle boards', () => {

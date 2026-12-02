@@ -1,10 +1,12 @@
 """The projection says what each stack entry targets."""
 
 import random
+from types import SimpleNamespace
+from typing import cast
 
 import managym
 from managym.experience import LegacyHeroObservation
-from managym.experience_projection import decision_surface_view
+from managym.experience_projection import decision_surface_view, stack_source
 
 
 def targeted_bolt(want_permanent: bool) -> tuple[managym.Env, managym.Observation]:
@@ -78,3 +80,12 @@ def test_spell_entry_names_its_card_on_the_stack() -> None:
     [entry] = view["stack_objects"]
     [card] = [card for side in ("agent", "opponent") for card in view[side]["stack"]]
     assert entry["object_id"] == card["id"]
+
+
+def test_ability_entry_names_only_its_exact_public_source() -> None:
+    entry = cast(managym.StackObject, SimpleNamespace(stack_object_id=85))
+    exact = {"kind": "object", "id": {"entity": 16, "incarnation": 3}}
+    assert stack_source(entry, {"stack_source:85": exact, "object:16": exact}) == 16
+    # The card keeps its public id in the graveyard after leaving and
+    # returning, but it is a new object (CR 400.7): no native source subject.
+    assert stack_source(entry, {"object:16": exact}) is None

@@ -332,6 +332,9 @@ export interface StackEntryView {
   /** A spell's object id: the `id` of its card in the owner's `stack` list. Absent in older frames. */
   object_id?: number;
   source_permanent?: number;
+  /** An ability's source while that exact appearance is in a public zone other
+   *  than the stack: the `id` the board draws for it. Absent once it has left. */
+  source_object?: number;
   ability_index?: number;
   chosen_mode?: number;
   /** What the spell or ability targets, in the order chosen. */

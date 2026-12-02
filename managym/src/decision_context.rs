@@ -201,6 +201,11 @@ impl Game {
     /// storage slot a committed `CardMoved` event reports, so a land played or
     /// a card discarded is named as the public object it became. Both zones
     /// are public to every viewer.
+    ///
+    /// `stack_source:<stack id>` names an ability's source while that exact
+    /// appearance is still in a public zone other than the stack (a permanent,
+    /// or a card in a graveyard, exile or the command zone), so a board can
+    /// show it without joining a later appearance of the same card (CR 400.7).
     pub fn presentation_subjects(&self) -> std::collections::BTreeMap<String, SubjectRef> {
         let mut subjects = std::collections::BTreeMap::new();
         for (index, _) in self.state.players.iter().enumerate() {
@@ -239,6 +244,26 @@ impl Game {
                         }
                     }
                 }
+            }
+        }
+        for stacked in self.state.stack_objects.iter() {
+            if matches!(stacked, crate::state::stack_object::StackObject::Spell(_)) {
+                continue;
+            }
+            let source = stacked.source_object();
+            let public = self.state.zones.zone_of(source).is_some_and(|zone| {
+                zone.is_public() && zone != crate::state::zone::ZoneType::Stack
+            });
+            let Some(identity) = public.then(|| self.observed_identity(source)).flatten() else {
+                continue;
+            };
+            if identity.visible_slot.is_some() {
+                subjects.insert(
+                    format!("stack_source:{}", stacked.id().0),
+                    SubjectRef::Object {
+                        id: identity.reference.into(),
+                    },
+                );
             }
         }
         subjects
