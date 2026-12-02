@@ -181,6 +181,68 @@ fn teval_delve_never_exiles_the_spell_being_cast_from_the_graveyard() {
     assert!(offered.contains(&now(&s, third)));
 }
 
+/// CR 601.3a with delve: an X spell is castable only if some permitted X is
+/// payable once it is on the stack, where it cannot delve itself (CR
+/// 601.2a). Rolling Thunder by Iroh's flashback with {R}{R}, Teval and an
+/// opponent's Void Winnower: X=0 is even, and X=1 needs a graveyard card
+/// other than Thunder. Teval's life loss reads the announced mana value.
+#[test]
+fn teval_delve_proves_a_permitted_x_with_the_spell_on_the_stack() {
+    use crate::support::{inspect::zone_of, play::choose};
+    use managym::{agent::action::Action, search_state::witness, state::card::SpellProfile};
+
+    for (winnower, ogre, mana_value) in [
+        (true, false, None),
+        (true, true, Some(3)),
+        (false, false, Some(2)),
+    ] {
+        let mut s = five_color_unfunded_setup(&[
+            "Iroh, Grand Lotus",
+            "Teval, Arbiter of Virtue",
+            "Rolling Thunder",
+            "Void Winnower",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
+        s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+        if winnower {
+            s.force_permanent_on_battlefield(1, "Void Winnower");
+        }
+        let thunder = plant_in_graveyard(&mut s, 0, "Rolling Thunder");
+        if ogre {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        }
+        s.set_player_mana_pool(0, "RR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let case = format!("winnower={winnower} ogre={ogre}");
+        assert_eq!(can_cast(&s, thunder), mana_value.is_some(), "{case}");
+        let Some(mana_value) = mana_value else {
+            // A forged submission is refused before the card moves.
+            let mut forged = s.game().clone();
+            let actions = &mut forged.action_space_mut().unwrap().actions;
+            let index = actions.len();
+            actions.push(Action::CastSpell {
+                player: PlayerId(0),
+                object: thunder,
+                route: None,
+                profile: SpellProfile::Front,
+            });
+            let before = witness(&forged);
+            assert!(forged.step(index).is_err());
+            assert_eq!(witness(&forged), before);
+            continue;
+        };
+        let cast = |a: &Action| matches!(a, Action::CastSpell { object, .. } if *object == thunder);
+        let (mut by_command, _) = crate::support::play::command(&mut s.clone(), cast);
+        choose(&mut s, cast);
+        for s in [&mut s, &mut by_command] {
+            settle(s);
+            assert_eq!(zone_of(s, thunder), Some(ZoneType::Exile), "{case}");
+            s.assert_life(0, 20 - mana_value);
+        }
+    }
+}
+
 #[test]
 fn vizier_filters_twinmaw_profiles_and_mana() {
     use crate::support::{

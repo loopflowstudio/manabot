@@ -1216,3 +1216,89 @@ fn compound_waterbend_coupled_multi_class_falls_back_and_exact_cases_succeed() {
         2
     );
 }
+
+/// CR 601.2a-c: a grouped cast offers the targets its own prompt offers once
+/// the card is on the stack. Maro's power counts its controller's hand, which
+/// the cast shrinks from four cards to three: Chop Down (power 4 or greater)
+/// cannot target it, Petty Revenge (power 3 or less) can. Under both
+/// `skip_trivial` settings the grouped Command, and its recorded Commands
+/// replayed on the root, destroy the creature it names.
+#[test]
+fn compound_cast_targets_are_read_with_the_card_on_the_stack() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::settle,
+    };
+    use managym::{search_state::witness, state::zone::ZoneType};
+
+    for (card, face, opposing, maro_legal) in [
+        ("Giant Killer", "Chop Down", "Craw Wurm", false),
+        ("Disruptive Stormbrood", "Petty Revenge", "Gray Ogre", true),
+    ] {
+        for skip_trivial in [false, true] {
+            let case = format!("{face} skip_trivial={skip_trivial}");
+            let mut s = five_color_setup(&["Maro", card, "Craw Wurm", "Gray Ogre"]);
+            s.game_mut().skip_trivial = skip_trivial;
+            let maro = s.force_permanent_on_battlefield(0, "Maro");
+            let other = s.force_permanent_on_battlefield(1, opposing);
+            force_new_card_in_hand(&mut s, 0, card);
+            for _ in 0..3 {
+                force_new_card_in_hand(&mut s, 0, "Forest");
+            }
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert_eq!(s.game().characteristics(maro).pt(), (4, 4));
+            let (maro, other) = (card_of(&s, maro), card_of(&s, other));
+
+            let root = s.game().clone();
+            let offers = root.compound_offers().unwrap();
+            let offer = offers
+                .projection()
+                .offers
+                .iter()
+                .find(|offer| offer.verb == DecisionVerb::Cast && offer.label.contains(face))
+                .unwrap_or_else(|| panic!("{case}: grouped {face} offer"));
+            let (role, candidates) = select_step(offer);
+            let mut labels: Vec<_> = candidates.iter().map(|c| c.label.as_str()).collect();
+            labels.sort_unstable();
+            let mut expected = vec![opposing];
+            if maro_legal {
+                expected.push("Maro");
+            }
+            expected.sort_unstable();
+            assert_eq!(labels, expected, "{case}");
+
+            // The grouped Command names Maro where it is legal.
+            let wanted = if maro_legal { "Maro" } else { opposing };
+            let candidate = candidates.iter().find(|c| c.label == wanted).unwrap().id;
+            let submission = DecisionSubmission {
+                offer_id: offer.id,
+                answers: vec![ChoiceAnswer::Candidates {
+                    role,
+                    candidates: vec![candidate],
+                }],
+            };
+            let before = witness(&root);
+            let commands = root.compound_commands(&offers, &submission).unwrap();
+            assert_eq!(witness(&root), before, "{case}: lowering is read-only");
+            let mut applied = s.clone();
+            applied
+                .game_mut()
+                .apply_offer_submission(&offers, &submission)
+                .unwrap_or_else(|error| panic!("{case}: {error:?}"));
+            let mut replayed = s.clone();
+            for command in &commands {
+                replayed
+                    .game_mut()
+                    .execute_semantic_command(command)
+                    .unwrap_or_else(|error| panic!("{case}: replay {error:?}"));
+            }
+            for s in [&mut applied, &mut replayed] {
+                settle(s);
+                let destroyed = if maro_legal { maro } else { other };
+                let kept = if maro_legal { other } else { maro };
+                assert_eq!(zone_of(s, destroyed), Some(ZoneType::Graveyard), "{case}");
+                assert_eq!(zone_of(s, kept), Some(ZoneType::Battlefield), "{case}");
+            }
+        }
+    }
+}

@@ -16,9 +16,13 @@ use serde::{Deserialize, Serialize};
 use crate::{
     agent::action::{Action, ActionSpaceKind},
     cards::content_pack::default_content_pack,
-    flow::{cast_permission::PlayRoute, game::Game, play::CastAuthority},
+    flow::{
+        cast_permission::PlayRoute,
+        game::{CastChoices, Game},
+        play::CastAuthority,
+    },
     state::{
-        ability::TargetSpec,
+        ability::{TargetRequirement, TargetSpec},
         card::SpellProfile,
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
         zone::ZoneType,
@@ -1287,24 +1291,62 @@ impl Game {
             player,
             object,
             profile: SpellProfile::Front,
-            ..
-        } = action
+            route,
+        } = *action
         else {
             return None;
         };
-        let card = &self.state[*object];
+        let card = &self.state[object];
         let requirements = card.target_requirements();
         let [requirement] = requirements.as_slice() else {
             return None;
         };
-        (card.optional_cost().is_none()
-            && requirement.spec == TargetSpec::AnyTarget
-            && requirement.min == 1
-            && requirement.max == 1)
-            .then(|| {
-                self.legal_spell_targets(*player, *object, card, requirement)
-                    .collect()
-            })
+        if card.optional_cost().is_some()
+            || requirement.spec != TargetSpec::AnyTarget
+            || requirement.min != 1
+            || requirement.max != 1
+        {
+            return None;
+        }
+        let cast = self.priority_cast_choices(player, object, SpellProfile::Front, route)?;
+        Some(self.proposed_cast_targets(player, object, cast, requirement))
+    }
+
+    fn priority_cast_choices(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        profile: SpellProfile,
+        route: Option<PlayRoute>,
+    ) -> Option<CastChoices> {
+        self.cast_choices(
+            player,
+            object,
+            profile,
+            CastAuthority::Priority(
+                self.selected_play_route(player, object, profile, route)
+                    .ok()?,
+            ),
+        )
+    }
+
+    /// The targets the cast's own target prompt will offer for its first
+    /// clause, read on its proposal with the card on the stack (CR 601.2a-c):
+    /// moving the card can change what is legal (Maro's power counts the
+    /// hand it left).
+    fn proposed_cast_targets(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        requirement: &TargetRequirement,
+    ) -> Vec<Target> {
+        let (proposal, spell) = self.propose_cast(player, object, cast);
+        let face = cast.spell(&proposal, spell);
+        proposal
+            .legal_spell_targets(player, spell, face, requirement)
+            .filter(|target| proposal.target_leaves_cost_payable(player, spell, cast, &[], *target))
+            .collect()
     }
 
     fn single_target_offer(
@@ -1422,25 +1464,11 @@ impl Game {
         {
             return None;
         }
-        let cast = self.cast_choices(
-            player,
-            object,
-            profile,
-            CastAuthority::Priority(
-                self.selected_play_route(player, object, profile, route)
-                    .ok()?,
-            ),
-        )?;
+        let cast = self.priority_cast_choices(player, object, profile, route)?;
         if self.cast_needs_x_announcement(object, cast) {
             return None;
         }
-        Some(
-            self.legal_spell_targets(player, object, spell, requirement)
-                .filter(|target| {
-                    self.target_leaves_cost_payable(player, object, cast, &[], *target)
-                })
-                .collect(),
-        )
+        Some(self.proposed_cast_targets(player, object, cast, requirement))
     }
 
     /// Project one complete CR 508 attacker declaration as an unordered
@@ -1805,24 +1833,31 @@ impl Game {
                     .ok_or(DecisionSurfaceError::WrongDecision)?;
                 // Trivial-decision skipping may commit the sole target during the cast step.
                 let wanted = self.resolve_bound_target(targets[0])?;
-                if !self
+                let legal = self
                     .compound_targets_for_action(&action)
-                    .is_some_and(|legal| legal.contains(&wanted))
-                {
-                    return Err(DecisionSurfaceError::StaleOrIllegal(
-                        "structured target is no longer legal".into(),
-                    ));
-                }
+                    .filter(|legal| legal.contains(&wanted))
+                    .ok_or_else(|| {
+                        DecisionSurfaceError::StaleOrIllegal(
+                            "structured target is no longer legal".into(),
+                        )
+                    })?;
                 let mut done = self.record_compound_step(cast, commands)?;
                 let mut actions = 1;
 
                 // With skip_trivial enabled, a sole legal target may already
-                // have been collapsed by tick(). Otherwise walk the explicit
-                // ChooseTarget prompt, resolving folded target aliases.
+                // have been collapsed by tick(); the proposal offered the same
+                // set, so that target is the one encoded. Otherwise walk the
+                // explicit ChooseTarget prompt, resolving folded target aliases.
                 if self
                     .action_space()
-                    .is_some_and(|space| space.kind == ActionSpaceKind::ChooseTarget)
+                    .is_none_or(|space| space.kind != ActionSpaceKind::ChooseTarget)
                 {
+                    if legal.len() != 1 {
+                        return Err(DecisionSurfaceError::Invariant(
+                            "the cast committed a target without asking for one of several".into(),
+                        ));
+                    }
+                } else {
                     let target_action = Action::ChooseTarget {
                         player: *player,
                         target: wanted,

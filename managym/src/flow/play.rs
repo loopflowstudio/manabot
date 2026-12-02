@@ -828,13 +828,9 @@ impl Game {
         cast: CastChoices,
     ) -> Result<(), AgentError> {
         if self.with_layer_board(|board| !board.play_rules[player.0].cast_prohibitions.is_empty()) {
-            let board = self.layer_board();
-            self.check_cast_prohibitions(
-                player,
-                object,
-                cast,
-                &board.play_rules[player.0].cast_prohibitions,
-            )?;
+            // Proven on the proposal so a refusal leaves the card where it is.
+            let (proposal, spell) = self.propose_cast(player, object, cast);
+            proposal.check_proposed_cast(player, spell, cast)?;
         }
         self.announce(Announcement::Spell, |game| {
             let object = game.announce_spell(player, object, cast);
@@ -978,19 +974,23 @@ impl Game {
         }
     }
 
-    /// CR 601.3a allows proposing an X spell if any legal announcement is permitted.
-    pub(super) fn check_cast_prohibitions(
+    /// CR 601.3a allows proposing an X spell if any legal announcement is
+    /// permitted. Read on the cast's proposal (`spell` on the stack), so the
+    /// X values offered are the ones announcement will offer.
+    pub(super) fn check_proposed_cast(
         &self,
         player: PlayerId,
-        object: ObjectId,
+        spell: ObjectId,
         cast: CastChoices,
-        prohibitions: &[CastProhibition],
     ) -> Result<(), AgentError> {
-        if self.cast_needs_x_announcement(object, cast) {
-            if self.legal_x_values(player, object, cast).is_empty() {
+        if self.cast_needs_x_announcement(spell, cast) {
+            if self.legal_x_values(player, spell, cast).is_empty() {
                 return Err(AgentError("no legal value of X".into()));
             }
-        } else if cast.prohibited_by(self, object, prohibitions) {
+            return Ok(());
+        }
+        let board = self.layer_board();
+        if cast.prohibited_by(self, spell, &board.play_rules[player.0].cast_prohibitions) {
             return Err(AgentError("the spell can't be cast".into()));
         }
         Ok(())

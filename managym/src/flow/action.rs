@@ -1004,10 +1004,13 @@ impl Game {
     }
 
     /// Mana charged by a legal cast at the given choices, or None when
-    /// prohibitions, modes, targets or resources prevent it. Prohibitions are
-    /// checked before the card moves, as `begin_cast` does (CR 601.3); the
-    /// rest is read on the cast's proposal with the card on the stack
-    /// (CR 601.2a, 601.2f). Timing and zone permission are the caller's.
+    /// prohibitions, modes, targets or resources prevent it. Everything is
+    /// read on the cast's proposal with the card on the stack (CR 601.2a,
+    /// 601.2f), prohibitions included: an X spell is castable only if some
+    /// permitted X is payable from there (CR 601.3a), and the card cannot
+    /// pay part of its own cost from its origin zone. Timing and zone
+    /// permission are the caller's. `prohibitions` are the parent's; when
+    /// there are none the cast may be priced in place.
     pub(crate) fn castable_mana_value(
         &self,
         player: PlayerId,
@@ -1016,8 +1019,9 @@ impl Game {
         prohibitions: &[CastProhibition],
     ) -> Option<u8> {
         if !prohibitions.is_empty() {
-            self.check_cast_prohibitions(player, object, cast, prohibitions)
-                .ok()?;
+            let (proposal, spell) = self.propose_cast(player, object, cast);
+            proposal.check_proposed_cast(player, spell, cast).ok()?;
+            return proposal.announced_mana_value(player, spell, cast);
         }
         if self.prices_in_place(player, object, cast) {
             let value = self.announced_mana_value(player, object, cast);

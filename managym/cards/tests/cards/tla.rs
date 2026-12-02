@@ -7923,16 +7923,50 @@ fn gran_gran_does_not_count_the_lesson_being_cast() {
             })
             .collect();
         s.game_mut().scenario_refresh_priority().unwrap();
-        let before = managym::search_state::witness(s.game());
+        let witness = managym::search_state::witness;
+        let before = witness(s.game());
+        let frame = s.game().semantic_decision_frame().unwrap();
+        // Recomputing the offers prices the graveyard cast on its proposal.
+        // Publishing them opens a new decision epoch; everything else (the
+        // match state with its pending triggers, both viewers' projections
+        // with their library facts, and the offers) stays as it was.
+        let mut recomputed = s.clone();
+        recomputed.game_mut().scenario_refresh_priority().unwrap();
+        let after = witness(recomputed.game());
+        assert_eq!(
+            recomputed.game().state.deterministic_hash(),
+            s.game().state.deterministic_hash()
+        );
+        assert_eq!(after.legal_surface, before.legal_surface);
+        assert_eq!(after.viewers, before.viewers);
+        assert_eq!(after.acting_projection, before.acting_projection);
+        assert_eq!(after.diagnostics, before.diagnostics);
+        assert_eq!(
+            serde_json::to_value(&recomputed.game().semantic_decision_frame().unwrap().offers)
+                .unwrap(),
+            serde_json::to_value(&frame.offers).unwrap()
+        );
         assert_eq!(
             can_cast(&s, graveyard[0]),
             lessons == 4,
             "{lessons} Lessons"
         );
-        // Pricing the offer on its proposal leaves this position untouched.
-        assert_eq!(managym::search_state::witness(s.game()), before);
         if lessons == 4 {
             let flashback = |a: &Action| matches!(a, Action::CastSpell { object, .. } if *object == graveyard[0]);
+            let index = s.action_space().actions.iter().position(flashback).unwrap();
+            // The payment preview installs its own proposal; the reduced
+            // {0} needs no source, and a stale revision is refused.
+            let preview = s
+                .game()
+                .payment_preview(PlayerId(0), frame.revision, &frame.fingerprint, index)
+                .unwrap();
+            assert_eq!(preview.cost.as_deref(), Some("{0}"), "{preview:?}");
+            assert!(preview.sources.is_empty(), "{preview:?}");
+            assert!(s
+                .game()
+                .payment_preview(PlayerId(0), frame.revision + 1, &frame.fingerprint, index)
+                .is_err());
+            assert_eq!(witness(s.game()), before);
             // The positional and Command paths both finish the {0} cast.
             let (mut by_command, _) = crate::support::play::command(&mut s.clone(), flashback);
             choose(&mut s, flashback);
