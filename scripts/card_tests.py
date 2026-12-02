@@ -54,6 +54,12 @@ class CardTestOwnership:
     set_owners: dict[str, str]
     behavior_owners: dict[str, str]
 
+    def all_selections(self) -> tuple[CardTestSelection, ...]:
+        return tuple(
+            CardTestSelection(target, self.modules(target), whole=True)
+            for target in sorted(self.sources)
+        )
+
     def modules(self, target: str) -> tuple[str, ...]:
         return tuple(
             name for name, owner in self.behavior_owners.items() if owner == target
@@ -203,22 +209,16 @@ def card_test_ownership(
         sources = card_test_sources(root)
     cards = root / CARD_ROOT
     behavior_dir = cards / "tests/cards"
-    for module, owner in CATALOG_MODULES.items():
+    for module in CATALOG_MODULES:
         path = behavior_dir / f"{module}.rs"
         if not path.is_file():
             raise ValueError(f"Missing required card test {path}")
-        if owner not in sources:
-            raise ValueError(
-                f"{path} requires Cargo test target {CARD_PACKAGE}/{owner}"
-            )
 
     set_owners = registered_sets(cards)
-    behavior_owners = CATALOG_MODULES.copy()
+    behavior_owners: dict[str, str] = {}
     for path in sorted(behavior_dir.glob("*.rs")):
         module = path.stem
-        if module in CATALOG_MODULES:
-            continue
-        owner = set_owners.get(module)
+        owner = CATALOG_MODULES.get(module) or set_owners.get(module)
         if owner is None:
             raise ValueError(f"{path} has no matching set registration")
         if owner not in sources:
@@ -333,18 +333,14 @@ def junit_passes(report: Path) -> dict[str, set[str]]:
 
 
 def check_catalog(root: Path, report: Path | None = None) -> None:
-    ownership = card_test_ownership(root)
-    selections = tuple(
-        CardTestSelection(target, ownership.modules(target), whole=True)
-        for target in sorted(ownership.sources)
-    )
+    selections = card_test_ownership(root).all_selections()
     tests = (
         junit_passes(report)
         if report is not None
         else nextest_tests(
             subprocess.check_output(
                 card_command("list", selections),
-                cwd=root / "managym",
+                cwd=root / CARGO_WORKSPACE,
                 env={**os.environ, "CARGO_BUILD_JOBS": "2"},
             )
         )

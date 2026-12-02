@@ -1,7 +1,6 @@
 #![allow(clippy::useless_conversion)]
 #![allow(unexpected_cfgs)]
 
-#[cfg(feature = "python")]
 use std::{
     slice,
     sync::{
@@ -11,7 +10,7 @@ use std::{
     time::Instant,
 };
 
-#[cfg(feature = "python")]
+use managym_engine::deck_bindings::PyPlayerConfig;
 use pyo3::{
     buffer::{Element, PyBuffer},
     exceptions::{PyRuntimeError, PyTypeError, PyValueError},
@@ -19,15 +18,14 @@ use pyo3::{
     types::{PyAny, PyDict, PyModule},
 };
 
-#[cfg(feature = "python")]
 use super::observation_batch::{self, ObservationBatch};
-use crate::agent::observation_rows::PackedRows;
 use crate::{
     agent::{
         action::AgentError,
         env::{Env, HandSnapshot},
         observation::Observation,
         observation_encoder::{ActionOverflow, ObservationEncoderConfig},
+        observation_rows::PackedRows,
         player_policy::PlayerPolicy,
         rollout_pool::RolloutPool,
         vector_env::{
@@ -39,19 +37,15 @@ use crate::{
     python::{
         bindings::{map_agent_err, map_determinize_err, map_encode_err, PyObservation},
         convert::{info_dict_to_pydict, require_numpy_array},
-        deck_bindings::PyPlayerConfig,
         layout_bindings::ObservationLayout,
         snapshot_bindings::{PyGameSnapshot, PyRestoreOptions, PySnapshotMetadata},
     },
     state::player::PlayerConfig,
 };
 
-#[cfg(feature = "python")]
 type PyResetResult = (PyObservation, PyObject);
-#[cfg(feature = "python")]
 type PyStepResult = (PyObservation, f64, bool, bool, PyObject);
 
-#[cfg(feature = "python")]
 struct StepStateBuffers {
     shape: Vec<usize>,
     rewards: Py<PyAny>,
@@ -59,7 +53,6 @@ struct StepStateBuffers {
     truncated: Py<PyAny>,
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "VectorEnv")]
 pub struct PyVectorEnv {
     inner: VectorEnv,
@@ -304,7 +297,6 @@ impl PySlotLoad {
 
 /// Cumulative wall time inside buffered calls: every step or reset, split into
 /// stepping (all work in the call except encoding) and observation encoding.
-#[cfg(feature = "python")]
 #[derive(Default)]
 struct BufferedCallTimings {
     stepping_nanos: u64,
@@ -318,7 +310,6 @@ impl BufferedCallTimings {
     }
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyVectorEnv {
     #[cfg(feature = "benchmark")]
@@ -917,7 +908,6 @@ fn map_write_error(error: ObservationWriteError) -> PyErr {
     }
 }
 
-#[cfg(feature = "python")]
 impl PyVectorEnv {
     fn load_slots(
         &mut self,
@@ -1022,12 +1012,11 @@ impl PyVectorEnv {
         })?;
         let started = Instant::now();
         let encoding_nanos = AtomicU64::new(0);
-        let clock = &encoding_nanos;
         let writer = PackedWriters::new(&packed.layout.borrow(py), ranges);
         let result = with_step_outcomes(py, &packed.state, |outcomes| {
             let buffers = SendWriteBuffers {
                 rows: &writer,
-                encoding_nanos: Some(clock),
+                encoding_nanos: &encoding_nanos,
                 outcomes,
             };
             py.allow_threads(|| run(inner, buffers, config))
@@ -1055,7 +1044,6 @@ impl PyVectorEnv {
 /// return the active slot indices with one v11 batch of their observations,
 /// so a policy network can pick every rollout action with one batched
 /// forward pass per step.
-#[cfg(feature = "python")]
 #[pyclass(name = "RolloutPool")]
 pub struct PyRolloutPool {
     inner: RolloutPool,
@@ -1063,7 +1051,6 @@ pub struct PyRolloutPool {
     packed_layout: Option<Py<ObservationLayout>>,
 }
 
-#[cfg(feature = "python")]
 impl PyRolloutPool {
     pub fn from_inner(inner: RolloutPool) -> Self {
         Self {
@@ -1109,7 +1096,6 @@ impl PyRolloutPool {
     }
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyRolloutPool {
     #[getter]
@@ -1186,7 +1172,6 @@ impl PyRolloutPool {
     }
 }
 
-#[cfg(feature = "python")]
 pub fn register_vector_env_bindings(m: &Bound<'_, PyModule>) -> PyResult<()> {
     super::observation_batch::register(m)?;
     m.add_class::<PyVectorEnv>()?;
@@ -1195,7 +1180,6 @@ pub fn register_vector_env_bindings(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyRolloutPool>()
 }
 
-#[cfg(feature = "python")]
 pub(crate) fn parse_player_policies(values: Option<Vec<String>>) -> PyResult<[PlayerPolicy; 2]> {
     let Some(values) = values else {
         return Ok([PlayerPolicy::Agent; 2]);
@@ -1214,7 +1198,6 @@ fn parse_policy_pair(values: Vec<String>) -> PyResult<[PlayerPolicy; 2]> {
     Ok([parse(a)?, parse(b)?])
 }
 
-#[cfg(feature = "python")]
 fn mutable_slice_from_buffer<'py, T: Element>(
     py: Python<'py>,
     buffer: &'py PyBuffer<T>,
@@ -1229,7 +1212,6 @@ fn mutable_slice_from_buffer<'py, T: Element>(
     Ok(unsafe { slice::from_raw_parts_mut(ptr, len) })
 }
 
-#[cfg(feature = "python")]
 fn typed_numpy_buffer<'py, T: Element>(
     py: Python<'py>,
     array: &'py Py<PyAny>,
@@ -1239,7 +1221,6 @@ fn typed_numpy_buffer<'py, T: Element>(
         .map_err(|err| PyTypeError::new_err(format!("invalid buffer '{key}': {err}")))
 }
 
-#[cfg(feature = "python")]
 fn send_slice_from_buffer<'py, T: Element>(
     py: Python<'py>,
     buffer: &'py PyBuffer<T>,
@@ -1249,7 +1230,6 @@ fn send_slice_from_buffer<'py, T: Element>(
     Ok(SendSlice::from_mut_slice(data, key))
 }
 
-#[cfg(feature = "python")]
 #[derive(Clone, Copy)]
 struct SendSlice<T> {
     ptr: *mut T,
@@ -1257,14 +1237,12 @@ struct SendSlice<T> {
     field: &'static str,
 }
 
-#[cfg(feature = "python")]
 // SAFETY: SendSlice wraps a raw pointer into a Python-owned numpy buffer.
 // The GIL is released before use (py.allow_threads), and each env index
 // writes to disjoint rows, so no aliasing occurs.
 unsafe impl<T> Send for SendSlice<T> {}
 unsafe impl<T> Sync for SendSlice<T> {}
 
-#[cfg(feature = "python")]
 impl<T> SendSlice<T> {
     fn from_mut_slice(data: &mut [T], field: &'static str) -> Self {
         Self {
@@ -1288,7 +1266,7 @@ impl<T> SendSlice<T> {
 
 struct SendWriteBuffers<'a> {
     rows: &'a PackedWriters,
-    encoding_nanos: Option<&'a AtomicU64>,
+    encoding_nanos: &'a AtomicU64,
     outcomes: StepOutcomeWriter,
 }
 
@@ -1341,7 +1319,6 @@ impl StepOutcomeWrite {
     }
 }
 
-#[cfg(feature = "python")]
 impl SendWriteBuffers<'_> {
     fn write_opening(
         &self,
@@ -1380,14 +1357,11 @@ impl SendWriteBuffers<'_> {
         truncated: bool,
         config: &ObservationEncoderConfig,
     ) -> Result<(), ObservationWriteError> {
-        if let Some(clock) = self.encoding_nanos {
-            let started = Instant::now();
-            let encoded = self.rows.append(env_index, observation, config);
-            clock.fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
-            encoded?;
-        } else {
-            self.rows.append(env_index, observation, config)?;
-        }
+        let started = Instant::now();
+        let encoded = self.rows.append(env_index, observation, config);
+        self.encoding_nanos
+            .fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        encoded?;
         self.write_step_state(env_index, reward, terminated, truncated)
             .map_err(ObservationWriteError::from)
     }

@@ -147,101 +147,56 @@ implementation pass, use `uv run --no-sync python scripts/verify_plan.py run
 `--base HEAD` while the whole pass is uncommitted. Both forms include staged,
 unstaged and non-ignored untracked files.
 
-Card set files and their behavior tests select the module in the owning card
-test target. A test-root, set registration or bucket manifest edit selects the
-owning binary. Engine rules, game state, shared card code, token code, the
-`managym/tests/support/` crate and shared Cargo or nextest configuration
-select all card test targets. Rules and state edits also select representative
-rules and cross-layer checks. Test-support source edits add representative Rust
-checks. Shared observation construction, encoding, effect projection and
-runtime vocabulary edits select the observability card target and the focused
-observation Rust and Python checks. This includes native decision-memory and
-policy-history row producers. Continuation, shared-effect, effect-execution and
-runtime vocabulary edits also select the Python effect-token and admission
-checks. The Python layout binding selects the named-layout and capacity checks
-after rebuilding the extension. Other binding, policy input and agent edits
-follow their own routes.
-Edits to printing data
-(`reprints.tsv` and `boosters.tsv`) select the catalog target. The catalog guard
-and verifier resolve each target through Cargo and require it to mount the
-actual behavior file under its canonical module name. The definitions, Scryfall
-and observability witnesses each require an active target and a mounted file.
-A missing or conditional mount fails before execution. The verifier
-batches the affected card targets into one nextest run. Each target must
-report a passing test for each required module it owns. When observability is
-selected, its `every_effect_variant_reaches_the_learning_tokens` test must pass.
-The JSON preview shows commands you can run directly and the requirements by target.
-Card-only plans run Rust checks.
-[Card test roots](../managym/cards/tests/cards/README.md#test-roots)
+The preview lists runnable commands, required test names and the CI jobs selected
+for each changed path (`gate_jobs`). Use it to see the exact scope of a mixed
+diff. The common Rust routes appear below.
 
-Vector changes select the vector test module, including the required slot-load
-regressions, and Python snapshot and capacity tests. Snapshot restore, replay
-and binding edits select the native replay divergence test and the Python game
-snapshot tests, including forced-action rejection and signed-record validation.
-Edits to the content-pack clone allocation test, `managym/src/flow/game.rs`,
-`managym/state/src/game_object.rs` or `managym/src/allocator.rs` select the
-allocation test target. Shared engine inputs also select the ordinary rules and
-card checks. Cargo metadata supplies the source path and required features of
-each `managym` example declared with `test = true`. Editing that source selects
-the example locally. Files under `managym/examples/curated/` select `bench_search`
-and `bench_layers`. An edit to `managym/src/benchmark_*.rs` selects every
-Cargo-tested example that requires the `benchmark` feature. Shared
-Cargo and nextest configuration selects all of these targets, including edits to
-the workspace lockfile and either feature manifest (`managym/Cargo.toml`,
-`managym/src/Cargo.toml`).
+| Change | Focused checks |
+| --- | --- |
+| Card source or behavior test | Its module in the owning Cargo test binary |
+| Card test root, set registration or bucket manifest | The owning binary |
+| Printing data (`reprints.tsv`, `boosters.tsv`) | Catalog tests |
+| Rules, game state, shared card or token code, test support | All card targets, plus representative Rust or Python checks where CI selects them |
+| Observation rows, encoding, history, effects or vocabulary | Native observation and card observability tests, named-layout and capacity checks. Effect projection and vocabulary also select Python effect-token and admission tests. |
+| Vector or snapshot handling | Vector slot-load or replay-divergence tests and the corresponding Python checks |
+| A Cargo-tested example | The example with its required features. Curated inputs select `bench_search` and `bench_layers`. Engine `benchmark_*.rs` modules select every tested example requiring `benchmark`. |
+| Clone allocation test or its shared engine inputs | The named allocation test, alongside ordinary checks for shared inputs |
+| Shared Cargo or nextest configuration | All card targets, the allocation test and all Cargo-tested examples |
 
-Rust Tests runs examples with no required features in the ordinary suite. A
-second nextest invocation runs feature-gated examples and the allocation test
-with their required features. When the local plan selects ordinary checks alone,
-Rust Tests supplies compile coverage for `benchmark`-gated blocks inside
-ordinary engine files. Measurement-only examples stay outside the test
-roster. The local verifier groups the targets affected by the diff the same
-way. CI and the local verifier require a passing test per example in their
-respective fresh JUnit reports. The allocation and footprint targets
-must report their named witnesses. The preview and passing receipt show the
-features and required passes by binary.
+Paths without a focused route follow the CI selector. Rust Tests adds
+representative rules, conformance and vector checks. Python Unit Tests or
+Integration adds four representative Python files. If the diff selects only
+CI jobs, the runner prints them and leaves the receipt absent.
 
-For paths without a focused mapping, the CI selector determines which local
-checks to add. A selection of Rust Tests adds representative rules, conformance
-and vector checks. A selection of Python Unit Tests or Integration adds the dev
-extension build and four representative Python files. The preview and receipt
-list the CI jobs for every changed path under `gate_jobs`, using the workflow's
-job IDs. When the plan selects no local checks, the run prints the paths and
-jobs and leaves no receipt. The full suites run at the CI gate.
+**Rust checks** run serially from `managym/` with two Cargo build jobs and two
+nextest test threads. Card targets share one invocation. The verifier and CI
+use the checked-in `ci` timeouts and pass `--ignore-default-filter` so every
+explicit selection runs. Each invocation gets a fresh nextest store and reads
+the JUnit path from `[profile.ci.junit]`. Every selected card module needs a
+pass in its owning binary. Observability also requires the exact exhaustive
+effect test. See [card test roots](../managym/cards/tests/cards/README.md#test-roots).
 
-Cargo metadata, nextest and Maturin start in `managym/`, so workspace Cargo
-configuration applies to both Rust checks and native wheel builds. Rust checks
-run first. Every plan that selects Python checks builds a dev wheel using the
-root uv project and its prepared interpreter. Cargo checks the native build's
-inputs, including embedded data, even for Python-only changes. The runner
-atomically replaces the local extension after a successful build and starts
-pytest from the repository root. It runs one Cargo command at a time with
-`CARGO_BUILD_JOBS=2` and two nextest test
-threads. The local verifier and CI use the checked-in `ci` profile's timeouts
-and bypass its default filter with `--ignore-default-filter`. Explicit binary
-and test filters still apply. Card test inventories use the same selection policy.
-The verifier gives each invocation a fresh nextest store. The report must appear
-at the JUnit path configured under `[profile.ci.junit]`
-in `managym/.config/nextest.toml`, under the fresh store's `ci` directory. The
-verifier checks it for each required Rust test and at least one pass per
-affected card module in its owning binary. This applies to whole-binary and
-shared filters.
+CI checks ordinary examples and card tests in the same suite report. A second
+run covers the allocation test and feature-gated examples. Each selected
+example must report a pass. The footprint example and allocation binary must
+pass their named tests. Cargo metadata identifies tested examples and their
+features for both CI and local checks.
 
-Retries reuse warm build artifacts and execute the selected checks again, even
-on an identical Git tree. The checkout digest cannot identify the prepared
-Python and native runtime. In the warm LEA sample, the Rust checks took less
-than a second. [Warm verifier timings](benchmarks/engine-rebuild.md#warm-card-verification-with-junit-proof)
+**Python checks** follow Rust checks. Even for a Python-only diff, Maturin
+builds a dev wheel from `managym/` with the root uv project so Cargo sees the
+workspace configuration and embedded data. The runner atomically installs the
+extension before starting pytest from the repository root.
 
-`.cache/verify-plan.json` records the resolved base commit, HEAD,
-Git-visible checkout digest, plan with required Rust and card test names,
-commands, result and elapsed time. Both the preview and receipt show each
-command's arguments and working directory relative to the checkout. The receipt
-records each selected Python file's outcome as `passed`, `skipped` or `no-tests`. A file
-with any passing test counts as passed. The runner prints the skipped and
-no-tests paths alongside a passing run. Failed or interrupted runs, empty plans
-and detected Git-visible edits during verification leave no passing receipt.
-Use the commands from `plan` to debug individual Rust checks. Rerun the
-original `run` scope with the same `--base` to get a receipt after a fix.
+**The receipt** at `.cache/verify-plan.json` records the resolved base and head,
+Git-visible checkout digest, plan, executed commands, result and elapsed time.
+Each selected Python file gets `passed`, `skipped` or `no-tests`. One passing
+test makes a file count as passed. Failed or interrupted checks, an empty plan
+or a Git-visible edit during the run leave no passing receipt.
+
+For debugging, run a command from the preview in its listed directory. After
+the fix, rerun the original `run --base` scope. Each retry executes the checks
+and reuses warm build artifacts because the Git digest covers only source.
+[Warm verifier timings](benchmarks/engine-rebuild.md#warm-card-verification-with-junit-proof)
 
 ### Targeted checks
 

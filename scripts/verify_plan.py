@@ -50,7 +50,7 @@ def run_command(root: Path, command: Command, env: dict[str, str]) -> None:
 
 @dataclass(frozen=True)
 class RustCheck:
-    package: str | None
+    package: str
     target: tuple[str, ...]
     filterset: str | None = None
     # An empty tuple requires a pass from the binary without naming a test.
@@ -58,10 +58,6 @@ class RustCheck:
     features: tuple[str, ...] = ()
 
     def command(self) -> Command:
-        if self.package is None:
-            return Command(
-                CARGO_CWD, ("cargo", "nextest", "run", *card_tests.NEXTEST_CI_ARGS)
-            )
         return Command(
             CARGO_CWD,
             card_tests.nextest_command(
@@ -282,6 +278,22 @@ BROAD_PYTHON = (
     "tests/infra/test_ci_selection.py",
     "tests/model/test_prepare_rows.py",
 )
+# Source-only routes that need Python tests after rebuilding the extension.
+PYTHON_CHECKS = {
+    "managym/src/python/bindings.rs": (VECTOR_SNAPSHOTS, GAME_SNAPSHOTS),
+    "managym/src/python/layout_bindings.rs": OBSERVATION_PYTHON,
+    "manabot/env/observation.py": ("tests/env/test_observation.py", NAMED_LAYOUT),
+    "manabot/policy/prepare.py": (
+        "tests/model/test_prepare_rows.py",
+        "tests/model/test_policy_input_rejection.py",
+    ),
+    "scripts/card_tests.py": (
+        "tests/infra/test_bench_card_rebuild.py",
+        "tests/infra/test_verify_plan.py",
+    ),
+    "scripts/bench_card_rebuild.py": ("tests/infra/test_bench_card_rebuild.py",),
+    "scripts/verify_plan.py": ("tests/infra/test_verify_plan.py",),
+}
 SHARED_TEST_CONFIG = {
     "managym/Cargo.toml",
     "managym/Cargo.lock",
@@ -298,17 +310,20 @@ def card_check(
     root: Path,
     paths: list[Path],
     sources: dict[str, Path],
-    whole: set[str],
+    whole_targets: set[str],
     *,
     all_targets: bool,
 ) -> CardCheck | None:
+    if not (paths or whole_targets or all_targets):
+        return None
     ownership = card_tests.card_test_ownership(root, sources)
+    if all_targets:
+        return CardCheck(ownership.all_selections())
+    whole = whole_targets.copy()
     by_source: dict[Path, set[str]] = defaultdict(set)
     for target, source in sources.items():
         by_source[source].add(target)
     modules: dict[str, set[str]] = defaultdict(set)
-    if all_targets:
-        whole.update(sources)
     for path in paths:
         if root / path in by_source:
             whole.update(by_source[root / path])
@@ -400,8 +415,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         cargo_metadata = Command(CARGO_CWD, card_tests.CARGO_METADATA_ARGS)
         metadata = card_tests.cargo_metadata(root)
         examples = tested_examples(root, metadata)
-        if (root / card_tests.CARD_ROOT / "Cargo.toml").is_file():
-            card_sources = card_tests.card_test_sources(root, metadata=metadata)
+        card_sources = card_tests.card_test_sources(root, metadata=metadata)
     targets = (ALLOCATION_TARGET, *examples)
     target_inputs = {path for target in targets for path in target.inputs}
     ordinary_paths = tuple(
@@ -425,8 +439,8 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         }:
             rust.add(VECTOR)
             python.update((VECTOR_SNAPSHOTS, NATIVE_CAPACITIES))
-        elif path == "managym/src/python/bindings.rs":
-            python.update((VECTOR_SNAPSHOTS, GAME_SNAPSHOTS))
+        elif path in PYTHON_CHECKS:
+            python.update(PYTHON_CHECKS[path])
         elif path in {
             "managym/src/agent/env/snapshot.rs",
             "managym/src/agent/env/snapshot/replay.rs",
@@ -434,8 +448,6 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         }:
             rust.add(REPLAY)
             python.add(GAME_SNAPSHOTS)
-        elif path == "managym/src/python/layout_bindings.rs":
-            python.update(OBSERVATION_PYTHON)
         elif (
             file.parent == AGENT_SOURCE
             and file.suffix == ".rs"
@@ -451,30 +463,10 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
                         "tests/model/test_admission.py",
                     )
                 )
-        elif path == "manabot/env/observation.py":
-            python.update(("tests/env/test_observation.py", NAMED_LAYOUT))
-        elif path == "manabot/policy/prepare.py":
-            python.update(
-                (
-                    "tests/model/test_prepare_rows.py",
-                    "tests/model/test_policy_input_rejection.py",
-                )
-            )
         elif path.startswith("managym/tests/rules/"):
             rust.add(rust_binary("rules_tests"))
         elif re.fullmatch(r"managym/tests/\w+\.rs", path) and (root / path).is_file():
             rust.add(rust_binary(file.stem))
-        elif path == "scripts/card_tests.py":
-            python.update(
-                (
-                    "tests/infra/test_verify_plan.py",
-                    "tests/infra/test_bench_card_rebuild.py",
-                )
-            )
-        elif path == "scripts/verify_plan.py":
-            python.add("tests/infra/test_verify_plan.py")
-        elif path == "scripts/bench_card_rebuild.py":
-            python.add("tests/infra/test_bench_card_rebuild.py")
         elif (
             path.startswith("tests/")
             and re.fullmatch(r"test_.*\.py", file.name)
@@ -484,6 +476,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         else:
             unmapped.append(path)
 
+    inputs = {item for ancestors in changed_inputs.values() for item in ancestors}
     selected_targets = tuple(
         target
         for target in targets
@@ -493,10 +486,8 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             and target.kind == "example"
             and "benchmark" in target.features
         )
-        or any(
-            not inputs.isdisjoint((*target.inputs, *target.shared_inputs))
-            for inputs in changed_inputs.values()
-        )
+        or not inputs.isdisjoint(target.inputs)
+        or not inputs.isdisjoint(target.shared_inputs)
     )
     if ordinary_examples := tuple(
         target for target in selected_targets if not target.features
@@ -514,11 +505,10 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         rust.update(BROAD_RUST)
     if selected_jobs & {"python_unit", "integration"}:
         python.update(BROAD_PYTHON)
-    if cards or card_binaries or all_card_targets:
-        if check := card_check(
-            root, cards, card_sources, card_binaries, all_targets=all_card_targets
-        ):
-            rust.add(check)
+    if check := card_check(
+        root, cards, card_sources, card_binaries, all_targets=all_card_targets
+    ):
+        rust.add(check)
     return VerificationPlan(
         changed,
         jobs_by_path,
@@ -637,13 +627,13 @@ def python_outcomes(report: Path, paths: tuple[str, ...]) -> dict[str, PythonOut
     return outcomes
 
 
-def execute_rust_check(
+def run_nextest(
     root: Path,
-    check: RustCheck | CardCheck,
+    command: Command,
     env: dict[str, str],
     *,
     github_output: Path | None = None,
-) -> Command:
+) -> tuple[Command, dict[str, set[str]]]:
     profile = "ci"
     workspace_config = root / CARGO_CWD / ".config/nextest.toml"
     with workspace_config.open("rb") as source:
@@ -674,7 +664,7 @@ def execute_rust_check(
         config.write_text(
             f"[store]\ndir = {json.dumps(str(store), ensure_ascii=False)}\n"
         )
-        command = check.command().with_args("--tool-config-file", f"manabot:{config}")
+        command = command.with_args("--tool-config-file", f"manabot:{config}")
         # GitHub Actions can collect JUnit even when nextest exits nonzero.
         if github_output is not None:
             with github_output.open("a") as output:
@@ -682,18 +672,68 @@ def execute_rust_check(
         run_command(root, command, env)
         if not report.is_file():
             raise FileNotFoundError(f"Nextest did not write JUnit to {report}")
-        tests = card_tests.junit_passes(report)
-        if isinstance(check, CardCheck):
-            card_tests.require_card_tests(tests, check.selections)
-        else:
-            for binary, required in check.required_tests.items():
-                if missing := sorted(set(required) - tests.get(binary, set())):
-                    raise ValueError(
-                        f"Missing exact Rust tests in {binary}: {', '.join(missing)}"
-                    )
-                if not tests.get(binary):
-                    raise ValueError(f"No passing Rust tests in {binary}")
+        return command, card_tests.junit_passes(report)
+
+
+def require_rust_tests(
+    tests: dict[str, set[str]], required_tests: dict[str, tuple[str, ...]]
+) -> None:
+    for binary, required in required_tests.items():
+        passed = tests.get(binary, set())
+        if missing := sorted(set(required) - passed):
+            raise ValueError(
+                f"Missing exact Rust tests in {binary}: {', '.join(missing)}"
+            )
+        if not passed:
+            raise ValueError(f"No passing Rust tests in {binary}")
+
+
+def execute_rust_check(
+    root: Path,
+    check: RustCheck | CardCheck,
+    env: dict[str, str],
+    *,
+    github_output: Path | None = None,
+) -> Command:
+    command, tests = run_nextest(
+        root, check.command(), env, github_output=github_output
+    )
+    if isinstance(check, CardCheck):
+        card_tests.require_card_tests(tests, check.selections)
+    else:
+        require_rust_tests(tests, check.required_tests)
     return command
+
+
+def run_rust_gate(root: Path, *, benchmark: bool) -> None:
+    metadata = card_tests.cargo_metadata(root)
+    examples = tested_examples(root, metadata)
+    output = os.environ.get("GITHUB_OUTPUT")
+    github_output = Path(output) if output else None
+    env = dict(os.environ)
+    if benchmark:
+        targets = tuple(example for example in examples if example.features)
+        require_footprint(targets)
+        execute_rust_check(
+            root,
+            target_check((ALLOCATION_TARGET, *targets)),
+            env,
+            github_output=github_output,
+        )
+        return
+
+    # The ordinary suite covers both card targets and examples without feature requirements.
+    command = Command(
+        CARGO_CWD, ("cargo", "nextest", "run", *card_tests.NEXTEST_CI_ARGS)
+    )
+    _, tests = run_nextest(root, command, env, github_output=github_output)
+    require_rust_tests(
+        tests, {e.binary_id(): e.required_tests for e in examples if not e.features}
+    )
+    sources = card_tests.card_test_sources(root, metadata=metadata)
+    card_tests.require_card_tests(
+        tests, card_tests.card_test_ownership(root, sources).all_selections()
+    )
 
 
 def execute_plan(
@@ -764,6 +804,30 @@ def run(root: Path, base: str | None) -> None:
         print(f"Verified in {elapsed:.3f}s (.cache/verify-plan.json)")
 
 
+def preview(plan: VerificationPlan) -> dict[str, object]:
+    rust = []
+    for check in plan.rust:
+        entry: dict[str, object] = {"commands": [asdict(check.command())]}
+        if isinstance(check, CardCheck):
+            entry["card_targets"] = [
+                asdict(selection) for selection in check.selections
+            ]
+        else:
+            entry.update(features=check.features, required_tests=check.required_tests)
+        rust.append(entry)
+
+    extension = plan.extension_command()
+    return {
+        "changed": plan.changed,
+        "gate_jobs": plan.gate_jobs,
+        "cargo_build_jobs": 2,
+        "cargo_metadata": asdict(plan.cargo_metadata) if plan.cargo_metadata else None,
+        "build_extension": asdict(extension) if extension else None,
+        "rust": rust,
+        "python": asdict(plan.python_command()) if plan.python else None,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -778,69 +842,11 @@ def main() -> int:
     try:
         if args.action == "plan":
             plan = build_plan(root, changed_paths(root, resolve_base(root, args.base)))
-            extension = plan.extension_command()
-            metadata = plan.cargo_metadata
-            print(
-                json.dumps(
-                    {
-                        "changed": plan.changed,
-                        "gate_jobs": plan.gate_jobs,
-                        "cargo_build_jobs": 2,
-                        "cargo_metadata": asdict(metadata) if metadata else None,
-                        "build_extension": asdict(extension) if extension else None,
-                        "rust": [
-                            {
-                                "commands": [asdict(check.command())],
-                                **(
-                                    {
-                                        "card_targets": [
-                                            asdict(select)
-                                            for select in check.selections
-                                        ]
-                                    }
-                                    if isinstance(check, CardCheck)
-                                    else {
-                                        "features": check.features,
-                                        "required_tests": check.required_tests,
-                                    }
-                                ),
-                            }
-                            for check in plan.rust
-                        ],
-                        "python": asdict(plan.python_command())
-                        if plan.python
-                        else None,
-                    },
-                    indent=2,
-                )
-            )
+            print(json.dumps(preview(plan), indent=2))
         elif args.action == "run":
             run(root, args.base)
         else:
-            output = os.environ.get("GITHUB_OUTPUT")
-            examples = tested_examples(root, card_tests.cargo_metadata(root))
-            if args.action == "benchmark-check":
-                feature_examples = tuple(
-                    example for example in examples if example.features
-                )
-                require_footprint(feature_examples)
-                check = target_check((ALLOCATION_TARGET, *feature_examples))
-            else:
-                check = RustCheck(
-                    None,
-                    (),
-                    required_tests={
-                        example.binary_id(): example.required_tests
-                        for example in examples
-                        if not example.features
-                    },
-                )
-            execute_rust_check(
-                root,
-                check,
-                dict(os.environ),
-                github_output=Path(output) if output else None,
-            )
+            run_rust_gate(root, benchmark=args.action == "benchmark-check")
     except subprocess.CalledProcessError as error:
         return error.returncode if error.returncode > 0 else 128 - error.returncode
     except (OSError, ValueError, ElementTree.ParseError) as error:

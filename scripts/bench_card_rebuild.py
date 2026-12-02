@@ -383,6 +383,20 @@ def verify_test_inventory(
     card_tests.require_card_tests(card_tests.nextest_tests(listing), selections)
 
 
+def checked_test_count(
+    tree: Path,
+    command: list[str],
+    stdout: str,
+    mounts: dict[str, str] | None,
+    env: dict[str, str],
+) -> int | None:
+    if command[1] != "test" or "--no-run" in command:
+        return None
+    if mounts is not None:
+        verify_test_inventory(tree, command, mounts, env)
+    return test_count(command, stdout)
+
+
 def cargo_artifacts(
     tree: Path, stdout: str, *, local_only: bool = True
 ) -> list[Artifact]:
@@ -460,9 +474,6 @@ def measure(
         if value != before.get(key, 0)
     }
     units = cargo_timing_units(timing)
-    ran_tests = command[1] == "test" and "--no-run" not in command
-    if ran_tests and mounts is not None:
-        verify_test_inventory(tree, command, mounts, env)
     return Sample(
         cohort,
         arm,
@@ -473,7 +484,7 @@ def measure(
         wall,
         load_before,
         load_after,
-        test_count(command, stdout) if ran_tests else None,
+        checked_test_count(tree, command, stdout, mounts, env),
         delta,
         results,
         artifacts,
@@ -970,16 +981,12 @@ def worktree_build(
 ) -> WorktreeBuild:
     env = worktree_build_env() if env is None else env
     build = measure_registered_build(checkout, hook, command, env=env)
-    if mounts is not None and command[1] == "test" and "--no-run" not in command:
-        verify_test_inventory(checkout.tree, command, mounts, env)
     artifacts = cargo_artifacts(checkout.tree, build.stdout, local_only=False)
     fresh = sum(artifact["fresh"] for artifact in artifacts)
     return WorktreeBuild(
         **build.usage,
-        tests_passed=(
-            test_count(command, build.stdout)
-            if command[1] == "test" and "--no-run" not in command
-            else None
+        tests_passed=checked_test_count(
+            checkout.tree, command, build.stdout, mounts, env
         ),
         cargo_artifacts={"fresh": fresh, "compiled": len(artifacts) - fresh},
         local_artifacts=[
@@ -995,6 +1002,13 @@ def checkout_hook(repo: Path) -> Path:
         ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=repo
     )
     return Path(git_dir) / "hooks/loopflow-build-cache.py"
+
+
+def checkout_header(benchmark: Benchmark, hook: Path) -> dict[str, object]:
+    return {
+        **asdict(benchmark),
+        "hook_sha256": hashlib.sha256(hook.read_bytes()).hexdigest(),
+    }
 
 
 def register_only_hook(hooks: Path, hook: Path) -> Path:
@@ -1053,12 +1067,7 @@ def compare_worktrees(repo: Path, revision: str, output: Path) -> None:
                         }
                     )
                 write_receipt(
-                    output,
-                    {
-                        **asdict(receipt),
-                        "hook_sha256": hashlib.sha256(hook.read_bytes()).hexdigest(),
-                        "samples": samples,
-                    },
+                    output, {**checkout_header(receipt, hook), "samples": samples}
                 )
                 print(f"{cohort} {arm}: {wall:.2f}s", flush=True)
 
@@ -1154,8 +1163,8 @@ def compare_test_profiles(
     receipt = benchmark(repo, pinned_sccache(), {"source": revision})
     revision = receipt.revisions["source"]
     hook = checkout_hook(repo)
-    hook_sha256 = hashlib.sha256(hook.read_bytes()).hexdigest()
     samples: list[dict[str, object]] = []
+    header = checkout_header(receipt, hook)
     with TemporaryDirectory(prefix="test-profile-bench-", dir=repo.parent) as tmp:
         root = Path(tmp).resolve()
         for edit in edits:
@@ -1166,14 +1175,7 @@ def compare_test_profiles(
                     with benchmark_checkout(repo, tree, revision) as checkout:
                         for sample in profile_builds(checkout, hook, edit, cohort, arm):
                             samples.append(sample)
-                            write_receipt(
-                                output,
-                                {
-                                    **asdict(receipt),
-                                    "hook_sha256": hook_sha256,
-                                    "samples": samples,
-                                },
-                            )
+                            write_receipt(output, {**header, "samples": samples})
 
 
 def measure_extension(
@@ -1189,7 +1191,6 @@ def measure_extension(
 def compare_python_split(repo: Path, base: str, candidate: str, output: Path) -> None:
     receipt = benchmark(repo, pinned_sccache(), {"base": base, "candidate": candidate})
     hook = checkout_hook(repo)
-    hook_sha256 = hashlib.sha256(hook.read_bytes()).hexdigest()
     env = worktree_build_env()
     if not env.get("VIRTUAL_ENV"):
         raise RuntimeError("activate a Python 3.13 environment with maturin")
@@ -1206,6 +1207,7 @@ def compare_python_split(repo: Path, base: str, candidate: str, output: Path) ->
     ]
     state_card = STATE_CARD_EDIT
     samples: list[dict[str, object]] = []
+    header = checkout_header(receipt, hook)
 
     def add_sample(
         checkout: WorktreeCheckout,
@@ -1226,14 +1228,7 @@ def compare_python_split(repo: Path, base: str, candidate: str, output: Path) ->
                 **build,
             }
         )
-        write_receipt(
-            output,
-            {
-                **asdict(receipt),
-                "hook_sha256": hook_sha256,
-                "samples": samples,
-            },
-        )
+        write_receipt(output, {**header, "samples": samples})
         print(f"{cohort} {arm} {step}: {build['cargo']}", flush=True)
 
     with TemporaryDirectory(prefix="python-split-bench-", dir=repo.parent) as tmp:
@@ -1243,34 +1238,24 @@ def compare_python_split(repo: Path, base: str, candidate: str, output: Path) ->
                 arm: stack.enter_context(benchmark_checkout(repo, root / arm, ref))
                 for arm, ref in receipt.revisions.items()
             }
-            for arm, checkout in checkouts.items():
-                add_sample(
-                    checkout,
-                    0,
-                    arm,
-                    "check_setup",
-                    check,
-                    worktree_build(checkout, hook, check, env=env),
+            # Cohort zero warms both commands before timing the same binding edit.
+            for cohort in range(4):
+                order = (
+                    reversed(checkouts)
+                    if cohort and cohort % 2 == 0
+                    else iter(checkouts)
                 )
-                add_sample(
-                    checkout,
-                    0,
-                    arm,
-                    "develop_setup",
-                    develop,
-                    measure_extension(checkout, hook, develop, env),
-                )
-            for cohort in range(1, 4):
-                for arm in tuple(checkouts) if cohort % 2 else reversed(checkouts):
+                for arm in order:
                     checkout = checkouts[arm]
-                    edit_source(
-                        checkout.tree, BINDINGS_SOURCE, f"binding probe {cohort}"
-                    )
+                    if cohort:
+                        edit_source(
+                            checkout.tree, BINDINGS_SOURCE, f"binding probe {cohort}"
+                        )
                     add_sample(
                         checkout,
                         cohort,
                         arm,
-                        "bindings_check",
+                        "bindings_check" if cohort else "check_setup",
                         check,
                         worktree_build(checkout, hook, check, env=env),
                     )
@@ -1278,7 +1263,7 @@ def compare_python_split(repo: Path, base: str, candidate: str, output: Path) ->
                         checkout,
                         cohort,
                         arm,
-                        "bindings_develop",
+                        "bindings_develop" if cohort else "develop_setup",
                         develop,
                         measure_extension(checkout, hook, develop, env),
                     )
@@ -1308,8 +1293,8 @@ def compare_python_split(repo: Path, base: str, candidate: str, output: Path) ->
 def compare_cold_workspace(repo: Path, base: str, candidate: str, output: Path) -> None:
     receipt = benchmark(repo, pinned_sccache(), {"base": base, "candidate": candidate})
     hook = checkout_hook(repo)
-    hook_sha256 = hashlib.sha256(hook.read_bytes()).hexdigest()
     samples: list[dict[str, object]] = []
+    header = checkout_header(receipt, hook)
     with TemporaryDirectory(prefix="workspace-build-bench-", dir=repo.parent) as tmp:
         root = Path(tmp).resolve()
         hooks = register_only_hook(root / "cold-hooks", hook)
@@ -1332,14 +1317,7 @@ def compare_cold_workspace(repo: Path, base: str, candidate: str, output: Path) 
                     f"{arm} cold workspace: {build['cargo']['wall_seconds']:.2f}s",
                     flush=True,
                 )
-                write_receipt(
-                    output,
-                    {
-                        **asdict(receipt),
-                        "hook_sha256": hook_sha256,
-                        "samples": samples,
-                    },
-                )
+                write_receipt(output, {**header, "samples": samples})
 
 
 def main() -> None:

@@ -276,3 +276,10 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 - Q2 how to show no gate slowdown → 2a: tabulate existing main and branch runs once. Passed over 2b (three paired reruns, ~1 h runner time for a difference bounded at tens of seconds) and 2c (single-job rule, flipped seven times). Pass 39.
 - Q3 receipt CI jobs → 3a: every changed path. Passed over 3b (drop field) and 3c (rename). Pass 39.
 - Finding 3 (main over budget) and 4 (uncompiled bench examples) → Deferred, File Task. Hook → LOO-1142; Academy resume → Deferred.
+
+## Compress pass after review 35
+
+The ordinary Rust suite now checks card ownership against the JUnit results it
+already read for examples. This moves a missing card witness ahead of the
+feature-gated CI step. The standalone catalog command still accepts an existing
+JUnit report or checks the runnable inventory.

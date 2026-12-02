@@ -90,17 +90,11 @@ jobs:
       # Run every test of every binary, retaining the ci profile's timeouts.
       - name: Rust tests
         id: rust-tests
-        run: |
-          uv run --no-project python scripts/verify_plan.py rust-suite
+        run: uv run --no-project python scripts/verify_plan.py rust-suite
 
       - name: Run benchmark feature tests
         id: rust-benchmark
         run: uv run --no-project python scripts/verify_plan.py benchmark-check
-
-      - name: Check card test ownership
-        env:
-          JUNIT: ${{ steps.rust-tests.outputs.junit }}
-        run: uv run --no-project python scripts/card_tests.py --junit "$JUNIT"
 
       - name: Upload Rust test timings
         if: ${{ always() && steps.rust-tests.outputs.junit != '' }}

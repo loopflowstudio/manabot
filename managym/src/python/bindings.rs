@@ -3,10 +3,6 @@
 #![allow(clippy::useless_conversion)]
 #![allow(unexpected_cfgs)]
 
-#[cfg(feature = "python")]
-use crate::state::player::{ManaFloats, ManaPayment};
-
-#[cfg(feature = "python")]
 use std::{
     collections::BTreeMap,
     sync::{
@@ -15,21 +11,18 @@ use std::{
     },
 };
 
-#[cfg(feature = "python")]
+use managym_engine::deck_bindings::{self, PyPlayerConfig};
 use pyo3::{
     exceptions::{PyRuntimeError, PyValueError},
     prelude::*,
     types::{PyDict, PyInt, PyList, PyModule, PySet},
 };
-#[cfg(feature = "python")]
 use serde::{
     de::value::{Error as ValueError, StrDeserializer},
     Deserialize, Serialize,
 };
-#[cfg(feature = "python")]
 use serde_json::{json, Value};
 
-#[cfg(feature = "python")]
 use crate::{
     agent::{
         action::{ActionSpaceKind, ActionType, AgentError},
@@ -59,24 +52,22 @@ use crate::{
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     known_decklist::{HiddenSlotClass, HypothesisError, KnownDecklist},
-    python::{convert::info_dict_to_pydict, deck_bindings::PyPlayerConfig},
+    python::convert::info_dict_to_pydict,
     search_state::SearchStateWitness,
     state::{
         deck::Deck,
         mana::ManaCost,
         permanent::CounterKind,
-        player::{DecklistDisclosure, PlayerConfig},
+        player::{DecklistDisclosure, ManaFloats, ManaPayment, PlayerConfig},
         zone::ZoneType,
     },
 };
 
 /// One counterfactual change, addressed by observation ids, native seats or catalog names.
-#[cfg(feature = "python")]
 #[pyclass(name = "GameStateEdit", frozen, eq, hash)]
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct PyGameStateEdit(GameStateEdit);
 
-#[cfg(feature = "python")]
 impl PyGameStateEdit {
     pub(super) fn batch(edits: Vec<Self>) -> Arc<[GameStateEdit]> {
         edits.into_iter().map(|edit| edit.0).collect()
@@ -92,7 +83,6 @@ impl PyGameStateEdit {
     }
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyGameStateEdit {
     /// The constructor call that rebuilds this edit.
@@ -256,21 +246,16 @@ impl PyGameStateEdit {
     }
 }
 
-#[cfg(feature = "python")]
 pyo3::create_exception!(_managym, PyAgentError, PyRuntimeError);
 
-#[cfg(feature = "python")]
 pyo3::create_exception!(_managym, InfeasibleHypothesis, PyAgentError);
 
-#[cfg(feature = "python")]
 pyo3::create_exception!(_managym, SamplingExhausted, PyAgentError);
 
-#[cfg(feature = "python")]
 pub(crate) fn map_agent_err(err: AgentError) -> PyErr {
     PyAgentError::new_err(err.to_string())
 }
 
-#[cfg(feature = "python")]
 pub(crate) fn map_determinize_err(err: DeterminizeError) -> PyErr {
     match err {
         DeterminizeError::Agent(err) => map_agent_err(err),
@@ -278,7 +263,6 @@ pub(crate) fn map_determinize_err(err: DeterminizeError) -> PyErr {
     }
 }
 
-#[cfg(feature = "python")]
 fn map_hypothesis_err(err: HypothesisError) -> PyErr {
     match err {
         HypothesisError::Agent(err) => map_agent_err(err),
@@ -290,13 +274,11 @@ fn map_hypothesis_err(err: HypothesisError) -> PyErr {
     }
 }
 
-#[cfg(feature = "python")]
 pyo3::create_exception!(_managym, ObservationCapacity, PyValueError);
 
 /// The one Python form of an encoding failure: `ObservationCapacity` when the
 /// observation does not fit its buffers, `ValueError` otherwise. The message
 /// is the native one.
-#[cfg(feature = "python")]
 pub(crate) fn map_encode_err(
     err: crate::agent::observation_encoder::ObservationEncodeError,
 ) -> PyErr {
@@ -307,7 +289,6 @@ pub(crate) fn map_encode_err(
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "ZoneEnum", eq, eq_int)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
@@ -321,7 +302,6 @@ pub enum ZoneEnum {
     Command = 6,
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl ZoneEnum {
     #[classattr]
@@ -348,7 +328,6 @@ impl ZoneEnum {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<ZoneType> for ZoneEnum {
     fn from(value: ZoneType) -> Self {
         match value {
@@ -363,7 +342,6 @@ impl From<ZoneType> for ZoneEnum {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<ZoneEnum> for ZoneType {
     fn from(value: ZoneEnum) -> Self {
         match value {
@@ -378,7 +356,6 @@ impl From<ZoneEnum> for ZoneType {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "PhaseEnum", eq, eq_int)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
@@ -390,7 +367,6 @@ pub enum PhaseEnum {
     Ending = 4,
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl PhaseEnum {
     #[classattr]
@@ -413,7 +389,6 @@ impl PhaseEnum {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PhaseKind> for PhaseEnum {
     fn from(value: PhaseKind) -> Self {
         match value {
@@ -426,7 +401,6 @@ impl From<PhaseKind> for PhaseEnum {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PhaseEnum> for PhaseKind {
     fn from(value: PhaseEnum) -> Self {
         match value {
@@ -439,7 +413,6 @@ impl From<PhaseEnum> for PhaseKind {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "StepEnum", eq, eq_int)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
@@ -459,7 +432,6 @@ pub enum StepEnum {
     EndingCleanup = 12,
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl StepEnum {
     #[classattr]
@@ -498,7 +470,6 @@ impl StepEnum {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<StepKind> for StepEnum {
     fn from(value: StepKind) -> Self {
         match value {
@@ -519,7 +490,6 @@ impl From<StepKind> for StepEnum {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<StepEnum> for StepKind {
     fn from(value: StepEnum) -> Self {
         match value {
@@ -540,7 +510,6 @@ impl From<StepEnum> for StepKind {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "ActionEnum", eq, eq_int)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
@@ -564,7 +533,6 @@ pub enum ActionEnum {
     ChooseTrigger = 16,
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl ActionEnum {
     #[classattr]
@@ -611,7 +579,6 @@ impl ActionEnum {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<ActionType> for ActionEnum {
     fn from(value: ActionType) -> Self {
         match value {
@@ -636,7 +603,6 @@ impl From<ActionType> for ActionEnum {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<ActionEnum> for ActionType {
     fn from(value: ActionEnum) -> Self {
         match value {
@@ -661,7 +627,6 @@ impl From<ActionEnum> for ActionType {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "ActionSpaceEnum", eq, eq_int)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
@@ -682,7 +647,6 @@ pub enum ActionSpaceEnum {
     OrderTriggers = 13,
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "EventTypeEnum", eq, eq_int)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
@@ -703,7 +667,6 @@ pub enum EventTypeEnum {
     AbilityCountered = EventType::AbilityCountered as i32,
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl EventTypeEnum {
     #[classattr]
@@ -744,7 +707,6 @@ impl EventTypeEnum {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "EventEntityKindEnum", eq, eq_int)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
@@ -757,7 +719,6 @@ pub enum EventEntityKindEnum {
     Definition = EventEntityKind::Definition as i32,
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl EventEntityKindEnum {
     #[classattr]
@@ -782,7 +743,6 @@ impl EventEntityKindEnum {
     }
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl ActionSpaceEnum {
     #[classattr]
@@ -823,7 +783,6 @@ impl ActionSpaceEnum {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<ActionSpaceKind> for ActionSpaceEnum {
     fn from(value: ActionSpaceKind) -> Self {
         match value {
@@ -845,7 +804,6 @@ impl From<ActionSpaceKind> for ActionSpaceEnum {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<ActionSpaceEnum> for ActionSpaceKind {
     fn from(value: ActionSpaceEnum) -> Self {
         match value {
@@ -867,7 +825,6 @@ impl From<ActionSpaceEnum> for ActionSpaceKind {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "StackObjectKindEnum", eq, eq_int)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
@@ -877,7 +834,6 @@ pub enum StackObjectKindEnum {
     TriggeredAbility = 2,
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl StackObjectKindEnum {
     #[classattr]
@@ -896,7 +852,6 @@ impl StackObjectKindEnum {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<StackObjectKindData> for StackObjectKindEnum {
     fn from(value: StackObjectKindData) -> Self {
         match value {
@@ -907,7 +862,6 @@ impl From<StackObjectKindData> for StackObjectKindEnum {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<StackObjectKindEnum> for StackObjectKindData {
     fn from(value: StackObjectKindEnum) -> Self {
         match value {
@@ -918,7 +872,6 @@ impl From<StackObjectKindEnum> for StackObjectKindData {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "StackTargetKindEnum", eq, eq_int)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
@@ -929,7 +882,6 @@ pub enum StackTargetKindEnum {
     Card = 3,
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl StackTargetKindEnum {
     #[classattr]
@@ -950,7 +902,6 @@ impl StackTargetKindEnum {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<StackTargetKindData> for StackTargetKindEnum {
     fn from(value: StackTargetKindData) -> Self {
         match value {
@@ -962,7 +913,6 @@ impl From<StackTargetKindData> for StackTargetKindEnum {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<StackTargetKindEnum> for StackTargetKindData {
     fn from(value: StackTargetKindEnum) -> Self {
         match value {
@@ -974,7 +924,6 @@ impl From<StackTargetKindEnum> for StackTargetKindData {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "Player")]
 #[derive(Clone)]
 pub struct PyPlayer {
@@ -1044,7 +993,6 @@ pub struct PyPlayer {
     pub effects: Vec<PyContinuousEffect>,
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyPlayer {
     #[getter]
@@ -1057,7 +1005,6 @@ impl PyPlayer {
 }
 
 /// One continuous-effect record on a player or permanent.
-#[cfg(feature = "python")]
 #[pyclass(name = "ContinuousEffect")]
 #[derive(Clone, Default)]
 pub struct PyContinuousEffect {
@@ -1089,7 +1036,6 @@ pub struct PyContinuousEffect {
     pub timestamp: i32,
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyContinuousEffect {
     #[new]
@@ -1098,7 +1044,6 @@ impl PyContinuousEffect {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<ContinuousEffectData> for PyContinuousEffect {
     fn from(value: ContinuousEffectData) -> Self {
         Self {
@@ -1119,7 +1064,6 @@ impl From<ContinuousEffectData> for PyContinuousEffect {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PyContinuousEffect> for ContinuousEffectData {
     fn from(value: PyContinuousEffect) -> Self {
         Self {
@@ -1142,7 +1086,6 @@ impl From<PyContinuousEffect> for ContinuousEffectData {
 
 /// The copy effect that made a permanent a copy: the printed definition at
 /// the root of the copy chain and the exceptions in its copiable values.
-#[cfg(feature = "python")]
 #[pyclass(name = "CopyEffect")]
 #[derive(Clone, Default)]
 pub struct PyCopyEffect {
@@ -1154,7 +1097,6 @@ pub struct PyCopyEffect {
     pub exceptions: Vec<PyContinuousEffect>,
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyCopyEffect {
     #[new]
@@ -1163,7 +1105,6 @@ impl PyCopyEffect {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<CopyData> for PyCopyEffect {
     fn from(value: CopyData) -> Self {
         Self {
@@ -1174,7 +1115,6 @@ impl From<CopyData> for PyCopyEffect {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PyCopyEffect> for CopyData {
     fn from(value: PyCopyEffect) -> Self {
         Self {
@@ -1187,7 +1127,6 @@ impl From<PyCopyEffect> for CopyData {
 
 /// Mana spendable only on the named spell or ability-source subtypes, or
 /// (`except_nonartifact_spells`) on anything but nonartifact spells.
-#[cfg(feature = "python")]
 #[pyclass(name = "RestrictedMana")]
 #[derive(Clone)]
 pub struct PyRestrictedMana {
@@ -1203,7 +1142,6 @@ pub struct PyRestrictedMana {
 
 /// Pooled mana of one class with a spend effect or non-step expiry: its
 /// qualifiers, amounts by W/U/B/R/G/C and learning-token program.
-#[cfg(feature = "python")]
 #[pyclass(name = "PooledManaClass")]
 #[derive(Clone)]
 pub struct PyPooledManaClass {
@@ -1221,7 +1159,6 @@ pub struct PyPooledManaClass {
     pub program: Vec<(u16, i32)>,
 }
 
-#[cfg(feature = "python")]
 impl From<PooledManaClassData> for PyPooledManaClass {
     fn from(value: PooledManaClassData) -> Self {
         Self {
@@ -1235,7 +1172,6 @@ impl From<PooledManaClassData> for PyPooledManaClass {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PyPooledManaClass> for PooledManaClassData {
     fn from(value: PyPooledManaClass) -> Self {
         Self {
@@ -1249,7 +1185,6 @@ impl From<PyPooledManaClass> for PooledManaClassData {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<RestrictedManaData> for PyRestrictedMana {
     fn from(value: RestrictedManaData) -> Self {
         Self {
@@ -1261,7 +1196,6 @@ impl From<RestrictedManaData> for PyRestrictedMana {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PyRestrictedMana> for RestrictedManaData {
     fn from(value: PyRestrictedMana) -> Self {
         Self {
@@ -1273,7 +1207,6 @@ impl From<PyRestrictedMana> for RestrictedManaData {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PlayerData> for PyPlayer {
     fn from(value: PlayerData) -> Self {
         Self {
@@ -1314,7 +1247,6 @@ impl From<PlayerData> for PyPlayer {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PyPlayer> for PlayerData {
     fn from(value: PyPlayer) -> Self {
         let mut zone_counts = [0_i32; 7];
@@ -1360,7 +1292,6 @@ impl From<PyPlayer> for PlayerData {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "Turn")]
 #[derive(Clone)]
 pub struct PyTurn {
@@ -1378,7 +1309,6 @@ pub struct PyTurn {
     pub agent_player_id: i32,
 }
 
-#[cfg(feature = "python")]
 impl From<TurnData> for PyTurn {
     fn from(value: TurnData) -> Self {
         Self {
@@ -1392,7 +1322,6 @@ impl From<TurnData> for PyTurn {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PyTurn> for TurnData {
     fn from(value: PyTurn) -> Self {
         Self {
@@ -1406,7 +1335,6 @@ impl From<PyTurn> for TurnData {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "CardTypes")]
 #[derive(Clone)]
 pub struct PyCardTypes {
@@ -1436,7 +1364,6 @@ pub struct PyCardTypes {
     pub is_battle: bool,
 }
 
-#[cfg(feature = "python")]
 impl From<CardTypeData> for PyCardTypes {
     fn from(value: CardTypeData) -> Self {
         Self {
@@ -1456,7 +1383,6 @@ impl From<CardTypeData> for PyCardTypes {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "Keywords")]
 #[derive(Clone)]
 pub struct PyKeywords {
@@ -1492,7 +1418,6 @@ pub struct PyKeywords {
     pub changeling: bool,
 }
 
-#[cfg(feature = "python")]
 impl From<KeywordData> for PyKeywords {
     fn from(value: KeywordData) -> Self {
         Self {
@@ -1515,7 +1440,6 @@ impl From<KeywordData> for PyKeywords {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "ManaCost")]
 #[derive(Clone)]
 pub struct PyManaCost {
@@ -1530,7 +1454,6 @@ pub struct PyManaCost {
     pub x: u8,
 }
 
-#[cfg(feature = "python")]
 impl From<ManaCost> for PyManaCost {
     fn from(value: ManaCost) -> Self {
         Self {
@@ -1546,13 +1469,11 @@ impl From<ManaCost> for PyManaCost {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "ObservationCharacteristics", frozen)]
 #[derive(Clone)]
 pub struct PyObservationCharacteristics {
     data: CharacteristicsData,
 }
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyObservationCharacteristics {
     #[getter]
@@ -1617,13 +1538,11 @@ impl PyObservationCharacteristics {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "Card")]
 #[derive(Clone)]
 pub struct PyCard {
     pub data: CardData,
 }
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyCard {
     #[getter]
@@ -1726,7 +1645,6 @@ impl PyCard {
 }
 
 /// A public permission to play a card in its current zone; see `CastPermissionData`.
-#[cfg(feature = "python")]
 #[pyclass(name = "CastPermission")]
 #[derive(Clone)]
 pub struct PyCastPermission {
@@ -1768,7 +1686,6 @@ pub struct PyCastPermission {
     pub condition: Option<String>,
 }
 
-#[cfg(feature = "python")]
 impl From<CastPermissionData> for PyCastPermission {
     fn from(value: CastPermissionData) -> Self {
         Self {
@@ -1794,21 +1711,18 @@ impl From<CastPermissionData> for PyCastPermission {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<CardData> for PyCard {
     fn from(value: CardData) -> Self {
         Self { data: value }
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PyCard> for CardData {
     fn from(value: PyCard) -> Self {
         value.data
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PyKeywords> for KeywordData {
     fn from(value: PyKeywords) -> Self {
         Self {
@@ -1831,13 +1745,11 @@ impl From<PyKeywords> for KeywordData {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "Permanent")]
 #[derive(Clone)]
 pub struct PyPermanent {
     pub data: PermanentData,
 }
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyPermanent {
     #[getter]
@@ -2182,21 +2094,18 @@ impl PyPermanent {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PermanentData> for PyPermanent {
     fn from(value: PermanentData) -> Self {
         Self { data: value }
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PyPermanent> for PermanentData {
     fn from(value: PyPermanent) -> Self {
         value.data
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "Action")]
 #[derive(Clone)]
 pub struct PyAction {
@@ -2245,7 +2154,6 @@ pub struct PyAction {
     pub play_route: Option<u8>,
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "EventData")]
 #[derive(Clone)]
 pub struct PyEventData {
@@ -2273,7 +2181,6 @@ pub struct PyEventData {
     pub target_incarnation: i32,
 }
 
-#[cfg(feature = "python")]
 impl From<EventData> for PyEventData {
     fn from(value: EventData) -> Self {
         Self {
@@ -2323,7 +2230,6 @@ impl From<EventData> for PyEventData {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PyEventData> for EventData {
     fn from(value: PyEventData) -> Self {
         Self {
@@ -2342,7 +2248,6 @@ impl From<PyEventData> for EventData {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<ActionOption> for PyAction {
     fn from(value: ActionOption) -> Self {
         Self {
@@ -2368,7 +2273,6 @@ impl From<ActionOption> for PyAction {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PyAction> for ActionOption {
     fn from(value: PyAction) -> Self {
         Self {
@@ -2394,7 +2298,6 @@ impl From<PyAction> for ActionOption {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "ActionSpace")]
 #[derive(Clone)]
 pub struct PyActionSpace {
@@ -2406,7 +2309,6 @@ pub struct PyActionSpace {
     pub focus: Vec<i32>,
 }
 
-#[cfg(feature = "python")]
 impl From<ActionSpaceData> for PyActionSpace {
     fn from(value: ActionSpaceData) -> Self {
         Self {
@@ -2417,7 +2319,6 @@ impl From<ActionSpaceData> for PyActionSpace {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PyActionSpace> for ActionSpaceData {
     fn from(value: PyActionSpace) -> Self {
         Self {
@@ -2428,7 +2329,6 @@ impl From<PyActionSpace> for ActionSpaceData {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "StackTarget")]
 #[derive(Clone)]
 pub struct PyStackTarget {
@@ -2444,7 +2344,6 @@ pub struct PyStackTarget {
     pub card_id: Option<i32>,
 }
 
-#[cfg(feature = "python")]
 impl From<StackTargetData> for PyStackTarget {
     fn from(value: StackTargetData) -> Self {
         Self {
@@ -2457,7 +2356,6 @@ impl From<StackTargetData> for PyStackTarget {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PyStackTarget> for StackTargetData {
     fn from(value: PyStackTarget) -> Self {
         Self {
@@ -2470,13 +2368,11 @@ impl From<PyStackTarget> for StackTargetData {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "StackObject")]
 #[derive(Clone)]
 pub struct PyStackObject {
     pub data: StackObjectData,
 }
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyStackObject {
     #[getter]
@@ -2649,21 +2545,18 @@ impl PyStackObject {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<StackObjectData> for PyStackObject {
     fn from(value: StackObjectData) -> Self {
         Self { data: value }
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PyStackObject> for StackObjectData {
     fn from(value: PyStackObject) -> Self {
         value.data
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "SideboardCard")]
 #[derive(Clone)]
 pub struct PySideboardCard {
@@ -2679,7 +2572,6 @@ pub struct PySideboardCard {
     pub text_box: String,
 }
 
-#[cfg(feature = "python")]
 impl From<SideboardCardData> for PySideboardCard {
     fn from(value: SideboardCardData) -> Self {
         Self {
@@ -2692,7 +2584,6 @@ impl From<SideboardCardData> for PySideboardCard {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PySideboardCard> for SideboardCardData {
     fn from(value: PySideboardCard) -> Self {
         Self {
@@ -2705,14 +2596,12 @@ impl From<PySideboardCard> for SideboardCardData {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "SharedEffect", frozen)]
 #[derive(Clone)]
 pub struct PySharedEffect {
     inner: crate::agent::shared_effects::SharedEffectData,
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl PySharedEffect {
     #[getter]
@@ -2733,7 +2622,6 @@ impl PySharedEffect {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "Observation")]
 #[derive(Clone)]
 pub struct PyObservation {
@@ -2773,7 +2661,6 @@ pub struct PyObservation {
     pub policy_history: crate::agent::policy_history::HistoryWindow,
 }
 
-#[cfg(feature = "python")]
 impl From<Observation> for PyObservation {
     fn from(value: Observation) -> Self {
         Self {
@@ -2824,7 +2711,6 @@ impl From<Observation> for PyObservation {
     }
 }
 
-#[cfg(feature = "python")]
 impl From<PyObservation> for Observation {
     fn from(value: PyObservation) -> Self {
         Self {
@@ -2876,7 +2762,6 @@ impl From<PyObservation> for Observation {
     }
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyObservation {
     /// Frozen viewer JSON omits continuation. A retained reader may supply
@@ -2912,7 +2797,6 @@ impl PyObservation {
 
 /// Opaque origin binding. JSON is portable evidence; only this live handle can
 /// authorize submission back to its originating Env and reset generation.
-#[cfg(feature = "python")]
 #[pyclass(name = "DecisionCapture", frozen)]
 pub struct PyDecisionCapture {
     source: Arc<Mutex<Env>>,
@@ -2920,7 +2804,6 @@ pub struct PyDecisionCapture {
     capture: crate::decision_capture::DecisionCapture,
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyDecisionCapture {
     fn to_json(&self) -> PyResult<String> {
@@ -2929,7 +2812,6 @@ impl PyDecisionCapture {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "Env")]
 pub struct PyEnv {
     pub(crate) inner: Arc<Mutex<Env>>,
@@ -2937,20 +2819,17 @@ pub struct PyEnv {
     prepared_lease: Option<PreparedBranchLease>,
 }
 
-#[cfg(feature = "python")]
 #[derive(Debug, Default)]
 struct PreparedBranchLeaseCounters {
     current: AtomicUsize,
     maximum: AtomicUsize,
 }
 
-#[cfg(feature = "python")]
 #[derive(Debug)]
 struct PreparedBranchLease {
     counters: Arc<PreparedBranchLeaseCounters>,
 }
 
-#[cfg(feature = "python")]
 impl PreparedBranchLease {
     fn acquire(counters: Arc<PreparedBranchLeaseCounters>) -> Self {
         let current = counters.current.fetch_add(1, Ordering::SeqCst) + 1;
@@ -2963,14 +2842,12 @@ impl PreparedBranchLease {
     }
 }
 
-#[cfg(feature = "python")]
 impl Drop for PreparedBranchLease {
     fn drop(&mut self) {
         self.counters.current.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
-#[cfg(feature = "python")]
 #[derive(Debug, Default, Serialize)]
 struct PreparedMaterializerDiagnostics {
     space_constructions: u64,
@@ -2981,7 +2858,6 @@ struct PreparedMaterializerDiagnostics {
     maximum_returned_batch: usize,
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "PreparedPossibleWorldMaterializer")]
 pub struct PyPreparedPossibleWorldMaterializer {
     inner: PreparedPossibleWorldMaterializer,
@@ -2990,7 +2866,6 @@ pub struct PyPreparedPossibleWorldMaterializer {
     branch_leases: Arc<PreparedBranchLeaseCounters>,
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyPreparedPossibleWorldMaterializer {
     #[getter]
@@ -3110,10 +2985,8 @@ impl PyPreparedPossibleWorldMaterializer {
     }
 }
 
-#[cfg(feature = "python")]
 const SELECTED_BRANCH_DRIVER_ID: &str = "full_clone/current_game_v1";
 
-#[cfg(feature = "python")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum SelectedMutationSite {
     World,
@@ -3121,7 +2994,6 @@ enum SelectedMutationSite {
     Leaf,
 }
 
-#[cfg(feature = "python")]
 impl SelectedMutationSite {
     fn parse(value: &str) -> PyResult<Self> {
         match value {
@@ -3143,7 +3015,6 @@ impl SelectedMutationSite {
     }
 }
 
-#[cfg(feature = "python")]
 #[derive(Clone, Debug, Default, Serialize)]
 struct SelectedSiteCounts {
     world: u64,
@@ -3151,7 +3022,6 @@ struct SelectedSiteCounts {
     leaf: u64,
 }
 
-#[cfg(feature = "python")]
 impl SelectedSiteCounts {
     fn increment(&mut self, site: SelectedMutationSite) -> u64 {
         let value = match site {
@@ -3168,7 +3038,6 @@ impl SelectedSiteCounts {
     }
 }
 
-#[cfg(feature = "python")]
 #[derive(Clone, Debug, Default, Deserialize)]
 struct SelectedPreconditions {
     offer_id: Option<u32>,
@@ -3178,7 +3047,6 @@ struct SelectedPreconditions {
     legal_surface_hash: Option<String>,
 }
 
-#[cfg(feature = "python")]
 #[derive(Debug)]
 struct SelectedBranchRuntimeState {
     match_id: String,
@@ -3192,7 +3060,6 @@ struct SelectedBranchRuntimeState {
     tapes: [Vec<Value>; 3],
 }
 
-#[cfg(feature = "python")]
 impl SelectedBranchRuntimeState {
     fn tape_mut(&mut self, site: SelectedMutationSite) -> &mut Vec<Value> {
         match site {
@@ -3203,13 +3070,11 @@ impl SelectedBranchRuntimeState {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyclass(name = "SelectedBranchRuntime")]
 pub struct PySelectedBranchRuntime {
     inner: Mutex<SelectedBranchRuntimeState>,
 }
 
-#[cfg(feature = "python")]
 fn compact_search_witness(witness: &SearchStateWitness) -> Value {
     json!({
         "authority_hash": witness.authority.hash,
@@ -3223,7 +3088,6 @@ fn compact_search_witness(witness: &SearchStateWitness) -> Value {
     })
 }
 
-#[cfg(feature = "python")]
 impl PyEnv {
     pub(super) fn from_live(mut env: Env) -> Self {
         env.enable_decision_events();
@@ -3256,14 +3120,12 @@ impl PyEnv {
 /// Prompt-bound structured offers. The private Rust mapping remains attached
 /// to the public projection, so Python can submit IDs but cannot forge engine
 /// identities from presentation values.
-#[cfg(feature = "python")]
 #[pyclass(name = "DecisionSurface", frozen)]
 #[derive(Clone)]
 pub struct PyDecisionSurface {
     inner: DecisionSurface,
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyDecisionSurface {
     fn projection_json(&self) -> PyResult<String> {
@@ -3272,7 +3134,6 @@ impl PyDecisionSurface {
     }
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl PySelectedBranchRuntime {
     #[cfg(feature = "benchmark")]
@@ -3591,7 +3452,6 @@ impl PySelectedBranchRuntime {
     }
 }
 
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyEnv {
     #[new]
@@ -4808,7 +4668,6 @@ impl PyEnv {
     }
 }
 
-#[cfg(feature = "python")]
 #[pyfunction]
 #[pyo3(signature = (count, capacity, action_overflow="error"))]
 fn policy_action_count(count: usize, capacity: usize, action_overflow: &str) -> PyResult<usize> {
@@ -4819,13 +4678,11 @@ fn policy_action_count(count: usize, capacity: usize, action_overflow: &str) -> 
 
 /// State in `obs` the policy input cannot represent, if any (see
 /// `observation_encoder::unrepresentable_state`); every encoder refuses it.
-#[cfg(feature = "python")]
 #[pyfunction]
 fn unrepresentable_state(obs: PyObservation) -> Option<String> {
     crate::agent::observation_encoder::unrepresentable_state(&Observation::from(obs))
 }
 
-#[cfg(feature = "python")]
 fn authored_setup(name: &str) -> PyResult<&'static crate::cards::setups::AuthoredSetup> {
     crate::cards::setups::authored_setup(name)
         .map_err(|error| PyValueError::new_err(error.to_string()))
@@ -4833,14 +4690,12 @@ fn authored_setup(name: &str) -> PyResult<&'static crate::cards::setups::Authore
 
 /// Distinct card names this world does not support for deck entry, sorted.
 /// Eligibility only; deck construction policy belongs to deck admission.
-#[cfg(feature = "python")]
 #[pyfunction]
 fn unsupported_cards(names: Vec<String>) -> Vec<String> {
     crate::world::unsupported_cards(names.iter().map(String::as_str))
 }
 
 /// Public naming vocabulary in Command order, with learning definition joins.
-#[cfg(feature = "python")]
 #[pyfunction]
 fn naming_catalog() -> Vec<crate::cards::names::NameCandidate> {
     crate::cards::content_pack::default_content_pack()
@@ -4853,7 +4708,6 @@ fn naming_catalog() -> Vec<crate::cards::names::NameCandidate> {
 /// Learning tokens for every catalog definition, derived from the engine's card
 /// definitions. Rows are `CardDefId`s; `content_digest` names the content they
 /// encode.
-#[cfg(feature = "python")]
 #[pyfunction]
 fn catalog_tokens(py: Python<'_>) -> PyResult<PyObject> {
     let content = crate::cards::content_pack::default_content_pack();
@@ -4900,7 +4754,6 @@ fn catalog_tokens(py: Python<'_>) -> PyResult<PyObject> {
 /// Every catalog definition as the JSON its learning tokens serialize, in
 /// `CardDefId` order. A read-only view of the engine's card definitions for
 /// Python consumers such as the heuristic player.
-#[cfg(feature = "python")]
 #[pyfunction]
 fn card_definitions_json() -> PyResult<String> {
     let content = crate::cards::content_pack::default_content_pack();
@@ -4910,19 +4763,16 @@ fn card_definitions_json() -> PyResult<String> {
 
 /// The stable token value the learning catalog uses for a Rust name
 /// (`"Effect::DealDamage"`, a field, or a printed category such as `"Ally"`).
-#[cfg(feature = "python")]
 #[pyfunction]
 fn catalog_token_value(name: &str) -> i32 {
     crate::cards::tokens::name_value(name)
 }
 
-#[cfg(feature = "python")]
 type Renamed<K, N> = (K, N, Option<&'static str>);
 
 /// Historical (token kind, old name, successor) and (record namespace,
 /// old name, successor) entries. Definition references instead follow the
 /// referenced definition identity.
-#[cfg(feature = "python")]
 #[pyfunction]
 fn catalog_token_renames() -> (
     Vec<Renamed<u16, &'static str>>,
@@ -4938,12 +4788,10 @@ fn catalog_token_renames() -> (
 }
 
 /// `(namespace, name, value, token_kind, token_value)` of one record name.
-#[cfg(feature = "python")]
 type RecordNameRow = (&'static str, String, i32, Option<u16>, Option<i32>);
 
 /// Every name the fact and shared-effect encoders hash; the token is the
 /// learning token card text uses for the same concept, or `None`.
-#[cfg(feature = "python")]
 #[pyfunction]
 fn record_vocabulary() -> Vec<RecordNameRow> {
     crate::agent::record_vocabulary::record_names()
@@ -4961,7 +4809,6 @@ fn record_vocabulary() -> Vec<RecordNameRow> {
 }
 
 /// Runtime program tokens, as (kind, name, value).
-#[cfg(feature = "python")]
 #[pyfunction]
 fn runtime_tokens() -> Vec<(u16, String, i32)> {
     crate::agent::record_vocabulary::runtime_tokens()
@@ -4971,14 +4818,12 @@ fn runtime_tokens() -> Vec<(u16, String, i32)> {
 }
 
 /// Decision-memory names and their stable hashes in the token namespace.
-#[cfg(feature = "python")]
 #[pyfunction]
 fn decision_memory_names() -> Vec<(String, i32)> {
     crate::agent::decision_memory::decision_memory_names()
 }
 
 /// The world pool by its public name (`"world"`, the only pool).
-#[cfg(feature = "python")]
 #[pyfunction]
 fn content_pool(py: Python<'_>, name: &str) -> PyResult<PyObject> {
     let pool =
@@ -4990,7 +4835,6 @@ fn content_pool(py: Python<'_>, name: &str) -> PyResult<PyObject> {
 }
 
 /// Printed characteristics for the catalog keys accepted by GameStateEdit.create_token.
-#[cfg(feature = "python")]
 #[pyfunction]
 fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
     let definitions = PyList::empty_bound(py);
@@ -5031,7 +4875,6 @@ fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
 }
 
 /// The installed world's card digest.
-#[cfg(feature = "python")]
 #[pyfunction]
 fn world_identity(py: Python<'_>) -> PyResult<PyObject> {
     let identity = crate::world::world_identity();
@@ -5041,15 +4884,13 @@ fn world_identity(py: Python<'_>) -> PyResult<PyObject> {
 }
 
 /// World pool rows for cards printed in the given set codes, including reprints.
-#[cfg(feature = "python")]
 #[pyfunction]
 fn set_cards(py: Python<'_>, sets: &Bound<'_, PyAny>) -> PyResult<PyObject> {
-    let sets = super::deck_bindings::set_codes(sets)?;
+    let sets = deck_bindings::set_codes(sets)?;
     let sets = sets.iter().map(String::as_str).collect::<Vec<_>>();
     Ok(pool_rows(py, &crate::world::set_cards(&sets))?.into())
 }
 
-#[cfg(feature = "python")]
 fn pool_rows<'py>(
     py: Python<'py>,
     rows: &[crate::cards::PoolDefinition],
@@ -5085,7 +4926,6 @@ fn pool_rows<'py>(
     Ok(definitions)
 }
 
-#[cfg(feature = "python")]
 #[pyfunction]
 fn parse_continuation_frames_json(
     text: &str,
@@ -5144,7 +4984,6 @@ fn parse_continuation_frames_json(
     Ok(frames)
 }
 
-#[cfg(feature = "python")]
 #[pyfunction(signature = (text, *, schema_version=crate::decision::SEMANTIC_DECISION_VERSION))]
 fn validate_observation_json(text: &str, schema_version: u16) -> PyResult<()> {
     // Historical capture readers explicitly select 7. Live readers keep the
@@ -5188,7 +5027,6 @@ fn validate_observation_json(text: &str, schema_version: u16) -> PyResult<()> {
 
 /// One deck of an authored setup, named by preset or evidence key, as a fixed
 /// setup over the catalog (not submitted to the world).
-#[cfg(feature = "python")]
 #[pyfunction]
 fn authored_deck_setup(setup: &str, deck_key: &str) -> PyResult<PyPlayerConfig> {
     Ok(authored_setup(setup)?
@@ -5197,7 +5035,6 @@ fn authored_deck_setup(setup: &str, deck_key: &str) -> PyResult<PyPlayerConfig> 
         .into())
 }
 
-#[cfg(feature = "python")]
 #[pyfunction]
 fn authored_deck_keys(setup: &str) -> PyResult<Vec<String>> {
     Ok(authored_setup(setup)?
@@ -5248,7 +5085,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyPlayerConfig>()?;
     m.add_function(wrap_pyfunction!(resolve_decklists, m)?)?;
     m.add_function(wrap_pyfunction!(authored_deck_setup, m)?)?;
-    super::deck_bindings::register(py, m)?;
+    deck_bindings::register(py, m)?;
     m.add_function(wrap_pyfunction!(authored_deck_keys, m)?)?;
     m.add_function(wrap_pyfunction!(content_pool, m)?)?;
     m.add_function(wrap_pyfunction!(token_definitions, m)?)?;
@@ -5316,7 +5153,6 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     Ok(())
 }
 
-#[cfg(feature = "python")]
 pub(crate) fn disclosure_name(value: DecklistDisclosure) -> &'static str {
     match value {
         DecklistDisclosure::Open => "open",
@@ -5324,7 +5160,6 @@ pub(crate) fn disclosure_name(value: DecklistDisclosure) -> &'static str {
     }
 }
 
-#[cfg(feature = "python")]
 pub(crate) fn game_setup(value: &Bound<'_, PyAny>) -> PyResult<crate::state::player::GameSetup> {
     use crate::state::player::{DecklistMode, GameSetup};
     let players: Vec<PyPlayerConfig> = value.extract()?;
@@ -5356,7 +5191,6 @@ pub(crate) fn game_setup(value: &Bound<'_, PyAny>) -> PyResult<crate::state::pla
 }
 
 /// Read a `GameSetup` per-seat mode pair by its native names.
-#[cfg(feature = "python")]
 fn seat_modes<T>(
     value: &Bound<'_, PyAny>,
     field: &str,
@@ -5369,7 +5203,6 @@ fn seat_modes<T>(
     Ok([first?, second?])
 }
 
-#[cfg(feature = "python")]
 pub(crate) fn python_game_setup(
     py: Python<'_>,
     players: Vec<PlayerConfig>,
@@ -5389,7 +5222,6 @@ pub(crate) fn python_game_setup(
         .unbind())
 }
 
-#[cfg(feature = "python")]
 fn to_group_model<T: serde::Serialize>(
     py: Python<'_>,
     parser_name: &str,
@@ -5404,7 +5236,6 @@ fn to_group_model<T: serde::Serialize>(
         .unbind())
 }
 
-#[cfg(feature = "python")]
 fn parse_group_json<T: serde::de::DeserializeOwned>(
     group_mod: &Bound<'_, PyModule>,
     dumper_name: &str,
@@ -5414,7 +5245,6 @@ fn parse_group_json<T: serde::de::DeserializeOwned>(
     serde_json::from_str(&raw).map_err(|error| PyValueError::new_err(error.to_string()))
 }
 
-#[cfg(feature = "python")]
 fn parse_choice_and_address(
     py: Python<'_>,
     choice: Bound<'_, PyAny>,
@@ -5434,7 +5264,6 @@ fn parse_choice_and_address(
     Ok((parsed_choice, parsed_at))
 }
 
-#[cfg(feature = "python")]
 pub(crate) fn statistics_object(
     py: Python<'_>,
     value: &impl serde::Serialize,
@@ -5448,7 +5277,6 @@ pub(crate) fn statistics_object(
         .unbind())
 }
 
-#[cfg(feature = "python")]
 #[pyfunction]
 fn resolve_decklists(player_configs: Bound<'_, PyAny>, seed: u64) -> PyResult<&'static str> {
     Ok(disclosure_name(
@@ -5456,7 +5284,6 @@ fn resolve_decklists(player_configs: Bound<'_, PyAny>, seed: u64) -> PyResult<&'
     ))
 }
 
-#[cfg(feature = "python")]
 #[pyfunction]
 fn reduce_card_capture_json(raw: &str) -> PyResult<String> {
     let rows = crate::flow::statistics::reduce_capture(raw)

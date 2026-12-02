@@ -6,7 +6,6 @@ import shlex
 from shutil import which
 import subprocess
 import sys
-from textwrap import dedent
 import tomllib
 from types import SimpleNamespace
 from xml.etree import ElementTree
@@ -61,6 +60,14 @@ def commit(root: Path) -> None:
         "-m",
         "Verification fixture",
     )
+
+
+def commit_workspace(root: Path) -> None:
+    subprocess.run(
+        ("cargo", "generate-lockfile", "--offline"), cwd=root / "managym", check=True
+    )
+    verify_plan.git(root, "add", ".")
+    commit(root)
 
 
 @pytest.fixture
@@ -305,6 +312,7 @@ def benchmark_checkout(card_checkout: Path) -> Path:
     manifest = card_checkout / "managym/Cargo.toml"
     manifest.write_text(
         manifest.read_text()
+        + 'default-members = [".", "cards"]\n'
         + '\n[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
         "[features]\nbenchmark = []\n" + FOOTPRINT_EXAMPLE
     )
@@ -388,6 +396,12 @@ def published_junit(output: Path, runner_temp: Path, report_name: str) -> Path:
     return report
 
 
+def workflow_command(step_name: str) -> list[str]:
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+    step = workflow.split(f"      - name: {step_name}\n", 1)[1]
+    return shlex.split(step.split("        run: ", 1)[1].splitlines()[0])
+
+
 @pytest.mark.usefixtures("require_nextest")
 def test_rust_workflow_runs_filtered_replay_and_publishes_fresh_junit(
     card_checkout: Path, monkeypatch: pytest.MonkeyPatch
@@ -409,16 +423,9 @@ def test_rust_workflow_runs_filtered_replay_and_publishes_fresh_junit(
         "[profile.ci]\ndefault-filter = 'not binary(=semantic_conformance_tests)'\n"
         f'[profile.ci.junit]\npath = "{report_name}"\n',
     )
-    repo = Path(verify_plan.__file__).resolve().parents[1]
-    workflow = (repo / ".github/workflows/ci.yml").read_text()
-    producer = workflow.split("      - name: Rust tests\n", 1)[1].split(
-        "\n      - name:", 1
-    )[0]
-    shell = dedent(producer.split("        run: |\n", 1)[1])
-    guard = workflow.split("      - name: Check card test ownership\n", 1)[1]
-    guard_command = guard.split("        run: ", 1)[1].splitlines()[0]
+    gate = workflow_command("Rust tests")
     for script in ("scripts/verify_plan.py", "scripts/card_tests.py"):
-        write_source(root, script, (repo / script).read_text())
+        write_source(root, script, (ROOT / script).read_text())
 
     output = root / "github-output"
     runner_temp = root / "runner-temp"
@@ -435,9 +442,7 @@ def test_rust_workflow_runs_filtered_replay_and_publishes_fresh_junit(
             f"#[test]\nfn recorded_replay() {{ {assertion} }}\n",
         )
         output.unlink(missing_ok=True)
-        result = subprocess.run(
-            ("bash", "-eo", "pipefail", "-c", shell), cwd=root, check=False
-        )
+        result = subprocess.run(gate, cwd=root, check=False)
         assert result.returncode == expected
         reports.append(published_junit(output, runner_temp, report_name))
 
@@ -450,18 +455,21 @@ def test_rust_workflow_runs_filtered_replay_and_publishes_fresh_junit(
         is not None
     )
     assert card_tests.junit_passes(repaired)[binary] == {"recorded_replay"}
-    monkeypatch.setenv("JUNIT", str(repaired))
-    subprocess.run(
-        ("bash", "-eo", "pipefail", "-c", guard_command), cwd=root, check=True
-    )
+    # Nextest still succeeds when the binary contains only other passing tests.
+    write_source(root, OBSERVABILITY_TEST, "#[test]\nfn another_test() {}\n")
+    output.unlink()
+    missing = subprocess.run(gate, cwd=root, capture_output=True, text=True)
+    assert missing.returncode == 1
+    assert EFFECT_WITNESS in missing.stderr
+    assert published_junit(output, runner_temp, report_name) not in reports
 
 
 @pytest.mark.usefixtures("require_nextest")
 def test_benchmark_check_runs_selected_targets_and_requires_named_passes(
-    card_checkout: Path,
+    benchmark_checkout: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    checkout = card_checkout
+    checkout = benchmark_checkout
     monkeypatch.setenv("CARGO_TARGET_DIR", str(checkout / "managym/target"))
     report_name = "reports/rust-checks.xml"
     extra_test = "extra_footprint_test"
@@ -477,35 +485,24 @@ def test_benchmark_check_runs_selected_targets_and_requires_named_passes(
     runner_temp.mkdir(parents=True)
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
     monkeypatch.setenv("RUNNER_TEMP", str(runner_temp))
-    manifest = checkout / "managym/Cargo.toml"
-    manifest.write_text(
-        manifest.read_text()
-        + '\n[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
-        "[features]\nbenchmark = []\n" + FOOTPRINT_EXAMPLE
-    )
-    allocation = f"#[test]\nfn {verify_plan.ALLOCATION_TEST}() {{}}\n"
-    write_source(checkout, ALLOCATION_SOURCE, allocation)
-    write_source(checkout, FOOTPRINT_SOURCE, FOOTPRINT_HARNESS)
+    allocation = (checkout / ALLOCATION_SOURCE).read_text()
     subprocess.run(
         ("cargo", "generate-lockfile", "--offline"),
         cwd=checkout / "managym",
         check=True,
     )
     receipt = checkout / ".cache/verify-plan.json"
-    repo = Path(verify_plan.__file__).resolve().parents[1]
-    workflow = (repo / ".github/workflows/ci.yml").read_text()
-    step = workflow.split("      - name: Run benchmark feature tests\n", 1)[1]
-    gate = shlex.split(step.split("        run: ", 1)[1].splitlines()[0])
+    gate = workflow_command("Run benchmark feature tests")
     second_required = "second_footprint_test"
     script = "scripts/verify_plan.py"
-    verifier = (repo / script).read_text()
+    verifier = (ROOT / script).read_text()
     write_source(
         checkout,
         script,
         verifier.replace("(FOOTPRINT_TEST,)", f"(FOOTPRINT_TEST, {second_required!r})"),
     )
     write_source(
-        checkout, "scripts/card_tests.py", (repo / "scripts/card_tests.py").read_text()
+        checkout, "scripts/card_tests.py", (ROOT / "scripts/card_tests.py").read_text()
     )
     verify_plan.git(checkout, "add", ".")
     commit(checkout)
@@ -651,11 +648,7 @@ def test_cargo_examples_run_locally_and_in_their_ci_suite(
     write_source(root, search, search_witness)
     write_source(root, "managym/tests/rules_tests.rs", "#[test]\nfn rules() {}\n")
     write_source(root, measure, "#[test]\nfn measurement() { panic!(); }\n")
-    subprocess.run(
-        ("cargo", "generate-lockfile", "--offline"), cwd=workspace, check=True
-    )
-    verify_plan.git(root, "add", ".")
-    commit(root)
+    commit_workspace(root)
 
     monkeypatch.setenv("CARGO_BUILD_JOBS", "2")
     monkeypatch.setenv("CARGO_TARGET_DIR", str(workspace / "target"))
@@ -761,11 +754,7 @@ def test_curated_edits_run_both_example_checks(
     shared = "managym/examples/curated/search.rs"
     repair = "pub fn value() -> u32 { 1 }\n"
     write_source(root, shared, repair)
-    subprocess.run(
-        ("cargo", "generate-lockfile", "--offline"), cwd=workspace, check=True
-    )
-    verify_plan.git(root, "add", ".")
-    commit(root)
+    commit_workspace(root)
 
     monkeypatch.setenv("CARGO_TARGET_DIR", str(workspace / "target"))
     env = {**os.environ, "CARGO_BUILD_JOBS": "2"}
@@ -837,11 +826,7 @@ def test_manifest_edit_with_broken_benchmark_wiring_leaves_no_receipt(
         '#![cfg(feature = "benchmark")]\n'
         f"#[test]\nfn {witness}() {{ assert_eq!(managym_engine::allocation_count(), 0); }}\n",
     )
-    subprocess.run(
-        ("cargo", "generate-lockfile", "--offline"), cwd=root / "managym", check=True
-    )
-    verify_plan.git(root, "add", ".")
-    commit(root)
+    commit_workspace(root)
     base = verify_plan.resolve_revision(root, "HEAD")
     receipt = root / ".cache/verify-plan.json"
 
@@ -868,23 +853,16 @@ def test_manifest_edit_with_broken_benchmark_wiring_leaves_no_receipt(
 
 @pytest.mark.usefixtures("require_nextest")
 def test_config_edits_apply_ci_policy_before_writing_a_receipt(
-    card_checkout: Path, monkeypatch: pytest.MonkeyPatch
+    benchmark_checkout: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = card_checkout
+    root = benchmark_checkout
     workspace = root / "managym"
     target = workspace / "target"
     monkeypatch.setenv("CARGO_TARGET_DIR", str(target))
     rules = verify_plan.rust_binary("rules_tests")
     monkeypatch.setattr(verify_plan, "BROAD_RUST", (rules,))
     monkeypatch.setattr(verify_plan, "BROAD_PYTHON", ())
-    manifest = workspace / "Cargo.toml"
-    manifest.write_text(
-        manifest.read_text()
-        + '\n[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
-        "[features]\nbenchmark = []\n" + FOOTPRINT_EXAMPLE
-    )
     write_source(root, "managym/tests/rules_tests.rs", "#[test]\nfn rules() {}\n")
-    write_source(root, FOOTPRINT_SOURCE, FOOTPRINT_HARNESS)
     witness = verify_plan.ALLOCATION_TEST
     write_source(
         root,
@@ -893,11 +871,7 @@ def test_config_edits_apply_ci_policy_before_writing_a_receipt(
         "    std::thread::sleep(std::time::Duration::from_millis(500));\n"
         "}\n",
     )
-    subprocess.run(
-        ("cargo", "generate-lockfile", "--offline"), cwd=workspace, check=True
-    )
-    verify_plan.git(root, "add", ".")
-    commit(root)
+    commit_workspace(root)
     base = verify_plan.resolve_revision(root, "HEAD")
     config = root / NEXTEST_CONFIG
     original = config.read_text()
@@ -1002,9 +976,7 @@ def test_allocation_check_rejects_a_passing_report_without_its_witness(
 def test_card_edits_run_the_mounted_target(
     paths: tuple[str, ...], modules: tuple[str, ...]
 ) -> None:
-    plan = verify_plan.build_plan(
-        Path(verify_plan.__file__).resolve().parents[1], paths
-    )
+    plan = verify_plan.build_plan(ROOT, paths)
 
     assert plan.rust == (
         verify_plan.CardCheck((card_tests.CardTestSelection("h_l", modules),)),
@@ -1147,11 +1119,7 @@ def test_shared_regression_fails_the_card_behavior_without_a_receipt(
         f"managym/cards/tests/cards/{failing_set}.rs",
         f"#[test]\nfn shared_value() {{ assert_eq!({value}, 3); }}\n",
     )
-    subprocess.run(
-        ("cargo", "generate-lockfile", "--offline"), cwd=root / "managym", check=True
-    )
-    verify_plan.git(root, "add", ".")
-    commit(root)
+    commit_workspace(root)
 
     shared.write_text("pub fn value() -> i32 { 4 }\n")
     changed = (source,)
@@ -1226,11 +1194,7 @@ def test_observability_failure_leaves_no_receipt(
         *EFFECT_PYTHON_CHECKS,
     ):
         write_source(root, test, "def test_observation() -> None:\n    assert True\n")
-    subprocess.run(
-        ("cargo", "generate-lockfile", "--offline"), cwd=root / "managym", check=True
-    )
-    verify_plan.git(root, "add", ".")
-    commit(root)
+    commit_workspace(root)
 
     source = root / CONTINUATION_SOURCE
     original = source.read_text()
@@ -1454,7 +1418,7 @@ def test_focused_card_and_whole_target_filters_keep_their_own_scope(
 
 def test_whole_observability_binary_keeps_card_module_requirement() -> None:
     plan = verify_plan.build_plan(
-        Path(verify_plan.__file__).resolve().parents[1],
+        ROOT,
         (
             "managym/src/agent/observation_rows.rs",
             "managym/cards/tests/cards/observability.rs",
@@ -1616,7 +1580,7 @@ def test_benchmark_edits_select_only_the_affected_check(
 def test_benchmark_modules_select_all_feature_examples_alongside_card_checks(
     helper: str, with_card_edit: bool
 ) -> None:
-    root = Path(verify_plan.__file__).resolve().parents[1]
+    root = ROOT
     helper_path = f"managym/src/{helper}"
     paths = (CARD_SOURCE, helper_path) if with_card_edit else (helper_path,)
     plan = verify_plan.build_plan(root, paths)
@@ -1832,13 +1796,7 @@ def test_rust_only_fallback_fails_and_retries(
         checkout, "managym/tests/conformance_tests.rs", "#[test]\nfn conformance() {}\n"
     )
     write_source(checkout, path, "const VALUE: i32 = 1;\n")
-    subprocess.run(
-        ("cargo", "generate-lockfile", "--offline"),
-        cwd=checkout / "managym",
-        check=True,
-    )
-    verify_plan.git(checkout, "add", ".")
-    commit(checkout)
+    commit_workspace(checkout)
 
     write_source(checkout, path, "const VALUE: i32 = 2;\n")
     receipt = checkout / ".cache/verify-plan.json"
