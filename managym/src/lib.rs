@@ -25,6 +25,8 @@ mod permanent_details;
 mod policy_input;
 pub mod possible_worlds;
 pub mod python;
+#[cfg(feature = "python")]
+mod scene;
 pub mod search_state;
 pub mod state;
 pub mod study;

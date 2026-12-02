@@ -1459,6 +1459,15 @@ impl Env {
         info
     }
 
+    #[cfg(feature = "python")]
+    pub(crate) fn scene(&self) -> Result<crate::scene::Scene, AgentError> {
+        let game = self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("Scene requires an active game".into()))?;
+        crate::scene::project(game)
+    }
+
     /// Manifest of the catalog this match runs on.
     pub fn content_pack_manifest(&self) -> Result<ContentPackManifest, AgentError> {
         self.game.as_ref().ok_or_else(|| {

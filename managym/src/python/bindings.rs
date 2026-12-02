@@ -3039,6 +3039,16 @@ impl PyDecisionCapture {
 }
 
 #[cfg(feature = "python")]
+#[pyfunction]
+fn _scene(env: &PyEnv) -> PyResult<crate::scene::Scene> {
+    env.inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+        .scene()
+        .map_err(map_agent_err)
+}
+
+#[cfg(feature = "python")]
 #[pyclass(name = "Env")]
 pub struct PyEnv {
     pub(crate) inner: Arc<Mutex<Env>>,
@@ -5448,6 +5458,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ObservationRead>()?;
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
     super::policy_input_bindings::register(m)?;
+    m.setattr("_scene", wrap_pyfunction!(_scene, m)?)?;
     Ok(())
 }
 
