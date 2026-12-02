@@ -27,7 +27,9 @@ first:
   - path: managym/src/flow/payment.rs
     why: Reveal the chosen card or pay additional mana
   - path: managym/src/flow/play.rs
-    why: Include additional mana before casting cost reductions
+    why: Price casts including any required reveal-or-mana surcharge before reductions
+  - path: managym/src/flow/action.rs
+    why: Priority offers reuse admitted casts and their costs
   - path: managym/cards/tests/cards/lrw.rs
     why: Already revealed Merfolk and the reduced mana branch
   - path: managym/cards/tests/cards/dis.rs
@@ -38,6 +40,8 @@ first:
     why: Bind chosen protection and read current attachments
   - path: managym/src/flow/zones.rs
     why: Install the type effect before the entry event
+  - path: managym/src/flow/knowledge.rs
+    why: Save public library reveals before cards leave
   - path: managym/src/agent/observation_encoder.rs
     why: Chosen opponents reach viewer-relative policy facts
   - path: managym/cards/tests/cards/pls.rs

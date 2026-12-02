@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1, 2, and 3a–3h are complete. The MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. The parent plan at `9b92aadc4:scratch/plan.md` records its completed reviews and the split card test targets. See [the report](report.md) for counts and first runs.
+**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1, 2, and 3a–3h are complete. The MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. It now also reuses cast pricing and the layered combat board, and consolidates library reveal bookkeeping. The parent plan at `56d7463c6:scratch/plan.md` records its completed reviews and its pending work on predicate composition, library-top appearance identity, and CR 601.3e cast assertions. See [the report](report.md) for counts and first runs.
 
 ## User-visible outcome
 

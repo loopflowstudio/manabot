@@ -292,6 +292,12 @@ prohibitions for priority and resolution offers. The parent publication checks
 and search timing measurements are in `11335678a:scratch/report.md` and
 `11335678a:scratch/ship-review.page.html`.
 
+The sync through `56d7463c6` brings in the cast offer, layered combat, and
+library reveal changes from `921686cfe`. That revision matched the recorded
+search and step digests and passed the local Engine Budget comparison. The
+paired measurements and Linux runner results are in the parent report at
+`56d7463c6:scratch/report.md` under “Search budget investigation.”
+
 ## Pass 3f Entry, layers, and attachments
 
 Five debut definitions cover five examples. Lost Order of Jarkeld is 1/1

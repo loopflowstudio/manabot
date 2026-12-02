@@ -110,3 +110,9 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
 32. Dispossess says any number. Its search may stop with a public match left
     in the graveyard. Splinter's search for all matches still requires the
     public finds.
+33. The sync through `56d7463c6` keeps the MTG-589 plan, report, review page,
+    and tour. The parent's review and decisions are recorded at
+    `56d7463c6:scratch/concept-review.page.html` and
+    `56d7463c6:scratch/questions.md`. Cast admission shares one priced cost
+    and includes the reveal-or-mana surcharge before reductions when no
+    eligible reveal is available.

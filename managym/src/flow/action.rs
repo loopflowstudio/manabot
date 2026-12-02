@@ -12,10 +12,10 @@ use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     cards::content_pack::default_content_pack,
     flow::{
+        cast_permission::PlayRoute,
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
         payment::{AnnouncedSpell, CostComponent, Operation, Payment, TapPayment},
-        play::CastAuthority,
         statics::LayerBoard,
     },
     state::{
@@ -691,16 +691,20 @@ impl Game {
     /// Cards `player` might play at priority: their hand and graveyard, and
     /// exiled cards they hold grants for, and a library top a permanent lets
     /// them cast. `priority_actions_for_object` prices each route.
-    fn priority_candidate_objects(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
+    fn priority_candidate_objects(
+        &self,
+        player: PlayerId,
+        board: &LayerBoard,
+    ) -> impl Iterator<Item = ObjectId> + '_ {
+        let library_top = (!board.play_rules[player.0].library_spells.is_empty())
+            .then(|| self.library_top_card(player))
+            .flatten();
         self.state
             .zone_cards(ZoneType::Hand, player)
             .chain(self.state.zone_cards(ZoneType::Graveyard, player))
             .map(|card| self.state.object_of(card))
             .chain(self.exile_playable_objects(player))
-            .chain(
-                self.library_top_card(player)
-                    .map(|card| self.state.object_of(card)),
-            )
+            .chain(library_top.map(|card| self.state.object_of(card)))
     }
 
     pub(crate) fn compute_player_actions(&self, player: PlayerId) -> Vec<Action> {
@@ -729,7 +733,7 @@ impl Game {
             }
             actions.push(action);
         };
-        for object in self.priority_candidate_objects(player) {
+        for object in self.priority_candidate_objects(player, &board) {
             self.priority_actions_for_object(player, object, prohibitions, &mut offer);
         }
         let mut floats = Vec::new();
@@ -964,14 +968,15 @@ impl Game {
         // for one face, each of its offers names its route, even if only one
         // survives the affordability check.
         for profile in self.state[object].spell_profiles() {
-            let routes = self.permitted_play_routes(player, object, profile);
-            for &permission in &routes {
-                let route = (routes.len() > 1).then_some(permission);
-                let Some(cast) =
-                    self.cast_choices(player, object, profile, CastAuthority::Priority(permission))
-                else {
-                    continue;
-                };
+            let mut casts = self
+                .permitted_priority_casts(player, object, profile)
+                .peekable();
+            let Some(first) = casts.next() else {
+                continue;
+            };
+            let overlapping = casts.peek().is_some();
+            for cast in std::iter::once(first).chain(casts) {
+                let route = overlapping.then_some(cast.route.unwrap_or(PlayRoute::Hand));
                 let spell = cast.spell(&self.state[object]);
                 let types = &spell.types;
                 if types.is_land() {
@@ -1025,15 +1030,17 @@ impl Game {
             return None;
         }
         let cast = self.cast_with_available_targets(player, object, cast)?;
-        self.check_cast_prohibitions(player, object, cast, prohibitions)
-            .ok()?;
+        if !prohibitions.is_empty() {
+            self.check_cast_prohibitions(player, object, cast, prohibitions)
+                .ok()?;
+        }
 
         // Permission opens the zone. An absent payable cost is distinct from {0}.
-        let cost = self.effective_spell_cost(player, object, cast, None)?;
+        let cost = self.spell_cost_for_admission(player, object, cast, None)?;
         // Castability gating sees pooled mana too — until-end-of-combat mana
         // (firebending) must make spells castable.
         let Some(additional) = spell.sacrifice_cost() else {
-            if self.can_pay_cast(player, object, cast) {
+            if self.can_pay_priced_cast(player, object, cast, &cost) {
                 return Some(cost.mana_value);
             }
             return (self.alternative_cost_available(player, object, cast)

@@ -428,20 +428,23 @@ impl Game {
     /// The routes that permit `profile` of `object`, before timing and
     /// payment. A face with one route leaves its Command unnamed even when
     /// another face of the card overlaps.
-    pub(crate) fn permitted_play_routes(
+    pub(super) fn permitted_priority_casts(
         &self,
         player: PlayerId,
         object: ObjectId,
         profile: SpellProfile,
-    ) -> Vec<PlayRoute> {
-        self.play_routes(player, object)
-            .iter()
-            .copied()
-            .filter(|&route| {
-                self.cast_choices(player, object, profile, CastAuthority::Priority(route))
-                    .is_some_and(|cast| self.permits_spell(player, object, cast))
+    ) -> impl Iterator<Item = CastChoices> + '_ {
+        let routes = self.play_routes(player, object);
+        (0..routes.len())
+            .filter_map(move |index| {
+                self.cast_choices(
+                    player,
+                    object,
+                    profile,
+                    CastAuthority::Priority(routes[index]),
+                )
             })
-            .collect()
+            .filter(move |&cast| self.permits_spell(player, object, cast))
     }
 
     pub(crate) fn selected_play_route(
@@ -451,12 +454,23 @@ impl Game {
         profile: SpellProfile,
         selected: Option<PlayRoute>,
     ) -> Result<PlayRoute, AgentError> {
-        let routes = self.permitted_play_routes(player, object, profile);
-        match (selected, routes.as_slice()) {
-            (Some(route), _) if routes.contains(&route) => Ok(route),
-            (None, [only]) => Ok(*only),
-            _ => Err(AgentError("missing or ambiguous play permission".into())),
+        self.selected_priority_cast(player, object, profile, selected)
+            .map(|cast| cast.route.unwrap_or(PlayRoute::Hand))
+    }
+
+    fn selected_priority_cast(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        profile: SpellProfile,
+        selected: Option<PlayRoute>,
+    ) -> Result<CastChoices, AgentError> {
+        let mut casts = self.permitted_priority_casts(player, object, profile);
+        match selected {
+            Some(route) => casts.find(|cast| cast.route.unwrap_or(PlayRoute::Hand) == route),
+            None => casts.next().filter(|_| casts.next().is_none()),
         }
+        .ok_or_else(|| AgentError("missing or ambiguous play permission".into()))
     }
 
     /// The route a priority play uses, including the lone permission a
@@ -557,6 +571,24 @@ impl Game {
         targets: Option<&[Target]>,
     ) -> Option<ManaCost> {
         self.spell_cost_with_additional_mana(player, object, cast, targets, None)
+    }
+
+    /// Price the mana branch during cast admission when no card can be revealed.
+    pub(super) fn spell_cost_for_admission(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        targets: Option<&[Target]>,
+    ) -> Option<ManaCost> {
+        let card = cast.spell(&self.state[object]);
+        let additional_mana = card.reveal_or().and_then(|(predicate, mana)| {
+            self.reveal_cost_objects(player, object, predicate)
+                .next()
+                .is_none()
+                .then_some(mana)
+        });
+        self.spell_cost_with_additional_mana(player, object, cast, targets, additional_mana)
     }
 
     pub(super) fn spell_cost_with_additional_mana(
@@ -712,19 +744,13 @@ impl Game {
         if self.state.priority.holder != player {
             return Err(AgentError("player does not have priority".to_string()));
         }
-        let route = self.selected_play_route(player, object, profile, selected)?;
-        let cast = self
-            .cast_choices(player, object, profile, CastAuthority::Priority(route))
-            .ok_or_else(|| AgentError("the card has no such face".into()))?;
+        let cast = self.selected_priority_cast(player, object, profile, selected)?;
         if cast.spell(&self.state[object]).types.is_land() != land {
             return Err(AgentError(if land {
                 "only land faces can be played".into()
             } else {
                 "land faces cannot be cast".into()
             }));
-        }
-        if !self.permits_spell(player, object, cast) {
-            return Err(AgentError("permission does not allow this play".into()));
         }
         Ok(cast)
     }
@@ -801,12 +827,15 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
-        self.check_cast_prohibitions(
-            player,
-            object,
-            cast,
-            &self.layer_board().play_rules[player.0].cast_prohibitions,
-        )?;
+        if self.with_layer_board(|board| !board.play_rules[player.0].cast_prohibitions.is_empty()) {
+            let board = self.layer_board();
+            self.check_cast_prohibitions(
+                player,
+                object,
+                cast,
+                &board.play_rules[player.0].cast_prohibitions,
+            )?;
+        }
         if self.cast_needs_x_announcement(object, cast) {
             self.pending_choice = Some(PendingChoice::AnnounceX {
                 player,
@@ -852,6 +881,17 @@ impl Game {
         cast: CastChoices,
         targets: Option<&[Target]>,
     ) -> bool {
+        self.spell_cost_for_admission(player, object, cast, targets)
+            .is_some_and(|cost| self.can_pay_priced_cast(player, object, cast, &cost))
+    }
+
+    pub(super) fn can_pay_priced_cast(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        cost: &ManaCost,
+    ) -> bool {
         if self.uses_exile_alternative(object, cast)
             && self
                 .exile_alternative_objects(player, object, cast)
@@ -860,17 +900,6 @@ impl Game {
             return false;
         }
         let card = cast.spell(&self.state[object]);
-        let additional_mana = card.reveal_or().and_then(|(predicate, mana)| {
-            self.reveal_cost_objects(player, object, predicate)
-                .next()
-                .is_none()
-                .then_some(mana)
-        });
-        let Some(cost) =
-            self.spell_cost_with_additional_mana(player, object, cast, targets, additional_mana)
-        else {
-            return false;
-        };
         let life = if cast.kicked {
             0
         } else {
@@ -890,24 +919,24 @@ impl Game {
             return self
                 .sacrifice_candidates(player, &bargain_cost().predicate)
                 .into_iter()
-                .any(|id| self.can_pay_mana_and_life(player, &cost, Some(id), life));
+                .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life));
         }
         if let Some(or_mana) = card.forage_or() {
-            return self.can_forage(player, object, &cost, life)
+            return self.can_forage(player, object, cost, life)
                 || self.can_pay_mana_and_life(player, &cost.plus(or_mana), None, life);
         }
-        let help = self.spell_help(player, object, cast, &cost);
+        let help = self.spell_help(player, object, cast, cost);
         if help != Help::default() {
             let pool = self.pooled_mana(player);
             self.payable_with_help_and_life(
                 player,
                 &pool,
-                &cost,
+                cost,
                 crate::flow::payment::CostPermissionContext::from_help(help),
                 life,
             )
         } else {
-            self.can_pay_mana_and_life(player, &cost, None, life)
+            self.can_pay_mana_and_life(player, cost, None, life)
         }
     }
 
@@ -919,9 +948,6 @@ impl Game {
         cast: CastChoices,
         prohibitions: &[CardPredicate],
     ) -> Result<(), AgentError> {
-        if prohibitions.is_empty() {
-            return Ok(());
-        }
         if self.cast_needs_x_announcement(object, cast) {
             if self.legal_x_values(player, object, cast).is_empty() {
                 return Err(AgentError("no legal value of X".into()));

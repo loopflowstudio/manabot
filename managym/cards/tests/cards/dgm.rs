@@ -167,3 +167,31 @@ fn cr_601_3e_melek_and_garruks_horde_adventure_faces() {
         }
     }
 }
+
+#[test]
+fn melek_reveals_each_card_drawn_between_decisions() {
+    use crate::support::game::pin_top;
+    use managym::{agent::observation::Observation, state::game_object::PlayerId};
+
+    for revealed in [false, true] {
+        let mut s = five_color_setup(&["Melek, Izzet Paragon", "Bear Cub", "Hill Giant"]);
+        if revealed {
+            s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
+        }
+        let cards = pin_top(&mut s, &["Bear Cub", "Hill Giant"]);
+        let definitions: Vec<_> = cards
+            .iter()
+            .map(|&card| s.game().state[card].definition_id.0)
+            .collect();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.game_mut().draw_cards(PlayerId(0), 2);
+
+        let observation = Observation::for_player(s.game(), PlayerId(1));
+        for definition in definitions {
+            assert_eq!(
+                observation.opponent.known_hand.get(&definition).copied(),
+                revealed.then_some(1)
+            );
+        }
+    }
+}

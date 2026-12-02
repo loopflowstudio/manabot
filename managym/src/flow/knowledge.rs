@@ -132,16 +132,27 @@ impl Game {
         LibraryKnowledge::bound(&mut knowledge.public);
     }
 
-    pub(super) fn record_revealed_library_top(&mut self, owner: PlayerId) {
-        if self.library_top_access()[owner.0] != LibraryTopAccess::Public {
-            return;
+    fn record_revealed_library_top(&mut self, owner: PlayerId, object: ObjectId) -> bool {
+        if self.state.players[owner.0].known_library.public.get(&0)
+            == Some(&self.state[object].definition_id)
+        {
+            return false;
         }
-        if let Some(object) = self.state.zones.top(ZoneType::Library, owner) {
-            let definition = self.state[object].definition_id;
-            if self.state.players[owner.0].known_library.public.get(&0) != Some(&definition) {
-                self.reveal_library_top(owner);
+        self.reveal_library_top(owner);
+        true
+    }
+
+    /// Save the revealed top and existing evidence before the library changes.
+    pub(super) fn remember_library_departure(&mut self, owner: PlayerId) {
+        if self.library_top_access_for(owner) == LibraryTopAccess::Public {
+            if let Some(top) = self.state.zones.top(ZoneType::Library, owner) {
+                if self.record_revealed_library_top(owner, top) {
+                    // Revealing also saves the rest of the decklist evidence.
+                    return;
+                }
             }
         }
+        self.remember_library_decklist(owner);
     }
 
     pub(crate) fn refresh_visible_library_tops(&mut self) {
@@ -150,7 +161,9 @@ impl Game {
             if access[owner.0] != LibraryTopAccess::Hidden {
                 if let Some(object) = self.state.zones.top(ZoneType::Library, owner) {
                     let definition = self.state[object].definition_id;
-                    self.record_revealed_library_top(owner);
+                    if access[owner.0] == LibraryTopAccess::Public {
+                        self.record_revealed_library_top(owner, object);
+                    }
                     self.state.library_order_pins_mut(owner).insert(object);
                     let knowledge = self.state.known_library_mut(owner);
                     knowledge.own.insert(0, definition);
