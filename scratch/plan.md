@@ -153,19 +153,30 @@ done. They are listed under Deferred findings.
   board after a hand/graveyard→stack move. (2) all 14
   `semantic_conformance_tests::frozen_*` digests already differed at
   `6020296e2` (pass 18b); rerecord with the release check.
-- **Pass 19b — proposal cost under the Engine Budget.** Keep the proposal
-  as the reference; make it cheap. Candidates, measured with interleaved
-  paired release `bench_steps` (copy each binary to /tmp, alternate):
-  (a) the proposal's move skips trigger detection (pending triggers wait
-  for priority and never price a cast) — remove that work, not add a flag
-  if a quieter existing move primitive fits; (b) keep the parent's layer
-  board across a non-battlefield→stack move when no static/condition/value
-  reads hand, graveyard, library or stack contents (as layers already do for
-  tap state), so the fork only adds the spell's own view; (c) a lighter
-  proposal clone (no decision memory, policy history, published decision).
-  Target: within 10% of `6020296e2`, with a debug test that the cheap path
-  and the full proposal agree on the Gran-Gran pair and a delve/discard
-  self-payment case. If no option gets there, stop and replan.
+- **Pass 19b — proposal cost (stopped for replan).** Built: the move's
+  entry-face write (`zones.rs` `show_inset`/`show_back_face`) went through
+  `DerefMut` and advanced every revision, so each proposal rebuilt the
+  whole layer board; `TrackedState::entered_object_mut` advances nothing
+  off the battlefield (minting already advanced what that zone feeds;
+  characteristics are cached per `PermanentId`), and `announcing_mut`
+  writes the cast terms no cache reads. A `#[track_caller]` probe on
+  `DerefMut` confirmed that write was the only one in the proposal's move.
+  Measured (release `bench_steps`, 4 interleaved pairs, load avg 13–22):
+  `6020296e2` 2.40–3.01 s, now 3.49–3.83 s (~1.45×; pass 19 was ~1.6×).
+  `sample` after the fix: `castable_mana_value` 31% of samples inclusive,
+  `propose_cast` 21% (Game clone 11%: objects, permanents, LKI B-trees,
+  event log; move 9%: event emission 2%, trigger detection ~4.5%,
+  `forget_zone_departure` 1.5%); the rest is pricing on the fork and
+  dropping it. **Finding: no candidate gets within 10%.** Skipping
+  trigger detection (a) saves ~4.5%; a lighter clone (c) has no cheap
+  fields to drop — the cost is the object, permanent, LKI and event
+  storage every fork copies. Options for replan: (1) copy-on-write shared
+  storage for objects/permanents/LKI/event log (own pass or Task; also
+  speeds search forks); (2) a sound fast path pricing on the parent when
+  nothing in the cast's pricing reads the origin zone or stack
+  (per-definition cost features × board zone reads), debug-asserted equal
+  to the proposal on every call; (3) accept the cost and record the Engine
+  Budget baseline with `--reason` as a rules-correctness change.
 - **Pass 20 — public announcement (findings 2, 3).** Stack entry owns
   committed choices; target event and ward at declaration; Academy single
   row by identity. Tests: Burst Lightning kicked/declined, Prowler/Ogre ward

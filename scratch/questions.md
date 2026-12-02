@@ -272,3 +272,13 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     needs an abort that undoes the move). `pay_rest` returns at a priority
     action space, so callers no longer guess from stack size whether an
     automatic payment already finished. Reversible.
+
+21. **Pass 19b (2026-12-02): the proposal's cost needs a design choice.**
+    With the layer board kept across the move, the exact proposal still
+    costs ~1.45× release `bench_steps` against `6020296e2` (CI gate 10%);
+    the residue is the fork itself (clone + drop ≈ 15% of samples) plus
+    pricing on it. Choices: copy-on-write game storage (biggest change,
+    helps search too), a debug-asserted fast path on the parent where the
+    cast's pricing reads no origin-zone or stack contents, or recording the
+    budget baseline with a reason. Not taken headless: each changes scope
+    or the budget's meaning.
