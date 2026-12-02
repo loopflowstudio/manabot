@@ -1,7 +1,8 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–32 are built; Pass 33 (review 29) is next. Pass 32's
-Rust job took 599 s and 419 s at one revision. The released hook check stays with LOO-1142.
+Status 2026-12-02. Passes 1–33 are built. Pass 33's Ubuntu Rust Tests job passed
+in 461 s. Pass 32's two attempts took 599 s and 419 s at one revision. The
+released hook check stays with LOO-1142.
 Choices are marked **[review]**.
 
 ## Done when
@@ -165,33 +166,21 @@ Choices are marked **[review]**.
 - Academy UI fails `academy/ui/e2e/game-history.spec.ts:98` on this branch and on
   main at `4433cd324` (see Deferred).
 
-### Pass 33 — Next (review 29, `4e17c5c53`)
-Delivers: the local verifier runs exactly the scope it plans, and benchmark
-routing is declared once. Teaches: whether the Rust job meets 480 s at the code head.
-1. **Every planned Rust command bypasses the profile default filter** (Q1 → 1a
-   **[review]**; passed over 1b, benchmark targets only, because a profile filter
-   could still hide a case in a diff-selected card module). Put
-   `--ignore-default-filter` in the commands `verify_plan.py` plans, previews and
-   runs, keeping explicit test/binary filters, `ci` timeouts, features and required
-   JUnit passes; any card inventory that stands in for execution uses the same
-   scope. Review reproduction: a disposable workspace whose `ci` profile filtered
-   out an extra failing footprint case — local verifier exit 0 with a passing
-   receipt, CI command exit 100. Regression test: same fixture and profile on both
-   entry points; preview shows the policy, both fail, repair yields fresh reports
-   and a local receipt. Keep the ignored-required-case check. Update the profile-
-   filter text in `docs/development.md`.
-2. **Benchmark routing from the declaration** (Q2 → 2a **[review]**; passed over 2b,
-   a separate ordinary-planner exception, because each new benchmark-only source
-   is then classified twice). `BenchmarkTarget` distinguishes exclusive inputs
-   (footprint harness and its implementation: feature target only) from shared
-   engine inputs (`flow/game.rs`: allocation plus ordinary rules/card coverage);
-   derive the ordinary-path exclusion in `build_plan`/`is_rules_input` from it.
-   Review reproduction: a third declared target produced both a feature and a
-   default-feature command for the same benchmark-only file. Cargo stays the
-   authority on which targets exist.
-3. **Time a complete Ubuntu Rust Tests job at the code head** after 1–2, reporting
-   suite build, suite tests and benchmark step; no scheduling change before that.
-   Hold scratch-only pushes until it completes.
+### Pass 33 — Done (review 29, `4e17c5c53`)
+
+- `67729d515`: verifier previews, runs and card inventories bypass nextest's
+  profile default filter (Q1 → 1a **[review]**). Both entry points exit 100
+  for the extra failing footprint test under the same profile. Either ignored
+  required pass still fails. Repair writes fresh reports and a local receipt.
+- The benchmark declaration owns both kinds of inputs (Q2 → 2a **[review]**).
+  A third declared target's benchmark-only files select one feature check.
+  Shared clone inputs still select the allocation, rules and card checks.
+  Nineteen verifier tests and two CI selection tests passed locally.
+- Ubuntu Rust Tests passed in **461 s**, 19 s under budget, on `67729d515`.
+  The full suite built in 226 s and ran 2,703 passing tests in 136.816 s, with
+  six skipped. The benchmark step took 68 s and both required tests passed.
+  The job used `ubuntu-26.04` and restored the Rust cache. Ubuntu Python Unit
+  passed in 232 s. [Rust job](https://github.com/loopflowstudio/manabot/actions/runs/46864167005/job/143401335255)
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
