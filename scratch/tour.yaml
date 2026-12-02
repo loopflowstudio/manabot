@@ -1,4 +1,4 @@
-at: 70f88e2e53f6c81bb94b8c64f562f7be3acc34ed
+at: 4778c6c1d7d184c03a7b1d4c1a570bb2de90455e
 first:
   - path: scratch/plan.md
     why: Card coverage, review findings and measured payment costs
@@ -16,9 +16,9 @@ first:
   - path: managym/src/flow/payment.rs
     why: Graveyard-exile cost for Kessig Wolfrider
   - path: managym/src/flow/mana.rs
-    why: Fixed and activated mana share per-permanent eligibility
+    why: Mana eligibility and candidate storage for graveyard costs
   - path: managym/src/flow/mana/tests/manual_payment.rs
-    why: Which payments survive tapping or an activation prohibition
+    why: Payability with zero, insufficient and reserved graveyard cards
   - path: managym/src/flow/resolution.rs
   - path: managym/src/agent/observation.rs
     why: Appended day/night and cards_discarded columns

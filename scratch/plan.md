@@ -462,14 +462,7 @@ command and the two-state bounded search reproduced their respective digests
 #### Optimization slices
 
 1. **Built (`b26bb0d40`).** Fixed taps and activated mana abilities share one eligibility check per permanent. Curated steps retired 1.70% fewer instructions and search 2.86% fewer.
-2. **Allocate candidate storage only for a real exile cost.** The empty
-   candidate allocation belongs to MTG-577. Represent an absent charge
-   without allocating an `Arc<Vec<ObjectId>>` for each ordinary ability or
-   fixed-choice tap. Keep the count and shared candidate identities together
-   when the cost exists. Check the 7/15/31 empty allocations disappear on
-   Blossom-Clad's activation, remeasure total instructions, and exercise
-   nested, restricted and graveyard-dependent mana costs in debug. Preserve
-   the first witness for every producer and color.
+2. **Built (`4778c6c1d`).** Only a positive exile cost stores candidates. Blossom-Clad activation saved 7/15/31 allocations at 4/8/16 producers.
 3. **Share Wolfrider's payment model within one offer.** One enumeration
    has one payer, graveyard order, pool and unmodified source list. Build
    those once. Delete the model rebuild and full filtered copy of the
@@ -521,6 +514,35 @@ producers. Slice 2 targets the empty exile lists within those totals.
 The debug payment-cache oracle and the mixed fixed-tap, exile and sacrifice
 payment test passed. All three `bench_states` debug self-tests passed after
 `70f88e2e5` updated the deathtouch assertion to use the keyword query.
+
+#### Exile candidate allocation results · 2026-12-02
+
+One paired release run on `2be4e1a06` and `4778c6c1d`, using the same
+sizes, layers and features as the payment-source comparison. The allocation
+counter measured these Blossom-Clad Werewolf payment decisions.
+
+| Producers | Activation allocations, before → after | Bounded search allocations, before → after |
+|---:|---:|---:|
+| 4 | 561 → 554 | 19,250 → 18,840 |
+| 8 | 853 → 838 | 67,535 → 65,292 |
+| 16 | 1,436 → 1,405 | 248,344 → 238,188 |
+
+Every removed allocation accounted for 40 bytes. The combined harness
+retired 1,052,924,277 → 1,050,997,726 instructions (−0.18%). Blossom-Clad
+alone with `--layers step:activate,search` retired 570,496,009 → 568,048,185
+(−0.43%), including fixture setup. Across all 45 combined rows the work
+counters, first payment witnesses and harness digest matched the previous
+slice. All 27 Wolfrider rows also matched on allocations and bytes.
+
+Curated steps retired 37,796,776,877 → 37,878,909,361 instructions (+0.22%)
+and Search-64 retired 668,052,803,667 → 668,455,129,727 (+0.06%). Both
+arms matched on the 119,453 steps, every per-seed score digest, action
+count and simulation count, and zero curated cap hits. The measured gain
+was specific to the Blossom-Clad workload.
+
+Debug checks passed for nested graveyard costs, zero and insufficient
+exile costs, coupled payments, restricted mana funding a filter, cached
+payment witnesses and all three `bench_states` self-tests.
 
 ---
 
