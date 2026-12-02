@@ -133,3 +133,12 @@
   Distinct-name selections are no longer revealed one at a time during the
   search; they are revealed when they move to hand or when the opponent
   chooses. Obligation code 14 is retired.
+
+## Pass 12c-ii — each-player choices (2026-12-02)
+
+- `EachPlayerChoosesToExile`, `EachPlayerKeepsCreatures` and `EachPlayerSacrifices` are now one `Effect::EachPlayerChooses { from, own, starting_with_you, min, max, max_total_power, effects }`. It walks `Decision::SelectCards` with a `walk: Option<Box<SelectionWalk>>`. `Decision::KeepPermanents`, `Decision::ChooseToExile` and `KeepLimit` are deleted.
+- A sacrifice is now a choice of what to **sacrifice**, not of what to keep (CR 701.21a). Destined Confrontation still selects what to keep: its verb is `Sacrifice { who: EachPlayer, what: Unselected }`.
+- `Effect::Sacrifice` gained `who: PlayerSelector`, default `You`, which is skipped when it serializes. With `who` set to anyone other than `You`, the binding is `OwnSacrifices`, so "if you do" reads only what the resolving player sacrificed.
+- Decision code: obligation 26 is renamed `EACH_PLAYER_CHOOSES` and covers every walk turn. Code 20 (keep) is retired. The heuristic treats 26 as `SelectForLoss`, so on Destined Confrontation the heuristic keeps its *least* valuable creatures. Accepted; this is a heuristic-only weakness.
+- After a pick, if no remaining candidate fits the power budget, the turn is not closed early: Decline is the only action left, and `skip_trivial` takes it.
+- The CR 608.2h lock on dynamic quantities and costs is deferred to a follow-up. The steer of 2026-12-02 said: no new scope, finish 12c-ii and 12d only.
