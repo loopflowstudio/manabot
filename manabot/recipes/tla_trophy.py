@@ -19,7 +19,7 @@ from manabot.infra.config import (
     validate_training_model,
 )
 from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe, move_learning
-from manabot.recipes.tla_trophy_cohort import MEDIUM, RECIPE_VERSION, Preset, cohort
+from manabot.recipes.tla_trophy_cohort import LARGE_40902, MEDIUM, Preset
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
@@ -36,6 +36,7 @@ DEFAULT_MINIBATCH_ROWS = 256
 DEFAULT_EPOCHS = 1
 DEFAULT_LOGIT_Z_LOSS = 1e-4
 DEFAULT_KICKSTART_POLICY_WEIGHT = 0.2
+TEACHER = LARGE_40902.player(2000)
 
 
 class Config(SelfPlayRecipe):
@@ -64,16 +65,16 @@ def kickstart(
     )
 
 
-def teacher_input(version: str = RECIPE_VERSION, *, name: str = "teacher") -> Input:
-    """Etude input binding for the standing cohort's default kickstart teacher.
+def teacher_input(*, name: str = "teacher") -> Input:
+    """Etude input binding for the standing recipe's kickstart teacher.
 
     Swap to `TrainingJob(..., parents={name: ...})` once the next Etude release
     ships parent checkpoint bindings.
     """
-    artifact = cohort(version).teacher.checkpoint.artifact
+    artifact = TEACHER.checkpoint.artifact
     if artifact.sha256 is None or artifact.size_bytes is None:
         raise ValueError(
-            f"standing teacher for {version!r} is missing digest or byte size"
+            f"standing teacher {TEACHER.name} is missing digest or byte size"
         )
     return Input(
         name=name,

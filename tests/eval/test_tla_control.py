@@ -239,7 +239,7 @@ def family_jobs(
 
 
 def test_queued_seed_counts_toward_the_slot_game_quota() -> None:
-    first, second = cohort().medium
+    first, second = cohort(tla_trial_template.COMPARISON).medium
     run = candidate(second, end=100)
     queued = TrainingRunSummary.queued(
         f"{NAME}@{first.seed}", EXPERIMENT, NAME, first.seed
@@ -251,6 +251,23 @@ def test_queued_seed_counts_toward_the_slot_game_quota() -> None:
     assert Counter(c.checkpoint for c in schedule(heuristic, state).schedule()) == {
         checkpoint.key: 32 for checkpoint in run.checkpoints
     }
+
+
+def test_trial_uses_its_comparison_for_evaluations_and_report(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    comparison = "tla-v1"
+    monkeypatch.setattr(tla_trial_template, "COMPARISON", comparison)
+    state = trial_state(candidate(cohort(comparison).medium[0]))
+
+    jobs = tla_trial_template.eval_jobs(state)
+    assert jobs
+    assert jobs == tla_control.control_evaluations(
+        state, name=NAME, preset=MEDIUM, version=comparison
+    )
+    assert tla_trial_template.report() == tla_control.control_report(
+        NAME, MEDIUM, version=comparison
+    )
 
 
 def test_promotion_preserves_the_evaluation_environment(
@@ -462,7 +479,8 @@ def test_evaluator_rejects_mixed_checkpoint_roles() -> None:
 
 def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
     v1_prefix = f"tla-v1-medium-{NAME}"
-    first, second = cohort("tla-v1").medium
+    selected = cohort("tla-v1")
+    first, second = selected.medium
     third_seed = candidate(first, speed=1.8, seed=40903)
     runs = (candidate(first), candidate(second), third_seed)
     state = trial_state(*runs)
@@ -558,7 +576,7 @@ def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
         for match in schedule(job, state).schedule()
     ]
     assert len(anchors) == 3 * 32
-    assert all(c.match.players[1] == cohort().teacher for c in anchors)
+    assert all(c.match.players[1] == selected.anchors[0] for c in anchors)
 
     # Lower the real job using Etude's worker format. Pins arrive as verified
     # inputs, including when the slot holds candidates at different updates.
@@ -823,13 +841,14 @@ def trial_page(
             report=tla_trial_template.report,
         ),
     )
+    selected = cohort(tla_trial_template.COMPARISON)
     external_overlays = (
         {
             f"A Curve panel names tournament {tournament!r}, which nothing holds."
-            for run in cohort().controls(preset)
+            for run in selected.controls(preset)
             for tournament in run.heuristic_tournaments
         }
-        if cohort().heuristic_version == HEURISTIC_VERSION
+        if selected.heuristic_version == HEURISTIC_VERSION
         else set()
     )
     assert set(page.notes) <= external_overlays
@@ -845,7 +864,8 @@ def trial_page(
 def test_medium_report_keeps_played_comparisons_when_fresh_large_starts(
     trial_records: Path,
 ) -> None:
-    first, second = cohort().medium
+    selected = cohort(tla_trial_template.COMPARISON)
+    first, second = selected.medium
     record_candidate(trial_records, candidate(first), MEDIUM, (100, 200, 300, 400))
     record_candidate(
         trial_records, candidate(second, speed=1.5), MEDIUM, (100, 200, 300, 400)
@@ -854,7 +874,7 @@ def test_medium_report_keeps_played_comparisons_when_fresh_large_starts(
     jobs = tla_trial_template.eval_jobs(before)
     coverage = store_results(trial_records, before, jobs)
 
-    large = candidate(cohort().large[0], end=200, job=LARGE_NAME)
+    large = candidate(selected.large[0], end=200, job=LARGE_NAME)
     record_candidate(trial_records, large, LARGE, (100, 200))
     after = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
     assert tla_trial_template.eval_jobs(after) == jobs
@@ -870,7 +890,8 @@ def test_page_pools_paired_controls_and_places_only_candidates(
     directory = trial_records
     monkeypatch.setattr(tla_trial_template, "PRESET", preset)
 
-    controls = cohort().controls(preset)
+    selected = cohort(tla_trial_template.COMPARISON)
+    controls = selected.controls(preset)
     first_update = 2 * preset.checkpoint_every
     for index, control in enumerate(controls):
         run = candidate(control, end=preset.updates, speed=2.0 if index == 1 else 1.0)
@@ -883,9 +904,10 @@ def test_page_pools_paired_controls_and_places_only_candidates(
     jobs = tla_trial_template.eval_jobs(state)
     assert jobs
     if preset == MEDIUM:
+        prefix = f"{selected.version}-{preset.name}-{NAME}"
         assert any(
             {record.at["updates"] for record in job.checkpoints} == {100, 200}
-            for job in family_jobs(jobs, "equal-time")
+            for job in family_jobs(jobs, "equal-time", prefix=prefix)
         )
     checkpoints = {c.key: c for run in runs for c in run.checkpoints}
     expected_coverage = store_results(directory, state, jobs)
@@ -917,7 +939,7 @@ def test_page_pools_paired_controls_and_places_only_candidates(
     anchor = next(
         index
         for index, player in enumerate(page.players)
-        if player.name == cohort().teacher.name
+        if player.name == selected.anchors[0].name
     )
     assert not page.players[anchor].placed
     assert {

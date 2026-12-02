@@ -94,10 +94,6 @@ class Cohort:
     saturation_ceiling: CombatSaturationCeiling
     heuristic_version: str
 
-    @property
-    def teacher(self) -> CheckpointPlayer:
-        return self.anchors[-1]
-
     def controls(self, preset: Preset) -> tuple[ControlRun, ...]:
         match preset.name:
             case "medium":
@@ -507,8 +503,8 @@ TLA_V1 = Cohort(
 TLA_V2 = Cohort(
     version="tla-v2",
     medium=(V2_MEDIUM_40901, V2_MEDIUM_40902),
-    # The tla-v1 u2000 champion supplies the LARGE baseline and kickstart
-    # teacher. Its native-v3 heuristic tournaments cannot overlay native-v4.
+    # The tla-v1 u2000 champion supplies the LARGE baseline and anchor.
+    # Its native-v3 heuristic tournaments cannot overlay native-v4.
     large=(replace(LARGE_40902, heuristic_tournaments=()),),
     anchors=(LARGE_40902.player(2000),),
     # Worst medium control seed's u351–400 mean (screen-ep2@40901: 9.3% / 4.6%).

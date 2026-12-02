@@ -48,7 +48,6 @@ def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
                     assert re.fullmatch(r"[0-9a-f]{64}", pin.sha256)
                     assert ref.artifact.sha256 == pin.sha256
                     assert ref.artifact.size_bytes == pin.size_bytes > 0
-        assert selected.teacher == selected.large[0].player(2000)
         with pytest.raises(ValueError, match="small has no controls"):
             selected.controls(SMALL)
         assert cohort(version) == selected
@@ -63,7 +62,7 @@ def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
     assert cohort() == replace(v2, version="tla-v3")
 
 
-def test_ledger_names_each_version_and_its_control_runs() -> None:
+def test_ledger_names_a_comparison_and_its_control_runs_for_each_recipe() -> None:
     ledger = Path(tla_trophy_cohort.__file__).with_name("tla_trophy.md").read_text()
     rows = {
         cells[1].strip().strip("`"): cells
@@ -72,10 +71,10 @@ def test_ledger_names_each_version_and_its_control_runs() -> None:
         for cells in (row.split("|"),)
     }
     assert RECIPE_VERSION in rows
-    assert set(rows) == set(COHORTS)
-    for version, selected in COHORTS.items():
-        control_runs = rows[version][7]
-        assert all(
-            f"`{run.experiment}/{run.run}`" in control_runs
-            for run in (*selected.medium, *selected.large)
-        )
+    for cells in rows.values():
+        comparison, control_runs = cells[7].strip().strip("`"), cells[8]
+        assert comparison in COHORTS
+        selected = cohort(comparison)
+        assert set(re.findall(r"`([^`\s]+/[^`\s]+)`", control_runs)) == {
+            f"{run.experiment}/{run.run}" for run in (*selected.medium, *selected.large)
+        }

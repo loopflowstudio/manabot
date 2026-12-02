@@ -14,7 +14,7 @@ from manabot.infra.config import validate_training_model
 from manabot.policy.catalog import fresh_policy_tables
 from manabot.pools import Pool, PoolSplit
 from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy_cohort import LARGE, MEDIUM, SMALL, Preset, cohort
+from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, SMALL, Preset
 import managym
 
 
@@ -116,7 +116,7 @@ def test_kickstart_and_teacher_input_bind_standing_teacher() -> None:
     assert schedule.fade_updates == 200
 
     binding = tla_trophy.teacher_input()
-    teacher = cohort().teacher.checkpoint.artifact
+    teacher = LARGE_40902.player(2000).checkpoint.artifact
     assert binding.name == "teacher"
     assert binding.uri == teacher.uri
     assert binding.sha256 == teacher.sha256
