@@ -169,7 +169,8 @@ Steer from Jack Heart: *"Refactor on the code graph, based on main."* Because ki
 ## Review notes
 
 - Plan-stage concept review (settled): kept `none_of`, `token: bool`, graveyard arrival as arguments, Kleene logic in `impact.rs`, one `object_predicate_source`; required-source verbs; `source_relation: Option<SourceRelation>`; explicit latent-fix tests.
-- Code-stage concept review (2026-12-01): `predicate.rs` needs nothing beyond finding 4. Q1 → (a), Q2 → (a), both taken headless and marked for review. Q3 (release panic vs fail-the-predicate) remains open in `scratch/questions.md`; current choice stands.
+- Code-stage concept review (settled): Q1 → (a) one verb per candidate kind taking `Asker`, built in Pass 4; Q2 → (a) audit-and-stop (deferred above). Q3 (release panic vs fail-the-predicate) stays open in `scratch/questions.md`; current choice stands.
+- Post-Pass-4 concept review (`scratch/concept-review.html`, at `c91e83444`): concepts line up; read from source, nothing run. Three label fixes queued as Pass 5; findings 4 (audit matched by hand) and 5 (`PredicateSource` precomputed answers) are the two deferred findings above. Passed over by the review: merging `Rules` and `SourceNotKept` (loses the greppable audit list) and `SourceNotKept(Slot)` (a slot enum that exists only for a test).
 
 ## Docs
 
@@ -178,4 +179,12 @@ Steer from Jack Heart: *"Refactor on the code graph, based on main."* Because ki
 
 ## Next
 
-Review using `scratch/tour.yaml`. The full debug suite, all-target clippy and paired Engine Budget timing remain for CI. Formatting passes on changed Rust files. The workspace formatting check still reports differences in 11 untouched files.
+**Pass 5 — Asker labels (from the post-Pass-4 review; no gameplay change).** In `managym/src/flow/statics.rs` and callers:
+
+1. Doc comment on each `Asker` variant stating what a caller promises: `Source` (an ability of this exact appearance, live or departed), `Entering`, `Frame` (a rules-made frame has no source), `SourceNotKept` (an ability's predicate read from a store with no source; every use is a slot `definitions.rs` denies), `Rules` (a predicate the engine built itself; never reads a source).
+2. Add `Asker::if_present(Option<ObjectId>)` (`Source` or `SourceNotKept`, documented as "the source left during the game; slot audited") and use it at the seven run-time sites (`payment.rs:612-615` and `:1076`, `mana.rs:3760` and `:5470`, `mana/coupled.rs:678`, `layers.rs:2362`, plus any other `map_or(Asker::SourceNotKept, Asker::Source)`). Bare `SourceNotKept` stays only at stores with no source field. Put the "shares one answer per predicate across sources" reason on `tap_bonuses` (`mana.rs:~5600`) too.
+3. `condition_holds` (`statics.rs:1808-1810`): no `Rules` fallback for an ability's condition. Make `check_intervening_if`'s source an `ObjectId` (all four callers pass `Some`); label what remains of the no-frame `check_condition` fallback `SourceNotKept` via `if_present`, and add any reachable `Condition` predicate slots to `sourceless_predicate_slot` in `managym/cards/tests/cards/definitions.rs`. After this, `Asker::Rules` appears only beside an engine-built predicate literal.
+
+Checks: `cargo fmt` on changed files, focused debug tests (`-p managym-state predicate`, `-p managym-cards --test cards definitions`, the engine tests covering intervening-if and payment), clippy on the engine crate. Gameplay is unchanged, so no digest, pilot or conformance rerun unless the build changes behavior. It teaches whether any authored `Condition` slot is evaluated without its source.
+
+Then review using `scratch/tour.yaml`. The full debug suite, all-target clippy and paired Engine Budget timing remain for CI. The workspace formatting check still reports differences in 11 untouched files.
