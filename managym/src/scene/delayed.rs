@@ -1,9 +1,8 @@
 //! A waiting occurrence owns the condition it matches and the body it will run.
 //! Its object operands join exact rows already projected for the acting viewer.
-use super::{program, rows::Watcher, Arrow, ArrowRole, EventWord, Program, Projection, RowData};
+use super::{program, rows::Watcher, ArrowRole, EventWord, Program, Projection, RowData};
 use crate::{
     agent::action::AgentError, flow::trigger::DelayedTriggerEvent, state::ability::DelayedEvent,
-    state::game_object::ObjectId,
 };
 
 /// Use the printed rule's vocabulary. The exception is earthbend, whose
@@ -58,17 +57,5 @@ impl Projection<'_> {
             }
         }
         Ok(())
-    }
-
-    fn object_arrow(&mut self, source: usize, object: ObjectId, role: ArrowRole) {
-        if let Some(&target) = self.cards.get(&object) {
-            self.scene.arrows.push(Arrow {
-                role: role.word(),
-                source,
-                target,
-                instruction: vec![],
-                operand: 0,
-            });
-        }
     }
 }

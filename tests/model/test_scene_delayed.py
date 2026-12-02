@@ -4,22 +4,14 @@ from dataclasses import replace
 
 import pytest
 import torch
-from torch import Tensor, nn
 
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.scene.input import SceneInput
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
-from tests.fixtures.scene_rows import columns, word
-
-
-def resolve(env: managym.Env) -> None:
-    pay(env)
-    for _ in range(2):
-        choose(env, "Pass priority")
+from tests.fixtures.scene_rows import columns, read_priority, resolve, word
 
 
 def watchers(scene: _Scene) -> list[int]:
@@ -76,28 +68,6 @@ def priority_pair() -> tuple[_Scene, _Scene]:
         assert expiry == [variant("DelayedExpiry::UntilYourNextTurn")]
         pair.append(scene)
     return pair[0], pair[1]
-
-
-def read_priority(
-    policy: ScenePolicy, position: SceneInput[Tensor], watcher: int
-) -> tuple[Tensor, Tensor, Tensor]:
-    """Check both heads' gradients through this occurrence before attention."""
-    inputs: list[Tensor] = []
-    prompts: list[Tensor] = []
-
-    def capture(module: nn.Module, args: tuple[Tensor, ...], output: Tensor) -> None:
-        inputs.append(args[0])
-        prompts.append(output[0, -1].detach())
-
-    with policy.attention.register_forward_hook(capture):
-        logits, value = policy(position)
-    counter_minus_pass = logits[0] - logits[1]
-    for head in (counter_minus_pass, value):
-        (gradient,) = torch.autograd.grad(
-            head, inputs[0], retain_graph=head is counter_minus_pass
-        )
-        assert gradient[0, watcher].norm() > 0
-    return prompts[0], counter_minus_pass.detach(), value.detach()
 
 
 @pytest.mark.parametrize("seed", [609, 611, 612, 613, 614])

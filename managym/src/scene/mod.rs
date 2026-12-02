@@ -6,7 +6,7 @@ mod offers;
 mod rows;
 
 use rows::{
-    ArrowRole, Card, EventWord, OfferRole, Operand, Pending, Permanent, Player, Prompt, PromptKind,
+    Ability, ArrowRole, Card, EventWord, OfferRole, Operand, Permanent, Player, Prompt, PromptKind,
     Row, RowData, RowKind,
 };
 
@@ -16,6 +16,7 @@ use crate::{
     cards::{content_pack::default_content_pack, tokens::rules_tokens},
     flow::{decision::Decision, resolution::stacked_trigger_rule},
     state::{
+        ability::Effect,
         card::CardDefId,
         game_object::{ObjectId, PlayerId, Target},
         stack_object::StackObject,
@@ -109,6 +110,29 @@ impl Projection<'_> {
         index
     }
 
+    /// The program belongs to the current face. A prepared inset and its
+    /// stack copy can both retain their source creature's catalog identity.
+    fn spell_row(
+        &mut self,
+        object: ObjectId,
+        controller: PlayerId,
+        depth: usize,
+        from_prepared: bool,
+        effects: &[Effect],
+    ) -> Result<usize, AgentError> {
+        let card = &self.game.state[object];
+        Ok(self.row(
+            RowData::Spell(rows::Spell {
+                viewer_controls: (controller == self.viewer).into(),
+                stack_depth: depth as i32,
+                is_copy: (!card.is_card()).into(),
+                from_prepared: from_prepared.into(),
+            }),
+            Some(card.definition_id),
+            program(&effects)?,
+        ))
+    }
+
     fn board(&mut self) -> Result<(), AgentError> {
         let game = self.game;
         let seats = [self.viewer, game.next_player(self.viewer)];
@@ -159,6 +183,7 @@ impl Projection<'_> {
         let mut concealed = seats.map(|seat| {
             [ZoneType::Hand, ZoneType::Exile].map(|zone| game.state.zones.size(zone, seat))
         });
+        let mut preparations = Vec::new();
         visit_visible_cards(game, self.viewer, |object, zone| {
             if matches!(zone, ZoneType::Battlefield | ZoneType::Stack) {
                 return;
@@ -172,7 +197,16 @@ impl Projection<'_> {
             }
             let row = self.zone_card(zone, record.owner, Some(record.definition_id));
             self.cards.insert(object, row);
+            if let Some(source) = game.preparation_source(object) {
+                preparations.push((row, object, source));
+            }
         });
+        for (row, object, source) in preparations {
+            self.scene.rows[row]
+                .programs
+                .push(program(&game.state[object].spell_effects)?);
+            self.object_arrow(row, source, ArrowRole::PreparedBy);
+        }
         for (seat, counts) in seats.into_iter().zip(concealed) {
             for (zone, count) in [ZoneType::Hand, ZoneType::Exile].into_iter().zip(counts) {
                 for _ in 0..count {
@@ -182,27 +216,33 @@ impl Projection<'_> {
         }
         // Allocate all occurrences first: a target may itself be a stack row.
         for (depth, item) in game.state.stack_objects.iter().rev().enumerate() {
-            let pending = Pending {
+            let pending = Ability {
                 viewer_controls: (item.controller() == self.viewer).into(),
                 stack_depth: (depth + 1) as i32,
             };
-            let (data, body) = match item {
-                StackObject::Spell(s) => (
-                    RowData::Spell(pending),
-                    program(&game.state[s.object].spell_effects_for_modes(&s.chosen_modes))?,
-                ),
-                StackObject::TriggeredAbility(t) => (
+            let row = match item {
+                StackObject::Spell(s) => {
+                    let row = self.spell_row(
+                        s.object,
+                        s.controller,
+                        depth + 1,
+                        s.from_prepared,
+                        &game.state[s.object].spell_effects_for_modes(&s.chosen_modes),
+                    )?;
+                    self.cards.insert(s.object, row);
+                    row
+                }
+                StackObject::TriggeredAbility(t) => self.row(
                     RowData::Ability(pending),
+                    Some(t.source_definition_id),
                     program(&stacked_trigger_rule(t).shown(Some(&t.chosen_modes)))?,
                 ),
-                StackObject::ActivatedAbility(a) => {
-                    (RowData::Ability(pending), program(&a.effects)?)
-                }
+                StackObject::ActivatedAbility(a) => self.row(
+                    RowData::Ability(pending),
+                    Some(a.source_definition_id),
+                    program(&a.effects)?,
+                ),
             };
-            let row = self.row(data, Some(item.source_definition_id()), body);
-            if let StackObject::Spell(spell) = item {
-                self.cards.insert(spell.object, row);
-            }
             self.targets.insert(item.as_target(), row);
         }
         for item in game.state.stack_objects.iter() {
@@ -272,6 +312,18 @@ impl Projection<'_> {
         );
         self.targets.insert(target, row);
         row
+    }
+
+    fn object_arrow(&mut self, source: usize, object: ObjectId, role: ArrowRole) {
+        if let Some(&target) = self.cards.get(&object) {
+            self.scene.arrows.push(Arrow {
+                role: role.word(),
+                source,
+                target,
+                instruction: vec![],
+                operand: 0,
+            });
+        }
     }
 
     fn bind(

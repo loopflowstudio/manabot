@@ -25,7 +25,8 @@ macro_rules! words {
 words!(ArrowRole {
     Target,
     Watches,
-    Remembers
+    Remembers,
+    PreparedBy
 });
 words!(EventWord { DiesOrIsExiled });
 words!(PromptKind {
@@ -40,6 +41,7 @@ words!(PromptKind {
 });
 words!(OfferRole {
     Cast,
+    CastPrepared,
     Land,
     Pass,
     Activate,
@@ -126,7 +128,13 @@ columns!(Card {
     zone: ZONE,
     viewer_owns: FLAG
 });
-columns!(Pending {
+columns!(Spell {
+    viewer_controls: FLAG,
+    stack_depth: RANK,
+    is_copy: FLAG,
+    from_prepared: FLAG
+});
+columns!(Ability {
     viewer_controls: FLAG,
     stack_depth: RANK
 });
@@ -159,8 +167,8 @@ row_types!(
     Player(Player),
     Permanent(Permanent),
     Card(Card),
-    Spell(Pending),
-    Ability(Pending),
+    Spell(Spell),
+    Ability(Ability),
     DelayedTrigger(Watcher),
     Prompt(Prompt)
 );

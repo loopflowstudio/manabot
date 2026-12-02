@@ -469,7 +469,7 @@ impl Game {
             .map(|cast| cast.route.unwrap_or(PlayRoute::Hand))
     }
 
-    fn selected_priority_cast(
+    pub(crate) fn selected_priority_cast(
         &self,
         player: PlayerId,
         object: ObjectId,

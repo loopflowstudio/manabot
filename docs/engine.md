@@ -1806,6 +1806,13 @@ is exiled as it leaves the stack. Both facts belong to the cast, so a copy of
 the spell has neither. Observations, the v11 stack row (`from_prepared`,
 `flashback`), the text and Academy's stack entries show them to both viewers.
 
+In the experimental Scene input, a prepared Soul Tether in exile carries its
+spell text and links to the permanent that prepared it. Its cast offer focuses
+that exile copy. When Codie's trigger resolves, the original and the new stack
+copy both show the instruction to create a Heartwood token. Only the original
+has `from_prepared`. If the original was countered first, Codie still copies
+the spell as it last existed on the stack.
+
 Entry replacements supply instructions for the new object, rather than facts
 carried from the old one. An "enters as a copy" choice (CR 614.1c) supplies
 copiable values before the other entry replacements are considered (CR

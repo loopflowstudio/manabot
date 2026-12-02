@@ -1,6 +1,6 @@
 //! Resolve each published action against the decision that offered it.
 use super::{
-    program, Instructions, Offer, OfferRole, Operand, Pending, Program, Projection, PromptKind,
+    program, Ability, Instructions, Offer, OfferRole, Operand, Program, Projection, PromptKind,
     RowData,
 };
 use crate::{
@@ -8,13 +8,12 @@ use crate::{
     flow::{
         combat::AttackTarget,
         decision::{Decision, SpendCompletion},
-        game::PendingChoice,
+        game::{CastChoices, PendingChoice},
         payment::Operation,
     },
     state::{
         ability::Modes,
-        card::PrintedCharacteristics,
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, ObjectKind, PlayerId, Target},
         mana::{Color, ManaCost},
     },
 };
@@ -47,7 +46,7 @@ impl Projection<'_> {
         program: Program,
     ) -> usize {
         self.row(
-            RowData::Ability(Pending {
+            RowData::Ability(Ability {
                 viewer_controls: (player == self.viewer).into(),
                 stack_depth: 0,
             }),
@@ -60,17 +59,17 @@ impl Projection<'_> {
         &mut self,
         object: ObjectId,
         player: PlayerId,
-        face: &PrintedCharacteristics,
+        cast: CastChoices,
         chosen: &[usize],
     ) -> Result<usize, AgentError> {
-        let row = self.row(
-            RowData::Spell(Pending {
-                viewer_controls: (player == self.viewer).into(),
-                stack_depth: 0,
-            }),
-            Some(self.game.state[object].definition_id),
-            program(&face.spell_effects_for_modes(chosen))?,
-        );
+        let face = cast.spell(&self.game.state[object]);
+        let row = self.spell_row(
+            object,
+            player,
+            0,
+            cast.from_prepared,
+            &face.spell_effects_for_modes(chosen),
+        )?;
         self.scene.about = Some(row);
         Ok(row)
     }
@@ -147,7 +146,7 @@ impl Projection<'_> {
                             Operation::Spell(s) => {
                                 let face = s.cast.spell(&game.state[s.object]);
                                 let source =
-                                    self.announce(s.object, *player, face, &s.chosen_modes)?;
+                                    self.announce(s.object, *player, s.cast, &s.chosen_modes)?;
                                 self.bind(
                                     source,
                                     &Instructions::spell(face, &s.chosen_modes),
@@ -277,12 +276,12 @@ impl Projection<'_> {
                 _,
             ) => {
                 let face = cast.spell(&game.state[*object]);
-                self.announce(*object, *player, face, chosen_modes)?;
+                self.announce(*object, *player, *cast, chosen_modes)?;
                 self.modes(actions, face.spell_modes().expect("announced modes"))
             }
             (Some(PendingChoice::ChooseTargets { targeting: t, .. }), _) => {
                 let face = t.cast.spell(&game.state[t.object]);
-                let source = self.announce(t.object, t.player, face, &t.chosen_modes)?;
+                let source = self.announce(t.object, t.player, t.cast, &t.chosen_modes)?;
                 let text = Instructions::spell(face, &t.chosen_modes);
                 self.bind(source, &text, &t.chosen, &t.chosen_req_indices)?;
                 self.choose_target(actions, &text, t.requirement_index)
@@ -360,25 +359,33 @@ impl Projection<'_> {
                         Action::CastSpell {
                             object,
                             profile,
-                            route: None,
-                            ..
+                            route,
+                            player,
                         }
                         | Action::PlayLand {
                             object,
                             profile,
-                            route: None,
-                            ..
+                            route,
+                            player,
                         } => {
-                            let face = crate::cards::content_pack::spell_face(
-                                &game.state[*object],
-                                *profile,
-                            )
-                            .ok_or_else(|| unsupported(a))?;
-                            let role = if matches!(a, Action::CastSpell { .. }) {
-                                OfferRole::Cast
-                            } else {
-                                OfferRole::Land
+                            let card = &game.state[*object];
+                            let role = match a {
+                                Action::CastSpell { .. }
+                                    if card.kind() == ObjectKind::SpellCopy
+                                        && game
+                                            .selected_priority_cast(
+                                                *player, *object, *profile, *route,
+                                            )?
+                                            .from_prepared =>
+                                {
+                                    OfferRole::CastPrepared
+                                }
+                                Action::CastSpell { route: None, .. } => OfferRole::Cast,
+                                Action::PlayLand { route: None, .. } => OfferRole::Land,
+                                _ => return Err(unsupported(a)),
                             };
+                            let face = crate::cards::content_pack::spell_face(card, *profile)
+                                .ok_or_else(|| unsupported(a))?;
                             (
                                 role,
                                 program(&face.spell_effects)?,
