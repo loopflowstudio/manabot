@@ -1,4 +1,4 @@
-at: bbbbd6941977b46e217a2ec89ac41feddb3be2f0
+at: 03bcdda6c269585e30be39fcb63b61d97542dd0e
 first:
   - path: docs/development.md
     why: Worktree setup, local verification and integrated budget checks
@@ -15,13 +15,15 @@ first:
   - path: scripts/card_tests.py
     why: Required witnesses and active Cargo target ownership
   - path: scripts/verify_plan.py
-    why: Support edits join shared and focused card routing
+    why: Shared rules and state select every card target
+  - path: .github/ci/select-tests.sh
+    why: Developer tools select their Python Unit tests
   - path: .github/workflows/ci.yml
     why: Nextest, the guard and upload share one report path
   - path: tests/infra/test_verify_plan.py
-    why: Helper regressions, witness deletion and valid target moves
+    why: Cross-set rule failures and card target ownership
   - path: tests/infra/test_ci_selection.py
-    why: The Rust job routes one report to each consumer
+    why: Tool routing and a shared Rust job report
   - path: .lf/skills/implement.md
     why: Focused verification during each implementation pass
   - path: managym/src/extension.rs
@@ -55,3 +57,5 @@ hide:
     why: Generated workspace compile samples
   - path: docs/benchmarks/worktree-seeding.json
     why: Generated checkout and cache samples
+  - path: docs/benchmarks/seeded-verify-plan.json
+    why: Timing and test counts summarized in the rebuild report
