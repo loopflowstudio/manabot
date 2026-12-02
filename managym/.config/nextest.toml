@@ -1,5 +1,4 @@
-# cargo-nextest configuration for the managym workspace. CI runs
-# `cargo nextest run --profile ci`; `cargo test` remains equivalent locally.
+# The verifier and GitHub Actions run the ci profile with a fresh nextest store.
 
 [profile.ci]
 # Report every failure in one run rather than stopping at the first.

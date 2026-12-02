@@ -335,6 +335,67 @@ def test_last_snapshot_capacity_error_leaves_the_batch_untouched(
         vector.close()
 
 
+def test_rejected_slot_output_keeps_games_and_recording_cursor(tmp_path: Path) -> None:
+    reject = getattr(managym.VectorEnv, "_reject_staged_slot_load", None)
+    if reject is None:
+        pytest.skip("slot output injection requires a debug extension")
+
+    cursor = tmp_path / "journal.jsonl"
+    space = ObservationSpace()
+    buffers = step_buffers(2)
+    with closing(
+        RecordedVectorEnv(num_envs=2, seed=42, threads=2, journal_path=cursor)
+    ) as vector:
+        vector.set_observation_layout(buffers, layout=space.layout)
+        vector.reset_all_into_buffers(setup())
+        vector.step_into_buffers([0, 0])
+        # A leaked opening write would zero these before the second slot rejects.
+        buffers["rewards"][:] = [1.0, -1.0]
+        buffers["terminated"][:] = 1
+        buffers["truncated"][:] = 1
+        outcomes = {name: value.copy() for name, value in buffers.items()}
+        rows = vector.observation_rows()
+        games = vector.state_digests()
+        seeds = vector.next_fresh_seeds()
+        recorded = read_record(cursor).games
+        assert all(game.actions == [0] for game in recorded)
+        requests = [
+            managym.SlotLoad.fresh(1, list(reversed(setup()))),
+            managym.SlotLoad.fresh(0),
+        ]
+
+        def reject_load(
+            native: managym.VectorEnv,
+            requests: list[managym.SlotLoad],
+            *,
+            isolated: bool,
+        ) -> list[managym.SlotLoadResult]:
+            assert not isolated
+            return reject(native, requests)
+
+        with patch.object(managym.VectorEnv, "load_slots_into_buffers", reject_load):
+            with pytest.raises(RuntimeError, match="slot output staging rejected"):
+                vector.load_slots_into_buffers(requests)
+        assert vector.observation_rows() == rows
+        assert vector.state_digests() == games
+        assert vector.next_fresh_seeds() == seeds == [44, 45]
+        for name, before in outcomes.items():
+            np.testing.assert_array_equal(buffers[name], before, err_msg=name)
+        after = read_record(cursor)
+        assert after.boundary is not None and after.boundary.phase == "ready"
+        assert after.games == recorded
+
+        loaded = vector.load_slots_into_buffers(requests)
+        assert [(entry.slot, entry.seed) for entry in loaded] == [(1, 45), (0, 44)]
+        assert vector.next_fresh_seeds() == [46, 47]
+        assert vector.state_digests() != games
+        (batch, first), (other, second) = vector.observation_rows()
+        assert batch is other and (first, second) == (0, 1)
+        assert all(not values.any() for values in buffers.values())
+        current = read_record(cursor).games
+        assert [(game.seed, game.actions) for game in current] == [(44, []), (45, [])]
+
+
 def test_detached_masked_capture_from_threaded_recording_vector() -> None:
     space = ObservationSpace()
     vector = RecordedVectorEnv(num_envs=4, seed=42, threads=2)

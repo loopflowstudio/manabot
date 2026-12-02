@@ -37,7 +37,6 @@ impl FloatSlab {
         self.0.len() * FLOATS_PER_BLOCK
     }
 
-    #[cfg(feature = "python")]
     pub fn raw_parts(&mut self) -> (*mut f32, usize) {
         (self.0.as_mut_ptr().cast(), self.element_count())
     }

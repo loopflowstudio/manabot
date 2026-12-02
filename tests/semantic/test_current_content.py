@@ -15,8 +15,10 @@ from manabot.verify.text_observation import keep_opening_hands
 import managym
 from managym.decision import Command, DecisionFrame, Observation
 from managym.experience_projection import describe_actions, serialize_observation
+from scripts.refresh_card_fixture import registered_names
 
-CONTENT_ROOT = Path(__file__).resolve().parents[2] / "content/semantic"
+REPO = Path(__file__).resolve().parents[2]
+CONTENT_ROOT = REPO / "content/semantic"
 SETUPS = json.loads((CONTENT_ROOT / "current/setups.json").read_text())
 
 
@@ -63,6 +65,31 @@ def test_the_world_is_the_only_content_pool() -> None:
     for name in ("missing-pack", "tla-baseline-v1"):
         with pytest.raises(ValueError, match="unknown content pool"):
             managym.content_pool(name)
+
+
+def test_world_pool_reports_registered_kind_and_fixture() -> None:
+    rows = {
+        row["registry_name"]: row
+        for row in managym.content_pool("world")["definitions"]
+    }
+    for name, kind, fixture in (
+        ("Lightning Bolt", "card", False),
+        ("Kelp Hollow", "card", True),
+        ("Tidal Haven", "back_face", True),
+        ("Ragnarok, Divine Deliverance", "meld_result", False),
+        ("Ally Token", "token", False),
+        ("Emblem — Vivien Reid", "emblem", False),
+    ):
+        assert (rows[name]["kind"], rows[name]["fixture"]) == (kind, fixture)
+    ragnarok = rows["Ragnarok, Divine Deliverance"]
+    assert ragnarok["card_def_id"] == 1249
+    assert ragnarok["eligibility"] == "unsupported"
+    assert ragnarok["reason"] == "A meld result formed on the battlefield"
+
+
+def test_scryfall_refresh_selects_the_conformance_snapshot_names() -> None:
+    snapshot = REPO / "managym/tests/fixtures/scryfall_cards.json"
+    assert registered_names() == sorted(json.loads(snapshot.read_text()))
 
 
 @pytest.mark.parametrize(
@@ -194,7 +221,7 @@ def test_baseline_card_executes_shared_commands_and_forks_with_learning_and_acad
     for ordinal in range(12):
         view = env.observation_for_player(0)
         names = [perm.characteristics.name for perm in view.agent_permanents]
-        if "Treetop Freedom Fighters" in names and "Ally" in names:
+        if "Treetop Freedom Fighters" in names and "Ally Token" in names:
             break
         frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
         offer = frame.find_verb("pass_priority")
@@ -208,5 +235,5 @@ def test_baseline_card_executes_shared_commands_and_forks_with_learning_and_acad
     assert not projection.opaque_identity_valid.any()
     academy = serialize_observation(view)
     battlefield = academy["agent"]["battlefield"]
-    assert sum(row["name"] == "Ally" for row in battlefield) == 1
+    assert sum(row["name"] == "Ally Token" for row in battlefield) == 1
     assert any(row["name"] == "Treetop Freedom Fighters" for row in battlefield)

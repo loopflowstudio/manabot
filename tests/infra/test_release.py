@@ -51,9 +51,13 @@ def test_release_projects_preserve_native_paths_and_runtime_data(
     engine_config = tomllib.loads((engine / "pyproject.toml").read_text())
     assert engine_config["tool"]["maturin"]["module-name"] == "managym._managym"
     assert engine_config["tool"]["maturin"]["python-source"] == "."
+    native_manifest = engine / engine_config["tool"]["maturin"]["manifest-path"]
+    assert (
+        tomllib.loads(native_manifest.read_text())["lib"]["path"] == "src/extension.rs"
+    )
     for name in (
         "Cargo.toml",
-        "extension.rs",
+        "src/extension.rs",
         "src/Cargo.toml",
         "src/lib.rs",
         "src/bin/semantic_conformance.rs",
@@ -61,6 +65,14 @@ def test_release_projects_preserve_native_paths_and_runtime_data(
         "state/src/lib.rs",
         "cards/Cargo.toml",
         "cards/src/lib.rs",
+        "cards/src/lea.rs",
+        "cards/src/tokens.rs",
+        "cards/sets/h_l/Cargo.toml",
+        "cards/sets/h_l/src/lib.rs",
+        "cards/shared/Cargo.toml",
+        "cards/shared/src/lib.rs",
+        "cards/tokens/Cargo.toml",
+        "cards/tokens/src/lib.rs",
     ):
         assert (engine / "managym" / name).read_bytes() == (
             ROOT / "managym" / name
@@ -103,12 +115,15 @@ def test_release_requires_matching_tag_and_notes(
     (tmp_path / "pyproject.toml").write_text(
         '[project]\nversion = "9.9.9"\ndependencies = ["managym==9.9.9"]\n'
     )
-    (tmp_path / "managym/Cargo.toml").write_text('[package]\nversion = "9.9.9"\n')
+    (tmp_path / "managym/Cargo.toml").write_text(
+        "[package]\nversion.workspace = true\n"
+        '[workspace]\nmembers = ["cards/sets/*"]\n'
+        '[workspace.package]\nversion = "9.9.9"\n'
+    )
     (tmp_path / "managym/pyproject.toml").write_text('[project]\nversion = "9.9.9"\n')
-    for crate in ("src", "state", "cards"):
-        path = tmp_path / "managym" / crate / "Cargo.toml"
-        path.parent.mkdir()
-        path.write_text('[package]\nversion = "9.9.9"\n')
+    member = tmp_path / "managym/cards/sets/tla/Cargo.toml"
+    member.parent.mkdir(parents=True)
+    member.write_text("[package]\nversion.workspace = true\n")
     monkeypatch.setattr(module, "ROOT", tmp_path)
     with pytest.raises(ValueError, match="release/v9.9.9/NOTES.md"):
         module.check(None)
@@ -155,6 +170,7 @@ def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
                 if project == "managym":
                     archive.writestr("managym/_managym.cpython.so", b"native fixture")
                     archive.writestr("managym/Cargo.lock", "# lockfile fixture\n")
+                    archive.writestr("managym/src/extension.rs", "// fixture\n")
                     archive.writestr(
                         "managym/src/flow/mana/tests/manual_payment.rs", "// fixture\n"
                     )
@@ -178,6 +194,7 @@ def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
                     contents.append(("academy/__init__.py", ""))
                 contents.extend(
                     [
+                        ("managym/src/extension.rs", "// fixture\n"),
                         (
                             "managym/src/flow/mana/tests/manual_payment.rs",
                             "// fixture\n",
@@ -220,6 +237,7 @@ def test_engine_artifacts_reject_the_top_level_academy_shim(
     ("path", "error"),
     [
         ("managym/Cargo.lock", "provenance lockfile"),
+        ("managym/src/extension.rs", "missing engine sources"),
         ("managym/src/flow/mana/tests/manual_payment.rs", "missing engine sources"),
     ],
 )
@@ -387,39 +405,33 @@ def test_incomplete_github_release_fails(
 
 
 @pytest.mark.parametrize(
-    "path",
+    ("path", "contents"),
     [
-        "managym/pyproject.toml",
-        "managym/Cargo.toml",
-        "managym/src/Cargo.toml",
-        "managym/state/Cargo.toml",
-        "managym/cards/Cargo.toml",
+        ("managym/pyproject.toml", '[project]\nversion = "9.9.9"\n'),
+        (
+            "managym/Cargo.toml",
+            '[workspace]\nmembers = []\n[workspace.package]\nversion = "9.9.9"\n',
+        ),
+        ("managym/cards/sets/fra/Cargo.toml", '[package]\nversion = "9.9.9"\n'),
     ],
 )
 def test_each_package_version_must_match(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, path: str, contents: str
 ) -> None:
-    for name in (
-        "pyproject.toml",
-        "managym/pyproject.toml",
-        "managym/Cargo.toml",
-        "managym/src/Cargo.toml",
-        "managym/state/Cargo.toml",
-        "managym/cards/Cargo.toml",
-    ):
-        target = tmp_path / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text((ROOT / name).read_text())
-    target = tmp_path / path
-    version = tomllib.loads((tmp_path / "pyproject.toml").read_text())["project"][
-        "version"
-    ]
-    target.write_text(
-        target.read_text().replace(f'version = "{version}"', 'version = "9.9.9"')
+    member = tmp_path / "managym/cards/sets/fra/Cargo.toml"
+    member.parent.mkdir(parents=True)
+    member.write_text("[package]\nversion.workspace = true\n")
+    (tmp_path / "pyproject.toml").write_text('[project]\nversion = "1.2.3"\n')
+    (tmp_path / "managym/pyproject.toml").write_text('[project]\nversion = "1.2.3"\n')
+    (tmp_path / "managym/Cargo.toml").write_text(
+        "[package]\nversion.workspace = true\n"
+        '[workspace]\nmembers = ["cards/sets/*"]\n'
+        '[workspace.package]\nversion = "1.2.3"\n'
     )
+    (tmp_path / path).write_text(contents)
     module = _load("check")
     monkeypatch.setattr(module, "ROOT", tmp_path)
-    with pytest.raises(ValueError, match="versions must match"):
+    with pytest.raises(ValueError, match=f"versions must match: {path}"):
         module.check(None)
 
 

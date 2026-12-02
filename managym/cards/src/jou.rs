@@ -1,4 +1,5 @@
 //! Journey into Nyx.
+use managym_cards_shared::temple;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, PlayerSelector, TargetSpec, TriggerCondition, TurnStep,
@@ -7,8 +8,6 @@ use managym_state::{
     mana::ManaCost,
     predicate::CardPredicate,
 };
-
-use super::ths::temple;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
@@ -75,10 +74,7 @@ fn banishing_light() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![Ability::enters(vec![Effect::exile_until_source_leaves(
                 TargetSpec::PermanentOpponentControls {
-                    predicate: CardPredicate {
-                        not_card_types: vec![CardType::Land],
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::nonland(),
                 },
                 1,
             )])],

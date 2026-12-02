@@ -15,7 +15,7 @@ test('installed Academy plays and opens its recorded decisions', async ({ page }
   let heldArtUrl = '';
   page.on('close', () => releaseArt());
   page.on('requestfinished', request => { if (request.url() === heldArtUrl) artFinished = true; });
-  await page.route('**/api/card-art/art/*.jpg', async route => {
+  await page.route('**/api/card-art/art/*.jpg?of=*', async route => {
     heldArtUrl = route.request().url();
     artRequested = true;
     await artGate;

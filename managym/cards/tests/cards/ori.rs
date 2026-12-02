@@ -375,9 +375,14 @@ fn dwynens_elite_makes_an_elf_warrior_with_another_elf() {
     let mut s = five_color_setup(&["Dwynen's Elite", "Llanowar Elves"]);
     s.force_permanent_on_battlefield(1, "Llanowar Elves");
     enter_and_settle(&mut s, "Dwynen's Elite");
-    assert!(s.battlefield_permanents_named(0, "Elf Warrior").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Elf Warrior Token")
+        .is_empty());
     enter_and_settle(&mut s, "Dwynen's Elite");
-    assert_eq!(s.battlefield_permanents_named(0, "Elf Warrior").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Elf Warrior Token").len(),
+        1
+    );
 }
 
 /// Each offered prefix must extend to an optimum. With three attackers and

@@ -1,18 +1,26 @@
 # Keep the target inline. Maturin prunes [lib] when the staged Python package
-# and Rust crate share a directory, even though it archives extension.rs.
-lib = { name = "managym", path = "extension.rs", crate-type = ["cdylib", "rlib"] }
+# and Rust crate share a directory, even though it archives src/extension.rs.
+lib = { name = "managym", path = "src/extension.rs", crate-type = ["cdylib", "rlib"] }
 
 [package]
 name = "managym"
-version = "0.3.1"
-edition = "2021"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 
 # This crate links the engine and its CardSets provider, managym_card_sets.
 # The engine library depends only on the rules types within this workspace.
 [workspace]
-members = ["src", "state", "cards"]
+members = ["src", "state", "cards", "cards/shared", "cards/tokens", "cards/sets/*", "tests/support"]
 default-members = [".", "src", "state", "cards"]
+
+[workspace.package]
+version = "0.3.1"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+pyo3 = { version = "0.22", features = ["extension-module"] }
 
 # Keep ordinary builds cacheable in short-lived worktrees. Both dev and test
 # keep file and line debugging, debug assertions and overflow checks. Test
@@ -30,12 +38,9 @@ incremental = false
 [profile.test.package.managym-cards]
 incremental = true
 
-[profile.test.package.managym]
-incremental = true
-
 [features]
 default = ["mimalloc"]
-python = ["managym-engine/python"]
+python = ["managym-engine/python", "dep:pyo3", "dep:serde", "dep:serde_json", "dep:sha2"]
 benchmark = ["fixtures", "managym-engine/benchmark"]
 fixtures = ["managym-engine/fixtures"]
 mimalloc = ["managym-engine/mimalloc"]
@@ -79,11 +84,18 @@ test = true
 managym-cards = { path = "cards" }
 managym-engine = { path = "src", default-features = false }
 
+pyo3 = { workspace = true, optional = true }
+serde = { version = "1", features = ["derive", "rc"], optional = true }
+serde_json = { version = "1", optional = true }
+sha2 = { version = "0.10", optional = true }
+
 [dev-dependencies]
 blake3 = "1"
+managym-test-support = { path = "tests/support" }
 rand = "0.8"
 rand_chacha = "0.3"
 schemars = "1"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 sha2 = "0.10"
+syn = { version = "2", features = ["full"] }

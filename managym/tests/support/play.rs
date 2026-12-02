@@ -22,8 +22,9 @@ use managym::{
         zone::ZoneType,
     },
 };
+use managym_engine as managym;
 
-use crate::support::{
+use crate::{
     game::{
         clear_hand, five_color_setup, five_color_unfunded_setup, force_lands,
         force_new_card_in_hand, move_to_hand, Scenario,
@@ -873,7 +874,7 @@ pub fn enter_and_settle(s: &mut Scenario, name: &str) -> ObjectId {
 /// library appearance; `now` follows it to the battlefield.
 pub fn enter_until_target(s: &mut Scenario, name: &str) -> ObjectId {
     let id = library_card(s, 0, name);
-    crate::support::game::move_card(s, id, ZoneType::Battlefield);
+    crate::game::move_card(s, id, ZoneType::Battlefield);
     s.game_mut().scenario_refresh_priority().unwrap();
     pass_until(s, ActionSpaceKind::ChooseTarget);
     id
@@ -881,7 +882,7 @@ pub fn enter_until_target(s: &mut Scenario, name: &str) -> ObjectId {
 
 /// Resolve any triggers from moving the card to its destination.
 pub fn move_and_settle(s: &mut Scenario, id: ObjectId, zone: ZoneType) -> ObjectId {
-    crate::support::game::move_card(s, id, zone);
+    crate::game::move_card(s, id, zone);
     s.game_mut().scenario_refresh_priority().unwrap();
     if !s.game().state.pending_triggers.is_empty() {
         s.pass_priority();
@@ -1057,7 +1058,7 @@ pub fn counter_stacked_ability(s: &mut Scenario) {
             ..Default::default()
         });
     activate(s, source, 0);
-    assert!(crate::support::inspect::offered_targets(s).contains(&top));
+    assert!(crate::inspect::offered_targets(s).contains(&top));
     assert!(s.choose_target(top));
     settle(s);
 }

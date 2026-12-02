@@ -48,11 +48,11 @@ def _test_functions(path: Path) -> list[tuple[str, set[str]]]:
 def coverage() -> list[CardCoverage]:
     cards: dict[str, CardCoverage] = {}
     for row in content_pool(WORLD_POOL)["definitions"]:
-        if row["key"] is None:  # a rules fixture, not a printed card
+        if row["fixture"] or row["kind"] != "card":
             continue
-        set_code = row["key"].split(".")[0]
-        if set_code == "token":
-            continue
+        key = row["key"]
+        assert key is not None, f"Printed card lacks a key: {row['registry_name']}"
+        set_code = key.partition(".")[0]
         cards[row["registry_name"]] = CardCoverage(
             name=row["registry_name"],
             set_code=set_code,

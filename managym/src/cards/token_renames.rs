@@ -216,10 +216,69 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "flying", None),
     (Field, "deathtouch", None),
     (Field, "combat", None),
+    // Source relations and composed exclusions replace these predicate fields.
+    (Field, "namesake", None),
+    (Field, "chosen_subtype", None),
+    (Field, "chosen_name", None),
+    (Field, "not_flying", None),
+    (Field, "not_subtypes", None),
+    (Field, "not_card_types", None),
+    (Field, "nonbasic", None),
+    (Field, "nonlegendary", None),
+    // MTG-612: unnamed tokens with several subtypes; one-subtype names stay
+    // live as subtype text.
+    (Text, "Cat Beast", Some("Cat Beast Token")),
+    (Text, "Dwarf Berserker", Some("Dwarf Berserker Token")),
+    (Text, "Elf Warrior", Some("Elf Warrior Token")),
+    (Text, "Human Soldier", Some("Human Soldier Token")),
+    (Text, "Phyrexian Goblin", Some("Phyrexian Goblin Token")),
 ];
 
-pub const RECORDS: &[(&str, &str, Option<&str>)] =
-    &[("token", "Modification::ControlChanged", None)];
+pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
+    ("token", "Modification::ControlChanged", None),
+    // MTG-612: an unnamed token is named for its subtypes plus "Token" (CR 111.4).
+    ("name", "Ally", Some("Ally Token")),
+    ("name", "Bat", Some("Bat Token")),
+    ("name", "Bear", Some("Bear Token")),
+    ("name", "Beast", Some("Beast Token")),
+    ("name", "Cat", Some("Cat Token")),
+    ("name", "Cat Beast", Some("Cat Beast Token")),
+    ("name", "Clue", Some("Clue Token")),
+    ("name", "Dog", Some("Dog Token")),
+    ("name", "Dragon", Some("Dragon Token")),
+    ("name", "Drake", Some("Drake Token")),
+    ("name", "Dwarf Berserker", Some("Dwarf Berserker Token")),
+    ("name", "Elemental", Some("Elemental Token")),
+    ("name", "Elf", Some("Elf Token")),
+    ("name", "Elf Warrior", Some("Elf Warrior Token")),
+    ("name", "Faerie", Some("Faerie Token")),
+    ("name", "Fish", Some("Fish Token")),
+    ("name", "Food", Some("Food Token")),
+    ("name", "Fractal", Some("Fractal Token")),
+    ("name", "Goblin", Some("Goblin Token")),
+    ("name", "Heartwood", Some("Heartwood Token")),
+    ("name", "Human", Some("Human Token")),
+    ("name", "Human Soldier", Some("Human Soldier Token")),
+    ("name", "Illusion", Some("Illusion Token")),
+    ("name", "Inkling", Some("Inkling Token")),
+    ("name", "Insect", Some("Insect Token")),
+    ("name", "Jace", Some("Jace Token")),
+    ("name", "Knight", Some("Knight Token")),
+    ("name", "Leviathan", Some("Leviathan Token")),
+    ("name", "Monk", Some("Monk Token")),
+    ("name", "Ninja", Some("Ninja Token")),
+    ("name", "Phyrexian Goblin", Some("Phyrexian Goblin Token")),
+    ("name", "Powerstone", Some("Powerstone Token")),
+    ("name", "Rabbit", Some("Rabbit Token")),
+    ("name", "Raccoon", Some("Raccoon Token")),
+    ("name", "Rat", Some("Rat Token")),
+    ("name", "Saproling", Some("Saproling Token")),
+    ("name", "Soldier", Some("Soldier Token")),
+    ("name", "Spirit", Some("Spirit Token")),
+    ("name", "Treasure", Some("Treasure Token")),
+    ("name", "Villain", Some("Villain Token")),
+    ("name", "Zombie", Some("Zombie Token")),
+];
 
 // MTG-504, pre-0.3.0. These symbols also had synthetic record-name keys.
 // Keep this ledger independent of the live runtime projection's registrations.
@@ -697,6 +756,12 @@ pub fn record_renames() -> Vec<(&'static str, String, Option<&'static str>)> {
         .iter()
         .copied()
         .chain(content_names().iter().map(|name| (Text, name.as_str())))
+        .chain(
+            RECORDS
+                .iter()
+                .filter(|&&(namespace, ..)| namespace == "name")
+                .map(|&(_, old, _)| (Text, old)),
+        )
         .map(|(kind, name)| format!("execution/{}/{name}", kind as u16))
         .collect();
     RECORDS
@@ -779,5 +844,33 @@ mod tests {
                     && name == synthetic
                     && successor.is_none()));
         }
+    }
+
+    #[test]
+    fn unnamed_token_names_carry_their_learned_vectors_to_the_token_name() {
+        let records = record_names();
+        let renames = record_renames();
+        for (old, new) in [("Ally", "Ally Token"), ("Elf Warrior", "Elf Warrior Token")] {
+            assert!(records
+                .iter()
+                .all(|r| !(r.namespace == RecordNamespace::Name && r.name == old)));
+            assert!(records
+                .iter()
+                .any(|r| r.namespace == RecordNamespace::Name && r.name == new));
+            assert!(renames
+                .iter()
+                .any(|(space, name, successor)| *space == "name"
+                    && name == old
+                    && *successor == Some(new)));
+            let synthetic = format!("execution/6/{old}");
+            assert!(renames
+                .iter()
+                .any(|(space, name, successor)| *space == "token"
+                    && *name == synthetic
+                    && successor.is_none()));
+        }
+        assert!(
+            token_renames().any(|entry| entry == (Text, "Elf Warrior", Some("Elf Warrior Token")))
+        );
     }
 }

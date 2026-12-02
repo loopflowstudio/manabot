@@ -1,19 +1,20 @@
 <script lang="ts">
-  /** A small art crop of a named card, for the stack and the recap; decorative beside its name. */
+  /** A small art crop of a named card, for the stack and the recap; decorative beside its name. Without a name it stays blank. */
   import { artUrl, loadArt } from '$lib/card-art';
 
-  let { name }: { name: string } = $props();
-  const url = $derived(artUrl(name));
+  let { name }: { name: string | null } = $props();
+  const url = $derived(name === null ? null : artUrl(name));
   let loaded = $state<string | null>(null);
   $effect(() => {
     const requested = url;
+    if (requested === null || name === null) return;
     let active = true;
     void loadArt(requested, name).then(ok => { if (active && ok) loaded = requested; });
     return () => { active = false; };
   });
 </script>
 
-<span class="thumb" aria-hidden="true" style:background-image={loaded === url ? `url('${url}')` : undefined}></span>
+<span class="thumb" aria-hidden="true" style:background-image={url !== null && loaded === url ? `url('${url}')` : undefined}></span>
 
 <style>
   .thumb {

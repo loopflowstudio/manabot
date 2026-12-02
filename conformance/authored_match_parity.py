@@ -31,10 +31,10 @@ from managym.decision import (
 ROOT = Path(__file__).parents[1]
 RECEIPT_PATH = (
     ROOT
-    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-fdn-special-guests.json"
+    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-examples-token-names.json"
 )
-AUTHORITY_SHA256 = "459ba8c536fa1c75306e9511c6f2d158c4a65f075a4c0c7fef829e1834e46d66"
-TERMINAL_STATE = "64f3844e186a864d1ddcfd005d24a4b22b3edfb35041cce7f5ec70aee3a61686"
+AUTHORITY_SHA256 = "4f6bcf3431c23513000024ac130a1f2eb1161e6e4192b5512d99bb4b5f43d281"
+TERMINAL_STATE = "d2a6db98d1575dfe80d383eaa27ccaa5caad3b1355e476b97e3f610e5bb2fd8a"
 
 COMMAND_COUNT = 174
 
@@ -659,8 +659,6 @@ def _source_manifest() -> dict[str, Any]:
         "manabot/semantic/decision_contract.py",
         "managym/Cargo.lock",
         "managym/Cargo.toml",
-        "managym/extension.rs",
-        "managym/src/Cargo.toml",
         "managym/state/Cargo.toml",
         "managym/cards/Cargo.toml",
         "managym/decision.py",
@@ -670,8 +668,16 @@ def _source_manifest() -> dict[str, Any]:
     }
     paths.update(
         path.relative_to(ROOT).as_posix()
-        for directory in ("managym/src", "managym/state/src", "managym/cards/src")
-        for path in (ROOT / directory).rglob("*.rs")
+        for directory in (
+            "managym/src",
+            "managym/state/src",
+            "managym/cards/src",
+            "managym/cards/sets",
+            "managym/cards/shared",
+            "managym/cards/tokens",
+        )
+        for path in (ROOT / directory).rglob("*")
+        if path.suffix == ".rs" or path.name == "Cargo.toml"
     )
     files = [
         {"path": path, "sha256": _sha256((ROOT / path).read_bytes())}
