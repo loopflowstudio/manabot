@@ -46,12 +46,11 @@ Passes 5–16 (`3eb8b9049` … `b33fb2971`) confirmed by review `8bcf86c67`. Pas
 
 Pass 18 `d4af90325` resolves review `37f321471`: scheduling and readout share the declared roster (`candidate_roster()`), mark seeds with competing learner roots `ambiguous-training-line`, and preserve match keys and continuation coverage.
 
-## Next: pass 19 (review `2a177bbcb`, both `Fix here`)
+Pass 19 `d2897fc71` resolves review `2a177bbcb`. The recorded launch config binds learner roots, and the last save at the preset's final update supplies the equal-update schedule, heuristic top-up, anchors and endpoint readout.
 
-1. **Bind each declared seed to a compatible launch, not name + seed.** Review probe: a temporary store held a finished `epochs-2@40901` line whose recorded config had `epochs=1`; with the template declaring `epochs=2` it was seated in all four families (160 deals per control). In `candidate_roster()` (`manabot/eval/tla_control.py:169-211`) admit a root only when its recorded launch config (Etude `RunRecord.config` via the run's stored record; `TrainingRunSummary.job` carries a config digest when one name ran several configs) equals the declared `TrainingJob.config`, or its `smoke` config on the smoke path. Count competing roots only among compatible ones, so an incompatible older root no longer makes the intended candidate's row `ambiguous-training-line` and hide its stored score (regression from pass 18; fixture `tests/eval/test_tla_control.py:1401-1430`). Two compatible roots stay ambiguous (no latest-save/best-score rule). Fixtures: wrong config only → empty row (`no-training-line`); wrong config then intended launch → intended scored; independent compatible retry → ambiguous; genuine continuation → fills the existing row. Keep existing match keys.
-2. **Choose the final-update checkpoint once.** `CandidateCheckpoints.final` holds every u400 save; the scheduler seats them all in equal updates, heuristic top-up and anchors while `seed_endpoint()` reads only `final[-1]` (two saves × two controls × four deals → eight scheduled matches per save, eight read). Make the candidate carry one final checkpoint (last save at `preset.updates`) and use it in scheduling and readout; the ordinary checkpoint grid keeps all saves for progress, and previously delivered matches stay readable by key.
+## Next: ship-review
 
-Acceptance for pass 19: `uv run python -m pytest tests/eval/test_tla_control.py -q`, ruff, `etude check experiments/tla_trial_template.py`; record the standing environment identity (expect unchanged `e56d32a8…5ee9501`). Then advance to ship-review; further eval-infra findings default to `File Task` unless they break this branch's promised behavior.
+Further evaluation infrastructure findings default to File Task unless they break this branch's promised behavior.
 
 ## Source of truth
 
@@ -105,6 +104,8 @@ Pass 16 (`b33fb2971`): 45 tests passed in `tests/eval/test_tla_control.py`. Ruff
 Pass 17 (`10112a79d`): eight endpoint readout tests passed, including complete deliveries for seed 40903 in both families, missing and omitted seeds, and equal-time rows that acquire u250 pins after continuation. The recovery listing ran against an empty local store. Ruff, `git diff --check` and `etude check experiments/tla_trial_template.py` passed. The standing environment identity remains `e56d32a8…5ee9501`.
 
 Pass 18 (`d4af90325`): 49 focused tests passed. The roster fixture preserves admitted match keys in all four families. The competing-root fixture retains a stored score and verifies the other seed's linked continuation in both endpoint families. Ruff, `git diff --check` and `etude check experiments/tla_trial_template.py` passed. The populated CLI check listed nine tournaments with one eligible checkpoint each. Standing environment `e56d32a8804110a6d7b3ad048556b053155a24fc438cd6c98c1dc44ac5ee9501`. Full acceptance goes to CI.
+
+Pass 19 (`d2897fc71`): 57 focused tests passed across the evaluator and cohort fixtures. An incompatible same-name root leaves the intended launch's match keys and delivered score readable. Separate fixtures exercise the declared smoke config, compatible retries, a linked continuation with a changed target, and repeated final saves. Ruff lint and format checks, `git diff --check` and `etude check experiments/tla_trial_template.py` passed. A populated CLI check with two configs listed nine tournaments with one eligible checkpoint each. Standing scorer digest `07800e71fea0f57da82c790f124f265acc5d155aae51bd497de66d6a22f3cf2c` and environment identity `e56d32a8804110a6d7b3ad048556b053155a24fc438cd6c98c1dc44ac5ee9501` matched pass 18. Full acceptance goes to CI.
 
 ## Done when
 
