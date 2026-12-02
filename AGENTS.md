@@ -482,9 +482,9 @@ change already touches it; do not rewrite a module only for style. Rust in
   otherwise applies group-specific CPU/CUDA indexes across platform branches.
   Keep those markers aligned with the runtime groups; validate a locked sync,
   since lock resolution alone can select an unusable platform wheel.
-- After changing Rust under `managym/` (the engine, `state/` or `cards/`), rebuild from the repository root so
-  uv uses the pinned root environment instead of creating a nested venv:
-  `uv run --extra play maturin build --release -i .venv/bin/python -m managym/Cargo.toml -o managym/target/wheels`,
+- After changing Rust under `managym/` (the engine, `state/` or `cards/`), rebuild
+  from `managym/` with the root uv project:
+  `uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels`,
   then place the matching interpreter/platform `.so` from the wheel in
   `managym/`, preserving its filename (for example,
   `_managym.cpython-313-darwin.so` for the macOS development interpreter).
@@ -649,8 +649,8 @@ admission. Admission-rejection fixtures must mark the config as submitted
   Limit nextest builds with `CARGO_BUILD_JOBS=2`, and tests with
   `--test-threads 2`; nextest `-j` aliases test threads, not build jobs.
   The diff verifier uses nextest 0.9.115 or newer for profile inheritance.
-  While editing cards, use `cargo check --manifest-path managym/Cargo.toml -p
-  managym-cards`. Run the affected card test roots together with
+  While editing cards, run `cargo check -p managym-cards` from `managym/`.
+  Run the affected card test roots together with
   `CARGO_BUILD_JOBS=2`, adding directed rules tests for engine or state
   changes. CI runs the full suite. [Card test roots](managym/cards/tests/cards/README.md)
   Cargo names the active card test root. Mount behavior files there with an

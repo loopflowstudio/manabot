@@ -2,6 +2,7 @@ from importlib.machinery import EXTENSION_SUFFIXES
 import json
 import os
 from pathlib import Path
+import shlex
 from shutil import which
 import subprocess
 import sys
@@ -266,7 +267,7 @@ def require_nextest() -> None:
 
 
 @pytest.mark.usefixtures("require_nextest")
-def test_allocation_check_runs_with_its_cargo_feature(
+def test_allocation_check_requires_the_regression_locally_and_in_ci(
     checkout: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -280,9 +281,10 @@ def test_allocation_check_runs_with_its_cargo_feature(
     )
     path = "managym/tests/content_pack_clone_allocations.rs"
     source = checkout / path
+    witness = verify_plan.ALLOCATION_TEST
     test = (
         '#[test]\n#[cfg_attr(not(feature = "benchmark"), ignore)]\n'
-        "fn clone_allocations() { assert_eq!(1, 1); }\n"
+        f"fn {witness}() {{ assert_eq!(1, 1); }}\n"
     )
     write_source(checkout, path, test)
     subprocess.run(
@@ -290,10 +292,16 @@ def test_allocation_check_runs_with_its_cargo_feature(
         cwd=checkout / "managym",
         check=True,
     )
+    receipt = checkout / ".cache/verify-plan.json"
+    repo = Path(verify_plan.__file__).resolve().parents[1]
+    workflow = (repo / ".github/workflows/ci.yml").read_text()
+    step = workflow.split("      - name: Check content-pack clone allocations\n")[1]
+    gate = shlex.split(step.splitlines()[0].removeprefix("        run: "))
+    for script in ("scripts/verify_plan.py", "scripts/card_tests.py"):
+        write_source(checkout, script, (repo / script).read_text())
     verify_plan.git(checkout, "add", ".")
     commit(checkout)
     base = verify_plan.resolve_revision(checkout, "HEAD")
-    receipt = checkout / ".cache/verify-plan.json"
 
     ordinary = verify_plan.rust_binary("content_pack_clone_allocations").command()
     assert "--features" not in ordinary.argv
@@ -308,28 +316,74 @@ def test_allocation_check_runs_with_its_cargo_feature(
     assert verify_plan.main() == 0
     (preview,) = json.loads(capsys.readouterr().out)["rust"]
     assert preview["features"] == ["benchmark"]
+    assert preview["required_tests"] == [witness]
     (planned,) = preview["commands"]
     assert planned["cwd"] == "managym"
     command = planned["argv"]
     assert command[command.index("--features") + 1] == "benchmark"
+    assert command[command.index("-E") + 1] == f"test(={witness})"
 
-    with pytest.raises(subprocess.CalledProcessError) as failure:
+    for candidate, status in (
+        (test.replace("1, 1", "1, 2"), 100),
+        ("// regression removed\n", 4),
+        ("#[ignore]\n" + test, 4),
+        (test.replace(witness, "another_test"), 4),
+    ):
+        source.write_text(candidate)
+        with pytest.raises(subprocess.CalledProcessError) as failure:
+            verify_plan.run(checkout, base)
+        assert failure.value.returncode == status
+        assert not receipt.exists()
+        assert subprocess.run(gate, cwd=checkout, check=False).returncode == status
+
+    source.unlink()
+    with pytest.raises(subprocess.CalledProcessError):
         verify_plan.run(checkout, base)
-    assert failure.value.returncode == 100
     assert not receipt.exists()
-    monkeypatch.setattr(sys, "argv", ["verify_plan.py", "allocation-check"])
-    assert verify_plan.main() == 101
+    assert subprocess.run(gate, cwd=checkout, check=False).returncode != 0
 
     source.write_text(test + "// repaired allocation test\n")
     verify_plan.run(checkout, base)
+    ci = subprocess.run(gate, cwd=checkout, check=True, capture_output=True, text=True)
     passed = json.loads(receipt.read_text())
     assert passed["base"] == base
+    assert passed["result"] == "passed"
     assert passed["plan"]["rust"][0]["features"] == ["benchmark"]
     (executed,) = passed["commands"]
     assert executed["cwd"] == planned["cwd"]
-    assert executed["argv"][executed["argv"].index("--features") + 1] == "benchmark"
-    assert passed["result"] == "passed"
-    assert verify_plan.main() == 0
+    assert executed["argv"][-2] == "--config-file"
+    assert shlex.join(executed["argv"][:-1]) + " " in ci.stdout
+    assert executed["argv"][-1] not in ci.stdout
+
+
+def test_allocation_check_rejects_a_passing_report_without_its_witness(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_source(
+        checkout, "managym/tests/content_pack_clone_allocations.rs", "// edit\n"
+    )
+
+    def report_other_pass(
+        root: Path, command: verify_plan.Command, env: dict[str, str]
+    ) -> None:
+        assert root == checkout
+        write_nextest_report(
+            nextest_report(command.argv),
+            {
+                "managym::content_pack_clone_allocations": {"another_test": False},
+                "managym::another_binary": {verify_plan.ALLOCATION_TEST: False},
+            },
+        )
+
+    monkeypatch.setattr(verify_plan, "run_command", report_other_pass)
+    with pytest.raises(ValueError, match=verify_plan.ALLOCATION_TEST):
+        verify_plan.run(checkout, "HEAD")
+    assert not (checkout / ".cache/verify-plan.json").exists()
+    monkeypatch.setattr(
+        verify_plan, "__file__", str(checkout / "scripts/verify_plan.py")
+    )
+    monkeypatch.setattr(sys, "argv", ["verify_plan.py", "allocation-check"])
+    assert verify_plan.main() == 1
 
 
 @pytest.mark.parametrize(
@@ -892,11 +946,12 @@ def test_layout_binding_edit_selects_only_named_layout_and_capacity_checks(
 @pytest.mark.parametrize(
     "path",
     (
+        "managym/src/agent/env/snapshot.rs",
         "managym/src/agent/env/snapshot/replay.rs",
         "managym/src/python/snapshot_bindings.rs",
     ),
 )
-def test_replay_edits_select_native_divergence_and_python_snapshot_checks(
+def test_snapshot_edits_select_native_divergence_and_python_snapshot_checks(
     card_checkout: Path, path: str
 ) -> None:
     plan = verify_plan.build_plan(card_checkout, (path,))

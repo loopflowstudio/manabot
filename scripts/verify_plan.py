@@ -55,6 +55,11 @@ class RustCheck:
     required_tests: tuple[str, ...] = ()
     features: tuple[str, ...] = ()
 
+    def binary_id(self) -> str:
+        if self.target[0] == "--test":
+            return f"{self.package}::{self.target[1]}"
+        return self.package
+
     def command(self, *, profile: str = "ci") -> Command:
         return Command(
             CARGO_CWD,
@@ -140,15 +145,22 @@ class ExecutedChecks:
     python_files: dict[str, PythonOutcome]
 
 
-def rust_binary(name: str, *, features: tuple[str, ...] = ()) -> RustCheck:
-    return RustCheck("managym", ("--test", name), f"binary(={name})", features=features)
+def rust_binary(name: str) -> RustCheck:
+    return RustCheck("managym", ("--test", name), f"binary(={name})")
 
 
 def engine_tests(filterset: str, *, required_tests: tuple[str, ...] = ()) -> RustCheck:
     return RustCheck("managym-engine", ("--lib",), filterset, required_tests)
 
 
-ALLOCATION = rust_binary("content_pack_clone_allocations", features=("benchmark",))
+ALLOCATION_TEST = "content_pack_clone_allocations_do_not_scale_with_definition_bytes"
+ALLOCATION = RustCheck(
+    "managym",
+    ("--test", "content_pack_clone_allocations"),
+    f"test(={ALLOCATION_TEST})",
+    required_tests=(ALLOCATION_TEST,),
+    features=("benchmark",),
+)
 VECTOR_SLOT_TESTS = (
     "agent::vector_env::tests::slot_load_preserves_write_and_result_order",
     "agent::vector_env::tests::fresh_setups_commit_only_after_admission_and_persist_on_the_slot",
@@ -311,6 +323,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         elif path == "managym/src/python/bindings.rs":
             python.update((VECTOR_SNAPSHOTS, GAME_SNAPSHOTS))
         elif path in {
+            "managym/src/agent/env/snapshot.rs",
             "managym/src/agent/env/snapshot/replay.rs",
             "managym/src/python/snapshot_bindings.rs",
         }:
@@ -344,10 +357,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             )
         elif path.startswith("managym/tests/rules/"):
             rust.add(rust_binary("rules_tests"))
-        elif (
-            path == "managym/tests/content_pack_clone_allocations.rs"
-            and (root / file).is_file()
-        ):
+        elif path == "managym/tests/content_pack_clone_allocations.rs":
             rust.add(ALLOCATION)
         elif re.fullmatch(r"managym/tests/\w+\.rs", path) and (root / path).is_file():
             rust.add(rust_binary(file.stem))
@@ -499,34 +509,38 @@ def python_outcomes(report: Path, paths: tuple[str, ...]) -> dict[str, PythonOut
     return outcomes
 
 
+def execute_rust_check(
+    root: Path, check: RustCheck | CardCheck, env: dict[str, str]
+) -> Command:
+    with TemporaryDirectory(prefix="verify-plan-nextest-") as temp:
+        report = Path(temp) / "junit.xml"
+        config = report.with_name("nextest.toml")
+        config.write_text(
+            (root / "managym/.config/nextest.toml").read_text()
+            + f'\n\n[profile.{NEXTEST_PROFILE}]\ninherits = "ci"\n'
+            + f"[profile.{NEXTEST_PROFILE}.junit]\n"
+            + f"path = {json.dumps(str(report), ensure_ascii=False)}\n"
+        )
+        command = check.command(profile=NEXTEST_PROFILE).with_args(
+            "--config-file", str(config)
+        )
+        run_command(root, command, env)
+        tests = card_tests.junit_passes(report)
+        if isinstance(check, CardCheck):
+            card_tests.require_card_tests(tests, check.selections)
+        elif missing := sorted(
+            set(check.required_tests) - tests.get(check.binary_id(), set())
+        ):
+            raise ValueError(
+                f"Missing exact Rust tests in {check.binary_id()}: {', '.join(missing)}"
+            )
+    return command
+
+
 def execute_plan(
     root: Path, plan: VerificationPlan, env: dict[str, str]
 ) -> ExecutedChecks:
-    commands = []
-    for check in plan.rust:
-        with TemporaryDirectory(prefix="verify-plan-nextest-") as temp:
-            report = Path(temp) / "junit.xml"
-            config = report.with_name("nextest.toml")
-            config.write_text(
-                (root / "managym/.config/nextest.toml").read_text()
-                + f'\n\n[profile.{NEXTEST_PROFILE}]\ninherits = "ci"\n'
-                + f"[profile.{NEXTEST_PROFILE}.junit]\n"
-                + f"path = {json.dumps(str(report), ensure_ascii=False)}\n"
-            )
-            command = check.command(profile=NEXTEST_PROFILE).with_args(
-                "--config-file", str(config)
-            )
-            run_command(root, command, env)
-            tests = card_tests.junit_passes(report)
-            if isinstance(check, CardCheck):
-                card_tests.require_card_tests(tests, check.selections)
-            elif missing := sorted(
-                set(check.required_tests) - tests.get(check.package, set())
-            ):
-                raise ValueError(
-                    f"Missing exact Rust tests in {check.package}: {', '.join(missing)}"
-                )
-        commands.append(command)
+    commands = [execute_rust_check(root, check, env) for check in plan.rust]
     python_files: dict[str, PythonOutcome] = {}
     if extension_command := plan.extension_command():
         commands.append(build_extension(root, extension_command, env))
@@ -640,20 +654,9 @@ def main() -> int:
         elif args.action == "run":
             run(root, args.base)
         else:
-            command = Command(
-                CARGO_CWD,
-                (
-                    "cargo",
-                    "test",
-                    "--locked",
-                    "-p",
-                    ALLOCATION.package,
-                    "--features",
-                    ",".join(ALLOCATION.features),
-                    *ALLOCATION.target,
-                ),
+            execute_rust_check(
+                root, ALLOCATION, {**os.environ, "CARGO_BUILD_JOBS": "2"}
             )
-            run_command(root, command, dict(os.environ))
     except subprocess.CalledProcessError as error:
         return error.returncode if error.returncode > 0 else 128 - error.returncode
     except (OSError, ValueError, ElementTree.ParseError) as error:

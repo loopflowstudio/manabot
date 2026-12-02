@@ -107,8 +107,13 @@ jobs:
           path = "$junit"
           EOF
           cargo nextest run --profile github-actions --config-file "$config"
-          uv run --no-project python ../scripts/verify_plan.py allocation-check
-          cargo test --locked -p managym --features benchmark --example bench_footprint
+
+      - name: Check content-pack clone allocations
+        run: uv run --no-project python scripts/verify_plan.py allocation-check
+
+      - name: Check snapshot footprint example
+        working-directory: managym
+        run: cargo test --locked -p managym --features benchmark --example bench_footprint
 
       - name: Check card test ownership
         env:

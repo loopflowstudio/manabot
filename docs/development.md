@@ -178,12 +178,14 @@ Card-only plans run Rust checks.
 [Card test roots](../managym/cards/tests/cards/README.md#test-roots)
 
 Vector changes select the vector test module, including the required slot-load
-regressions, and Python snapshot and capacity tests. Snapshot replay and binding
-edits select the native replay divergence test and the Python game snapshot
-tests, including signed-record structure validation. One named content-pack
-allocation check selects Cargo's `benchmark` feature for both local verification
-and CI. The preview and passing receipt show the features for each named Rust
-check. Lockfiles, shared types and paths outside the focused mappings add representative rules,
+regressions, and Python snapshot and capacity tests. Snapshot restore, replay
+and binding edits select the native replay divergence test and the Python game
+snapshot tests, including forced-action rejection and signed-record validation.
+Local verification and the Rust CI job both run the exact content-pack clone
+allocation regression with Cargo's `benchmark` feature. Each invocation requires
+the named pass in its own fresh JUnit report. The preview and passing receipt
+show the features for each named Rust check. Lockfiles, shared types and paths
+outside the focused mappings add representative rules,
 conformance and Python checks. The full suites run at the CI gate.
 
 Cargo metadata, nextest and Maturin start in `managym/`, so workspace Cargo
