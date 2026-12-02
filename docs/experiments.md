@@ -482,9 +482,17 @@ from one Etude job and policy role.
   differ, mark the equal-time result void in the experiment's written report.
   Etude still plots the scheduled comparisons.
 - **Endpoint results.** Use `endpoint_results()` for the score, deal coverage
-  and execution receipts per candidate seed and control pin. It uses Etude's
-  supplying run for each match, including matches reused across tournament
-  families. A delivered match contributes to the score only when all four
+  and execution receipts. It returns one row per seed in `preset.seeds` and
+  control run for the selected family. A row with no endpoint has no
+  `candidate` or deals and names the reason in `missing`. The reasons cover
+  a missing training line, a line with no saved checkpoint, a missing
+  final-update checkpoint, training in progress for equal time, and an ended
+  line with no time-comparable checkpoint. Missing equal-time rows identify
+  the control by its final pin. Continuing a run can fill its existing rows
+  as checkpoints become eligible. If a line saved several checkpoints at the
+  final update, the equal-update row uses the last one on the line. The readout
+  uses Etude's supplying run for each match, including matches reused across
+  tournament families. A delivered match contributes to the score only when all four
   crossed legs have valid scores. The curves in the Etude page show progress
   and can include scores from incomplete deals. Record `scheduled`,
   `delivered` and `complete` for each pair. For each scored deal, report the
@@ -537,8 +545,11 @@ for family in ("equal-time", "equal-updates"):
         family=family, source=source,
     )
     for pair in endpoints[family]:
-        print(family, pair.candidate.key, pair.control.name,
-              pair.complete, pair.delivered, pair.scheduled, pair.score)
+        print(
+            family, pair.seed, pair.control.name,
+            pair.candidate.key if pair.candidate else pair.missing,
+            pair.complete, pair.delivered, pair.scheduled, pair.score,
+        )
 ```
 
 A deal with a supplying `run` and no `score` has incomplete evidence.

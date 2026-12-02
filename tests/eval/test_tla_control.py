@@ -1191,19 +1191,103 @@ def endpoint_deal_result(
     )
 
 
+@pytest.mark.parametrize("family", ["equal-time", "equal-updates"])
+def test_endpoint_readout_keeps_absent_and_checkpointless_seeds(
+    trial_records: Path, family: tla_control.EndpointFamily
+) -> None:
+    first, second = cohort(COMPARISON).medium
+    state = trial_state(candidate(second, end=0, state="failed"))
+    results = tla_control.endpoint_results(
+        state,
+        name=NAME,
+        preset=MEDIUM,
+        version=COMPARISON,
+        family=family,
+        source=trial_records,
+    )
+
+    assert [(row.seed, row.control, row.missing) for row in results] == [
+        (seed, control.player(MEDIUM.updates), missing)
+        for seed, missing in (
+            (first.seed, "no-training-line"),
+            (second.seed, "no-saved-checkpoint"),
+        )
+        for control in (first, second)
+    ]
+    for row in results:
+        assert row.candidate is None
+        assert (row.scheduled, row.delivered, row.complete, row.score) == (
+            0,
+            0,
+            0,
+            None,
+        )
+
+
+@pytest.mark.parametrize(
+    ("state", "missing"),
+    [("finished", "no-comparable-time"), ("running", "training-in-progress")],
+)
+def test_endpoint_readout_keeps_seed_without_equal_time_endpoint(
+    trial_records: Path, state: RunState, missing: tla_control.EndpointMissing
+) -> None:
+    first, second = cohort(COMPARISON).medium
+    trial = trial_state(candidate(first), candidate(second, speed=10, state=state))
+
+    for family in ("equal-time", "equal-updates"):
+        results = tla_control.endpoint_results(
+            trial,
+            name=NAME,
+            preset=MEDIUM,
+            version=COMPARISON,
+            family=family,
+            source=trial_records,
+        )
+        assert [row.seed for row in results] == [
+            first.seed,
+            first.seed,
+            second.seed,
+            second.seed,
+        ]
+        assert [row.control for row in results[2:]] == [
+            control.player(MEDIUM.updates) for control in (first, second)
+        ]
+        for row in results:
+            if family == "equal-time" and row.seed == second.seed:
+                assert (row.candidate, row.missing, row.scheduled) == (None, missing, 0)
+            else:
+                assert row.candidate is not None
+                assert (row.missing, row.scheduled) == (None, 4)
+
+
 def test_endpoint_readout_counts_complete_deals_after_same_target_continuation(
     trial_records: Path,
 ) -> None:
     control = cohort(COMPARISON).medium[0]
+    preset = replace(MEDIUM, seeds=(control.seed,))
     parent = candidate(control, end=200)
-    record_candidate(trial_records, parent, MEDIUM, (100, 200))
-    (stored,) = read_all(trial_records, EXPERIMENT)
+    record_candidate(trial_records, parent, preset, (100, 200))
+    records = read_all(trial_records, EXPERIMENT)
+    (stored,) = records
     assert stored.file is not None
+    parent_state = state_of(records, EXPERIMENT, retained=())
+    missing = tla_control.endpoint_results(
+        parent_state,
+        name=NAME,
+        preset=preset,
+        version=COMPARISON,
+        family="equal-updates",
+        source=trial_records,
+    )
+    assert [(row.seed, row.candidate, row.missing) for row in missing] == [
+        (parent.seed, None, "no-final-update"),
+        (parent.seed, None, "no-final-update"),
+    ]
     child = candidate(control, job=f"{NAME}-continued")
     record_candidate(
         trial_records,
         child,
-        MEDIUM,
+        preset,
         (300, 400),
         continues=Continuation(
             parent=stored.file.source_key, clock="updates", value=200
@@ -1211,17 +1295,33 @@ def test_endpoint_readout_counts_complete_deals_after_same_target_continuation(
     )
     state = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
     jobs = tla_control.control_evaluations(
-        state, name=NAME, preset=MEDIUM, version=COMPARISON
+        state, name=NAME, preset=preset, version=COMPARISON
     )
     equal_time = family_jobs(jobs, "equal-time")
+    filled = tla_control.endpoint_results(
+        state,
+        name=NAME,
+        preset=preset,
+        version=COMPARISON,
+        family="equal-updates",
+        source=trial_records,
+    )
+    assert [(row.seed, row.control) for row in filled] == [
+        (row.seed, row.control) for row in missing
+    ]
+    for row in filled:
+        assert (row.missing, row.scheduled) == (None, 4)
+        assert row.candidate is not None
+        assert row.candidate.key.endswith(f"{child.name}/checkpoints/u400.safetensors")
     left, right = tla_control.endpoint_results(
-        state, name=NAME, preset=MEDIUM, version=COMPARISON, source=trial_records
+        state, name=NAME, preset=preset, version=COMPARISON, source=trial_records
     )
     assert all(
         (pair.scheduled, pair.delivered, pair.complete, pair.score) == (4, 0, 0, None)
         for pair in (left, right)
     )
     for pair in (left, right):
+        assert pair.candidate is not None
         assert pair.candidate.key.endswith(f"{child.name}/checkpoints/u400.safetensors")
         assert pair.candidate.policy is not None
         assert pair.candidate.policy.seed == parent.seed
@@ -1250,7 +1350,7 @@ def test_endpoint_readout_counts_complete_deals_after_same_target_continuation(
             active.store(match, result)
 
     first, second = tla_control.endpoint_results(
-        state, name=NAME, preset=MEDIUM, version=COMPARISON, source=trial_records
+        state, name=NAME, preset=preset, version=COMPARISON, source=trial_records
     )
     assert (first.scheduled, first.delivered, first.complete, first.score) == (
         4,
@@ -1284,7 +1384,7 @@ def test_endpoint_readout_counts_complete_deals_after_same_target_continuation(
     ) as recovery:
         recovery.store(partial, endpoint_deal_result((1, 1, 0, 0)))
     _, recovered = tla_control.endpoint_results(
-        state, name=NAME, preset=MEDIUM, version=COMPARISON, source=trial_records
+        state, name=NAME, preset=preset, version=COMPARISON, source=trial_records
     )
     assert (recovered.delivered, recovered.complete, recovered.score) == (1, 1, 0.5)
     assert recovered.deals[0].run == "recovered-cpu"
