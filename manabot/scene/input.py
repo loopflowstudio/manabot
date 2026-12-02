@@ -66,7 +66,9 @@ class SceneInput[A]:
     numbers: A
     word_cards: A
     sizes: tuple[int, ...]
+    # Gather each distinct program once per use, then sum at its owning row.
     row_text: A
+    text_row: A
     row_kind: A
     prompt_kind: A
     row_cards: A
@@ -77,6 +79,7 @@ class SceneInput[A]:
     arrow_source: A
     arrow_target: A
     arrow_text: A
+    arrow_role: A
     arrow_operand: A
     offer_text: A
     operand_role: A
@@ -98,7 +101,11 @@ def prepare[A](
         return array(np.asarray(values, dtype=np.int64))
 
     rows, arrows, offers = scene.rows, scene.arrows, scene.offers
-    row_text = [intern(row.program) for row in rows]
+    row_text, text_row = [], []
+    for i, row in enumerate(rows):
+        for text in row.programs:
+            row_text.append(intern(text))
+            text_row.append(i)
     row_kinds = [row.kind for row in rows]
     by_kind: dict[Word, list[int]] = {kind: [] for kind in vocabulary.columns}
     for i, kind in enumerate(row_kinds):
@@ -145,6 +152,7 @@ def prepare[A](
         word_cards=array(np.asarray(cards, dtype=np.int64)[schedule.gather]),
         sizes=schedule.sizes,
         row_text=array(schedule.restore[row_text]),
+        text_row=indices(text_row),
         row_kind=indices([vocabulary.words[kind] for kind in row_kinds]),
         prompt_kind=indices([vocabulary.words[scene.prompt_kind]]),
         row_cards=indices(
@@ -159,6 +167,7 @@ def prepare[A](
         arrow_source=indices([a.source for a in arrows]),
         arrow_target=indices([a.target for a in arrows]),
         arrow_text=array(schedule.restore[arrow_text]),
+        arrow_role=indices([vocabulary.words[a.role] for a in arrows]),
         arrow_operand=array(
             np.asarray([a.operand for a in arrows], dtype=np.float32) / 128
         ),

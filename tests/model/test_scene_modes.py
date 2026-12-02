@@ -46,7 +46,7 @@ def test_swapping_targets_exchanges_their_printed_instructions(
         branch = env.clone_env()
         for i, name in enumerate(order):
             scene = observe(branch)
-            assert scene.rows[-1].program == bullets[i]
+            assert scene.rows[-1].programs == [bullets[i]]
             assert columns(scene, -1)["operand"] == 0
             if i:
                 (arrow,) = scene.arrows
@@ -208,8 +208,8 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
         .flatten()
     )
     assert len(changed) == 1
-    occurrence = int(changed.item())
-    assert occurrence == lower
+    text_slot = int(changed.item())
+    assert left.text_row[text_slot] == right.text_row[text_slot] == lower
     logits, value = policy(left)
     other_logits, other_value = policy(right)
     assert not torch.isclose(
@@ -229,13 +229,13 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
         )
         torch.autograd.grad(predicted, policy.words.weight)
     assert len(gradients) == 2
-    assert all(g[0, occurrence].norm().item() > 0 for g in gradients)
+    assert all(g[0, lower].norm().item() > 0 for g in gradients)
 
     # Give both occurrences identical text; the two full evaluations now agree.
     controls = []
     for p in games:
         text = p.row_text.clone()
-        text[occurrence] = text[-1]
+        text[text_slot] = p.sizes[0]
         controls.append(policy(replace(p, row_text=text)))
     torch.testing.assert_close(*controls)
 

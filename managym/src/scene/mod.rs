@@ -1,11 +1,13 @@
 //! Scalar policy view at the published chooser's decision. Row and action
 //! coordinates are gathers only. Every learned word describes public content.
+mod delayed;
 mod instructions;
 mod offers;
 mod rows;
 
 use rows::{
-    Card, OfferRole, Operand, Pending, Permanent, Player, Prompt, PromptKind, Row, RowData, RowKind,
+    ArrowRole, Card, EventWord, OfferRole, Operand, Pending, Permanent, Player, Prompt, PromptKind,
+    Row, RowData, RowKind,
 };
 
 use self::instructions::Instructions;
@@ -30,7 +32,8 @@ type Program = Vec<Word>;
 
 #[pyclass(frozen, get_all)]
 #[derive(Clone)]
-struct TargetArrow {
+struct Arrow {
+    role: Word,
     source: usize,
     target: usize,
     instruction: Program,
@@ -50,7 +53,7 @@ pub struct Scene {
     rows: Vec<Row>,
     prompt_kind: Word,
     about: Option<usize>,
-    arrows: Vec<TargetArrow>,
+    arrows: Vec<Arrow>,
     offers: Vec<Offer>,
 }
 
@@ -61,6 +64,8 @@ impl Scene {
         RowKind::ALL
             .iter()
             .map(|r| r.word())
+            .chain(ArrowRole::ALL.iter().map(|r| r.word()))
+            .chain(EventWord::ALL.iter().map(|r| r.word()))
             .chain(PromptKind::ALL.iter().map(|r| r.word()))
             .chain(OfferRole::ALL.iter().map(|r| r.word()))
             .collect()
@@ -94,7 +99,11 @@ impl Projection<'_> {
         let index = self.scene.rows.len();
         self.scene.rows.push(Row {
             data,
-            program,
+            programs: if program.is_empty() {
+                Vec::new()
+            } else {
+                vec![program]
+            },
             definition: definition.and_then(CardDefId::catalog_id).map(|d| d.0),
         });
         index
@@ -276,7 +285,8 @@ impl Projection<'_> {
             let requirement = requirements.get(slot).copied().unwrap_or(0);
             let (instruction, operand) = text.binding(requirement)?;
             let target = self.target(*target);
-            self.scene.arrows.push(TargetArrow {
+            self.scene.arrows.push(Arrow {
+                role: ArrowRole::Target.word(),
                 source,
                 target,
                 instruction,
@@ -310,6 +320,7 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
         },
     };
     view.board()?;
+    view.delayed_triggers()?;
     view.decision(space.kind, &space.actions)?;
     let turn = &game.state.turn;
     let prompt = Prompt {

@@ -80,3 +80,7 @@ for every seed. Prediction and printings were frozen in `0229fe3ba`.
 ## Pass 2b board and combat
 
 Use one anonymous row per concealed hand or exile card until the stacking measurement. A visible card joins by its exact object. Passing on an empty stack names the immediate rules step once everyone passes, including first-strike and repeated cleanup steps. The attack and block decision names the declarer on the prompt and the proposed defender or attacker on the offer.
+
+## Pass 2b delayed triggers
+
+Use Jace, Reality Sculptor and Garruk, Curse Breaker for the fixed-weight priority check. Both create repeating attack watchers with the same expiry. Mask the watcher's source printing in both branches to isolate its body and predicate at the same Counterspell/pass choice over Opt. Searing Blood beside an earthbent land supplies the independent firing and cleanup branches.

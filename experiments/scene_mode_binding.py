@@ -62,13 +62,13 @@ class Example:
 def shuffle_scene(scene: SceneInput[Tensor], seed: int) -> SceneInput[Tensor]:
     """Renumber all physical object and offer joins. The prompt is the last row."""
     rng = torch.Generator().manual_seed(seed)
-    n = len(scene.row_text) - 1
+    n = len(scene.row_kind) - 1
     rows = torch.cat((torch.randperm(n, generator=rng), torch.tensor([n])))
     offers = torch.randperm(len(scene.actions), generator=rng)
     row_index, offer_index = rows.argsort(), offers.argsort()
     return replace(
         scene,
-        row_text=scene.row_text[rows],
+        text_row=row_index[scene.text_row],
         row_kind=scene.row_kind[rows],
         value_rows=tuple(row_index[group] for group in scene.value_rows),
         row_cards=scene.row_cards[rows],

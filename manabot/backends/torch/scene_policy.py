@@ -52,11 +52,8 @@ class ScenePolicy(nn.Module):
         return torch.cat((programs, torch.zeros_like(programs[:1])))
 
     def encode_rows(self, scene: SceneInput[Tensor], programs: Tensor) -> Tensor:
-        rows = (
-            self.words(scene.row_kind)
-            + programs[scene.row_text]
-            + self.cards(scene.row_cards)
-        )
+        rows = self.words(scene.row_kind) + self.cards(scene.row_cards)
+        rows = rows.index_add(0, scene.text_row, programs[scene.row_text])
         # Each kind projects only its own columns; attention sees all rows together.
         projected = torch.cat(
             [
@@ -67,7 +64,11 @@ class ScenePolicy(nn.Module):
         rows = rows.index_add(0, torch.cat(scene.value_rows), projected)
         rows = torch.cat((rows[:-1], rows[-1:] + self.words(scene.prompt_kind)))
         binding = torch.cat(
-            (programs[scene.arrow_text], scene.arrow_operand[:, None]), dim=1
+            (
+                programs[scene.arrow_text] + self.words(scene.arrow_role),
+                scene.arrow_operand[:, None],
+            ),
+            dim=1,
         )
         incoming = self.to_target(
             torch.cat((rows[scene.arrow_source], binding), dim=1)

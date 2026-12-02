@@ -22,6 +22,12 @@ macro_rules! words {
         }
     };
 }
+words!(ArrowRole {
+    Target,
+    Watches,
+    Remembers
+});
+words!(EventWord { DiesOrIsExiled });
 words!(PromptKind {
     Priority,
     Modes,
@@ -124,6 +130,9 @@ columns!(Pending {
     viewer_controls: FLAG,
     stack_depth: RANK
 });
+columns!(Watcher {
+    viewer_controls: FLAG
+});
 columns!(Prompt {
     turn: COUNT,
     phase: PHASE,
@@ -152,6 +161,7 @@ row_types!(
     Card(Card),
     Spell(Pending),
     Ability(Pending),
+    DelayedTrigger(Watcher),
     Prompt(Prompt)
 );
 
@@ -160,7 +170,7 @@ row_types!(
 pub(super) struct Row {
     pub(super) data: RowData,
     #[pyo3(get)]
-    pub(super) program: Program,
+    pub(super) programs: Vec<Program>,
     #[pyo3(get)]
     pub(super) definition: Option<u32>,
 }
