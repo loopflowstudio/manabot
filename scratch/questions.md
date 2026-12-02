@@ -103,3 +103,7 @@ Slice 12 (concept review `bfc53721b`, headless choices): keep
 `CardsDrawnMinus { subtract }` as the one arithmetic special instead of a
 generic offset value; fold `OpponentLostLifeThisTurnAtLeast` into
 `TurnHistory { EachOpponent, LifeLost }` (summed; equal under two players).
+
+Slice 13 (concept review `c74befa6d`, headless choice): threshold text uses
+digits ("2 or more creatures died this turn"), matching other generated
+descriptions, rather than Oracle words ("two or more").

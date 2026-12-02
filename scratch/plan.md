@@ -67,11 +67,19 @@ All slices target ~30–50 minutes each, ordered riskiest primitive first. Updat
 
 ### Slice 12 — Built in `8e83472eb` (F9, F10). `TurnCount::{CardsDrawn, PermanentsSacrificed}` and `Condition::this_turn_at_least(who, count, n)` replace `CardsDrawnAtLeast`, `SacrificedThisTurnAtLeast`, `OpponentLostLifeThisTurnAtLeast`, `CreatureDiedThisTurn` and `EffectValue::PermanentsSacrificedThisTurn` (ten tokens retired in `token_renames.rs`); the printed wording survives through `this_turn_at_least_text` (directed test `this_turn_thresholds_keep_their_printed_wording`). `LifeTotal`/`LifeAboveStarting`/`TurnHistory` share one resolution-only arm accepting `EachPlayer`. Debug checks passed: full `fra` (164), `fdn` (202), `tla` (493), `observability` (97) roots, `mkm::`/`mid::`/`zen::`, engine lib `coupled`/`statics::`/`ability_description` filters. Deferred (no venv in this checkout; host load ~27): extension rebuild, pinned pilot (token-only change on Lyra/morbid/sacrifice cards; record a break if it drifts), record/effect vocabulary, `public_api.py check`, Academy fixture refresh if digests move.
 
+### Slice 13 — Next (concept review `c74befa6d`, F12 + F13), one pass.
+- F12: convert the four hand-built thresholds to `Condition::this_turn_at_least`: `managym/cards/src/fra.rs` Darklight Phoenix (`EachPlayer, CreaturesDied, 2`) and Kiora of Salt and Sand (`You, LoyaltyActivations, 1`), `m21.rs` Sanguine Indulgence (`You, LifeGained, 3`), `blb.rs` Lunar Convocation `you_did` (`Gt 0` → at least 1). Existing directed tests pass unchanged; grep leaves no `Condition::compare(EffectValue::TurnHistory` in card files.
+- F13: replace the `(who, count, n)` table `this_turn_at_least_text` (`managym/src/agent/ability_description.rs` ~588) with one clause per `TurnCount` filled from `player_description(who)` and `n` (singular "a creature"/"a card" at n = 1), rendering integer `Gt k` as `Ge k+1`; `TargetClause` readers keep the symbolic fallback. Rewrite `this_turn_thresholds_keep_their_printed_wording` as one case per `TurnCount` plus Darklight Phoenix ("2 or more creatures died this turn"). Choice for review: digits, not words ("two or more"), matching every other generated description; Oracle words passed over for consistency. "at least N cards" becomes "N or more cards".
+- Then the Python checks owed since Slice 12 (venv needed: `uv venv --python 3.13` + sync if absent): dev-profile extension rebuild, `tests/model/test_pinned_pilot.py` (record a break with `--reason` only if Slice 12's token retirements drift it), record/effect vocabulary tests, `uv run python scripts/public_api.py check`, `scripts/refresh_academy_fixtures.py` (F13 may move labels).
+- Teaches: whether any recorded Academy label or pilot input reads threshold text (expected: labels only).
+
 ## Status
 
-All 103 cards are built (existing composition 93/93, event history 40/40); Slices 1–12 are built. Remaining: the Python checks deferred from Slice 12, then `card-perf` (if the fold touches hot paths), `compress`, `pr-publish`, `ship-review`.
+All 103 cards are built (existing composition 93/93, event history 40/40); Slices 1–12 are built. Remaining: Slice 13, then `compress`, `pr-publish`, `ship-review`. Engine Budget digests moved (card-perf above): adopt with `scripts/engine_budget.py record --reason` when CI runs.
 
 ## Review findings settled
+
+Concept review `c74befa6d` (after Slice 12): F12, F13 → Slice 13. Prior art: phase-rs templates condition text from the type (adopted shape); XMage's per-condition `toString` is the table F13 removes.
 
 Concept review `bfc53721b` (after Slice 11): F9, F10 → Slice 12. F11 (a discard replaced into a library is marked `CardMoved.visible`; CR 701.9c) dropped: no card both discards into a library and triggers on the discarded card's characteristics. Open for a later card: a turn axis on `TurnHistory` when a second card reads last turn (expose whole previous history vs only read fields).
 
