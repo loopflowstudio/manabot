@@ -570,9 +570,9 @@ impl<'a> Projection<'a> {
                 random_order,
                 ..
             } => {
-                self.field("return", &"put the rest on the bottom");
-                self.object_ids("library bottom", objects);
-                self.field("random order", random_order);
+                self.field("return", &"library order");
+                self.object_ids("library order", objects);
+                self.field("placement", random_order);
             }
             FrameCompletion::Decision(_) => self.field("return", &"saved decision"),
             FrameCompletion::ManaOutput(output) => {

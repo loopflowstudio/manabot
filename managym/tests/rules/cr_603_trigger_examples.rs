@@ -1090,9 +1090,10 @@ fn cr_603_8_the_rest_stay_on_top_until_the_entry_choices_finish() {
     if s.action_space().kind == ActionSpaceKind::LookAndSelect {
         choose(&mut s, |action| matches!(action, Action::Decline { .. }));
     }
-    // At Clone's copy choice the unchosen Wind Drake is still on top.
+    // At Clone's copy choice Clone has not yet entered (CR 614.12) and the
+    // unchosen Wind Drake is still directly beneath it.
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
-    assert_eq!(library(&s, 0).last(), Some(&drake));
+    assert!(library(&s, 0).ends_with(&[drake, clone]));
     let mut fork = s.clone();
     for s in [&mut s, &mut fork] {
         assert!(s.choose_target(Target::Permanent(ogre)));
@@ -1156,6 +1157,7 @@ fn cr_113_6k_a_graveyard_state_trigger_triggers_once() {
 
     let mut s = five_color_setup(&["Gray Ogre"]);
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let forest = move_to_hand(&mut s, "Forest");
     inject_ability(
         &mut s,
         ogre,
@@ -1165,19 +1167,19 @@ fn cr_113_6k_a_graveyard_state_trigger_triggers_once() {
                 condition: Box::new(TriggerCondition::State(Condition::compare(
                     EffectValue::CardsInHand,
                     CompareOp::Eq,
-                    1,
+                    0,
                 ))),
             },
             effects: vec![Effect::gain_life(1), Effect::DrawCards { count: 1.into() }],
         },
     );
-    move_to_hand(&mut s, "Forest");
-    let state = &s.game().state;
-    let sources: Vec<_> = state
-        .pending_triggers
-        .iter()
-        .map(|trigger| trigger.source_ref())
-        .chain(stacked_triggers(&s).into_iter().map(|(_, from)| from))
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
+    );
+    let sources: Vec<_> = stacked_triggers(&s)
+        .into_iter()
+        .map(|(_, from)| from)
         .collect();
     assert_eq!(
         sources,
@@ -1186,5 +1188,5 @@ fn cr_113_6k_a_graveyard_state_trigger_triggers_once() {
     );
     settle(&mut s);
     s.assert_life(0, 21);
-    s.assert_zone_size(0, ZoneType::Hand, 2);
+    s.assert_zone_size(0, ZoneType::Hand, 1);
 }
