@@ -9,13 +9,13 @@ use managym_state::{
         TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationZone, AdditionalCost, BlockRestriction,
-        CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
-        EntryScope, Keyword, Keywords, LayerCount, LayerValue, ManaAbility, PrintedCharacteristics,
-        ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics, SpellCostReduction,
-        StaticAbility, StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
-        StaticTriggeredGrant, StaticTypeGrant, TapCost, TargetCostReduction, TriggeredManaAbility,
-        TriggeredManaOutput,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
+        DamageTransform, EntryScope, Keyword, Keywords, LayerCount, LayerValue, ManaAbility,
+        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics,
+        SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticLandType, StaticRestriction,
+        StaticScope, StaticTriggeredGrant, StaticTypeGrant, TapCost, TargetCostReduction,
+        TriggeredManaAbility, TriggeredManaOutput,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -1517,7 +1517,7 @@ fn ba_sing_se() -> CardDefinition {
                 mana: Mana::parse("G"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions::sorcery(),
                 tap_source: true,
                 mana_cost: ManaCost::parse("{2}{G}"),
                 effects: vec![Effect::Earthbend {
@@ -1633,7 +1633,7 @@ fn barrels_of_blasting_jelly() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    once_each_turn: true,
+                    restrictions: ActivationRestrictions::once_each_turn(),
                     mana_cost: ManaCost::parse("{1}"),
                     effects: vec![one_mana_of_any_color(None)],
                     ..Default::default()
@@ -1805,8 +1805,11 @@ fn bitter_work() -> CardDefinition {
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                exhaust: true,
-                own_turn_only: true,
+                restrictions: ActivationRestrictions {
+                    exhaust: true,
+                    own_turn_only: true,
+                    ..Default::default()
+                },
                 mana_cost: ManaCost::parse("{4}"),
                 effects: vec![Effect::Earthbend {
                     count: EffectValue::Fixed(4),
@@ -4335,7 +4338,10 @@ fn foggy_swamp_vinebender() -> CardDefinition {
             power: Some(4),
             toughness: Some(3),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                own_turn_only: true,
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    ..Default::default()
+                },
                 mana_cost: ManaCost::parse("{5}"),
                 waterbend: true,
                 effects: vec![Effect::put_counters(
@@ -5024,7 +5030,10 @@ fn hog_monkey() -> CardDefinition {
                 )],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                exhaust: true,
+                restrictions: ActivationRestrictions {
+                    exhaust: true,
+                    ..Default::default()
+                },
                 mana_cost: ManaCost::parse("{5}"),
                 effects: vec![Effect::put_counters(
                     ObjectSelector::This,
@@ -5212,7 +5221,10 @@ fn invasion_submersible() -> CardDefinition {
                 }],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                exhaust: true,
+                restrictions: ActivationRestrictions {
+                    exhaust: true,
+                    ..Default::default()
+                },
                 mana_cost: ManaCost::parse("{3}"),
                 waterbend: true,
                 effects: vec![
@@ -5480,7 +5492,10 @@ fn jeong_jeong_the_deserter() -> CardDefinition {
                 }],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                exhaust: true,
+                restrictions: ActivationRestrictions {
+                    exhaust: true,
+                    ..Default::default()
+                },
                 mana_cost: ManaCost::parse("{3}"),
                 effects: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
@@ -5641,7 +5656,7 @@ fn joo_dee_one_of_many() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{B}"),
                 tap_source: true,
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![
                     Effect::Surveil { count: 1 },
                     Effect::create_token_copies(ObjectSelector::This, 1),
@@ -5689,7 +5704,10 @@ fn june_bounty_hunter() -> CardDefinition {
                     another: true,
                     or_mana: None,
                 }),
-                own_turn_only: true,
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    ..Default::default()
+                },
                 mana_cost: ManaCost::parse("{1}"),
                 effects: vec![Effect::create_tokens("token.clue", 1)],
                 ..Default::default()
@@ -5784,7 +5802,10 @@ fn katara_water_tribe_s_hope() -> CardDefinition {
                 effects: vec![Effect::create_tokens("token.ally", 1)],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                own_turn_only: true,
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    ..Default::default()
+                },
                 mana_cost: ManaCost::parse("{X}"),
                 waterbend: true,
                 x_min: 1,
@@ -6269,7 +6290,10 @@ fn mai_jaded_edge() -> CardDefinition {
             toughness: Some(3),
             abilities: vec![Ability::prowess()],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                exhaust: true,
+                restrictions: ActivationRestrictions {
+                    exhaust: true,
+                    ..Default::default()
+                },
                 mana_cost: ManaCost::parse("{3}"),
                 effects: vec![Effect::put_counters(
                     ObjectSelector::This,
@@ -7135,7 +7159,10 @@ fn path_to_redemption() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                own_turn_only: true,
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    ..Default::default()
+                },
                 mana_cost: ManaCost::parse("{5}"),
                 sacrifice_source: true,
                 effects: vec![
@@ -7432,7 +7459,10 @@ fn professor_zei_anthropologist() -> CardDefinition {
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    own_turn_only: true,
+                    restrictions: ActivationRestrictions {
+                        own_turn_only: true,
+                        ..Default::default()
+                    },
                     tap_source: true,
                     mana_cost: ManaCost::parse("{1}"),
                     sacrifice_source: true,
@@ -7752,7 +7782,10 @@ fn rebellious_captives() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                exhaust: true,
+                restrictions: ActivationRestrictions {
+                    exhaust: true,
+                    ..Default::default()
+                },
                 mana_cost: ManaCost::parse("{6}"),
                 effects: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2),
@@ -7871,7 +7904,10 @@ fn rough_rhino_cavalry() -> CardDefinition {
                 }],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                exhaust: true,
+                restrictions: ActivationRestrictions {
+                    exhaust: true,
+                    ..Default::default()
+                },
                 mana_cost: ManaCost::parse("{8}"),
                 effects: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2),
@@ -9295,7 +9331,10 @@ fn the_legend_of_kuruk() -> CardDefinition {
                 effects: vec![Effect::create_tokens("token.spirit", 1)],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                exhaust: true,
+                restrictions: ActivationRestrictions {
+                    exhaust: true,
+                    ..Default::default()
+                },
                 waterbend: true,
                 mana_cost: ManaCost::parse("{20}"),
                 effects: vec![Effect::TakeExtraTurn],

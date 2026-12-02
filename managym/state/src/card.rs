@@ -834,21 +834,17 @@ impl ActivatedAbilityDefinition {
         self.mana_cost.x > 0 || self.loyalty == Some(LoyaltyCost::MinusX)
     }
 
-    /// Each object may activate this ability only once (exhaust, power-up
-    /// or "activate only once").
-    pub fn once_per_object(&self) -> bool {
-        self.once_only || self.exhaust || self.power_up
-    }
-
     /// Whether activating the ability spends one of its uses on the object.
     pub fn is_use_limited(&self) -> bool {
-        self.once_per_object() || self.once_each_turn || self.loyalty.is_some()
+        self.restrictions.once_per_object()
+            || self.restrictions.once_each_turn
+            || self.loyalty.is_some()
     }
 
     /// Equip attaches the Equipment to a creature its controller controls (CR 702.6).
     pub fn equip(mana_cost: ManaCost) -> Self {
         Self {
-            sorcery_timing: true,
+            restrictions: ActivationRestrictions::sorcery(),
             mana_cost,
             effects: vec![Effect::AttachSourceTo {
                 what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
@@ -1130,20 +1126,6 @@ pub struct ActivatedAbilityDefinition {
     /// 602.2b): paid with the other costs, before the ability is on the stack.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub add_counters: Option<(CounterKind, u16)>,
-    /// Exhaust: each object may activate this ability only once (CR 702.177a).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exhaust: bool,
-    /// Power-up: "costs less if this permanent entered this turn"; each
-    /// object may activate it only once.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub power_up: bool,
-    /// "Activate only once": each object may activate this ability only
-    /// once (CR 602.5b, CR 400.7).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub once_only: bool,
-    /// "Activate only once each turn" (CR 602.5b); counted per object.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub once_each_turn: bool,
     /// "Costs {1} less to activate for each [predicate] you control."
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost_reduction_per: Option<CardPredicate>,
@@ -1158,20 +1140,6 @@ pub struct ActivatedAbilityDefinition {
     pub tap_grantor: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sacrifice: Option<SacrificeCost>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub own_turn_only: bool,
-    /// "Activate only if [condition]" (CR 602.5b), asked of the activating
-    /// player when the ability is offered and activated, never again on
-    /// resolution.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub condition: Option<Condition>,
-    /// "Activate only as a sorcery" (CR 602.5d).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub sorcery_timing: bool,
-    /// "Activate only ... before attackers are declared": before the turn's
-    /// declare attackers step.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub before_attackers: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub life_cost: u32,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -1207,6 +1175,9 @@ pub struct ActivatedAbilityDefinition {
     /// The least X the activation may announce ("X can't be 0", CR 107.3).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x_min: u8,
+    /// When and how often the ability may be activated (CR 602.5).
+    #[serde(skip_serializing_if = "ActivationRestrictions::is_none")]
+    pub restrictions: ActivationRestrictions,
     /// Set only on abilities `Characteristics::activated_abilities` lists
     /// from a grantor; printed abilities have none.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1218,6 +1189,71 @@ pub struct ActivatedAbilityDefinition {
     pub acquired: Option<crate::ability::GrantKey>,
     /// Resolution effects in printed order ("draw a card, then discard a card").
     pub effects: Vec<Effect>,
+}
+
+/// "Activate only ..." restrictions on an activated ability (CR 602.5b,
+/// 602.5d): when it may be activated and how often each object may use it.
+/// Legality is checked as the ability is offered and activated, never again
+/// on resolution.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct ActivationRestrictions {
+    /// "Activate only as a sorcery" (CR 602.5d).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sorcery_timing: bool,
+    /// "Activate only during your turn."
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own_turn_only: bool,
+    /// "Activate only ... before attackers are declared": before the turn's
+    /// declare attackers step.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub before_attackers: bool,
+    /// "Activate only if [condition]", asked of the activating player.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Condition>,
+    /// "Activate only once": each object may activate this ability only
+    /// once (CR 602.5b, CR 400.7).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub once_only: bool,
+    /// "Activate only once each turn" (CR 602.5b); counted per object.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub once_each_turn: bool,
+    /// Exhaust: each object may activate this ability only once (CR 702.177a).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exhaust: bool,
+    /// Power-up: "costs less if this permanent entered this turn"; each
+    /// object may activate it only once.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub power_up: bool,
+}
+
+impl ActivationRestrictions {
+    /// "Activate only as a sorcery."
+    pub fn sorcery() -> Self {
+        Self {
+            sorcery_timing: true,
+            ..Self::default()
+        }
+    }
+
+    /// "Activate only once each turn."
+    pub fn once_each_turn() -> Self {
+        Self {
+            once_each_turn: true,
+            ..Self::default()
+        }
+    }
+
+    /// No restriction: the ability may be activated whenever its controller
+    /// has priority and can pay.
+    pub fn is_none(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Each object may activate this ability only once (exhaust, power-up
+    /// or "activate only once").
+    pub fn once_per_object(&self) -> bool {
+        self.once_only || self.exhaust || self.power_up
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]

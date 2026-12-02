@@ -2521,7 +2521,7 @@ impl Game {
             && left_view
                 .activated_abilities
                 .iter()
-                .any(|ability| ability.power_up)
+                .any(|ability| ability.restrictions.power_up)
         {
             return false;
         }

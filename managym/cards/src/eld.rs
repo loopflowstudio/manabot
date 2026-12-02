@@ -5,9 +5,9 @@ use managym_state::{
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
-        EntryChoiceKind, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
-        StaticAbility, StaticContinuous, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
+        CardType, CardTypes, EntryChoiceKind, Keyword, Keywords, PrintedCharacteristics,
+        ReplacementEffect, StaticAbility, StaticContinuous, StaticScope,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -520,7 +520,7 @@ mana_cost: Some(ManaCost::parse("{1}{B}")),
 types: CardTypes::new([CardType::Artifact]),
 replacement_effects: vec![ReplacementEffect::EntersWithCounters { on: EntryScope::This, kind: CounterKind::Wish, count: 3.into(), condition: None }],
 activated_abilities: vec![ActivatedAbilityDefinition {
-own_turn_only: true, mana_cost: ManaCost::parse("{1}"), tap_source: true, remove_counters: Some((CounterKind::Wish, 1)),
+ restrictions: ActivationRestrictions { own_turn_only: true, ..Default::default() }, mana_cost: ManaCost::parse("{1}"), tap_source: true, remove_counters: Some((CounterKind::Wish, 1)),
 effects: vec![Effect::search_for_card(ZoneType::Hand), Effect::GainControl {what: ObjectSelector::This, player: PlayerSelector::EachOpponent, duration: EffectDuration::Indefinite}], ..Default::default()
 }],
 text_box: "This artifact enters with three wish counters on it.\n{1}, {T}, Remove a wish counter from this artifact: Search your library for a card, put it into your hand, then shuffle. An opponent gains control of this artifact. Activate only during your turn.".into(),

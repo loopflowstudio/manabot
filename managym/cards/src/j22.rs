@@ -4,8 +4,8 @@ use managym_state::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerCondition, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics,
     },
     effect::Modification,
     mana::ManaCost,
@@ -110,7 +110,10 @@ fn mild_mannered_librarian() -> CardDefinition {
             toughness: Some(1),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{G}"),
-                once_only: true,
+                restrictions: ActivationRestrictions {
+                    once_only: true,
+                    ..Default::default()
+                },
                 effects: vec![
                     // "Becomes a Werewolf" replaces its creature types (CR 205.1b).
                     Effect::indefinitely(

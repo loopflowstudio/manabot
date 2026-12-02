@@ -79,12 +79,12 @@ use managym::{
             TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
         },
         card::{
-            ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardType, Keyword,
-            Keywords, LayerCount, LayerValue, ObjectDefinition, PrintedCharacteristics,
-            Restriction, SacrificeCost, SetCharacteristics, SpellCostReduction, StaticAbility,
-            StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
-            StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction, TriggeredManaAbility,
-            TriggeredManaOutput,
+            ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
+            CardType, Keyword, Keywords, LayerCount, LayerValue, ObjectDefinition,
+            PrintedCharacteristics, Restriction, SacrificeCost, SetCharacteristics,
+            SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticLandType,
+            StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
+            TargetCostReduction, TriggeredManaAbility, TriggeredManaOutput,
         },
         mana::{Mana, ManaCost},
         payment::How,
@@ -2973,7 +2973,7 @@ fn sorcery_timing_reaches_the_activated_ability_tokens() {
     let definition = ObjectDefinition::face(PrintedCharacteristics {
         name: "Gray Ogre".into(),
         activated_abilities: vec![ActivatedAbilityDefinition {
-            sorcery_timing: true,
+            restrictions: ActivationRestrictions::sorcery(),
             effects: vec![Effect::Surveil { count: 1 }],
             ..Default::default()
         }],

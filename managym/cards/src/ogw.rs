@@ -4,8 +4,8 @@ use managym_state::ability::{
     PlayerSelector, TargetSpec,
 };
 use managym_state::card::{
-    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
+    ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+    Keyword, Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
@@ -64,11 +64,14 @@ fn ayli_eternal_pilgrim() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{1}{W}{B}"),
                     sacrifice: another_creature(),
-                    condition: Some(Condition::compare(
-                        EffectValue::LifeAboveStarting(PlayerSelector::You),
-                        CompareOp::Ge,
-                        10,
-                    )),
+                    restrictions: ActivationRestrictions {
+                        condition: Some(Condition::compare(
+                            EffectValue::LifeAboveStarting(PlayerSelector::You),
+                            CompareOp::Ge,
+                            10,
+                        )),
+                        ..Default::default()
+                    },
                     effects: vec![Effect::exile(ObjectSelector::Target(nonland))],
                     ..Default::default()
                 },

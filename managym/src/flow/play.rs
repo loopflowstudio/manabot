@@ -2397,18 +2397,18 @@ impl Game {
         player: PlayerId,
         ability: &ActivatedAbilityDefinition,
     ) -> Result<(), AgentError> {
-        if ability.own_turn_only && self.active_player() != player {
+        if ability.restrictions.own_turn_only && self.active_player() != player {
             return Err(AgentError("activation requires your turn".into()));
         }
-        if ability.sorcery_timing && !self.can_cast_sorceries(player) {
+        if ability.restrictions.sorcery_timing && !self.can_cast_sorceries(player) {
             return Err(AgentError("activation requires sorcery timing".into()));
         }
-        if ability.before_attackers && !self.before_attackers_declared() {
+        if ability.restrictions.before_attackers && !self.before_attackers_declared() {
             return Err(AgentError(
                 "activation requires a time before attackers".into(),
             ));
         }
-        if let Some(condition) = &ability.condition {
+        if let Some(condition) = &ability.restrictions.condition {
             if !self.check_static_condition(condition, player) {
                 return Err(AgentError("activation condition does not hold".into()));
             }

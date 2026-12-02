@@ -6,8 +6,8 @@ use managym_state::{
         TriggerCondition, TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationZone, CardDefinition, CardType, CardTypes, Keyword,
-        Keywords, ManaAbility, PrintedCharacteristics, StaticAbility,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
+        CardType, CardTypes, Keyword, Keywords, ManaAbility, PrintedCharacteristics, StaticAbility,
     },
     effect::{EffectDuration, Modification},
     mana::{Mana, ManaCost},
@@ -92,7 +92,7 @@ fn unearth(cost: &str) -> ActivatedAbilityDefinition {
     };
     ActivatedAbilityDefinition {
         zone: ActivationZone::Graveyard,
-        sorcery_timing: true,
+        restrictions: ActivationRestrictions::sorcery(),
         mana_cost: ManaCost::parse(cost),
         effects: vec![
             Effect::move_to(ObjectSelector::This, ZoneType::Battlefield),

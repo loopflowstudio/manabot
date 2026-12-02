@@ -620,7 +620,7 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> StateR
     }
     let mut reads = ReadSet::default();
     if let Some((output, _)) = ability.mana_parts() {
-        if let Some(condition) = &ability.condition {
+        if let Some(condition) = &ability.restrictions.condition {
             reads.condition(condition);
         }
         if let Some(tap) = &ability.tap_cost {

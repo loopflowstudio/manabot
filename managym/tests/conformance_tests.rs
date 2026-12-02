@@ -187,7 +187,13 @@ fn normalize_whitespace(text: &str) -> String {
 /// Any printed value with a star (`*`, `1+*`) is defined by a CDA, whose
 /// offset the engine holds in the ability rather than the printed number.
 fn scryfall_pt(value: Option<&String>) -> Option<String> {
-    value.map(|v| if v.contains('*') { "*".into() } else { v.to_string() })
+    value.map(|v| {
+        if v.contains('*') {
+            "*".into()
+        } else {
+            v.to_string()
+        }
+    })
 }
 
 fn engine_pt(printed: Option<i32>, cda: bool) -> Option<String> {

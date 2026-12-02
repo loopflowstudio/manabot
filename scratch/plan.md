@@ -345,6 +345,13 @@ Verbatim decisions recorded in `scratch/ship-review-decisions.md`:
 
 ### Pass 11 — Unified costs and activation restrictions (`f2` / F15)
 
+Split into sub-slices; each builds and checks on its own.
+
+- **11a — Complete (restrictions).** `ActivationRestrictions` (`sorcery_timing`, `own_turn_only`, `before_attackers`, `condition`, `once_only`, `once_each_turn`, `exhaust`, `power_up`) is one field, `restrictions`, on `ActivatedAbilityDefinition`; `check_activation_terms` and the per-object use ledger read it. Tokens add `restrictions`/`ActivationRestrictions`, and inner field names are unchanged, so no rename entries are needed.
+- **11b — next: source, grantor and discard object costs.** `sacrifice_source`, `exile_source`, `return_source`, `discard_source`, `discard_card`, `exile_grantor`, `tap_grantor`, `sacrifice` → `PaymentCost` with `ObjectSelector` (`This`, `Grantor`, `Chosen`). The receipt in `flow/payment.rs:1250–1320` already maps them to `How::*`; the mana engine (`flow/mana.rs` 465/1756/1833/1933/2318/3421, `mana/coupled.rs` 379–382) reads `sacrifice_source` on hot paths, so add derived accessors on the definition (`source_leaves`, `sacrifices_source`) rather than scanning `costs` in loops.
+- **11c — tap, counters, life, mana, loyalty, waterbend, crew/saddle/station.** `mana_cost` has ~1,500 references; keep a `mana()` accessor and migrate in one scripted rewrite.
+- **11d — spell costs.** `AdditionalCost::Sacrifice`, `PayLifeOrMana`, `ForageOr`, `SacrificeCost.or_mana`, `RequiredWaterbend` → `PaymentCost` with `AnyOf`.
+
 - Move every activation cost onto `ActivatedAbilityDefinition.costs: Vec<PaymentCost>`. Migrate `discard_source`, `discard_card`, `tap_cost`, `remove_counters`, `add_counters`, `sacrifice`, `exile_source`, `life_cost`, `exile_grantor`, `tap_grantor`, `mana_cost`, `tap_source`, `sacrifice_source`, `return_source`, `loyalty`, `waterbend`, `crew`, `saddle` and `station`.
 - Use `ObjectSelector` on object costs such as discard, exile, tap and counter removal so one cost can identify its source, a chosen object or its grantor. Keep dynamic counts as `EffectValue` where an instruction reads a quantity from the game.
 - Give timing and use restrictions their own struct on `ActivatedAbilityDefinition`. Move `sorcery_timing`, `once_each_turn`, `once_only`, `exhaust`, `power_up`, `own_turn_only`, `before_attackers` and `condition` into it.

@@ -321,19 +321,19 @@ impl Permanent {
     /// turn (CR 602.5b).
     pub fn activation_used(&self, index: usize, ability: &ActivatedAbilityDefinition) -> bool {
         (self.loyalty_activated_this_turn && ability.loyalty.is_some())
-            || (ability.once_per_object() && self.spent_abilities.contains(&index))
-            || (ability.once_each_turn && self.activated_this_turn.contains(&index))
+            || (ability.restrictions.once_per_object() && self.spent_abilities.contains(&index))
+            || (ability.restrictions.once_each_turn && self.activated_this_turn.contains(&index))
     }
 
     /// Record an activation against the ability's use limits.
     pub fn record_activation(&mut self, index: usize, ability: &ActivatedAbilityDefinition) {
         self.loyalty_activated_this_turn |= ability.loyalty.is_some();
-        if ability.once_per_object() {
+        if ability.restrictions.once_per_object() {
             let mut spent = std::mem::take(&mut self.spent_abilities).into_vec();
             spent.push(index);
             self.spent_abilities = spent.into_boxed_slice();
         }
-        if ability.once_each_turn {
+        if ability.restrictions.once_each_turn {
             self.activated_this_turn.push(index);
         }
     }

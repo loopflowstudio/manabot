@@ -6,8 +6,9 @@ use managym_state::{
         Per, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, InsetSpell, Keyword,
-        Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility, TapCost,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect,
+        StaticAbility, TapCost,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -1127,7 +1128,10 @@ fn sanar_unfinished_genius() -> CardDefinition {
             text_box: text_box.into(),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
-                condition: Some(Condition::CastThisTurn(instant_or_sorcery)),
+                restrictions: ActivationRestrictions {
+                    condition: Some(Condition::CastThisTurn(instant_or_sorcery)),
+                    ..Default::default()
+                },
                 effects: vec![Effect::create_tokens("token.treasure", 1)],
                 ..Default::default()
             }],

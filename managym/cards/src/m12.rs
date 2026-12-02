@@ -5,9 +5,9 @@ use managym_state::{
         TriggerCondition, TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryChoiceKind, Keyword,
-        Keywords, LayerValue, PrintedCharacteristics, ReplacementEffect, StaticAbility,
-        StaticContinuous, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        EntryChoiceKind, Keyword, Keywords, LayerValue, PrintedCharacteristics, ReplacementEffect,
+        StaticAbility, StaticContinuous, StaticScope,
     },
     effect::Modification,
     mana::ManaCost,
@@ -39,7 +39,10 @@ fn sundial_of_the_infinite() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 tap_source: true,
-                own_turn_only: true,
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    ..Default::default()
+                },
                 effects: vec![Effect::EndTheTurn],
                 ..Default::default()
             }],

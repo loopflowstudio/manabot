@@ -9,13 +9,13 @@ use managym_state::{
         Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardDefinition, CardType,
-        CardTypes, CombatRule, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
-        EntryScope, EntryUnless, InsetSpell, Keyword, Keywords, LayerCount, LayerValue,
-        LoyaltyCost, ManaAbility, PrintedCharacteristics, ProhibitedAction, ReplacementEffect,
-        Restriction, SacrificeCost, SpellCostReduction, StateBasedAction, StaticAbility,
-        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope, TapCost,
-        TargetCostReduction,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        CardDefinition, CardType, CardTypes, CombatRule, DamageRecipient, DamageSource,
+        DamageTransform, EntryChoiceKind, EntryScope, EntryUnless, InsetSpell, Keyword, Keywords,
+        LayerCount, LayerValue, LoyaltyCost, ManaAbility, PrintedCharacteristics, ProhibitedAction,
+        ReplacementEffect, Restriction, SacrificeCost, SpellCostReduction, StateBasedAction,
+        StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
+        TapCost, TargetCostReduction,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -2366,14 +2366,18 @@ fn jace_reality_sculptor() -> CardDefinition {
                     }],
                 ),
                 ActivatedAbilityDefinition {
-                    condition: Some(Condition::compare(
-                        ObjectSelector::each_you_control(CardPredicate::subtype("Jace")).property(
-                            ObjectProperty::Counters(CounterKind::Loyalty),
-                            Aggregate::Sum,
-                        ),
-                        CompareOp::Ge,
-                        25,
-                    )),
+                    restrictions: ActivationRestrictions {
+                        condition: Some(Condition::compare(
+                            ObjectSelector::each_you_control(CardPredicate::subtype("Jace"))
+                                .property(
+                                    ObjectProperty::Counters(CounterKind::Loyalty),
+                                    Aggregate::Sum,
+                                ),
+                            CompareOp::Ge,
+                            25,
+                        )),
+                        ..Default::default()
+                    },
                     ..loyalty(
                         0,
                         vec![Effect::ForPlayer {
@@ -2981,8 +2985,11 @@ fn liliana_the_repentant() -> CardDefinition {
                 }],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                exhaust: true,
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions {
+                    exhaust: true,
+                    sorcery_timing: true,
+                    ..Default::default()
+                },
                 mana_cost: ManaCost::parse("{5}{B}"),
                 effects: vec![
                     Effect::put_onto_battlefield(
@@ -3167,7 +3174,7 @@ fn identity_echo() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{R}"),
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![
                     Effect::exile(ObjectSelector::Target(TargetSpec::PermanentYouControl {
                         predicate: CardPredicate::creature_or_planeswalker(),
@@ -4321,7 +4328,7 @@ fn budding_insurgent() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 sacrifice_source: true,
-                sorcery_timing: true,
+ restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![
                     Effect::Destroy { what: ObjectSelector::Target(TargetSpec::Permanent {
                         predicate: CardPredicate {
@@ -4661,10 +4668,10 @@ fn loot_the_anomaly() -> CardDefinition {
                 condition: None,
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                condition: Some(Condition::GraveyardAtLeast {
+ restrictions: ActivationRestrictions { condition: Some(Condition::GraveyardAtLeast {
                     count: 7,
                     predicate: CardPredicate::default(),
-                }),
+                }), ..Default::default() },
                 sacrifice: Some(SacrificeCost {
                     count: 1, another: true, or_mana: None,
                     predicate: CardPredicate::creature_or_planeswalker(),
@@ -4878,7 +4885,10 @@ fn hexhaven_dueling_arena() -> CardDefinition {
     let prepare = |generic: &str, attacked_this_turn| ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse(generic),
         tap_source: true,
-        sorcery_timing: attacked_this_turn,
+        restrictions: ActivationRestrictions {
+            sorcery_timing: attacked_this_turn,
+            ..Default::default()
+        },
         effects: vec![Effect::Prepare {
             what: ObjectSelector::Target(TargetSpec::Permanent {
                 predicate: CardPredicate {
@@ -5152,7 +5162,7 @@ fn the_echoverse_fulcrum() -> CardDefinition {
                 mana_cost: ManaCost::parse("{5}"),
                 tap_source: true,
                 exile_source: true,
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::destroy(ObjectSelector::each(
                     Scope::Battlefield,
                     CardPredicate::creature(),
@@ -5508,7 +5518,7 @@ fn room_of_refuge() -> CardDefinition {
                     mana_cost: ManaCost::parse("{5}"),
                     tap_source: true,
                     sacrifice_source: true,
-                    sorcery_timing: true,
+                    restrictions: ActivationRestrictions::sorcery(),
                     effects: vec![Effect::put_counters(
                         ObjectSelector::Target(TargetSpec::Creature),
                         CounterKind::PlusOnePlusOne,

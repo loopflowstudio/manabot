@@ -11,9 +11,9 @@ use crate::{
     state::{
         ability::{Actor, Condition, Effect, EffectValue, PlayerSelector},
         card::{
-            ActivatedAbilityDefinition, AdditionalCost, CardType, DamageRecipient, DamageSource,
-            DamageTransform, Keyword, Keywords, ManaAbility, ReplacementEffect, StaticAbility,
-            StaticKeywordGrant, StaticScope, TapCost,
+            ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardType,
+            DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, ManaAbility,
+            ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope, TapCost,
         },
         effect::{EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
@@ -457,7 +457,10 @@ fn check_counter_discount(tap_source: bool, life_cost: u32) {
         ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("1R"),
             tap_source,
-            once_only: !tap_source,
+            restrictions: ActivationRestrictions {
+                once_only: !tap_source,
+                ..Default::default()
+            },
             life_cost,
             effects: vec![Effect::add_mana(Mana::parse("GG"))],
             ..Default::default()
@@ -491,7 +494,10 @@ fn coupled_per_permanent_fee_discount_reads_tapped_lands() {
     let object = game.permanent_object(source).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("2"),
-        once_only: true,
+        restrictions: ActivationRestrictions {
+            once_only: true,
+            ..Default::default()
+        },
         cost_reduction_per: Some(CardPredicate {
             named: Some("Forest".into()),
             tapped: true,
@@ -562,14 +568,17 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
         let object = game.live_permanent(reader).object;
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             tap_source: true,
-            condition: needs_hexproof.then_some(Condition::ControlsAtLeast {
-                count: 1,
-                distinct_names: false,
-                predicate: CardPredicate {
-                    keyword: Some(Keyword::Hexproof),
-                    ..Default::default()
-                },
-            }),
+            restrictions: ActivationRestrictions {
+                condition: needs_hexproof.then_some(Condition::ControlsAtLeast {
+                    count: 1,
+                    distinct_names: false,
+                    predicate: CardPredicate {
+                        keyword: Some(Keyword::Hexproof),
+                        ..Default::default()
+                    },
+                }),
+                ..Default::default()
+            },
             effects: vec![Effect::add_mana(Mana::parse("CC"))],
             ..Default::default()
         }];
@@ -853,11 +862,11 @@ fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
         Modification::DoesntUntap,
         EffectDuration::WhileYouControlSource,
     );
-    let states = game.payment_cache.borrow().coupled_states;
+    let states = game.payment_cache.borrow().coupled.states;
     assert!(!can_waterbend(&game, 5, ""));
-    assert_eq!(game.payment_cache.borrow().coupled_states, states);
+    assert_eq!(game.payment_cache.borrow().coupled.states, states);
     assert!(can_waterbend(&game, 5, "G"));
-    assert!(game.payment_cache.borrow().coupled_states > states);
+    assert!(game.payment_cache.borrow().coupled.states > states);
 
     // The untap restriction may coexist with a record that opens new supply.
     game.apply_continuous(

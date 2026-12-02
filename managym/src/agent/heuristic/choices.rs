@@ -478,7 +478,7 @@ fn visible_payment_probe(board: &Board<'_>, paying_object: Option<i32>) -> Payme
             }
             let idx = probe.followups.len();
             probe.followups.push(ability.mana_cost.clone());
-            if !ability.sorcery_timing {
+            if !ability.restrictions.sorcery_timing {
                 probe.instant |= 1u64 << idx;
             }
             probe.tapping.push(ability.tap_source.then_some(src_idx));

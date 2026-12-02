@@ -5,8 +5,9 @@ use managym_state::ability::{
     TriggerSubject, TurnStep,
 };
 use managym_state::card::{
-    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
+    ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+    Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility,
+    StaticScope,
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::{Color, Mana, ManaCost};
@@ -203,14 +204,17 @@ fn cryptic_caves() -> CardDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 tap_source: true,
                 sacrifice_source: true,
-                condition: Some(Condition::ControlsAtLeast {
-                    count: 5,
-                    predicate: CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    },
-                    distinct_names: false,
-                }),
+                restrictions: ActivationRestrictions {
+                    condition: Some(Condition::ControlsAtLeast {
+                        count: 5,
+                        predicate: CardPredicate {
+                            card_type: Some(CardType::Land),
+                            ..Default::default()
+                        },
+                        distinct_names: false,
+                    }),
+                    ..Default::default()
+                },
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],
