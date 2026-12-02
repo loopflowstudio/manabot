@@ -29,6 +29,10 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
    Alternative: offers read the printed slice whenever the index is in range.
 3f. **Stacked spell frames miss rather than name a profile** (Q1a): writing
    `spell_profile` on stacked frames would change a released column's meaning.
+3g. **Fresh default after the cost measurement.** The TLA control exceeded
+    the preparation target on Torch and MLX. The 32-token Omen probe also
+    showed a large change in frame context with a nonzero fact output weight.
+    See the measured conditions in `scratch/plan.md`.
 
 ## Reversible, taken as recommended
 

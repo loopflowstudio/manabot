@@ -1,9 +1,9 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Passes 1–7 built native join metadata, archive compatibility, retained
-programs and reference joins, parent and asking-frame context, and printed
-ability, mode and targeting-clause slices. Pass 8 verifies the combined path
-and measures its cost.
+Status: Passes 1–8 built and verified native join metadata, archive
+compatibility, retained programs and reference joins, parent and asking-frame
+context, and printed ability, mode and targeting-clause slices. The measured
+costs are recorded below for ship review.
 
 ## Docs
 
@@ -273,10 +273,7 @@ to flipping the fresh default in this PR at ship-review.
 6. **Targeted inline trigger clauses**: `e64287179`. Printed slices stopped on
    the prepared spell collision (resolved by Decision 10).
 7. **One hold-or-miss rule and printed program slices**: `b44a25972` (native offers and frames, host joins, Torch and MLX).
-8. **Combined parity, public API and overhead measurement** (next). Run the
-   Done when matrix and measure host preparation, forward, long-program
-   context norms and appended physical bytes on real observations. Include
-   a stacked Omen and a prepared spell.
+8. **Combined parity and public API verification**: `a92c395ea`. Timing and packed costs below.
 
 Pass 2 verified slot permutation, live permanent and player references, departed
 definitions and gradients, typed relation overflow, and refusal of missing
@@ -322,8 +319,86 @@ including Abrade's cast, modes, clause, stack and prepared batching, Momo's
 printed mode offers after its source left, Earth Rumble's packed capture and
 saved policy, the pinned pilot, Torch–MLX frame parity and the original
 format-1 archive. Torch and cached MLX also agreed on Abrade's mode logits and
-value in float32. The public API snapshot and Ruff passed. Pass 8 retains the
-broader precision and layout matrix and overhead measurement.
+value in float32. The public API snapshot and Ruff passed.
+
+### Pass 8 verification
+
+The `tests/model/test_explicit_joins.py` matrix compares CPU Torch float32
+against MLX float32 and bfloat16 in plain, bucketed and live-token modes.
+The shared damped objective exercises logits, values and gradients through
+printed modes and clauses, reference slots, parent propagation, a stacked
+Omen and both a prepared spell and its copy. The live-token variant checks
+cached inference and exact master weights after a Torch-to-MLX-to-Torch
+safetensors round-trip. `ObjectEncoder` checks live rows directly in float32
+and a masked-mean prediction head and its gradients in both precisions.
+The per-object linear probe differed by 0.01067 in one bfloat16 row, so the
+scalar value tolerance is reported for the pooled head. The catalog growth
+fixture also binds a writer without Abrade and checks the live mode slices.
+
+After sync, the CPython 3.13 dev wheel passed all 108 tests in the demo command.
+The standalone public API snapshot and Ruff passed. Pass 7 ran the Rust
+observation field audit. The audit under the post-sync per-set test root is
+deferred to CI.
+
+### Pass 8 cost measurements
+
+The first run used 64 distinct midgame observations from
+`scripts/bench_policy_input.py::tla_batch`, plus the two single-position
+stack fixtures in `tests/model/test_explicit_joins.py`. The model was the
+TLA w160l8 profile with `focus_film` and `stream_norm`, using cached
+float32 inference on an M4 Max. Torch ran with one CPU thread and MLX ran
+on Metal. The median of 11 rotated wall-clock samples followed two warmup
+rounds. Host preparation measures `prepare(inference=True)`. Forward starts
+with already prepared rows and includes Metal completion. The benchmark
+used the pass 7 extension and the pass 8 Python code.
+
+The old-width arm reconstructs the first format-1 writer's packed columns.
+Only the two stack fixtures also drop the new retained-program rows in that
+arm. On and off read identical new captures. Byte totals include packed
+values and offsets.
+
+| Position | Old-width bytes | Old widths with retained rows | Current bytes |
+|---|---:|---:|---:|
+| TLA, 64 distinct rows | 333,553 | 333,553 | 337,312 |
+| Stacked Omen, 32 program tokens | 1,699 | 2,883 | 3,022 |
+| Prepared spell and copy, 10 tokens each | 2,161 | 2,901 | 2,992 |
+
+| TLA, 64 distinct rows | Prep ms old / off / on | Forward ms old / off / on |
+|---|---:|---:|
+| Torch CPU | 26.65 / 18.72 / 23.19 | 524.30 / 483.57 / 589.52 |
+| MLX Metal | 31.99 / 28.73 / 37.16 | 23.60 / 20.68 / 24.36 |
+
+On this shared host the first timings put joins above both targets, with
+23.9% and 29.4% higher preparation time and 21.9% and 17.8% higher forward
+time. The old/off comparison varied with contention, so these medians
+alone do not establish a precise overhead.
+
+The post-sync control repeated eight midgame TLA positions eight times to
+hold batch size at 64 with less fixture work. It measured calling-thread CPU
+time for preparation and Torch forward, and wall time through Metal
+completion for MLX forward. The two stack fixtures reproduced the byte
+counts above. The 64-row control added 6,704 packed bytes (1.74%).
+
+| Position and backend | Prep ms old / off / on | Forward ms old / off / on |
+|---|---:|---:|
+| TLA, Torch CPU | 2.588 / 2.699 / 2.913 | 175.012 / 174.744 / 177.099 |
+| TLA, MLX Metal | 2.542 / 2.304 / 2.485 | 13.203 / 13.964 / 13.680 |
+| Stacked Omen, Torch CPU | 0.503 / 0.674 / 0.719 | 5.459 / 5.989 / 6.395 |
+| Stacked Omen, MLX Metal | 0.322 / 0.479 / 0.512 | 7.579 / 12.600 / 12.035 |
+| Prepared spell and copy, Torch CPU | 0.505 / 0.599 / 0.643 | 5.338 / 5.928 / 6.121 |
+| Prepared spell and copy, MLX Metal | 0.310 / 0.388 / 0.411 | 6.840 / 8.658 / 8.083 |
+
+The TLA control measured 7.9% added preparation on both backends. Forward
+changed by +1.3% on Torch and −2.0% on MLX. The control supports the forward
+target and misses the preparation target. The new spell facts increase
+storage and preparation even with joins off. The fresh default's cost
+remains a ship-review decision.
+
+Frame context L2 norms at initialization were 3.15 for the Omen and 2.88 for
+each prepared-spell frame. With the zero-initialized fact output weight set
+to 0.1 × identity, the context change had L2 norm 22.35 for the 32-token
+Omen and 7.03 for each 10-token prepared spell. This probe measures the
+scale of the unnormalized sum, with training behavior still unmeasured.
 
 ## Pass 4 counterexample (keep as regression)
 
@@ -379,9 +454,10 @@ is `managym/src/flow/resolution.rs::catalog_join_misses`.
   `ChooseTarget` are the only decisions a placement raises, so the kind is
   the fact.
 - **Program weight in frame context.** A frame's context is the mean of its
-  relation rows plus the sum of its program token outputs, so a 40-token
-  program weighs forty rows. The output layer starts at zero and no harm has
-  been observed. Pass 8 checks the norms.
+  relation rows plus the sum of its program token outputs. Pass 8's Omen
+  probe produced a context change 7.1 times the initial context norm when
+  the fact output projection used 0.1 × identity. A trained policy's
+  program contribution remains unmeasured.
 
 ## Exclusions
 
