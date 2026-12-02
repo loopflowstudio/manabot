@@ -276,3 +276,11 @@ because pass 24's immediate sacrifice breaks a legal action.
 Clippy, full Rust debug suite (frozen kernel cases checked here in release
 only), Engine Budget, Academy e2e (`learn.spec.ts`), Academy vitest (`stackProvenance` activated-copy case; no
 node_modules here), paired base/branch state-check measurement.
+
+## When MTG-589 (PR #703) lands
+
+About 41 files overlap. Settle copy order against it: MTG-589 publishes a
+spell copy only after its targets are chosen (`PendingSpell`), while this
+branch puts a cast spell on the stack at announcement; keep one rule for
+copies. MTG-589 renames `ActivatedAbilityOnStack`. Full steer:
+`.lf/prompts/20261202-130117-TaLm2m-steer.md`.
