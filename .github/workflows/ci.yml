@@ -82,21 +82,34 @@ jobs:
         with:
           tool: nextest
 
-      # nextest runs every test of every binary in parallel and reports each
-      # failure as it happens; the `ci` profile (managym/.config/nextest.toml)
-      # kills any single test after 5 minutes. The suite has no doctests.
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+
+      # Run every test of every binary, retaining the ci profile's timeouts.
       - name: Rust tests
-        working-directory: managym
-        run: |
-          cargo nextest run --profile ci
-          cargo test --locked --features benchmark --test content_pack_clone_allocations --example bench_footprint
+        id: rust-tests
+        run: uv run --no-project python scripts/verify_plan.py rust-suite
+
+      - name: Run benchmark feature tests
+        id: rust-benchmark
+        run: uv run --no-project python scripts/verify_plan.py benchmark-check
 
       - name: Upload Rust test timings
-        if: always()
+        if: ${{ always() && steps.rust-tests.outputs.junit != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: rust-test-junit
-          path: managym/target/nextest/ci/junit.xml
+          path: ${{ steps.rust-tests.outputs.junit }}
+          if-no-files-found: ignore
+
+      - name: Upload Rust benchmark test results
+        if: ${{ always() && steps.rust-benchmark.outputs.junit != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-benchmark-junit
+          path: ${{ steps.rust-benchmark.outputs.junit }}
           if-no-files-found: ignore
 
       - name: Preserve regenerated conformance cases
@@ -114,6 +127,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v6

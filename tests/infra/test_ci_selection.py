@@ -8,6 +8,8 @@ import subprocess
 
 import pytest
 
+from scripts import card_tests, verify_plan
+
 ROOT = Path(__file__).resolve().parents[2]
 SELECTOR = ROOT / ".github/ci/select-tests.sh"
 JOBS = {
@@ -88,7 +90,7 @@ def selected(
         ("scripts/play.py", {"python_unit", "protocol_v1", "clean_machine_play"}),
         ("managym/src/flow/decision.rs", JOBS),
         ("managym/src/Cargo.toml", JOBS),
-        ("managym/extension.rs", JOBS),
+        ("managym/src/extension.rs", JOBS),
         ("managym/state/Cargo.toml", JOBS),
         ("managym/cards/Cargo.toml", JOBS),
         ("managym/cards/sets/h_l/Cargo.toml", JOBS),
@@ -108,16 +110,31 @@ def selected(
         (".github/workflows/engine-budget.yml", {"python_unit", "engine_budget"}),
         ("managym/examples/bench_search.rs", {"rust", "engine_budget"}),
         ("managym/examples/bench_footprint.rs", {"rust"}),
-        ("managym/examples/bench_steps.rs", {"engine_budget"}),
-        ("managym/examples/curated/mod.rs", {"engine_budget"}),
+        ("managym/examples/bench_steps.rs", {"rust", "engine_budget"}),
+        ("managym/examples/curated/mod.rs", {"rust", "engine_budget"}),
+        ("managym/examples/curated/search.rs", {"rust", "engine_budget"}),
         ("managym/perf/baseline.json", {"engine_budget"}),
         ("managym/examples/export_study_index.rs", JOBS),
         ("scripts/engine_budget.py", {"python_unit", "engine_budget"}),
+        ("scripts/card_tests.py", {"rust", "python_unit"}),
+        ("scripts/verify_plan.py", {"rust", "python_unit"}),
+        ("scripts/bench_card_rebuild.py", {"python_unit"}),
         ("unknown-new-package/code.py", JOBS),
     ],
 )
 def test_dependency_selection(path: str, expected: set[str]) -> None:
     assert selected([path]) == expected
+
+
+def test_every_cargo_tested_example_selects_rust_tests() -> None:
+    metadata = card_tests.cargo_metadata(ROOT)
+    examples = card_tests.tested_targets(
+        metadata, ROOT / "managym/Cargo.toml", "example"
+    )
+    assert examples
+    for example in examples:
+        source = Path(example["src_path"]).relative_to(ROOT).as_posix()
+        assert "rust" in selected([source]), source
 
 
 def test_packaged_academy_selection() -> None:
@@ -208,27 +225,18 @@ def test_workflow_test_files_exist() -> None:
     assert not missing, "\n".join(missing)
 
 
-def selected_by_path(paths: list[str]) -> dict[str, set[str]]:
-    """Run select-tests.sh once per path in a single bash invocation."""
-    script = (
-        'while IFS= read -r -d "" path; do '
-        'printf "\\0%s\\n" "$path"; '
-        'printf "%s\\0" "$path" | bash "$1"; '
-        "done"
+def test_per_path_selection_matches_single_path_gate() -> None:
+    paths = (
+        "README.md",
+        "academy/ui/src/lib/components/a\ncard.svelte",
+        "unknown-new-package/code.py",
+        "scratch/notes.md",
+        "managym/perf/baseline.json",
+        "docs/development.md",
     )
-    result = subprocess.run(
-        ["bash", "-euo", "pipefail", "-c", script, "_", str(SELECTOR)],
-        input="".join(path + "\0" for path in paths),
-        text=True,
-        capture_output=True,
-        check=True,
-    )
-    by_path: dict[str, set[str]] = {}
-    for block in result.stdout.split("\0")[1:]:
-        path, *lines = block.splitlines()
-        by_path[path] = parse_selected(lines)
-    assert set(by_path) == set(paths)
-    return by_path
+    assert {
+        path: set(jobs) for path, jobs in verify_plan.gate_jobs(ROOT, paths).items()
+    } == {path: selected([path]) for path in paths}
 
 
 def pytest_covered_files(workflow_text: str, all_tests: set[str]) -> set[str]:
@@ -291,6 +299,40 @@ def workflow_job_blocks(workflow_text: str) -> dict[str, str]:
     return {job: "\n".join(lines) for job, lines in blocks.items()}
 
 
+def test_rust_job_checks_suite_junit_and_uploads_both_reports() -> None:
+    rust = workflow_job_blocks((ROOT / ".github/workflows/ci.yml").read_text())["rust"]
+    producer, uploads = rust.split("      - name: Upload Rust test timings\n")
+    suite_upload, benchmark_upload = uploads.split(
+        "      - name: Upload Rust benchmark test results\n"
+    )
+    suite, benchmark = producer.split("      - name: Run benchmark feature tests\n")
+    assert "id: rust-tests" in suite
+    assert "scripts/verify_plan.py rust-suite" in suite
+    assert "id: rust-benchmark" in benchmark
+    assert "scripts/verify_plan.py benchmark-check" in benchmark
+    for step, artifact, block in (
+        ("rust-tests", "rust-test-junit", suite_upload),
+        ("rust-benchmark", "rust-benchmark-junit", benchmark_upload),
+    ):
+        report = f"steps.{step}.outputs.junit"
+        assert f"if: ${{{{ always() && {report} != '' }}}}" in block
+        assert "uses: actions/upload-artifact@v4" in block
+        assert f"name: {artifact}" in block
+        assert f"path: ${{{{ {report} }}}}" in block
+        assert "if-no-files-found: ignore" in block
+
+
+def test_python_unit_provisions_nextest_for_the_verifier_fixture() -> None:
+    unit = workflow_job_blocks((ROOT / ".github/workflows/ci.yml").read_text())[
+        "python-unit"
+    ]
+    setup, tests = unit.split("      - name: Run unit tests\n")
+    assert "uses: dtolnay/rust-toolchain@" in setup
+    assert "uses: taiki-e/install-action@" in setup
+    assert "tool: nextest" in setup
+    assert "pytest tests/infra/" in tests
+
+
 def pr_job_coverage(all_tests: set[str]) -> dict[str, set[str]]:
     ci_jobs = workflow_job_blocks((ROOT / ".github/workflows/ci.yml").read_text())
     coverage: dict[str, set[str]] = {}
@@ -332,7 +374,7 @@ def test_all_test_files_are_covered_by_ci_workflows() -> None:
     assert "tests/academy/test_server.py" not in job_coverage["protocol_v1"]
 
     pr_tests = sorted(all_tests - nightly_only)
-    selected_jobs = selected_by_path(pr_tests)
+    selected_jobs = verify_plan.gate_jobs(ROOT, tuple(pr_tests))
     uncovered: list[str] = []
     unselected: list[str] = []
     for path in pr_tests:
@@ -340,7 +382,7 @@ def test_all_test_files_are_covered_by_ci_workflows() -> None:
         if not owners:
             uncovered.append(path)
             continue
-        chosen = selected_jobs[path]
+        chosen = set(selected_jobs[path])
         if not (chosen & owners):
             unselected.append(
                 f"{path}: selected={sorted(chosen)}, owners={sorted(owners)}"

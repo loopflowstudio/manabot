@@ -2,3 +2,8 @@
 
 use managym_cards as _;
 pub use managym_engine::*;
+
+#[cfg(feature = "python")]
+mod policy_input;
+#[cfg(feature = "python")]
+mod python;
