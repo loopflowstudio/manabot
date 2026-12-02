@@ -1,5 +1,6 @@
 """Continuation programs follow native frame and viewer-safe reference joins."""
 
+from dataclasses import replace
 import json
 from pathlib import Path
 
@@ -7,14 +8,26 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends import resolve
-from manabot.backends.parity import TOLERANCES
-from manabot.backends.torch.checkpoint import load_checkpoint, save_checkpoint
-from manabot.backends.torch.policy import ActorCritic, PolicyInference
+from manabot.backends import resolve, torch as torch_backend
+from manabot.backends.parity import TOLERANCES, gradient_agreement, minibatch_loss
+from manabot.backends.torch.checkpoint import (
+    load_checkpoint,
+    read_policy,
+    restore_policy,
+    save_checkpoint,
+)
+from manabot.backends.torch.learner import Learner as TorchLearner
+from manabot.backends.torch.policy import ActorCritic, ObjectEncoder, PolicyInference
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.model.architecture import architecture_identity
+from manabot.model.writer_catalog import writer_catalog
 from manabot.policy.batching import concatenate
+from manabot.policy.binding import bind_catalog, packed
+from manabot.policy.checkpoint import canonical_parameters
+from manabot.policy.prepare import reference_distribution
+from manabot.policy.protocol import Precision, Settings, Targets
+from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.text_observation import priority_root
 import managym
 from tests.fixtures.observation_rows import observation_arrays, pack_rows, packed_batch
@@ -31,7 +44,7 @@ def limit_torch_threads(request: pytest.FixtureRequest) -> None:
     request.addfinalizer(lambda: torch.set_num_threads(threads))
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def fetch_choice() -> managym.Observation:
     env = priority_root((), ("Fabled Passage", "Mountain"))
     obs = env.scenario_refresh()
@@ -107,6 +120,47 @@ def _model(*, bucketed_shapes: bool = False) -> ActorCritic:
     with torch.no_grad():
         model.facts.output.weight.copy_(torch.eye(8))
     return model
+
+
+def _step_offer(
+    env: managym.Env, obs: managym.Observation, kind: managym.ActionEnum
+) -> managym.Observation:
+    index = next(
+        i
+        for i, offer in enumerate(obs.action_space.actions)
+        if offer.action_type == kind
+    )
+    return env.step(index)[0]
+
+
+def retained_spell_positions() -> dict[str, managym.Observation]:
+    """Two stack positions whose programs differ from their front printed spell."""
+    actions = managym.ActionEnum
+    omen = priority_root(
+        ("Twinmaw Stormbrood",), ("Mountain", "Mountain"), opponent=("Gray Ogre",)
+    )
+    target = _step_offer(omen, omen.scenario_refresh(), actions.PRIORITY_CAST_SPELL)
+    stacked = _step_offer(omen, target, actions.CHOOSE_TARGET)
+    assert len(stacked.stack_objects) == 1 and stacked.continuation[0].reads_own_program
+
+    crafter = priority_root(
+        ("Heartwood Crafter",), ("Forest",) * 5 + ("Codie, Ravenous Codex",)
+    )
+    prepared = crafter.scenario_refresh()
+    for kind in (
+        actions.PRIORITY_CAST_SPELL,
+        actions.PRIORITY_PASS_PRIORITY,
+        actions.PRIORITY_PASS_PRIORITY,
+        actions.PRIORITY_CAST_SPELL,
+        actions.PRIORITY_PASS_PRIORITY,
+        actions.PRIORITY_PASS_PRIORITY,
+    ):
+        prepared = _step_offer(crafter, prepared, kind)
+    assert [spell.from_prepared for spell in prepared.stack_objects] == [False, True]
+    copy, original = prepared.continuation[:2]
+    assert copy.reads_own_program and original.reads_own_program
+    assert copy.program == original.program and original.program
+    return {"stacked Omen": stacked, "prepared spell and copy": prepared}
 
 
 def test_saved_policy_reads_archived_inline_trigger(tmp_path: Path) -> None:
@@ -208,6 +262,46 @@ def test_printed_spell_joins_offers_stack_and_target_clause(tmp_path: Path) -> N
     assert rebound.slice_programs is not None
     np.testing.assert_array_equal(
         rebound.slice_programs.tokens, prepared.slice_programs.tokens
+    )
+
+    # Simulate a writer before Abrade was registered. Its learned rows and
+    # original card programs still load beside slices from the running catalog.
+    weights = read_policy(str(path))
+    current = writer_catalog()
+    previous = writer_catalog()
+    definition = previous["definition_keys"].index("hou.abrade")
+    previous["definition_keys"].pop(definition)
+    for entry in previous["naming_catalog"]:
+        old = entry["definition"]
+        if old == definition:
+            entry["definition"] = None
+        elif old is not None and old > definition:
+            entry["definition"] = old - 1
+    buffers = {
+        name: value
+        for name, value in weights.buffers.items()
+        if not name.startswith("semantic_cards.slice_")
+    }
+    for name in ("semantic_cards.tokens", "semantic_cards.lengths"):
+        buffers[name] = np.delete(buffers[name], definition, axis=0)
+    key_field = "semantic_cards.record_token_keys"
+    kind = TOKEN_KINDS["definition_ref"]
+    keys = buffers[key_field]
+    missing = packed(kind, definition)
+    present = keys != missing
+    later = (keys[present] >> 32 == kind) & (keys[present] > missing)
+    buffers[key_field] = keys[present] - later
+    row_field = "semantic_cards.record_token_rows"
+    buffers[row_field] = buffers[row_field][present]
+    rebound_weights, report = bind_catalog(
+        replace(weights, buffers=buffers), previous, current
+    )
+    assert report.stored_programs == len(previous["definition_keys"])
+    unseen = restore_policy(replace(rebound_weights, report=report)).prepare(choices)
+    np.testing.assert_array_equal(unseen.action_slices, prepared.action_slices)
+    assert unseen.slice_programs is not None
+    np.testing.assert_array_equal(
+        unseen.slice_programs.tokens, prepared.slice_programs.tokens
     )
 
     obs = env.step(0)[0]
@@ -668,3 +762,219 @@ def test_frame_programs_match_mlx(
     np.testing.assert_allclose(
         np.array(mlx_values), torch_values.numpy(), atol=tol.values
     )
+
+
+@pytest.fixture(scope="module")
+def joined_policy_positions(
+    fetch_choice: managym.Observation,
+) -> list[managym.Observation]:
+    actions = managym.ActionEnum
+    abrade = priority_root(
+        ("Abrade",),
+        ("Mountain", "Mountain", "Fabled Passage"),
+        opponent=("Gray Ogre", "Codie, Ravenous Codex"),
+    )
+    modes = _step_offer(abrade, abrade.scenario_refresh(), actions.PRIORITY_CAST_SPELL)
+    targets = _step_offer(abrade, modes, actions.CHOOSE_MODE)
+    return [
+        modes,
+        targets,
+        _program_choice(fetch_choice, nested=True),
+        *retained_spell_positions().values(),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("bucketed", "live_tokens"),
+    [(False, False), (True, False), (True, True)],
+    ids=["plain", "bucketed", "live_tokens"],
+)
+@pytest.mark.parametrize("precision", ["float32", "bfloat16"])
+def test_joined_policy_matches_mlx_forward_and_gradients(
+    joined_policy_positions: list[managym.Observation],
+    tmp_path: Path,
+    precision: Precision,
+    bucketed: bool,
+    live_tokens: bool,
+) -> None:
+    pytest.importorskip("mlx.core")
+    from manabot.backends import mlx as mlx_backend
+    from manabot.backends.mlx.checkpoint import assemble, save_checkpoint as save_mlx
+    from manabot.backends.mlx.learner import Learner as MLXLearner
+
+    agent = _model()
+    agent.eval()
+    space = agent.observation_space
+    observations = encode_policy_batch(space, joined_policy_positions)
+    path = tmp_path / "torch.safetensors"
+    save_checkpoint(agent, space, path, player_configs=None)
+    weights = read_policy(str(path))
+    reference = restore_policy(weights)
+    policy = assemble(
+        weights, precision=precision, bucketed_shapes=bucketed, live_tokens=live_tokens
+    ).eval()
+    torch_batch = reference.prepare(observations)
+    mlx_batch = policy.prepare(observations)
+    tol = TOLERANCES[precision]
+    expected_logits, expected_values = reference.evaluate(torch_batch)
+    actual_logits, actual_values = policy.evaluate(mlx_batch)
+    np.testing.assert_allclose(
+        actual_logits[mlx_batch.legal],
+        expected_logits[torch_batch.legal],
+        atol=tol.logits,
+        rtol=0,
+    )
+    np.testing.assert_allclose(actual_values, expected_values, atol=tol.values, rtol=0)
+
+    if live_tokens:
+        # Cached collection uses full catalog tables. Learning must still
+        # differentiate the selected slice programs after leaving the cache.
+        with policy.forward_precision():
+            policy.cache_programs()
+            cached = policy.prepare(observations, inference=True)
+            cached_logits, cached_values = policy.evaluate(cached)
+        np.testing.assert_allclose(
+            cached_logits[cached.legal],
+            expected_logits[torch_batch.legal],
+            atol=tol.logits,
+            rtol=0,
+        )
+        np.testing.assert_allclose(
+            cached_values, expected_values, atol=tol.values, rtol=0
+        )
+
+        round_trip = tmp_path / "mlx.safetensors"
+        save_mlx(policy, space, round_trip, player_configs=None)
+        restored = read_policy(str(round_trip))
+        assert restored.model.explicit_joins
+        assert restored.parameters.keys() == weights.parameters.keys()
+        for name, expected in weights.parameters.items():
+            np.testing.assert_array_equal(
+                restored.parameters[name], expected, err_msg=name
+            )
+
+    count = observations.batch_size
+    distribution = reference_distribution(observations, "uniform")
+    logs = np.full_like(distribution, -np.inf)
+    np.log(distribution, out=logs, where=distribution > 0)
+    targets = Targets(
+        actions=np.zeros(count, dtype=np.int64),
+        advantages=np.linspace(-0.2, 0.4, count, dtype=np.float32),
+        value_targets=np.linspace(-0.3, 0.7, count, dtype=np.float32),
+        actor_mask=np.ones(count, dtype=bool),
+        behavior_logs=logs,
+        reference=distribution,
+    )
+    settings = Settings(
+        learning_rate=2.5e-4,
+        clip=0.2,
+        collection_kl=0.1,
+        tau=0.1,
+        max_grad_norm=0.05,
+    )
+    torch_learner = TorchLearner(reference, "cpu", minibatch_rows=count)
+    mlx_learner = MLXLearner(policy, minibatch_rows=count)
+    torch_loss = minibatch_loss(
+        torch_backend, reference, torch_learner, torch_batch, targets, settings
+    )
+    mlx_loss = minibatch_loss(
+        mlx_backend, policy, mlx_learner, mlx_batch, targets, settings
+    )
+    assert mlx_loss.item() == pytest.approx(torch_loss.item(), rel=tol.loss)
+    expected_grads = resolve("mlx").gradient_layout(
+        canonical_parameters(torch_learner.gradients(torch_loss))
+    )
+    actual_grads = mlx_learner.gradients(mlx_loss)
+    for name in (
+        "continuation.parent_projection.layers.0.weight",
+        "facts.output.weight",
+        "slice_projections.actions.weight",
+    ):
+        assert np.any(expected_grads[name]), name
+        assert np.any(actual_grads[name]), name
+    agreement = gradient_agreement(actual_grads, expected_grads)
+    cosine = (
+        agreement.min_cosine if tol.cosine_scope == "per_tensor" else agreement.cosine
+    )
+    assert cosine >= tol.cosine, (agreement.worst, agreement.min_cosine)
+
+
+@pytest.mark.parametrize("precision", ["float32", "bfloat16"])
+def test_joined_object_encoder_matches_mlx(
+    joined_policy_positions: list[managym.Observation],
+    tmp_path: Path,
+    precision: Precision,
+) -> None:
+    mx = pytest.importorskip("mlx.core")
+    from mlx import nn
+
+    from manabot.backends.mlx.arrays import flat_numpy, to_numpy
+    from manabot.backends.mlx.checkpoint import assemble
+    from manabot.backends.mlx.policy import ObjectEncoder as MLXObjectEncoder
+
+    torch.manual_seed(609)
+    space = ObservationSpace()
+    config = ModelConfig(hidden_dim=8, num_attention_heads=2)
+    encoder = ObjectEncoder(space, config, bucketed_shapes=True, live_tokens=True)
+    with torch.no_grad():
+        encoder.facts.output.weight.copy_(torch.eye(config.hidden_dim))
+    path = tmp_path / "objects.safetensors"
+    save_checkpoint(encoder, space, path, player_configs=None)
+    port = assemble(
+        read_policy(str(path)),
+        precision=precision,
+        bucketed_shapes=True,
+        live_tokens=True,
+        object_encoder=True,
+    )
+    assert isinstance(port, MLXObjectEncoder)
+    observations = encode_policy_batch(space, joined_policy_positions)
+    torch_batch = device_input(encoder, observations)
+    mlx_batch = port.prepare(observations)
+    expected, valid, _ = encoder.encode_objects(torch_batch)
+    actual, mlx_valid, _ = port.encode_objects(mlx_batch)
+    np.testing.assert_array_equal(to_numpy(mlx_valid), valid.numpy())
+    live = valid.bool()
+    tol = TOLERANCES[precision]
+    if precision == "float32":
+        np.testing.assert_allclose(
+            to_numpy(actual)[live.numpy()],
+            expected.detach().numpy()[live.numpy()],
+            atol=tol.values,
+            rtol=0,
+        )
+    # A prediction head reads the masked mean of the encoded objects.
+    head = np.linspace(-1, 1, config.hidden_dim, dtype=np.float32)
+    head /= np.linalg.norm(head)
+    expected_scores = ((expected @ torch.from_numpy(head)) * valid).sum(1) / valid.sum(
+        1
+    )
+
+    def readout(rows: mx.array, validity: mx.array) -> mx.array:
+        scores = rows.astype(mx.float32) @ mx.array(head)
+        validity = validity.astype(mx.float32)
+        return (scores * validity).sum(1) / validity.sum(1)
+
+    np.testing.assert_allclose(
+        to_numpy(readout(actual, mlx_valid)),
+        expected_scores.detach().numpy(),
+        atol=tol.values,
+        rtol=0,
+    )
+
+    def object_loss() -> mx.array:
+        rows, validity, _ = port.encode_objects(mlx_batch)
+        return (readout(rows, validity) - 0.25).square().mean()
+
+    expected_loss = (expected_scores - 0.25).square().mean()
+    actual_loss, gradients = nn.value_and_grad(port, object_loss)()
+    assert actual_loss.item() == pytest.approx(expected_loss.item(), rel=tol.loss)
+    learner = TorchLearner(encoder, "cpu", minibatch_rows=len(joined_policy_positions))
+    expected_grads = resolve("mlx").gradient_layout(
+        canonical_parameters(learner.gradients(expected_loss))
+    )
+    agreement = gradient_agreement(flat_numpy(gradients), expected_grads)
+    cosine = (
+        agreement.min_cosine if tol.cosine_scope == "per_tensor" else agreement.cosine
+    )
+    assert cosine >= tol.cosine, (agreement.worst, agreement.min_cosine)

@@ -321,7 +321,9 @@ this decision.**
   in `actions.reads_own_program`. Packed captures retain this field.
   Standalone viewer JSON lacks that offer metadata, so restored activation
   and cast offers read slice zero. A numeric choice such as X or a damage
-  amount has no printed mode slice.
+  amount has no printed mode slice. Retained programs share the `max_facts`
+  capacity with the other facts in new captures, including when a legacy
+  policy reads those captures.
 
 Torch and MLX support `explicit_joins=True` across float32 and bfloat16,
 `bucketed_shapes`, `live_tokens`, `PolicyInference.cache_programs()` and
