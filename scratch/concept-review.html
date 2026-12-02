@@ -850,227 +850,232 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <main class="lf-page">
 <h1>MTG-589 rules concept review</h1>
 
-<p>I reviewed how a published rules example becomes a real card, a native decision, and an observation people and agents can use. The review covers the full change at <code>dc4c97332</code> against the incorporated MTG-588 code at <code>f0096d010</code>. That stack includes main at <code>8a44f87b9</code>. MTG-588 has since advanced to <code>143d6edb6</code>, with changes to library concealment, mana announcements, and loyalty costs. Bring those changes in through the stacked sync before changing the shared payment code again.</p>
+<p>I reviewed how a Comprehensive Rules example becomes an executable card interaction, from the ledger through native decisions, viewer projections, and saved records. This review covers <code>95946145c</code> against the incorporated MTG-588 base <code>143d6edb6</code>, including the shared engine changes behind all six passes.</p>
 
-<p>Pass 5 restores the preceding v11 archive layout and gives the spell caster native control of copy order. Crew and saddle now allow additional contributors. The largest remaining mismatch is hand visibility. Telepathy makes a hand visible to the rules engine, the text agent rejects that hand, and search loses what it learned when the enchantment leaves.</p>
+<p>Pass 6 carries Telepathy's hand access through capture and sampling, lets crew and saddle tap their selected creatures together, and shows Mirrorwing Dragon's chosen order in Academy and text. The largest remaining mismatch is when a copy becomes a stack object. Mirrorwing finishes its order before publishing. Fork publishes its copy while its new targets are still being chosen.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
   <thead><tr><th>What a person works with</th><th>What the code owns</th><th>Match</th><th>Review</th></tr></thead>
   <tbody>
-    <tr><td>A published example and its evidence</td><td>Ledger row, <code>Status</code>, registered Rust test</td><td>Yes</td><td>The ledger owns the citation and witness. An ignored witness owns its bug Task reference. Removing the ignore restores coverage in one place.</td></tr>
-    <tr><td>A rule the engine still needs</td><td><code>Status::Needs</code> and the ledger query</td><td>Yes</td><td>Every listed mechanic leads back to the affected examples. Follow-on proposals group those dependencies.</td></tr>
-    <tr><td>Which spells each seat cast during the last turn taken</td><td><code>TurnCasts</code>, <code>SpellsCastLastTurn</code>, seat-relative counts</td><td>Yes</td><td>The turn boundary advances the recorded casts, so Werewolves read the last turn taken. Search clones share the record until a cast or turn transition writes it.</td></tr>
-    <tr><td>What a permanent copies and which physical face it shows</td><td><code>CopyEffect</code>, <code>CopyException</code>, physical faces, pending entry</td><td>Yes</td><td>Entry checks replacements against the current proposed copy and keeps the final replacement's counters. A permanent that changes its copiable values in play keeps its identity and its physical orientation.</td></tr>
-    <tr><td>Copy a spell with its choices and stated exceptions</td><td><code>CopySpell</code>, copiable stack state, <code>PaymentReceipt</code></td><td>Yes</td><td>Fork changes color and keeps the mode. Fling's copy keeps the sacrificed object. Dawnglow Infusion's copy reads zero mana spent.</td></tr>
-    <tr><td>Choose which spell copy resolves first</td><td><code>OrderSpellCopies</code>, native offers and stack publication</td><td>Yes</td><td>The casting player orders Mirrorwing Dragon's copies even when the Dragon is controlled by the opponent. The engine publishes the finished order as a stack and keeps the original below the copies.</td></tr>
-    <tr><td>Resume the copy order already chosen</td><td>Native recipient prefix, continuation projection, Academy rail</td><td>No</td><td>The engine saves the prefix. Academy's decision rail shows the remaining offers and the instruction. It leaves out the saved prefix. The text summary names selected recipients by card name, which can collapse distinct copies into the same description.</td></tr>
-    <tr><td>See a hand while it is revealed and remember the cards seen</td><td>Layered hand access, observation rows, text capture, and <code>SeenLedger</code></td><td>No</td><td>Native observation and current search know the hand. Text capture rejects it. When the static permission ends, deck evidence from the visible hand disappears.</td></tr>
-    <tr><td>Reveal, search, or split a particular set of cards</td><td>Zone knowledge, scoped <code>NameScope</code>, search stop rules, <code>PartitionPiles</code></td><td>Yes</td><td>Splinter and Dispossess get their own legal stop rules. Artifact name groups and policy pooling use the same scope. Fact or Fiction reveals before splitting, and Academy uses the same native split actions as replay.</td></tr>
-    <tr><td>Tap a set of creatures whose total power pays for crew or saddle</td><td><code>CostComponent::TapPower</code>, remaining-power calculation, <code>PaymentReceipt</code></td><td>No</td><td>Finish preserves the chosen contributors. Tapping each one while the set is still being chosen can change the power available to the remaining choices and make the same set legal in only one selection order.</td></tr>
-    <tr><td>Whether an exhaust activation is available</td><td>Ability-use history, layered permission, the player's current-turn activations</td><td>Yes</td><td>Previously used abilities remain recorded. Beginning the next exhaust activation consumes the turn's permission, including while paying for that activation.</td></tr>
-    <tr><td>Open and combine saved v11 observation rows</td><td>Archive schema digest, historical packed layout and row expansion</td><td>Yes</td><td>The reader validates the actual stacked-base layout, preserves existing values and joins, and fills appended fields with their defaults. Exact values for fields absent from saved rows require a replay.</td></tr>
+    <tr><td>A published example, its witness, or the mechanic it needs</td><td>Edition and citation in the ledger, <code>Status</code>, registered Rust test</td><td>Yes</td><td>The ledger classifies every example. The executable test owns its ignore reason and bug reference. The mechanics query derives the rows each missing rule would unlock.</td></tr>
+    <tr><td>A permanent entering with a replacement or transforming in play</td><td><code>ZoneEntry</code>, the proposed event batch, copiable values, and physical faces</td><td>Yes</td><td>Entry replacements read the proposed appearance at their turn to apply. The physical orientation of a permanent remains meaningful while a copy effect governs its characteristics.</td></tr>
+    <tr><td>What applies to an object, and for how long</td><td>Layer evaluation, effect duration, and the source and affected objects</td><td>Yes</td><td>The current appearance and effective controller drive the layers. The effect record owns its lifetime across decisions.</td></tr>
+    <tr><td>Which spells each player cast during the last turn taken</td><td><code>TurnCasts</code>, <code>SpellsCastLastTurn</code>, and seat-relative counts</td><td>Yes</td><td>The turn boundary advances the actual record. Werewolf conditions derive their counts from it, including across extra turns.</td></tr>
+    <tr><td>Choose a name, search the right zones, or split revealed cards</td><td><code>NameScope</code>, <code>SearchNamed</code>, <code>PartitionPiles</code></td><td>Yes</td><td>Each selector owns its legal scope. The naming policy pools the same artifact names the engine offers. The public split reveals before the shared pile choices begin.</td></tr>
+    <tr><td>See a revealed hand now and retain deck evidence later</td><td><code>exposed_opponent_hand</code>, capture v7, viewer hand ribbon, and <code>SeenLedger</code></td><td>Yes</td><td>Exact visible objects survive a sample or exact-world materialization. When Telepathy leaves, the hand conceals and learned printing minimums survive the restore. The other viewer's hand authority is independent.</td></tr>
+    <tr><td>Pick a crew or saddle set and tap it as one cost</td><td><code>CostComponent::TapPower</code> and <code>PaymentReceipt</code></td><td>Yes</td><td>The continuation reserves exact contributors and calculates their signed power before any taps. Finishing writes the receipt and the tap events.</td></tr>
+    <tr><td>Identify the creatures reserved for the cost</td><td><code>PaidView</code>, continuation object references, and renderer labels</td><td>No</td><td>The native objects and the board markers distinguish same-named contributors. The decision summary renders the same phrase for either creature, even though the capture already carries the object alias.</td></tr>
+    <tr><td>Copy a spell with its choices and stated exceptions</td><td><code>CopySpell</code>, copiable stack state, and <code>PaymentReceipt</code></td><td>Yes</td><td>Fork keeps the mode and sets the copy's color. Fling keeps the sacrificed object. Dawnglow Infusion's copy reads zero mana spent.</td></tr>
+    <tr><td>Choose targets before the new copy goes on the stack</td><td><code>CopyTargets::MayChooseNew</code>, <code>Decision::Retarget</code>, and stack publication</td><td>No</td><td>Retargeting finds its subject in the live stack even when that subject is a copy still being created. Native state, presentation, and restore all show the copy before the choice ends.</td></tr>
+    <tr><td>Resume the chosen order of spell copies</td><td><code>OrderSpellCopies</code>, native references, Academy and text, and Arena's frame builder</td><td>No</td><td>The native continuation owns the order and Academy and text distinguish it. The Arena frame captures the remaining offers and leaves the prefix out of its evidence hash.</td></tr>
+    <tr><td>Know whether an exhaust activation is still available</td><td>Ability-use history, layered permissions, and turn history</td><td>Yes</td><td>Announcement updates the shared turn count. The continuation, history, and v11 observation can observe the spent permission during payment.</td></tr>
+    <tr><td>Open a saved v11 batch with its original meaning</td><td>Schema digest, validation against the saved layout, and expansion to the live layout</td><td>Yes</td><td>The reader preserves the saved tables and joins and fills appended columns with documented defaults. Replay is the source for values the archive never recorded.</td></tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: the life of a revealed hand</h2>
+<h2>Choose targets before publishing the copy</h2>
 
-<p>Keep one native answer for which hand objects a viewer may identify now. Record the deck evidence from those objects while they are visible. After concealment, a decision frame can hide the live objects while search still knows a revealed printing existed in the deck. The two facts have different lifetimes and both belong to the game.</p>
+<p>When Fork resolves, the caster can keep Lightning Bolt's target or choose a new one. While that choice is pending, the original and the resolving Fork remain on the stack. Once the choice is complete, the red copy appears with its final targets. The same sequence applies to copied abilities that allow new targets. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 707.10c</a></p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h3>Current behavior</h3>
-    <p>Native observation admits the opponent's hand under Telepathy. The text reader tries to prove access by looking for a search or player-control frame, and rejects the native rows at ordinary priority. Deck evidence reads the live hand when access is active, then falls back to whatever happened to reach the ledger.</p>
-    <div class="lf-codeblock" data-path="managym/src/agent/observation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation.rs:1657-1674</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1653,17 +1663,28 @@ impl Observation {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1653" data-line="1663"><td class="lf-ln lf-ln-old">1653</td><td class="lf-ln lf-ln-new">1663</td><td class="lf-sign"> </td><td>                    add_object(object, ZoneType::Library);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1654" data-line="1664"><td class="lf-ln lf-ln-old">1654</td><td class="lf-ln lf-ln-new">1664</td><td class="lf-sign"> </td><td>                }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1655" data-line="1665"><td class="lf-ln lf-ln-old">1655</td><td class="lf-ln lf-ln-new">1665</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1666"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1666</td><td class="lf-sign">+</td><td>            if perspective == agent_player || sees_opponent_hand {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1667"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1667</td><td class="lf-sign">+</td><td>                for &amp;object in game</td></tr>
-<tr class="lf-add lf-code-row" data-line="1668"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1668</td><td class="lf-sign">+</td><td>                    .state</td></tr>
-<tr class="lf-add lf-code-row" data-line="1669"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1669</td><td class="lf-sign">+</td><td>                    .zones</td></tr>
-<tr class="lf-add lf-code-row" data-line="1670"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1670</td><td class="lf-sign">+</td><td>                    .zone_objects(ZoneType::Hand, perspective)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1671"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1671</td><td class="lf-sign">+</td><td>                    .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="1672"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1672</td><td class="lf-sign">+</td><td>                {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1673"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1673</td><td class="lf-sign">+</td><td>                    add_object(object, ZoneType::Hand);</td></tr>
-<tr class="lf-add lf-code-row" data-line="1674"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1674</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1657" data-line="1686"><td class="lf-ln lf-ln-old">1657</td><td class="lf-ln lf-ln-new">1686</td><td class="lf-sign"> </td><td>                continue;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1658" data-line="1687"><td class="lf-ln lf-ln-old">1658</td><td class="lf-ln lf-ln-new">1687</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1659"><td class="lf-ln lf-ln-old">1659</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            for object_id in game</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1660"><td class="lf-ln lf-ln-old">1660</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .state</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1661"><td class="lf-ln lf-ln-old">1661</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .zones</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1662"><td class="lf-ln lf-ln-old">1662</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .zone_objects(ZoneType::Hand, perspective)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1663"><td class="lf-ln lf-ln-old">1663</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .iter()</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1664"><td class="lf-ln lf-ln-old">1664</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1665"><td class="lf-ln lf-ln-old">1665</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                add_object(*object_id, ZoneType::Hand);</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1666"><td class="lf-ln lf-ln-old">1666</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1667" data-line="1688"><td class="lf-ln lf-ln-old">1667</td><td class="lf-ln lf-ln-new">1688</td><td class="lf-sign"> </td><td>            if access == LibraryTopAccess::Controller {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1668" data-line="1689"><td class="lf-ln lf-ln-old">1668</td><td class="lf-ln lf-ln-new">1689</td><td class="lf-sign"> </td><td>                if let Some(object) = top() {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1669" data-line="1690"><td class="lf-ln lf-ln-old">1669</td><td class="lf-ln lf-ln-new">1690</td><td class="lf-sign"> </td><td>                    add_object(object, ZoneType::Library);</td></tr>
+    <h3>Fork publishes before target selection</h3>
+    <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:1803-1822</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1740,28 +1795,75 @@ impl Game {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1803"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1803</td><td class="lf-sign">+</td><td>                let spell = match what {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1804"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1804</td><td class="lf-sign">+</td><td>                    ObjectSelector::Triggering =&gt; frame.context?,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1805"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1805</td><td class="lf-sign">+</td><td>                    _ =&gt; Target::StackSpell(*self.select(what, frame).first()?),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1806"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1806</td><td class="lf-sign">+</td><td>                };</td></tr>
+<tr class="lf-add lf-code-row" data-line="1807"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1807</td><td class="lf-sign">+</td><td>                if !matches!(spell, Target::StackSpell(_)) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1808"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1808</td><td class="lf-sign">+</td><td>                    return None;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1809"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1809</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1810"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1810</td><td class="lf-sign">+</td><td>                let resolved: Vec&lt;_&gt; = exceptions</td></tr>
+<tr class="lf-add lf-code-row" data-line="1811"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1811</td><td class="lf-sign">+</td><td>                    .iter()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1812"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1812</td><td class="lf-sign">+</td><td>                    .map(|exception| exception.resolve(|value| self.effect_value(value, frame)))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1751" data-line="1813"><td class="lf-ln lf-ln-old">1751</td><td class="lf-ln lf-ln-new">1813</td><td class="lf-sign"> </td><td>                    .collect();</td></tr>
+<tr class="lf-add lf-code-row" data-line="1814"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1814</td><td class="lf-sign">+</td><td>                let selector = match targets {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1815"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1815</td><td class="lf-sign">+</td><td>                    CopyTargets::MayChooseNew =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1816"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1816</td><td class="lf-sign">+</td><td>                        let copy = self.copy_stack_object_with_exceptions(</td></tr>
+<tr class="lf-add lf-code-row" data-line="1817"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1817</td><td class="lf-sign">+</td><td>                            spell,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1818"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1818</td><td class="lf-sign">+</td><td>                            frame.controller,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1819"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1819</td><td class="lf-sign">+</td><td>                            &amp;resolved,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1820"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1820</td><td class="lf-sign">+</td><td>                        )?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1821"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1821</td><td class="lf-sign">+</td><td>                        return self.next_retarget(frame.controller, copy, Vec::new(), true);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1822"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1822</td><td class="lf-sign">+</td><td>                    }</td></tr>
 </tbody></table></div></div>
-    <div class="lf-codeblock" data-path="manabot/semantic/text_observation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/semantic/text_observation.py:1355-1380</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1355"><td class="lf-ln lf-ln-single">1355</td><td>        controls_opponent = (</td></tr>
-<tr class="lf-code-row" data-line="1356"><td class="lf-ln lf-ln-single">1356</td><td>            next(</td></tr>
-<tr class="lf-code-row" data-line="1357"><td class="lf-ln lf-ln-single">1357</td><td>                (</td></tr>
-<tr class="lf-code-row" data-line="1358"><td class="lf-ln lf-ln-single">1358</td><td>                    relation.controller</td></tr>
-<tr class="lf-code-row" data-line="1359"><td class="lf-ln lf-ln-single">1359</td><td>                    for relation in reversed(capture.frames)</td></tr>
-<tr class="lf-code-row" data-line="1360"><td class="lf-ln lf-ln-single">1360</td><td>                    if relation.kind == 13</td></tr>
-<tr class="lf-code-row" data-line="1361"><td class="lf-ln lf-ln-single">1361</td><td>                    and relation.mode == 1</td></tr>
-<tr class="lf-code-row" data-line="1362"><td class="lf-ln lf-ln-single">1362</td><td>                    and relation.context is not None</td></tr>
-<tr class="lf-code-row" data-line="1363"><td class="lf-ln lf-ln-single">1363</td><td>                    and relation.context.player == state.opponent.player_index</td></tr>
-<tr class="lf-code-row" data-line="1364"><td class="lf-ln lf-ln-single">1364</td><td>                ),</td></tr>
-<tr class="lf-code-row" data-line="1365"><td class="lf-ln lf-ln-single">1365</td><td>                state.opponent.player_index,</td></tr>
-<tr class="lf-code-row" data-line="1366"><td class="lf-ln lf-ln-single">1366</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="1367"><td class="lf-ln lf-ln-single">1367</td><td>            == state.agent.player_index</td></tr>
-<tr class="lf-code-row" data-line="1368"><td class="lf-ln lf-ln-single">1368</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="1369"><td class="lf-ln lf-ln-single">1369</td><td>        searching_opponent = any(</td></tr>
-<tr class="lf-code-row" data-line="1370"><td class="lf-ln lf-ln-single">1370</td><td>            relation.kind == 6</td></tr>
-<tr class="lf-code-row" data-line="1371"><td class="lf-ln lf-ln-single">1371</td><td>            and relation.decision == 25</td></tr>
-<tr class="lf-code-row" data-line="1372"><td class="lf-ln lf-ln-single">1372</td><td>            and relation.controller == state.agent.player_index</td></tr>
-<tr class="lf-code-row" data-line="1373"><td class="lf-ln lf-ln-single">1373</td><td>            and relation.context is not None</td></tr>
-<tr class="lf-code-row" data-line="1374"><td class="lf-ln lf-ln-single">1374</td><td>            and relation.context.player == state.opponent.player_index</td></tr>
-<tr class="lf-code-row" data-line="1375"><td class="lf-ln lf-ln-single">1375</td><td>            for relation in capture.frames</td></tr>
-<tr class="lf-code-row" data-line="1376"><td class="lf-ln lf-ln-single">1376</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="1377"><td class="lf-ln lf-ln-single">1377</td><td>        if not (searching_opponent or controls_opponent) and any(</td></tr>
-<tr class="lf-code-row" data-line="1378"><td class="lf-ln lf-ln-single">1378</td><td>            card.zone == 1 for card in state.opponent_cards</td></tr>
-<tr class="lf-code-row" data-line="1379"><td class="lf-ln lf-ln-single">1379</td><td>        ):</td></tr>
-<tr class="lf-code-row" data-line="1380"><td class="lf-ln lf-ln-single">1380</td><td>            raise TextEncodingError(&quot;opponent hand identity in capture&quot;)</td></tr>
+    <div class="lf-codeblock" data-path="managym/src/flow/retarget.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/retarget.rs:357-394</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="357"><td class="lf-ln lf-ln-single">357</td><td>    pub(super) fn copy_stack_object_with_exceptions(</td></tr>
+<tr class="lf-code-row" data-line="358"><td class="lf-ln lf-ln-single">358</td><td>        &amp;mut self,</td></tr>
+<tr class="lf-code-row" data-line="359"><td class="lf-ln lf-ln-single">359</td><td>        object: Target,</td></tr>
+<tr class="lf-code-row" data-line="360"><td class="lf-ln lf-ln-single">360</td><td>        controller: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="361"><td class="lf-ln lf-ln-single">361</td><td>        exceptions: &amp;[CopyException],</td></tr>
+<tr class="lf-code-row" data-line="362"><td class="lf-ln lf-ln-single">362</td><td>    ) -&gt; Option&lt;Target&gt; {</td></tr>
+<tr class="lf-code-row" data-line="363"><td class="lf-ln lf-ln-single">363</td><td>        let (original, source) = self.copiable_stack_object(object)?;</td></tr>
+<tr class="lf-code-row" data-line="364"><td class="lf-ln lf-ln-single">364</td><td>        let id = self.state.id_gen_mut().next_id();</td></tr>
+<tr class="lf-code-row" data-line="365"><td class="lf-ln lf-ln-single">365</td><td>        let copy = match original {</td></tr>
+<tr class="lf-code-row" data-line="366"><td class="lf-ln lf-ln-single">366</td><td>            StackObject::Spell(mut spell) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="367"><td class="lf-ln lf-ln-single">367</td><td>                let mut source = source.expect(&quot;copiable spell has characteristics&quot;);</td></tr>
+<tr class="lf-code-row" data-line="368"><td class="lf-ln lf-ln-single">368</td><td>                if !exceptions.is_empty() {</td></tr>
+<tr class="lf-code-row" data-line="369"><td class="lf-ln lf-ln-single">369</td><td>                    source.apply_copy_exceptions(exceptions);</td></tr>
+<tr class="lf-code-row" data-line="370"><td class="lf-ln lf-ln-single">370</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="371"><td class="lf-ln lf-ln-single">371</td><td>                spell.object = self.create_spell_copy(source, id, controller);</td></tr>
+<tr class="lf-code-row" data-line="372"><td class="lf-ln lf-ln-single">372</td><td>                spell.spent = spell.spent.without_mana();</td></tr>
+<tr class="lf-code-row" data-line="373"><td class="lf-ln lf-ln-single">373</td><td>                // A stack copy was never cast using the original’s permission.</td></tr>
+<tr class="lf-code-row" data-line="374"><td class="lf-ln lf-ln-single">374</td><td>                spell.flashback = false;</td></tr>
+<tr class="lf-code-row" data-line="375"><td class="lf-ln lf-ln-single">375</td><td>                spell.from_prepared = false;</td></tr>
+<tr class="lf-code-row" data-line="376"><td class="lf-ln lf-ln-single">376</td><td>                spell.exile_instead_of_graveyard = false;</td></tr>
+<tr class="lf-code-row" data-line="377"><td class="lf-ln lf-ln-single">377</td><td>                spell.id = id;</td></tr>
+<tr class="lf-code-row" data-line="378"><td class="lf-ln lf-ln-single">378</td><td>                spell.controller = controller;</td></tr>
+<tr class="lf-code-row" data-line="379"><td class="lf-ln lf-ln-single">379</td><td>                StackObject::Spell(spell)</td></tr>
+<tr class="lf-code-row" data-line="380"><td class="lf-ln lf-ln-single">380</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="381"><td class="lf-ln lf-ln-single">381</td><td>            StackObject::ActivatedAbility(mut ability) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="382"><td class="lf-ln lf-ln-single">382</td><td>                ability.id = id;</td></tr>
+<tr class="lf-code-row" data-line="383"><td class="lf-ln lf-ln-single">383</td><td>                ability.controller = controller;</td></tr>
+<tr class="lf-code-row" data-line="384"><td class="lf-ln lf-ln-single">384</td><td>                StackObject::ActivatedAbility(ability)</td></tr>
+<tr class="lf-code-row" data-line="385"><td class="lf-ln lf-ln-single">385</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="386"><td class="lf-ln lf-ln-single">386</td><td>            StackObject::TriggeredAbility(mut triggered) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="387"><td class="lf-ln lf-ln-single">387</td><td>                triggered.id = id;</td></tr>
+<tr class="lf-code-row" data-line="388"><td class="lf-ln lf-ln-single">388</td><td>                triggered.controller = controller;</td></tr>
+<tr class="lf-code-row" data-line="389"><td class="lf-ln lf-ln-single">389</td><td>                StackObject::TriggeredAbility(triggered)</td></tr>
+<tr class="lf-code-row" data-line="390"><td class="lf-ln lf-ln-single">390</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="391"><td class="lf-ln lf-ln-single">391</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="392"><td class="lf-ln lf-ln-single">392</td><td>        let target = copy.as_target();</td></tr>
+<tr class="lf-code-row" data-line="393"><td class="lf-ln lf-ln-single">393</td><td>        self.push_to_stack(copy);</td></tr>
+<tr class="lf-code-row" data-line="394"><td class="lf-ln lf-ln-single">394</td><td>        Some(target)</td></tr>
 </tbody></table></div></div>
-    <pre>Telepathy active: known deck minima = 3 Hill Giants, 4 Plains
-Text capture: TextEncodingError: opponent hand identity in capture
-Disenchant resolves: known deck minima = {}
-Restored snapshot: known deck minima = {}
-Hypothesis of 36 Forests: accepted</pre>
+    <pre>After both players pass on Fork
+  Stack, top first: Lightning Bolt copy, Fork, Lightning Bolt original
+  Decision: retarget
+After snapshot restore
+  Stack: the same three entries</pre>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h3>Proposed shared authority</h3>
-    <p>Use the same viewer-scoped hand query for native rows, capture admission, and search. Include the authorized hand references in the capture so text can check what it renders without recognizing particular cards or reconstructing rules from decision stages. Let Academy present those references at ordinary priority as well as during inspections.</p>
-    <p>At the rules boundary, record the evidence from exposed physical copies before a hand change or loss of permission. Reuse the existing ledger write and retain deck minima when the live cards become hidden. An observation call remains read-only, and a viewer who never saw the hand receives no new evidence.</p>
-    <div class="lf-codeblock" data-path="managym/src/flow/selection_sampling.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/selection_sampling.rs:401-428</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="401"><td class="lf-ln lf-ln-single">401</td><td>    /// Exact opponent hand objects the viewer can see at this decision.</td></tr>
-<tr class="lf-code-row" data-line="402"><td class="lf-ln lf-ln-single">402</td><td>    /// A remembered name alone gives no permission to identify a hand slot.</td></tr>
-<tr class="lf-code-row" data-line="403"><td class="lf-ln lf-ln-single">403</td><td>    pub(crate) fn exposed_opponent_hand(&amp;self, viewer: PlayerId) -&gt; Vec&lt;ObjectId&gt; {</td></tr>
-<tr class="lf-code-row" data-line="404"><td class="lf-ln lf-ln-single">404</td><td>        let owner = PlayerId(1 - viewer.0);</td></tr>
-<tr class="lf-code-row" data-line="405"><td class="lf-ln lf-ln-single">405</td><td>        let hand = self.state.zones.zone_objects(ZoneType::Hand, owner);</td></tr>
-<tr class="lf-code-row" data-line="406"><td class="lf-ln lf-ln-single">406</td><td>        if self.sees_hand(viewer, owner) || self.inspects_zone(viewer, owner, ZoneType::Hand) {</td></tr>
-<tr class="lf-code-row" data-line="407"><td class="lf-ln lf-ln-single">407</td><td>            return hand.to_vec();</td></tr>
-<tr class="lf-code-row" data-line="408"><td class="lf-ln lf-ln-single">408</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="409"><td class="lf-ln lf-ln-single">409</td><td>        let Some(suspended) = &amp;self.state.suspended_decision else {</td></tr>
-<tr class="lf-code-row" data-line="410"><td class="lf-ln lf-ln-single">410</td><td>            return Vec::new();</td></tr>
-<tr class="lf-code-row" data-line="411"><td class="lf-ln lf-ln-single">411</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="412"><td class="lf-ln lf-ln-single">412</td><td>        let mut exposed = self.pending_public_entries();</td></tr>
-<tr class="lf-code-row" data-line="413"><td class="lf-ln lf-ln-single">413</td><td>        for decision in suspended.decisions() {</td></tr>
-<tr class="lf-code-row" data-line="414"><td class="lf-ln lf-ln-single">414</td><td>            if !self.shares_information(viewer, decision.player()) {</td></tr>
-<tr class="lf-code-row" data-line="415"><td class="lf-ln lf-ln-single">415</td><td>                continue;</td></tr>
-<tr class="lf-code-row" data-line="416"><td class="lf-ln lf-ln-single">416</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="417"><td class="lf-ln lf-ln-single">417</td><td>            if matches!(decision, Decision::DiscardFromRevealedHand { owner: revealed, .. } if *revealed == owner)</td></tr>
-<tr class="lf-code-row" data-line="418"><td class="lf-ln lf-ln-single">418</td><td>            {</td></tr>
-<tr class="lf-code-row" data-line="419"><td class="lf-ln lf-ln-single">419</td><td>                exposed.extend(self.revealed_hand_objects(decision));</td></tr>
-<tr class="lf-code-row" data-line="420"><td class="lf-ln lf-ln-single">420</td><td>            } else {</td></tr>
-<tr class="lf-code-row" data-line="421"><td class="lf-ln lf-ln-single">421</td><td>                exposed.extend(decision.revealed_objects());</td></tr>
-<tr class="lf-code-row" data-line="422"><td class="lf-ln lf-ln-single">422</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="423"><td class="lf-ln lf-ln-single">423</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="424"><td class="lf-ln lf-ln-single">424</td><td>        exposed.retain(|object| hand.contains(*object));</td></tr>
-<tr class="lf-code-row" data-line="425"><td class="lf-ln lf-ln-single">425</td><td>        exposed.sort_unstable();</td></tr>
-<tr class="lf-code-row" data-line="426"><td class="lf-ln lf-ln-single">426</td><td>        exposed.dedup();</td></tr>
-<tr class="lf-code-row" data-line="427"><td class="lf-ln lf-ln-single">427</td><td>        exposed</td></tr>
-<tr class="lf-code-row" data-line="428"><td class="lf-ln lf-ln-single">428</td><td>    }</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/src/known_decklist.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/known_decklist.rs:429-445</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="429"><td class="lf-ln lf-ln-single">429</td><td>impl Game {</td></tr>
-<tr class="lf-code-row" data-line="430"><td class="lf-ln lf-ln-single">430</td><td>    /// Save the lower bounds at a visibility boundary. Explicit reveals</td></tr>
-<tr class="lf-code-row" data-line="431"><td class="lf-ln lf-ln-single">431</td><td>    /// join the current evidence before their objects move or are shuffled.</td></tr>
-<tr class="lf-code-row" data-line="432"><td class="lf-ln lf-ln-single">432</td><td>    pub(crate) fn remember_decklist(&amp;mut self, owner: PlayerId, revealed: &amp;[ObjectId]) {</td></tr>
-<tr class="lf-code-row" data-line="433"><td class="lf-ln lf-ln-single">433</td><td>        let viewer = PlayerId(1 - owner.0);</td></tr>
-<tr class="lf-code-row" data-line="434"><td class="lf-ln lf-ln-single">434</td><td>        let empty = SeenLedger::default();</td></tr>
-<tr class="lf-code-row" data-line="435"><td class="lf-ln lf-ln-single">435</td><td>        let seen = self.seen.as_ref().map_or(&amp;empty, |seen| &amp;seen[viewer.0]);</td></tr>
-<tr class="lf-code-row" data-line="436"><td class="lf-ln lf-ln-single">436</td><td>        let evidence = DeckEvidence::read(self, owner, revealed);</td></tr>
-<tr class="lf-code-row" data-line="437"><td class="lf-ln lf-ln-single">437</td><td>        let counts: Vec&lt;_&gt; = evidence</td></tr>
-<tr class="lf-code-row" data-line="438"><td class="lf-ln lf-ln-single">438</td><td>            .main_counts(&amp;seen.sideboard)</td></tr>
-<tr class="lf-code-row" data-line="439"><td class="lf-ln lf-ln-single">439</td><td>            .filter(|(id, count)| *count &gt; seen.main.get(id).copied().unwrap_or(0))</td></tr>
-<tr class="lf-code-row" data-line="440"><td class="lf-ln lf-ln-single">440</td><td>            .collect();</td></tr>
-<tr class="lf-code-row" data-line="441"><td class="lf-ln lf-ln-single">441</td><td>        if !counts.is_empty() {</td></tr>
-<tr class="lf-code-row" data-line="442"><td class="lf-ln lf-ln-single">442</td><td>            let seen = self.seen.get_or_insert_with(Default::default);</td></tr>
-<tr class="lf-code-row" data-line="443"><td class="lf-ln lf-ln-single">443</td><td>            Arc::make_mut(seen)[viewer.0].main.extend(counts);</td></tr>
-<tr class="lf-code-row" data-line="444"><td class="lf-ln lf-ln-single">444</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="445"><td class="lf-ln lf-ln-single">445</td><td>    }</td></tr>
+    <h3>Keep the pending copy in the resolution</h3>
+    <p>Proposed. Keep the copied spell or ability, its controller, resolved exceptions, and chosen targets in the pending resolution. The shared target-assignment calculation can take those characteristics and the original target slots directly. The last choice creates the stack object with its final assignment and publishes its targeting events.</p>
+    <p>Mirrorwing already holds its unpublished copies' order until the final choice. Its completion provides the existing example of the stack boundary.</p>
+    <div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:3530-3557</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="3530"><td class="lf-ln lf-ln-single">3530</td><td>                Decision::OrderSpellCopies {</td></tr>
+<tr class="lf-code-row" data-line="3531"><td class="lf-ln lf-ln-single">3531</td><td>                    player,</td></tr>
+<tr class="lf-code-row" data-line="3532"><td class="lf-ln lf-ln-single">3532</td><td>                    spell,</td></tr>
+<tr class="lf-code-row" data-line="3533"><td class="lf-ln lf-ln-single">3533</td><td>                    exceptions,</td></tr>
+<tr class="lf-code-row" data-line="3534"><td class="lf-ln lf-ln-single">3534</td><td>                    recipients,</td></tr>
+<tr class="lf-code-row" data-line="3535"><td class="lf-ln lf-ln-single">3535</td><td>                    next,</td></tr>
+<tr class="lf-code-row" data-line="3536"><td class="lf-ln lf-ln-single">3536</td><td>                },</td></tr>
+<tr class="lf-code-row" data-line="3537"><td class="lf-ln lf-ln-single">3537</td><td>                Action::SelectCard { object, .. },</td></tr>
+<tr class="lf-code-row" data-line="3538"><td class="lf-ln lf-ln-single">3538</td><td>            ) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="3539"><td class="lf-ln lf-ln-single">3539</td><td>                let Some(offset) = recipients[*next..].iter().position(|id| id == object) else {</td></tr>
+<tr class="lf-code-row" data-line="3540"><td class="lf-ln lf-ln-single">3540</td><td>                    *self.state.suspended_decision_mut() = Some(suspended);</td></tr>
+<tr class="lf-code-row" data-line="3541"><td class="lf-ln lf-ln-single">3541</td><td>                    return Err(AgentError(&quot;card is not a remaining copy recipient&quot;.into()));</td></tr>
+<tr class="lf-code-row" data-line="3542"><td class="lf-ln lf-ln-single">3542</td><td>                };</td></tr>
+<tr class="lf-code-row" data-line="3543"><td class="lf-ln lf-ln-single">3543</td><td>                recipients[*next..=*next + offset].rotate_right(1);</td></tr>
+<tr class="lf-code-row" data-line="3544"><td class="lf-ln lf-ln-single">3544</td><td>                *next += 1;</td></tr>
+<tr class="lf-code-row" data-line="3545"><td class="lf-ln lf-ln-single">3545</td><td>                if *next == recipients.len() {</td></tr>
+<tr class="lf-code-row" data-line="3546"><td class="lf-ln lf-ln-single">3546</td><td>                    let targets: Vec&lt;_&gt; = recipients</td></tr>
+<tr class="lf-code-row" data-line="3547"><td class="lf-ln lf-ln-single">3547</td><td>                        .iter()</td></tr>
+<tr class="lf-code-row" data-line="3548"><td class="lf-ln lf-ln-single">3548</td><td>                        .rev()</td></tr>
+<tr class="lf-code-row" data-line="3549"><td class="lf-ln lf-ln-single">3549</td><td>                        .filter_map(|object| self.state.permanent_of(*object))</td></tr>
+<tr class="lf-code-row" data-line="3550"><td class="lf-ln lf-ln-single">3550</td><td>                        .map(Target::Permanent)</td></tr>
+<tr class="lf-code-row" data-line="3551"><td class="lf-ln lf-ln-single">3551</td><td>                        .collect();</td></tr>
+<tr class="lf-code-row" data-line="3552"><td class="lf-ln lf-ln-single">3552</td><td>                    self.publish_spell_copies(*spell, *player, exceptions, targets);</td></tr>
+<tr class="lf-code-row" data-line="3553"><td class="lf-ln lf-ln-single">3553</td><td>                    self.run_frame(suspended.frame);</td></tr>
+<tr class="lf-code-row" data-line="3554"><td class="lf-ln lf-ln-single">3554</td><td>                } else {</td></tr>
+<tr class="lf-code-row" data-line="3555"><td class="lf-ln lf-ln-single">3555</td><td>                    *self.state.suspended_decision_mut() = Some(suspended);</td></tr>
+<tr class="lf-code-row" data-line="3556"><td class="lf-ln lf-ln-single">3556</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="3557"><td class="lf-ln lf-ln-single">3557</td><td>                Ok(())</td></tr>
 </tbody></table></div></div>
   
   </div>
 </div>
 
 
-<p><strong>Normal path.</strong> With closed decklists, give one seat Telepathy and let it act at ordinary priority. The native and text decisions should agree on which seven hand objects are visible. Determinization from that seat must keep those exact visible objects. A new draw under Telepathy must be visible too.</p>
+<p><strong>Normal path.</strong> Cast Lightning Bolt targeting Hill Giant, then Fork the Bolt. Choose Gray Ogre for the new target. The original still points to Hill Giant. Exactly one copy appears, points to Gray Ogre, and resolves first. Copy exceptions and the original's mode, X, and object-based costs are available when the pending copy's targets are calculated.</p>
 
-<p><strong>Failure and recovery.</strong> The Telepathy controller casts Disenchant targeting its own enchantment. The old live references disappear from the opponent hand projection. The known deck still contains the seven witnessed copies, so the all-Forest hypothesis is rejected. Restore a snapshot taken after Disenchant and replay the same Commands from before it. Both paths should recover the same deck evidence without relying on whether someone opened a view while the reveal was active.</p>
+<p><strong>Failure and recovery.</strong> Save during target selection, restore, and submit the same native choice on each branch. Both branches should offer the same keep and change actions and publish the same copy exactly once. Try an earlier Command or stale object reference before completing the copy. The rejected action should leave the saved prefix and live stack intact. The resolving spell and its pending copy each need a distinct role in the viewer projection.</p>
 
-<p><strong>Counterexample.</strong> A snapshot from before the reveal or from the other seat must never expose concealed hand objects. Adding Telepathy to the Python allowlist would leave search evidence loss in place. Recording every hidden hand to avoid that loss would give search information the viewer never had. The existing Silvergill witness checks the live reveal, its alternate cost and determinization while Telepathy remains in play. It stops before text admission and concealment. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 701.20</a></p>
+<p><strong>Counterexample.</strong> The original target can have become illegal. Keeping it is still a legal choice under 707.10c. A changed target must pass the existing coupled-slot checks, using the copy's characteristics and controller. An effect that changes a live stack object's target still needs to edit that object in place. Share the assignment calculation across the two subjects and let each commit its own result.</p>
 
 <h2>Findings</h2>
 
-<div class="lf-decision" data-decision-id="hand-exposure">
+<div class="lf-decision" data-decision-id="publish-copy">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Carry revealed-hand access through text and preserve learned copies</span>
+    <span class="lf-decision-title">1. Publish an optionally retargeted copy after its choices</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>This work. A closed-deck first-main fixture using the actual Telepathy and Disenchant reproduced both failures. The Academy projection had all seven cards under the acting player's inspection rows while Telepathy was active. The text capture failed at the same position. After resolution, the native deck minimums were empty on both the live and restored game. Fix disclosure and evidence at the shared authority and extend the Telepathy interaction through both boundaries.</p>
-  <div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:791-798</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -773,6 +788,15 @@ impl Game {</td></tr>
-<tr class="lf-add lf-code-row" data-line="791"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">791</td><td class="lf-sign">+</td><td>    /// The owner, their turn controller, or a functioning reveal static lets</td></tr>
-<tr class="lf-add lf-code-row" data-line="792"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">792</td><td class="lf-sign">+</td><td>    /// the viewer identify the live cards in this hand.</td></tr>
-<tr class="lf-add lf-code-row" data-line="793"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">793</td><td class="lf-sign">+</td><td>    pub(crate) fn sees_hand(&amp;self, viewer: PlayerId, owner: PlayerId) -&gt; bool {</td></tr>
-<tr class="lf-add lf-code-row" data-line="794"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">794</td><td class="lf-sign">+</td><td>        self.shares_information(viewer, owner)</td></tr>
-<tr class="lf-add lf-code-row" data-line="795"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">795</td><td class="lf-sign">+</td><td>            || self.with_layer_board(|board| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="796"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">796</td><td class="lf-sign">+</td><td>                board.play_rules[self.next_player(owner).0].reveals_opponents_hands</td></tr>
-<tr class="lf-add lf-code-row" data-line="797"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">797</td><td class="lf-sign">+</td><td>            })</td></tr>
-<tr class="lf-add lf-code-row" data-line="798"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">798</td><td class="lf-sign">+</td><td>    }</td></tr>
+  <p>This work. The Fork example verifies the completed copy's color, mode, and effects. The test skips the stack assertion during the target decision. In the reproduced Lightning Bolt line, the copy was already on the live stack and in the fixed-viewer projection before choosing Gray Ogre. Restore reproduced the premature entry. <code>CopyTriggeringObject</code> enters through the same helper and has the same timing. Give both callers the pending-copy path, including copied abilities, and keep existing live-object retargets on the shared assignment calculation.</p>
+  <div class="lf-codeblock" data-path="managym/cards/tests/cards/lea.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/lea.rs:528-558</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="528"><td class="lf-ln lf-ln-single">528</td><td>fn cr_707_10_fork_changes_the_copy_color_and_keeps_the_mode() {</td></tr>
+<tr class="lf-code-row" data-line="529"><td class="lf-ln lf-ln-single">529</td><td>    use crate::support::{inspect::keywords, play::choose_mode};</td></tr>
+<tr class="lf-code-row" data-line="530"><td class="lf-ln lf-ln-single">530</td><td>    use managym::state::{card::Keyword, mana::Color, stack_object::StackObject};</td></tr>
+<tr class="lf-code-row" data-line="531"><td class="lf-ln lf-ln-single">531</td><td></td></tr>
+<tr class="lf-code-row" data-line="532"><td class="lf-ln lf-ln-single">532</td><td>    let mut s = five_color_setup(&amp;[&quot;Fork&quot;, &quot;Emerald Charm&quot;, &quot;Serra Angel&quot;, &quot;Shivan Dragon&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="533"><td class="lf-ln lf-ln-single">533</td><td>    let angel = s.force_permanent_on_battlefield(0, &quot;Serra Angel&quot;);</td></tr>
+<tr class="lf-code-row" data-line="534"><td class="lf-ln lf-ln-single">534</td><td>    let dragon = s.force_permanent_on_battlefield(0, &quot;Shivan Dragon&quot;);</td></tr>
+<tr class="lf-code-row" data-line="535"><td class="lf-ln lf-ln-single">535</td><td>    s.set_player_mana_pool(0, &quot;G&quot;);</td></tr>
+<tr class="lf-code-row" data-line="536"><td class="lf-ln lf-ln-single">536</td><td>    cast(&amp;mut s, &quot;Emerald Charm&quot;);</td></tr>
+<tr class="lf-code-row" data-line="537"><td class="lf-ln lf-ln-single">537</td><td>    choose_mode(&amp;mut s, 2);</td></tr>
+<tr class="lf-code-row" data-line="538"><td class="lf-ln lf-ln-single">538</td><td>    assert!(s.choose_target(Target::Permanent(angel)));</td></tr>
+<tr class="lf-code-row" data-line="539"><td class="lf-ln lf-ln-single">539</td><td>    let original = s.game().state.stack_objects.last().unwrap().as_target();</td></tr>
+<tr class="lf-code-row" data-line="540"><td class="lf-ln lf-ln-single">540</td><td></td></tr>
+<tr class="lf-code-row" data-line="541"><td class="lf-ln lf-ln-single">541</td><td>    s.set_player_mana_pool(0, &quot;RR&quot;);</td></tr>
+<tr class="lf-code-row" data-line="542"><td class="lf-ln lf-ln-single">542</td><td>    cast(&amp;mut s, &quot;Fork&quot;);</td></tr>
+<tr class="lf-code-row" data-line="543"><td class="lf-ln lf-ln-single">543</td><td>    assert!(s.choose_target(original));</td></tr>
+<tr class="lf-code-row" data-line="544"><td class="lf-ln lf-ln-single">544</td><td>    resolve_top(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="545"><td class="lf-ln lf-ln-single">545</td><td>    assert!(s.choose_target(Target::Permanent(dragon)));</td></tr>
+<tr class="lf-code-row" data-line="546"><td class="lf-ln lf-ln-single">546</td><td>    let [StackObject::Spell(charm), StackObject::Spell(copy)] =</td></tr>
+<tr class="lf-code-row" data-line="547"><td class="lf-ln lf-ln-single">547</td><td>        s.game().state.stack_objects.as_slice()</td></tr>
+<tr class="lf-code-row" data-line="548"><td class="lf-ln lf-ln-single">548</td><td>    else {</td></tr>
+<tr class="lf-code-row" data-line="549"><td class="lf-ln lf-ln-single">549</td><td>        panic!(&quot;expected Emerald Charm and its copy&quot;);</td></tr>
+<tr class="lf-code-row" data-line="550"><td class="lf-ln lf-ln-single">550</td><td>    };</td></tr>
+<tr class="lf-code-row" data-line="551"><td class="lf-ln lf-ln-single">551</td><td>    assert_eq!(charm.mode, Some(2));</td></tr>
+<tr class="lf-code-row" data-line="552"><td class="lf-ln lf-ln-single">552</td><td>    assert_eq!(copy.mode, charm.mode);</td></tr>
+<tr class="lf-code-row" data-line="553"><td class="lf-ln lf-ln-single">553</td><td>    assert_eq!(s.game().state[charm.object].colors(), [Color::Green].into());</td></tr>
+<tr class="lf-code-row" data-line="554"><td class="lf-ln lf-ln-single">554</td><td>    assert_eq!(s.game().state[copy.object].colors(), [Color::Red].into());</td></tr>
+<tr class="lf-code-row" data-line="555"><td class="lf-ln lf-ln-single">555</td><td>    resolve_top(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="556"><td class="lf-ln lf-ln-single">556</td><td>    assert!(keywords(&amp;s, angel).has(Keyword::Flying));</td></tr>
+<tr class="lf-code-row" data-line="557"><td class="lf-ln lf-ln-single">557</td><td>    assert!(!keywords(&amp;s, dragon).has(Keyword::Flying));</td></tr>
+<tr class="lf-code-row" data-line="558"><td class="lf-ln lf-ln-single">558</td><td>    settle(&amp;mut s);</td></tr>
 </tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/experience_projection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/experience_projection.py:518-528</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="518"><td class="lf-ln lf-ln-single">518</td><td>    # Native visibility already authorizes these cards. Carry them through the</td></tr>
-<tr class="lf-code-row" data-line="519"><td class="lf-ln lf-ln-single">519</td><td>    # existing chooser-inspection surface; opponent.hand remains redacted in</td></tr>
-<tr class="lf-code-row" data-line="520"><td class="lf-ln lf-ln-single">520</td><td>    # portable replay/Study projections. Ownership and original zone stay intact.</td></tr>
-<tr class="lf-code-row" data-line="521"><td class="lf-ln lf-ln-single">521</td><td>    inspected = [</td></tr>
-<tr class="lf-code-row" data-line="522"><td class="lf-ln lf-ln-single">522</td><td>        _serialize_object(card)</td></tr>
-<tr class="lf-code-row" data-line="523"><td class="lf-ln lf-ln-single">523</td><td>        for card in obs.opponent_cards</td></tr>
-<tr class="lf-code-row" data-line="524"><td class="lf-ln lf-ln-single">524</td><td>        if int(card.zone) in (int(ZoneEnum.HAND), int(ZoneEnum.LIBRARY))</td></tr>
-<tr class="lf-code-row" data-line="525"><td class="lf-ln lf-ln-single">525</td><td>        or card.face_down</td></tr>
-<tr class="lf-code-row" data-line="526"><td class="lf-ln lf-ln-single">526</td><td>    ]</td></tr>
-<tr class="lf-code-row" data-line="527"><td class="lf-ln lf-ln-single">527</td><td>    if inspected:</td></tr>
-<tr class="lf-code-row" data-line="528"><td class="lf-ln lf-ln-single">528</td><td>        data[&quot;agent&quot;].setdefault(&quot;inspected&quot;, []).extend(inspected)</td></tr>
+  <div class="lf-codeblock" data-path="managym/src/flow/retarget.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/retarget.rs:253-280</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="253"><td class="lf-ln lf-ln-single">253</td><td>    /// The next `Decision::Retarget` after `chosen`, keeping each slot that</td></tr>
+<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td>    /// offers no change. Once every slot of a copy (`may_keep`) is decided,</td></tr>
+<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>    /// publishes them and emits targeting events (CR 707.10c) for every target,</td></tr>
+<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>    /// including kept ones. &quot;Change the target&quot; (`may_keep` false) changes</td></tr>
+<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>    /// only the first slot that can change and leaves the rest untouched.</td></tr>
+<tr class="lf-code-row" data-line="258"><td class="lf-ln lf-ln-single">258</td><td>    pub(crate) fn next_retarget(</td></tr>
+<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td>        &amp;mut self,</td></tr>
+<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>        object: Target,</td></tr>
+<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>        mut chosen: Vec&lt;Target&gt;,</td></tr>
+<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>        may_keep: bool,</td></tr>
+<tr class="lf-code-row" data-line="264"><td class="lf-ln lf-ln-single">264</td><td>    ) -&gt; Option&lt;Decision&gt; {</td></tr>
+<tr class="lf-code-row" data-line="265"><td class="lf-ln lf-ln-single">265</td><td>        let change = self.target_change(object)?;</td></tr>
+<tr class="lf-code-row" data-line="266"><td class="lf-ln lf-ln-single">266</td><td>        while chosen.len() &lt; change.original.len() {</td></tr>
+<tr class="lf-code-row" data-line="267"><td class="lf-ln lf-ln-single">267</td><td>            if !self.retarget_changes(&amp;change, &amp;chosen, may_keep).is_empty() {</td></tr>
+<tr class="lf-code-row" data-line="268"><td class="lf-ln lf-ln-single">268</td><td>                return Some(Decision::Retarget {</td></tr>
+<tr class="lf-code-row" data-line="269"><td class="lf-ln lf-ln-single">269</td><td>                    player,</td></tr>
+<tr class="lf-code-row" data-line="270"><td class="lf-ln lf-ln-single">270</td><td>                    object,</td></tr>
+<tr class="lf-code-row" data-line="271"><td class="lf-ln lf-ln-single">271</td><td>                    chosen,</td></tr>
+<tr class="lf-code-row" data-line="272"><td class="lf-ln lf-ln-single">272</td><td>                    may_keep,</td></tr>
+<tr class="lf-code-row" data-line="273"><td class="lf-ln lf-ln-single">273</td><td>                });</td></tr>
+<tr class="lf-code-row" data-line="274"><td class="lf-ln lf-ln-single">274</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="275"><td class="lf-ln lf-ln-single">275</td><td>            chosen.push(change.original[chosen.len()]);</td></tr>
+<tr class="lf-code-row" data-line="276"><td class="lf-ln lf-ln-single">276</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="277"><td class="lf-ln lf-ln-single">277</td><td>        if may_keep {</td></tr>
+<tr class="lf-code-row" data-line="278"><td class="lf-ln lf-ln-single">278</td><td>            self.publish_targets(object, chosen, true);</td></tr>
+<tr class="lf-code-row" data-line="279"><td class="lf-ln lf-ln-single">279</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="280"><td class="lf-ln lf-ln-single">280</td><td>        None</td></tr>
 </tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/cards/tests/cards/lrw.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/lrw.rs:35-55</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="35"><td class="lf-ln lf-ln-single">35</td><td>    let mut s = five_color_setup(&amp;[&quot;Telepathy&quot;, &quot;Silvergill Adept&quot;, &quot;Brineborn Cutthroat&quot;]);</td></tr>
-<tr class="lf-code-row" data-line="36"><td class="lf-ln lf-ln-single">36</td><td>    s.force_permanent_on_battlefield(1, &quot;Telepathy&quot;);</td></tr>
-<tr class="lf-code-row" data-line="37"><td class="lf-ln lf-ln-single">37</td><td>    let merfolk = force_new_card_in_hand(&amp;mut s, 0, &quot;Brineborn Cutthroat&quot;);</td></tr>
-<tr class="lf-code-row" data-line="38"><td class="lf-ln lf-ln-single">38</td><td>    let island = force_new_card_in_hand(&amp;mut s, 0, &quot;Island&quot;);</td></tr>
-<tr class="lf-code-row" data-line="39"><td class="lf-ln lf-ln-single">39</td><td>    force_new_card_in_hand(&amp;mut s, 1, &quot;Plains&quot;);</td></tr>
-<tr class="lf-code-row" data-line="40"><td class="lf-ln lf-ln-single">40</td><td>    let view = Observation::for_player(s.game(), PlayerId(1));</td></tr>
-<tr class="lf-code-row" data-line="41"><td class="lf-ln lf-ln-single">41</td><td>    assert_eq!(</td></tr>
-<tr class="lf-code-row" data-line="42"><td class="lf-ln lf-ln-single">42</td><td>        view.opponent_cards</td></tr>
-<tr class="lf-code-row" data-line="43"><td class="lf-ln lf-ln-single">43</td><td>            .iter()</td></tr>
-<tr class="lf-code-row" data-line="44"><td class="lf-ln lf-ln-single">44</td><td>            .filter(|c| c.zone == ZoneType::Hand)</td></tr>
-<tr class="lf-code-row" data-line="45"><td class="lf-ln lf-ln-single">45</td><td>            .count(),</td></tr>
-<tr class="lf-code-row" data-line="46"><td class="lf-ln lf-ln-single">46</td><td>        2</td></tr>
-<tr class="lf-code-row" data-line="47"><td class="lf-ln lf-ln-single">47</td><td>    );</td></tr>
-<tr class="lf-code-row" data-line="48"><td class="lf-ln lf-ln-single">48</td><td>    assert!(Observation::for_player(s.game(), PlayerId(0))</td></tr>
-<tr class="lf-code-row" data-line="49"><td class="lf-ln lf-ln-single">49</td><td>        .opponent_cards</td></tr>
-<tr class="lf-code-row" data-line="50"><td class="lf-ln lf-ln-single">50</td><td>        .iter()</td></tr>
-<tr class="lf-code-row" data-line="51"><td class="lf-ln lf-ln-single">51</td><td>        .all(|c| c.zone != ZoneType::Hand));</td></tr>
-<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td>    let definition = s.game().state[merfolk].definition_id;</td></tr>
-<tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td>    let mut world = s.game().clone();</td></tr>
-<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>    world.determinize(PlayerId(1), 507).unwrap();</td></tr>
-<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td>    assert_eq!(world.state[merfolk].definition_id, definition);</td></tr>
-</tbody></table></div></div>
+  <p>Project the pending copy through the native continuation. Hiding the live copy in Academy would leave the object on the native stack and in its saved or policy projections. This changes recorded pending states. Verify issuance, stale rejection, restore, and replay before publishing new evidence. Keep previously issued records bound to their original authority.</p>
 </div>
-  <div data-choice="hand-exposure" data-label="1. Carry revealed-hand access through text and preserve learned copies">
+  <div data-choice="publish-copy" data-label="1. Publish an optionally retargeted copy after its choices">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1078,62 +1083,75 @@ Hypothesis of 36 Forests: accepted</pre>
 </div>
 
 
-<div class="lf-decision" data-decision-id="tap-power">
+<div class="lf-decision" data-decision-id="copy-order-frame">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Choose crew and saddle contributors against one board state</span>
+    <span class="lf-decision-title">2. Bind the committed copy order in current Arena decision evidence</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>This work. In a constructed crew-3 position, an untapped 1-power creature gives the other untapped 1-power creature +1 power while the first creature remains untapped. Together they have 3 power before payment. Selecting the effect source first taps it, removes the bonus, and leaves a 1-power candidate against 2 owed. Selecting the boosted creature first can finish. The current offer check looks only at the board before the next tap and cannot guarantee completion after it mutates that board. The present signed-power witness changes fixed modifiers before activation and cannot detect this order dependence.</p>
-  <div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/payment.rs:1171-1183</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1127,25 +1169,18 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1129" data-line="1171"><td class="lf-ln lf-ln-old">1129</td><td class="lf-ln lf-ln-new">1171</td><td class="lf-sign"> </td><td>            CostComponent::TapPower { power, toward } =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1172"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1172</td><td class="lf-sign">+</td><td>                let (creature, contribution) = self</td></tr>
-<tr class="lf-add lf-code-row" data-line="1173"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1173</td><td class="lf-sign">+</td><td>                    .crew_candidates(player, &amp;payment, power)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1174"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1174</td><td class="lf-sign">+</td><td>                    .into_iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="1175"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1175</td><td class="lf-sign">+</td><td>                    .find(|(id, _)| Some(*id) == permanent)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1176"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1176</td><td class="lf-sign">+</td><td>                    .ok_or_else(|| AgentError(&quot;creature cannot pay this tap cost&quot;.into()))?;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1141" data-line="1177"><td class="lf-ln lf-ln-old">1141</td><td class="lf-ln lf-ln-new">1177</td><td class="lf-sign"> </td><td>                self.pending_choice = None;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1142" data-line="1178"><td class="lf-ln lf-ln-old">1142</td><td class="lf-ln lf-ln-new">1178</td><td class="lf-sign"> </td><td>                self.tap_permanent(creature, false);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1143" data-line="1179"><td class="lf-ln lf-ln-old">1143</td><td class="lf-ln lf-ln-new">1179</td><td class="lf-sign"> </td><td>                payment.receipt.contribute(object, How::Tapped, toward);</td></tr>
-<tr class="lf-add lf-code-row" data-line="1180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1180</td><td class="lf-sign">+</td><td>                payment.owed[0] = CostComponent::TapPower {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1181</td><td class="lf-sign">+</td><td>                    power: power - contribution,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1182</td><td class="lf-sign">+</td><td>                    toward,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1183</td><td class="lf-sign">+</td><td>                };</td></tr>
+  <p>This work. On two restored Mirrorwing branches, ordering Gray Ogre <code>203</code> then <code>204</code>, or the reverse, leaves the same original stack and one Hill Giant offer. Native and Academy contexts carry the different ordered references. The current Arena builder produced equal complete frames and equal frame hashes. The replay row separately binds the native state digest, so this reproduces loss of context in the viewer frame rather than loss of the game state.</p>
+  <div class="lf-codeblock" data-path="managym/src/decision_context.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/decision_context.rs:560-565</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -545,16 +557,27 @@ impl Game {</td></tr>
+<tr class="lf-add lf-code-row" data-line="560"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">560</td><td class="lf-sign">+</td><td>                Decision::OrderSpellCopies { recipients, next, .. } =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="561"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">561</td><td class="lf-sign">+</td><td>                    view.copy_order = recipients[..*next].iter().filter_map(|&amp;recipient| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="562"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">562</td><td class="lf-sign">+</td><td>                        self.visible_reference(recipient, viewer).object?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="563"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">563</td><td class="lf-sign">+</td><td>                        self.decision_object(recipient)</td></tr>
+<tr class="lf-add lf-code-row" data-line="564"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">564</td><td class="lf-sign">+</td><td>                    }).collect();</td></tr>
+<tr class="lf-add lf-code-row" data-line="565"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">565</td><td class="lf-sign">+</td><td>                    (&quot;order_spell_copies&quot;, &quot;Choose which remaining target&#39;s copy should resolve next. All copies go on the stack when the order is complete.&quot;)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="560" data-line="583"><td class="lf-ln lf-ln-old">560</td><td class="lf-ln lf-ln-new">583</td><td class="lf-sign"> </td><td>                Decision::Modal { .. } =&gt; (&quot;resolution_mode&quot;, &quot;Choose a mode for the resolving effect.&quot;),</td></tr>
 </tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/payment.rs:1650-1676</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1580,33 +1632,47 @@ impl Game {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1650"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1650</td><td class="lf-sign">+</td><td>        let mut candidates: Vec&lt;_&gt; = self.untapped_crew(player, source).collect();</td></tr>
-<tr class="lf-add lf-code-row" data-line="1651"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1651</td><td class="lf-sign">+</td><td>        let available: i64 = candidates.iter().map(|(_, power)| (*power).max(0)).sum();</td></tr>
-<tr class="lf-add lf-code-row" data-line="1652"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1652</td><td class="lf-sign">+</td><td>        candidates.retain(|(_, power)| available + (*power).min(0) &gt;= owed);</td></tr>
-<tr class="lf-add lf-code-row" data-line="1653"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1653</td><td class="lf-sign">+</td><td>        candidates</td></tr>
-<tr class="lf-add lf-code-row" data-line="1654"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1654</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1655"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1655</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1656"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1656</td><td class="lf-sign">+</td><td>    fn untapped_crew(</td></tr>
-<tr class="lf-add lf-code-row" data-line="1657"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1657</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1658"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1658</td><td class="lf-sign">+</td><td>        player: PlayerId,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1659"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1659</td><td class="lf-sign">+</td><td>        source: PermanentId,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1660"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1660</td><td class="lf-sign">+</td><td>    ) -&gt; impl Iterator&lt;Item = (PermanentId, i64)&gt; + &#39;_ {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1591" data-line="1661"><td class="lf-ln lf-ln-old">1591</td><td class="lf-ln lf-ln-new">1661</td><td class="lf-sign"> </td><td>        self.battlefield_permanents(player)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1592" data-line="1662"><td class="lf-ln lf-ln-old">1592</td><td class="lf-ln lf-ln-new">1662</td><td class="lf-sign"> </td><td>            .into_iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="1663"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1663</td><td class="lf-sign">+</td><td>            .filter_map(move |id| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1664"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1664</td><td class="lf-sign">+</td><td>                let permanent = self.state.permanents[id].as_ref()?;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1665"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1665</td><td class="lf-sign">+</td><td>                if id == source || permanent.tapped {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1666"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1666</td><td class="lf-sign">+</td><td>                    return None;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1667"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1667</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1668"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1668</td><td class="lf-sign">+</td><td>                let view = self.characteristics(id);</td></tr>
-<tr class="lf-add lf-code-row" data-line="1669"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1669</td><td class="lf-sign">+</td><td>                view.is_creature().then_some((id, i64::from(view.power)))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1602" data-line="1670"><td class="lf-ln lf-ln-old">1602</td><td class="lf-ln lf-ln-new">1670</td><td class="lf-sign"> </td><td>            })</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1604" data-line="1671"><td class="lf-ln lf-ln-old">1604</td><td class="lf-ln lf-ln-new">1671</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1605" data-line="1672"><td class="lf-ln lf-ln-old">1605</td><td class="lf-ln lf-ln-new">1672</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1673"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1673</td><td class="lf-sign">+</td><td>    pub(crate) fn crew_power_available(&amp;self, player: PlayerId, source: PermanentId) -&gt; i64 {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1674"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1674</td><td class="lf-sign">+</td><td>        self.untapped_crew(player, source)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1675"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1675</td><td class="lf-sign">+</td><td>            .map(|(_, power)| power.max(0))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1610" data-line="1676"><td class="lf-ln lf-ln-old">1610</td><td class="lf-ln lf-ln-new">1676</td><td class="lf-sign"> </td><td>            .sum()</td></tr>
+  <div class="lf-codeblock" data-path="manabot/sim/frames.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/sim/frames.py:30-49</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="30"><td class="lf-ln lf-ln-single">30</td><td>def build_viewer_frame(</td></tr>
+<tr class="lf-code-row" data-line="31"><td class="lf-ln lf-ln-single">31</td><td>    raw: Any,</td></tr>
+<tr class="lf-code-row" data-line="32"><td class="lf-ln lf-ln-single">32</td><td>    *,</td></tr>
+<tr class="lf-code-row" data-line="33"><td class="lf-ln lf-ln-single">33</td><td>    match_id: str,</td></tr>
+<tr class="lf-code-row" data-line="34"><td class="lf-ln lf-ln-single">34</td><td>    revision: int,</td></tr>
+<tr class="lf-code-row" data-line="35"><td class="lf-ln lf-ln-single">35</td><td>    content_hash: str,</td></tr>
+<tr class="lf-code-row" data-line="36"><td class="lf-ln lf-ln-single">36</td><td>    asset_manifest_hash: str,</td></tr>
+<tr class="lf-code-row" data-line="37"><td class="lf-ln lf-ln-single">37</td><td>) -&gt; dict[str, Any]:</td></tr>
+<tr class="lf-code-row" data-line="38"><td class="lf-ln lf-ln-single">38</td><td>    &quot;&quot;&quot;Build the protocol frame for exactly the acting player&#39;s observation.&quot;&quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="39"><td class="lf-ln lf-ln-single">39</td><td></td></tr>
+<tr class="lf-code-row" data-line="40"><td class="lf-ln lf-ln-single">40</td><td>    projection = serialize_observation(raw)</td></tr>
+<tr class="lf-code-row" data-line="41"><td class="lf-ln lf-ln-single">41</td><td>    redact_observation(projection)</td></tr>
+<tr class="lf-code-row" data-line="42"><td class="lf-ln lf-ln-single">42</td><td>    actor = int(raw.agent.player_index)</td></tr>
+<tr class="lf-code-row" data-line="43"><td class="lf-ln lf-ln-single">43</td><td>    actions = describe_actions(raw)</td></tr>
+<tr class="lf-code-row" data-line="44"><td class="lf-ln lf-ln-single">44</td><td>    action_space = _action_space_name(raw)</td></tr>
+<tr class="lf-code-row" data-line="45"><td class="lf-ln lf-ln-single">45</td><td>    offers = [</td></tr>
+<tr class="lf-code-row" data-line="46"><td class="lf-ln lf-ln-single">46</td><td>        {</td></tr>
+<tr class="lf-code-row" data-line="47"><td class="lf-ln lf-ln-single">47</td><td>            &quot;id&quot;: int(action[&quot;index&quot;]),</td></tr>
+<tr class="lf-code-row" data-line="48"><td class="lf-ln lf-ln-single">48</td><td>            &quot;actor&quot;: actor,</td></tr>
+<tr class="lf-code-row" data-line="49"><td class="lf-ln lf-ln-single">49</td><td>            &quot;verb&quot;: offer_verb(str(action[&quot;type&quot;])),</td></tr>
 </tbody></table></div></div>
-  <p>Keep the selected contributors in the native pending cost. Use one pre-payment board for eligibility and total power, then apply all chosen taps when that component finishes and write the same receipt. Expose the selected set in the continuation and preserve native finish and stale-offer checks. A patched lookahead over live taps would still let an implementation detail change the payable set. Test both selection orders, illegal early finish, restart mid-payment, and the existing Motorist trigger timing. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 107.1b, 601.2h, 602.2b, 702.122a, and 702.171a</a></p>
+  <div class="lf-codeblock" data-path="manabot/sim/frames.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/sim/frames.py:113-137</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="113"><td class="lf-ln lf-ln-single">113</td><td>def offer_evidence(frame: dict[str, Any], offer: dict[str, Any]) -&gt; dict[str, Any]:</td></tr>
+<tr class="lf-code-row" data-line="114"><td class="lf-ln lf-ln-single">114</td><td>    return {</td></tr>
+<tr class="lf-code-row" data-line="115"><td class="lf-ln lf-ln-single">115</td><td>        &quot;actor&quot;: frame[&quot;prompt&quot;][&quot;actor&quot;],</td></tr>
+<tr class="lf-code-row" data-line="116"><td class="lf-ln lf-ln-single">116</td><td>        &quot;action_space_kind&quot;: frame[&quot;action_space&quot;],</td></tr>
+<tr class="lf-code-row" data-line="117"><td class="lf-ln lf-ln-single">117</td><td>        &quot;frame_sha256&quot;: canonical_sha256(frame),</td></tr>
+<tr class="lf-code-row" data-line="118"><td class="lf-ln lf-ln-single">118</td><td>        &quot;chosen_offer&quot;: offer,</td></tr>
+<tr class="lf-code-row" data-line="119"><td class="lf-ln lf-ln-single">119</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="120"><td class="lf-ln lf-ln-single">120</td><td></td></tr>
+<tr class="lf-code-row" data-line="121"><td class="lf-ln lf-ln-single">121</td><td></td></tr>
+<tr class="lf-code-row" data-line="122"><td class="lf-ln lf-ln-single">122</td><td>def decision_row(env: Env, frame: dict[str, Any], offer_id: int) -&gt; dict[str, Any]:</td></tr>
+<tr class="lf-code-row" data-line="123"><td class="lf-ln lf-ln-single">123</td><td>    &quot;&quot;&quot;Build pre-command evidence without stepping or acknowledging the Command.</td></tr>
+<tr class="lf-code-row" data-line="124"><td class="lf-ln lf-ln-single">124</td><td></td></tr>
+<tr class="lf-code-row" data-line="125"><td class="lf-ln lf-ln-single">125</td><td>    The caller owns execution and adds post_state_digest only after success.</td></tr>
+<tr class="lf-code-row" data-line="126"><td class="lf-ln lf-ln-single">126</td><td>    Keeping these separate preserves durable evidence of rejected Commands.</td></tr>
+<tr class="lf-code-row" data-line="127"><td class="lf-ln lf-ln-single">127</td><td>    &quot;&quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>    offer = next((o for o in frame[&quot;offers&quot;] if int(o[&quot;id&quot;]) == offer_id), None)</td></tr>
+<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>    if offer is None:</td></tr>
+<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>        raise ValueError(f&quot;action not offered: {offer_id}&quot;)</td></tr>
+<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>    command = command_for_offer(frame, offer)</td></tr>
+<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>    return {</td></tr>
+<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>        **offer_evidence(frame, offer),</td></tr>
+<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>        &quot;command&quot;: command,</td></tr>
+<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>        &quot;command_sha256&quot;: canonical_sha256(command),</td></tr>
+<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>        &quot;pre_state_digest&quot;: env._engine.state_digest(),</td></tr>
+<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>    }</td></tr>
+</tbody></table></div></div>
+  <p>Have current recording and verification use the native viewer continuation for these decisions. Use the same object references as the offers and expose them only to the authorized viewer. The hash of a new frame can then bind what that frame shows. The historical frame builder is part of retained hash verification, so preserve its binding for existing records and select the current projection through explicit record provenance. Inferring the order from the suffix would fail on these two branches.</p>
 </div>
-  <div data-choice="tap-power" data-label="2. Choose crew and saddle contributors against one board state">
+  <div data-choice="copy-order-frame" data-label="2. Bind the committed copy order in current Arena decision evidence">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1141,54 +1159,88 @@ Hypothesis of 36 Forests: accepted</pre>
 </div>
 
 
-<div class="lf-decision" data-decision-id="copy-order-view">
+<div class="lf-decision" data-decision-id="crew-contributor-reference">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Show the saved copy order at the decision where it resumes</span>
+    <span class="lf-decision-title">3. Identify each reserved contributor in the cost summary</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>This work. A four-recipient Mirrorwing position can have the same stack and the same remaining offers after ordering A then B or B then A. The native prefixes are different and will resolve differently. Academy has the instruction and suffix but renders neither prefix. Text's human-readable prefix is a name-only list, so distinct same-named recipients can still read alike. The current two-recipient tests cover the native continuation and search fork, and the text test uses two different names.</p>
-  <div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:2400-2416</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -2325,6 +2402,12 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2325" data-line="2402"><td class="lf-ln lf-ln-old">2325</td><td class="lf-ln lf-ln-new">2402</td><td class="lf-sign"> </td><td>                object_ids,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2326" data-line="2403"><td class="lf-ln lf-ln-old">2326</td><td class="lf-ln lf-ln-new">2403</td><td class="lf-sign"> </td><td>                next,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2327" data-line="2404"><td class="lf-ln lf-ln-old">2327</td><td class="lf-ln lf-ln-new">2404</td><td class="lf-sign"> </td><td>                ..</td></tr>
-<tr class="lf-add lf-code-row" data-line="2405"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2405</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2406"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2406</td><td class="lf-sign">+</td><td>            | Decision::OrderSpellCopies {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2407"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2407</td><td class="lf-sign">+</td><td>                player,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2408"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2408</td><td class="lf-sign">+</td><td>                recipients: object_ids,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2409"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2409</td><td class="lf-sign">+</td><td>                next,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2410"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2410</td><td class="lf-sign">+</td><td>                ..</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2328" data-line="2411"><td class="lf-ln lf-ln-old">2328</td><td class="lf-ln lf-ln-new">2411</td><td class="lf-sign"> </td><td>            } =&gt; ActionSpace {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2329" data-line="2412"><td class="lf-ln lf-ln-old">2329</td><td class="lf-ln lf-ln-new">2412</td><td class="lf-sign"> </td><td>                player: Some(*player),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2330" data-line="2413"><td class="lf-ln lf-ln-old">2330</td><td class="lf-ln lf-ln-new">2413</td><td class="lf-sign"> </td><td>                kind: ActionSpaceKind::LookAndSelect,</td></tr>
+  <p>This work. In a crew-3 fixture with two Hill Giants and a Gray Ogre, the native offers distinguish a ready Giant and one with summoning sickness. After choosing either Giant and restoring, each prompt says “Hill Giant will tap when you finish.” The native continuation distinguishes the two objects, and the text relation later in the prompt preserves their separate aliases. Bring the alias into the summary and give Academy's cost rail the same exact-object inspection it has for copy order. Keep the existing object reference on the paid entry and derive the display from it.</p>
+  <div class="lf-codeblock" data-path="managym/src/decision_context.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/decision_context.rs:449-476</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -465,6 +466,15 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="465" data-line="466"><td class="lf-ln lf-ln-old">465</td><td class="lf-ln lf-ln-new">466</td><td class="lf-sign"> </td><td>                },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="466" data-line="467"><td class="lf-ln lf-ln-old">466</td><td class="lf-ln lf-ln-new">467</td><td class="lf-sign"> </td><td>            })</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="467" data-line="468"><td class="lf-ln lf-ln-old">467</td><td class="lf-ln lf-ln-new">468</td><td class="lf-sign"> </td><td>            .collect();</td></tr>
+<tr class="lf-add lf-code-row" data-line="469"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">469</td><td class="lf-sign">+</td><td>        if let Some((_, _, CostComponent::TapPower { selected, .. })) = self.paying() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="470"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">470</td><td class="lf-sign">+</td><td>            view.paid.extend(selected.iter().filter_map(|&amp;selected| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="471"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">471</td><td class="lf-sign">+</td><td>                let object = self.paid_object(selected, viewer)?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="472"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">472</td><td class="lf-sign">+</td><td>                Some(PaidView {</td></tr>
+<tr class="lf-add lf-code-row" data-line="473"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">473</td><td class="lf-sign">+</td><td>                    phrase: format!(&quot;{} will tap when you finish&quot;, object.label),</td></tr>
+<tr class="lf-add lf-code-row" data-line="474"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">474</td><td class="lf-sign">+</td><td>                    object: Some(object),</td></tr>
+<tr class="lf-add lf-code-row" data-line="475"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">475</td><td class="lf-sign">+</td><td>                })</td></tr>
+<tr class="lf-add lf-code-row" data-line="476"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">476</td><td class="lf-sign">+</td><td>            }));</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="468" data-line="478"><td class="lf-ln lf-ln-old">468</td><td class="lf-ln lf-ln-new">478</td><td class="lf-sign"> </td><td>        // The one yes-or-no cost choice of a cast, named for what the card</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="469" data-line="479"><td class="lf-ln lf-ln-old">469</td><td class="lf-ln lf-ln-new">479</td><td class="lf-sign"> </td><td>        // offers: `KickerChoice` asks bargain and alternative costs too.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="470" data-line="480"><td class="lf-ln lf-ln-old">470</td><td class="lf-ln lf-ln-new">480</td><td class="lf-sign"> </td><td>        let cast_option = match &amp;self.pending_choice {</td></tr>
 </tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/src/agent/effect_execution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/effect_execution.rs:1779-1792</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1754,6 +1776,20 @@ pub(crate) fn project_decision(</td></tr>
-<tr class="lf-add lf-code-row" data-line="1779"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1779</td><td class="lf-sign">+</td><td>        Decision::OrderSpellCopies {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1780"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1780</td><td class="lf-sign">+</td><td>            spell,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1781"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1781</td><td class="lf-sign">+</td><td>            exceptions,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1782"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1782</td><td class="lf-sign">+</td><td>            recipients,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1783"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1783</td><td class="lf-sign">+</td><td>            next,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1784"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1784</td><td class="lf-sign">+</td><td>            ..</td></tr>
-<tr class="lf-add lf-code-row" data-line="1785"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1785</td><td class="lf-sign">+</td><td>        } =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1786"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1786</td><td class="lf-sign">+</td><td>            out.target(&quot;spell being copied&quot;, *spell);</td></tr>
-<tr class="lf-add lf-code-row" data-line="1787"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1787</td><td class="lf-sign">+</td><td>            if !exceptions.is_empty() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1788"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1788</td><td class="lf-sign">+</td><td>                out.field(&quot;copy exceptions&quot;, exceptions);</td></tr>
-<tr class="lf-add lf-code-row" data-line="1789"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1789</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1790"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1790</td><td class="lf-sign">+</td><td>            out.object_ids(&quot;ordered copy recipients&quot;, &amp;recipients[..*next]);</td></tr>
-<tr class="lf-add lf-code-row" data-line="1791"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1791</td><td class="lf-sign">+</td><td>            out.object_ids(&quot;remaining copy recipients&quot;, &amp;recipients[*next..]);</td></tr>
-<tr class="lf-add lf-code-row" data-line="1792"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1792</td><td class="lf-sign">+</td><td>        }</td></tr>
+  <div class="lf-codeblock" data-path="manabot/semantic/text_observation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/semantic/text_observation.py:1512-1538</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1512"><td class="lf-ln lf-ln-single">1512</td><td>        if context.targets:</td></tr>
+<tr class="lf-code-row" data-line="1513"><td class="lf-ln lf-ln-single">1513</td><td>            lines.append(</td></tr>
+<tr class="lf-code-row" data-line="1514"><td class="lf-ln lf-ln-single">1514</td><td>                &quot;Selected targets in order: &quot;</td></tr>
+<tr class="lf-code-row" data-line="1515"><td class="lf-ln lf-ln-single">1515</td><td>                + &quot;; &quot;.join(</td></tr>
+<tr class="lf-code-row" data-line="1516"><td class="lf-ln lf-ln-single">1516</td><td>                    f&quot;clause {target.clause + 1}: {self.decision_object(target.object)}&quot;</td></tr>
+<tr class="lf-code-row" data-line="1517"><td class="lf-ln lf-ln-single">1517</td><td>                    for target in context.targets</td></tr>
+<tr class="lf-code-row" data-line="1518"><td class="lf-ln lf-ln-single">1518</td><td>                )</td></tr>
+<tr class="lf-code-row" data-line="1519"><td class="lf-ln lf-ln-single">1519</td><td>                + &quot;.&quot;</td></tr>
+<tr class="lf-code-row" data-line="1520"><td class="lf-ln lf-ln-single">1520</td><td>            )</td></tr>
+<tr class="lf-code-row" data-line="1521"><td class="lf-ln lf-ln-single">1521</td><td>        if context.copy_order:</td></tr>
+<tr class="lf-code-row" data-line="1522"><td class="lf-ln lf-ln-single">1522</td><td>            lines.append(</td></tr>
+<tr class="lf-code-row" data-line="1523"><td class="lf-ln lf-ln-single">1523</td><td>                &quot;Ordered copy recipients: &quot;</td></tr>
+<tr class="lf-code-row" data-line="1524"><td class="lf-ln lf-ln-single">1524</td><td>                + &quot;, &quot;.join(</td></tr>
+<tr class="lf-code-row" data-line="1525"><td class="lf-ln lf-ln-single">1525</td><td>                    self.decision_object(target) for target in context.copy_order</td></tr>
+<tr class="lf-code-row" data-line="1526"><td class="lf-ln lf-ln-single">1526</td><td>                )</td></tr>
+<tr class="lf-code-row" data-line="1527"><td class="lf-ln lf-ln-single">1527</td><td>                + &quot;.&quot;</td></tr>
+<tr class="lf-code-row" data-line="1528"><td class="lf-ln lf-ln-single">1528</td><td>            )</td></tr>
+<tr class="lf-code-row" data-line="1529"><td class="lf-ln lf-ln-single">1529</td><td>        if context.paid:</td></tr>
+<tr class="lf-code-row" data-line="1530"><td class="lf-ln lf-ln-single">1530</td><td>            lines.append(</td></tr>
+<tr class="lf-code-row" data-line="1531"><td class="lf-ln lf-ln-single">1531</td><td>                &quot;Committed to this cost: &quot;</td></tr>
+<tr class="lf-code-row" data-line="1532"><td class="lf-ln lf-ln-single">1532</td><td>                + &quot;; &quot;.join(paid.phrase for paid in context.paid)</td></tr>
+<tr class="lf-code-row" data-line="1533"><td class="lf-ln lf-ln-single">1533</td><td>                + &quot;.&quot;</td></tr>
+<tr class="lf-code-row" data-line="1534"><td class="lf-ln lf-ln-single">1534</td><td>            )</td></tr>
+<tr class="lf-code-row" data-line="1535"><td class="lf-ln lf-ln-single">1535</td><td>        elif context.reserved_sacrifice is not None:</td></tr>
+<tr class="lf-code-row" data-line="1536"><td class="lf-ln lf-ln-single">1536</td><td>            # Frames recorded before `paid` name the chosen sacrifice only here.</td></tr>
+<tr class="lf-code-row" data-line="1537"><td class="lf-ln lf-ln-single">1537</td><td>            lines.append(</td></tr>
+<tr class="lf-code-row" data-line="1538"><td class="lf-ln lf-ln-single">1538</td><td>                f&quot;Reserved sacrifice: {self.decision_object(context.reserved_sacrifice)}.&quot;</td></tr>
 </tbody></table></div></div>
-  <div class="lf-codeblock" data-path="academy/ui/src/lib/board/Rail.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/Rail.svelte:110-113</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="110"><td class="lf-ln lf-ln-single">110</td><td>  const context = $derived(frame.projection.decision_context);</td></tr>
-<tr class="lf-code-row" data-line="111"><td class="lf-ln lf-ln-single">111</td><td>  const paid = $derived(committed(frame));</td></tr>
-<tr class="lf-code-row" data-line="112"><td class="lf-ln lf-ln-single">112</td><td>  const detail = $derived(context?.instruction ?? frame.prompt?.instruction ?? &#39;&#39;);</td></tr>
-<tr class="lf-code-row" data-line="113"><td class="lf-ln lf-ln-single">113</td><td>  const secondary = $derived(view.buttons.filter(placed =&gt; placed !== view.primary));</td></tr>
+  <div class="lf-codeblock" data-path="academy/ui/src/lib/board/Rail.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/Rail.svelte:400-424</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="400"><td class="lf-ln lf-ln-single">400</td><td>        {:else if frame.prompt}</td></tr>
+<tr class="lf-code-row" data-line="401"><td class="lf-ln lf-ln-single">401</td><td>          &lt;p class=&quot;type-prompt text-ink&quot; data-testid=&quot;decision-prompt&quot; data-kind={frame.action_space}&gt;&lt;ManaText text={line} size={16} /&gt;&lt;/p&gt;</td></tr>
+<tr class="lf-code-row" data-line="402"><td class="lf-ln lf-ln-single">402</td><td>          {#if paid.length}</td></tr>
+<tr class="lf-code-row" data-line="403"><td class="lf-ln lf-ln-single">403</td><td>            &lt;div class=&quot;committed&quot; data-testid=&quot;decision-committed&quot;&gt;</td></tr>
+<tr class="lf-code-row" data-line="404"><td class="lf-ln lf-ln-single">404</td><td>              &lt;h3 class=&quot;type-caption text-ink-3&quot;&gt;Committed to this cost&lt;/h3&gt;</td></tr>
+<tr class="lf-code-row" data-line="405"><td class="lf-ln lf-ln-single">405</td><td>              &lt;ol&gt;{#each paid as phrase, at (at)}&lt;li class=&quot;type-body text-ink&quot;&gt;&lt;ManaText text={phrase} size={13} /&gt;&lt;/li&gt;{/each}&lt;/ol&gt;</td></tr>
+<tr class="lf-code-row" data-line="406"><td class="lf-ln lf-ln-single">406</td><td>            &lt;/div&gt;</td></tr>
+<tr class="lf-code-row" data-line="407"><td class="lf-ln lf-ln-single">407</td><td>          {/if}</td></tr>
+<tr class="lf-code-row" data-line="408"><td class="lf-ln lf-ln-single">408</td><td>          {#if context?.copy_order?.length}</td></tr>
+<tr class="lf-code-row" data-line="409"><td class="lf-ln lf-ln-single">409</td><td>            &lt;div class=&quot;copy-order&quot; data-testid=&quot;copy-order&quot;&gt;</td></tr>
+<tr class="lf-code-row" data-line="410"><td class="lf-ln lf-ln-single">410</td><td>              &lt;h3 class=&quot;type-caption text-ink-3&quot;&gt;Copies to resolve in this order&lt;/h3&gt;</td></tr>
+<tr class="lf-code-row" data-line="411"><td class="lf-ln lf-ln-single">411</td><td>              &lt;ol&gt;</td></tr>
+<tr class="lf-code-row" data-line="412"><td class="lf-ln lf-ln-single">412</td><td>                {#each context.copy_order as recipient (recipient.display_id)}</td></tr>
+<tr class="lf-code-row" data-line="413"><td class="lf-ln lf-ln-single">413</td><td>                  {@const sameName = [...view.you.player.battlefield, ...view.opponent.player.battlefield]</td></tr>
+<tr class="lf-code-row" data-line="414"><td class="lf-ln lf-ln-single">414</td><td>                    .some(permanent =&gt; permanent.name === recipient.label &amp;&amp; permanent.id !== recipient.display_id)}</td></tr>
+<tr class="lf-code-row" data-line="415"><td class="lf-ln lf-ln-single">415</td><td>                  &lt;li class=&quot;type-body text-ink&quot;&gt;</td></tr>
+<tr class="lf-code-row" data-line="416"><td class="lf-ln lf-ln-single">416</td><td>                    &lt;button type=&quot;button&quot; class=&quot;card-ref&quot; data-object-id={recipient.display_id}</td></tr>
+<tr class="lf-code-row" data-line="417"><td class="lf-ln lf-ln-single">417</td><td>                      onclick={event =&gt; onpreviewpermanent(recipient.display_id, event.currentTarget)}</td></tr>
+<tr class="lf-code-row" data-line="418"><td class="lf-ln lf-ln-single">418</td><td>                      onmouseenter={event =&gt; onpreviewpermanent(recipient.display_id, event.currentTarget)}</td></tr>
+<tr class="lf-code-row" data-line="419"><td class="lf-ln lf-ln-single">419</td><td>                      onmouseleave={() =&gt; onpreviewpermanent(null, null)}</td></tr>
+<tr class="lf-code-row" data-line="420"><td class="lf-ln lf-ln-single">420</td><td>                      onfocus={event =&gt; onpreviewpermanent(recipient.display_id, event.currentTarget)}</td></tr>
+<tr class="lf-code-row" data-line="421"><td class="lf-ln lf-ln-single">421</td><td>                      onblur={() =&gt; onpreviewpermanent(null, null)}&gt;</td></tr>
+<tr class="lf-code-row" data-line="422"><td class="lf-ln lf-ln-single">422</td><td>                      {recipient.label}{sameName ? ` · #${recipient.display_id}` : &#39;&#39;}</td></tr>
+<tr class="lf-code-row" data-line="423"><td class="lf-ln lf-ln-single">423</td><td>                    &lt;/button&gt;</td></tr>
+<tr class="lf-code-row" data-line="424"><td class="lf-ln lf-ln-single">424</td><td>                  &lt;/li&gt;</td></tr>
 </tbody></table></div></div>
-  <p>Project the committed prefix from <code>OrderSpellCopies</code> through viewer-safe object references. Render it in the live decision and in saved text with the same aliases as the offers. On reconnect, it should be readable from the current frame. The history log is a record of past actions and can be unavailable at a replay stop or a restored fork. Check two mid-order frames with the same suffix and two recipients sharing a name. The opposite viewer should still receive only their authorized continuation. <a href="https://magic.wizards.com/en/news/feature/avatar-the-last-airbender-release-notes">Mirrorwing Dragon rulings</a></p>
 </div>
-  <div data-choice="copy-order-view" data-label="3. Show the saved copy order at the decision where it resumes">
+  <div data-choice="crew-contributor-reference" data-label="3. Identify each reserved contributor in the cost summary">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1196,26 +1248,26 @@ Hypothesis of 36 Forests: accepted</pre>
 </div>
 
 
-<p>The native copy-order decision, its continuation code, and the existing compatible token renames are persisted vocabulary. Keep their meanings stable if the projection grows. The three focused regressions for native crew finish, copy-order encoding, and packed archive restoration passed during this review. The crew counterexample and Academy presentation finding are from inspection of the code and existing tests.</p>
+<h2>Stacked base</h2>
 
-<h2>Questions for ship review</h2>
+<p><code>origin/main</code> was <code>8a44f87b9</code> at review. The MTG-588 tracking branch advanced to <code>dffe296b8</code>. Its library reorder changes overlap <code>knowledge.rs</code>, <code>selection_sampling.rs</code>, and the decision and zone code that this branch changes. Sync the stack before changing the shared resolution path again and exercise both the new hand evidence and the predecessor's revealed-library identity through restore.</p>
 
-<div data-question="q1" data-label="1. Hand access">
-  <p>1. Can the acting view and text capture both consume the same native hand references for static reveals, inspections, and player control?</p>
+<h2>Questions for the next review</h2>
+
+<div data-question="q1" data-label="1. Copy commit">
+  <p>1. Can the Fork witness assert both the pending and published positions, including a keep of an illegal inherited target and restore between target choices?</p>
   <textarea></textarea>
 </div>
-
-<div data-question="q2" data-label="2. Crew and saddle">
-  <p>2. Does the pending payment show the chosen contributors while keeping their taps together at the finish?</p>
+<div data-question="q2" data-label="2. Frame provenance">
+  <p>2. Which saved record discriminator selects the Arena frame reader so the two new copy orders hash differently and an existing receipt verifies with its original frame?</p>
   <textarea></textarea>
 </div>
-
-<div data-question="q3" data-label="3. Copy order">
-  <p>3. Can a restored Academy frame distinguish the two ordered prefixes when the stack, card names, and remaining offers match?</p>
+<div data-question="q3" data-label="3. Crew identity">
+  <p>3. Do the restored cost summary and the board identify the same reserved Hill Giant when both Giants share a printed name?</p>
   <textarea></textarea>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-589"},"directory":"/Users/jack/src/manabot.mtg-589-turn-comprehensive-rules","base":"f0096d010","head":"dc4c97332","path":"scratch/concept-review.html","build_id":"c97787a2a18a61f1","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-589"},"directory":"/Users/jack/src/manabot.mtg-589-turn-comprehensive-rules","base":"143d6edb6","head":"95946145c","path":"scratch/concept-review.html","build_id":"a6cdeec91e9654fd","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
