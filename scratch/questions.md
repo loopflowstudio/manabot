@@ -98,3 +98,12 @@
   Lightning no longer marks the spell kicked for its mana branch. Activations
   have no "sacrifice or pay" form (no card printed one). Waterbend {X} is a
   field on `PaymentCost::Waterbend`; forage is its own `PaymentCost::Forage`.
+- Pass 12a: static amounts are `EffectValue`s. `LayerValue`/`LayerCount` are gone;
+  counts are `Objects`/`Property` over `Each` or `ZoneMatching` selectors, the
+  affected object is the new `ObjectSelector::Affected` (Opalescence, Zookeeper),
+  Tarmogoyf reads `ObjectProperty::CardTypes` with `Aggregate::Distinct`, and
+  arithmetic is `EffectValue::Sum`/`Min`. Three readers remain over the one
+  type (layer board `Eval::value`, off-battlefield CDA in statics.rs,
+  resolution); a shared reader trait was not attempted. Alternative: one
+  generic evaluator over a read-context trait. Only same-meaning leaves rename
+  (`Fixed`, `Scaled`, `CardsInHand`); restructured counts retire with no successor.
