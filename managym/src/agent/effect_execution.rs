@@ -2609,10 +2609,10 @@ mod tests {
                     abilities: vec![Ability::Triggered {
                         condition: TriggerCondition::SourceDealsDamage,
                         intervening_if: None,
-                        effects: vec![Effect::DrawCards {
-                            count: ObjectSelector::This
+                        effects: vec![Effect::draw_cards(
+                            ObjectSelector::This
                                 .property(ObjectProperty::ManaValue, Aggregate::Sum),
-                        }],
+                        )],
                     }],
                     ..Default::default()
                 })),

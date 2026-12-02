@@ -127,6 +127,8 @@ fn public_facts_trigger_groups_follow_committed_order() {
 
 #[test]
 fn public_facts_off_board_activation_uses_only_a_visible_source() {
+    use crate::state::{ability::PaymentCost, payment::How};
+
     let mut root = ready_game(false, DecklistMode::Closed);
     let player = root.active_player();
     root.scenario_force_card_in_hand(player, "Giant Koi")
@@ -138,7 +140,12 @@ fn public_facts_off_board_activation_uses_only_a_visible_source() {
         .add(&crate::state::mana::Mana::parse("2"), None);
     for discard_source in [false, true] {
         let mut game = root.clone();
-        game.state[object].activated_abilities[0].discard_source = discard_source;
+        if !discard_source {
+            let discard = PaymentCost::source(How::Discarded);
+            game.state[object].activated_abilities[0]
+                .costs
+                .retain(|cost| *cost != discard);
+        }
         game.scenario_refresh_priority().unwrap();
         game.enable_public_facts();
         choose(
@@ -1116,7 +1123,7 @@ fn public_facts_resolution_payment_records_waterbend_taps() {
     game.run_frame(EffectFrame::new(
         player,
         vec![Effect::OptionalPayment {
-            cost: PaymentCost::Waterbend { generic: 1 },
+            cost: PaymentCost::waterbend(1),
             if_paid: Vec::new(),
             if_declined: Vec::new(),
         }],
