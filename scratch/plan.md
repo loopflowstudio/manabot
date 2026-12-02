@@ -42,17 +42,22 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin comparison literal, teacher, ledger citations) · 3 `d1ff3452a` (helpers require a comparison) · 4 `c1b384bbd` (split ledger tables; three-control fixture under `tla-v3`).
 
-## Concept review a5680121f (of `33e0487de`)
+## Concept review 8bcf86c67 (of `a4fbd0bbe`)
 
-Settled: passes 5–15 (`3eb8b9049` … `152d4f27e`). The review confirms recipe, comparison, teacher, equal-time qualification, archive registry, shared held-out resolver, complete-deal endpoint scoring with supplying-run receipts, and archived trial recovery. Its three File Task findings (Etude batch-callback environment, experiment-scoped learner lines, MTG-629 saved defaults) are already under Deferred.
+Settled: passes 5–16 (`3eb8b9049` … `b33fb2971`; pass 16 put every `preset.seeds` seed in the readout with a `missing` reason). The review confirms recipe, comparison, teacher, equal-time qualification, held-out resolver, complete-deal scoring with supplying-run receipts and archived trial recovery. Its three File Task findings (batch-callback environment, experiment-scoped learner lines, MTG-629 saved defaults) are already under Deferred.
 
-One Fix here, in scope because `docs/experiments.md#evaluations-against-the-frozen-cohort` promises `endpoint_results()` reports "per candidate seed and control pin":
+Two Fix here findings, both on `endpoint_results()` / `EndpointResult` in `manabot/eval/tla_control.py`. Both break the documented verification workflow (`docs/experiments.md#promotion-top-up-and-pruning` trains the rc on 3 `MEDIUM` seeds via `training_job(..., seeds=...)` and tops up to 3–5):
 
-- **A fully scored schedule can omit a seed.** `control_evaluations()` keeps only candidate lines with checkpoints (`tla_control.py:160`), and `endpoint_results()` builds rows from scheduled matches, so a failed seed, or a finished seed with no time-comparable checkpoint, vanishes. Review probe (synthetic store, two seeds): seed 40902 failed before saving; both families returned only 40901's rows. Second probe: 40902 finished with no time-compatible checkpoint; equal updates included it, equal time omitted it.
+- **Coverage follows `preset.seeds`, not the declared job.** Review probe: job declared 40901/40902/40903; all eight equal-update deals for 40903 delivered with four valid legs; both families returned only 40901 and 40902. A declaration omitting a default seed would also get a spurious "missing training" row.
+- **Row control identity moves.** `EndpointResult.control` is a `CheckpointPlayer`; a missing equal-time row uses the final pin (u400), and once eligible the same seed/control shows u300 or u250. The documented recovery listing prints `pair.control.name`, so the row appears to change control.
 
-Convergence rule: after pass 16, an evaluation-infrastructure finding is Fix here only if it breaks promised behavior of this branch; otherwise it goes under Deferred.
+## Pass 17 (next, last eval-infra pass)
 
-Pass 16 (`b33fb2971`) settled the finding. The readout starts with `preset.seeds`, uses the scheduler's checkpoint selection on Etude learner lines, and names the missing endpoint on each control row. A continuation fills the row under the original seed.
+Delivers: `endpoint_results()` takes the trial's declared `TrainingJob` (its launch name and effective seeds) as the expected roster; the preset still supplies budget and checkpoint grid. `EndpointResult` carries the frozen control run as row identity plus an optional selected `CheckpointPlayer` set only when an endpoint selects a pin. Update callers (template, `docs/experiments.md` recovery listing and endpoint-results paragraph, ledger notes if they cite `preset.seeds`).
+
+Tests (both families, `tests/eval/test_tla_control.py`): a completed nondefault seed (40903) scores; a declared seed with no training line gets a `missing` row; a default seed the declaration omits (40902) has no row; an equal-time continuation whose eligible pins differ from final pins keeps the same control identity across the transition.
+
+Teaches: whether the readout now matches the verification workflow end to end. After pass 17, remaining evaluation-infrastructure findings go to Deferred; the next decision is the final release check (acceptance command, PR #697 body per `## Publish`).
 
 ## Source of truth
 
