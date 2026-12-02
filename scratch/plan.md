@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1, 2, and 3a–3d are complete. The MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. The parent plan at `9b92aadc4:scratch/plan.md` records its completed reviews and the split card test targets. See [the report](report.md) for counts and first runs.
+**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1, 2, and 3a–3e are complete. The MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. The parent plan at `9b92aadc4:scratch/plan.md` records its completed reviews and the split card test targets. See [the report](report.md) for counts and first runs.
 
 ## User-visible outcome
 
@@ -166,18 +166,19 @@ Pass 3c (`cf827f2c8`) added four debut cards and verified four ledger examples f
 
 Pass 3d (`1f51ce0d5`) added four debut cards and verified CR 616.1f #2, 707.9e #1, and 723.3c #1 through chained entry copies and the Frog's prepared Jump.
 
+Pass 3e (`3fa73e90c`) added five debut cards and the Wolf token, verifying six examples through previous-turn casts, transform triggers, and physical faces under copy effects.
+
 ### Pass 3 — Remaining shared primitives and cards
 
-1. Werewolves: `previous_spells_cast` record, `SpellsCastLastTurn { by }`, `player_turn_state` column, `Transforms` event. Cards: `Huntmaster of the Fells` (`dka`, + `token.wolf`), `Delver of Secrets` (`isd`), `Village Ironsmith`, `Instigator Gang` (`isd`), `Afflicted Deserter` (`dka`). CR 202.3b #3 needs an in-place copy to retain its physical double-faced orientation while taking the copied face's mana value. Pass 3d preserved manifest and meld state through copies. Physical double-faced orientation still needs work in `managym/state/src/game_object.rs` and the entry handling in `managym/src/flow/{proposed_event,zones}.rs`.
-2. Entry/layer/attachment: `SourceQuality::ChosenColor` (`Voice of All`, `pls`), `Condition::AttachedMatches` (`Rune of Flight`, `khm` + `Colossus Hammer`, `m20`), entry type grant + `CounterKind::Manifestation` (`Arbiter of the Ideal`, `bng`), `EntryChoiceKind::Opponent` + `LayerCount::ChosenPlayerControls` (`Lost Order of Jarkeld`, `ice`).
-3. Naming/reveal/piles: artifact filter on naming (`Dispossess`, `akh`), opponent-separates piles (`Fact or Fiction`, `inv`), `OpponentsRevealHands` + reveal-or-mana cost (`Telepathy`, `usg` + `Silvergill Adept`, `lrw`), `TargetRelation::OwnedByEarlier` (`Loaming Shaman`, `dis`). The naming filter has to preserve catalog indices in `Observation` and the policy `name_candidates` block.
-4. Combat/crew/exhaust/station: `Crews` event (`Veteran Motorist`, `kld`), `ReuseExhaustOnceEachTurn` (`Elvish Refueler` + `Loot, the Pathfinder`, `dft`), `UseToughnessIfGreater { affected }` (`Tapestry Warden`, `eoe`).
+1. Entry/layer/attachment: `SourceQuality::ChosenColor` (`Voice of All`, `pls`), `Condition::AttachedMatches` (`Rune of Flight`, `khm` + `Colossus Hammer`, `m20`), entry type grant + `CounterKind::Manifestation` (`Arbiter of the Ideal`, `bng`), `EntryChoiceKind::Opponent` + `LayerCount::ChosenPlayerControls` (`Lost Order of Jarkeld`, `ice`).
+2. Naming/reveal/piles: artifact filter on naming (`Dispossess`, `akh`), opponent-separates piles (`Fact or Fiction`, `inv`), `OpponentsRevealHands` + reveal-or-mana cost (`Telepathy`, `usg` + `Silvergill Adept`, `lrw`), `TargetRelation::OwnedByEarlier` (`Loaming Shaman`, `dis`). The naming filter has to preserve catalog indices in `Observation` and the policy `name_candidates` block.
+3. Combat/crew/exhaust/station: `Crews` event (`Veteran Motorist`, `kld`), `ReuseExhaustOnceEachTurn` (`Elvish Refueler` + `Loot, the Pathfinder`, `dft`), `UseToughnessIfGreater { affected }` (`Tapestry Warden`, `eoe`).
 - Each new variant is printed by its card and has a directed test (observability guard). Rows whose primitive grows stay `needs`.
 
 ### Pass 4 — Catalog refresh, cross-consumer check, report
 
 - Rebuild the cp313 extension atomically; refresh `scryfall_cards.json`, `reprints.tsv`/`boosters.tsv` (`scripts/cards/refresh_printings.py /tmp/default-cards.jsonl.gz`), Academy fixtures (`scripts/refresh_academy_fixtures.py`), semantic conformance receipts.
-- Pinned pilot: the new `player_turn_state` column and the token renames (choices 5, 6, 8) need `token_renames.rs` entries and an appended column; `tests/model/test_pinned_pilot.py` must pass or record the break with `scripts/pinned_pilot.py record --reason`.
+- Refresh receipts using match-state hash v37. Verify the pinned pilot against the appended `player_turn_state.spells_cast_last_turn` and permanent `double_faced_orientation` columns and the existing token aliases for spell copies and library redirects. `tests/model/test_pinned_pilot.py` must pass or record the break with `scripts/pinned_pilot.py record --reason`.
 - Full acceptance check; report: counts, first-run failures, derived needs table (choice 9) with grouping; write the grouping to coverage Wave memory.
 
 ## Deferred findings

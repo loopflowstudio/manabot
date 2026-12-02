@@ -1,47 +1,45 @@
-at: 1f51ce0d53f97b5c8504eda409645ae31f72714d
+at: 3fa73e90c266c1f2098bcf95d1403b112adb9864
 first:
   - path: scratch/report.md
-    why: Coverage totals, first runs and verified fixes
+    why: Coverage totals, first runs, and verified fixes
   - path: docs/engine.md
-    why: What copies preserve during entry and on the battlefield
+    why: Copy behavior, transformation, and replay hash version
+  - path: docs/observation-and-model.md
+    why: Previous-turn casts and physical orientation in policy inputs
   - path: managym/tests/fixtures/cr_examples.jsonl
-    why: Each example's classification and registered scenario
-  - path: managym/tests/rules/cr_examples_ledger.rs
-    why: Test registration across split roots and issue references on ignored tests
-  - path: managym/state/src/ability.rs
-    why: Rules vocabulary for copying, retaining abilities and searching
-  - path: managym/state/src/card.rs
-    why: Own and external entry-copy replacements
-  - path: managym/state/src/effect.rs
-    why: Characteristic-defining abilities omitted by copy exceptions
+    why: Every example's classification and registered scenario
   - path: managym/state/src/game_object.rs
-    why: Copiable values, physical backing and face-down display
+    why: Copiable values, physical faces, and mana value
+  - path: managym/src/flow/turn.rs
+    why: Ordered casts by seat across the turn boundary
+  - path: managym/src/state/hash.rs
+    why: Previous-turn cast records enter the canonical hash
+  - path: managym/state/src/ability.rs
+    why: Rules vocabulary for transforms, copying, and linked targets
   - path: managym/src/flow/proposed_event.rs
-    why: Choose replacements, resolve copy chains, then place counters
+    why: Order, apply, and reevaluate chained entry replacements
   - path: managym/src/flow/zones.rs
-    why: Commit the copy with its physical entry state
-  - path: managym/src/flow/play.rs
-    why: Capture the announced activation before payment
+    why: Commit entry and transformation with the correct orientation
+  - path: managym/src/flow/triggers.rs
+    why: Match transformations and check linked targets
   - path: managym/src/flow/resolution.rs
-    why: Resolve retained abilities with exact identity and last-known values
+    why: Count past casts and resolve retained copy abilities
   - path: managym/src/flow/retarget.rs
     why: Stack copies and legal prescribed targets
   - path: managym/src/cards/token_renames.rs
     why: Learning compatibility for spell copies and library redirects
-  - path: managym/cards/tests/cards/soi.rs
-    why: Altered Ego through direct, accepted and declined copies
+  - path: managym/cards/src/isd.rs
+    why: Delver, Village Ironsmith, and Instigator Gang
+  - path: managym/cards/src/dka.rs
+    why: Huntmaster and Afflicted Deserter with both faces
+  - path: managym/tests/rules/cr_202_mana_cost.rs
+    why: Clone and transformed Delver copy Ravager
+  - path: managym/cards/tests/cards/dka.rs
+    why: Werewolf damage, upkeep, and token orientation
   - path: managym/cards/tests/cards/isd.rs
-    why: Untapped Sentinel, hidden manifests, meld, counters and retained Olivia
-  - path: managym/cards/tests/cards/mid.rs
-    why: The Frog prepares and casts the blue Jump
-  - path: managym/cards/tests/cards/dmc.rs
-    why: Dane activates twice through successive name changes
-  - path: managym/cards/tests/cards/tmp.rs
-    why: Shapeshifter retains Giant Growth and passes its trigger on
-  - path: managym/cards/tests/cards/j25.rs
-    why: Both legal choices for Frontline Heroism's spell copy
-  - path: managym/cards/tests/cards/lea.rs
-    why: Fork keeps the mode and Copy Artifact adds enchantment
-  - path: managym/tests/rules/cr_509_blockers.rs
-    why: Block triggers used by CR 700.1
+    why: Copy replacement, orientation, and in-place transformation scenarios
+  - path: managym/cards/tests/cards/soi.rs
+    why: Altered Ego through direct, accepted, and declined copies
+  - path: managym/tests/rules/cr_examples_ledger.rs
+    why: Validate classification and test registration across split roots
 hide: []
