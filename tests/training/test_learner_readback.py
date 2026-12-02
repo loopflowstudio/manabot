@@ -249,12 +249,17 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
     forward = teacher.forward_distribution
     forwarded: list[int] = []
 
-    def record_forward(obs: Observations) -> tuple[Array, Array]:
-        forwarded.append(obs.batch)
+    def teacher_distribution(obs: Observations) -> tuple[Array, Array]:
         logits, values = forward(obs)
         return -logits, values + 0.5
 
-    monkeypatch.setattr(teacher, "forward_distribution", record_forward)
+    def record_forward(obs: Observations) -> tuple[Array, Array]:
+        forwarded.append(obs.batch)
+        logits, values = teacher_distribution(obs)
+        if not value_weight and obs.batch == 1:
+            logits = logits[:, :-1]
+        return logits, values
+
     legal = backend.rollout.AdmittedRollout.legal
 
     def narrow_teacher_legal(rollout: AdmittedRows, obs: Observations) -> Array:
@@ -264,10 +269,6 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
             assert not bool(valid[:, -1].any())
             return valid[:, :-1]
         return valid
-
-    def narrow_teacher_forward(obs: Observations) -> tuple[Array, Array]:
-        logits, values = record_forward(obs)
-        return (logits[:, :-1] if obs.batch == 1 else logits), values
 
     learning = DampedPolicyLearning(
         gradient="damped_policy",
@@ -283,15 +284,14 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
     mask = np.zeros(batch.actions.shape, dtype=bool)
     mask.flat[[0, 1, 3]] = True
     targets = replace(targets, selected=backend.arrays.from_numpy(mask, student.device))
-    with monkeypatch.context() as padding:
-        if not value_weight:
-            padding.setattr(
-                backend.rollout.AdmittedRollout, "legal", narrow_teacher_legal
-            )
-            padding.setattr(teacher, "forward_distribution", narrow_teacher_forward)
-        actual = update_damped_iteration(
-            backend, student, batch, learning, 1, teacher=teacher, targets=targets
+    monkeypatch.setattr(teacher, "forward_distribution", record_forward)
+    if not value_weight:
+        monkeypatch.setattr(
+            backend.rollout.AdmittedRollout, "legal", narrow_teacher_legal
         )
+    actual = update_damped_iteration(
+        backend, student, batch, learning, 1, teacher=teacher, targets=targets
+    )
     assert sum(forwarded) == (size if value_weight else 3)
     if not value_weight:
         assert forwarded == [2, 1]
@@ -307,9 +307,9 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
     with backend.learner.no_grad():
         for start in range(0, size, 2):
             obs, _ = dense.rows(indexes[start : start + 2], control.device)
-            logits, values = teacher.forward_distribution(obs)
+            logits, values = teacher_distribution(obs)
             logs = backend.rl.policy_logs(
-                logits, backend.rl.legal_mask(dense.legal(obs))
+                logits, backend.rl.legal_mask(legal(dense, obs))
             )
             dense_targets.append((logs, values.squeeze(-1) if value_weight else None))
 
@@ -403,20 +403,12 @@ def test_teacher_targets_are_reused_across_epochs(
     with patch.object(
         damped_policy, "minibatch_objective", wraps=damped_policy.minibatch_objective
     ) as objective:
-        for _ in range(2):
-            update_damped_iteration(
-                backend,
-                reference,
-                batch,
-                one_epoch,
-                2,
-                teacher=teacher,
-                targets=targets,
-            )
-        expected = objective.call_args_list
-        chunks = forwarded[: len(forwarded) // 2]
+        update_damped_iteration(
+            backend, reference, batch, one_epoch, 2, teacher=teacher, targets=targets
+        )
+        expected_epoch = objective.call_args_list
+        chunks = forwarded.copy()
         assert sum(chunks) == (size if value_weight else int(mask.sum()))
-        assert forwarded == chunks + chunks
         objective.reset_mock()
         forwarded.clear()
 
@@ -432,7 +424,9 @@ def test_teacher_targets_are_reused_across_epochs(
     assert forwarded == chunks
     assert actual["numerical"]["optimizer_steps"] == 4
     to_numpy = backend.arrays.to_numpy
-    for used, recomputed in zip(objective.call_args_list, expected, strict=True):
+    for used, recomputed in zip(
+        objective.call_args_list, expected_epoch * 2, strict=True
+    ):
         np.testing.assert_array_equal(
             to_numpy(used.kwargs["teacher_logs"])[to_numpy(used.args[3])],
             to_numpy(recomputed.kwargs["teacher_logs"])[to_numpy(recomputed.args[3])],

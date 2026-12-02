@@ -443,9 +443,10 @@ A positive teacher value weight also adds the critic loss against the teacher's
 value predictions, scaled by `teacher_value_weight`. The teacher runs under
 `no_grad` on the rows that need either target. With actor-only filtering and
 zero teacher value weight, the critic still trains on every positive-weight row.
-With multiple learner epochs, the first epoch computes and checks detached
-teacher targets for each execution chunk. Later epochs reuse those targets
-within the same update. The schedule (`"linear"` or `"cosine"`)
+Each execution chunk's first pass computes and checks its detached teacher
+targets. Later epochs in the same update reuse them.
+
+The kickstart schedule (`"linear"` or `"cosine"`)
 decays monotonically over `fade_updates` (1-based updates) or `fade_transitions`
 (completed learner decisions) to exact zero, after which teacher admission and
 forward passes stop completely and the teacher is released. `tau`,

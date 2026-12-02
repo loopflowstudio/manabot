@@ -278,11 +278,7 @@ def update_damped_iteration(
     # uniform active minibatches; otherwise slice pre-filter windows by the
     # learner's native stream width (`learner.minibatch_rows`).
     packed_minibatches = learning.minibatch_rows is not None
-    width = (
-        learning.minibatch_rows
-        if learning.minibatch_rows is not None
-        else learner.minibatch_rows
-    )
+    width = learning.minibatch_rows or learner.minibatch_rows
     actions = actions.flatten(0, 1)
     advantages = targets.advantages.flatten(0, 1)
     value_targets = targets.value_targets.flatten(0, 1)
@@ -326,20 +322,18 @@ def update_damped_iteration(
                 else training_rows
             )
             teacher_admitted.admit_rows(teacher_rows, chunk_rows)
+        # The frozen targets belong to these same row groups in every epoch.
+        if packed_minibatches:
+            boundaries = np.arange(width, training_rows.size, width)
+        else:
+            # Split the sorted row indexes at the original rollout window edges.
+            boundaries = training_rows.searchsorted(
+                np.arange(width, trained.size, width)
+            )
+        batches = [rows for rows in np.split(training_rows, boundaries) if rows.size]
+        skipped_per_epoch = len(boundaries) + 1 - len(batches)
         for epoch in range(learning.epochs):
-            if packed_minibatches:
-                batches = [
-                    training_rows[start : start + width]
-                    for start in range(0, len(training_rows), width)
-                ]
-            else:
-                batches = []
-                for start in range(0, len(actor_rows), width):
-                    window = trained[start : start + width]
-                    if not window.any():
-                        health["skipped_steps"] += 1
-                        continue
-                    batches.append(np.arange(start, start + len(window))[window])
+            health["skipped_steps"] += skipped_per_epoch
             for logical_rows in batches:
                 execution_rows = learner.execution_rows or len(logical_rows)
                 split = len(logical_rows) > execution_rows
@@ -381,7 +375,6 @@ def update_damped_iteration(
                         teacher_value_targets: Array | None = None
                         checks: list[CheckSet] = []
                         if teacher_targets is not None and epoch > 0:
-                            # Every epoch visits the same disjoint chunks in order.
                             teacher_logs, teacher_value_targets = teacher_targets[
                                 int(rows_host[0])
                             ]

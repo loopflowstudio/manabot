@@ -28,3 +28,7 @@ file in the held-out environment identity.
 Publish against `origin/main`. The local `main` also contains five unpublished
 Wave commits. Keep the December 1 Mac incident and this trial's L4-only
 workload decision with the experiment notes.
+
+Use one uncached reference epoch for the cache fixture. The rollout, teacher
+weights and chunk boundaries are fixed, so both cached epochs should supply
+the same legal policy and value targets to the objective.
