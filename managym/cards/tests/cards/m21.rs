@@ -367,3 +367,68 @@ fn wildwood_scourge_enters_with_x_and_grows_only_for_other_non_hydras() {
     }
     assert_eq!(counters(&s, hydra), 4);
 }
+
+/// Both friendly creatures qualify for either instruction. Reversing the two
+/// choices must exchange the outcomes, including when a response removes one.
+#[test]
+fn sublime_epiphany_binds_each_target_to_its_chosen_mode() {
+    use crate::support::{inspect::top_spell, play::choose_mode};
+    for (bounce, copy, remove_copy) in [
+        ("Gray Ogre", "Hill Giant", false),
+        ("Hill Giant", "Gray Ogre", false),
+        ("Gray Ogre", "Gray Ogre", false),
+        ("Gray Ogre", "Hill Giant", true),
+    ] {
+        let mut s = five_color_setup(&["Sublime Epiphany", "Gray Ogre", "Hill Giant"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let pick = |name| if name == "Gray Ogre" { ogre } else { giant };
+        let bounced = card_of(&s, pick(bounce));
+        let copied = card_of(&s, pick(copy));
+        cast(&mut s, "Sublime Epiphany");
+        // The nonempty subset containing printed modes three and four.
+        choose_mode(&mut s, 0b01100 - 1);
+        for target in [pick(bounce), pick(copy)] {
+            assert!(s.choose_target(Target::Permanent(target)));
+        }
+        assert_eq!(top_spell(&s).target_req_indices, [0, 1]);
+        if remove_copy {
+            move_card(&mut s, copied, ZoneType::Exile);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bounced), Some(ZoneType::Hand));
+        let expected = if remove_copy {
+            0
+        } else if bounce == copy {
+            1
+        } else {
+            2
+        };
+        assert_eq!(s.battlefield_permanents_named(0, copy).len(), expected);
+    }
+}
+
+#[test]
+fn sublime_epiphany_counters_a_spell_and_an_ability_then_draws_for_its_target() {
+    use crate::support::play::choose_mode;
+
+    let mut s = five_color_setup(&["Sublime Epiphany", "Lightning Bolt", "Mazemind Tome"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let tome = s.force_permanent_on_battlefield(0, "Mazemind Tome");
+    activate(&mut s, tome, 0);
+    let ability = s.game().state.stack_objects.last().unwrap().as_target();
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let bolt = s.game().state.stack_objects.last().unwrap().as_target();
+    cast(&mut s, "Sublime Epiphany");
+    choose_mode(&mut s, 0b10011 - 1);
+    for target in [bolt, ability, Target::Player(PlayerId(1))] {
+        assert!(s.choose_target(target));
+    }
+    let before = s.zone_size(1, ZoneType::Hand);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.life(1), 20);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), before + 1);
+}

@@ -2395,10 +2395,11 @@ impl Game {
                     // The target as it was chosen, even once the resolution
                     // has moved it ("exile ..., create a copy of it").
                     ObjectSelector::Target(_) => vec![match frame.primary_target()? {
-                        Target::Permanent(id) => {
-                            self.present_primary_target(frame)?;
-                            self.state.permanents[id].as_ref()?.object
-                        }
+                        // Legality was checked at resolution start. An earlier
+                        // clause can have moved it, so read its exact last form.
+                        Target::Permanent(id) => self
+                            .permanent_object(id)
+                            .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object))?,
                         // Copied once this resolution has exiled it: the
                         // exiled object the targeted card became (CR 400.7j).
                         Target::GraveyardCard(object) => {

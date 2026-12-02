@@ -21,7 +21,76 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         primal_might(),
         sanguine_indulgence(),
         shipwreck_dowser(),
+        sublime_epiphany(),
     ]
+}
+
+fn sublime_epiphany() -> CardDefinition {
+    let nonland = TargetSpec::Permanent {
+        predicate: CardPredicate::nonland(),
+    };
+    let clause = |spec, effect| Effect::TargetClause {
+        requirement: TargetRequirement::one(spec),
+        effects: vec![effect],
+    };
+    let clauses = [
+        clause(
+            TargetSpec::Spell,
+            Effect::CounterSpell {
+                what: ObjectSelector::Target(TargetSpec::Spell),
+                exile: false,
+            },
+        ),
+        clause(
+            TargetSpec::Ability,
+            Effect::CounterAbility {
+                what: ObjectSelector::Target(TargetSpec::Ability),
+            },
+        ),
+        clause(
+            nonland.clone(),
+            Effect::return_to_hand(ObjectSelector::Target(nonland)),
+        ),
+        clause(
+            TargetSpec::CreatureYouControl,
+            Effect::CreateTokenCopy {
+                count: 1.into(),
+                of: ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                exceptions: vec![],
+            },
+        ),
+        clause(
+            TargetSpec::Player,
+            Effect::ForPlayer {
+                player: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+                effects: vec![Effect::DrawCards { count: 1.into() }],
+            },
+        ),
+    ];
+    // A modal offer commits a complete set of distinct modes in printed order.
+    let modes = (1..(1 << clauses.len()))
+        .map(|selected| {
+            clauses
+                .iter()
+                .enumerate()
+                .filter(|(mode, _)| selected & (1 << mode) != 0)
+                .map(|(_, clause)| clause.clone())
+                .collect()
+        })
+        .collect();
+    CardDefinition {
+        key: "m21.sublime_epiphany",
+        scryfall_id: "ad1bcb44-a562-4f66-b862-6d0ef3546ab4",
+        printed: PrintedCharacteristics {
+            name: "Sublime Epiphany".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::Modal { modes }],
+            text_box: "Choose one or more —\n• Counter target spell.\n• Counter target activated or triggered ability.\n• Return target nonland permanent to its owner's hand.\n• Create a token that's a copy of target creature you control.\n• Target player draws a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn primal_might() -> CardDefinition {
