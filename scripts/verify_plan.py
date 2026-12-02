@@ -508,8 +508,8 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         if shared_test_config:
             require_footprint(feature_targets)
         rust.add(target_check(feature_targets))
-    jobs_by_path = gate_jobs(root, tuple(unmapped))
-    selected_jobs = {job for jobs in jobs_by_path.values() for job in jobs}
+    jobs_by_path = gate_jobs(root, changed)
+    selected_jobs = {job for path in unmapped for job in jobs_by_path[path]}
     if "rust" in selected_jobs:
         rust.update(BROAD_RUST)
     if selected_jobs & {"python_unit", "integration"}:

@@ -100,7 +100,7 @@ def test_slot_admission_selects_rust_slot_and_python_snapshot_checks(
             verify_plan.NATIVE_CAPACITIES,
         )
         assert plan.extension_command() is not None
-        assert plan.gate_jobs == {}
+        assert plan.gate_jobs == {path: ALL_GATE_JOBS}
 
 
 @pytest.mark.parametrize(
@@ -671,7 +671,7 @@ def test_cargo_examples_run_locally_and_in_their_ci_suite(
     write_source(root, states, broken)
     plan = verify_plan.build_plan(root, (states,))
     assert verify_plan.changed_paths(root, "HEAD") == plan.changed == (states,)
-    assert plan.gate_jobs == {}
+    assert plan.gate_jobs == {states: ALL_GATE_JOBS}
     assert plan.python == ()
     (check,) = plan.rust
     assert check.target == ("--example", "bench_states")
@@ -696,6 +696,7 @@ def test_cargo_examples_run_locally_and_in_their_ci_suite(
     verify_plan.run(root, "HEAD")
     passed = json.loads(receipt.read_text())
     assert passed["plan"]["changed"] == [states]
+    assert passed["plan"]["gate_jobs"] == {states: list(ALL_GATE_JOBS)}
     assert passed["result"] == "passed"
     output.unlink()
     assert verify_plan.main() == 0
@@ -708,7 +709,7 @@ def test_cargo_examples_run_locally_and_in_their_ci_suite(
 
     ordinary = verify_plan.build_plan(root, (search,))
     (check,) = ordinary.rust
-    assert ordinary.gate_jobs == {}
+    assert ordinary.gate_jobs == {search: ("rust", "engine_budget")}
     assert ordinary.python == check.features == ()
     assert check.target == ("--example", "bench_search")
     assert check.required_tests == {search_binary: ()}
@@ -771,7 +772,7 @@ def test_curated_edits_run_both_example_checks(
     write_source(root, shared, "pub fn value() -> u32 { 2 }\n")
     plan = verify_plan.build_plan(root, verify_plan.changed_paths(root, "HEAD"))
     assert plan.changed == (shared,)
-    assert plan.gate_jobs == {}
+    assert plan.gate_jobs == {shared: ("rust", "engine_budget")}
     assert plan.python == ()
     ordinary, feature = sorted(plan.rust, key=lambda check: check.features)
     assert ordinary.target == ("--example", "bench_search")
@@ -1008,9 +1009,25 @@ def test_card_edits_run_the_mounted_target(
     assert plan.rust == (
         verify_plan.CardCheck((card_tests.CardTestSelection("h_l", modules),)),
     )
-    assert plan.gate_jobs == {}
+    assert plan.gate_jobs == {
+        path: ("rust", "semantic_conformance") if path == CARD_TEST else ALL_GATE_JOBS
+        for path in paths
+    }
     assert plan.python == ()
     assert plan.extension_command() is None
+
+
+def test_tla_and_stylesheet_edits_report_ci_jobs_for_both_paths() -> None:
+    card = "managym/cards/src/tla.rs"
+    stylesheet = "academy/ui/src/app.css"
+
+    plan = verify_plan.build_plan(ROOT, (card, stylesheet))
+
+    assert plan.gate_jobs == {card: ALL_GATE_JOBS, stylesheet: ("frontend",)}
+    assert plan.rust == (
+        verify_plan.CardCheck((card_tests.CardTestSelection("tla", ("tla",)),)),
+    )
+    assert plan.python == ()
 
 
 @pytest.mark.parametrize(
@@ -1031,7 +1048,12 @@ def test_card_root_and_registration_edits_check_the_whole_owning_binary(
     assert selected_cards(plan).selections == (
         card_tests.CardTestSelection("h_l", ("ice", "lea"), whole=True),
     )
-    assert plan.gate_jobs == {}
+    assert plan.gate_jobs == {
+        path: ("rust", "semantic_conformance")
+        if path in (CARD_TEST, CARD_TARGET)
+        else ALL_GATE_JOBS
+        for path in paths
+    }
     assert plan.python == ()
 
 
@@ -1478,14 +1500,15 @@ def test_shared_observation_edits_select_the_card_witness(
     if effect_projection:
         expected_python.update(EFFECT_PYTHON_CHECKS)
     assert set(plan.python) == expected_python
-    assert plan.gate_jobs == {}
+    assert plan.gate_jobs == dict.fromkeys(paths, ALL_GATE_JOBS)
 
 
 def test_card_test_helper_selects_its_verifier_and_benchmark_consumers(
-    tmp_path: Path,
+    checkout: Path,
 ) -> None:
-    plan = verify_plan.build_plan(tmp_path, ("scripts/card_tests.py",))
-    assert plan.gate_jobs == {}
+    path = "scripts/card_tests.py"
+    plan = verify_plan.build_plan(checkout, (path,))
+    assert plan.gate_jobs == {path: ("rust", "python_unit")}
     assert plan.rust == ()
     assert plan.python == (
         "tests/infra/test_bench_card_rebuild.py",
@@ -1514,7 +1537,7 @@ def test_rules_inputs_include_all_card_targets_and_shared_checks(
 ) -> None:
     plan = verify_plan.build_plan(card_checkout, paths)
 
-    assert plan.gate_jobs == {paths[-1]: ALL_GATE_JOBS}
+    assert plan.gate_jobs == dict.fromkeys(paths, ALL_GATE_JOBS)
     assert selected_cards(plan).selections == ALL_CARD_SELECTIONS
     assert set(plan.rust) == {selected_cards(plan), *verify_plan.BROAD_RUST}
     assert set(plan.python) == set(verify_plan.BROAD_PYTHON)
@@ -1561,18 +1584,18 @@ def test_clone_inputs_and_shared_config_add_the_named_benchmark_checks(
 
 
 @pytest.mark.parametrize(
-    ("path", "binary"),
+    ("path", "binary", "jobs"),
     (
-        (ALLOCATION_SOURCE, ALLOCATION_BINARY),
-        (FOOTPRINT_SOURCE, FOOTPRINT_BINARY),
+        (ALLOCATION_SOURCE, ALLOCATION_BINARY, ("rust", "semantic_conformance")),
+        (FOOTPRINT_SOURCE, FOOTPRINT_BINARY, ("rust",)),
     ),
 )
 def test_benchmark_edits_select_only_the_affected_check(
-    benchmark_checkout: Path, path: str, binary: str
+    benchmark_checkout: Path, path: str, binary: str, jobs: tuple[str, ...]
 ) -> None:
     plan = verify_plan.build_plan(benchmark_checkout, (path,))
 
-    assert plan.gate_jobs == {}
+    assert plan.gate_jobs == {path: jobs}
     assert plan.python == ()
     (benchmark,) = plan.rust
     assert isinstance(benchmark, verify_plan.RustCheck)
@@ -1598,7 +1621,7 @@ def test_benchmark_modules_select_all_feature_examples_alongside_card_checks(
     paths = (CARD_SOURCE, helper_path) if with_card_edit else (helper_path,)
     plan = verify_plan.build_plan(root, paths)
 
-    assert plan.gate_jobs == {}
+    assert plan.gate_jobs == dict.fromkeys(paths, ALL_GATE_JOBS)
     assert plan.python == ()
     card_checks = (
         verify_plan.build_plan(root, (CARD_SOURCE,)).rust if with_card_edit else ()
@@ -1636,15 +1659,19 @@ def test_benchmark_only_inputs_need_no_ordinary_route(
     plan = verify_plan.build_plan(card_checkout, (harness, implementation))
 
     assert plan.rust == (verify_plan.target_check((target,)),)
-    assert plan.gate_jobs == {}
+    assert plan.gate_jobs == {
+        harness: ("rust", "semantic_conformance"),
+        implementation: ALL_GATE_JOBS,
+    }
     assert plan.python == ()
     assert plan.cargo_metadata is None
 
 
 def test_binding_edit_selects_only_snapshot_checks(card_checkout: Path) -> None:
-    plan = verify_plan.build_plan(card_checkout, ("managym/src/python/bindings.rs",))
+    path = "managym/src/python/bindings.rs"
+    plan = verify_plan.build_plan(card_checkout, (path,))
 
-    assert plan.gate_jobs == {}
+    assert plan.gate_jobs == {path: ALL_GATE_JOBS}
     assert plan.rust == ()
     assert set(plan.python) == {
         verify_plan.VECTOR_SNAPSHOTS,
@@ -1655,11 +1682,10 @@ def test_binding_edit_selects_only_snapshot_checks(card_checkout: Path) -> None:
 def test_layout_binding_edit_selects_only_named_layout_and_capacity_checks(
     card_checkout: Path,
 ) -> None:
-    plan = verify_plan.build_plan(
-        card_checkout, ("managym/src/python/layout_bindings.rs",)
-    )
+    path = "managym/src/python/layout_bindings.rs"
+    plan = verify_plan.build_plan(card_checkout, (path,))
 
-    assert plan.gate_jobs == {}
+    assert plan.gate_jobs == {path: ALL_GATE_JOBS}
     assert plan.rust == ()
     assert plan.python == (
         "tests/env/test_named_observation_layout.py",
@@ -1680,7 +1706,7 @@ def test_snapshot_edits_select_native_divergence_and_python_snapshot_checks(
     card_checkout: Path, path: str
 ) -> None:
     plan = verify_plan.build_plan(card_checkout, (path,))
-    assert plan.gate_jobs == {}
+    assert plan.gate_jobs == {path: ALL_GATE_JOBS}
     (native,) = plan.rust
     assert isinstance(native, verify_plan.RustCheck)
     witness = "agent::env::snapshot::replay::tests::checked_replay_reports_the_first_divergent_boundary"

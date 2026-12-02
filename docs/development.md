@@ -205,9 +205,9 @@ For paths without a focused mapping, the CI selector determines which local
 checks to add. A selection of Rust Tests adds representative rules, conformance
 and vector checks. A selection of Python Unit Tests or Integration adds the dev
 extension build and four representative Python files. The preview and receipt
-list the jobs left to CI for each such path under `gate_jobs`, using the
-workflow's job IDs. When the plan selects no local checks, the run prints those
-paths and jobs and leaves no receipt. The full suites run at the CI gate.
+list the CI jobs for every changed path under `gate_jobs`, using the workflow's
+job IDs. When the plan selects no local checks, the run prints the paths and
+jobs and leaves no receipt. The full suites run at the CI gate.
 
 Cargo metadata, nextest and Maturin start in `managym/`, so workspace Cargo
 configuration applies to both Rust checks and native wheel builds. Rust checks
