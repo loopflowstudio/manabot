@@ -1,4 +1,5 @@
 //! Magic Origins.
+use managym_state::ability::PaymentCost;
 use managym_state::ability::{
     Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per, TargetSpec,
     TriggerCondition, TriggerSubject, TurnStep,
@@ -9,6 +10,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Color, Mana, ManaCost, SpendEffect};
+use managym_state::payment::How;
 use managym_state::predicate::CardPredicate;
 use std::sync::Arc;
 
@@ -131,7 +133,7 @@ fn pyromancers_goggles() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             supertypes: vec!["Legendary".into()],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::add_mana(Mana::of_class(
                     effect.into(),
                     [0, 0, 0, 1, 0, 0],

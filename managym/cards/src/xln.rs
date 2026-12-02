@@ -1,4 +1,5 @@
 //! Ixalan.
+use managym_state::ability::PaymentCost;
 use managym_state::ability::{
     Ability, Condition, Effect, ObjectSelector, Scope, TargetRequirement, TargetSpec,
     TriggerCondition, TriggerSubject,
@@ -10,6 +11,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::{CardPredicate, SourceRelation};
 
@@ -203,7 +205,7 @@ fn new_horizons() -> CardDefinition {
                 )],
             )],
             statics: vec![StaticAbility::AttachedHas(ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 2.into(),
                     chosen_color: false,

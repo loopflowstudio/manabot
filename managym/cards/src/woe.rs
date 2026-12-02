@@ -1,4 +1,5 @@
 //! Wilds of Eldraine.
+use managym_state::ability::PaymentCost;
 use managym_state::ability::{
     Ability, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
     TargetSpec, TriggerCondition, TriggerSubject,
@@ -9,6 +10,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Mana, ManaCost};
+use managym_state::payment::How;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -172,7 +174,7 @@ fn ruby_daring_tracker() -> CardDefinition {
                 )],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(["R", "G"].map(Mana::parse))],
                 ..Default::default()
             }],

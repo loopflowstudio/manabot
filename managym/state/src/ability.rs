@@ -1331,10 +1331,11 @@ pub enum PaymentCost {
     },
     Behold(BeholdCost),
     /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
-    /// sacrifice, exile, return to hand or discard the source (`This`), or
-    /// exile or tap the permanent that granted the ability (`Grantor`).
-    /// Tapping the grantor is not a {T} cost, so its summoning sickness
-    /// doesn't matter (CR 302.6). `how` is the receipt's word for the act.
+    /// tap ({T}, CR 107.5), sacrifice, exile, return to hand or discard the
+    /// source (`This`), or exile or tap the permanent that granted the
+    /// ability (`Grantor`). Tapping the grantor is not a {T} cost, so its
+    /// summoning sickness doesn't matter (CR 302.6). `how` is the receipt's
+    /// word for the act.
     Object {
         what: ObjectSelector,
         how: How,
@@ -1357,6 +1358,9 @@ pub enum PaymentCost {
         kind: CounterKind,
         count: u16,
     },
+    /// A loyalty symbol: add or remove loyalty counters from this
+    /// planeswalker (CR 606.4). Only a planeswalker's activation pays it.
+    Loyalty(crate::card::LoyaltyCost),
 }
 
 /// Choose permanents you control or reveal cards from your hand (CR 701.64).
@@ -1458,7 +1462,8 @@ impl PaymentCost {
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
-            | Self::AddCounters { .. } => None,
+            | Self::AddCounters { .. }
+            | Self::Loyalty(_) => None,
             Self::All(parts) => parts
                 .iter()
                 .filter_map(Self::mana)

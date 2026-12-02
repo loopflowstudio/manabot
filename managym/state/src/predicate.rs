@@ -397,7 +397,8 @@ impl CardPredicate {
                 && p.keyword.is_none_or(|k| object.keywords.has(k))
                 && p.min_toughness
                     .is_none_or(|min| object.toughness.unwrap_or(0) >= i32::from(min))
-                && p.max_toughness.is_none_or(|max| object.toughness.unwrap_or(0) <= max)
+                && p.max_toughness
+                    .is_none_or(|max| object.toughness.unwrap_or(0) <= max)
                 && p.accepts_name(&object.name)
                 && (!p.token || kind == ObjectKind::Token)
                 && (p.subtypes_any.is_empty()

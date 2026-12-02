@@ -295,7 +295,8 @@ impl Game {
         let active = self.active_player() == player;
         match self.state.zones.zone_of(object) {
             Some(ZoneType::Hand) if own => {
-                if self.with_layer_board(|board| !board.play_rules[player.0].free_from_hand.is_empty())
+                if self
+                    .with_layer_board(|board| !board.play_rules[player.0].free_from_hand.is_empty())
                 {
                     Cow::Borrowed(&[PlayRoute::Hand, PlayRoute::FreeFromHand])
                 } else {
@@ -809,11 +810,9 @@ impl Game {
         }
         if let Some(reduction) = card_ref.cost_reduction_if_targets() {
             let amount = match targets {
-                Some(targets) => self.target_reduction(
-                    reduction,
-                    Asker::Source(object),
-                    targets.iter().copied(),
-                ),
+                Some(targets) => {
+                    self.target_reduction(reduction, Asker::Source(object), targets.iter().copied())
+                }
                 None => self.target_reduction(
                     reduction,
                     Asker::Source(object),
@@ -2299,7 +2298,7 @@ impl Game {
         if permanent.activation_used(ability_index, ability) {
             return Err(AgentError("ability was already activated".into()));
         }
-        if ability.tap_source && !self.permanent_can_tap(permanent_id) {
+        if ability.taps_source() && !self.permanent_can_tap(permanent_id) {
             return Err(AgentError("source cannot tap".into()));
         }
         if !self.can_tap_grantor(ability) {
@@ -2374,7 +2373,7 @@ impl Game {
         permanent: PermanentId,
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
-        let adjustment = if ability.loyalty.is_some() {
+        let adjustment = if ability.loyalty_cost().is_some() {
             self.loyalty_cost_adjustment(player, ActivationSource::Permanent(permanent), ability)
         } else {
             0
@@ -2391,7 +2390,7 @@ impl Game {
         ability: &ActivatedAbilityDefinition,
     ) -> std::ops::RangeInclusive<i32> {
         let least = i32::from(ability.x_min);
-        let mut most = if ability.loyalty == Some(crate::state::card::LoyaltyCost::MinusX) {
+        let mut most = if ability.loyalty_cost() == Some(crate::state::card::LoyaltyCost::MinusX) {
             self.state.permanents[permanent]
                 .as_ref()
                 .expect("activation source")
@@ -2547,7 +2546,7 @@ impl Game {
         source: PermanentId,
         ability: &ActivatedAbilityDefinition,
     ) -> Result<(), AgentError> {
-        if ability.loyalty.is_some() && !self.can_cast_sorceries(player) {
+        if ability.loyalty_cost().is_some() && !self.can_cast_sorceries(player) {
             let instant_timing =
                 self.player_effects(player)
                     .any(|record| match &record.modification {

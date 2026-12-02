@@ -73,15 +73,13 @@ fn mazemind_tome() -> CardDefinition {
             subtypes: vec!["Book".into()],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
-                    costs: vec![page()],
+                    costs: vec![PaymentCost::source(How::Tapped), page()],
                     effects: vec![Effect::Scry { count: 1 }],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{2}"),
-                    tap_source: true,
-                    costs: vec![page()],
+                    costs: vec![PaymentCost::source(How::Tapped), page()],
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },

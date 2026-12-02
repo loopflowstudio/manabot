@@ -575,7 +575,7 @@ impl EffectContext<'_, '_> {
                     0.55
                 };
             }
-            if a.tap_source
+            if a.taps_source()
                 && value::is_creature(p)
                 && (board.precombat_main() || board.in_combat())
                 && !p.is_summoning_sick
@@ -583,7 +583,7 @@ impl EffectContext<'_, '_> {
                 impact -= 0.5 * p.power as f32;
             }
         }
-        if let Some(LoyaltyCost::Fixed(n)) = a.loyalty {
+        if let Some(LoyaltyCost::Fixed(n)) = a.loyalty_cost() {
             impact += f32::from(n) * 0.35 + 0.65;
         }
         if a.discards_source() || a.discards_card() || a.sacrifice().is_some() {
@@ -601,7 +601,7 @@ impl EffectContext<'_, '_> {
                     .actions
                     .iter()
                     .any(|a| a.action_type == Action::PriorityCastSpell))
-            && a.loyalty.is_none()
+            && a.loyalty_cost().is_none()
             && !effects
                 .parts()
                 .any(|e| e.attach || e.lasting || e.fight || e.bite)

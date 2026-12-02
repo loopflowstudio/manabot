@@ -120,8 +120,10 @@ fn fabled_passage() -> CardDefinition {
             name: "Fabled Passage".into(),
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                costs: vec![PaymentCost::source(How::Sacrificed)],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::SelectCards {
                     may: false,
                     distinct_names: false,
@@ -203,7 +205,7 @@ fn the_great_henge() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             statics: vec![StaticAbility::CostsLessByGreatestPower(creature())],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::add_mana(Mana::parse("GG")), Effect::gain_life(2)],
                 ..Default::default()
             }],
@@ -398,7 +400,7 @@ fn heraldic_banner() -> CardDefinition {
                 look_at_opponent_hand: false,
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 1.into(),
                     chosen_color: true,
@@ -515,8 +517,8 @@ mana_cost: Some(ManaCost::parse("{1}{B}")),
 types: CardTypes::new([CardType::Artifact]),
 replacement_effects: vec![ReplacementEffect::EntersWithCounters { on: EntryScope::This, kind: CounterKind::Wish, count: 3.into(), condition: None }],
 activated_abilities: vec![ActivatedAbilityDefinition {
- costs: vec![PaymentCost::remove_counters(CounterKind::Wish, 1)],
- restrictions: ActivationRestrictions { own_turn_only: true, ..Default::default() }, mana_cost: ManaCost::parse("{1}"), tap_source: true,
+ costs: vec![PaymentCost::source(How::Tapped), PaymentCost::remove_counters(CounterKind::Wish, 1)],
+ restrictions: ActivationRestrictions { own_turn_only: true, ..Default::default() }, mana_cost: ManaCost::parse("{1}"), 
 effects: vec![Effect::search_for_card(ZoneType::Hand), Effect::GainControl {what: ObjectSelector::This, player: PlayerSelector::EachOpponent, duration: EffectDuration::Indefinite}], ..Default::default()
 }],
 text_box: "This artifact enters with three wish counters on it.\n{1}, {T}, Remove a wish counter from this artifact: Search your library for a card, put it into your hand, then shuffle. An opponent gains control of this artifact. Activate only during your turn.".into(),
@@ -541,7 +543,7 @@ fn giant_killer() -> CardDefinition {
             power: Some(1),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{1}{W}"),
                 effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::Creature))],
                 ..Default::default()

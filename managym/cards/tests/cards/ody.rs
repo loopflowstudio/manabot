@@ -8,6 +8,7 @@ use crate::support::{
         spend_named,
     },
 };
+use managym::state::payment::How;
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     state::{
@@ -343,7 +344,7 @@ fn heartbeat_modal_land() -> (crate::support::game::Scenario, PermanentId) {
     s.force_permanent_on_battlefield(0, "Heartbeat of Spring");
     let source = card_of(&s, citadel);
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::mana_choice(["UR", "UG"].map(Mana::parse))],
         ..Default::default()
     }];

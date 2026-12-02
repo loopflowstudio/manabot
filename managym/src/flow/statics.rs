@@ -1688,8 +1688,13 @@ impl Game {
                 LayerCount::Distinct {
                     predicate,
                     property: ObjectProperty::Colors,
-                } => self.colors_among_permanents(controller, predicate, asker).count_ones() as i32,
-                LayerCount::Distinct { predicate, property } => self.with_layer_board(|board| {
+                } => self
+                    .colors_among_permanents(controller, predicate, asker)
+                    .count_ones() as i32,
+                LayerCount::Distinct {
+                    predicate,
+                    property,
+                } => self.with_layer_board(|board| {
                     Aggregate::Distinct.properties(
                         board
                             .matching_permanents(self, controller, predicate, asker)
@@ -2373,10 +2378,11 @@ impl Game {
 mod cache_tests {
     use super::*;
     use crate::state::{
-        ability::Effect,
+        ability::{Effect, PaymentCost},
         card::{LayerValue, StaticContinuous},
         effect::{EffectDuration, Modification},
         mana::Mana,
+        payment::How,
         player::PlayerConfig,
     };
 
@@ -2656,7 +2662,7 @@ mod cache_tests {
             PlayerId(0),
             [affected],
             Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::If {
                     condition: Condition::UnspentManaAtLeast { count: 2 },
                     then: vec![Effect::add_mana(Mana::parse("RR"))],
@@ -2789,7 +2795,7 @@ mod cache_tests {
             PlayerId(0),
             [affected],
             Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::add_mana(Mana::parse("R"))],
                 ..Default::default()
             })),
@@ -2806,7 +2812,7 @@ mod cache_tests {
             PlayerId(0),
             [affected],
             Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::If {
                     condition: Condition::ControlsAtLeast {
                         distinct_names: false,

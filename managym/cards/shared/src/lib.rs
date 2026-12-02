@@ -1,5 +1,7 @@
 //! Printed objects and printed shapes used in more than one set file.
 
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Effect, ObjectSelector, TargetRequirement, TargetSpec, TriggerCondition,
@@ -33,7 +35,7 @@ pub fn guildgate(
             types: CardTypes::new([CardType::Land]),
             subtypes: vec!["Gate".into()],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
                 ..Default::default()
             }],
@@ -72,7 +74,7 @@ pub fn temple(
                 effects: vec![Effect::Scry { count: 1 }],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
                 ..Default::default()
             }],

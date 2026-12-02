@@ -83,3 +83,12 @@
   Pass 12's refresh. The Academy recovery test keeps its historical
   definition-ID mapping. Carth's loyalty adjustment counts source loyalty
   additions and removals in the same net payment as the printed symbol.
+- Pass 11c2 keeps `ActivatedAbilityDefinition.mana_cost` and `waterbend`
+  outside `costs`. The mana cost carries the spending purpose, {X} and the
+  reductions and increases statics apply, as a spell's mana cost does beside
+  its additional costs; waterbend is how that mana is paid (Waterbend {X}
+  exists, which `PaymentCost::Waterbend { generic }` cannot state).
+  Alternative: `PaymentCost::Mana` in `costs` behind `mana()`/`mana_mut()`
+  accessors (~1,500 references) and an X-capable waterbend variant.
+  `tap_source` → `PaymentCost::source(How::Tapped)`, `loyalty` →
+  `PaymentCost::Loyalty` (accessors `taps_source()`, `loyalty_cost()`).

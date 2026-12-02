@@ -7,11 +7,11 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-    CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
-    DamageTransform, EntryChoiceKind, EntryScope, Keyword, Keywords, LayerCount, LayerValue,
-    ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost,
-    SourceQuality, SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticRestriction,
-    StaticScope, TargetCostReduction,
+    CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
+    EntryChoiceKind, EntryScope, Keyword, Keywords, LayerCount, LayerValue, ManaAbility,
+    PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SourceQuality,
+    SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
+    TargetCostReduction,
 };
 use managym_state::effect::{CopyException, Modification};
 use managym_state::mana::{Color, Mana, ManaCost};
@@ -678,8 +678,10 @@ fn fishing_pole() -> CardDefinition {
             }],
             statics: vec![StaticAbility::AttachedHas(ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
-                tap_source: true,
-                costs: vec![PaymentCost::grantor(How::Tapped)],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::grantor(How::Tapped),
+                ],
                 effects: vec![Effect::put_counters(
                     ObjectSelector::Grantor,
                     CounterKind::Bait,
@@ -729,17 +731,19 @@ fn ravenous_amulet() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    costs: vec![PaymentCost::Sacrifice(SacrificeCost {
-                        count: 1,
-                        predicate: CardPredicate {
-                            card_type: Some(CardType::Creature),
-                            ..Default::default()
-                        },
-                        another: false,
-                        or_mana: None,
-                    })],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::Sacrifice(SacrificeCost {
+                            count: 1,
+                            predicate: CardPredicate {
+                                card_type: Some(CardType::Creature),
+                                ..Default::default()
+                            },
+                            another: false,
+                            or_mana: None,
+                        }),
+                    ],
                     mana_cost: ManaCost::parse("{1}"),
-                    tap_source: true,
                     restrictions: ActivationRestrictions::sorcery(),
                     effects: vec![
                         Effect::draw_cards(EffectValue::Fixed(1)),
@@ -749,8 +753,10 @@ fn ravenous_amulet() -> CardDefinition {
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{4}"),
-                    tap_source: true,
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::LoseLife {
                         player: PlayerSelector::EachOpponent,
                         amount: EffectValue::Property {
@@ -2747,7 +2753,7 @@ fn rune_sealed_wall() -> CardDefinition {
             toughness: Some(6),
             keywords: Keywords::of(&[Keyword::Defender]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::Surveil { count: 1 }],
                 ..Default::default()
             }],
@@ -2797,7 +2803,7 @@ fn strix_lookout() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}{U}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::draw_cards(1.into()), Effect::discard()],
                 ..Default::default()
             }],
@@ -3404,7 +3410,7 @@ fn zul_ashur_lich_lord() -> CardDefinition {
             toughness: Some(2),
             statics: vec![StaticAbility::Ward(PaymentCost::Life(2))],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::GrantPlay {
                     what: ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
                         predicate: CardPredicate {
@@ -3575,7 +3581,7 @@ fn loot_exuberant_explorer() -> CardDefinition {
             statics: vec![StaticAbility::AdditionalLandPlay],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{4}{G}{G}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::LookAndSelect {
                     random_order: true,
                     reveal: true,
@@ -3649,7 +3655,7 @@ fn tinybones_bauble_burglar() -> CardDefinition {
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{B}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::ForPlayer {
                     player: PlayerSelector::EachOpponent,
@@ -4478,7 +4484,7 @@ fn zimone_paradox_sculptor() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{G}{U}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(2, creature_or_artifact.clone()),
                     effects: vec![Effect::ForEachTarget {
@@ -4996,7 +5002,7 @@ fn abyssal_harvester() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
                     Effect::exile(ObjectSelector::Target(target.clone())),
                     Effect::CreateTokenCopy {

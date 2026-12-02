@@ -1,6 +1,7 @@
 //! Secrets of Strixhaven.
 use super::enters_prepared;
 use managym_cards_shared::lightning_bolt_printed;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, LibraryEnd, ObjectSelector, PaymentCost,
@@ -65,7 +66,7 @@ fn skycoach_waypoint() -> CardDefinition {
                 mana: Mana::parse("C"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{3}"),
                 effects: vec![Effect::Prepare {
                     what: ObjectSelector::Target(TargetSpec::Creature),
@@ -1119,7 +1120,7 @@ fn sanar_unfinished_genius() -> CardDefinition {
             toughness: Some(4),
             text_box: text_box.into(),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 restrictions: ActivationRestrictions {
                     condition: Some(Condition::CastThisTurn(instant_or_sorcery)),
                     ..Default::default()
@@ -1212,8 +1213,10 @@ fn harmonized_trio() -> CardDefinition {
             toughness: Some(1),
             text_box: text.into(),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::tap(CardPredicate::creature(), 2)],
-                tap_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::tap(CardPredicate::creature(), 2),
+                ],
                 effects: vec![Effect::Prepare {
                     what: ObjectSelector::This,
                 }],

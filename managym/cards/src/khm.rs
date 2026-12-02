@@ -9,6 +9,7 @@ use managym_state::card::{
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
@@ -298,7 +299,7 @@ fn axgard_cavalry() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::Creature),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),

@@ -1,4 +1,6 @@
 //! Scars of Mirrodin.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
@@ -234,7 +236,7 @@ fn mimic_vat() -> CardDefinition {
     };
     let create_copy = ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{3}"),
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![
             Effect::create_token_copies(ObjectSelector::ExiledWithSource, 1),
             Effect::If {

@@ -304,6 +304,9 @@ impl CostComponent {
             }],
             PaymentCost::TapPower { .. } => Vec::new(),
             PaymentCost::AddCounters { kind, count } => vec![Self::AddCounters(*kind, *count)],
+            // Only an activation pays loyalty, adjusted for its source
+            // (`Game::cost_components`).
+            PaymentCost::Loyalty(_) => Vec::new(),
             PaymentCost::Object {
                 what: ObjectSelector::This,
                 how,
@@ -689,7 +692,11 @@ impl Game {
             .filter(|&object| {
                 (Some(object) != source || self.state.zones.zone_of(object) != Some(ZoneType::Hand))
                     && !chosen.contains(&object)
-                    && self.object_matches_predicate(object, &cost.predicate, Asker::if_present(source))
+                    && self.object_matches_predicate(
+                        object,
+                        &cost.predicate,
+                        Asker::if_present(source),
+                    )
                     && (!cost.distinct
                         || chosen.iter().all(|&other| {
                             self.observed_object_name(other) != self.observed_object_name(object)
@@ -781,8 +788,15 @@ impl Game {
                 .costs
                 .iter()
                 .filter(|cost| {
-                    // Loyalty costs are checked together with the printed symbol.
-                    ability.loyalty.is_none()
+                    // Loyalty costs are checked together with the printed
+                    // symbol, and {T} with the source's untapped state.
+                    !matches!(
+                        cost,
+                        PaymentCost::Object {
+                            what: ObjectSelector::This,
+                            how: How::Tapped,
+                        }
+                    ) && (ability.loyalty_cost().is_none()
                         || !matches!(
                             cost,
                             PaymentCost::RemoveCounters {
@@ -790,7 +804,7 @@ impl Game {
                                 kind: CounterKind::Loyalty,
                                 ..
                             }
-                        )
+                        ))
                 })
                 .flat_map(CostComponent::resolving),
         )
@@ -1322,14 +1336,14 @@ impl Game {
                     ..Default::default()
                 };
                 owed.push(CostComponent::Mana { cost, help });
-                if let Some(loyalty) = ability.loyalty {
+                if let Some(loyalty) = ability.loyalty_cost() {
                     owed.push(CostComponent::Loyalty(
                         loyalty.counter_change(*x)
                             + self.loyalty_cost_adjustment(player, *source, ability),
                     ));
                 }
                 let separate = |(kind, _): &(CounterKind, u16)| {
-                    *kind != CounterKind::Loyalty || ability.loyalty.is_none()
+                    *kind != CounterKind::Loyalty || ability.loyalty_cost().is_none()
                 };
                 if let Some((kind, count)) = ability.remove_counters().filter(separate) {
                     owed.push(CostComponent::RemoveSourceCounters(kind, i32::from(count)));
@@ -1347,7 +1361,7 @@ impl Game {
                 if ability.taps_grantor() {
                     owed.push(CostComponent::TapGrantor(grantor()));
                 }
-                if ability.tap_source {
+                if ability.taps_source() {
                     owed.push(CostComponent::Source(How::Tapped));
                 }
                 // The source's own costs last, in one fixed order.

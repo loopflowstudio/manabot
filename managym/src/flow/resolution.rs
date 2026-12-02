@@ -1799,7 +1799,11 @@ impl Game {
                     .filter(|&object| {
                         (outside
                             || ((!cards_only || self.state.card_of(object).is_some())
-                                && self.object_matches_predicate(object, predicate, Asker::Frame(frame))))
+                                && self.object_matches_predicate(
+                                    object,
+                                    predicate,
+                                    Asker::Frame(frame),
+                                )))
                             && max_mv.is_none_or(|limit| {
                                 let mv = if outside {
                                     self.state
@@ -3587,9 +3591,11 @@ impl Game {
                 }
                 _ => Vec::new(),
             },
-            ObjectSelector::OutsideGame => {
-                self.outside_game_candidates(frame.controller, &CardPredicate::default(), Asker::Rules)
-            }
+            ObjectSelector::OutsideGame => self.outside_game_candidates(
+                frame.controller,
+                &CardPredicate::default(),
+                Asker::Rules,
+            ),
             ObjectSelector::LibraryExceptBottom => {
                 let objects = self
                     .state

@@ -1,4 +1,5 @@
 //! Avatar: The Last Airbender Eternal.
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, Per, Scope,
@@ -851,7 +852,7 @@ fn animal_attendant() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 // One mode per color, W through G, each carrying the rider.
                 effects: vec![Effect::mana_choice((0..5).map(|slot| {
                     let mut amounts = [0; 6];

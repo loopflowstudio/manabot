@@ -831,21 +831,21 @@ fn is_mana_output(effect: &Effect) -> bool {
 impl ActivatedAbilityDefinition {
     pub fn loyalty(cost: i16, effects: Vec<Effect>) -> Self {
         Self {
-            loyalty: Some(LoyaltyCost::Fixed(cost)),
+            costs: vec![PaymentCost::Loyalty(LoyaltyCost::Fixed(cost))],
             effects,
             ..Default::default()
         }
     }
 
     pub fn announces_x(&self) -> bool {
-        self.mana_cost.x > 0 || self.loyalty == Some(LoyaltyCost::MinusX)
+        self.mana_cost.x > 0 || self.loyalty_cost() == Some(LoyaltyCost::MinusX)
     }
 
     /// Whether activating the ability spends one of its uses on the object.
     pub fn is_use_limited(&self) -> bool {
         self.restrictions.once_per_object()
             || self.restrictions.once_each_turn
-            || self.loyalty.is_some()
+            || self.loyalty_cost().is_some()
     }
 
     /// Equip attaches the Equipment to a creature its controller controls (CR 702.6).
@@ -865,7 +865,7 @@ impl ActivatedAbilityDefinition {
     /// no usable mana. A counter-only activation cannot replenish counters.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         if self.zone != ActivationZone::Battlefield
-            || self.loyalty.is_some()
+            || self.loyalty_cost().is_some()
             || self.sacrifice().is_some()
             || self.waterbend
             || self.pays_with(ObjectSelector::This, How::Exiled)
@@ -879,7 +879,7 @@ impl ActivatedAbilityDefinition {
             return None;
         }
         let finite = self.sacrifices_source()
-            || self.tap_source
+            || self.taps_source()
             || self.is_use_limited()
             || self.tap_cost().is_some_and(|cost| cost.count > 0)
             || self.remove_counters().is_some_and(|(_, count)| count > 0)
@@ -932,7 +932,7 @@ impl ActivatedAbilityDefinition {
 
     /// Tapping this permanent is the entire cost and producing mana its only effect.
     pub fn is_simple_mana_tap(&self) -> bool {
-        self.tap_source
+        self.taps_source()
             && self.mana_cost.mana_value == 0
             && self.mana_cost.x == 0
             && !self.is_use_limited()
@@ -1010,6 +1010,7 @@ impl ActivatedAbilityDefinition {
                 | PaymentCost::AddCounters { .. }
                 | PaymentCost::Sacrifice(_)
                 | PaymentCost::Life(_)
+                | PaymentCost::Loyalty(_)
                 | PaymentCost::RemoveCounters {
                     from: ObjectSelector::This,
                     ..
@@ -1047,6 +1048,21 @@ impl ActivatedAbilityDefinition {
         self.costs.iter().any(|cost| {
             matches!(cost, PaymentCost::Object { what: paid, how: done }
                 if *paid == what && *done == how)
+        })
+    }
+
+    /// The {T} symbol (CR 107.5): tap this permanent, which must have been
+    /// under its controller's control since their most recent turn began
+    /// if it is a creature (CR 302.6).
+    pub fn taps_source(&self) -> bool {
+        self.pays_with(ObjectSelector::This, How::Tapped)
+    }
+
+    /// A loyalty symbol in the activation cost (CR 606.2).
+    pub fn loyalty_cost(&self) -> Option<LoyaltyCost> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::Loyalty(loyalty) => Some(*loyalty),
+            _ => None,
         })
     }
 
@@ -1215,18 +1231,16 @@ impl std::fmt::Display for LoyaltyCost {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct ActivatedAbilityDefinition {
-    /// Activation costs paid together with the mana, {T} and loyalty costs
-    /// below (CR 602.2b). Each kind appears at most once; read them through
-    /// the named accessors ([`Self::pays_with`], [`Self::life_cost`],
+    /// Activation costs paid together with the mana cost below (CR 602.2b),
+    /// {T} and loyalty symbols included. Each kind appears at most once;
+    /// read them through the named accessors ([`Self::taps_source`],
+    /// [`Self::loyalty_cost`], [`Self::pays_with`], [`Self::life_cost`],
     /// [`Self::sacrifice`], [`Self::chosen_tap`], ...), which also fix the
     /// order `Game::cost_components` pays them in.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub costs: Vec<PaymentCost>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_cost_reduction: Option<TargetCostReduction>,
-    /// A loyalty symbol in the activation cost (CR 606.2).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub loyalty: Option<LoyaltyCost>,
     /// Omitted for battlefield abilities so existing definition digests hold.
     #[serde(skip_serializing_if = "is_battlefield")]
     pub zone: ActivationZone,
@@ -1238,8 +1252,6 @@ pub struct ActivatedAbilityDefinition {
     pub cost_reduction_per: Option<CardPredicate>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub reduce_by_source_power: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub tap_source: bool,
     pub mana_cost: ManaCost,
     /// Waterbend cost (CR-style alternative payment): the generic part of
     /// `mana_cost` may be paid by tapping untapped artifacts/creatures the

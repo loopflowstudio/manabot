@@ -62,6 +62,7 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
             "Put {count} {} counters on this",
             crate::agent::ability_description::counter_description(*kind)
         ),
+        PaymentCost::Loyalty(cost) => cost.to_string(),
     }
 }
 

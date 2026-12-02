@@ -64,7 +64,7 @@ impl ManaUpfrontActivation {
         Self {
             mana_cost,
             tap_cost: raw.tap_cost().cloned(),
-            tap_source: raw.tap_source,
+            tap_source: raw.taps_source(),
             remove_counters: raw.remove_counters(),
             add_counters: raw.add_counters(),
             life_cost: raw.life_cost(),
@@ -2650,11 +2650,11 @@ impl Game {
                         &CardPredicate::subtype("Lesson"),
                         Asker::Rules,
                     )
-                        .into_iter()
-                        .map(|object| Action::LearnTakeLesson {
-                            player: *player,
-                            object,
-                        }),
+                    .into_iter()
+                    .map(|object| Action::LearnTakeLesson {
+                        player: *player,
+                        object,
+                    }),
                 );
                 actions.push(Action::Decline { player: *player });
                 ActionSpace {

@@ -255,7 +255,7 @@ fn tomik_orzhov_lawmage() -> CardDefinition {
                 modifications: vec![Modification::GrantStatic(Box::new(restriction))],
             })],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::Permanent {
                         predicate: CardPredicate { with_counter: true, ..CardPredicate::creature() },
@@ -512,8 +512,7 @@ fn hallway_heckler() -> CardDefinition {
             power: Some(2),
             toughness: Some(3),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                costs: vec![PaymentCost::Discard],
+                costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Discard],
                 effects: vec![Effect::draw_cards(1.into())],
                 ..Default::default()
             }],
@@ -554,7 +553,7 @@ fn heartwood_crafter() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::add_mana(Mana::restricted_to(
                     ManaRestriction::ExceptSpellsFromHand,
                     [0, 0, 0, 0, 0, 1],
@@ -592,7 +591,7 @@ fn codie_ravenous_codex() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{W}{U}{B}{R}{G}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::Prepare {
                     what: ObjectSelector::each_you_control(CardPredicate::creature()),
                 }],
@@ -961,7 +960,7 @@ fn planeswalker_land(
                 },
             }))],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
                 ..Default::default()
             }],
@@ -2939,8 +2938,7 @@ fn liliana_the_faultless() -> CardDefinition {
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
-                tap_source: true,
-                costs: vec![PaymentCost::Discard],
+                costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Discard],
                 effects: vec![Effect::another_target(
                     TargetSpec::PermanentYouControl {
                         predicate: CardPredicate::creature_or_planeswalker(),
@@ -3449,7 +3447,7 @@ fn theorists_sanctum() -> CardDefinition {
                 behold_jace(),
             ))],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{2}{U}"),
                 effects: Effect::empower_jace(2),
                 ..Default::default()
@@ -3656,7 +3654,7 @@ fn loot_the_nexus() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: ObjectSelector::each_you_control(CardPredicate::creature())
                         .property(ObjectProperty::Power, Aggregate::Distinct),
@@ -3690,7 +3688,7 @@ fn gideons_memorial() -> CardDefinition {
                 ],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::Modal {
                     modes: Color::COLORS.into_iter().map(|color| {
                         let mut amounts = [0; 6];
@@ -3921,7 +3919,7 @@ fn emrakul_the_exigent_doom() -> CardDefinition {
                     Effect::ApplyContinuous {
                         affected: ObjectSelector::Target(TargetSpec::Permanent { predicate: CardPredicate::card_type(CardType::Land) }),
                         modification: Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-                            tap_source: true,
+                            costs: vec![PaymentCost::source(How::Tapped)],
                             effects: vec![Effect::add_mana(Mana::parse("CC"))],
                             ..Default::default()
                         })),
@@ -4074,7 +4072,7 @@ fn tam_the_possibility() -> CardDefinition {
             })],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{W}{U}{B}{R}{G}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::Repeat {
                     count: ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Planeswalker))
                         .property(ObjectProperty::Subtypes(SubtypeCategory::Planeswalker), Aggregate::Distinct),
@@ -4121,7 +4119,7 @@ fn chandra_chill_of_compliance() -> CardDefinition {
                     blue,
                 ))]),
                 ActivatedAbilityDefinition {
-                    loyalty: Some(LoyaltyCost::MinusX),
+                    costs: vec![PaymentCost::Loyalty(LoyaltyCost::MinusX)],
                     effects: vec![
                         Effect::Tap { what: target.clone() },
                         Effect::put_counters(target, CounterKind::Stun, EffectValue::X),
@@ -4447,7 +4445,9 @@ fn kindred_judgment() -> CardDefinition {
                         predicate: CardPredicate::creature(),
                         except: Some(Except::Matching {
                             controlled_by: Actor::AnyPlayer,
-                            predicate: Box::new(CardPredicate::default().with_source(SourceRelation::ChosenSubtype)),
+                            predicate: Box::new(
+                                CardPredicate::default().with_source(SourceRelation::ChosenSubtype),
+                            ),
                         }),
                         max_mana_value: None,
                         exact_mana_value: None,
@@ -4498,7 +4498,8 @@ fn return_to_the_light_realms() -> CardDefinition {
                     zone: ZoneType::Graveyard,
                     owner: Actor::You,
                     except: None,
-                    predicate: CardPredicate::permanent().and_not(CardPredicate::card_type(CardType::Land)),
+                    predicate: CardPredicate::permanent()
+                        .and_not(CardPredicate::card_type(CardType::Land)),
                 },
                 false,
             )],
@@ -4873,7 +4874,7 @@ fn whiplash_wordsmith() -> CardDefinition {
 fn hexhaven_dueling_arena() -> CardDefinition {
     let prepare = |generic: &str, attacked_this_turn| ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse(generic),
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         restrictions: ActivationRestrictions {
             sorcery_timing: attacked_this_turn,
             ..Default::default()
@@ -5149,8 +5150,10 @@ fn the_echoverse_fulcrum() -> CardDefinition {
             ])],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{5}"),
-                tap_source: true,
-                costs: vec![PaymentCost::source(How::Exiled)],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Exiled),
+                ],
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::destroy(ObjectSelector::each(
                     Scope::Battlefield,
@@ -5205,17 +5208,19 @@ fn marwyn_the_clearcutter() -> CardDefinition {
             toughness: Some(1),
             text_box: text_box.into(),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
-                    predicate: CardPredicate {
-                        card_types_any: vec![CardType::Artifact, CardType::Land],
-                        ..Default::default()
-                    },
-                    count: 1,
-                    another: false,
-                    or_mana: None,
-                })],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::Sacrifice(SacrificeCost {
+                        predicate: CardPredicate {
+                            card_types_any: vec![CardType::Artifact, CardType::Land],
+                            ..Default::default()
+                        },
+                        count: 1,
+                        another: false,
+                        or_mana: None,
+                    }),
+                ],
                 mana_cost: ManaCost::parse("{2}"),
-                tap_source: true,
                 effects: vec![Effect::draw_cards(1.into())],
                 ..Default::default()
             }],
@@ -5495,7 +5500,7 @@ fn room_of_refuge() -> CardDefinition {
             ],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::AddOneColorManaValue {
                         amount: 1.into(),
                         chosen_color: true,
@@ -5505,8 +5510,10 @@ fn room_of_refuge() -> CardDefinition {
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{5}"),
-                    tap_source: true,
-                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     restrictions: ActivationRestrictions::sorcery(),
                     effects: vec![Effect::put_counters(
                         ObjectSelector::Target(TargetSpec::Creature),
@@ -5714,7 +5721,8 @@ fn puppet_crafting() -> CardDefinition {
                 predicate: CardPredicate {
                     any_of: vec![
                         CardPredicate::card_type(CardType::Artifact),
-                        CardPredicate::card_type(CardType::Enchantment).and_not(CardPredicate::subtype("Aura")),
+                        CardPredicate::card_type(CardType::Enchantment)
+                            .and_not(CardPredicate::subtype("Aura")),
                     ],
                     ..Default::default()
                 },

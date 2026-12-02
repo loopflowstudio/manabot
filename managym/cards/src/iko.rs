@@ -1,4 +1,5 @@
 //! Ikoria: Lair of Behemoths.
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec,
@@ -51,14 +52,16 @@ fn fiend_artisan() -> CardDefinition {
                 }],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
-                    count: 1,
-                    predicate: CardPredicate::creature(),
-                    another: true,
-                    or_mana: None,
-                })],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::Sacrifice(SacrificeCost {
+                        count: 1,
+                        predicate: CardPredicate::creature(),
+                        another: true,
+                        or_mana: None,
+                    }),
+                ],
                 mana_cost: ManaCost::parse("{X}{B/G}"),
-                tap_source: true,
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::SelectCards {
                     from: ObjectSelector::Zone(ZoneType::Library),

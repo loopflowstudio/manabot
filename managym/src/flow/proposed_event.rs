@@ -1617,12 +1617,7 @@ impl Game {
                     .into_iter()
                     .flat_map(|seat| self.iter_battlefield_permanents(seat))
                     .filter(|&id| {
-                        self.permanent_matches_spec(
-                            id,
-                            enchant,
-                            player,
-                            Asker::Source(object_id),
-                        )
+                        self.permanent_matches_spec(id, enchant, player, Asker::Source(object_id))
                             && !self.protected_from(id, |quality| {
                                 quality.matches(&face.colors(), &face.types)
                             })
@@ -2049,11 +2044,10 @@ impl Game {
             } if *count > 0 => self
                 .matching_replacements(Some(*controller), |source, _, effect| match effect {
                     ReplacementEffect::MultiplyTokens { .. } => true,
-                    ReplacementEffect::ReplaceTokenCreation { predicate, .. } => {
-                        self.with_predicate_source(Asker::Source(source), predicate, |source| {
+                    ReplacementEffect::ReplaceTokenCreation { predicate, .. } => self
+                        .with_predicate_source(Asker::Source(source), predicate, |source| {
                             definition.matches(predicate, source)
-                        })
-                    }
+                        }),
                     _ => false,
                 })
                 .collect(),

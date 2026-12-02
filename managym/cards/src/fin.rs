@@ -1,4 +1,5 @@
 //! Final Fantasy.
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
@@ -383,7 +384,7 @@ fn the_fire_crystal() -> CardDefinition {
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{4}{R}{R}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
                     Effect::create_token_copies(
                         ObjectSelector::Target(TargetSpec::CreatureYouControl),

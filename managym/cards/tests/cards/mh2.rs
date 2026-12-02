@@ -98,12 +98,18 @@ fn cr_606_5_locked_loyalty_cost_survives_carth_changing_control_or_leaving() {
         move_to_hand(&mut s, "Swamp");
         set_counters(&mut s, walker, CounterKind::Loyalty, 5);
         s.game_mut().state[walker_object].activated_abilities = vec![ActivatedAbilityDefinition {
-            loyalty: Some(LoyaltyCost::Fixed(printed)),
             mana_cost: ManaCost::parse("{R}"),
             costs: vec![
+                managym::state::ability::PaymentCost::Loyalty(LoyaltyCost::Fixed(printed)),
                 managym::state::ability::PaymentCost::Discard,
-                managym::state::ability::PaymentCost::AddCounters { kind: CounterKind::Loyalty, count: 2 },
-                managym::state::ability::PaymentCost::remove_counters(CounterKind::Loyalty, removed),
+                managym::state::ability::PaymentCost::AddCounters {
+                    kind: CounterKind::Loyalty,
+                    count: 2,
+                },
+                managym::state::ability::PaymentCost::remove_counters(
+                    CounterKind::Loyalty,
+                    removed,
+                ),
             ],
             ..Default::default()
         }];
@@ -187,10 +193,16 @@ fn cr_606_5_combined_loyalty_cost_sets_offers_and_trigger_thresholds() {
         let object = card_of(&s, walker);
         set_counters(&mut s, walker, CounterKind::Loyalty, starting);
         s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-            loyalty: Some(symbol),
             costs: vec![
-                managym::state::ability::PaymentCost::AddCounters { kind: CounterKind::Loyalty, count: 2 },
-                managym::state::ability::PaymentCost::remove_counters(CounterKind::Loyalty, removed),
+                managym::state::ability::PaymentCost::Loyalty(symbol),
+                managym::state::ability::PaymentCost::AddCounters {
+                    kind: CounterKind::Loyalty,
+                    count: 2,
+                },
+                managym::state::ability::PaymentCost::remove_counters(
+                    CounterKind::Loyalty,
+                    removed,
+                ),
             ],
             ..Default::default()
         }];

@@ -25,13 +25,12 @@ fn mazes_end() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::EntersTapped],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::add_mana(Mana::parse("C"))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
-                    costs: vec![PaymentCost::source(How::Returned)],
+                    costs: vec![PaymentCost::source(How::Tapped), PaymentCost::source(How::Returned)],
                     mana_cost: ManaCost::parse("{3}"),
                     effects: vec![
                         Effect::search_library(

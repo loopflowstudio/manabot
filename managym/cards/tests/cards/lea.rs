@@ -201,8 +201,13 @@ fn an_announced_tap_cannot_be_used_to_fund_itself() {
             .activated_abilities
             .push(ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("1"),
-                tap_source,
-                costs: vec![PaymentCost::source(How::Sacrificed)],
+                costs: [
+                    tap_source.then_some(PaymentCost::source(How::Tapped)),
+                    Some(PaymentCost::source(How::Sacrificed)),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             });

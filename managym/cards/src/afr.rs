@@ -2,8 +2,8 @@
 use managym_state::{
     ability::{Ability, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerSubject},
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType, CardTypes,
-        PrintedCharacteristics, SacrificeCost,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
+        CardType, CardTypes, PrintedCharacteristics, SacrificeCost,
     },
     effect::Modification,
     mana::ManaCost,

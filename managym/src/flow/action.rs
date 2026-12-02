@@ -173,7 +173,7 @@ impl Game {
             } => {
                 let view = self.characteristics(*permanent);
                 let ability = view.activated_abilities.get(*ability_index)?;
-                if let Some(cost) = ability.loyalty {
+                if let Some(cost) = ability.loyalty_cost() {
                     let adjustment = self.loyalty_cost_adjustment(
                         *player,
                         ActivationSource::Permanent(*permanent),
@@ -209,12 +209,12 @@ impl Game {
                 }
                 let grantor = self.state.permanent_of(ability.granted_by?.grantor)?;
                 // Two grantors of one ability differ only by the grantor named.
-                let (also_tap, grantor_cost) = match (ability.exiles_grantor(), ability.tap_source)
-                {
-                    (true, _) => ("", "exile"),
-                    (false, true) => (", {T},", "tap"),
-                    (false, false) => ("", "tap"),
-                };
+                let (also_tap, grantor_cost) =
+                    match (ability.exiles_grantor(), ability.taps_source()) {
+                        (true, _) => ("", "exile"),
+                        (false, true) => (", {T},", "tap"),
+                        (false, false) => ("", "tap"),
+                    };
                 Some(format!(
                     "Activate ability of {}: pay {}{also_tap} and {grantor_cost} {} (permanent {}) — {}",
                     view.name,
@@ -790,9 +790,13 @@ impl Game {
             self.priority_actions_for_object(player, object, locked, prohibitions, &mut offer);
         }
         let mut floats = Vec::new();
-        actions.extend(
-            self.priority_activate_ability_actions(player, mode, locked, &mut floats, &board),
-        );
+        actions.extend(self.priority_activate_ability_actions(
+            player,
+            mode,
+            locked,
+            &mut floats,
+            &board,
+        ));
         actions.push(Action::PassPriority { player });
         match mode {
             ManaFloats::Off => {}
@@ -929,7 +933,7 @@ impl Game {
                 if !self.activation_costs_payable(player, permanent.object, ability) {
                     continue;
                 }
-                if (ability.tap_source && !self.permanent_can_tap(permanent_id))
+                if (ability.taps_source() && !self.permanent_can_tap(permanent_id))
                     || !self.can_tap_grantor(ability)
                 {
                     continue;

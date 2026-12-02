@@ -3746,8 +3746,11 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
     let source_ref = game.permanent_object(source).unwrap();
     game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{1}"),
-        tap_source: true,
-        costs: vec![PaymentCost::source(How::Sacrificed), PaymentCost::Life(2)],
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Sacrificed),
+            PaymentCost::Life(2),
+        ],
         effects: vec![Effect::Modal {
             modes: vec![
                 vec![Effect::add_mana(Mana::parse("U"))],

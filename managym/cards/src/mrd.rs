@@ -1,4 +1,6 @@
 //! Mirrodin.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{Ability, Effect, EffectValue, ObjectSelector, TriggerCondition, TriggerSubject},
     card::{
@@ -30,7 +32,7 @@ fn gilded_lotus() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{5}")),
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(
                     ["WWW", "UUU", "BBB", "RRR", "GGG"].map(Mana::parse),
                 )],
@@ -144,7 +146,7 @@ fn viridian_joiner() -> CardDefinition {
             toughness: Some(2),
 
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddMana {
                     mana: Mana::parse("G"),
                     amount: EffectValue::SourcePower,

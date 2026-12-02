@@ -1,5 +1,7 @@
 //! Return to Ravnica.
 use managym_cards_shared::guildgate;
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, ObjectSelector, PlayerSelector, TargetSpec, TriggerCondition,
@@ -170,7 +172,7 @@ fn rogues_passage() -> CardDefinition {
                 mana: Mana::parse("C"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{4}"),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::Creature),

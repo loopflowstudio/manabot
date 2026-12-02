@@ -1,3 +1,5 @@
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Effect, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec,
@@ -73,7 +75,7 @@ fn diaochan_artful_beauty() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 restrictions: ActivationRestrictions {
                     own_turn_only: true,
                     before_attackers: true,

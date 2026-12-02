@@ -1,4 +1,5 @@
 use crate::cast_prepared_insets;
+use managym::state::ability::PaymentCost;
 
 #[test]
 fn prepared_insets_cast_from_exile() {
@@ -352,7 +353,7 @@ fn theorist_loyalty_with_zero_cost_and_mana_output_uses_the_stack() {
     s.game_mut().state[object]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            loyalty: Some(LoyaltyCost::Fixed(0)),
+            costs: vec![PaymentCost::Loyalty(LoyaltyCost::Fixed(0))],
             effects: vec![Effect::add_mana(Mana::parse("RR"))],
             ..Default::default()
         });
@@ -393,14 +394,14 @@ fn minus_x_loyalty_survives_target_selection_payment_and_resolution() {
         s.game_mut().state[object]
             .activated_abilities
             .push(ActivatedAbilityDefinition {
-                loyalty: Some(LoyaltyCost::MinusX),
-                costs: (!take_target)
-                    .then_some(managym::state::ability::PaymentCost::remove_counters(
-                        CounterKind::Loyalty,
-                        reserved,
-                    ))
-                    .into_iter()
-                    .collect(),
+                costs: [
+                    Some(PaymentCost::Loyalty(LoyaltyCost::MinusX)),
+                    (!take_target)
+                        .then_some(PaymentCost::remove_counters(CounterKind::Loyalty, reserved)),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
                 effects: vec![
                     Effect::TargetClause {
                         requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
@@ -3702,7 +3703,7 @@ fn countersculpt_announces_payable_additional_costs() {
             s.game_mut()
                 .create_token("token.jace", managym::state::game_object::PlayerId(0))
                 .unwrap();
-            let jace = s.battlefield_permanents_named(0, "Jace")[0];
+            let jace = s.battlefield_permanents_named(0, "Jace Token")[0];
             crate::support::game::set_counters(&mut s, jace, CounterKind::Loyalty, 1);
             Some(s.game().state.permanents[jace].as_ref().unwrap().object)
         } else {
@@ -3721,7 +3722,7 @@ fn countersculpt_announces_payable_additional_costs() {
         assert_eq!(top_spell(&s).spent.total(), if choose_mana { 3 } else { 2 });
         settle(&mut s);
         assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
-        let token = s.battlefield_permanents_named(0, "Jace")[0];
+        let token = s.battlefield_permanents_named(0, "Jace Token")[0];
         assert_eq!(
             counters_of(&s, token, CounterKind::Loyalty),
             if jace_in_play { 2 } else { 1 }
@@ -3811,7 +3812,7 @@ fn theorists_sanctum_behold_is_private_until_the_selected_card_is_revealed() {
             s.set_player_mana_pool(0, "2U");
             activate_first(&mut s, land);
             settle(&mut s);
-            let token = s.battlefield_permanents_named(0, "Jace")[0];
+            let token = s.battlefield_permanents_named(0, "Jace Token")[0];
             assert_eq!(
                 crate::support::inspect::counters_of(&s, token, CounterKind::Loyalty),
                 2
@@ -5386,8 +5387,8 @@ fn draconic_visitor_replaces_treasures_in_either_order_with_doubling_season() {
         assert_eq!(s.action_space().actions.len(), 2);
         choose_mode(&mut s, first);
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Dragon").len(), 4);
-        assert!(s.battlefield_permanents_named(0, "Treasure").is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Dragon Token").len(), 4);
+        assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
     }
 }
 
@@ -5721,7 +5722,7 @@ fn tenured_tethermage_uses_two_distinct_untapped_artifacts_and_creates_tapped_he
     select_card(&mut s, land);
     settle(&mut s);
     assert_eq!(zone_of(&s, land), Some(ZoneType::Graveyard));
-    let heartwoods = s.battlefield_permanents_named(0, "Heartwood");
+    let heartwoods = s.battlefield_permanents_named(0, "Heartwood Token");
     assert_eq!(heartwoods.len(), 2);
     assert!(heartwoods.into_iter().all(|id| tapped(&s, id)));
     let first_object = card_of(&s, first);
@@ -5940,7 +5941,7 @@ fn hungering_puppetbeast_pays_another_artifact_then_chooses_a_keyword() {
     let beast = enter_battlefield(&mut s, "Hungering Puppetbeast");
     s.pass_priority();
     settle(&mut s);
-    let heartwood = s.battlefield_permanents_named(0, "Heartwood")[0];
+    let heartwood = s.battlefield_permanents_named(0, "Heartwood Token")[0];
     let heartwood = card_of(&s, heartwood);
     activate(&mut s, beast, 0);
     spend_colorless(&mut s);
@@ -6359,7 +6360,8 @@ fn verdant_kraken_creates_a_forest_tentacle_on_both_upkeeps() {
     s.advance_to_active_step(0, StepKind::Upkeep);
     settle(&mut s);
     assert_eq!(
-        s.battlefield_permanents_named(0, "Forest Tentacle Token").len(),
+        s.battlefield_permanents_named(0, "Forest Tentacle Token")
+            .len(),
         2
     );
     tap_for_mana(&mut s, tentacle);

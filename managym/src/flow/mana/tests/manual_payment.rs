@@ -375,7 +375,7 @@ fn mana_upfront_fee_can_remove_the_activated_ability() {
         vec![Modification::GrantActivated(Box::new(
             ActivatedAbilityDefinition {
                 mana_cost: cost,
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::add_mana(Mana::parse("BB"))],
                 ..Default::default()
             },
@@ -476,7 +476,7 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("1G"),
         cost_reduction_per: Some(powerful.clone()),
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
             condition: Condition::ControlsAtLeast {
                 count: 1,
@@ -896,7 +896,7 @@ fn fixed_mana_bonus_choice_resumes_upfront_payment() {
     }];
     game.state[ogre_object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("UR"),
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::add_mana(Mana::parse("G"))],
         ..Default::default()
     }];
@@ -938,7 +938,7 @@ fn repeatable_mana_suffix_uses_the_stack() {
         .unwrap();
     let object = game.permanent_object(permanent).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![
             Effect::add_mana(Mana::parse("G")),
             Effect::create_tokens("token.clue", 1),
@@ -1028,11 +1028,13 @@ fn counter_replacement_mana_setup(output: Effect) -> (Env, PermanentId) {
         .unwrap();
     let object = game.permanent_object(permanent).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        costs: vec![PaymentCost::AddCounters {
-            kind: CounterKind::PlusOnePlusOne,
-            count: 1,
-        }],
-        tap_source: true,
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::AddCounters {
+                kind: CounterKind::PlusOnePlusOne,
+                count: 1,
+            },
+        ],
         effects: vec![output],
         ..Default::default()
     }];
@@ -1161,8 +1163,8 @@ fn mana_sacrifice_cost_commits_before_counting_output() {
         };
         let counter = CounterKind::PlusOnePlusOne;
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-            tap_source: true,
             costs: vec![
+                PaymentCost::source(How::Tapped),
                 PaymentCost::source(How::Sacrificed),
                 PaymentCost::AddCounters {
                     kind: counter,
@@ -1472,7 +1474,7 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {
             }),
             ..Default::default()
         },
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::add_mana(Mana::parse("G"))],
         ..Default::default()
     }];

@@ -2120,7 +2120,7 @@ impl Game {
                     if ability.mana_activation_has_side_effects() {
                         return true;
                     }
-                    if !ability.tap_source {
+                    if !ability.taps_source() {
                         return false;
                     }
                     permanent

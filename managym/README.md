@@ -635,7 +635,11 @@ commits to three) and the mana instead. "Discard a card" as a spell's
 additional cost (`AdditionalCost::Discard`) is the `Discard` component an
 ability's discard cost uses, offering every card in hand but the spell being
 cast. An activated ability lists its costs in `costs` as `PaymentCost`
-entries, which become these components in a fixed order. Crew and saddle
+entries, which become these components in a fixed order: {T} is
+`PaymentCost::source(How::Tapped)` and a loyalty symbol is
+`PaymentCost::Loyalty`. Its mana cost stays the separate `mana_cost`, as a
+spell's does, because it carries the spending purpose, {X} and the
+reductions and increases statics apply. Crew and saddle
 (`PaymentCost::crew`, `saddle`) are the same `TapPower` component, toward
 `Crew` or `Saddle`; a saddled Mount carries a
 `Modification::Saddled` record until end of turn. Station

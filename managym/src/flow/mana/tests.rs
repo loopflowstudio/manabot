@@ -96,10 +96,9 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
         .unwrap();
     let object = game.state.permanents[source].as_ref().unwrap().object;
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        costs: vec![PaymentCost::Life(2)],
+        costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Life(2)],
         mana_cost: ManaCost::parse("1"),
         waterbend: true,
-        tap_source: true,
         ..Default::default()
     }];
     let operation = Operation::Activation {
@@ -1868,7 +1867,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             }
         }
         for ability in abilities {
-            let expected = ability.loyalty.is_none()
+            let expected = ability.loyalty_cost().is_none()
                 && ability.target_requirements().is_empty()
                 && ability.effects.iter().any(adds_mana);
             assert_eq!(ability.is_mana_ability(), expected, "{}", definition.name);
@@ -2239,7 +2238,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     convoke_game.keep_opening_hands();
     convoke_game.scenario_clear_hand(player);
     let tap_for_c = ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![crate::state::ability::Effect::add_mana(Mana::parse("C"))],
         ..Default::default()
     };

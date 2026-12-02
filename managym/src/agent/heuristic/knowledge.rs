@@ -632,7 +632,7 @@ impl Profile {
                 if !effects.parts().any(|e| e.fetch || e.mana != 0) {
                     profile.board_bonus += 0.25;
                 }
-                if ability.tap_source && ability.mana_cost.mana_value == 0 {
+                if ability.taps_source() && ability.mana_cost.mana_value == 0 {
                     for part in effects.parts() {
                         profile.mana_colors |= part.mana;
                     }

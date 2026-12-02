@@ -9,6 +9,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Mana, ManaCost};
+use managym_state::payment::How;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -38,7 +39,7 @@ fn cultivators_caravan() -> CardDefinition {
             toughness: Some(5),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::mana_choice(
                         ["W", "U", "B", "R", "G"].map(Mana::parse),
                     )],

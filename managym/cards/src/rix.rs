@@ -42,8 +42,10 @@ fn fanatical_firebrand() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Haste]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                costs: vec![PaymentCost::source(How::Sacrificed)],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::deal_damage(
                     1,
                     ObjectSelector::Target(TargetSpec::AnyTarget),

@@ -1,4 +1,6 @@
 //! War of the Spark.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, CompareOp, Condition, Effect, EffectValue, Except, ObjectSelector, PlayerSelector,
@@ -41,7 +43,7 @@ fn paradise_druid() -> CardDefinition {
                 keywords: Keywords::of(&[Keyword::Hexproof]),
             })],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
                 )],

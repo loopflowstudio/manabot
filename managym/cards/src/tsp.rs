@@ -1,4 +1,6 @@
 //! Time Spiral.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{Ability, Actor, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerCondition},
     card::{
@@ -103,7 +105,7 @@ fn paradise_plume() -> CardDefinition {
                 }],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 1.into(),
                     chosen_color: true,

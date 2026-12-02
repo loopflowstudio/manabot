@@ -261,6 +261,10 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "crew", None),
     (Field, "saddle", None),
     (Field, "station", None),
+    // {T} became `PaymentCost::Object { what: This, how: Tapped }`; the
+    // activation's loyalty symbol is `PaymentCost::Loyalty` (the printed
+    // `loyalty` field stays live).
+    (Field, "tap_source", None),
     // Source relations and composed exclusions replace these predicate fields.
     (Field, "namesake", None),
     (Field, "chosen_subtype", None),

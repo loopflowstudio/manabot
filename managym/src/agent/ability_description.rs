@@ -1598,6 +1598,7 @@ fn payment_description(cost: &PaymentCost) -> String {
         PaymentCost::AddCounters { kind, count } => {
             format!("{count} added {} counters", counter_description(*kind))
         }
+        PaymentCost::Loyalty(cost) => format!("loyalty {cost}"),
     }
 }
 

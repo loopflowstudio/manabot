@@ -3080,7 +3080,9 @@ impl Game {
 
 fn tap_for_mana(effect: Effect) -> ActivatedAbilityDefinition {
     ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![crate::state::ability::PaymentCost::source(
+            crate::state::payment::How::Tapped,
+        )],
         effects: vec![effect],
         ..Default::default()
     }

@@ -11,8 +11,8 @@ use managym_state::{
     },
     card::{
         default_token_name, ActivatedAbilityDefinition, BlockRestriction, CardType, CardTypes,
-        Keyword, Keywords, ManaAbility, PrintedCharacteristics, Restriction, StaticAbility, StaticRestriction,
-        StaticScope, TokenDefinition,
+        Keyword, Keywords, ManaAbility, PrintedCharacteristics, Restriction, StaticAbility,
+        StaticRestriction, StaticScope, TokenDefinition,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -436,9 +436,11 @@ fn food() -> TokenDefinition {
         "bf36408d-ed85-497f-8e68-d3a922c388a0",
         PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
                 mana_cost: ManaCost::parse("{2}"),
-                costs: vec![PaymentCost::source(How::Sacrificed)],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::gain_life(3)],
                 ..Default::default()
             }],
@@ -563,7 +565,7 @@ fn powerstone() -> TokenDefinition {
         "d45fe4b6-aeaf-4f84-b660-c7b482ed8512",
         PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::add_mana(Mana::restricted_to(
                     ManaRestriction::ExceptNonartifactSpells,
                     [0, 0, 0, 0, 0, 1],
@@ -585,8 +587,10 @@ fn treasure() -> TokenDefinition {
         "720f3e68-84c0-462e-a0d1-90236ccc494a",
         PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                costs: vec![PaymentCost::source(How::Sacrificed)],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
                 )],
@@ -940,7 +944,7 @@ fn heartwood() -> TokenDefinition {
         "eb4bf635-04d7-4994-9f70-4ff573a767e7",
         PrintedCharacteristics {
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(["R", "G"].map(Mana::parse))],
                 ..Default::default()
             }],

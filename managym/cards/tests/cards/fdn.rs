@@ -7,9 +7,11 @@ use crate::support::play::{
 };
 use managym::flow::priority::MandatoryLoopWatch;
 use managym::flow::turn::StepKind;
+use managym::state::ability::PaymentCost;
 use managym::state::card::Keyword;
 use managym::state::effect::Modification;
 use managym::state::game_object::{ObjectId, PlayerId, Target};
+use managym::state::payment::How;
 use managym::state::permanent::CounterKind;
 use managym::state::zone::ZoneType;
 
@@ -1816,7 +1818,7 @@ fn attack_batch_mana_ability_counts_live_board_objects() {
         &mut s,
         source,
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::AddMana {
                 mana: Mana::parse("G"),
                 amount: ObjectSelector::each_you_control(CardPredicate::creature()).count(),

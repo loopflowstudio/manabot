@@ -1,4 +1,6 @@
 //! Magic 2012.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Condition, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec,
@@ -41,7 +43,7 @@ fn sundial_of_the_infinite() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 restrictions: ActivationRestrictions {
                     own_turn_only: true,
                     ..Default::default()

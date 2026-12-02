@@ -1,4 +1,5 @@
 //! Core Set 2019.
+use managym_state::ability::PaymentCost;
 use managym_state::ability::{
     Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, Per, TargetSpec,
     TriggerCondition, TriggerSubject, TurnStep,
@@ -9,6 +10,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::predicate::{CardPredicate, SourceRelation};
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -370,7 +372,7 @@ fn vampire_neonate() -> CardDefinition {
             toughness: Some(3),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::DrainLife {
                     amount: EffectValue::Fixed(1),
                 }],

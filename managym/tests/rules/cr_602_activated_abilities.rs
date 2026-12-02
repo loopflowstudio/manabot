@@ -1,3 +1,5 @@
+use managym::state::ability::PaymentCost;
+use managym::state::payment::How;
 use managym::{
     agent::{
         action::ActionType,
@@ -270,7 +272,7 @@ fn cr_602_1a_activation_pays_two_mana_and_taps_before_resolution() {
     object.mana_abilities.clear();
     object.activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{2}"),
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::gain_life(1)],
         ..Default::default()
     }];

@@ -3533,7 +3533,7 @@ impl Game {
                     .enumerate()
                     .filter(|(index, ability)| {
                         !prohibited
-                            && (!ability.tap_source || can_tap)
+                            && (!ability.taps_source() || can_tap)
                             && self.check_activation_terms(player, ability).is_ok()
                             && !source.activation_used(*index, ability)
                             && source.can_pay_counters(ability, 0)
@@ -3542,7 +3542,7 @@ impl Game {
                         let (output, suffix) = ability.mana_parts()?;
                         let mut outputs = mana_output_choices(output)?;
                         let mut automatic = ability.is_simple_mana_tap();
-                        if ability.tap_source {
+                        if ability.taps_source() {
                             let bonuses = self.tap_bonuses(&triggers, player, permanent);
                             automatic &= bonuses.is_empty();
                             outputs = production_alternatives(outputs, &bonuses);
@@ -3551,18 +3551,19 @@ impl Game {
                         Some(ManaActivation {
                             kind: ManaActivationKind::Activated(index),
                             automatic,
-                            tap_source: ability.tap_source,
+                            tap_source: ability.taps_source(),
                             tap_count: ability.tap_cost().map_or(0, |cost| cost.count),
-                            tap_candidates: ability
-                                .tap_cost()
-                                .map_or_else(Default::default, |cost| {
+                            tap_candidates: ability.tap_cost().map_or_else(
+                                Default::default,
+                                |cost| {
                                     self.tap_candidates(
                                         player,
                                         &cost.predicate,
                                         Asker::Source(source.object),
                                     )
                                     .into()
-                                }),
+                                },
+                            ),
                             limited: ability.is_use_limited()
                                 || ability.remove_counters().is_some(),
                             sacrifice_source: ability.sacrifices_source(),
@@ -3654,7 +3655,7 @@ impl Game {
         if let ActivationSource::Permanent(permanent) = source {
             model.reserve(SourceReservation::owed(
                 *permanent,
-                ability.tap_source,
+                ability.taps_source(),
                 ability.source_leaves(),
             ));
         }
@@ -4817,11 +4818,17 @@ impl Game {
         if !ability.announces_x()
             && !ability.waterbend
             && ability.costs.iter().all(|cost| {
-                // The announced model holds life and the source's counters;
-                // crew and saddle feasibility is checked with their offers.
+                // The announced model holds life, {T}, loyalty and the
+                // source's counters; crew and saddle feasibility is checked
+                // with their offers.
                 matches!(
                     cost,
                     PaymentCost::Life(_)
+                        | PaymentCost::Loyalty(_)
+                        | PaymentCost::Object {
+                            what: ObjectSelector::This,
+                            how: How::Tapped,
+                        }
                         | PaymentCost::AddCounters { .. }
                         | PaymentCost::TapPower { .. }
                         | PaymentCost::RemoveCounters {
@@ -6151,19 +6158,20 @@ impl Game {
                 if probe.followups.len() == autotapper::FOLLOWUPS {
                     return probe;
                 }
-                let single_use =
-                    ability.tap_source || ability.sacrifices_source() || ability.is_use_limited();
+                let single_use = ability.taps_source()
+                    || ability.sacrifices_source()
+                    || ability.is_use_limited();
                 if ability.zone != ActivationZone::Battlefield
                     || ability.mana_cost.mana_value == 0
                     || ability.mana_choices().is_some()
                     || permanent.activation_used(ability_index, ability)
                     || self.check_activation_terms(player, ability).is_err()
-                    || (ability.tap_source && !can_tap)
+                    || (ability.taps_source() && !can_tap)
                     || (single_use && ability.mana_cost == *cost)
                 {
                     continue;
                 }
-                let tapping = ability.tap_source.then_some(index);
+                let tapping = ability.taps_source().then_some(index);
                 let known = probe
                     .followups
                     .iter()
