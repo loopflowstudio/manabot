@@ -112,6 +112,13 @@ effect), CR 603.4 (intervening if), CR 704.4.
   first 21, mana first 20), `cast_discarding_a_chosen_card` both orders.
   Card roots all pass debug; engine payment filters pass.
 
+- Pass 23b (`cdd9c7fc6`): R9. Compared with `2214d91e6` (last revision
+  where every saved consumer matched): pilot, Academy fixtures, 14 kernel
+  cases and the authored match diverge only through the CR 601.2a stack
+  move (details in the commit). Rerecorded pilot, fixtures,
+  `evidence-stack-announcement.json` and the `stack-announcement`
+  authority/parity receipts; public API unchanged.
+
 ## Concept review 10 (`scratch/concept-review.html`, reviewed a9d0d9a46..32eef0046)
 
 Keeps: CR 603.8 detection, waiting identity/rearm, kind-7 continuation,
@@ -191,10 +198,7 @@ at announcement and activation admission over complete target sets
 
 ## Next
 
-- **Pass 23b — release check (R9).** Extension rebuild once, pilot
-  decision 16 first divergence, Academy prefixes and demos first
-  divergence (now also the mana-first offer on discard costs), then
-  rerecord conformance digests, fixtures, pilot, public API.
+All planned passes are built. Ready for review.
 
 ## Deferred findings
 
@@ -217,6 +221,6 @@ at announcement and activation admission over complete target sets
 
 ## Checks left to CI
 
-Clippy, full Rust debug suite, Engine Budget, Python pilot and Academy
-fixture suites, Academy vitest (`stackProvenance` activated-copy case; no
+Clippy, full Rust debug suite (frozen kernel cases checked here in release
+only), Engine Budget, Academy e2e (`learn.spec.ts`), Academy vitest (`stackProvenance` activated-copy case; no
 node_modules here), paired base/branch state-check measurement.
