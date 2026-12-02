@@ -45,3 +45,7 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
     J25, and UDS use the buckets covering their set codes for both definitions
     and tests. Chittering Host is exposed from the EMN bucket as a meld
     result. The parent decisions remain at `a42d75916:scratch/questions.md`.
+17. The permanent-copy slice covers retained abilities on the battlefield
+    first. Its resolving frame keeps the exact announced activation or
+    captured trigger as a copy exception. Chained entry replacements stay
+    together because they share a pending entry through every choice.

@@ -1,43 +1,35 @@
-at: d7d6c588eb28b76c762466049ff735e158eab645
+at: cf827f2c818828aeb2455fd05453253ccbd40716
 first:
   - path: scratch/report.md
     why: Ledger totals, first runs and verified fixes
+  - path: docs/engine.md
+    why: What entry copies and battlefield copies preserve
   - path: managym/tests/fixtures/cr_examples.jsonl
-    why: Each rules example and its registered test
+    why: Each example's classification and registered scenario
   - path: managym/state/src/ability.rs
-    why: Shared rules vocabulary for spell copies and searches
-  - path: managym/state/src/payment.rs
-    why: A spell copy carries the original object contributions
+    why: Rules vocabulary for copying, retaining abilities and searching
+  - path: managym/state/src/game_object.rs
+    why: Copiable definitions, ordered exceptions and physical backing
+  - path: managym/src/flow/play.rs
+    why: Captures the entire announced activated ability before payment
+  - path: managym/src/flow/resolution.rs
+    why: Resolves retained abilities against exact objects and last-known values
   - path: managym/src/flow/retarget.rs
     why: Stack copy creation and legal prescribed targets
-  - path: managym/src/flow/resolution.rs
-    why: Copy target choice and resolution bindings
-  - path: managym/cards/tests/cards/j25.rs
-    why: Both legal choices for Frontline Heroism's spell copy
-  - path: managym/cards/tests/cards/shm.rs
-    why: Dawnglow Infusion copies X and spends no mana
-  - path: managym/cards/tests/cards/lea.rs
-    why: Fork keeps the mode and Copy Artifact adds enchantment
-  - path: managym/src/flow/decision.rs
-    why: Required graveyard matches and optional hidden matches
   - path: managym/src/flow/proposed_event.rs
     why: Fixed library positions survive simultaneous shuffles
   - path: managym/src/cards/token_renames.rs
     why: Learning compatibility for spell copies and library redirects
-  - path: managym/src/flow/effects.rs
-    why: Exact source ownership of continuous effect durations
-  - path: managym/src/flow/zones.rs
-    why: Two graveyard card arrivals from one meld departure
-  - path: managym/cards/src/sth.rs
-    why: Fling's sacrifice and the counterpart predicate on Wall of Tears
+  - path: managym/cards/tests/cards/dmc.rs
+    why: Dane activates twice through successive name changes
+  - path: managym/cards/tests/cards/tmp.rs
+    why: Shapeshifter retains Giant Growth and passes its trigger on
+  - path: managym/cards/tests/cards/isd.rs
+    why: Olivia's copied activation survives another copy change
+  - path: managym/cards/tests/cards/j25.rs
+    why: Both legal choices for Frontline Heroism's spell copy
+  - path: managym/cards/tests/cards/lea.rs
+    why: Fork keeps the mode and Copy Artifact adds enchantment
   - path: managym/tests/rules/cr_509_blockers.rs
     why: Plain and counterpart-qualified block triggers used by CR 700.1
-  - path: managym/cards/tests/cards/uds.rs
-    why: Required and optional matches in the Splinter example
-  - path: managym/cards/tests/cards/tmp.rs
-    why: Lobotomy searches with and without a name
-  - path: managym/cards/tests/cards/mir.rs
-    why: Gravebane Zombie stays on top after the shuffle
-hide:
-  - path: managym/tests/fixtures/scryfall_cards.json
-    why: Pinned Scryfall card shells verified by conformance
+hide: []

@@ -163,6 +163,34 @@ registered rules and conformance targets and a temporary card target
 with the same scenario bodies and shared helpers. The full card suite,
 Python extension rebuild and pinned pilot remain for Pass 4 and CI.
 
+## Pass 3c first runs
+
+This pass adds The Ever-Changing 'Dane, Unstable Shapeshifter, Quirion
+Elves, and Olivia Voldaren in their debut sets.
+
+| Scope | Tested | Needs | Out of scope |
+| --- | ---: | ---: | ---: |
+| All 278 examples | 117 | 105 | 56 |
+| 144 examples for MTG-589 | 71 | 73 | 0 |
+
+- CR 201.5b #3 activates the Dane twice. Each activation reads the paid
+  sacrifice's last known values, and both copies use the same exact object.
+- CR 707.4 #1 follows Giant Growth through an in-place copy and cleanup.
+- CR 707.9a #1 gives Clone its own color choice and follows its inherited
+  trigger through the next creature entry.
+- CR 707.11 #1 resolves the copied Olivia activation after the Shapeshifter
+  has become Spectral Sailor. The damage, Vampire subtype, and counter still
+  resolve for the original targets and source.
+
+The four scenarios and the ledger guard passed on the first run in the
+registered split debug nextest targets. Set/test registration and unique
+printing IDs then passed. The temporary shell fixture initially overwrote
+Glasspool Mimic's existing face row with a raw two-faced printing. Giving the
+committed fixture rows precedence fixed the overlay. Shell conformance and the
+exhaustive effect-token witness passed on retry. The permanent catalog refresh,
+Python extension rebuild, pinned pilot, and broad acceptance checks remain
+for Pass 4 and CI.
+
 ## MTG-588 split card targets
 
 The first post-sync compile found that the False Demise, Otherworldly Journey,
