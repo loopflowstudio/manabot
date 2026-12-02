@@ -4655,6 +4655,7 @@ impl Game {
         // The caller's decision is still active for an exact tap. Move it into
         // the bonus only when the payer must make a choice.
         let choice = self.produce_tap(player, AutomaticTap::fixed(permanent), Some(start));
+        self.complete_announcement(Announcement::Mana);
         if let Some(before) = before {
             let produced = self.state.players[player.0].mana_pool.total() - before;
             self.mana_capture(player).unwrap().float(produced);
@@ -4671,7 +4672,6 @@ impl Game {
             });
             return None;
         }
-        self.complete_announcement(Announcement::Mana);
         Some(start)
     }
 
@@ -5454,9 +5454,10 @@ impl Game {
         self.run_frame(costs);
     }
 
-    /// Read the paid activation's output once, then finish any suffix before
-    /// publishing its mana choice. The entry choice survives a sacrifice.
+    /// End the activation before evaluating its output or running its suffix
+    /// (CR 401.5, 605.3b). The entry choice survives a sacrifice.
     pub(crate) fn complete_mana_output(&mut self, pending: PendingManaOutput) {
+        self.complete_announcement(Announcement::Mana);
         let PendingManaOutput {
             player,
             source,

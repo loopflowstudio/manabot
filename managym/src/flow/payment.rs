@@ -877,20 +877,18 @@ impl Game {
                 };
                 owed.push(CostComponent::Mana { cost, help });
                 if let Some(loyalty) = ability.loyalty {
-                    let adjustment = match *source {
-                        ActivationSource::Permanent(permanent) => {
-                            self.loyalty_cost_adjustment(player, permanent)
-                        }
-                        ActivationSource::Card(_) => 0,
-                    };
                     owed.push(CostComponent::Loyalty(
-                        loyalty.counter_change(*x) + adjustment,
+                        loyalty.counter_change(*x)
+                            + self.loyalty_cost_adjustment(player, *source, ability),
                     ));
                 }
-                if let Some((kind, count)) = ability.remove_counters {
+                let separate = |(kind, _): &(CounterKind, u16)| {
+                    *kind != CounterKind::Loyalty || ability.loyalty.is_none()
+                };
+                if let Some((kind, count)) = ability.remove_counters.filter(separate) {
                     owed.push(CostComponent::RemoveSourceCounters(kind, i32::from(count)));
                 }
-                if let Some((kind, count)) = ability.add_counters {
+                if let Some((kind, count)) = ability.add_counters.filter(separate) {
                     owed.push(CostComponent::AddCounters(kind, count));
                 }
                 if ability.life_cost > 0 {

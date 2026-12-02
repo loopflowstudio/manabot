@@ -161,11 +161,20 @@ impl Game {
                 let view = self.characteristics(*permanent);
                 let ability = view.activated_abilities.get(*ability_index)?;
                 if let Some(cost) = ability.loyalty {
-                    let adjustment = self.loyalty_cost_adjustment(*player, *permanent);
+                    let adjustment = self.loyalty_cost_adjustment(
+                        *player,
+                        ActivationSource::Permanent(*permanent),
+                        ability,
+                    );
                     let cost = match cost {
                         _ if adjustment == 0 => cost.to_string(),
                         crate::state::card::LoyaltyCost::Fixed(value) => {
-                            format!("[{:+}]", i32::from(value) + adjustment)
+                            let delta = i32::from(value) + adjustment;
+                            if delta == 0 {
+                                "[0]".to_string()
+                            } else {
+                                format!("[{delta:+}]")
+                            }
                         }
                         crate::state::card::LoyaltyCost::MinusX => format!("[−X {adjustment:+}]"),
                     };

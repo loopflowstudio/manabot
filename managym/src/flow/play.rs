@@ -42,6 +42,7 @@ use crate::{
         game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},
         mana::{ManaCost, SpellSnapshot, SpendingContext, SpendingObject},
         payment::PaymentReceipt,
+        permanent::CounterKind,
         predicate::{CardPredicate, GraveyardArrival},
         stack_object::ActivatedAbilityOnStack,
         subtype::CreatureTypes,
@@ -1901,21 +1902,38 @@ impl Game {
         })
     }
 
-    pub(super) fn loyalty_cost_adjustment(&self, player: PlayerId, source: PermanentId) -> i32 {
-        self.with_layer_board(|board| {
-            let adjustment = board.play_rules[player.0].loyalty_adjustment;
-            if adjustment != 0
-                && board.get(source).is_some_and(|view| {
-                    view.types
-                        .types
-                        .contains(&crate::state::card::CardType::Planeswalker)
-                })
-            {
-                adjustment
-            } else {
-                0
-            }
-        })
+    /// CR 606.5 combines the printed symbol, additional loyalty costs and
+    /// continuous modifiers into one signed cost. This is its offset at any X.
+    pub(super) fn loyalty_cost_adjustment(
+        &self,
+        player: PlayerId,
+        source: ActivationSource,
+        ability: &ActivatedAbilityDefinition,
+    ) -> i32 {
+        let source_counters = |cost: Option<(CounterKind, u16)>| {
+            cost.filter(|(kind, _)| *kind == CounterKind::Loyalty)
+                .map_or(0, |(_, count)| i32::from(count))
+        };
+        let additional =
+            source_counters(ability.add_counters) - source_counters(ability.remove_counters);
+        let ActivationSource::Permanent(source) = source else {
+            return additional;
+        };
+        additional
+            + self.with_layer_board(|board| {
+                let adjustment = board.play_rules[player.0].loyalty_adjustment;
+                if adjustment != 0
+                    && board.get(source).is_some_and(|view| {
+                        view.types
+                            .types
+                            .contains(&crate::state::card::CardType::Planeswalker)
+                    })
+                {
+                    adjustment
+                } else {
+                    0
+                }
+            })
     }
 
     pub(super) fn can_pay_ability_counters(
@@ -1925,7 +1943,7 @@ impl Game {
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
         let adjustment = if ability.loyalty.is_some() {
-            self.loyalty_cost_adjustment(player, permanent)
+            self.loyalty_cost_adjustment(player, ActivationSource::Permanent(permanent), ability)
         } else {
             0
         };
@@ -1945,8 +1963,12 @@ impl Game {
             self.state.permanents[permanent]
                 .as_ref()
                 .expect("activation source")
-                .available_loyalty(ability)
-                + self.loyalty_cost_adjustment(player, permanent)
+                .counter_count(CounterKind::Loyalty)
+                + self.loyalty_cost_adjustment(
+                    player,
+                    ActivationSource::Permanent(permanent),
+                    ability,
+                )
         } else {
             i32::from(u8::MAX)
         };

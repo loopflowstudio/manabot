@@ -304,10 +304,70 @@ fn sacrifice_colossus_for_mana(
     colossus
 }
 
+fn assert_library_top_visibility(s: &crate::support::game::Scenario, visible: bool) {
+    use crate::support::inspect::library_top;
+    use managym::{
+        agent::observation::Observation, possible_worlds::PossibleWorldSpace,
+        state::game_object::PlayerId,
+    };
+
+    let owner = PlayerId(0);
+    let top = library_top(s, owner.0);
+    let id = s.game().state[top].id.0 as i32;
+    let definition = s.game().state[top].definition_id.0;
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let view = Observation::for_player(s.game(), viewer);
+        let (cards, known) = if owner == viewer {
+            (&view.agent_cards, &view.agent.known_library)
+        } else {
+            (&view.opponent_cards, &view.opponent.known_library)
+        };
+        assert_eq!(
+            cards
+                .iter()
+                .filter(|card| card.zone == ZoneType::Library)
+                .map(|card| card.id)
+                .collect::<Vec<_>>(),
+            visible.then_some(id).as_slice(),
+        );
+        assert_eq!(known.get(&0).copied(), visible.then_some(definition));
+    }
+
+    // The payer may sample at all these boundaries, including their own
+    // in-flight spell. Both samplers use the same viewer evidence.
+    let space = PossibleWorldSpace::for_viewer(s.game(), owner);
+    let mut sampled_top = false;
+    let mut materialized_top = false;
+    for seed in [19, 41, 69] {
+        let mut sampled = s.game().clone();
+        sampled.determinize(owner, seed).unwrap();
+        let exact = space
+            .materialize(s.game(), &space.worlds()[0], seed)
+            .unwrap();
+        let keeps_top = |game: &managym::flow::game::Game| {
+            game.state.zones.top(ZoneType::Library, owner) == Some(top)
+        };
+        if visible {
+            assert!(keeps_top(&sampled));
+            assert!(keeps_top(&exact));
+        }
+        sampled_top |= !keeps_top(&sampled);
+        materialized_top |= !keeps_top(&exact);
+    }
+    if !visible {
+        assert!(sampled_top);
+        assert!(materialized_top);
+    }
+}
+
 #[test]
-fn cr_401_5_melek_hides_a_new_top_until_mana_activation_finishes() {
-    use crate::support::{game::pin_top, inspect::library_top, play::choose};
-    use managym::{agent::observation::Observation, state::game_object::PlayerId};
+fn cr_401_5_melek_reveals_a_new_top_when_mana_activation_costs_are_paid() {
+    use crate::support::{
+        game::pin_top,
+        inspect::library_top,
+        play::{choose, choose_mode},
+    };
+    use managym::search_state::witness;
 
     for nested in [false, true] {
         let mut s = five_color_unfunded_setup(&[
@@ -330,26 +390,21 @@ fn cr_401_5_melek_hides_a_new_top_until_mana_activation_finishes() {
         );
         let new_top = library_top(&s, 0);
         assert_ne!(new_top, old_top);
-        let hidden = |s: &crate::support::game::Scenario| {
-            for viewer in [PlayerId(0), PlayerId(1)] {
-                let view = Observation::for_player(s.game(), viewer);
-                assert!(view
-                    .agent_cards
-                    .iter()
-                    .chain(&view.opponent_cards)
-                    .all(|card| card.zone != ZoneType::Library));
+        assert_library_top_visibility(&s, !nested);
+        let mut fork = s.clone();
+        fork.restore(&s.snapshot());
+        assert_eq!(witness(s.game()), witness(fork.game()));
+        for s in [&mut s, &mut fork] {
+            // Pick the Colossus's output. If the Prism was activated, this
+            // pays its fee and the next prompt is the Prism's own output.
+            choose_mode(s, 2);
+            assert_library_top_visibility(s, true);
+            if nested {
+                choose_mode(s, 2);
+                assert_library_top_visibility(s, true);
             }
-        };
-        hidden(&s);
-        choose(&mut s, |action| matches!(action, Action::ChooseMode { .. }));
-        if nested {
-            hidden(&s);
-            choose(&mut s, |action| matches!(action, Action::ChooseMode { .. }));
         }
-        let opponent = Observation::for_player(s.game(), PlayerId(1));
-        assert!(opponent.opponent_cards.iter().any(|card| {
-            card.zone == ZoneType::Library && card.id == s.game().state[new_top].id.0 as i32
-        }));
+        assert_eq!(witness(s.game()), witness(fork.game()));
     }
 }
 
@@ -360,10 +415,7 @@ fn cr_401_5_mana_activation_during_cast_leaves_its_new_top_hidden() {
         inspect::{has_action, library_top},
         play::{choose, choose_mode, pay_rest},
     };
-    use managym::{
-        agent::observation::Observation,
-        state::game_object::{PlayerId, Target},
-    };
+    use managym::state::game_object::{PlayerId, Target};
 
     let mut s = five_color_unfunded_setup(&[
         "Melek, Izzet Paragon",
@@ -389,28 +441,7 @@ fn cr_401_5_mana_activation_during_cast_leaves_its_new_top_hidden() {
     );
     let new_top = library_top(&s, 0);
     assert_ne!(new_top, old_top);
-    let hidden = |s: &crate::support::game::Scenario| {
-        let view = Observation::for_player(s.game(), PlayerId(1));
-        assert!(view
-            .opponent_cards
-            .iter()
-            .all(|card| card.zone != ZoneType::Library));
-        assert!(!view.opponent.known_library.contains_key(&0));
-    };
-    hidden(&s);
-    let mut sampled = Vec::new();
-    for seed in [19, 41, 69] {
-        let mut branch = s.game().clone();
-        branch.determinize(PlayerId(0), seed).unwrap();
-        sampled.push(
-            branch
-                .state
-                .zones
-                .top(ZoneType::Library, PlayerId(0))
-                .unwrap(),
-        );
-    }
-    assert!(sampled.into_iter().any(|top| top != new_top));
+    assert_library_top_visibility(&s, false);
 
     let snapshot = s.snapshot();
     let witness = managym::search_state::witness(s.game());
@@ -420,16 +451,14 @@ fn cr_401_5_mana_activation_during_cast_leaves_its_new_top_hidden() {
     fork.restore(&snapshot);
     for s in [&mut s, &mut fork] {
         choose_mode(s, 2);
-        hidden(s);
+        assert_library_top_visibility(s, false);
         assert!(has_action(s, |action| matches!(
             action,
             Action::ActivateAbility { .. }
         )));
         pay_rest(s);
-        let view = Observation::for_player(s.game(), PlayerId(1));
-        assert!(view.opponent_cards.iter().any(|card| {
-            card.zone == ZoneType::Library && card.id == s.game().state[new_top].id.0 as i32
-        }));
+        assert_eq!(library_top(s, 0).slot(), new_top.slot());
+        assert_library_top_visibility(s, true);
     }
     assert_eq!(
         managym::search_state::witness(s.game()),

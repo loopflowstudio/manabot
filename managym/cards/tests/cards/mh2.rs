@@ -88,7 +88,7 @@ fn cr_606_5_locked_loyalty_cost_survives_carth_changing_control_or_leaving() {
         },
     };
 
-    for printed in [-1, -3] {
+    for (printed, removed, delta) in [(-3, 1, -1), (-1, 2, 0)] {
         let mut s = five_color_unfunded_setup(&["Carth the Lion", "Chandra, Flameshaper"]);
         let carth = s.force_permanent_on_battlefield(0, "Carth the Lion");
         let walker = s.force_permanent_on_battlefield(0, "Chandra, Flameshaper");
@@ -102,11 +102,10 @@ fn cr_606_5_locked_loyalty_cost_survives_carth_changing_control_or_leaving() {
             mana_cost: ManaCost::parse("{R}"),
             discard_card: true,
             add_counters: Some((CounterKind::Loyalty, 2)),
-            remove_counters: Some((CounterKind::Loyalty, 1)),
+            remove_counters: Some((CounterKind::Loyalty, removed)),
             ..Default::default()
         }];
         activate(&mut s, walker, 0);
-        let delta = i32::from(printed) + 1;
         let Some(PendingChoice::Pay { payment, .. }) = &s.game().pending_choice else {
             panic!("expected locked mana payment");
         };
@@ -143,13 +142,107 @@ fn cr_606_5_locked_loyalty_cost_survives_carth_changing_control_or_leaving() {
                     .as_ref()
                     .unwrap()
                     .counter_count(CounterKind::Loyalty),
-                5 + delta - 1 + 2
+                5 + delta
             );
             assert!(s.game_mut().drain_events().iter().any(|event| matches!(
                 event,
                 GameEvent::LoyaltyAbilityActivated { counters_removed, .. }
-                    if *counters_removed == (-delta) as u32
+                    if *counters_removed == delta.unsigned_abs()
             )));
         }
+    }
+}
+
+#[test]
+fn cr_606_5_combined_loyalty_cost_sets_offers_and_trigger_thresholds() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{card_of, hand, has_action, top_activation},
+        play::{activate, choose_mode, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::event::GameEvent,
+        state::{
+            card::{ActivatedAbilityDefinition, LoyaltyCost},
+            permanent::CounterKind,
+        },
+    };
+
+    for (symbol, starting, removed, delta) in [
+        (LoyaltyCost::Fixed(-3), 2, 1, -1),
+        (LoyaltyCost::Fixed(-1), 1, 2, 0),
+        (LoyaltyCost::MinusX, 2, 1, -1),
+    ] {
+        let mut s = five_color_setup(&[
+            "Carth the Lion",
+            "Chandra, Flameshaper",
+            "Way of the Mind Sculptor",
+        ]);
+        s.force_permanent_on_battlefield(0, "Carth the Lion");
+        s.force_permanent_on_battlefield(0, "Way of the Mind Sculptor");
+        let walker = s.force_permanent_on_battlefield(0, "Chandra, Flameshaper");
+        let object = card_of(&s, walker);
+        set_counters(&mut s, walker, CounterKind::Loyalty, starting);
+        s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            loyalty: Some(symbol),
+            add_counters: Some((CounterKind::Loyalty, 2)),
+            remove_counters: Some((CounterKind::Loyalty, removed)),
+            ..Default::default()
+        }];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offered = |a: &Action| {
+            matches!(
+                a,
+                Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == walker
+            )
+        };
+        assert!(has_action(&s, offered));
+        s.game_mut().drain_events();
+        let cards = hand(&s, 0).len();
+        activate(&mut s, walker, 0);
+        if symbol == LoyaltyCost::MinusX {
+            let values = s
+                .action_space()
+                .actions
+                .iter()
+                .filter_map(|action| match action {
+                    Action::ChooseMode { mode, .. } => Some(*mode),
+                    _ => None,
+                });
+            assert_eq!(values.collect::<Vec<_>>(), [0, 1, 2, 3, 4]);
+            choose_mode(&mut s, 3);
+        }
+        assert_eq!(top_activation(&s).loyalty_change, Some(delta));
+        assert_eq!(
+            s.game().state.permanents[walker]
+                .as_ref()
+                .unwrap()
+                .counter_count(CounterKind::Loyalty),
+            starting + delta
+        );
+        let events = s.game_mut().drain_events();
+        assert!(!events.iter().any(|event| matches!(
+            event,
+            GameEvent::CountersPut { permanent, kind: CounterKind::Loyalty, .. }
+                if *permanent == walker
+        )));
+        assert_eq!(
+            events
+                .iter()
+                .filter_map(|event| match event {
+                    GameEvent::LoyaltyAbilityActivated {
+                        source_object,
+                        counters_removed,
+                        ..
+                    } if *source_object == object => Some(*counters_removed),
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            [delta.unsigned_abs()]
+        );
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), cards);
+        assert!(!has_action(&s, offered));
     }
 }

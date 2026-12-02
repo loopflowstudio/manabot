@@ -2609,7 +2609,6 @@ impl Game {
             *caller = resume.take();
             Some(bonus)
         } else {
-            self.complete_announcement(Announcement::Mana);
             resume.take()
         };
         if let Some(next) = next {
