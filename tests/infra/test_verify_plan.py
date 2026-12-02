@@ -1,4 +1,5 @@
 from importlib.machinery import EXTENSION_SUFFIXES
+from importlib.metadata import Distribution
 import json
 import os
 from pathlib import Path
@@ -63,11 +64,7 @@ def test_slot_admission_selects_rust_slot_and_python_snapshot_checks(
     (slots,) = plan.rust
     assert slots.package == "managym-engine"
     assert slots.target == ("--lib",)
-    assert "slot_load_adapters_preserve_write_and_result_order" in slots.filterset
-    assert (
-        "fresh_setups_commit_only_after_admission_and_persist_on_the_slot"
-        in slots.filterset
-    )
+    assert slots.required_tests == verify_plan.VECTOR_SLOT_TESTS
     assert verify_plan.VECTOR_SNAPSHOTS in plan.python
     assert plan.extension_command() is not None
     assert plan.wider == ()
@@ -111,12 +108,80 @@ def test_extension_build_follows_python_selection(
     assert (plan.extension_command() is not None) == builds_extension
 
 
+CARD_SOURCE = "managym/cards/src/lea.rs"
+CARD_TEST = "managym/cards/tests/cards/lea.rs"
+CARD_TARGET = "managym/cards/tests/h_l.rs"
+
+
 @pytest.mark.parametrize(
-    "path", ("managym/cards/src/reprints.tsv", "content/semantic/current/setups.json")
+    ("paths", "filterset"),
+    (
+        ((CARD_SOURCE,), "test(/^(lea)::/)"),
+        ((CARD_TEST,), "test(/^(lea)::/)"),
+        ((CARD_SOURCE, CARD_TEST), "test(/^(lea)::/)"),
+        ((CARD_SOURCE, "managym/cards/src/ice.rs"), "test(/^(ice|lea)::/)"),
+        ((CARD_SOURCE, CARD_TEST, CARD_TARGET), "binary(=h_l)"),
+        (("managym/cards/sets/h_l/src/lib.rs",), "binary(=h_l)"),
+    ),
 )
-def test_embedded_data_diff_attempts_build_before_checks(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch, path: str
+def test_card_edits_run_the_mounted_target(
+    paths: tuple[str, ...], filterset: str
 ) -> None:
+    plan = verify_plan.build_plan(
+        Path(verify_plan.__file__).resolve().parents[1], paths
+    )
+
+    assert plan.rust == (
+        verify_plan.RustCheck("managym-cards", ("--test", "h_l"), filterset),
+    )
+    assert plan.wider == plan.notes == plan.python == ()
+    assert plan.extension_command() is None
+
+
+def test_unmounted_card_test_selects_registration(tmp_path: Path) -> None:
+    path = "managym/cards/tests/cards/new_set.rs"
+    test = tmp_path / path
+    test.parent.mkdir(parents=True)
+    test.touch()
+    plan = verify_plan.build_plan(tmp_path, (path,))
+
+    (check,) = plan.rust
+    assert check.package == "managym-cards"
+    assert check.target == ("--test", "catalog")
+    assert check.filterset == (
+        "test(=definitions::every_set_file_is_registered_and_every_card_test_file_is_mounted)"
+    )
+    assert plan.notes == (f"No card test target mounts {path}",)
+    assert plan.wider == plan.python == ()
+
+
+def test_state_and_card_edits_include_card_and_shared_checks() -> None:
+    state = "managym/state/src/player.rs"
+    plan = verify_plan.build_plan(
+        Path(verify_plan.__file__).resolve().parents[1], (CARD_SOURCE, state)
+    )
+
+    assert plan.wider == (state,)
+    assert {check.target for check in plan.rust} >= {
+        ("--test", "h_l"),
+        ("--test", "rules_tests"),
+        ("--test", "conformance_tests"),
+    }
+    assert plan.extension_command() is not None
+
+
+def test_card_printings_data_selects_catalog_without_a_python_build(
+    tmp_path: Path,
+) -> None:
+    plan = verify_plan.build_plan(tmp_path, ("managym/cards/src/reprints.tsv",))
+    assert plan.rust == (verify_plan.rust_binary("catalog", "managym-cards"),)
+    assert plan.extension_command() is None
+
+
+def test_embedded_data_diff_attempts_build_before_checks(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = "content/semantic/current/setups.json"
     data = checkout / path
     data.parent.mkdir(parents=True, exist_ok=True)
     data.write_text("original contents\n")
@@ -135,26 +200,34 @@ def test_embedded_data_diff_attempts_build_before_checks(
     assert failure.value.returncode == 101
 
 
-@pytest.mark.parametrize("widened", (False, True))
+@pytest.mark.parametrize(
+    "paths",
+    (
+        ("managym/src/agent/vector_env.rs",),
+        ("managym/src/agent/vector_env/slots.rs",),
+        (
+            "managym/src/agent/vector_env.rs",
+            "managym/src/agent/vector_env/slots.rs",
+            "managym/state/src/player.rs",
+        ),
+    ),
+)
 @pytest.mark.parametrize("missing_slot", (False, True))
 def test_required_rust_tests_are_checked_in_the_selected_inventory(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    widened: bool,
+    paths: tuple[str, ...],
     missing_slot: bool,
 ) -> None:
-    paths = ("managym/src/agent/vector_env/slots.rs",)
-    if widened:
-        paths += ("managym/src/agent/vector_env.rs",)
-    (slots,) = verify_plan.build_plan(tmp_path, paths).rust
-    assert slots.filterset == (
-        verify_plan.VECTOR.filterset if widened else verify_plan.VECTOR_SLOTS.filterset
+    (slots,) = (
+        check
+        for check in verify_plan.build_plan(tmp_path, paths).rust
+        if check.package == "managym-engine" and check.target == ("--lib",)
     )
     plan = verify_plan.VerificationPlan(paths, (), (slots,), ())
     first, second = verify_plan.VECTOR_SLOT_TESTS
     selected = [first] if missing_slot else [first, second]
-    if widened:
-        selected.append("agent::vector_env::tests::another_vector_test")
+    selected.append("agent::vector_env::tests::another_vector_test")
     commands: list[tuple[str, ...]] = []
 
     def list_tests(
@@ -283,6 +356,8 @@ def test_pass_reuse_requires_same_tree_and_extension(
     checkout: Path, extension: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("PYTHONHASHSEED", raising=False)
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    monkeypatch.setattr(verify_plan, "distributions", lambda: ())
     (checkout / "scripts").mkdir()
     (checkout / "scripts/verify_plan.py").touch()
     built = b"before"
@@ -331,6 +406,81 @@ def test_pass_reuse_requires_same_tree_and_extension(
     monkeypatch.setenv("PYTHONHASHSEED", "42")
     verify_plan.run(checkout, "HEAD")
     assert calls == 4
+
+
+@pytest.mark.usefixtures("current_extension")
+def test_outside_pythonpath_reruns_pytest_after_companion_edit(
+    checkout: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    companion = tmp_path_factory.mktemp("verify-companion")
+    module = companion / "verify_plan_companion.py"
+    module.write_text("VALUE = 1\n")
+    monkeypatch.setenv("PYTHONPATH", os.path.relpath(companion, checkout))
+    monkeypatch.setattr(verify_plan, "distributions", lambda: ())
+
+    test_dir = checkout / "tests"
+    test_dir.mkdir()
+    (test_dir / "test_companion.py").write_text(
+        "from verify_plan_companion import VALUE\n\n"
+        "def test_companion() -> None:\n"
+        "    assert VALUE == 1\n"
+    )
+    receipt = checkout / ".cache/verify-plan.json"
+    verify_plan.run(checkout, "HEAD")
+    first = json.loads(receipt.read_text())
+    verify_plan.run(checkout, "HEAD")
+    repeat = json.loads(receipt.read_text())
+    assert repeat["key"] == first["key"]
+    assert repeat["inputs"]["outside_python"]
+    assert not repeat["reused"]
+
+    module.write_text("VALUE = 200\n")
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        verify_plan.run(checkout, "HEAD")
+    assert failure.value.returncode == 1
+    assert not receipt.exists()
+
+
+@pytest.mark.usefixtures("current_extension")
+@pytest.mark.parametrize("outside", (False, True))
+def test_editable_source_location_controls_reuse(
+    checkout: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    outside: bool,
+) -> None:
+    companion = tmp_path_factory.mktemp("verify-editable") if outside else checkout
+    source = companion / "editable source"
+    source.mkdir()
+    (checkout / "scripts").mkdir()
+    (checkout / "scripts/verify_plan.py").touch()
+    metadata = tmp_path_factory.mktemp("verify-site") / "companion-1.dist-info"
+    metadata.mkdir()
+    (metadata / "METADATA").write_text("Name: companion\nVersion: 1\n")
+    (metadata / "direct_url.json").write_text(
+        json.dumps({"url": source.as_uri(), "dir_info": {"editable": True}})
+    )
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    monkeypatch.setattr(
+        verify_plan, "distributions", lambda: (Distribution.at(metadata),)
+    )
+    calls = 0
+
+    def execute(
+        root: Path, plan: verify_plan.VerificationPlan, env: dict[str, str]
+    ) -> None:
+        nonlocal calls
+        calls += 1
+
+    monkeypatch.setattr(verify_plan, "execute_plan", execute)
+    verify_plan.run(checkout, "HEAD")
+    verify_plan.run(checkout, "HEAD")
+    result = json.loads((checkout / ".cache/verify-plan.json").read_text())
+    assert result["inputs"]["outside_python"] is outside
+    assert result["reused"] is not outside
+    assert calls == (2 if outside else 1)
 
 
 def test_empty_plan_leaves_no_receipt(checkout: Path) -> None:

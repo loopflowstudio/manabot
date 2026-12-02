@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, dataclass, replace
+from collections import defaultdict
+from dataclasses import asdict, dataclass
 import fcntl
 import hashlib
 from importlib.machinery import PathFinder
-from importlib.metadata import distributions
+from importlib.metadata import Distribution, distributions
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,7 @@ import sysconfig
 from tempfile import TemporaryDirectory
 import time
 from typing import Literal
+from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
@@ -64,6 +66,7 @@ class VerificationPlan:
     wider: tuple[str, ...]
     rust: tuple[RustCheck, ...]
     python: tuple[str, ...]
+    notes: tuple[str, ...] = ()
 
     def extension_command(self) -> tuple[str, ...] | None:
         if not self.python:
@@ -103,11 +106,10 @@ VECTOR_SLOT_TESTS = (
     "agent::vector_env::tests::slot_load_adapters_preserve_write_and_result_order",
     "agent::vector_env::tests::fresh_setups_commit_only_after_admission_and_persist_on_the_slot",
 )
-VECTOR_SLOTS = engine_tests(
-    " | ".join(f"test(={name})" for name in VECTOR_SLOT_TESTS),
+VECTOR = engine_tests(
+    "test(~agent::vector_env::tests::)",
     required_tests=VECTOR_SLOT_TESTS,
 )
-VECTOR = engine_tests("test(~agent::vector_env::tests::)")
 VECTOR_SNAPSHOTS = "tests/env/test_vector_snapshot_slots.py"
 NATIVE_CAPACITIES = "tests/verify/test_native_buffer_capacities.py"
 BROAD_RUST = (rust_binary("rules_tests"), rust_binary("conformance_tests"), VECTOR)
@@ -117,30 +119,110 @@ BROAD_PYTHON = (
     "tests/infra/test_ci_selection.py",
     "tests/model/test_prepare_rows.py",
 )
+CARD_ROOT = Path("managym/cards")
+CARD_PACKAGE = "managym-cards"
+CARD_REGISTRATION = (
+    "definitions::every_set_file_is_registered_and_every_card_test_file_is_mounted"
+)
+
+
+def mounted_modules(source: Path, prefix: str) -> dict[str, str]:
+    # The catalog registration test requires these explicit path attributes.
+    return dict(
+        re.findall(
+            rf'^\s*#\[path = "{re.escape(prefix)}(\w+)\.rs"\]\s*mod (\w+);',
+            source.read_text(),
+            flags=re.MULTILINE,
+        )
+    )
+
+
+def card_checks(
+    root: Path, paths: list[Path]
+) -> tuple[set[RustCheck], tuple[str, ...]]:
+    cards = root / CARD_ROOT
+    set_owners = {
+        name: source.parents[1].name
+        for source in cards.glob("sets/*/src/lib.rs")
+        for name in mounted_modules(source, "../../../src/")
+    }
+    mounts: dict[str, dict[str, str]] = defaultdict(dict)
+    for target in (cards / "tests").glob("*.rs"):
+        for name, module in mounted_modules(target, "cards/").items():
+            mounts[name][target.stem] = module
+
+    whole: set[str] = set()
+    modules: dict[str, set[str]] = defaultdict(set)
+    notes = []
+    for path in paths:
+        parts = path.relative_to(CARD_ROOT).parts
+        name = path.stem
+        is_card_test = path.suffix == ".rs" and parts[:-1] == ("tests", "cards")
+        is_set_source = (
+            path.suffix == ".rs" and parts[:-1] == ("src",) and name in set_owners
+        )
+        if is_card_test or is_set_source:
+            if name in mounts:
+                for target, module in mounts[name].items():
+                    modules[target].add(module)
+            elif is_card_test:
+                owner = set_owners.get(name)
+                expected = f" (expected tests/{owner}.rs)" if owner else ""
+                notes.append(f"No card test target mounts {path}{expected}")
+            else:
+                whole.add("catalog")
+        elif (
+            path.suffix == ".rs"
+            and parts[:-1] == ("tests",)
+            and (root / path).is_file()
+        ):
+            whole.add(name)
+        elif parts[:1] == ("sets",) and len(parts) >= 3:
+            target = parts[1]
+            whole.add(
+                target if (cards / "tests" / f"{target}.rs").is_file() else "catalog"
+            )
+        else:
+            whole.add("catalog")
+
+    checks = {rust_binary(target, CARD_PACKAGE) for target in whole}
+    filters = {
+        target: [f"test(/^({'|'.join(sorted(names))})::/)"]
+        for target, names in modules.items()
+        if target not in whole
+    }
+    if notes and "catalog" not in whole:
+        filters.setdefault("catalog", []).append(f"test(={CARD_REGISTRATION})")
+    checks.update(
+        RustCheck(CARD_PACKAGE, ("--test", target), " | ".join(parts))
+        for target, parts in filters.items()
+    )
+    return checks, tuple(notes)
 
 
 def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     rust: set[RustCheck] = set()
     python: set[str] = set()
+    cards: list[Path] = []
     wider = []
     for path in changed:
-        parts = Path(path).parts
+        file = Path(path)
         if path.startswith("scratch/") or path == "docs/development.md":
             continue
-        if path in {
+        if file.is_relative_to(CARD_ROOT):
+            cards.append(file)
+        elif path in {
+            "managym/src/agent/vector_env.rs",
             "managym/src/agent/vector_env/slots.rs",
             "managym/src/python/vector_env_bindings.rs",
         }:
-            rust.add(VECTOR_SLOTS)
-            python.update((VECTOR_SNAPSHOTS, NATIVE_CAPACITIES))
-        elif path == "managym/src/agent/vector_env.rs":
             rust.add(VECTOR)
             python.update((VECTOR_SNAPSHOTS, NATIVE_CAPACITIES))
         elif path == "managym/src/python/bindings.rs":
             python.update((VECTOR_SNAPSHOTS, "tests/env/test_game_snapshot.py"))
         elif path.startswith("managym/src/agent/observation_"):
             rust.add(engine_tests("test(~agent::observation_)"))
-            rust.add(rust_binary("observability", "managym-cards"))
+            rust.add(rust_binary("observability", CARD_PACKAGE))
             python.update(
                 ("tests/env/test_named_observation_layout.py", NATIVE_CAPACITIES)
             )
@@ -160,24 +242,13 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             )
         elif path.startswith("managym/tests/rules/"):
             rust.add(rust_binary("rules_tests"))
-        elif (
-            re.fullmatch(r"managym/(cards/)?tests/\w+\.rs", path)
-            and (root / path).is_file()
-        ):
-            package = "managym-cards" if parts[1] == "cards" else "managym"
-            rust.add(rust_binary(Path(path).stem, package))
-        elif (
-            parts[:3] == ("managym", "cards", "sets")
-            and len(parts) >= 6
-            and parts[4] == "src"
-            and (root / "managym/cards/tests" / f"{parts[3]}.rs").is_file()
-        ):
-            rust.add(rust_binary(parts[3], "managym-cards"))
+        elif re.fullmatch(r"managym/tests/\w+\.rs", path) and (root / path).is_file():
+            rust.add(rust_binary(file.stem))
         elif path == "scripts/verify_plan.py":
             python.add("tests/infra/test_verify_plan.py")
         elif (
             path.startswith("tests/")
-            and re.fullmatch(r"test_.*\.py", parts[-1])
+            and re.fullmatch(r"test_.*\.py", file.name)
             and (root / path).is_file()
         ):
             python.add(path)
@@ -189,15 +260,20 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     if wider:
         rust.update(BROAD_RUST)
         python.update(BROAD_PYTHON)
-    if VECTOR in rust and VECTOR_SLOTS in rust:
-        rust.remove(VECTOR_SLOTS)
-        rust.remove(VECTOR)
-        rust.add(replace(VECTOR, required_tests=VECTOR_SLOTS.required_tests))
+    notes = ()
+    if cards:
+        checks, notes = card_checks(root, cards)
+        rust.update(
+            check
+            for check in checks
+            if rust_binary(check.target[1], CARD_PACKAGE) not in rust
+        )
     return VerificationPlan(
         changed,
         tuple(wider),
         tuple(sorted(rust, key=RustCheck.command)),
         tuple(sorted(python)),
+        notes,
     )
 
 
@@ -301,6 +377,26 @@ def rust_toolchain(root: Path, env: dict[str, str]) -> dict[str, object]:
     }
 
 
+def outside_editable(root: Path, distribution: Distribution) -> bool:
+    direct_url = distribution.read_text("direct_url.json")
+    if direct_url is None:
+        return False
+    try:
+        origin = json.loads(direct_url)
+        if not origin.get("dir_info", {}).get("editable"):
+            return False
+        url = urlsplit(origin["url"])
+    except (AttributeError, KeyError, TypeError, ValueError):
+        # Unreadable metadata leaves no reliable source location for reuse.
+        return True
+    return (
+        url.scheme != "file"
+        or url.netloc not in {"", "localhost"}
+        or not url.path.startswith("/")
+        or not Path(unquote(url.path)).resolve().is_relative_to(root)
+    )
+
+
 def receipt_inputs(
     root: Path, plan: VerificationPlan, env: dict[str, str]
 ) -> dict[str, object]:
@@ -320,8 +416,19 @@ def receipt_inputs(
         }
         and not name.startswith(("CODEX_", "LF_", "LOOPFLOW_", "REX_"))
     }
+    checkout = root.resolve()
+    packages = list(distributions()) if plan.python else []
+    # The environment and package versions do not capture mutable sources
+    # outside the checkout. Resolve relative paths as pytest sees them.
+    outside_python = bool(plan.python) and (
+        any(
+            not (checkout / path).resolve().is_relative_to(checkout)
+            for path in env.get("PYTHONPATH", "").split(os.pathsep)
+        )
+        or any(outside_editable(checkout, dist) for dist in packages)
+    )
     return {
-        "worktree": str(root.resolve()),
+        "worktree": str(checkout),
         "git_directory": os.fsdecode(
             git(root, "rev-parse", "--absolute-git-dir").rstrip(b"\n")
         ),
@@ -335,9 +442,8 @@ def receipt_inputs(
             "version": sys.version,
             "prefix": sys.prefix,
         },
-        "packages": sorted((dist.name, dist.version) for dist in distributions())
-        if plan.python
-        else [],
+        "packages": sorted((dist.name, dist.version) for dist in packages),
+        "outside_python": outside_python,
         "extension": native_extension(root) if plan.python else None,
         "rust": rust_toolchain(root, env) if plan.rust else None,
     }
@@ -429,6 +535,8 @@ def run(root: Path, base: str | None) -> None:
         prior_key = previous_key(receipt)
         receipt.unlink(missing_ok=True)
         plan = build_plan(root, changed_paths(root, base))
+        for note in plan.notes:
+            print(note, flush=True)
         if not (plan.rust or plan.python):
             print("No local checks selected.")
             return
@@ -450,7 +558,12 @@ def run(root: Path, base: str | None) -> None:
                     "The dev build produced no importable managym extension."
                 )
         key = json_digest(inputs)
-        reused = prior_key == key
+        reused = prior_key == key and not inputs["outside_python"]
+        if prior_key == key and not reused:
+            print(
+                "Running checks again because Python can import from outside the checkout.",
+                flush=True,
+            )
         if not reused:
             execute_plan(root, plan, env)
             current = build_plan(root, changed_paths(root, base))
@@ -493,6 +606,7 @@ def main() -> int:
                     {
                         "changed": plan.changed,
                         "wider": plan.wider,
+                        "notes": plan.notes,
                         "cargo_build_jobs": 2,
                         "build_extension": plan.extension_command(),
                         "rust": [

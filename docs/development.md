@@ -147,10 +147,16 @@ uv run --no-sync python scripts/verify_plan.py run
 The default base is the merge base of `HEAD` and `origin/main`. Pass
 `--base HEAD` for worktree edits or `--base <commit>` to include a specific
 committed pass. The plan includes staged, unstaged and non-ignored untracked
-files. A slot-admission change selects the Rust slot-load checks and Python
-vector snapshot and capacity tests. Lockfiles, shared types and paths outside
-the focused mappings add representative rules, conformance and Python checks.
-The full suites run at the CI gate.
+files. Card set files and their behavior tests select the mounted module in the
+card test target. An edited test root selects its whole binary. An unmounted
+card test selects the catalog registration check and prints the missing mount.
+Card-only plans run Rust checks.
+[Card test roots](../managym/cards/tests/cards/README.md#test-roots)
+
+Vector changes select the vector test module, including both required slot-load
+regressions, and Python snapshot and capacity tests. Lockfiles, shared types and
+paths outside the focused mappings add representative rules, conformance and
+Python checks. The full suites run at the CI gate.
 
 Every plan that selects Python checks first builds a dev wheel with Maturin in
 the prepared uv environment. Cargo checks the native build's inputs, including
@@ -166,8 +172,9 @@ whether a result was reused. Reuse requires the same checkout, source tree,
 plan and runtime inputs. These include the extension digest and interpreter
 for Python checks, and the Rust toolchain, Cargo configuration, default
 features and test profile for Rust checks. Failed builds, failed or interrupted
-checks, and empty plans leave no passing receipt. A receipt belongs to its
-worktree.
+checks, and empty plans leave no passing receipt. A Python plan runs again when
+`PYTHONPATH` or editable install metadata points outside the checkout. Passing
+runs still write a receipt for that worktree.
 
 ### Targeted checks
 
