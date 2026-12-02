@@ -235,11 +235,33 @@ repeated misses.
 
 ## Next
 
-- **Pass 18:** findings 1, 3 and 4 — spell on the stack at announcement
-  with origin zone, permissive placement bound, completable attachment
-  sets; directed tests from each repro plus controls. Teaches what the
-  announcement move breaks (targeting exclusions, Academy fixture digests,
-  replay receipts).
+- Pass 18a (901fb8302): findings 3–4. `possibly_placeable` keeps the least
+  set of group abilities each completable with the other members placed
+  first, so A, B→A, C→{A,B} keeps all three in the order choice and the
+  mutual-target pair is still removed without one. `relations_admit` tests
+  a later `AttachedToEarlier` clause against every eligible host while the
+  host clause is below its minimum (past the minimum the clause may stop,
+  so spells and activations without a completion search cannot dead-end).
+  Tests `cr_603_3b_an_ability_placeable_after_another_supplies_a_third`,
+  `cr_603_3d_an_attachment_clause_reads_the_completed_host_pair` (fail on
+  the old code; controls are the existing two-ability and no-Equipment
+  cases). Debug: placement filter 16/16, Fiery Annihilation passes.
+- **Pass 18b:** finding 1, the spell on the stack from announcement.
+  Scoping notes from 18a: `begin_cast` (`flow/play.rs:817`) runs inside
+  `announce`, which aborts on `Err`, so the move must be the last fallible
+  step of the first announcement action or be undone there. Every pending
+  choice (`AnnounceX`, kicker, modes, `SpellTargeting`, division,
+  `AnnouncedSpell`) holds the origin `ObjectId` and must hold the stack
+  appearance instead. `casting_zone` already reads `SpellOnStack.cast_from`
+  for a spell on the stack; `push_spell_to_stack` would split into the
+  move at announcement and the receipt/`SpellCast`/history writes in
+  `commit_spell_payment`. `legal_spell_targets`' self-exclusion stays
+  (CR 115.5). The exclusions in `graveyard_payers`, `discard_candidates`
+  and `exile_alternative_objects` also serve offer-time feasibility
+  (`can_forage`, castability before announcement), so they stay and only
+  become no-ops during payment. Expect observation changes at payment
+  decisions (the spell's row moves to the stack): pinned pilot and Academy
+  digests need the release check.
 - **Pass 19:** finding 2 — payer-chosen component order over one
   outstanding-components record, restore of the active component; then the
   release check (extension rebuild, pinned pilot, public API, Academy

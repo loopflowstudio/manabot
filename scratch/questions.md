@@ -217,3 +217,11 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     reordering the queue in Academy only (search and replay miss one
     result). Placement findings take the permissive bound rather than an
     exact reachability search. Reversible.
+
+17. **Pass 18a choices (2026-12-02).** The attachment lookahead reads every
+    eligible host only while its host clause is below its minimum, not up
+    to its maximum: spells and activations offer targets without a
+    completion search, and past the minimum the player may stop with no
+    attached partner. A "min 1, max 2" host clause therefore still rejects
+    a bare first host (choose the equipped creature first); triggers keep
+    every legal set through their set search. Reversible.
