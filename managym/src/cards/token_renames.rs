@@ -10,10 +10,11 @@ use crate::agent::record_vocabulary::content_names;
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "LayerCount::ColorsAmong", None),
     (Structure, "/LayerCount::ColorsAmong", None),
-    // Static amounts are `EffectValue`s read in their layer; counts are
-    // `Objects`/`Property` over a selector, so only same-meaning leaves rename.
-    (Variant, "LayerValue::Fixed", Some("EffectValue::Fixed")),
-    (Variant, "LayerValue::Scaled", Some("EffectValue::Scaled")),
+    // Static amounts are `EffectValue`s read in their layer. Their leaves
+    // already have `EffectValue` rows, so every `LayerValue` name retires.
+    (Variant, "LayerValue::Fixed", None),
+    (Structure, "/LayerValue::Fixed", None),
+    (Variant, "LayerValue::Scaled", None),
     (
         Structure,
         "/LayerValue::Scaled",
@@ -23,12 +24,14 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "LayerValue::GraveyardCardTypes", None),
     (Structure, "/LayerValue::GraveyardCardTypes", None),
     (Variant, "LayerValue::Count", None),
+    (Structure, "/LayerValue::Count", None),
     (
         Variant,
         "LayerCount::CardsInHand",
         Some("EffectValue::CardsInHand"),
     ),
     (Variant, "LayerCount::YouControl", None),
+    (Structure, "/LayerCount::YouControl", None),
     (Variant, "LayerCount::Graveyard", None),
     (Structure, "/LayerCount::Graveyard", None),
     (Variant, "LayerCount::Distinct", None),
@@ -36,6 +39,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "LayerCount::CreatureTypes", None),
     (Structure, "/LayerCount::CreatureTypes", None),
     (Variant, "LayerCount::SourceCounters", None),
+    (Structure, "/LayerCount::SourceCounters", None),
     (Variant, "LayerCount::CountersOn", None),
     (Structure, "/LayerCount::CountersOn", None),
     (
