@@ -1,4 +1,4 @@
-at: e1ff779c599b8c3465013c9ceac13795a177547b
+at: 46a66efcb40f00d4725321cbe635c5eff5553890
 first:
   - path: docs/observation-and-model.md
     why: Describes policy reads, capture recovery and legacy budgets
@@ -7,13 +7,19 @@ first:
   - path: manabot/infra/config.py
     why: Selects fresh and saved policy architectures
   - path: managym/__init__.pyi
-    why: Declares optional stack identities on frames and targets
-  - path: managym/src/agent/continuation.rs
-    why: Owns frame programs, clause positions and complete stack associations
+    why: Declares capture fields for stack operands and resolution
   - path: managym/src/flow/play.rs
     why: Binds activation program provenance before payment
   - path: managym/src/flow/resolution.rs
-    why: Retains activation programs and conditional trigger clause layout
+    why: Preserves printed and inline programs when abilities resolve
+  - path: managym/src/flow/decision.rs
+    why: Retains the program across suspended resolution
+  - path: managym/src/agent/continuation.rs
+    why: Projects frame programs and validates captured stack identities
+  - path: managym/src/agent/effect_execution.rs
+    why: Captures exact stack operands by execution token position
+  - path: managym/src/agent/observation_layout.rs
+    why: Defines packed stack operand and resolution fields
   - path: managym/src/cards/content_pack.rs
     why: Resolves both public coordinates of printed back faces
   - path: managym/src/cards/tokens/printed_programs.rs
@@ -29,13 +35,13 @@ first:
   - path: manabot/semantic/text_observation.py
     why: Renders public stack order and exact ability target aliases
   - path: managym/src/python/observation_batch/archive.rs
-    why: Checks archived stack coverage and restores historical layouts
+    why: Checks packed stack selectors and restores historical layouts
   - path: managym/src/python/policy_input_bindings.rs
     why: Applies the join reader's combined fact budget
   - path: managym/src/policy_input/projection/records.rs
-    why: Routes execution slots and grouped clause targets
+    why: Routes execution tokens to exact stack rows
   - path: managym/src/policy_input/projection/slices.rs
-    why: Checks stack coverage while binding printed program rows
+    why: Validates stack coordinates and binds printed resolution slices
   - path: managym/src/policy_input/projection/objects.rs
     why: Uses those bindings when reading numeric selectors
   - path: manabot/policy/prepare.py
@@ -47,7 +53,9 @@ first:
   - path: manabot/verify/decision_memory.py
     why: Exercises packed policy recovery and viewer JSON
   - path: tests/model/test_explicit_joins.py
-    why: Covers stack targets, capture admission and legacy parity
+    why: Covers both retarget branches, resolution and capture recovery
+  - path: tests/model/test_choice_separability.py
+    why: Includes printed slices in the choice ablations
   - path: managym/src/flow/target_authority_tests.rs
     why: Covers native ability copies and conditional suspension
   - path: tests/semantic/test_text_observation.py

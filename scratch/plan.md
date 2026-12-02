@@ -1,12 +1,8 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Passes 1–12 build native join metadata, archive compatibility,
-retained programs and reference joins, parent and asking-frame context,
-printed ability, mode and targeting-clause slices, and complete stack
-associations in text and packed recovery. Review `253193dac` (at
-`6efa3ed0e`) found that the exact stack operand and the printed program are
-lost once resolution begins; pass 13 repairs that. The capture contract and
-the fresh default go to ship review.
+Status: Passes 1–13 are built. Pass 13 addresses the retarget operand,
+resolution program, and packed admission findings from review `253193dac`.
+The capture contract and the fresh default go to ship review.
 
 ## Docs
 
@@ -277,41 +273,7 @@ to flipping the fresh default in this PR at ship-review.
 11. **Shared text stack association, exact ability targets, legacy grant fact budgets and conditional clause layout** (`e20d71f63`).
 12. **Stack target aliases and complete stack associations** (`e1ff779c5`).
 
-13. **Exact stack operands through resolution** (next; review `253193dac`).
-    Delivers, in one pass:
-    - *Retarget operand* (finding 1). Activate Wildheart Invoker twice, cast
-      Bolt Bend, pick one activation, pass until `Decision::Retarget` asks.
-      Today the execution reference resolves through
-      `Target::StackAbility` to the source (`continuation.rs:651`), so both
-      branches gather row 122 (selected 222/221, focus 634/635, retarget
-      object 202). Carry the selected stack identity into execution
-      reference rows at the common target writer (as clause targets already
-      do via `relations.stack`), persist it with the reference so a reopened
-      decision reads the same operand, and keep the legacy source reference
-      for saved policies. If two activations of one source can share an
-      occurrence, the join must distinguish occurrences even when legacy
-      slots coincide. Test both branches through the real `Retarget` decision,
-      live, packed reopen and viewer JSON + sidecar.
-    - *Resolution provenance* (finding 2). Fabled Passage reads printed slice
-      543 on the stack and 0 on all three frames after it suspends for the
-      basic-land search. Let the resolving `EffectFrame` carry the printed
-      coordinate (or retained program) it had at the stack handoff
-      (`resolution.rs:602-853`); drop the `triggered.program` gate on
-      suspended inline programs now that the stack projection carries every
-      inline program. One program owner per frame in the projected input; no
-      source-only lookup (two abilities on one permanent) and no phantom
-      stack entry.
-    - *Packed association check* (finding 3). Swapping two Kellan header joins
-      in `relations.stack` is accepted (slices `[819, 818]` → `[818, 819]`)
-      while the viewer route rejects it. In archive admission and packed
-      preparation, compare the header row's frame kind, definition, ability
-      and mode with the stack row it names, as `stack_associations` does
-      (`continuation.rs:1647-1681`); keep valid reorders and the
-      two-identical-activations case accepted.
-
-    Teaches whether stack identity now holds from offer to resolution. If
-    the review of pass 13 finds another stack-identity path, take it to ship
-    review as a deferred Task rather than a pass 14.
+13. **Exact stack operands through resolution** (`75c7ea506`).
 
 ### Verification so far (detail in the pass commits)
 
@@ -325,6 +287,22 @@ to flipping the fresh default in this PR at ship-review.
   (float32/bf16, plain/bucketed/live-token, safetensors round-trip), legacy
   fact budgets (nonzero-head legacy policy gives identical logits), and Bolt
   Bend's stack aliases through viewer JSON, text and packed recovery.
+- Pass 13's 34 debug Rust checks covered the conditional inline program
+  through suspension, the granted activation, and layout widths. The CPython
+  3.13 dev-wheel checks reproduced both Bolt Bend paths with stack gathers
+  635 and 636, including packed, viewer JSON, and text recovery. Fabled Passage
+  and Momo kept their printed slices during resolution. Both packed readers
+  rejected swapped Kellan headers and still accepted consistent reorders.
+  The per-token join adds four bytes to each live fact row and the resolution
+  coordinates add thirteen bytes to each live relation row.
+- The current-world check found that the forced-tie ablations for
+  `cast_pass` and `trigger_order` still exposed their printed action slices.
+  `46a66efcb` removes that route in the ablation and keeps the 0.95 learning
+  threshold and permutation checks.
+- Pass 13 verified 250 policy, capture, pinned-pilot, and contract cases and
+  58 current-world, monitoring, and choice cases. The two corrected retarget
+  assertions and the two corrected preference fits passed on focused reruns.
+  The standalone public API snapshot and Ruff passed.
 - The Rust observation field audit under the post-sync per-set test root and
   workspace-wide rustfmt differences outside the passes are left to CI.
 
@@ -467,8 +445,9 @@ is `managym/src/flow/resolution.rs::catalog_join_misses`.
   recommends 1a; it adds a published field, so it waits for ship review
   rather than pass 13 (Q33). The other published fields
   (`ContinuationFrame.stack_object_id`, `ClauseTarget.stack_object_id`,
-  `retained_programs`, `program_role` and `asks` codes) are part of the same
-  commitment. 2a rerun the TLA preparation control on the merge revision
+  `retained_programs`, `program_role`, `asks`, `resolution_ability`, and
+  `effect_execution_stack_targets`) and their packed fields are part of the
+  same commitment. 2a rerun the TLA preparation control on the merge revision
   after pass 13 before flipping the fresh default (pass 10: Torch −3.2%,
   MLX +6.8% against <5%, Torch forward +4.4%, MLX forward inconclusive) vs
   2b enable with the cost documented.
