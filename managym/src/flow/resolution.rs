@@ -26,8 +26,9 @@ use crate::{
     state::{
         ability::{
             effect_target_requirements, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency,
-            Effect, EffectValue, Except, LinkedChooser, LinkedExile, ObjectProperty,
+            Effect, EffectValue, Except, HistoryTurn, LinkedChooser, LinkedExile, ObjectProperty,
             ObjectSelector, PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerRule,
+            TurnCount,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
@@ -548,13 +549,22 @@ impl Game {
                             .count() as i32
                     })
             }
-            EffectValue::SpellsCastLastTurn { by } => {
-                use crate::state::ability::CastBy;
-                let counts = self.state.turn.casts.last_turn.each_ref().map(Vec::len);
-                match by {
-                    CastBy::AllPlayers => counts.into_iter().sum::<usize>() as i32,
-                    CastBy::MostByOnePlayer => counts[0].max(counts[1]) as i32,
-                }
+            EffectValue::TurnHistory {
+                who,
+                count,
+                turn,
+                aggregate,
+            } => {
+                let casts = &self.state.turn.casts;
+                let casts = match (count, turn) {
+                    (TurnCount::SpellsCast, HistoryTurn::ThisTurn) => &casts.this_turn,
+                    (TurnCount::SpellsCast, HistoryTurn::LastTurn) => &casts.last_turn,
+                };
+                aggregate.evaluate(
+                    self.selected_players(who, frame)
+                        .into_iter()
+                        .map(|player| casts[player.0].len() as i32),
+                )
             }
             EffectValue::SpellsCastThisTurn => {
                 self.state.turn.casts.this_turn[controller.0].len() as i32

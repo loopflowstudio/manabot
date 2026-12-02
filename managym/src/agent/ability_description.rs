@@ -5,11 +5,12 @@
 use crate::cards::content_pack::default_content_pack;
 use crate::state::{
     ability::{
-        Ability, Actor, AttackSize, Condition, CopyTargets, DamageKind, DamageRecipientFilter,
-        DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue,
-        EntryCounters, Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
-        ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec,
-        TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, AttackSize, Condition, CopyTargets, DamageKind,
+        DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd,
+        Effect, EffectValue, EntryCounters, Except, HistoryTurn, KeywordAction, LinkedChooser,
+        LinkedExile, LinkedGrant, ObjectSelector, PaymentCost, Per, PlayerSelector, Scope,
+        SpellTargetFilter, TargetSpec, TriggerCondition, TriggerRule, TriggerSubject, TurnCount,
+        TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -196,7 +197,19 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::Transforms { subject, into, or_enters } => {
             let who = subject_description(subject, attached);
             let enters = if *or_enters { "enters or " } else { "" };
-            let into = into.as_ref().map(|name| format!(" into {name}")).unwrap_or_default();
+            let into = into.as_ref().map_or_else(String::new, |predicate| {
+                if let Some(name) = &predicate.named {
+                    let named = CardPredicate {
+                        named: Some(name.clone()),
+                        ..Default::default()
+                    };
+                    if *predicate == named {
+                        return format!(" into {name}");
+                    }
+                }
+                let face = predicate_description(predicate, "permanent");
+                format!(" into {}", with_indefinite_article(&face))
+            });
             format!("Whenever {who} {enters}transforms{into}")
         }
         TriggerCondition::Dies { subject } => format!("When {} dies", subject_description(subject, attached)),
@@ -1467,14 +1480,36 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of {} you cast before the triggering spell this turn",
             predicate_description(predicate, "spells")
         ),
-        EffectValue::SpellsCastLastTurn { by } => match by {
-            crate::state::ability::CastBy::AllPlayers => {
-                "the number of spells cast last turn".into()
+        EffectValue::TurnHistory {
+            who,
+            count,
+            turn,
+            aggregate,
+        } => {
+            let events = match count {
+                TurnCount::SpellsCast => "spells",
+            };
+            let turn = match turn {
+                HistoryTurn::ThisTurn => "this turn",
+                HistoryTurn::LastTurn => "last turn",
+            };
+            match (who, aggregate) {
+                (PlayerSelector::EachPlayer, Aggregate::Sum) => {
+                    format!("the number of {events} cast {turn}")
+                }
+                (PlayerSelector::EachPlayer, Aggregate::Max) => {
+                    format!("the most {events} one player cast {turn}")
+                }
+                (who, Aggregate::Sum) => format!(
+                    "the number of {events} cast by {} {turn}",
+                    player_description(who)
+                ),
+                (who, Aggregate::Max) => format!(
+                    "the most {events} cast by any of {} {turn}",
+                    player_description(who)
+                ),
             }
-            crate::state::ability::CastBy::MostByOnePlayer => {
-                "the most spells one player cast last turn".into()
-            }
-        },
+        }
         EffectValue::SpellsCastThisTurn => "the number of spells you've cast this turn".into(),
         EffectValue::TargetDivision => "the divided amount".into(),
     }

@@ -1391,7 +1391,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::YouCycleThis,
         TriggerCondition::Transforms {
             subject: this(),
-            into: Some("Huntmaster of the Fells".into()),
+            into: Some(CardPredicate {
+                named: Some("Huntmaster of the Fells".into()),
+                ..Default::default()
+            }),
             or_enters: true,
         },
         TriggerCondition::Crews { subject: this() },

@@ -2473,7 +2473,13 @@ impl Game {
                     *permanent,
                 ) && into
                     .as_ref()
-                    .is_none_or(|name| self.characteristics(*permanent).name == *name)
+                    .is_none_or(|predicate| {
+                        self.permanent_matches_predicate(
+                            *permanent,
+                            predicate,
+                            Asker::Source(source_object),
+                        )
+                    })
             }
             (
                 TriggerCondition::Transforms {

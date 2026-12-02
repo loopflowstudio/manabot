@@ -1270,6 +1270,13 @@ Monica's activated ability turns the same permanent over to Photon. The
 modal permanent uses the mana value of the face it shows. Moving it to the
 graveyard restores Monica Rambeau.
 
+`TriggerCondition::Transforms` can match the permanent's resulting characteristics
+through a `CardPredicate`. Huntmaster of the Fells uses one ability for entry
+and for transforming back into its named front face. Both Werewolf upkeep
+wordings read `EffectValue::TurnHistory` from the same cast records. The front
+checks the sum across players, and the back checks the most spells any one
+player cast during the preceding turn.
+
 - An `Effect` is a verb over an `ObjectSelector`: deal damage to a target, tap
   each creature you control, sacrifice this. New behavior is a new rules
   variant with a directed test, never a special case for one card.

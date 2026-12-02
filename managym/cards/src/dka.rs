@@ -93,7 +93,10 @@ fn huntmaster_of_the_fells() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::Transforms {
                         subject: TriggerSubject::This,
-                        into: Some("Huntmaster of the Fells".into()),
+                        into: Some(CardPredicate {
+                            named: Some("Huntmaster of the Fells".into()),
+                            ..Default::default()
+                        }),
                         or_enters: true,
                     },
                     intervening_if: None,
@@ -116,7 +119,10 @@ fn huntmaster_of_the_fells() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::Transforms {
                         subject: TriggerSubject::This,
-                        into: Some("Ravager of the Fells".into()),
+                        into: Some(CardPredicate {
+                            named: Some("Ravager of the Fells".into()),
+                            ..Default::default()
+                        }),
                         or_enters: false,
                     },
                     intervening_if: None,
@@ -175,7 +181,10 @@ fn afflicted_deserter() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::Transforms {
                         subject: TriggerSubject::This,
-                        into: Some("Werewolf Ransacker".into()),
+                        into: Some(CardPredicate {
+                            named: Some("Werewolf Ransacker".into()),
+                            ..Default::default()
+                        }),
                         or_enters: false,
                     },
                     intervening_if: None,

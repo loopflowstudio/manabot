@@ -154,12 +154,17 @@ fn first_strike_assignment_names_the_next_step_and_participant_in_learning_token
 fn cr_202_3b_huntmaster_retains_mana_value_on_its_back_face() {
     use crate::support::{
         inspect::{observed, offered_targets, permanent_of},
-        play::{enter_and_settle, target_opponent},
+        play::{cast_only, enter_and_settle, target_opponent},
     };
     use managym::agent::observation_layout::turn_state;
     use managym::state::game_object::Target;
 
-    let mut s = five_color_setup(&["Huntmaster of the Fells", "Hill Giant", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Huntmaster of the Fells",
+        "Hill Giant",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
     let huntmaster = enter_and_settle(&mut s, "Huntmaster of the Fells");
     let source = permanent_of(&s, huntmaster).unwrap();
     assert_eq!(observed(&s, source).mana_value(), 4);
@@ -180,6 +185,25 @@ fn cr_202_3b_huntmaster_retains_mana_value_on_its_back_face() {
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
 
     s.advance_to_active_step(0, StepKind::Main);
+    let mut split_casts = s.clone();
+    split_casts.set_player_mana_pool(0, "2R");
+    cast(&mut split_casts, "Gray Ogre");
+    settle(&mut split_casts);
+    split_casts.force_card_in_hand(1, "Lightning Bolt");
+    split_casts.set_player_mana_pool(1, "R");
+    split_casts.pass_priority();
+    cast_only(&mut split_casts);
+    assert!(split_casts.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut split_casts);
+    split_casts.advance_to_active_step(1, StepKind::Upkeep);
+    let casts = &split_casts.game().state.turn.casts.last_turn;
+    assert_eq!(casts.each_ref().map(Vec::len), [1, 1]);
+    settle(&mut split_casts);
+    assert_eq!(
+        split_casts.game().state[huntmaster].name,
+        "Ravager of the Fells"
+    );
+
     for _ in 0..2 {
         s.set_player_mana_pool(0, "2R");
         cast(&mut s, "Gray Ogre");

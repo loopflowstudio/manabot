@@ -41,6 +41,7 @@ pub(crate) enum Asker<'a> {
     /// An ability of an entering object with its prospective entry choice.
     Entering(ObjectId, &'a EntryChoice),
     /// A spell copy choosing targets before it has an appearance.
+    /// A chosen-type check fails until that choice exists on the copy.
     PendingSpell(&'a PrintedCharacteristics),
     /// A resolving frame. A frame made by the rules can have no source.
     Frame(&'a EffectFrame),

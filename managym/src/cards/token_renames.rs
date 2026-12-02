@@ -15,6 +15,18 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     (
         Variant,
+        "EffectValue::SpellsCastLastTurn",
+        Some("EffectValue::TurnHistory"),
+    ),
+    (
+        Structure,
+        "/EffectValue::SpellsCastLastTurn",
+        Some("/EffectValue::TurnHistory"),
+    ),
+    (Variant, "CastBy::AllPlayers", None),
+    (Variant, "CastBy::MostByOnePlayer", None),
+    (
+        Variant,
         "Effect::CopyTriggeringSpellForEach",
         Some("Effect::CopySpell"),
     ),

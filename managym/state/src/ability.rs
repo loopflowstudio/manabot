@@ -226,12 +226,12 @@ pub enum TriggerCondition {
     EntersTheBattlefield {
         subject: TriggerSubject,
     },
-    /// The subject turns to its other face (CR 701.27), optionally to a named
-    /// face. Some abilities also trigger when the subject enters.
+    /// The subject turns to its other face (CR 701.27), optionally matching
+    /// its resulting characteristics. Some abilities also trigger on entry.
     Transforms {
         subject: TriggerSubject,
         #[serde(skip_serializing_if = "Option::is_none")]
-        into: Option<String>,
+        into: Option<CardPredicate>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         or_enters: bool,
     },
@@ -1092,11 +1092,18 @@ impl Aggregate {
     }
 }
 
-/// How to count casts across seats during the previous turn.
+/// A count of completed game events during a turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum CastBy {
-    AllPlayers,
-    MostByOnePlayer,
+pub enum TurnCount {
+    /// Spells cast (CR 601), excluding copies put directly on the stack.
+    SpellsCast,
+}
+
+/// The turn whose completed events a condition reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum HistoryTurn {
+    ThisTurn,
+    LastTurn,
 }
 
 /// A resolution-time quantity relative to the effect controller.
@@ -1173,9 +1180,12 @@ pub enum EffectValue {
     PermanentsSacrificedThisTurn,
     /// "The number of spells you've cast this turn."
     SpellsCastThisTurn,
-    /// Spells cast during the immediately preceding turn (CR 500.7).
-    SpellsCastLastTurn {
-        by: CastBy,
+    /// A count over the selected players in the current or preceding turn.
+    TurnHistory {
+        who: PlayerSelector,
+        count: TurnCount,
+        turn: HistoryTurn,
+        aggregate: Aggregate,
     },
     /// Matching casts by the controller strictly before the triggering spell.
     SpellsCastBeforeTriggering(CardPredicate),
@@ -3649,6 +3659,10 @@ impl EffectValue {
     pub fn is_resolution_only(&self) -> bool {
         match self {
             Self::Half(inner) | Self::Scaled { value: inner, .. } => inner.is_resolution_only(),
+            Self::TurnHistory { who, .. } => !matches!(
+                who,
+                PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer
+            ),
             Self::LifeTotal(who)
             | Self::LifeLostThisTurn(who)
             | Self::LifeGainedThisTurn(who)
