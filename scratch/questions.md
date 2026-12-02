@@ -199,3 +199,14 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
   MTG-588's compression checks and tour are at that revision. The chooser
   uses shared library inspection for public piles and only the face-up cards
   for private piles.
+
+## Pass 8 review choices (2026-12-02)
+
+- The viewer context uses an optional `retarget` field. Chosen targets keep
+  their slot even when the appearance is unavailable. The Keep entry follows
+  the native legal offer and has a nullable target, so an expired target and
+  the absence of a Keep offer remain distinct.
+- Scalar records write `native-decision-context-v2`. The v1 reader projects
+  the original context and preserves its target summary text, and the reader
+  for unversioned records still uses the original frame projection. The
+  retarget field is additive in the Experience and decision capture schemas.

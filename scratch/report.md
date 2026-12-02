@@ -591,6 +591,37 @@ projections. The stale-object and stale-revision proofs passed. The
 version-37 receipts remain available for their recorded runtime. Full
 suites and workspace Clippy remain for CI.
 
+## Pass 8 restored target assignments
+
+MTG-588 `5cbf69c3c` entered at `1741d0ee8`. The combined Gravebane Zombie /
+Black Sun's Zenith witness passed after the sync, including revealed-library
+identity through restore and the old appearance expiring at the shuffle.
+
+The native continuation now projects the chosen target slots in order and
+the current Keep target when that offer exists. The Fork / Arc Trail witness
+includes a Keep offer with an expired inherited target and verifies that the
+other viewer receives no assignment. Redirect / Arc Trail restores the first
+choice, confirms Arc Trail still has its original targets, then completes the
+swap. The first run of that test read the resolving Redirect from the top of
+the stack. The corrected assertion identifies Arc Trail by its stack target.
+All three focused Rust checks passed.
+
+Six protocol schemas were regenerated. The 14 Python protocol tests and 13
+TypeScript protocol tests passed. Svelte found zero errors and warnings.
+
+The CPython 3.13 dev wheel passed the five focused text and decision checks.
+Teach by Example and Biogenic Upgrade restore opposite Wind Drake orders
+through text and Academy reconnect. Arena records distinct v2 frame hashes
+while its v1 reader reproduces the frozen hash for both branches. The other
+viewer sees neither assignment. Keep publishes `[373, 374, 372]` and
+`[374, 373, 372]` on the two branches.
+
+The scalar replay and both Arena log exports passed with the locked DuckDB
+and python-dateutil dependencies supplied through uv. The first run reached
+successful replay before the isolated log parser failed to import dateutil.
+The public API matches its snapshot. The ledger contains 138 tested, 84 needs,
+and 56 out-of-scope examples. Full suites remain for CI.
+
 ## Remaining mechanics
 
 The 84 `needs` rows reference 70 mechanics. The 52 MTG-589 rows reference

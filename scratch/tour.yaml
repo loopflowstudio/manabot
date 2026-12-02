@@ -1,11 +1,13 @@
-at: a903449c931599b6757bc10410b308b25cdca5d2
+at: 93a9a410b838b91662054172a00d116f23b976c7
 first:
   - path: scratch/report.md
     why: Final coverage, first runs, and follow-on proposals
   - path: managym/README.md
     why: Example classifications and the shared rules vocabulary
   - path: managym/academy/README.md
-    why: Revealed hands, crew selections, and copy resolution order
+    why: Revealed hands, crew, copy order, and retarget choices
+  - path: docs/evaluation.md
+    why: Replay viewer frames under their recorded projection
   - path: docs/observation-and-model.md
     why: Previous-turn casts, orientation, and scoped naming
   - path: managym/tests/fixtures/cr_examples.jsonl
@@ -33,9 +35,9 @@ first:
   - path: managym/src/decision_capture.rs
     why: Bind authorized opponent hand objects in capture v7
   - path: managym/src/decision_context.rs
-    why: Project reserved taps and committed copy recipients
+    why: Project committed contributors, copy recipients, and target assignments
   - path: academy/ui/src/lib/board/Rail.svelte
-    why: Inspect reserved contributors and copy recipients
+    why: Inspect contributors, ordered recipients, and selected targets
   - path: manabot/sim/frames.py
     why: Bind viewer context under explicit record provenance
   - path: manabot/sim/replay.py
@@ -49,7 +51,9 @@ first:
   - path: managym/cards/tests/cards/kld.rs
     why: Check crew timing and exact same-name contributors
   - path: managym/cards/tests/cards/lea.rs
-    why: Restore Fork choices and reject stale references
+    why: Keep an expired Fork target through restore
+  - path: managym/cards/tests/cards/m11.rs
+    why: Restore Redirect before completing a live target swap
   - path: managym/cards/tests/cards/mir.rs
     why: Restore the revealed library before shuffling
   - path: managym/cards/tests/cards/emn.rs
@@ -59,7 +63,7 @@ first:
   - path: tests/env/test_observation_batch_archive.py
     why: Read and gather the full preceding layout
   - path: tests/semantic/test_text_observation.py
-    why: Replay Telepathy and compare versioned frame hashes
+    why: Restore swapped targets and reproduce the v1 hash
   - path: managym/src/known_decklist/tests.rs
     why: Verify exposed hands survive sampling and deck minima persist
   - path: conformance/README.md

@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-02).** Passes 1–7 are complete; Pass 8 binds the pending target assignment. All 278 ledger rows are classified. The latest verification and receipt paths are in [the report](report.md#pass-7-pending-targets-and-exact-decision-evidence).
+**Status (2026-12-02).** Passes 1–8 are complete. All 278 ledger rows are classified. The latest verification and receipt paths are in [the report](report.md#pass-8-restored-target-assignments).
 
 ## User-visible outcome
 
@@ -185,16 +185,7 @@ Pass 6 (`baea50169`) verified viewer-scoped Telepathy capture and retained deck 
 
 Pass 7 (`c60a46f61`, `b38259148`, `a903449c9`) confirmed pending copy publication, the versioned Arena viewer frame, exact reserved contributors, and Telepathy and revealed-library identity after the MTG-588 sync.
 
-### Pass 8 (next): sync MTG-588, then bind the pending target assignment
-
-The concept review at `12e32d849` (covering `2d742fa1a`) matches every concept except one: `Decision::Retarget` resumes with the exact assignment natively, but Academy and Arena receive only the name-only summary `effect_execution.rs:1983-2009` ("New targets chosen so far: Wind Drake, Wind Drake."). Two restored branches with the Drakes reversed have different native digests but identical Arena frame hashes and Academy contexts, and Keep's inherited target is absent from the decision context.
-
-1. **Sync MTG-588** `5cbf69c3c` (two commits past `dffe296b8`: shared library inspection, placement and payment paths) with `lf sync`. Re-run the combined library shuffle witness (Gravebane Zombie / Black Sun's Zenith) after the sync.
-2. **Project the assignment from the continuation** (`decision_context.rs`, beside `copy_order` at `:572`): slot-ordered, viewer-safe target references for chosen slots, plus the current slot's inherited target for Keep. Copy and live subjects share it. A slot whose subject has no visible reference keeps its position without a live reference (illegal inherited target, Fork/Arc Trail). Admission and `next_retarget` publication stay as they are. Text capture, Academy and the current Arena frame read the same references; the summary prose stops being the identity carrier.
-3. **Frame provenance**: hashes under `native-decision-context-v1` already retained must reproduce. If the assignment changes the current frame, bump `VIEWER_FRAME_VERSION` (`manabot/sim/frames.py:32`) and keep the v1 reader; record which in `questions.md`.
-4. **Witness**: extend the Biogenic Upgrade / Teach by Example retarget case with two same-named Wind Drakes in reversed order. Restored Academy and Arena contexts carry the reversed references, the current frame hashes differ, the other viewer sees neither assignment, and both branches finish with `[373, 374, 372]` / `[374, 373, 372]`. Exercise the illegal inherited target and the live-target swap alongside.
-
-Pass 8 teaches whether the decision-context boundary is complete for every MTG-589 decision (copy order, contributors, assignment). A further review gap at this boundary that no ledger example needs goes to Deferred findings rather than a Pass 9.
+Pass 8 (`93a9a410b`) verified the combined library shuffle after syncing MTG-588 and bound restored target assignments across text, Academy and Arena. The swapped-target witness distinguishes new frame hashes and reproduces the recorded v1 hash. See [Pass 8 verification](report.md#pass-8-restored-target-assignments).
 
 ## Deferred findings
 
