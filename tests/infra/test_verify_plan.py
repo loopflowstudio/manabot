@@ -111,6 +111,12 @@ def test_extension_build_follows_python_selection(
 CARD_SOURCE = "managym/cards/src/lea.rs"
 CARD_TEST = "managym/cards/tests/cards/lea.rs"
 CARD_TARGET = "managym/cards/tests/h_l.rs"
+CATALOG_GUARD = verify_plan.RustCheck(
+    "managym-cards",
+    ("--test", "catalog"),
+    f"test(={verify_plan.CARD_REGISTRATION})",
+    (verify_plan.CARD_REGISTRATION,),
+)
 
 
 @pytest.mark.parametrize(
@@ -120,8 +126,6 @@ CARD_TARGET = "managym/cards/tests/h_l.rs"
         ((CARD_TEST,), "test(/^(lea)::/)"),
         ((CARD_SOURCE, CARD_TEST), "test(/^(lea)::/)"),
         ((CARD_SOURCE, "managym/cards/src/ice.rs"), "test(/^(ice|lea)::/)"),
-        ((CARD_SOURCE, CARD_TEST, CARD_TARGET), "binary(=h_l)"),
-        (("managym/cards/sets/h_l/src/lib.rs",), "binary(=h_l)"),
     ),
 )
 def test_card_edits_run_the_mounted_target(
@@ -138,6 +142,69 @@ def test_card_edits_run_the_mounted_target(
     assert plan.extension_command() is None
 
 
+@pytest.mark.parametrize(
+    "paths",
+    (
+        (CARD_TARGET,),
+        (CARD_SOURCE, CARD_TEST, CARD_TARGET),
+        ("managym/cards/sets/h_l/src/lib.rs",),
+    ),
+)
+def test_card_mount_owners_run_their_binary_and_registration_guard(
+    paths: tuple[str, ...],
+) -> None:
+    plan = verify_plan.build_plan(
+        Path(verify_plan.__file__).resolve().parents[1], paths
+    )
+
+    assert set(plan.rust) == {
+        verify_plan.rust_binary("h_l", "managym-cards"),
+        CATALOG_GUARD,
+    }
+    assert plan.wider == plan.notes == plan.python == ()
+
+
+def test_removing_a_card_mount_checks_registration_without_editing_the_module(
+    checkout: Path,
+) -> None:
+    test_module = checkout / CARD_TEST
+    test_module.parent.mkdir(parents=True)
+    test_module.write_text("#[test]\nfn lea_test() {}\n")
+    target = checkout / CARD_TARGET
+    remaining = '#[path = "cards/ice.rs"]\nmod ice;\n'
+    target.write_text(remaining + '#[path = "cards/lea.rs"]\nmod lea;\n')
+    verify_plan.git(checkout, "add", CARD_TEST, CARD_TARGET)
+    commit(checkout)
+
+    target.write_text(remaining)
+    changed = verify_plan.changed_paths(checkout, "HEAD")
+    assert changed == (CARD_TARGET,)
+    assert verify_plan.build_plan(checkout, changed).rust == (
+        CATALOG_GUARD,
+        verify_plan.rust_binary("h_l", "managym-cards"),
+    )
+
+
+def test_removing_a_card_test_root_still_checks_registration(tmp_path: Path) -> None:
+    assert verify_plan.build_plan(tmp_path, (CARD_TARGET,)).rust == (CATALOG_GUARD,)
+
+
+def test_whole_catalog_requires_the_registration_guard_when_a_mount_changes() -> None:
+    plan = verify_plan.build_plan(
+        Path(verify_plan.__file__).resolve().parents[1],
+        (CARD_TARGET, "managym/cards/src/lib.rs"),
+    )
+    assert set(plan.rust) == {
+        verify_plan.RustCheck(
+            "managym-cards",
+            ("--test", "catalog"),
+            "binary(=catalog)",
+            (verify_plan.CARD_REGISTRATION,),
+        ),
+        verify_plan.rust_binary("h_l", "managym-cards"),
+    }
+
+
 def test_unmounted_card_test_selects_registration(tmp_path: Path) -> None:
     path = "managym/cards/tests/cards/new_set.rs"
     test = tmp_path / path
@@ -145,12 +212,7 @@ def test_unmounted_card_test_selects_registration(tmp_path: Path) -> None:
     test.touch()
     plan = verify_plan.build_plan(tmp_path, (path,))
 
-    (check,) = plan.rust
-    assert check.package == "managym-cards"
-    assert check.target == ("--test", "catalog")
-    assert check.filterset == (
-        "test(=definitions::every_set_file_is_registered_and_every_card_test_file_is_mounted)"
-    )
+    assert plan.rust == (CATALOG_GUARD,)
     assert plan.notes == (f"No card test target mounts {path}",)
     assert plan.wider == plan.python == ()
 
@@ -409,12 +471,19 @@ def test_pass_reuse_requires_same_tree_and_extension(
 
 
 @pytest.mark.usefixtures("current_extension")
-def test_outside_pythonpath_reruns_pytest_after_companion_edit(
+@pytest.mark.parametrize("ignored", (False, True))
+def test_uncovered_pythonpath_reruns_pytest_after_companion_edit(
     checkout: Path,
     tmp_path_factory: pytest.TempPathFactory,
     monkeypatch: pytest.MonkeyPatch,
+    ignored: bool,
 ) -> None:
-    companion = tmp_path_factory.mktemp("verify-companion")
+    companion = (
+        checkout / ".cache/companion"
+        if ignored
+        else tmp_path_factory.mktemp("verify-companion")
+    )
+    companion.mkdir(parents=True, exist_ok=True)
     module = companion / "verify_plan_companion.py"
     module.write_text("VALUE = 1\n")
     monkeypatch.setenv("PYTHONPATH", os.path.relpath(companion, checkout))
@@ -444,16 +513,29 @@ def test_outside_pythonpath_reruns_pytest_after_companion_edit(
 
 
 @pytest.mark.usefixtures("current_extension")
-@pytest.mark.parametrize("outside", (False, True))
+@pytest.mark.parametrize(
+    ("location", "outside"),
+    (("covered", False), ("external", True), ("ignored", True), ("mixed", True)),
+)
 def test_editable_source_location_controls_reuse(
     checkout: Path,
     tmp_path_factory: pytest.TempPathFactory,
     monkeypatch: pytest.MonkeyPatch,
+    location: str,
     outside: bool,
 ) -> None:
-    companion = tmp_path_factory.mktemp("verify-editable") if outside else checkout
+    if location == "external":
+        companion = tmp_path_factory.mktemp("verify-editable")
+    elif location == "ignored":
+        companion = checkout / ".cache"
+    else:
+        companion = checkout
     source = companion / "editable source"
-    source.mkdir()
+    source.mkdir(parents=True)
+    (source / "editable.py").touch()
+    if location == "mixed":
+        (source / ".cache").mkdir()
+        (source / ".cache/extra.py").touch()
     (checkout / "scripts").mkdir()
     (checkout / "scripts/verify_plan.py").touch()
     metadata = tmp_path_factory.mktemp("verify-site") / "companion-1.dist-info"

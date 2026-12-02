@@ -144,13 +144,16 @@ uv run --no-sync python scripts/verify_plan.py plan
 uv run --no-sync python scripts/verify_plan.py run
 ```
 
-The default base is the merge base of `HEAD` and `origin/main`. Pass
-`--base HEAD` for worktree edits or `--base <commit>` to include a specific
-committed pass. The plan includes staged, unstaged and non-ignored untracked
-files. Card set files and their behavior tests select the mounted module in the
-card test target. An edited test root selects its whole binary. An unmounted
-card test selects the catalog registration check and prints the missing mount.
-Card-only plans run Rust checks.
+The default base is the merge base of `HEAD` and `origin/main`. To verify one
+implementation pass, use `uv run --no-sync python scripts/verify_plan.py run
+--base <pass-start-commit>`, with the commit from before the pass began. Use
+`--base HEAD` while the whole pass is uncommitted. Both forms include staged,
+unstaged and non-ignored untracked files.
+
+Card set files and their behavior tests select the mounted module in the card
+test target. An edited test root or set registration selects the owning binary
+and requires the exact catalog registration check. An unmounted card test also
+selects that check and prints the missing mount. Card-only plans run Rust checks.
 [Card test roots](../managym/cards/tests/cards/README.md#test-roots)
 
 Vector changes select the vector test module, including both required slot-load
@@ -173,8 +176,10 @@ plan and runtime inputs. These include the extension digest and interpreter
 for Python checks, and the Rust toolchain, Cargo configuration, default
 features and test profile for Rust checks. Failed builds, failed or interrupted
 checks, and empty plans leave no passing receipt. A Python plan runs again when
-`PYTHONPATH` or editable install metadata points outside the checkout. Passing
-runs still write a receipt for that worktree.
+an extra import root from `PYTHONPATH` or editable install metadata can supply
+source outside the receipt's Git inventory. This includes Git-ignored companion
+directories inside the checkout. Passing runs still write a receipt for that
+worktree.
 
 ### Targeted checks
 

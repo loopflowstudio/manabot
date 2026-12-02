@@ -153,6 +153,7 @@ def card_checks(
 
     whole: set[str] = set()
     modules: dict[str, set[str]] = defaultdict(set)
+    registration = False
     notes = []
     for path in paths:
         parts = path.relative_to(CARD_ROOT).parts
@@ -166,37 +167,41 @@ def card_checks(
                 for target, module in mounts[name].items():
                     modules[target].add(module)
             elif is_card_test:
+                registration = True
                 owner = set_owners.get(name)
                 expected = f" (expected tests/{owner}.rs)" if owner else ""
                 notes.append(f"No card test target mounts {path}{expected}")
             else:
                 whole.add("catalog")
-        elif (
-            path.suffix == ".rs"
-            and parts[:-1] == ("tests",)
-            and (root / path).is_file()
-        ):
-            whole.add(name)
+        elif path.suffix == ".rs" and parts[:-1] == ("tests",):
+            registration = True
+            if (root / path).is_file():
+                whole.add(name)
         elif parts[:1] == ("sets",) and len(parts) >= 3:
             target = parts[1]
+            registration |= parts[2:] == ("src", "lib.rs")
             whole.add(
                 target if (cards / "tests" / f"{target}.rs").is_file() else "catalog"
             )
         else:
+            registration |= parts == ("src", "lib.rs")
             whole.add("catalog")
 
-    checks = {rust_binary(target, CARD_PACKAGE) for target in whole}
-    filters = {
-        target: [f"test(/^({'|'.join(sorted(names))})::/)"]
-        for target, names in modules.items()
-        if target not in whole
-    }
-    if notes and "catalog" not in whole:
+    filters = {target: [f"binary(={target})"] for target in whole}
+    for target, names in modules.items():
+        if target not in whole:
+            filters[target] = [f"test(/^({'|'.join(sorted(names))})::/)"]
+    if registration and "catalog" not in whole:
         filters.setdefault("catalog", []).append(f"test(={CARD_REGISTRATION})")
-    checks.update(
-        RustCheck(CARD_PACKAGE, ("--test", target), " | ".join(parts))
+    checks = {
+        RustCheck(
+            CARD_PACKAGE,
+            ("--test", target),
+            " | ".join(parts),
+            (CARD_REGISTRATION,) if target == "catalog" and registration else (),
+        )
         for target, parts in filters.items()
-    )
+    }
     return checks, tuple(notes)
 
 
@@ -377,24 +382,67 @@ def rust_toolchain(root: Path, env: dict[str, str]) -> dict[str, object]:
     }
 
 
-def outside_editable(root: Path, distribution: Distribution) -> bool:
+def editable_source(distribution: Distribution) -> Path | None:
     direct_url = distribution.read_text("direct_url.json")
     if direct_url is None:
-        return False
+        return None
     try:
         origin = json.loads(direct_url)
         if not origin.get("dir_info", {}).get("editable"):
-            return False
+            return None
         url = urlsplit(origin["url"])
     except (AttributeError, KeyError, TypeError, ValueError):
-        # Unreadable metadata leaves no reliable source location for reuse.
-        return True
-    return (
+        raise ValueError("Unreadable editable install metadata") from None
+    if (
         url.scheme != "file"
         or url.netloc not in {"", "localhost"}
         or not url.path.startswith("/")
-        or not Path(unquote(url.path)).resolve().is_relative_to(root)
+    ):
+        raise ValueError("Editable install does not name a local source path")
+    return Path(unquote(url.path))
+
+
+def outside_python_sources(
+    root: Path, env: dict[str, str], packages: list[Distribution]
+) -> bool:
+    sources = {root / path for path in env.get("PYTHONPATH", "").split(os.pathsep)}
+    try:
+        sources.update(
+            source for package in packages if (source := editable_source(package))
+        )
+    except ValueError:
+        return True
+    # The checkout is already on pytest's import path. Check additional roots
+    # against the same Git exclusions used by tree_digest. Collapsed ignored
+    # directories also cover any source root nested beneath them.
+    extra = {source.resolve() for source in sources} - {root}
+    if not extra:
+        return False
+    if any(not source.is_relative_to(root) for source in extra):
+        return True
+    ignored = git_paths(
+        git(
+            root,
+            "ls-files",
+            "-z",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--directory",
+        )
     )
+    for name in ignored:
+        path = root / name
+        for source in extra:
+            if source.is_relative_to(path):
+                return True
+            # Bytecode cached under an ordinary source root follows the source.
+            if (
+                path.is_relative_to(source)
+                and "__pycache__" not in path.relative_to(source).parts
+            ):
+                return True
+    return False
 
 
 def receipt_inputs(
@@ -418,14 +466,8 @@ def receipt_inputs(
     }
     checkout = root.resolve()
     packages = list(distributions()) if plan.python else []
-    # The environment and package versions do not capture mutable sources
-    # outside the checkout. Resolve relative paths as pytest sees them.
-    outside_python = bool(plan.python) and (
-        any(
-            not (checkout / path).resolve().is_relative_to(checkout)
-            for path in env.get("PYTHONPATH", "").split(os.pathsep)
-        )
-        or any(outside_editable(checkout, dist) for dist in packages)
+    outside_python = bool(plan.python) and outside_python_sources(
+        checkout, env, packages
     )
     return {
         "worktree": str(checkout),
@@ -561,7 +603,7 @@ def run(root: Path, base: str | None) -> None:
         reused = prior_key == key and not inputs["outside_python"]
         if prior_key == key and not reused:
             print(
-                "Running checks again because Python can import from outside the checkout.",
+                "Running checks again because Python can import sources outside the Git inventory.",
                 flush=True,
             )
         if not reused:
