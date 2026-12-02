@@ -69,6 +69,8 @@ run `uv run python scripts/public_api.py check`, use plain
 (`--allow-break --reason "<why>"` is break-glass only), and hold PRs that remove
 `0.(Y+1).0`-deprecated compatibility graphs to merge together immediately before
 cutting `0.(Y+1).0` ([patch-clean main](docs/development.md#patch-clean-main)).
+For additive output keys on a published `TypedDict`, use `NotRequired` on the
+patch line so existing code can still construct values with the previous keys.
 
 Code dependencies flow `managym.academy` → `managym` and `manabot` → `managym`.
 Academy never imports manabot or Torch; optional bot capabilities are discovered
@@ -166,11 +168,11 @@ it.
 - Etude report curves average runs within a job. For a per-seed readout,
   select that seed's fixed checkpoint seatings in its own panel and declare
   `Seating(seeds="one")`; otherwise other seeds can make the curve a gap.
-- Exploratory runs (calibration, throughput, capacity, pilots) need no
-  prediction, protocol or review; the report ends them. Findings (cited claims
-  about a method or playing strength) open their report with one committed
-  paragraph before scoring: question, numeric prediction, refuting result and
-  cost cap. When unsure, treat a run as exploratory.
+- Every experiment publishes its report in a PR for human review and lands
+  it on `main` through `deliver`. Exploratory runs need no prediction or
+  protocol. For a finding about a method or playing strength, commit the
+  report's opening paragraph before scoring. Give the question, numeric
+  prediction, refuting result and cost cap. When unsure, treat a run as exploratory.
 - The freeze is the commit and Etude run ID. Changes keeping the question
   (capacity, crash fix, device, retry) are dated lines in the report, never new
   protocol versions. Record the launcher's cost once; never reconstruct bills,
@@ -705,14 +707,15 @@ never by printed name, so two tokens may share a name (a plain 1/1 Spirit
 beside TLA's `token.spirit`); give each its own descriptive key. A definition's
 identity is its key, never its printed name: a deck entry names the one
 eligible card of that name whatever tokens share it, and the learning catalog
-binds manifest rows by key (`catalog_tokens()["keys"]`), by name only for the
-keyless back faces and fixtures. A token's
+binds manifest rows by key (`catalog_tokens()["keys"]`), using names for rows
+with no key. A token's
 `scryfall_id` is the id of its first token printing, or `None` only for a token
 with no printing (Lita's Zeppelin). Deck admission, the world pool and card
-support never accept a token. The engine registers every card face and token
-as an `ObjectDefinition` (one `CardDefId` row: identity, `printed` and token
-status); token status is never a printed characteristic, so it lives only on
-that row and on game objects, and copy effects copy `printed`, never status.
+support never accept a token. Each catalog row has an `ObjectDefinition`
+with identity, `printed` and runtime object kind, plus a `DefinitionKind`
+and `fixture` flag recorded by `ContentPack` at registration. Read the
+catalog classification from those fields. Copy effects copy `printed`,
+which excludes identity and object kind.
 The cards crate's `tests/cards/scryfall.rs`
 checks id shape, uniqueness and token keys offline; `tests/cards/check_scryfall.py`
 checks names, sets and token printings online, never in CI, and skips tokens
@@ -759,8 +762,8 @@ Retained `Decklist` records include the diagnostics of their original admission.
 For explicit current-world re-admission, parse `Decklist(record.source,
 record.filename)` before admitting; passing the retained record keeps its old
 issues. Preserve the original record and source bytes as evidence.
-Defined non-token cards are supported for deck entry; tokens, rules fixtures
-and unknown cards are rejected. Restrict to a set with `world::set_cards` /
+Deck entry requires a registered `DefinitionKind::Card` with `fixture == false`.
+Restrict to a set with `world::set_cards` /
 `managym.set_cards`, never with per-pack membership lists. Tests never qualify
 or gate a card. Jack Heart clarified on 2026-11-03 that known rules bugs must
 not block previously playable cards from play; track those defects as bug
