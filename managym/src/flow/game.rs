@@ -745,8 +745,17 @@ impl TrackedState {
         &mut self.state.library_order_pins[owner.0]
     }
 
-    pub(super) fn library_top_exposure_mut(&mut self) -> &mut Option<Box<[LibraryTopExposure; 2]>> {
+    pub(super) fn library_top_exposures_mut(
+        &mut self,
+    ) -> &mut Option<Box<[LibraryTopExposure; 2]>> {
         &mut self.state.library_top_exposure
+    }
+
+    pub(super) fn library_top_exposure_mut(&mut self, owner: PlayerId) -> &mut LibraryTopExposure {
+        &mut self
+            .state
+            .library_top_exposure
+            .get_or_insert_with(Default::default)[owner.0]
     }
 
     pub(super) fn forget_library_appearance(&mut self, owner: PlayerId, object: ObjectId) {

@@ -199,7 +199,7 @@ impl Game {
         // CR 701.20d. Retire every affected appearance even if its physical
         // card comes back to the same rank. The surrounding instruction owns
         // publication of the resulting top, including during announcements.
-        if let Some(state) = self.state.library_top_exposure_mut().as_mut() {
+        if let Some(state) = self.state.library_top_exposures_mut().as_mut() {
             let revealed = std::mem::take(&mut state[player.0].revealed);
             for object in revealed {
                 // Sampling can deal a previously seen physical card to
