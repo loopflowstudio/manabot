@@ -16,8 +16,8 @@
   per-player count. `You`, `EachOpponent`, and resolution targets use the same
   quantity without widening access to hidden card selectors.
 - **Filtered moved counts.** Pass 1 chose `Matching` to filter the live
-  successors. The unfiltered `Moved.count()` keeps its committed-move count.
-  Pass 2 migrates the remaining `Objects.predicate` callers before deletion.
+  successors. Pass 2 applies that choice throughout the catalog. Bare
+  `Moved.count()` keeps its committed-move count.
 - **Evaluation environments.** Resolution and static prices share
   `GameValueEnv` with an optional frame. Layers have a separate environment
   over the intermediate board.

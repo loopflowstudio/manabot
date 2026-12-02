@@ -14,8 +14,7 @@ property variants for each new set:
   handles scalar properties (`Power`, `Toughness`, `ManaValue`, `ManaSpent`,
   `Counters`) and set properties (`Colors`, `BasicLandTypes`, `CardTypes`,
   `Subtypes`, `Keywords`) with `Aggregate::{Sum, Max, Min, Distinct, MostCommon}`,
-  and `EffectValue::Objects { of, predicate, in_zone }` handles all object
-  counts.
+  and `EffectValue::Objects { of, in_zone }` handles all object counts.
 - **Single-object reads**: `This`, `Target`, `Triggering`, `Attached`, and
   `Paid` properties go through `EffectValue::Property` rather than bespoke
   shortcut variants.
@@ -140,7 +139,7 @@ hot paths.
      For `Subtypes(Creature)`, `PropertyValue::subtypes` sets all creature-type
      bits on Changeling, reproducing CR 205.3m (`all + max_listed`) exactly.
    - `Aggregate::Min` returns `values.map(PropertyValue::count).min().unwrap_or(0)`.
-4. `Objects { of: Box<ObjectSelector>, predicate: Option<CardPredicate>, in_zone: Option<ZoneType> }`
+4. `Objects { of: Box<ObjectSelector>, in_zone: Option<ZoneType> }`
    - Paired with `Scope::YouOwnOpponentsControl` (permanents controller owns
      that an opponent controls).
 5. `Player { who: PlayerSelector, quantity: PlayerQuantity }`
@@ -188,12 +187,10 @@ hot paths.
    `debug_assert!` on `None`. `is_resolution_only` is tested against the
    environments (every value the layer env answers is not resolution-only and
    vice versa) rather than trusted as a hand-kept list.
-6. **One spelling for filtered counts** (finding 5): delete
-   `Objects.predicate`; filtered counts are `Matching { of, predicate }` or the
-   predicate inside `Each`, and every card writes `selector.count()`. Keep the
-   field only if Pass 1 shows the documented difference is real (unfiltered
-   `Moved` counts committed moves; filtered reads current characteristics) —
-   record which in the plan.
+6. **One spelling for filtered counts** (finding 5): filtered counts use
+   `Matching { of, predicate }` or the predicate inside `Each`. Bare
+   `Moved.count()` counts committed moves. `Moved.matching(predicate).count()`
+   checks the current characteristics of arrivals that are still present.
 7. **`Player` sums over selected players, documented** (finding 6). Exact in
    two-player for `You`/`EachOpponent`; `EachPlayer` "a graveyard has N" stays
    `AnyGraveyardAtLeast`. No player aggregate until a card needs one. Drop the
@@ -391,25 +388,7 @@ Not applicable — internal rules AST and deterministic engine evaluation only
 
 - Pass 1 is committed as `ea38aa709`. Shared value evaluation powers The Great Henge, Banner of Kinship and Sanguine Indulgence. Thirteen focused debug tests passed, covering arithmetic, selection, layer dependencies, cost pricing and token dispositions. The test build temporarily supplied `count: 1` in two inherited `SacrificeCost` fixtures in `flow/mana/tests/manual_payment.rs`. The fixture edits were restored after the build.
 
-### Pass 2 — Delete legacy `EffectValue` variants and convert all cards & consumers
-
-- Delete the collapsed `EffectValue` variants, `Objects.predicate`, and
-  the replaced `statics.rs` helpers. Keep bare `Moved.count()` as a count of
-  committed moves, while `Matching { of: Moved, .. }.count()` reads current
-  successors. Moving the predicate into the selector preserves this distinction.
-- Keep the runtime vocabulary current with each migration. Pass 3 audits
-  the retired token names and adds exhaustive witnesses.
-- Convert every card definition across `managym/cards/src/*.rs` (including
-  `MTG-543`'s FRA cards and any `PaymentCost` amounts).
-- Update `flow/resolution.rs` (`CreateDelayedTrigger` freeze check),
-  `flow/layers.rs` (`Deps::value`, `Deps::selector`), `flow/play.rs`
-  (`CostsLessByGreatestPower`), `flow/proposed_event.rs` (`EntersWithCounters`
-  label), `permanent_details.rs` (Firebending X), `agent/ability_description.rs`
-  (compositional `value_description`), and `agent/heuristic/` as needed.
-- Run debug `cargo test --manifest-path managym/Cargo.toml --lib --tests` and
-  `cargo test --manifest-path managym/cards/Cargo.toml --tests` (excluding
-  observability updates landed in Pass 3) to confirm every card's directed
-  tests stay green.
+- Pass 2 is committed as `559ead373`. Card programs and their consumers use the 16-value algebra, with 29 retired variants classified and filtering on selectors. Seventeen focused engine tests and 23 directed card tests passed, including White Lotus Tile with a noncreature Kindred permanent, Station with a departed payer, and Nine-Lives Familiar. The two inherited payment fixtures now declare `count: 1`. Full suites, pinned pilot, and Engine Budget remain deferred.
 
 ### Pass 2b — Conditions, cost reductions and layer values
 
@@ -420,6 +399,9 @@ Not applicable — internal rules AST and deterministic engine evaluation only
 - Keep the off-battlefield CDA read path through `off_battlefield_layer_value`
   covered when supplying a printing or an object outside the live layer board
   as the affected object.
+- `LayerValue::Scaled` still emits `factor` and `divisor`. Retire those
+  fields with `LayerValue` and update the historical `LayerCount::ColorsAmong`
+  aliases when their `LayerCount::Distinct` successors retire.
 - Rerun the same debug card and lib suites.
 
 ### Pass 3 — Token renames, observability guards, and pinned pilot verification

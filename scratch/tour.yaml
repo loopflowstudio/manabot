@@ -1,18 +1,24 @@
-at: ea38aa709ccd906765330fdc156f9912584794e0
+at: 559ead373d31cd301ae7fdb394e924df36ec570e
 first:
   - path: docs/engine.md
-    why: Card author examples and rules for numeric expressions
+    why: Card author examples for composing numeric expressions
   - path: managym/state/src/ability.rs
-    why: Arithmetic, player quantities and object aggregates
+    why: The numeric expressions and selector builders
   - path: managym/src/flow/value.rs
     why: Shared evaluation and delayed source binding
   - path: managym/src/flow/resolution.rs
     why: Reads from live state and resolution frames
   - path: managym/src/flow/layers.rs
     why: Intermediate characteristics and dependency tracking
-  - path: managym/cards/src/eld.rs
-    why: The Great Henge exercises composed spell pricing
   - path: managym/cards/src/fdn.rs
-    why: Banner of Kinship counts its chosen creature type
+    why: Entry counters, delayed revival and life comparisons
+  - path: managym/cards/src/tla.rs
+    why: White Lotus Tile aggregates effective creature types
+  - path: managym/src/agent/ability_description.rs
+    why: Numeric expressions describe themselves
+  - path: managym/src/cards/token_renames.rs
+    why: Dispositions for the retired program tokens
   - path: managym/src/flow/resolution_tests.rs
-    why: Directed tests for timing, costs and layer ordering
+    why: Directed witnesses for timing and layer ordering
+  - path: managym/cards/tests/cards/observability.rs
+    why: Card program and selector token witnesses
