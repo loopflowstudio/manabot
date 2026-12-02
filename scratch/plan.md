@@ -1,11 +1,11 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Passes 1–10 build native join metadata, archive compatibility,
+Status: Passes 1–11 build native join metadata, archive compatibility,
 retained programs and reference joins, parent and asking-frame context, and
-printed ability, mode and targeting-clause slices. The concept review of
-`051c622a3` (`scratch/concept-review.html`) found four remaining
-correctness gaps; pass 11 closes them. The fresh default goes to ship review
-under Q3b because the MLX control missed the preparation target.
+printed ability, mode and targeting-clause slices. Pass 11 closes the four
+findings from the concept review of `051c622a3` (`scratch/concept-review.html`).
+The fresh default goes to ship review under Q3b because the MLX control
+missed the preparation target.
 
 ## Docs
 
@@ -273,47 +273,7 @@ to flipping the fresh default in this PR at ship-review.
 8. **Combined parity and public API verification**: `a92c395ea`. Timing and packed costs below.
 9. **Preserved selectors on missed joins and joined repriced abilities and stacked spell profiles** (`4e3db6454`).
 10. **Stack identity, clause target joins, packed recovery and legacy fact budgets** (`3bdda5cce`).
-11. **Next: one stack association, ability targets and clause layout from target selection.**
-    Closes the four findings of the `051c622a3` review. Each is a regression
-    test plus its fix:
-    - *Text recovery reads frames by position.* Reversing Abrade (at Gray
-      Ogre) and Lightning Bolt (at the opponent) frames in a capture gives
-      each spell the other's source and target in text, while policy
-      recovery joins correctly. Resolve the stack association once with the
-      native validator (`managym/src/agent/continuation.rs` near line 1537,
-      `stack_object_id`) and use its result in text rendering. A wrong
-      association fails capture admission with the same stack association
-      error. Captures without identities keep the positional reader. Do not
-      sort frames: parent indexes are order-dependent.
-    - *An ability chosen as a target joins its source permanent.* Trusty
-      Boomerang equipped to Gray Ogre; activate the granted ability; Bolt Bend
-      targets it. The offer focuses stack id 174, while the continuation
-      target writes object 163 (Gray Ogre), so the packed relation gathers
-      the permanent. Write the target ability's public stack identity on the
-      join route. Keep the legacy model's target projection unchanged. Test
-      two copies of one ability on one source staying distinct through packed
-      recovery.
-    - *Granted activations break the legacy fact budget.* The base recovered
-      the Boomerang grant from its grantor and emitted no stacked source
-      program. The new printed-index lookup misses and writes 14 ordinary
-      facts, so `max_facts=13` raises `ObservationCapacity` on the stack, and
-      a nonzero-head legacy model reads 8.64e-7 instead of 9.72e-5. Route
-      activation text the join reader newly needs through `retained_programs`
-      (as for spells and inline triggers, Decision 17) and keep the original
-      projection decision for grants, inherited abilities and resolution
-      frames. Verify ordinary fact bytes, saved capacity and nonzero-head
-      outputs at announcement, on the stack and in a suspended resolution.
-    - *Clause references beyond object selectors.* `PlayerSelector::TargetClause`
-      (Harmless Offering) still passes its clause number into the GRU, and
-      `TriggerRule::shown` wraps selected effects in `Effect::If` under an
-      intervening condition, so the clause-start scan finds at most one
-      clause. Record clause positions while writing the layout target
-      selection uses, including inside the condition, and join player clause
-      operands. Keep serialized token words. Test a retained player selector
-      and a two-clause conditional trigger.
-    Then rebuild the dev wheel, rerun the demo command and the focused Rust
-    roots (`observability`, `tla`, plus the roots holding Boomerang, Bolt Bend
-    and Harmless Offering), and the TLA preparation control if time allows.
+11. **Shared text stack association, exact ability targets, legacy grant fact budgets and conditional clause layout** (`e20d71f63`).
 
 Pass 2 verified slot permutation, live permanent and player references, departed
 definitions and gradients, typed relation overflow, and refusal of missing
@@ -510,6 +470,33 @@ medians too variable to judge its overhead. The packed batch grew from
 MLX preparation still misses the <5% target, so the fresh default goes to
 ship review (Q3b).
 
+### Pass 11 verification
+
+The CPython 3.13 dev wheel passed 138 checks across the demo, archive
+round-trips and focused text and historical capture tests. The run included
+Torch–MLX parity, the pinned pilot, the public API and package boundaries.
+The standalone public API and Ruff checks passed. Two new assertions passed
+on targeted retry after updating the expected public permanent and stack
+coordinates.
+
+Reversing the Abrade and Lightning Bolt frames preserved the rendered stack.
+Swapping their IDs raised the native association error during text capture
+admission. A witnessless capture rendered positionally. Bolt Bend joined
+each selected Wildheart Invoker activation to its own row after packed and
+viewer JSON recovery, and the legacy reader gathered the shared source.
+The Boomerang grant's 14 program tokens stayed out of the ordinary fact
+bytes during announcement and on the stack. A nonzero-head Torch legacy
+policy produced identical logits and value at the original capacity.
+
+Nine focused native checks passed in the engine, `observability`, `tla`,
+`d_g` and `s_z`. They covered two native copies of the same Boomerang
+activation, its legacy fact budget during suspended resolution, and a
+two-clause conditional trigger through placement, the stack and suspension.
+The conditional trigger retained the original serialized token words. The
+prepared player operand gathered the first eligible player with its
+numeric slot zeroed. The TLA preparation control remains for the merge
+revision at ship review.
+
 ## Pass 4 counterexample (keep as regression)
 
 Bumi, King of Three Trials with two Lessons: choose modes 0 and 1 or 0 and 2.
@@ -559,8 +546,8 @@ is `managym/src/flow/resolution.rs::catalog_join_misses`.
   default (pass 10: Torch −3.2%, MLX +6.8%, Torch forward +4.4%, MLX forward
   inconclusive under load) vs 1b enable with cost documented; 2a keep the
   packed and legacy contracts vs 2b revisit published fields. The review asks
-  to approve names and codes only after pass 11 makes every compatibility path
-  use them consistently.
+  to approve names and codes after pass 11, including the optional
+  `ClauseTarget.stack_object_id` used by target relations.
 
 - **Kind-8 remembered relation rows also carry `ordinal`.** Review
   `0cad647cc` found clause targets referenced by number (pass 10 joins them)

@@ -1,11 +1,17 @@
-at: 3bdda5ccead1ba5d828072a7bcc26fd7a05daf6d
+at: e20d71f6392506d0366d9bbbb670e0bd60745ec9
 first:
   - path: docs/observation-and-model.md
     why: Describes policy reads, capture recovery and legacy budgets
   - path: manabot/infra/config.py
     why: Selects fresh and saved policy architectures
+  - path: managym/__init__.pyi
+    why: Declares optional stack identities on frames and targets
   - path: managym/src/agent/continuation.rs
     why: Owns frame programs, stack identities and clause positions
+  - path: managym/src/flow/play.rs
+    why: Binds activation program provenance before payment
+  - path: managym/src/flow/resolution.rs
+    why: Retains activation programs and conditional trigger clause layout
   - path: managym/src/cards/content_pack.rs
     why: Resolves both public coordinates of printed back faces
   - path: managym/src/cards/tokens/printed_programs.rs
@@ -14,6 +20,10 @@ first:
     why: Marks retained operands while preserving token bytes
   - path: managym/src/agent/observation_encoder.rs
     why: Writes stack joins and the retained program stream
+  - path: managym/decision_capture.py
+    why: Validates stack associations at text capture admission
+  - path: manabot/semantic/text_observation.py
+    why: Renders associated frames in public stack order
   - path: managym/src/python/observation_batch/archive.rs
     why: Validates archived joins and restores historical layouts
   - path: managym/src/python/policy_input_bindings.rs
@@ -34,6 +44,10 @@ first:
     why: Exercises packed policy recovery and viewer JSON
   - path: tests/model/test_explicit_joins.py
     why: Covers stack identity, clause routes and legacy parity
+  - path: managym/src/flow/target_authority_tests.rs
+    why: Covers native ability copies and conditional suspension
+  - path: tests/semantic/test_text_observation.py
+    why: Checks reordered, invalid and historical stack captures
   - path: tests/env/test_observation_batch_archive.py
     why: Rejects an out-of-bounds packed stack association
 hide:
