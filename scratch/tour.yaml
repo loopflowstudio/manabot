@@ -1,4 +1,4 @@
-at: da0647c2e0d082d32e999e5f8a4a7e7d0d7da005
+at: e384cec48acafe433b54a92ff10c902ad439b64d
 first:
   - path: docs/observation-and-model.md
     why: Describes policy reads, capture recovery and legacy budgets
@@ -15,7 +15,7 @@ first:
   - path: managym/src/flow/decision.rs
     why: Retains the program across suspended resolution
   - path: managym/src/agent/continuation.rs
-    why: Links spell resolution roots to their exact stack entries
+    why: Binds spell headers and resolution roots to their objects
   - path: managym/src/agent/effect_execution.rs
     why: Captures exact stack operands by execution token position
   - path: managym/src/agent/observation_layout.rs
@@ -35,13 +35,13 @@ first:
   - path: manabot/semantic/text_observation.py
     why: Renders public stack order and exact ability target aliases
   - path: managym/src/python/observation_batch/archive.rs
-    why: Validates packed spell links and restores historical layouts
+    why: Checks spell source joins and restores historical layouts
   - path: managym/src/python/policy_input_bindings.rs
     why: Applies the join reader's combined fact budget
   - path: managym/src/policy_input/projection/records.rs
     why: Routes execution tokens to exact stack rows
   - path: managym/src/policy_input/projection/slices.rs
-    why: Resolves stack program owners and binds printed slices
+    why: Checks original stack coordinates and binds printed slices
   - path: managym/src/policy_input/projection/objects.rs
     why: Schedules exact spell parents for joined policies
   - path: manabot/policy/prepare.py
@@ -59,7 +59,7 @@ first:
   - path: managym/src/flow/target_authority_tests.rs
     why: Covers native ability copies and conditional suspension
   - path: tests/semantic/test_text_observation.py
-    why: Checks reordered, invalid and historical stack captures
+    why: Rejects swapped targets for identical spell printings
   - path: tests/env/test_observation_batch_archive.py
     why: Rejects an out-of-bounds packed stack association
   - path: tests/verify/test_native_observation_contract.py

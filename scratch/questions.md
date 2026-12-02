@@ -164,3 +164,9 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     reuses `ContinuationFrame.stack_object_id` on the resolution root rather
     than adding a field. Alternative passed over: copy the spell program onto
     the root (second owner, double fact budget).
+
+37. Pass 15 compares `origin/main` on the isolated Fabled Passage position.
+    The joined and legacy controls give the same readout gaps with or without
+    the other five positions, so one row suffices. The baseline uses the same
+    program tokens and references in its frame layout. It sets `world="world"`
+    explicitly because the baseline's default has no semantic program catalog.

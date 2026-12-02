@@ -1,12 +1,10 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Passes 1–14 are built on `origin/main` `8a44f87b9`. Review
-`242af9d07` (at `c7f5aa9bc`) found one remaining in-scope recovery defect:
-spell program headers are not bound to the stack object that supplies their
-source. Pass 15 fixes it and isolates the MLX bfloat16 readout gap. The
-capture contract (Q1a/1b, including the Omen profile and the omitted
-resolution-root link) and the preparation budget for the fresh default
-(Q2a/2b) go to ship review.
+Status: Passes 1–15 are built on `origin/main` `8a44f87b9`. Pass 15
+binds spell program headers to their own stack objects and isolates the MLX
+bfloat16 readout gap. The readout gate, capture contract (Q1a/1b, including
+the Omen profile and omitted resolution-root link), and preparation budget
+for the fresh default (Q2a/2b) go to ship review.
 
 ## Docs
 
@@ -279,29 +277,7 @@ to flipping the fresh default in this PR at ship-review.
 
 13. **Exact stack operands through resolution** (`75c7ea506`).
 14. **Suspended spell resolution inherits its exact stack program** (`7e5567010`; contract fixture correction `da0647c2e`).
-15. **Spell headers bind their own stack object (next)** (review `242af9d07`).
-    Today `stack_associations` (`managym/src/agent/continuation.rs`) and the
-    packed header join match spell headers by kind, definition, ability and
-    mode, so two copies of one printing can exchange headers. Reproduced:
-    two Opts paused at scry with header links exchanged prepare ancestry
-    `1 → 2 → 3 → 4` instead of `0 → 2 → 3 → 4`; two Lightning Bolts with
-    exchanged headers swap their text targets between Llanowar Elves and
-    Gray Ogre while the public stack rows keep the original choices.
-    - Apply the existing identity check to spell headers: viewer admission
-      compares the header's `stack_object_id` with the spell's
-      `SpellData.object_id` / source; packed preparation and archive reopen
-      compare the header's source object-row join with the stack row's.
-      Text recovery uses the same native admission. No new field.
-      Do not assign programs by position (rejects valid reorders).
-    - Tests: consistent packed reorder still accepted (`0 → 2 → 3 → 4`);
-      swapped headers of two equal printings rejected on viewer, packed
-      reopen and text paths, with distinct targets on the text path.
-    - Isolate the MLX bfloat16 `ObjectEncoder` readout gap (Fabled Passage
-      row 0.01101 vs atol 0.01; empty stack, float32 passes): run the same
-      gate at `origin/main` and with `explicit_joins=False` to tell a
-      pre-existing precision margin from a join-path change. Report the
-      result; do not change tolerance or backend precision in this pass.
-    Teaches: whether recovery is complete short of the Q1a provenance field.
+15. **Spell headers bind their own stack object** (`e384cec48`, review `242af9d07`).
 
 ### Verification so far (detail in the pass commits)
 
@@ -345,11 +321,26 @@ to flipping the fresh default in this PR at ship-review.
   run passed 390 cases, including capture, pinned pilot, and public API and
   package contracts. Five focused debug Rust continuation tests, the
   standalone public API snapshot and Ruff passed.
-- The MLX bfloat16 ObjectEncoder readout gate failed in the batch and in
-  isolation. The Fabled Passage row differed by 0.01101 at an absolute
-  tolerance of 0.01. The six-position fixture contains no resolving-spell
-  links, and the failing row has an empty stack. This run leaves the bfloat16
-  readout gate unverified. The tolerance and backend precision are unchanged.
+- Pass 15's 19 focused checks passed on the CPython 3.13 dev wheel. Viewer
+  JSON, packed preparation and archive reopening reject exchanged headers for
+  two Opts. A consistent reorder still prepares ancestry `0 → 2 → 3 → 4`,
+  including with bucketed object rows. Text recovery rejects exchanged
+  Lightning Bolt headers with different targets, Llanowar Elves and Gray Ogre.
+- The MLX bfloat16 `ObjectEncoder` masked-mean readout gap on the empty-stack
+  Fabled Passage row is 0.01101 with joins on, 0.00902 with joins off, and
+  0.00874 on `origin/main` (`8a44f87b9`), at absolute tolerance 0.01. The
+  branch's batch and single-row controls agree. The three arms share
+  attention weights and use the installed catalog, seed 609, eight hidden
+  dimensions, two heads, bucketed shapes and live tokens. Float32 gaps are
+  at most 0.00000036.
+  In the joined single-row control, the projected shared-context gap is 0.00192
+  and the final readout gap is 0.01101. Clearing parent propagation from the
+  prepared controls reduces these to 0.00006 and 0.00557. Clearing just the
+  asking-frame read reduces them to 0.00013 and 0.00468. The overage is specific
+  to the propagated asking context on this fixture. The tolerance and backend
+  precision stay unchanged. The float32 ObjectEncoder and bfloat16 live-token
+  policy forward and gradient tests passed. The standalone public API snapshot,
+  Ruff, and rustfmt for the edited files passed.
 - The Rust observation field audit under the post-sync per-set test root and
   workspace-wide rustfmt differences outside the passes are left to CI.
 
