@@ -886,6 +886,8 @@ with all rows in one owned batch. Masked steps preserve parked slots and
 publish the successful active rows together. Isolated stepping reports the failed slot and keeps every
 successful sibling's observation. A rejected slot load preserves the prior
 games, packed observations, step outcomes and fresh seed schedules.
+Rust callers using `load_slots_into` own any side effects their write callback
+made before it returned an error.
 
 `observations_for_players(players)` freezes the requested viewers at their
 current decisions. Pass one seat or `None` per stream. The result contains the

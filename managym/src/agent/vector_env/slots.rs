@@ -94,12 +94,6 @@ struct SlotReplacement {
     recording: GameRecording,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SlotWriteOrder {
-    Request,
-    Slot,
-}
-
 struct SlotLoadContext<'a> {
     player_configs: &'a [GameSetup],
     player_policies: [PlayerPolicy; 2],
@@ -163,46 +157,30 @@ impl VectorEnv {
 
     /// Prepare and admit every selected position before publishing the first row.
     /// The registered encoder validates against the same layout used for writing.
-    /// Install the replacements only after all writes succeed.
+    /// Install the replacements only after all writes succeed in request order.
+    /// The writer owns any external side effects it made before returning an error.
     pub fn load_slots_into(
         &mut self,
         requests: &[SlotLoad],
         mut validate: impl FnMut(usize, &Observation) -> Result<(), ObservationWriteError>,
         mut write: impl FnMut(usize, &Observation, bool) -> Result<(), ObservationWriteError>,
     ) -> Result<Vec<(SlotLoadResult, InfoDict)>, ObservationWriteError> {
-        self.load_slots(
-            requests,
-            false,
-            SlotWriteOrder::Request,
-            |result, obs| validate(result.slot, obs.expect("strict slot load")),
-            |slot, obs, terminal| write(slot, obs.expect("strict slot load"), terminal),
-        )
-        .map_err(Into::into)
-    }
-
-    /// Admit an entire load before writing its rows in slot order.
-    /// Install the replacements only after all writes succeed.
-    /// The returned results follow the callers' request order.
-    #[cfg(any(feature = "python", test))]
-    pub fn load_slots_checked_into(
-        &mut self,
-        requests: &[SlotLoad],
-        isolated: bool,
-        mut validate: impl FnMut(usize, Option<&Observation>) -> Result<(), ObservationWriteError>,
-        write: impl FnMut(usize, Option<&Observation>, bool) -> Result<(), ObservationWriteError>,
-    ) -> Result<Vec<(SlotLoadResult, InfoDict)>, SlotLoadError> {
-        self.load_slots(
-            requests,
-            isolated,
-            SlotWriteOrder::Slot,
-            |result, obs| validate(result.slot, obs),
-            write,
-        )
+        let replacements = self.prepare_slots(requests, false, |result, obs| {
+            validate(result.slot, obs.expect("strict slot load"))
+        })?;
+        for next in &replacements {
+            write(
+                next.result.slot,
+                next.obs.as_ref().expect("strict slot load"),
+                next.result.terminal,
+            )?;
+        }
+        Ok(self.install_slots(replacements))
     }
 
     /// Admit outputs in request order, then finalize the batch before any game
     /// is installed. The caller publishes the finalized output on success.
-    #[cfg(feature = "python")]
+    #[cfg(any(feature = "python", test))]
     pub fn load_slots_staged<Pending, Output, Error>(
         &mut self,
         requests: &[SlotLoad],
@@ -223,26 +201,6 @@ impl VectorEnv {
             .map_err(map_error)?;
         let output = finish(pending)?;
         Ok((self.install_slots(replacements), output))
-    }
-
-    fn load_slots(
-        &mut self,
-        requests: &[SlotLoad],
-        isolated: bool,
-        write_order: SlotWriteOrder,
-        validate: impl FnMut(&SlotLoadResult, Option<&Observation>) -> Result<(), ObservationWriteError>,
-        mut write: impl FnMut(usize, Option<&Observation>, bool) -> Result<(), ObservationWriteError>,
-    ) -> Result<Vec<(SlotLoadResult, InfoDict)>, SlotLoadError> {
-        let replacements = self.prepare_slots(requests, isolated, validate)?;
-        let mut write_ordered: Vec<_> = replacements.iter().collect();
-        if write_order == SlotWriteOrder::Slot {
-            write_ordered.sort_unstable_by_key(|next| next.result.slot);
-        }
-        for next in write_ordered {
-            write(next.result.slot, next.obs.as_ref(), next.result.terminal)
-                .map_err(SlotLoadError::Write)?;
-        }
-        Ok(self.install_slots(replacements))
     }
 
     fn install_slots(

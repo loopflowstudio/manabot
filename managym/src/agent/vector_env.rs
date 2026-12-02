@@ -1294,7 +1294,7 @@ mod tests {
     }
 
     #[test]
-    fn slot_load_adapters_preserve_write_and_result_order() {
+    fn slot_load_preserves_write_and_result_order() {
         let mut vector = VectorEnv::new(2, 10, true, [PlayerPolicy::Agent; 2]);
         vector.reset_all(sample_player_configs()).unwrap();
         let requests = [
@@ -1313,24 +1313,6 @@ mod tests {
             )
             .unwrap();
         assert_eq!(visited, [1, 0]);
-        assert_eq!(
-            loaded.iter().map(|(row, _)| row.slot).collect::<Vec<_>>(),
-            [1, 0]
-        );
-
-        visited.clear();
-        let loaded = vector
-            .load_slots_checked_into(
-                &requests,
-                false,
-                |_, _| Ok(()),
-                |slot, _, _| {
-                    visited.push(slot);
-                    Ok(())
-                },
-            )
-            .unwrap();
-        assert_eq!(visited, [0, 1]);
         assert_eq!(
             loaded.iter().map(|(row, _)| row.slot).collect::<Vec<_>>(),
             [1, 0]
@@ -1357,16 +1339,15 @@ mod tests {
         ];
         let mut admitted = Vec::new();
         let mut written = Vec::new();
-        let rejected = vector.load_slots_checked_into(
+        let rejected = vector.load_slots_into(
             &requests,
-            false,
             |slot, _| {
                 admitted.push(slot);
                 Ok(())
             },
             |slot, _, _| {
                 written.push(slot);
-                if slot == 1 {
+                if slot == 0 {
                     return Err(AgentError("second slot write failed".into()).into());
                 }
                 Ok(())
@@ -1374,11 +1355,11 @@ mod tests {
         );
         assert!(matches!(
             rejected,
-            Err(SlotLoadError::Write(ObservationWriteError::Buffer(AgentError(message))))
+            Err(ObservationWriteError::Buffer(AgentError(message)))
                 if message == "second slot write failed"
         ));
         assert_eq!(admitted, [1, 0]);
-        assert_eq!(written, [0, 1]);
+        assert_eq!(written, [1, 0]);
         assert_eq!(vector.state_digests(None).unwrap(), games);
         assert_eq!(vector.player_configs, setups);
         assert_eq!(vector.slots, states);
@@ -1386,7 +1367,7 @@ mod tests {
         assert_eq!(vector.next_fresh_seeds(), next_seeds);
 
         let loaded = vector
-            .load_slots_checked_into(&requests, false, |_, _| Ok(()), |_, _, _| Ok(()))
+            .load_slots_into(&requests, |_, _| Ok(()), |_, _, _| Ok(()))
             .unwrap();
         assert_eq!(
             loaded.iter().map(|(row, _)| row.slot).collect::<Vec<_>>(),
@@ -1401,6 +1382,57 @@ mod tests {
                 automatic_seed: true
             }; 2]
         );
+    }
+
+    #[test]
+    fn staged_slot_load_rejection_keeps_every_slot_available_for_retry() {
+        let mut vector = VectorEnv::new(2, 10, true, [PlayerPolicy::Agent; 2]);
+        vector.reset_all(sample_player_configs()).unwrap();
+        vector.step(&[0, 0]).unwrap();
+        let games = vector.state_digests(None).unwrap();
+        let states = vector.slots.clone();
+        let next_seeds = vector.next_fresh_seeds().to_vec();
+        let requests = [
+            SlotLoad::Fresh(1, None, None, None),
+            SlotLoad::Fresh(0, None, None, None),
+        ];
+        let admit = |pending: &mut Vec<_>, result: &super::SlotLoadResult, obs: Option<&_>| {
+            assert!(obs.is_some());
+            pending.push(result.slot);
+            Ok(())
+        };
+        let rejected = vector.load_slots_staged(
+            &requests,
+            true,
+            Vec::new(),
+            admit,
+            |pending| {
+                assert_eq!(pending, [1, 0]);
+                Err::<(), _>("could not finalize slot outputs")
+            },
+            |_| panic!("admission should succeed"),
+        );
+        assert!(matches!(rejected, Err("could not finalize slot outputs")));
+        assert_eq!(vector.state_digests(None).unwrap(), games);
+        assert_eq!(vector.slots, states);
+        assert_eq!(vector.next_fresh_seeds(), next_seeds);
+
+        let (loaded, admitted) = vector
+            .load_slots_staged(
+                &requests,
+                true,
+                Vec::new(),
+                admit,
+                Ok,
+                std::convert::identity,
+            )
+            .unwrap();
+        assert_eq!(admitted, [1, 0]);
+        assert_eq!(
+            loaded.iter().map(|(row, _)| row.slot).collect::<Vec<_>>(),
+            admitted
+        );
+        assert_eq!(vector.current_game_seeds(), next_seeds);
     }
 
     #[test]
@@ -1451,17 +1483,23 @@ mod tests {
         assert_eq!(vector.current_player_policies()[0], policies);
 
         FAIL_CONSTRUCTION.set(Some(50));
-        let loaded = vector
-            .load_slots_checked_into(
+        let (loaded, admitted) = vector
+            .load_slots_staged(
                 &[
                     SlotLoad::Fresh(0, None, Some(50), Some(policies)),
                     SlotLoad::Fresh(1, None, Some(51), None),
                 ],
                 true,
-                |_, _| Ok(()),
-                |_, _, _| Ok(()),
+                Vec::new(),
+                |pending, result, obs| {
+                    pending.push((result.slot, obs.is_some()));
+                    Ok(())
+                },
+                Ok,
+                std::convert::identity,
             )
             .unwrap();
+        assert_eq!(admitted, [(0, false), (1, true)]);
         assert_eq!(loaded[0].0.seed, 50);
         assert!(loaded[0].1.contains_key("game_error"));
         assert!(!loaded[1].1.contains_key("game_error"));
@@ -1472,11 +1510,13 @@ mod tests {
             .deck
             .main
             .insert("Unknown card".into(), 1);
-        let rejected = vector.load_slots_checked_into(
+        let rejected = vector.load_slots_staged(
             &[SlotLoad::Fresh(1, Some(invalid), Some(60), None)],
             true,
-            |_, _| panic!("invalid deck reached admission"),
-            |_, _, _| panic!("invalid deck reached the writer"),
+            (),
+            |_, _, _| panic!("invalid deck reached admission"),
+            |_| -> Result<(), SlotLoadError> { panic!("invalid deck reached finalization") },
+            std::convert::identity,
         );
         assert!(rejected.is_err());
         assert_eq!(vector.current_game_seeds(), [50, 51]);
@@ -1522,8 +1562,15 @@ mod tests {
             SlotLoad::Fresh(0, None, None, Some([bad, PlayerPolicy::Agent])),
             SlotLoad::Fresh(1, None, None, None),
         ];
-        let loaded = vector
-            .load_slots_checked_into(&requests, true, |_, _| Ok(()), |_, _, _| Ok(()))
+        let (loaded, ()) = vector
+            .load_slots_staged(
+                &requests,
+                true,
+                (),
+                |_, _, _| Ok(()),
+                Ok,
+                std::convert::identity,
+            )
             .unwrap();
         assert_eq!(loaded[0].0.acting_player, None);
         assert!(!loaded[0].0.terminal);

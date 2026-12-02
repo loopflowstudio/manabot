@@ -124,9 +124,10 @@ def engine_tests(filterset: str, *, required_tests: tuple[str, ...] = ()) -> Rus
 
 
 VECTOR_SLOT_TESTS = (
-    "agent::vector_env::tests::slot_load_adapters_preserve_write_and_result_order",
+    "agent::vector_env::tests::slot_load_preserves_write_and_result_order",
     "agent::vector_env::tests::fresh_setups_commit_only_after_admission_and_persist_on_the_slot",
     "agent::vector_env::tests::slot_load_writer_failure_keeps_every_slot_available_for_retry",
+    "agent::vector_env::tests::staged_slot_load_rejection_keeps_every_slot_available_for_retry",
 )
 VECTOR = engine_tests(
     "test(~agent::vector_env::tests::)",
