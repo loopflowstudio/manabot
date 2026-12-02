@@ -1,6 +1,8 @@
 # Own-turn trace decay on TLA trophies
 
-**Exploratory, Stage 1 in progress.** The per-decision control started from branch commit `f4986ef3964f` on the existing Colab L4. By 19:01 UTC on December 2, Etude reported update 7 of 100 and USD 1.80 committed against the shared USD 25 limit. The other L4 slot was running a separate experiment. Held-out scores and promotion decisions await the u100 checkpoints.
+**Exploratory (Stage 1 in progress).** Only the per-decision control has started training on the shared two-slot Colab L4 (`$1.80` committed of the `$25.00` experiment cap; `0` held-out games scored yet), so playing strength and held-out cast timing remain unmeasured. Through the first `7` sealed training updates (`1,818` training games, `368,704` learner transitions), training is numerically clean (`0` nonfinite values, rejected steps, or legal-probability underflows), throughput improved as games shortened (`360.5 → 266.5` seconds/update; `2,576 → 3,553` games/hour, `162` decisions/second overall), and the frozen teacher forward pass accounts for `53.6%` of active training time. Under the incumbent global top-quartile actor filter, `pass_priority` retention (`19.1%`) already trails `cast_spell` (`22.5%`) and combat decisions (`27.3–27.8%`).
+
+**What changes next:** Let the control reach update 100 (resuming under the same run ID if the current worker window closes first), launch the remaining 11 Stage 1 arms as L4 slots open within the `$25.00` cap, score update-100 checkpoints on owned `mini-r2`, and apply the Stage 1 screening criteria before advancing any arm to Stage 2. These single-seed early numbers are exploratory and will not be cited as findings.
 
 ## Question
 
@@ -48,68 +50,83 @@ Every stage is a prefix of the same planned 400-update schedule. Policy-only kic
 
 ### 1. Held-out playing strength (vs incumbent control and `native-v4`)
 
-At the first training update, zero u100 checkpoints and zero held-out games were available.
+Zero update-100 checkpoints and zero held-out games have been scored yet (the control has reached update 8 in training and no candidate arm has started). Playing strength against the incumbent control and against `native-v4` is therefore unmeasured at this checkpoint.
 
 ### 2. Cast timing patience, actor pass retention, and critic calibration
 
-Over control updates 1–5, the actor retained 11,278 of 65,302 pass-priority rows (17.3%) and 7,342 of 30,383 cast-spell rows (24.2%), summed across terminal-distance bins. These counts cover training actions from one seed. Cast timing on held-out deals and critic calibration await scored checkpoints.
+Held-out cast timing (Main 1 vs Main 2 and opponent-turn cast rates) and the MTG-566 critic-calibration probe await scored update-100 checkpoints. On the control run's first `7` sealed training updates (`368,704` eligible learner rows, `92,178` retained at the exact `25.00%` global top-quartile target), global `|A|` filtering already under-samples `pass_priority` (`19.1%` retained) relative to `cast_spell` (`22.5%`) and combat declarations (`27.3–27.8%`), matching the direction of asymmetry that motivated MTG-572, while `play_land` has the lowest retention (`13.0%`). These counts come from early training updates on one seed while kickstarting is near full weight (`0.200 → 0.194`), not from held-out evaluation games.
 
-### 3. Execution verification and compute cost
+| Decision type (control updates 1–7, seed `40902`) | Retained rows | Eligible rows | Retention rate |
+| --- | ---: | ---: | ---: |
+| Pass priority | `17,688` | `92,783` | `19.1%` |
+| Cast spell | `9,181` | `40,742` | `22.5%` |
+| Play land | `4,133` | `31,715` | `13.0%` |
+| Declare attacker | `13,412` | `49,141` | `27.3%` |
+| Declare blocker | `4,657` | `16,727` | `27.8%` |
+| Activate ability | `8,174` | `30,715` | `26.6%` |
+| Choose target | `6,456` | `17,657` | `36.6%` |
+| All decision types combined | `92,178` | `368,704` | `25.0%` |
 
-The local CPU check exercised teacher loading, continuation with a clock switch, and offline evaluation discovery. Etude then started the control on the rented L4. The run ledger distinguishes active commitments from final costs.
+### 3. Training pace, numerical health, and compute cost
 
-| Stage / activity | Runs completed | Scored games | Measured pace | Spend / quote (USD) | Status |
+Across the control's first `7` sealed updates on the shared two-slot Colab L4, active training averaged `325.5` seconds/update (`2,872` games/hour, `161.8` decisions/second, `6.18` ms/decision; `2,278.7` active seconds total across `1,818` games and `1,444` optimizer steps). Pace improved as average game length shortened from `228.7` decisions/game at update 1 (`360.5` seconds/update, `2,576` games/hour) to `167.8` decisions/game at update 7 (`266.5` seconds/update, `3,553` games/hour; updates 6–7 averaged `267.4` seconds/update, `3,514` games/hour, and `5.99` ms/decision). Learning consumed `84.3%` of active time (`1,921.3` s) versus `15.7%` for collection (`357.4` s), with the frozen teacher forward pass alone accounting for `53.6%` of active training time (`1,221.1` s)—a cost that drops to zero once kickstarting finishes at update 200 in Stages 2 and 3.
+
+Training remained numerically healthy through update 7: `0` nonfinite values, `0` rejected steps, `0` skipped steps, `0` legal-probability underflows, and `0` empty actor batches. Critic explained variance rose from `0.356` (update 1) to `0.837` (update 7) while teacher policy KL dropped from `0.636` to `0.204`; memory stayed flat (`3.17–3.24` GiB host RSS, `4.64–5.67` GiB peak allocated CUDA, `7.29` GiB peak reserved VRAM). At updates 6–7's pace (`~6.9` active hours for the remaining 93 updates) or the 7-update average (`~8.4` hours), reaching update 100 sits right against the worker's `2026-12-03 02:07 UTC` deadline. Total commitment stands at `$1.80` of the `$25.00` cap (`~0.88 CU` / `~$0.09` accrued through update 8 on the shared L4 rental).
+
+| Stage / activity | Runs finished | Held-out games | Measured pace | Cost / commitment (USD) | Status |
 | --- | ---: | ---: | --- | ---: | --- |
-| Local CPU execution check (u1 + clock-switch u2) | 1 check | 0 | Unscored CPU check | `$0.00` | Passed offline |
-| Stage 1 — 12-arm u100 screen (seed `40902`) | 0 / 12 | 0 | 349 active seconds/update through u5 | See experiment commitment below | Control running, 11 arms pending |
-| Stage 2 — 4-path u300 extend and branch | 0 / 4 | 0 | Not yet measured | `$0.00` | Not started |
-| Stage 3 — 2-seed u400 confirmation (`57201`, `57202`) | 0 / 4 | 0 | Not yet measured | `$0.00` | Not started |
-| **Total committed vs experiment cap** | **1 active** | **0** | — | **`$1.80` of `$25.00`** | **18:30 UTC, December 2** |
+| Local CPU execution check (u1 + clock-switch u2) | 1 check | `0` | Unscored CPU check | `$0.00` | Passed offline |
+| Stage 1 — 12-arm u100 screen (seed `40902`, shared L4) | `0 / 12` | `0` | `325.5` s/update avg (`2,872` games/hr, `6.18` ms/dec); `267.4` s/update at u6–7 (`3,514` games/hr) | `$1.80` committed (`~$0.09` accrued at u8) | Control at u8 (`7` sealed); 11 arms pending |
+| Stage 2 — 4-path u300 extend and branch | `0 / 4` | `0` | Not yet measured | `$0.00` | Not started |
+| Stage 3 — 2-seed u400 confirmation (`57201`, `57202`) | `0 / 4` | `0` | Not yet measured | `$0.00` | Not started |
+| **Total vs experiment cap** | **1 active** | **`0`** | — | **`$1.80` of `$25.00`** | **19:09 UTC, December 2** |
 
-## What this supports
+## What they support
 
-- **Operational readiness:** The own-turn round counter, independent `policy_lambda_clock` / `value_lambda_clock` trace recursion, cast-timing evaluation reducer, adaptive experiment script, teacher loading, clock-switching `etude continue` restoration, and offline 32-deal evaluation job selection all execute cleanly. All 17 GitHub Actions checks on the software PR head (`11f1354b7`), including `Tests Result`, passed in CI run `46933725081`.
-- **What cannot be concluded:** This report provides zero empirical evidence on whether own-turn trace decay, higher per-decision policy λ, or softened actor filtering changes playing strength, Main 1 / Main 2 / opponent-turn cast patience, pass-priority retention, critic calibration, or GPU training throughput.
+- **Operational readiness and early GPU stability:** The own-turn round counter, independent `policy_lambda_clock` / `value_lambda_clock` trace recursion, cast-timing evaluation reducer, adaptive experiment script, teacher loading, clock-switching `etude continue` restoration, and offline 32-deal evaluation job selection all execute cleanly. All 17 GitHub Actions checks on the software PR head passed. On the shared Colab L4, the stabilized `w384l8` control recipe trains cleanly with zero numerical faults, flat memory footprint, and rising critic explained variance (`0.356 → 0.837`) through update 7.
+- **Early control actor-filtering baseline (exploratory):** On the control's first 7 updates, top-quartile global filtering retains `pass_priority` (`19.1%`) less often than `cast_spell` (`22.5%`) and combat decisions (`27.3–27.8%`), confirming that pass under-sampling appears early in kickstarted `w384l8` training as well as in the `w160l8` motivating probe.
+- **What cannot be concluded:** These runs provide zero empirical evidence on whether own-turn trace decay, higher per-decision policy λ, or softened actor filtering improves or harms held-out playing strength, Main 1 / Main 2 / opponent-turn cast patience, critic calibration, or long-run GPU throughput.
 
 ## Recommendation
 
-1. **Keep the incumbent default unchanged.** Per-decision λ (`0.50` policy, `0.80` critic) and global top-quartile actor filtering remain the default until Stage 1–3 evidence is collected and reviewed.
-2. **Use the existing L4 as slots open.** Launch the remaining Stage 1 arms from the same source revision. The initial live quote placed the control on the existing rental and requested a new rental for `decision-085`. Only the control was submitted.
-3. **Score u100 on mini-r2.** After each eligible checkpoint is delivered, submit the evaluation pass and verify the 32 crossed deals before ranking arms.
-
+1. **Keep the incumbent default unchanged.** Per-decision λ (`0.50` policy, `0.80` critic) and global top-quartile actor filtering remain the default until Stage 1–3 held-out evidence is collected and reviewed.
+2. **Finish control to u100 and use existing L4 capacity as slots open.** Check delivered state near or after the `2026-12-03 02:07 UTC` worker deadline and resume `tla_turn_lambda/control@40902` under the same run ID if it ends short of update 100. Launch the remaining 11 Stage 1 arms from the same source revision as L4 slots open (keeping both slots shared on the existing rental rather than adding an unpriced machine).
+3. **Score update 100 on owned `mini-r2` before promoting.** After each eligible checkpoint is delivered, run policy-only 32-deal evaluation on `mini-r2`, verify complete 32-deal coverage (`128` games per matchup, keeping any missing games in the denominator), and rank arms by the Stage 1 criteria.
 4. **Enforce the `$25.00` cap at every promotion.** Check live quotes and remaining headroom before Stage 2 and Stage 3; if fresh-seed confirmation cannot fit within the remaining budget, close the sweep as exploratory and keep the incumbent.
+5. **What would change this recommendation:** Only replicated fresh-seed Stage 3 evidence (seeds `57201` and `57202` at update 400, paired across the 32 crossed deals) showing a clear playing-strength gain—or matched strength with substantially better cast patience and unharmed critic calibration at acceptable compute cost—would justify changing the default trace clock or actor filter.
 
 ## Caveats
 
-- **Early coverage:** Training has started. The first five updates give an early throughput estimate. Playing strength and cast timing require held-out games.
-- **Early teacher overlap at update 100:** Stage 1 stops halfway through the 200-update linear kickstart fade, while every arm is still receiving teacher pull. An early screen leader can lose its edge once kickstarting reaches zero, which is why control must be carried through update 300 in Stage 2.
+- **Early coverage (no held-out games yet):** Only `7` sealed updates of one control seed exist so far. Early throughput, critic explained variance, and training-batch retention cannot answer the playing-strength or held-out cast-timing questions.
+- **Worker-window tightness and shared-L4 contention:** At `267–326` seconds/update on a two-slot L4 shared with `tla_fdn_champion/w384l8@65501`, reaching update 100 requires roughly `6.9–8.4` remaining active hours against the `02:07 UTC` worker deadline, and active pace depends on co-tenant GPU load as well as game length.
+- **Early teacher overlap at update 100:** Stage 1 stops halfway through the 200-update linear kickstart fade, while every arm is still receiving teacher pull (and paying the `~54%` teacher-forward time overhead). An early screen leader can lose its edge once kickstarting reaches zero, which is why control must be carried through update 300 in Stage 2.
 - **Shared history in Stage 2 branches:** Continued and branched Stage 2 paths inherit their Stage 1 parent's update-100 weights, optimizer state, and seed `40902`; only Stage 3's fresh runs on seeds `57201` and `57202` provide independent replication.
 - **Behavioral timing confounds:** Shifts in Main 1, Main 2, or opponent-turn cast rates can arise from changes in spell availability, curve, or game length rather than better timing. Timing rates must always be read alongside paired strength, pooled denominators, draws, and critic calibration on the same deals.
 - **Rental window and hardware matching:** The currently rented Colab L4 (`colab-l4-4x-s2-6cbfb10af1ab`) expires `2026-12-03 14:45 UTC`. Refresh quotes before launching, record exact hardware for active-time comparisons, and repeat any cross-hardware comparison (`colab-g4-s4` vs `colab-l4-4x-s2`) on matched hardware in Stage 3.
 
-## Appendix: Run ledger and launch commands
+## Appendix: Run ledger, receipts, and launch commands
 
 ### Dated change log
 
 - **2026-12-02 (local CPU check, commits `11f1354b7` / `80c0c4f03`):** A local CPU smoke run with the trophy corpus and `w160l8@40902` u2000 teacher saved `u1`. A child continuation restored its optimizer and collector, switched `value_lambda_clock` from `own-turn` to `decision`, and saved `u2`. Etude's offline evaluation check selected the parent's `u1` and the child's `u2` for 32 deals each. These were unscored execution checks (`$0.00`).
 - **2026-12-02 18:05 UTC (quote and merge check, commit `ace24b666`):** Etude quoted `USD 2.80` for the first two `u100` arms (`control` and `decision-085`, seed `40902`) sharing the existing Colab L4 (`colab-l4-4x-s2`). Etude reported zero training and evaluation runs and `USD 0.00` committed against the `USD 25.00` experiment limit. Ordinary merge of [PR #706](https://github.com/loopflowstudio/manabot/pull/706) returned HTTP 405 because GitHub still expected `Tests Result`, even though the check passed on head `11f1354b7` in [CI run `46933725081`](https://github.com/loopflowstudio/manabot/actions/runs/46933725081). Auto-merge is enabled.
 - **2026-12-02 18:09 UTC (report verification):** Re-checked Etude and GitHub state: `etude runs --experiment tla_turn_lambda` returned `0` runs, `etude limits` confirmed `$0.00 of $25.00 committed`, `colab-l4-4x-s2-6cbfb10af1ab` remained available (rented until `2026-12-03 14:45 UTC`), and PR #706 remained open (`mergeable: true`, `mergeable_state: blocked`, `auto_merge` squash enabled) with all 17 check-runs on `11f1354b75d38993c83144eb4a6397ab4cc0bca7` (`Tests Result` included) completed with `success`.
-
 - **2026-12-02 18:30 UTC (Stage 1 launch):** The immediate launch encountered a busy scheduler lock and recorded no run. Queuing the same control succeeded on `colab-l4-4x-s2-6cbfb10af1ab`, alongside `tla_fdn_champion/w384l8@65501`. Etude reported update 1. The L4 is a shared, existing rental.
-
 - **2026-12-02 18:59 UTC (control telemetry):** Etude’s sealed u1–u5 rows recorded 279,417 learner transitions in 1,743.84 active training seconds, with zero nonfinite values, rejected steps or skipped steps. R2 listed the raw u0 policy. At the observed pace u100 would take about 9.7 active hours, longer than the worker window ending December 3 at 02:07 UTC. A new G4 quote had no price until assignment. No additional machine was rented.
+- **2026-12-02 19:09 UTC (report refresh from R2 sealed blocks):** Read sealed updates `1–7` of `tla_turn_lambda/control@40902` (attempt `55dc128b4ac1`) from `r2://manabot/jobs/tla_turn_lambda/`: `1,818` completed training games, `368,704` learner transitions, `1,444` optimizer steps in `2,278.67` active training seconds (`325.5` s/update average; `267.4` s/update across u6–7 as games shortened from `228.7` to `167.8` decisions/game; `1,221.11` s in `teacher_forward`), with zero numerical faults. Confirmed R2 state snapshot `out/state/save-00000005` and raw u0 checkpoint (`c6c258ce...`). Live Etude status reported update `8` (`~0.88 CU` / `~$0.09` accrued, `$1.80` of `$25.00` committed); PR #706 remained open. No new run was started.
 
 ### Run ledger and identities
 
 | Item | Identifier / commit | Cost (USD) | Notes |
 | --- | --- | ---: | --- |
-| Stage 1 control | `tla_turn_lambda/control@40902` at `f4986ef3964f23a749e6fb0ece2282eb3ada4ed3` | Final cost pending | Target u100, raw checkpoints every 50 updates |
+| Stage 1 control | `tla_turn_lambda/control@40902` (attempt `55dc128b4ac1`) at `f4986ef3964f23a749e6fb0ece2282eb3ada4ed3` | `$1.80` committed (`~$0.09` accrued at u8; final pending) | Running on `colab-l4-4x-s2-6cbfb10af1ab`; target u100, raw checkpoints every 50 updates; `save-00000005` stored in R2 |
+| Control u0 raw policy | `r2://manabot/jobs/tla_turn_lambda/control@40902/out/policies/00000000-raw.safetensors` | — | SHA-256 `c6c258ce9ca6b6deeb8483be7952ddcfcb1080af4937bd03d13bd77e13cc16cf` (`106,746,722` bytes) |
 | Software PR branch (`jack/mtg-572-own-turn-clock`) | `11f1354b75d38993c83144eb4a6397ab4cc0bca7` | `$0.00` | [PR #706](https://github.com/loopflowstudio/manabot/pull/706), [CI `46933725081`](https://github.com/loopflowstudio/manabot/actions/runs/46933725081) |
 | Experiment design commit | `80c0c4f032b8785752351925f9fa6dce07eb4fa3` | `$0.00` | Added `experiments/tla_turn_lambda.py` and initial report |
 | Pre-launch quote commit | `ace24b6665b176dd3736c9205cb8a52562af78a3` | `$0.00` | Recorded `$2.80` Colab L4 quote and PR #706 block |
 | Frozen teacher checkpoint | `r2://manabot/jobs/tla_trophies_colab_500k_v2/w160l8@40902/out/policies/00002000-raw.safetensors` | — | SHA-256 `26ff27b76cffd9a1076d5224b81886560262ee48a575c9cde5b9026520951f37` (`27,688,498` bytes) |
 | Frozen MTG-566 calibration probe | `1a9d996c4eec333ce17bed6cb7974303554e804c` | — | `experiments/value_calibration.py` |
-| Available training rental | `colab-l4-4x-s2-6cbfb10af1ab` (`colab-l4-4x-s2`) | — | L4, 2 slots, rented until `2026-12-03 14:45 UTC` |
+| Available training rental | `colab-l4-4x-s2-6cbfb10af1ab` (`colab-l4-4x-s2`) | — | L4, 2 slots, rented until `2026-12-03 14:45 UTC` (worker deadline `2026-12-03 02:07 UTC`) |
 | Evaluation pool | `mini-r2` (owned) | `$0.00` | Policy-only 32-deal evaluation (`DEALS=32`) |
 
 ### Launch and continuation commands
