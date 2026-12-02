@@ -56,8 +56,8 @@ def extension(checkout: Path) -> Path:
 @pytest.fixture
 def current_extension(extension: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def build(
-        root: Path, command: tuple[str, ...], env: dict[str, str]
-    ) -> tuple[str, ...]:
+        root: Path, command: verify_plan.Command, env: dict[str, str]
+    ) -> verify_plan.Command:
         assert extension.is_file()
         return command
 
@@ -295,9 +295,9 @@ def test_allocation_check_runs_with_its_cargo_feature(
     base = verify_plan.resolve_revision(checkout, "HEAD")
     receipt = checkout / ".cache/verify-plan.json"
 
-    ordinary = verify_plan.rust_binary("content_pack_clone_allocations")
-    assert "--features" not in ordinary.command()
-    result = subprocess.run(ordinary.command(), cwd=checkout / "managym", check=False)
+    ordinary = verify_plan.rust_binary("content_pack_clone_allocations").command()
+    assert "--features" not in ordinary.argv
+    result = subprocess.run(ordinary.argv, cwd=checkout / ordinary.cwd, check=False)
     assert result.returncode == 4
 
     source.write_text(test.replace("1, 1", "1, 2"))
@@ -308,13 +308,17 @@ def test_allocation_check_runs_with_its_cargo_feature(
     assert verify_plan.main() == 0
     (preview,) = json.loads(capsys.readouterr().out)["rust"]
     assert preview["features"] == ["benchmark"]
-    (command,) = preview["commands"]
+    (planned,) = preview["commands"]
+    assert planned["cwd"] == "managym"
+    command = planned["argv"]
     assert command[command.index("--features") + 1] == "benchmark"
 
     with pytest.raises(subprocess.CalledProcessError) as failure:
         verify_plan.run(checkout, base)
     assert failure.value.returncode == 100
     assert not receipt.exists()
+    monkeypatch.setattr(sys, "argv", ["verify_plan.py", "allocation-check"])
+    assert verify_plan.main() == 101
 
     source.write_text(test + "// repaired allocation test\n")
     verify_plan.run(checkout, base)
@@ -322,8 +326,10 @@ def test_allocation_check_runs_with_its_cargo_feature(
     assert passed["base"] == base
     assert passed["plan"]["rust"][0]["features"] == ["benchmark"]
     (executed,) = passed["commands"]
-    assert executed[executed.index("--features") + 1] == "benchmark"
+    assert executed["cwd"] == planned["cwd"]
+    assert executed["argv"][executed["argv"].index("--features") + 1] == "benchmark"
     assert passed["result"] == "passed"
+    assert verify_plan.main() == 0
 
 
 @pytest.mark.parametrize(
@@ -583,17 +589,21 @@ def test_plan_preview_shows_commands_and_rust_requirements(
 
     assert verify_plan.main() == 0
     preview = json.loads(capsys.readouterr().out)
+    assert preview["cargo_metadata"] == {
+        "cwd": "managym",
+        "argv": ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"],
+    }
     rules_check, card = verify_plan.build_plan(
         checkout, (CARD_TARGET, OBSERVABILITY_TARGET, rules)
     ).rust
     assert preview["rust"] == [
         {
-            "commands": [list(rules_check.command())],
+            "commands": [{"cwd": "managym", "argv": list(rules_check.command().argv)}],
             "features": [],
             "required_tests": [],
         },
         {
-            "commands": [list(card.command())],
+            "commands": [{"cwd": "managym", "argv": list(card.command().argv)}],
             "card_targets": [
                 {
                     "target": "h_l",
@@ -758,7 +768,7 @@ def test_focused_card_and_whole_target_filters_keep_their_own_scope(
         verify_plan.build_plan(card_checkout, (CARD_TARGET, CATALOG_TEST))
     )
     assert (
-        card.command()[-1]
+        card.command().argv[-1]
         == "(binary(=catalog) & test(/^(definitions)::/)) | binary(=h_l)"
     )
 
@@ -879,6 +889,26 @@ def test_layout_binding_edit_selects_only_named_layout_and_capacity_checks(
     assert plan.extension_command() is not None
 
 
+@pytest.mark.parametrize(
+    "path",
+    (
+        "managym/src/agent/env/snapshot/replay.rs",
+        "managym/src/python/snapshot_bindings.rs",
+    ),
+)
+def test_replay_edits_select_native_divergence_and_python_snapshot_checks(
+    card_checkout: Path, path: str
+) -> None:
+    plan = verify_plan.build_plan(card_checkout, (path,))
+    assert not plan.wider
+    (native,) = plan.rust
+    assert isinstance(native, verify_plan.RustCheck)
+    witness = "agent::env::snapshot::replay::tests::checked_replay_reports_the_first_divergent_boundary"
+    assert native.required_tests == (witness,)
+    assert native.command().argv[-1] == f"test(={witness})"
+    assert plan.python == ("tests/env/test_game_snapshot.py",)
+
+
 @pytest.mark.parametrize("name", ("reprints.tsv", "boosters.tsv"))
 def test_card_printings_data_selects_catalog_without_a_python_build(
     card_checkout: Path, name: str
@@ -905,14 +935,16 @@ def test_mixed_plan_checks_rust_before_building_the_extension(
     data.write_text("edited contents\n")
     assert verify_plan.changed_paths(checkout, "HEAD") == (path,)
 
-    commands: list[tuple[str, ...]] = []
+    commands: list[verify_plan.Command] = []
     plan = verify_plan.build_plan(checkout, (path,))
-    rust_commands = [check.command(profile="verify-plan") for check in plan.rust]
+    rust_commands = [check.command(profile="verify-plan").argv for check in plan.rust]
 
     def run_check(
         command: tuple[str, ...], *, cwd: Path, env: dict[str, str], check: bool
     ) -> None:
-        commands.append(command)
+        commands.append(
+            verify_plan.Command(cwd.relative_to(checkout).as_posix(), command)
+        )
         if not rust_passes:
             raise subprocess.CalledProcessError(101, command)
         if command[1:3] == ("nextest", "run"):
@@ -933,23 +965,26 @@ def test_mixed_plan_checks_rust_before_building_the_extension(
         with pytest.raises(subprocess.CalledProcessError) as failure:
             verify_plan.run(checkout, "HEAD")
         assert failure.value.returncode == 101
-        assert [command[:-2] for command in commands] == rust_commands[:1]
+        assert [command.argv[:-2] for command in commands] == rust_commands[:1]
         assert not receipt.exists()
         return
 
     def build(
-        root: Path, command: tuple[str, ...], env: dict[str, str]
-    ) -> tuple[str, ...]:
+        root: Path, command: verify_plan.Command, env: dict[str, str]
+    ) -> verify_plan.Command:
         commands.append(command)
         return command
 
     monkeypatch.setattr(verify_plan, "build_extension", build)
     verify_plan.run(checkout, "HEAD")
-    assert [command[:-2] for command in commands[:-2]] == rust_commands
+    assert [command.argv[:-2] for command in commands[:-2]] == rust_commands
     assert commands[-2] == plan.extension_command()
-    assert commands[-1][:-2] == plan.python_command()
+    assert commands[-1].argv[:-2] == plan.python_command().argv
+    assert [command.cwd for command in commands] == ["managym"] * (
+        len(rust_commands) + 1
+    ) + ["."]
     assert json.loads(receipt.read_text())["commands"] == [
-        list(cmd) for cmd in commands
+        {"cwd": command.cwd, "argv": list(command.argv)} for command in commands
     ]
 
 
@@ -1010,7 +1045,7 @@ def test_required_rust_tests_must_pass_in_the_selected_run(
             verify_plan.run(card_checkout, "HEAD")
         assert not receipt.exists()
     assert [command[:-2] for command in commands] == [
-        slots.command(profile="verify-plan")
+        slots.command(profile="verify-plan").argv
     ]
 
 
@@ -1089,7 +1124,7 @@ def test_catalog_and_verifier_agree_on_relocated_root(
     )
     verify_plan.run(checkout, "HEAD")
     assert [command[:-2] for command in commands] == [
-        card.command(profile="verify-plan")
+        card.command(profile="verify-plan").argv
     ]
     assert json.loads(receipt.read_text())["result"] == "passed"
 
@@ -1104,7 +1139,7 @@ def stub_card_nextest(
     def run_tests(
         command: tuple[str, ...], *, cwd: Path, env: dict[str, str], check: bool
     ) -> None:
-        assert command[:-2] == card.command(profile="verify-plan")
+        assert command[:-2] == card.command(profile="verify-plan").argv
         commands.append(command)
         report = nextest_report(command)
         if tests is not None:
@@ -1134,7 +1169,7 @@ def test_batched_card_run_requires_a_pass_in_each_owning_binary(
         card_checkout, verify_plan.changed_paths(card_checkout, "HEAD")
     )
     card = selected_cards(plan)
-    assert card.command()[-1] == (
+    assert card.command().argv[-1] == (
         "(binary(=catalog) & test(/^(definitions)::/)) | (binary(=h_l) & test(/^(lea)::/))"
     )
     commands = stub_card_nextest(
@@ -1171,7 +1206,7 @@ def test_stale_nextest_report_leaves_no_receipt(
     verify_plan.run(root, "HEAD")
     receipt = root / ".cache/verify-plan.json"
     (previous_command,) = json.loads(receipt.read_text())["commands"]
-    assert not Path(previous_command[-1]).exists()
+    assert not Path(previous_command["argv"][-1]).exists()
     report = write_card_report(root)
     stale = root / "managym/target/nextest/ci/junit.xml"
     stale.parent.mkdir(parents=True)
@@ -1181,12 +1216,15 @@ def test_stale_nextest_report_leaves_no_receipt(
     with pytest.raises(FileNotFoundError, match="junit.xml"):
         verify_plan.run(root, "HEAD")
     (command,) = commands
-    assert command[-1] != previous_command[-1]
+    assert command[-1] != previous_command["argv"][-1]
     assert not receipt.exists()
 
 
 def test_python_only_diff_must_build_committed_native_source_before_pytest(
-    checkout: Path, extension: Path, monkeypatch: pytest.MonkeyPatch
+    checkout: Path,
+    extension: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     bindings = checkout / "managym/src/python/bindings.rs"
     bindings.parent.mkdir(parents=True)
@@ -1214,18 +1252,25 @@ def test_python_only_diff_must_build_committed_native_source_before_pytest(
     uv = binaries / "uv"
     uv.write_text(
         "#!/bin/sh\n"
-        '[ "$1 $2 $3 $4" = "run --no-sync maturin build" ] || exit 99\n'
-        'case "$(cat managym/src/python/bindings.rs)" in\n'
+        '[ "$1 $2 $3 $4 $5 $6" = "run --no-sync --project .. maturin build" ] || exit 99\n'
+        '[ "$(basename "$PWD")" = managym ] || exit 98\n'
+        'case "$(cat src/python/bindings.rs)" in\n'
         "  compile_error!*) exit 101 ;;\n"
         "esac\n"
         "for output_dir do :; done\n"
-        'cp .cache/managym.whl "$output_dir/"\n'
+        'cp ../.cache/managym.whl "$output_dir/"\n'
     )
     uv.chmod(0o755)
     monkeypatch.setenv("PATH", str(binaries) + os.pathsep + os.environ["PATH"])
     receipt = checkout / ".cache/verify-plan.json"
     receipt.write_text('{"result": "passed"}')
     pytest_ran = checkout / ".cache/pytest-ran"
+    monkeypatch.setattr(
+        verify_plan, "__file__", str(checkout / "scripts/verify_plan.py")
+    )
+    monkeypatch.setattr(sys, "argv", ["verify_plan.py", "plan", "--base", "HEAD"])
+    assert verify_plan.main() == 0
+    preview = json.loads(capsys.readouterr().out)
 
     with pytest.raises(subprocess.CalledProcessError) as failure:
         verify_plan.run(checkout, "HEAD")
@@ -1248,8 +1293,13 @@ def test_python_only_diff_must_build_committed_native_source_before_pytest(
     assert result["result"] == "passed"
     assert result["plan"]["python"] == ["tests/env/test_game_snapshot.py"]
     build, pytest_command = result["commands"]
-    assert build[2:5] == ["--no-sync", "maturin", "build"]
-    assert pytest_command[1:3] == ["-m", "pytest"]
+    assert build["cwd"] == preview["build_extension"]["cwd"] == "managym"
+    assert build["argv"][:-2] == preview["build_extension"]["argv"]
+    assert build["argv"][2:7] == ["--no-sync", "--project", "..", "maturin", "build"]
+    assert build["argv"][build["argv"].index("--interpreter") + 1] == sys.executable
+    assert pytest_command["cwd"] == preview["python"]["cwd"] == "."
+    assert pytest_command["argv"][:-2] == preview["python"]["argv"]
+    assert pytest_command["argv"][1:3] == ["-m", "pytest"]
     assert result["elapsed_seconds"] >= 0
 
 

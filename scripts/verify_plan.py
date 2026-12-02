@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import fcntl
 import hashlib
 import json
@@ -29,6 +29,24 @@ else:
     import card_tests
 
 
+CARGO_CWD = card_tests.CARGO_WORKSPACE.as_posix()
+
+
+@dataclass(frozen=True)
+class Command:
+    cwd: str
+    argv: tuple[str, ...]
+
+    def with_args(self, *args: str) -> Command:
+        return replace(self, argv=(*self.argv, *args))
+
+
+def run_command(root: Path, command: Command, env: dict[str, str]) -> None:
+    argv = shlex.join(command.argv)
+    print(f"(cd {shlex.quote(command.cwd)} && {argv})", flush=True)
+    subprocess.run(command.argv, cwd=root / command.cwd, env=env, check=True)
+
+
 @dataclass(frozen=True)
 class RustCheck:
     package: str
@@ -37,14 +55,17 @@ class RustCheck:
     required_tests: tuple[str, ...] = ()
     features: tuple[str, ...] = ()
 
-    def command(self, *, profile: str = "ci") -> tuple[str, ...]:
-        return card_tests.nextest_command(
-            "run",
-            self.package,
-            self.target,
-            self.filterset,
-            profile=profile,
-            features=self.features,
+    def command(self, *, profile: str = "ci") -> Command:
+        return Command(
+            CARGO_CWD,
+            card_tests.nextest_command(
+                "run",
+                self.package,
+                self.target,
+                self.filterset,
+                profile=profile,
+                features=self.features,
+            ),
         )
 
 
@@ -52,8 +73,10 @@ class RustCheck:
 class CardCheck:
     selections: tuple[card_tests.CardTestSelection, ...]
 
-    def command(self, *, profile: str = "ci") -> tuple[str, ...]:
-        return card_tests.card_command("run", self.selections, profile=profile)
+    def command(self, *, profile: str = "ci") -> Command:
+        return Command(
+            CARGO_CWD, card_tests.card_command("run", self.selections, profile=profile)
+        )
 
 
 @dataclass(frozen=True)
@@ -62,40 +85,49 @@ class VerificationPlan:
     wider: tuple[str, ...]
     rust: tuple[RustCheck | CardCheck, ...]
     python: tuple[str, ...]
+    cargo_metadata: Command | None = None
 
-    def extension_command(self) -> tuple[str, ...] | None:
+    def extension_command(self) -> Command | None:
         if not self.python:
             return None
-        return (
-            "uv",
-            "run",
-            "--no-sync",
-            "maturin",
-            "build",
-            "--locked",
-            "--profile",
-            "dev",
-            "--compatibility",
-            "linux",
-            "--interpreter",
-            sys.executable,
-            "--manifest-path",
-            "managym/Cargo.toml",
-            "--features",
-            "python",
+        return Command(
+            CARGO_CWD,
+            (
+                "uv",
+                "run",
+                "--no-sync",
+                "--project",
+                "..",
+                "maturin",
+                "build",
+                "--locked",
+                "--profile",
+                "dev",
+                "--compatibility",
+                "linux",
+                "--interpreter",
+                sys.executable,
+                "--manifest-path",
+                "Cargo.toml",
+                "--features",
+                "python",
+            ),
         )
 
-    def python_command(self) -> tuple[str, ...]:
-        return (
-            sys.executable,
-            "-m",
-            "pytest",
-            "-o",
-            "addopts=",
-            "-o",
-            "junit_family=xunit1",
-            "-q",
-            *self.python,
+    def python_command(self) -> Command:
+        return Command(
+            ".",
+            (
+                sys.executable,
+                "-m",
+                "pytest",
+                "-o",
+                "addopts=",
+                "-o",
+                "junit_family=xunit1",
+                "-q",
+                *self.python,
+            ),
         )
 
 
@@ -104,7 +136,7 @@ PythonOutcome = Literal["passed", "skipped", "no-tests"]
 
 @dataclass(frozen=True)
 class ExecutedChecks:
-    commands: list[tuple[str, ...]]
+    commands: list[Command]
     python_files: dict[str, PythonOutcome]
 
 
@@ -116,6 +148,7 @@ def engine_tests(filterset: str, *, required_tests: tuple[str, ...] = ()) -> Rus
     return RustCheck("managym-engine", ("--lib",), filterset, required_tests)
 
 
+ALLOCATION = rust_binary("content_pack_clone_allocations", features=("benchmark",))
 VECTOR_SLOT_TESTS = (
     "agent::vector_env::tests::slot_load_preserves_write_and_result_order",
     "agent::vector_env::tests::fresh_setups_commit_only_after_admission_and_persist_on_the_slot",
@@ -125,6 +158,10 @@ VECTOR_SLOT_TESTS = (
 VECTOR = engine_tests(
     "test(~agent::vector_env::tests::)",
     required_tests=VECTOR_SLOT_TESTS,
+)
+REPLAY_DIVERGENCE = "agent::env::snapshot::replay::tests::checked_replay_reports_the_first_divergent_boundary"
+REPLAY = engine_tests(
+    f"test(={REPLAY_DIVERGENCE})", required_tests=(REPLAY_DIVERGENCE,)
 )
 AGENT_SOURCE = Path("managym/src/agent")
 EFFECT_PROJECTION_MODULES = (
@@ -147,6 +184,7 @@ OBSERVATION_MODULES = (
 )
 OBSERVATION = engine_tests(f"test(/^agent::({'|'.join(OBSERVATION_MODULES)})::/)")
 VECTOR_SNAPSHOTS = "tests/env/test_vector_snapshot_slots.py"
+GAME_SNAPSHOTS = "tests/env/test_game_snapshot.py"
 NATIVE_CAPACITIES = "tests/verify/test_native_buffer_capacities.py"
 NAMED_LAYOUT = "tests/env/test_named_observation_layout.py"
 OBSERVATION_PYTHON = (NAMED_LAYOUT, NATIVE_CAPACITIES)
@@ -240,6 +278,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     card_binaries: set[str] = set()
     wider = []
     card_sources: dict[str, Path] = {}
+    cargo_metadata = None
     all_card_targets = any(
         path in CARD_TEST_CONFIG
         or path.startswith("managym/tests/support/")
@@ -253,6 +292,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             for path in changed
         )
     ):
+        cargo_metadata = Command(CARGO_CWD, card_tests.CARGO_METADATA_ARGS)
         card_sources = card_tests.card_test_sources(root)
     active_roots = set(card_sources.values())
     for path in changed:
@@ -269,7 +309,13 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             rust.add(VECTOR)
             python.update((VECTOR_SNAPSHOTS, NATIVE_CAPACITIES))
         elif path == "managym/src/python/bindings.rs":
-            python.update((VECTOR_SNAPSHOTS, "tests/env/test_game_snapshot.py"))
+            python.update((VECTOR_SNAPSHOTS, GAME_SNAPSHOTS))
+        elif path in {
+            "managym/src/agent/env/snapshot/replay.rs",
+            "managym/src/python/snapshot_bindings.rs",
+        }:
+            rust.add(REPLAY)
+            python.add(GAME_SNAPSHOTS)
         elif path == "managym/src/python/layout_bindings.rs":
             python.update(OBSERVATION_PYTHON)
         elif (
@@ -302,7 +348,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             path == "managym/tests/content_pack_clone_allocations.rs"
             and (root / file).is_file()
         ):
-            rust.add(rust_binary(file.stem, features=("benchmark",)))
+            rust.add(ALLOCATION)
         elif re.fullmatch(r"managym/tests/\w+\.rs", path) and (root / path).is_file():
             rust.add(rust_binary(file.stem))
         elif path == "scripts/card_tests.py":
@@ -338,8 +384,9 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     return VerificationPlan(
         changed,
         tuple(wider),
-        tuple(sorted(rust, key=lambda check: check.command())),
+        tuple(sorted(rust, key=lambda check: check.command().argv)),
         tuple(sorted(python)),
+        cargo_metadata,
     )
 
 
@@ -404,9 +451,7 @@ def checkout_changes(root: Path, head: str) -> str:
     return digest.hexdigest()
 
 
-def build_extension(
-    root: Path, command: tuple[str, ...], env: dict[str, str]
-) -> tuple[str, ...]:
+def build_extension(root: Path, command: Command, env: dict[str, str]) -> Command:
     package = Path("managym")
     extension = package / f"_managym{sysconfig.get_config_var('EXT_SUFFIX')}"
     # Stage the wheel and its extension on the checkout filesystem so the
@@ -414,9 +459,8 @@ def build_extension(
     with TemporaryDirectory(
         dir=root / ".cache", prefix="verify-plan-extension-"
     ) as tmp:
-        command = (*command, "--out", tmp)
-        print(shlex.join(command), flush=True)
-        subprocess.run(command, cwd=root, env=env, check=True)
+        command = command.with_args("--out", tmp)
+        run_command(root, command, env)
         wheels = list(Path(tmp).glob("*.whl"))
         if len(wheels) != 1:
             raise ValueError(
@@ -469,15 +513,10 @@ def execute_plan(
                 + f"[profile.{NEXTEST_PROFILE}.junit]\n"
                 + f"path = {json.dumps(str(report), ensure_ascii=False)}\n"
             )
-            command = (
-                *check.command(profile=NEXTEST_PROFILE),
-                "--config-file",
-                str(config),
+            command = check.command(profile=NEXTEST_PROFILE).with_args(
+                "--config-file", str(config)
             )
-            print(f"(cd managym && {shlex.join(command)})", flush=True)
-            subprocess.run(
-                command, cwd=root / card_tests.CARGO_WORKSPACE, env=env, check=True
-            )
+            run_command(root, command, env)
             tests = card_tests.junit_passes(report)
             if isinstance(check, CardCheck):
                 card_tests.require_card_tests(tests, check.selections)
@@ -493,9 +532,8 @@ def execute_plan(
         commands.append(build_extension(root, extension_command, env))
         with TemporaryDirectory(prefix="verify-plan-") as temp:
             report = Path(temp) / "pytest.xml"
-            command = (*plan.python_command(), "--junitxml", str(report))
-            print(shlex.join(command), flush=True)
-            subprocess.run(command, cwd=root, env=env, check=True)
+            command = plan.python_command().with_args("--junitxml", str(report))
+            run_command(root, command, env)
             python_files = python_outcomes(report, plan.python)
         commands.append(command)
     return ExecutedChecks(commands, python_files)
@@ -534,7 +572,7 @@ def run(root: Path, base: str | None) -> None:
             "head": head,
             "checkout_changes": initial_changes,
             "plan": asdict(plan),
-            "commands": executed.commands,
+            "commands": [asdict(command) for command in executed.commands],
             "python_files": executed.python_files,
             "result": "passed",
             "elapsed_seconds": elapsed,
@@ -553,7 +591,7 @@ def run(root: Path, base: str | None) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("plan", "run"))
+    parser.add_argument("action", choices=("plan", "run", "allocation-check"))
     parser.add_argument(
         "--base",
         help="Git revision to compare with (default: merge base with origin/main)",
@@ -563,16 +601,19 @@ def main() -> int:
     try:
         if args.action == "plan":
             plan = build_plan(root, changed_paths(root, resolve_base(root, args.base)))
+            extension = plan.extension_command()
+            metadata = plan.cargo_metadata
             print(
                 json.dumps(
                     {
                         "changed": plan.changed,
                         "wider": plan.wider,
                         "cargo_build_jobs": 2,
-                        "build_extension": plan.extension_command(),
+                        "cargo_metadata": asdict(metadata) if metadata else None,
+                        "build_extension": asdict(extension) if extension else None,
                         "rust": [
                             {
-                                "commands": [check.command()],
+                                "commands": [asdict(check.command())],
                                 **(
                                     {
                                         "card_targets": [
@@ -589,13 +630,30 @@ def main() -> int:
                             }
                             for check in plan.rust
                         ],
-                        "python": plan.python_command() if plan.python else None,
+                        "python": asdict(plan.python_command())
+                        if plan.python
+                        else None,
                     },
                     indent=2,
                 )
             )
-        else:
+        elif args.action == "run":
             run(root, args.base)
+        else:
+            command = Command(
+                CARGO_CWD,
+                (
+                    "cargo",
+                    "test",
+                    "--locked",
+                    "-p",
+                    ALLOCATION.package,
+                    "--features",
+                    ",".join(ALLOCATION.features),
+                    *ALLOCATION.target,
+                ),
+            )
+            run_command(root, command, dict(os.environ))
     except subprocess.CalledProcessError as error:
         return error.returncode if error.returncode > 0 else 128 - error.returncode
     except (OSError, ValueError, ElementTree.ParseError) as error:

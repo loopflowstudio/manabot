@@ -30,9 +30,9 @@ else
       managym/examples/bench_*.rs|managym/examples/curated/*|managym/perf/*)
         select_jobs engine_budget ;;
       scripts/engine_budget.py) select_jobs python_unit engine_budget ;;
-      scripts/card_tests.py) select_jobs rust python_unit ;;
+      scripts/card_tests.py|scripts/verify_plan.py) select_jobs rust python_unit ;;
       .github/workflows/*) ;; # Separate workflows own their own triggers.
-      scripts/audit_rules.py|scripts/verify_plan.py|scripts/bench_card_rebuild.py) select_jobs python_unit ;;
+      scripts/audit_rules.py|scripts/bench_card_rebuild.py) select_jobs python_unit ;;
       manabot/README.md) select_jobs integration ;;
       content/DECKS.md|AGENTS.md|README.md|WORLDS.md|*/README.md|academy/ui/DESIGN.md) ;;
       managym/academy/packs/*) select_jobs rust integration academy_integration protocol_v1 frontend semantic_conformance clean_machine_play ;;

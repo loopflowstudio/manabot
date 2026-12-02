@@ -178,18 +178,22 @@ Card-only plans run Rust checks.
 [Card test roots](../managym/cards/tests/cards/README.md#test-roots)
 
 Vector changes select the vector test module, including the required slot-load
-regressions, and Python snapshot and capacity tests. The content-pack clone
-allocation test runs with Cargo's `benchmark` feature, as in CI. The preview
-and passing receipt show the features for each named Rust check. Lockfiles,
-shared types and paths outside the focused mappings add representative rules,
+regressions, and Python snapshot and capacity tests. Snapshot replay and binding
+edits select the native replay divergence test and the Python game snapshot
+tests, including signed-record structure validation. One named content-pack
+allocation check selects Cargo's `benchmark` feature for both local verification
+and CI. The preview and passing receipt show the features for each named Rust
+check. Lockfiles, shared types and paths outside the focused mappings add representative rules,
 conformance and Python checks. The full suites run at the CI gate.
 
-Rust checks run first. Before pytest, every plan that selects Python checks
-builds a dev wheel with Maturin in the prepared uv environment. Cargo checks
-the native build's inputs, including
-embedded data, even when the diff contains only Python changes. The runner
-atomically replaces the local extension with the one from the wheel. It runs
-one Cargo command at a time with `CARGO_BUILD_JOBS=2` and two nextest test
+Cargo metadata, nextest and Maturin start in `managym/`, so workspace Cargo
+configuration applies to both Rust checks and native wheel builds. Rust checks
+run first. Every plan that selects Python checks builds a dev wheel using the
+root uv project and its prepared interpreter. Cargo checks the native build's
+inputs, including embedded data, even for Python-only changes. The runner
+atomically replaces the local extension after a successful build and starts
+pytest from the repository root. It runs one Cargo command at a time with
+`CARGO_BUILD_JOBS=2` and two nextest test
 threads. The verifier inherits the `ci` profile and supplies a temporary
 configuration for each run's JUnit report. It checks the report for each
 required Rust test and at least one pass per affected card module in its
@@ -202,8 +206,9 @@ than a second. [Warm verifier timings](benchmarks/engine-rebuild.md#warm-card-ve
 
 `.cache/verify-plan.json` records the resolved base commit, HEAD,
 Git-visible checkout digest, plan with required Rust and card test names,
-commands, result and elapsed time. It records
-each selected Python file's outcome as `passed`, `skipped` or `no-tests`. A file
+commands, result and elapsed time. Both the preview and receipt show each
+command's arguments and working directory relative to the checkout. The receipt
+records each selected Python file's outcome as `passed`, `skipped` or `no-tests`. A file
 with any passing test counts as passed. The runner prints the skipped and
 no-tests paths alongside a passing run. Failed or interrupted runs, empty plans
 and detected Git-visible edits during verification leave no passing receipt.

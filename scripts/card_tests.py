@@ -14,6 +14,14 @@ from typing import Literal, TypedDict
 from xml.etree import ElementTree
 
 CARGO_WORKSPACE = Path("managym")
+CARGO_METADATA_ARGS = (
+    "cargo",
+    "metadata",
+    "--locked",
+    "--no-deps",
+    "--format-version",
+    "1",
+)
 CARD_ROOT = CARGO_WORKSPACE / "cards"
 CARD_PACKAGE = "managym-cards"
 CATALOG_MODULES = {
@@ -97,7 +105,7 @@ class CargoMetadata(TypedDict):
 def cargo_metadata(root: Path, *, env: dict[str, str] | None = None) -> CargoMetadata:
     return json.loads(
         subprocess.check_output(
-            ("cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"),
+            CARGO_METADATA_ARGS,
             cwd=root / CARGO_WORKSPACE,
             env=env,
         )
