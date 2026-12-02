@@ -1,49 +1,41 @@
-at: 4e3db64549ac50ce5bdf908e2572ca05ceb61455
+at: 3bdda5ccead1ba5d828072a7bcc26fd7a05daf6d
 first:
   - path: docs/observation-and-model.md
-    why: Describes printed slices, retained programs and saved policy compatibility
+    why: Describes policy reads, capture recovery and legacy budgets
   - path: manabot/infra/config.py
-    why: Selects the architecture for fresh and saved configurations
+    why: Selects fresh and saved policy architectures
   - path: managym/src/agent/continuation.rs
-    why: Decides when frames read printed or retained rules
+    why: Owns frame programs, stack identities and clause positions
   - path: managym/src/cards/content_pack.rs
-    why: Looks up the back face from either public definition
-  - path: managym/src/agent/observation.rs
-    why: Projects catalog misses on cast and activation offers
+    why: Resolves both public coordinates of printed back faces
   - path: managym/src/cards/tokens/printed_programs.rs
-    why: Produces program, mode and clause tokens in native coordinates
-  - path: managym/src/policy_input/projection/slices.rs
-    why: Binds offers, frames and targets to their program rows
-  - path: managym/src/policy_input/projection.rs
-    why: Binds stack slices before reading numeric selectors
-  - path: managym/src/policy_input/projection/records.rs
-    why: Resolves execution references and indexes retained clause starts
-  - path: managym/src/policy_input/projection/objects.rs
-    why: Preserves selectors on misses and masks legacy spell profiles
-  - path: manabot/policy/catalog.py
-    why: Shares token embeddings and deduplicates identical program slices
-  - path: manabot/policy/binding.py
-    why: Rebinds the program tables by the running catalog
-  - path: manabot/policy/prepare.py
-    why: Schedules selected slice programs for both backends
-  - path: manabot/policy/batching.py
-    why: Preserves program coverage when joining prepared observations
-  - path: manabot/backends/torch/policy.py
-    why: Gathers and caches encoded rules through the policy
-  - path: manabot/backends/mlx/policy.py
-    why: Runs the same joins through MLX
+    why: Writes catalog programs, modes and targeting clauses
+  - path: managym/src/cards/tokens.rs
+    why: Marks retained operands while preserving token bytes
+  - path: managym/src/agent/observation_encoder.rs
+    why: Writes stack joins and the retained program stream
   - path: managym/src/python/observation_batch/archive.rs
-    why: Restores packed widths from the writer's schema
-  - path: managym/cards/tests/cards/fra.rs
-    why: Covers prepared casts, copied spells and untargeted inline triggers
-  - path: managym/cards/tests/cards/tla.rs
-    why: Covers stacked Omen, granted offers, Earth Rumble and Bumi
-  - path: managym/cards/tests/cards/roe.rs
-    why: Checks the printed join after Training Grounds reduces payment
-  - path: managym/cards/tests/cards/msh.rs
-    why: Checks the public profile on a stacked back face
+    why: Validates archived joins and restores historical layouts
+  - path: managym/src/python/policy_input_bindings.rs
+    why: Applies the join reader's combined fact budget
+  - path: managym/src/policy_input/projection/records.rs
+    why: Routes execution slots and grouped clause targets
+  - path: managym/src/policy_input/projection/slices.rs
+    why: Binds printed and retained programs to their rows
+  - path: managym/src/policy_input/projection/objects.rs
+    why: Uses those bindings when reading numeric selectors
+  - path: manabot/policy/prepare.py
+    why: Gives both backends the same prepared routes
+  - path: manabot/backends/torch/facts.py
+    why: Adds joined reference embeddings to program tokens
+  - path: manabot/backends/mlx/policy.py
+    why: Applies the same routes in MLX
+  - path: manabot/verify/decision_memory.py
+    why: Exercises packed policy recovery and viewer JSON
   - path: tests/model/test_explicit_joins.py
-    why: Checks real choices, rebound slices and backend gradients
+    why: Covers stack identity, clause routes and legacy parity
+  - path: tests/env/test_observation_batch_archive.py
+    why: Rejects an out-of-bounds packed stack association
 hide:
   - path: tests/public_api.json
     why: Generated snapshot of the published fields

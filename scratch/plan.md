@@ -1,10 +1,11 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Passes 1–9 build native join metadata, archive compatibility,
+Status: Passes 1–10 build native join metadata, archive compatibility,
 retained programs and reference joins, parent and asking-frame context, and
-printed ability, mode and targeting-clause slices. The concept review of
-`0cad647cc` (`scratch/concept-review.html`) found five in-scope defects and
-the unmet preparation target. Pass 10 fixes them.
+printed ability, mode and targeting-clause slices. Pass 10 closes the five
+correctness findings from the concept review of `0cad647cc`
+(`scratch/concept-review.html`). The fresh default goes to ship review under
+Q3b because the MLX control missed the preparation target.
 
 ## Docs
 
@@ -271,69 +272,7 @@ to flipping the fresh default in this PR at ship-review.
 7. **One hold-or-miss rule and printed program slices**: `b44a25972` (native offers and frames, host joins, Torch and MLX).
 8. **Combined parity and public API verification**: `a92c395ea`. Timing and packed costs below.
 9. **Preserved selectors on missed joins and joined repriced abilities and stacked spell profiles** (`4e3db6454`).
-10. **Next: joins that survive capture and recovery** (review of `0cad647cc`;
-    sync with `origin/main` first: `ea3c1fffa` changes catalog row
-    registration and back-face lookup). In priority order:
-    - *Stack rows join their program by identity, not order* (finding 1).
-      `slices.rs:125-142` assigns frame programs to successive stack rows, so
-      viewer JSON for Abrade with Lightning Bolt's continuation JSON validates
-      and reads Bolt's slice (856 instead of 1221). Give stack frames
-      (spell, activated, triggered) the stack object's identity (append-only
-      `ContinuationFrame` field, omitted when absent), resolve it to a stack
-      row at encoding, carry that host-only row join through packed capture,
-      and have `Observation.from_json(..., continuation_json=)` raise naming
-      the stack association when kind, source definition or selector
-      disagree. Older JSON without the field keeps the stack row's own
-      selectors. Tests: swapped Abrade/Bolt capture raises; two abilities of
-      one permanent on the stack bind to their own rows; native → packed
-      round trip unchanged.
-    - *Exact recovery goes through packed captures* (finding 2, ship-review
-      Q1a taken). `manabot/verify/decision_memory.py:76-86` currently fails
-      `AssertionError: actions` (repriced Kellan offers read slices 818/819
-      live, 0 after viewer JSON). Keep viewer JSON canonical and unhashed
-      fields unchanged; make the demo check exact `actions`/`action_focus`
-      equality through a packed policy capture and check the viewer JSON
-      round trip only on the columns JSON represents. Do not drop the check.
-      The demo must pass.
-    - *Clause references are joins* (finding 3). Earth Rumble's retained
-      reflexive program serializes `ClauseTarget(0)`/`ClauseTarget(1)` as
-      plain integers. Mark them like execution references: append
-      `program_role` code 5 (clause reference) with recorded positions, and
-      resolve on the host to that clause's eligible targets (empty or
-      several allowed; mean of the bound rows, zero when empty). Test:
-      relabeling clauses and their references together leaves the encoding
-      equal; a literal amount stays fixed; an empty clause reads zero.
-      Kind-8 remembered rows stay a separate outcome (Deferred findings).
-    - *Mask a selector only where its replacement binds* (findings 4, 6).
-      Actions and relations mask `ability`/`mode`/`active_clause`/`clause`
-      from frame kinds and flags before slice binding
-      (`projection/objects.rs:348-379`). Bind slices once and drive every
-      mask from the bound result, as the stack already does. Historical
-      Earth Rumble JSON without `program_clause_positions` must keep its
-      `active_clause` reading. This removes the separate relations scan for
-      printed-mode masking.
-    - *Legacy readers keep their original fact view and capacity* (finding
-      5, ship-review Q2a taken, reverses question 17). On the prepared Soul
-      Tether + Codie copy, live observations now add 20 continuation fact
-      rows that the base path did not write; a legacy policy with fact
-      output weight 0.1 × identity read value −0.01385 instead of −0.02050,
-      and the rows count against saved `max_facts`. Write the new retained
-      spell and inline program rows only for readers that request them
-      (recommended: a native encoding option chosen from the model's
-      `explicit_joins`, kept off published configs if possible; alternative
-      passed over: dropping rows in legacy preparation, which leaves capacity
-      accounting changed) **[review]**. Continuation facts that predate the
-      Task stay. Test with a nonzero fact head and a saved `max_facts`
-      between the two row counts.
-    - *Re-measure the TLA control* (finding 6, ship-review Q3a): repeat the
-      pass 8 post-sync control (8 positions × 8, calling-thread CPU prep,
-      Torch CPU and MLX Metal forward) on this pass's revision. Target <5%
-      preparation. If it still misses, record the numbers; the default flip
-      then goes to ship-review as Q3b.
-    Delivers: the swapped-capture and decision-memory failures fixed, Earth
-    Rumble's fight read through joins, legacy inputs byte-identical to base
-    on the Soul Tether fixture. Teaches whether single binding meets the
-    preparation budget.
+10. **Stack identity, clause target joins, packed recovery and legacy fact budgets** (`3bdda5cce`).
 
 Pass 2 verified slot permutation, live permanent and player references, departed
 definitions and gradients, typed relation overflow, and refusal of missing
@@ -485,6 +424,50 @@ Twelve focused Rust checks passed with `CARGO_BUILD_JOBS=2` in
 observation field audit, repriced and granted activations, stacked Adventure,
 Omen and back faces, Omen copies, prepared spells and their copies, and
 retained trigger clauses.
+
+### Pass 10 verification and cost
+
+The dev-profile CPython 3.13 wheel on `3bdda5cce` passed 64 focused Python
+checks. The set included Torch–MLX forward and gradient parity, the pinned
+pilot, v8 execution captures, the first-writer archive and named layouts.
+Two activations on one source still bound to the same stack rows after
+reordering their captured frames. Mixing Abrade's viewer state with a
+Lightning Bolt continuation raised the stack association error. Earth Rumble
+retained both clause operands as joins. Relabeling the clauses left its
+program encoding equal, and an empty clause had no reference route. A
+capture without clause starts kept the numeric active-clause reading.
+
+Soul Tether and Codie's copy wrote 20 rows to `retained_programs`. Their
+ordinary facts matched the reconstructed pre-join projection byte for byte.
+A legacy model with a nonzero fact head produced identical logits and value
+at a fact capacity that raised `ObservationCapacity` in the join reader.
+Both policies can consume the same packed batch. The decision-memory demo
+checked packed action and focus recovery and completed one ordinary CPU
+update with checkpoint reload. The public API and package-boundary checks
+passed. The import-location check used `uv run --no-sync python -m pytest`
+from the checkout so Python loaded the source-tree engine extension. A live
+Photon cast bound the same printed slice on announcement and on the stack.
+The focused Rust Earth Rumble and observation-field-audit tests both passed.
+
+The 8×8 TLA control used the same eight sampled positions repeated eight
+times, the w160l8 model with `focus_film` and `stream_norm`, float32,
+cached inference and one Torch CPU thread on an M4 Max. Medians use 11
+rotated samples after two warmup rounds. Preparation uses calling-thread
+CPU time. Forward uses calling-thread CPU time on Torch and wall time
+through completion on MLX. Old-width inputs drop the appended action, fact
+and relation columns and the empty retained table.
+
+| Backend | Prep ms old / off / on | Forward ms old / off / on |
+|---|---:|---:|
+| Torch CPU | 5.006 / 5.127 / 4.961 | 332.233 / 337.073 / 351.792 |
+| MLX Metal | 4.717 / 3.774 / 4.029 | 114.054 / 269.393 / 62.818 |
+
+On the same packed batch, preparation changed by −3.2% on Torch and +6.8%
+on MLX. Torch forward was +4.4%. Shared machine load made the MLX forward
+medians too variable to judge its overhead. The packed batch grew from
+386,192 to 393,988 bytes (+2.0%) and contained no retained program payload.
+MLX preparation still misses the <5% target, so the fresh default goes to
+ship review (Q3b).
 
 ## Pass 4 counterexample (keep as regression)
 

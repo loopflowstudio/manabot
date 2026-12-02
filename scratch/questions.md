@@ -103,5 +103,13 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     policy inputs and capacity (Q2a); the fresh default flips only if the TLA
     control meets <5% preparation on the merge revision (Q3a; else Q3b,
     ship with cost documented, goes to ship-review).
-25. Stack frames name their stack object (append-only field, irreversible
-    once shipped). Clause references take `program_role` code 5.
+25. Stack frames name their stack object with `stack_object_id`, carried as
+    the one-based `relations.stack` join. Clause references take
+    `program_role` code 5 and use `program_clause_reference_positions`.
+    These names and codes are append-only once shipped.
+
+26. The packed `retained_programs` table carries new spell and inline source
+    programs for the join reader. Legacy and join policies can share one batch,
+    so a writer-wide layout option cannot satisfy both readers. The frame's
+    `program_requires_joins` marker preserves routing through a JSON restore.
+    The packed table and marker are additional shipping choices.
