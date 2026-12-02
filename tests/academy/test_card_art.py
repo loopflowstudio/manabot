@@ -12,24 +12,64 @@ import pytest
 import managym
 from managym import recording
 from managym.academy import card_art, server
-from managym.academy.card_art import CardArt, art_slug, printings
+from managym.academy.card_art import CardArt, art_slug, printing
 
 JPEG = b"\xff\xd8test-image"
 NAME = "Aang's Iceberg"
 
 
-def test_printings_prefers_the_card_when_a_token_shares_its_name(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    pool = managym.content_pool(managym.WORLD_SETUP)
-    rows = {row["key"]: row for row in pool["definitions"]}
-    card = rows["m11.ajanis_pridemate"]
-    token = rows["token.ajanis_pridemate"]
-    monkeypatch.setattr(
-        managym, "content_pool", lambda _: {**pool, "definitions": [token, card]}
-    )
+AJANI_CARD = "f70d1452-6b61-4c63-841f-4256ac498e9f"
+AJANI_TOKEN = "b0819e8e-fb7e-43c7-a7cf-d768f43193ac"
 
-    assert printings.__wrapped__()[art_slug("Ajani's Pridemate")] == card["scryfall_id"]
+
+def test_a_name_a_card_and_a_token_share_shows_the_card_only_to_a_deck_entry() -> None:
+    """Ajani's Pridemate the card and the token have their own printings. A
+    deck entry shows the card's; a permanent of that name, which may be the
+    token or a copy of the card, shows neither."""
+    rows = {
+        row["key"]: row
+        for row in managym.content_pool(managym.WORLD_SETUP)["definitions"]
+    }
+    assert rows["m11.ajanis_pridemate"]["scryfall_id"] == AJANI_CARD
+    assert rows["token.ajanis_pridemate"]["scryfall_id"] == AJANI_TOKEN
+    slug = art_slug("Ajani's Pridemate")
+    assert printing(slug, "card") == AJANI_CARD
+    assert printing(slug, "object") is None
+    assert printing(art_slug("Tarmogoyf"), "object") is None
+    assert printing(art_slug("Cadet"), "card") is None
+    assert printing(art_slug("Cadet"), "object")
+
+
+def test_a_name_several_tokens_share_has_no_printing() -> None:
+    """Three Beast definitions are all "Beast Token"; no one printing is theirs."""
+    rows = managym.content_pool(managym.WORLD_SETUP)["definitions"]
+    beasts = [row for row in rows if row["registry_name"] == "Beast Token"]
+    assert len(beasts) == 3
+    assert printing(art_slug("Beast Token"), "object") is None
+    assert printing(art_slug("Beast"), "object") is None
+    ally = printing(art_slug("Ally Token"), "object")
+    assert ally and printing(art_slug("Ally"), "object") == ally
+
+
+def test_credits_follow_the_art_each_request_shows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for identity, artist in [
+        (AJANI_CARD, "Card Artist"),
+        (AJANI_TOKEN, "Token Artist"),
+    ]:
+        (tmp_path / f"{identity}.json").write_text(
+            json.dumps({"artist": artist, "source": "s", "copyright": "c"})
+        )
+    art = CardArt(tmp_path, fetch=_fetch)
+    monkeypatch.setattr(server, "card_art", lambda: art)
+    name = "Ajani's Pridemate"
+    with TestClient(server.app) as client:
+        seen = client.get("/api/card-art/credits", params={"names": name}).json()
+        deck = client.get("/api/card-art/credits", params={"cards": name}).json()
+        assert client.get(f"/api/card-art/art/{art_slug(name)}.jpg").status_code == 204
+    assert seen == {}
+    assert deck[name]["artist"] == "Card Artist"
 
 
 def _fetch(url: str, accept: str) -> bytes:
@@ -49,7 +89,13 @@ def test_art_miss_hit_full_and_credits_are_scoped(
         assert response.status_code == 200
         assert response.headers["content-type"] == "image/jpeg"
         assert response.content == JPEG
-        assert "immutable" in response.headers["cache-control"]
+        # A name's printing can change across upgrades: revalidate, never immutable.
+        assert response.headers["cache-control"] == "no-cache"
+        etag = response.headers["etag"]
+        unchanged = client.get(
+            f"/api/card-art/art/{slug}.jpg", headers={"If-None-Match": etag}
+        )
+        assert unchanged.status_code == 304 and not unchanged.content
 
         def offline(url: str, accept: str) -> bytes:
             raise AssertionError("cache hit must not fetch")
@@ -65,7 +111,8 @@ def test_art_miss_hit_full_and_credits_are_scoped(
         )
         art.fetch = _fetch
         assert client.get(f"/api/card-art/full/{slug}.jpg").content == JPEG
-        assert client.get("/api/card-art/back.jpg").content == JPEG
+        back = client.get("/api/card-art/back.jpg")
+        assert back.content == JPEG and "immutable" in back.headers["cache-control"]
         assert client.get("/api/card-art/art/unknown.jpg").status_code == 204
         assert (
             client.get("/api/card-art/art/aang-and-la-ocean-s-fury.jpg").status_code
@@ -93,8 +140,8 @@ def test_failure_is_memoized_and_off_switch_never_fetches(tmp_path: Path) -> Non
 
 
 def test_seeded_cache_works_without_fetcher(tmp_path: Path) -> None:
-    printing = printings()[art_slug(NAME)]
-    (tmp_path / f"{printing}-art.jpg").write_bytes(JPEG)
+    identity = printing(art_slug(NAME), "object")
+    (tmp_path / f"{identity}-art.jpg").write_bytes(JPEG)
 
     def unexpected(url: str, accept: str) -> bytes:
         raise AssertionError("seeded cache fetched")
@@ -151,3 +198,12 @@ def test_source_launch_records_the_engine_version(
     assert managym.__version__ == managym._managym.__version__
     identities = recording.runtime_identities.__wrapped__()
     assert identities["managym_version"] == managym.__version__
+
+
+def test_a_retired_token_name_reads_its_current_printing() -> None:
+    def shown(name: str) -> str | None:
+        return printing(art_slug(name), "object")
+
+    assert shown("Ally") == shown("Ally Token")
+    assert shown("Treasure") == shown("Treasure Token")
+    assert shown("Island Token") is None

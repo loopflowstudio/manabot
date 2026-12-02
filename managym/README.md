@@ -501,7 +501,7 @@ tracked bug. [Card test roots](cards/tests/cards/README.md#test-roots)
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests -E 'test(cr_510_1c_elvish_regrower_damage_split)' --test-threads 2
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  -p managym-cards --test h_l -E 'test(khm::cr_111_4_dwarven_reinforcements_unnamed_token_name)' --run-ignored all --test-threads 2
+  -p managym-cards --test h_l -E 'test(khm::cr_111_4_dwarven_reinforcements_unnamed_token_name)' --test-threads 2
 ```
 
 ### Native allocator
