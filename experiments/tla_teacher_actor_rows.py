@@ -42,6 +42,7 @@ from manabot.infra.identity import StrictModel, file_sha256
 from manabot.recipes.tla_trophy_cohort import LARGE_40902
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.learning import IterationSchedule, Kickstart
+from manabot.training.panels import ML, PERF
 
 if TYPE_CHECKING:
     from manabot.policy.protocol import BackendPolicy
@@ -403,4 +404,6 @@ def report() -> Report:
             for comparison in ("equal-updates", "equal-time")
             for seed in SEEDS
         ),
+        perf=PERF,
+        ml=ML,
     )
