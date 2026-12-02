@@ -1,105 +1,95 @@
-at: e8313808c77ab7b7b93647d5e829f4fd9e7ca800
+at: 862eb9ba89cbbf576412cef805d88ec581570aab
 first:
   - path: scratch/report.md
-    why: Final coverage, first runs, and follow-on proposals
+    why: Coverage totals, first runs, and proposed follow-on work
   - path: managym/README.md
-    why: Example classifications and the shared rules vocabulary
+    why: Ledger classifications and shared rules vocabulary
+  - path: managym/tests/fixtures/cr_examples.jsonl
+    why: Find each example's witness or missing mechanic
+  - path: managym/tests/rules/cr_examples_ledger.rs
+    why: Check every classification and test reference
+  - path: managym/tests/rules/cr_613_continuous_effects.rs
+    why: Read the three power and toughness switch examples
   - path: managym/academy/README.md
     why: Revealed hands, crew, copy order, and retarget choices
   - path: docs/evaluation.md
-    why: Replay viewer frames under their recorded projection
+    why: Viewer frame versions in recorded games
   - path: docs/observation-and-model.md
-    why: Previous-turn casts, orientation, and scoped naming
-  - path: managym/tests/fixtures/cr_examples.jsonl
-    why: Every example and its test or dependency
-  - path: managym/tests/rules/cr_examples_ledger.rs
-    why: Validate classifications and referenced witnesses
+    why: Previous-turn casts, orientation, and naming scopes
   - path: managym/state/src/ability.rs
-    why: Shared selector, cost, and effect vocabulary
+    why: Shared selectors, costs, and effects
+  - path: managym/state/src/stack_object.rs
+    why: Associate announced target slots with their clauses
   - path: managym/src/flow/retarget.rs
-    why: Publish pending copies after target choices
-  - path: managym/src/flow/payment.rs
-    why: Select with pre-payment power and tap together
-  - path: managym/src/flow/proposed_event.rs
-    why: Order and reevaluate entry replacements
+    why: Check assignments and publish a copy with final targets
   - path: managym/src/flow/resolution.rs
-    why: Apply library, copying, and station effects
-  - path: managym/src/flow/turn.rs
-    why: Retain the preceding turn and exhaust history
+    why: Resolve targeting clauses, copy spells, and apply effects
+  - path: managym/src/flow/proposed_event.rs
+    why: Reevaluate entry replacements after each choice
+  - path: managym/src/flow/payment.rs
+    why: Choose contributors before tapping them together
   - path: managym/src/flow/decision.rs
-    why: Name, split, and order copies through shared decisions
+    why: Order copies, name cards, and split piles
+  - path: managym/src/flow/turn.rs
+    why: Retain preceding casts and exhaust history
   - path: managym/src/flow/knowledge.rs
     why: Preserve reveal evidence before objects move
   - path: managym/src/flow/selection_sampling.rs
-    why: Share hand access and pin exact known cards
+    why: Pin exact known cards when sampling hidden hands
   - path: managym/src/decision_capture.rs
-    why: Bind authorized opponent hand objects in capture v7
+    why: Record the hand appearances each viewer can see
   - path: managym/src/agent/continuation.rs
-    why: Join each target to its exact observation row
+    why: Join targets to their exact observation rows
   - path: managym/src/agent/effect_execution.rs
-    why: Retain the subject, chosen slots, and inherited target
+    why: Project the chosen slots and inherited target
   - path: managym/src/decision_context.rs
     why: Bind target and Keep offers to exact subjects
-  - path: managym/src/experience.rs
-    why: Define live stack and pending copy subjects
   - path: managym/experience_projection.py
-    why: Name exact stack targets and inherited Keep targets
-  - path: academy/ui/src/lib/board/prompt.ts
-    why: Ask about the spell or copy being changed
-  - path: academy/ui/src/lib/board/Rail.svelte
-    why: Inspect the exact selected stack entry
+    why: Project public stack entries and viewer-visible card names
   - path: manabot/sim/frames.py
-    why: Bind viewer context under explicit record provenance
+    why: Build the viewer frame under its recorded version
   - path: manabot/semantic/text_observation.py
-    why: Name the subject and Keep action in text
-  - path: manabot/sim/replay.py
-    why: Check the viewer frame before each commitment
+    why: Name targets and Keep offers in text
+  - path: academy/ui/src/lib/board/view.ts
+    why: Place offers using the hands the board draws
+  - path: academy/ui/src/lib/board/Rail.svelte
+    why: Inspect the selected stack entry
   - path: managym/src/agent/observation_encoder.rs
-    why: Pack turn counts, orientation, and naming scope
+    why: Encode turn counts, orientation, and naming scope
   - path: managym/src/cards/token_renames.rs
-    why: Keep compatible names for established learning tokens
+    why: Preserve established learning tokens
   - path: managym/src/python/observation_batch/archive.rs
-    why: Expand packed rows from the stacked-base layout
-  - path: managym/cards/tests/cards/kld.rs
-    why: Check crew timing and exact same-name contributors
+    why: Read packed rows from the preceding layout
+  - path: managym/src/flow/target_authority_tests.rs
+    why: Verify only the completed copy joins the stack
   - path: managym/cards/tests/cards/lea.rs
-    why: Keep an expired Fork target through restore
-  - path: managym/cards/tests/cards/m11.rs
-    why: Restore Redirect before completing a live target swap
-  - path: managym/cards/tests/cards/mir.rs
-    why: Restore the revealed library before shuffling
+    why: Restore Fork and keep an expired target
   - path: managym/cards/tests/cards/emn.rs
-    why: Resolve Mirrorwing copies in both chosen orders
-  - path: tests/model/test_catalog_naming.py
-    why: Score artifact groups over their legal names
-  - path: tests/env/test_observation_batch_archive.py
-    why: Read and gather the full preceding layout
+    why: Resolve Mirrorwing copies in either chosen order
+  - path: managym/cards/tests/cards/kld.rs
+    why: Check crew timing and same-name contributors
   - path: tests/semantic/test_text_observation.py
-    why: Restore abilities and Keep targets through viewer frames
-  - path: managym/src/known_decklist/tests.rs
-    why: Verify exposed hands survive sampling and deck minima persist
+    why: Recover exact subjects and reproduce retained frame hashes
+  - path: tests/model/test_catalog_naming.py
+    why: Score artifact groups over their eligible names
+  - path: tests/env/test_observation_batch_archive.py
+    why: Exercise the preceding packed layout
   - path: conformance/README.md
-    why: Reproduce the active semantic and parity receipts
+    why: Reproduce semantic and match parity receipts
 hide:
   - path: protocol/
     why: Schemas generated from the protocol models
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-cr-effects-pending-copies.json
-    why: Recorded by the authority generator
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-effects-pending-copies.json
-    why: Recorded by the parity verifier
-  - path: conformance/semantic-kernel-w17-v6/evidence-cr-effects-pending-copies.json
-    why: Recorded by the semantic conformance runner
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-cr-effects.json
-    why: Recorded by the authority generator
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-effects.json
-    why: Recorded by the parity verifier
-  - path: conformance/semantic-kernel-w17-v6/evidence-cr-effects.json
-    why: Recorded by the semantic conformance runner
+  - path: conformance/authored-match-w17-v2/
+    why: Recorded native match receipts
+  - path: conformance/authored-match-parity-w17-v2/
+    why: Recorded live and replay parity receipts
+  - path: conformance/semantic-kernel-w17-v6/
+    why: Recorded semantic conformance receipts
   - path: managym/academy/fixtures/
-    why: Regenerated by replaying checked Commands
+    why: Generated by replaying checked Commands
   - path: managym/tests/fixtures/scryfall_cards.json
     why: Snapshot of external printed card fields
   - path: managym/cards/src/boosters.tsv
-    why: Generated booster membership from Scryfall Default Cards
+    why: Generated Scryfall booster membership
   - path: managym/cards/src/reprints.tsv
-    why: Generated printing membership from Scryfall Default Cards
+    why: Generated Scryfall printing membership
