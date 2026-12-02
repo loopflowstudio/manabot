@@ -70,3 +70,6 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     The ledger keeps its set-based test names and checks all card test roots.
     Put Tarmogoyf's printed characteristics in the shared crate so its card
     and named token use the same definition across the two crates.
+18. **Casting restrictions.** Store each prohibition with the player it
+    affects when evaluating the board. Void Winnower’s test checks the same
+    spell from both sides. The printed ability still names its actor.

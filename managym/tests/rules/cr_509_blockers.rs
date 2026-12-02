@@ -118,10 +118,7 @@ fn cr_509_1c_required_blocker_and_second_creature_must_block_menace() {
 fn cr_509_3f_recoloring_a_blocker_does_not_retroactively_trigger() {
     use crate::support::{inspect::card_of, play::resolve_top};
     use managym::state::{
-        ability::{
-            Ability, Actor, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, ObjectSelector,
-            TriggerCondition, TriggerSubject, TurnStep,
-        },
+        ability::{Ability, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
         effect::Modification,
         mana::Color,
         predicate::CardPredicate,
@@ -146,16 +143,10 @@ fn cr_509_3f_recoloring_a_blocker_does_not_retroactively_trigger() {
                 }),
             },
             intervening_if: None,
-            effects: vec![Effect::CreateDelayedTrigger {
-                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
-                    TurnStep::EndOfCombat,
-                    Actor::AnyPlayer,
-                ))),
-                frequency: DelayedFrequency::Once,
-                expiry: DelayedExpiry::Never,
-                remember: Some(ObjectSelector::Triggering),
-                effects: vec![Effect::destroy(ObjectSelector::Remembered)],
-            }],
+            effects: vec![Effect::at_end_of_combat(
+                ObjectSelector::Triggering,
+                vec![Effect::destroy(ObjectSelector::Remembered)],
+            )],
         },
     );
     clear_summoning_sickness(&mut s, bear);

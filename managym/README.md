@@ -447,57 +447,43 @@ before using its historical Task attribution.
 
 ### Comprehensive Rules example ledger
 
-Every worked `Example:` in the Comprehensive Rules effective 2026-11-06 (278
-entries) is tracked in `tests/fixtures/cr_examples.jsonl` in CR order, with a
-one-line summary in our own words. [Wizards rules edition](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+The ledger tracks all 278 worked examples in the Comprehensive Rules effective
+2026-11-06. Each JSON line records the rule, its one-based example number
+`n`, a one-line paraphrase and a status. Rows follow rules order.
+[Example ledger](tests/fixtures/cr_examples.jsonl) · [Wizards rules edition](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 
-Run the ledger guard in debug from the repository root.
+```json
+{"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"Elvish Regrower can allocate all four damage among its two blockers in any split."}
+```
+
+| Status | Required fields and meaning |
+| --- | --- |
+| `tested` | `test` names an active, unconditional Rust test. Several examples may share one test. |
+| `bug` | `test` names a faithful reproduction with `#[ignore = "MTG-<number>: <reason>"]`. Record the issue ID on the test. Change the row to `tested` when the fix removes the ignore. |
+| `needs` | `needs` lists the missing mechanic or subsystem slugs, such as `["multi-kicker", "regeneration"]`. |
+| `out-of-scope` | `reason` explains why the example falls outside modeled two-player play. Current reasons are `multiplayer`, `table procedure` and `unmodeled casual variant`. |
+| `unreviewed` | The example awaits review. This status is valid only outside the guard’s reviewed sections. |
+
+Put generic and multi-card scenarios in `tests/rules/cr_<section>_*.rs`
+with references of the form `rules::<module>::<function>`. Single-card
+scenarios go in `cards/tests/cards/<set>.rs` as `cards::<set>::<function>`.
+Define a missing card in its first-printing set when existing mechanics or
+a small shared primitive support the full card. Otherwise record what it needs.
+Keep the scenario faithful when it fails. Fix a small general engine bug
+in the same change, or file the bug and mark its row.
+
+Run the guard from the repository root. It checks the edition count, row order,
+ordinals, summaries, status fields and referenced tests. When a section is
+fully reviewed, add its number to the guard. [Ledger guard](tests/rules/cr_examples_ledger.rs)
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests -E 'test(cr_examples)' --test-threads 2
 ```
 
-```text
-    PASS [   0.02s] managym::rules_tests rules::cr_examples_ledger::cr_examples_ledger_is_valid
-     Summary [   0.03s] 1 test run: 1 passed, 0 skipped
-```
-
-Each line is one JSON object keyed by `(rule, n)` (1-based within the rule):
-
-```json
-{"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"Elvish Regrower can allocate all four damage among its two blockers in any split."}
-{"rule":"111.4","n":1,"status":"bug","test":"cards::khm::cr_111_4_dwarven_reinforcements_unnamed_token_name","summary":"Dwarven Reinforcements derives a token name from both creature subtypes."}
-{"rule":"704.8","n":1,"status":"needs","needs":["undying"],"summary":"Young Wolf's death snapshot retains its positive counter before counter cancellation."}
-{"rule":"608.2f","n":1,"status":"out-of-scope","reason":"multiplayer","summary":"Blatant Thievery transfers the targets of all opponents in the same action."}
-```
-
-The five statuses and what `tests/rules/cr_examples_ledger.rs` enforces:
-
-- **`tested`** — names `test` as `rules::<mod>::<fn>` (`tests/rules/<mod>.rs`)
-  or `cards::<set>::<fn>` (`cards/tests/cards/<set>.rs`). The guard checks that
-  the file and `#[test]` exist and are not `#[ignore]`. Several rows may name
-  one test.
-- **`bug`** — names `test` in the same form. The guard requires that test to
-  exist and carry `#[ignore = "MTG-<n>: …"]`; the test attribute is the single
-  owner of the bug Task ID, with no separate bug field in the JSONL row.
-  Change the row to `tested` when removing the ignore.
-- **`needs`** — carries a nonempty `needs` list of mechanic or subsystem slugs
-  (for example `["undying"]` or `["multi-kicker", "regeneration"]`) when the
-  example's card or interaction requires a whole keyword mechanic or major
-  subsystem the engine lacks.
-- **`out-of-scope`** — carries `reason` for examples outside modeled 2-player
-  competitive rules. The ledger uses three reasons: `multiplayer`,
-  `table procedure` and `unmodeled casual variant` (stickers, for example).
-- **`unreviewed`** — carries no extra fields and marks examples in CR sections
-  still under review or awaiting review. The guard holds the reviewed-section
-  list and fails if any `unreviewed` row falls inside it, or if the entry
-  count drifts from the pinned 2026-11-06 edition (278).
-
-To run a single referenced test from the repository root, select
-`--test rules_tests` for `rules::` entries. For `cards::` entries, select
-`-p managym-cards --test <root>` using the [card test roots](cards/tests/cards/README.md#test-roots)
-and filter by the set and function without the `cards::` prefix.
+To run one example, filter by function in the rules target or by set and
+function in its card test target. Use `--run-ignored all` to reproduce a
+tracked bug. [Card test roots](cards/tests/cards/README.md#test-roots)
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
@@ -505,20 +491,6 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   -p managym-cards --test h_l -E 'test(khm::cr_111_4_dwarven_reinforcements_unnamed_token_name)' --run-ignored all --test-threads 2
 ```
-
-When adding or updating CR example tests:
-
-- Put generic and multi-card scenarios in `tests/rules/cr_<section>_*.rs` and
-  single-card scenarios in `cards/tests/cards/<set>.rs`.
-- If an example names a card the engine lacks, define the full card in its
-  first-printing set file when it composes from existing rules types or a small
-  shared primitive; keep the row `needs` if any ability on the card requires a
-  whole unimplemented keyword mechanic rather than authoring a partial card.
-- Never weaken an example to make it pass. Fix a small general engine bug in
-  the same change; otherwise leave the faithful test `#[ignore = "MTG-<n>: …"]`
-  with a filed bug Task and mark the ledger row `bug`.
-- When reviewing another CR section, replace its `unreviewed` rows and add the
-  section to the reviewed list in `tests/rules/cr_examples_ledger.rs`.
 
 ### Native allocator
 

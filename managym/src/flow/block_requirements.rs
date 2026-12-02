@@ -173,22 +173,26 @@ impl Game {
             } else {
                 None
             };
-        let mut chosen = if required {
-            let rewards: Vec<_> = active_remaining
-                .iter()
-                .map(|&id| self.blocker_requirements(id))
-                .collect();
-            score_block_choices(
+        let general = || {
+            let reward = |id| {
+                if required {
+                    self.blocker_requirements(id)
+                } else {
+                    0
+                }
+            };
+            let remaining_rewards: Vec<_> = active_remaining.iter().copied().map(reward).collect();
+            general_best_choices(
                 &rules,
                 &edges,
                 decline_edges.as_deref(),
-                active_remaining.len(),
                 &counts,
                 &options,
-                &rewards,
-                self.blocker_requirements(blocker),
+                &remaining_rewards,
+                reward(blocker),
             )
-        } else if rules.iter().all(|r| !r.menace) {
+        };
+        let mut chosen = if !required && rules.iter().all(|r| !r.menace) {
             let fast = non_menace_best_choices(
                 &rules,
                 &edges,
@@ -199,14 +203,7 @@ impl Game {
             );
             #[cfg(debug_assertions)]
             if attackers.len() <= 16 {
-                let slow = general_best_choices(
-                    &rules,
-                    &edges,
-                    decline_edges.as_deref(),
-                    active_remaining.len(),
-                    &counts,
-                    &options,
-                );
+                let slow = general();
                 debug_assert_eq!(
                     fast, slow,
                     "non-menace residual solver diverged from general bound"
@@ -214,14 +211,7 @@ impl Game {
             }
             fast
         } else {
-            general_best_choices(
-                &rules,
-                &edges,
-                decline_edges.as_deref(),
-                active_remaining.len(),
-                &counts,
-                &options,
-            )
+            general()
         };
         if blocker_suppressed && chosen.len() > 1 && chosen.contains(&None) {
             chosen.retain(Option::is_none);
@@ -237,32 +227,10 @@ fn general_best_choices(
     rules: &[BlockRequirements],
     edges: &[Vec<usize>],
     decline_edges: Option<&[Vec<usize>]>,
-    blockers: usize,
     counts: &[usize],
     options: &[Option<usize>],
-) -> Vec<Option<usize>> {
-    score_block_choices(
-        rules,
-        edges,
-        decline_edges,
-        blockers,
-        counts,
-        options,
-        &[],
-        0,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn score_block_choices(
-    rules: &[BlockRequirements],
-    edges: &[Vec<usize>],
-    decline_edges: Option<&[Vec<usize>]>,
-    blockers: usize,
-    counts: &[usize],
-    options: &[Option<usize>],
-    rewards: &[usize],
-    reward: usize,
+    remaining_rewards: &[usize],
+    current_reward: usize,
 ) -> Vec<Option<usize>> {
     let mut counts = counts.to_vec();
     let mut best = None;
@@ -279,12 +247,11 @@ fn score_block_choices(
         let bound = block_requirement_bound(
             rules,
             choice_edges,
-            blockers,
             &counts,
             &mut blocked,
-            rewards,
+            remaining_rewards,
         )
-        .map(|score| score + usize::from(choice.is_some()) * reward);
+        .map(|score| score + usize::from(choice.is_some()) * current_reward);
         if let Some(i) = choice {
             counts[i] -= 1;
         }
@@ -451,7 +418,6 @@ fn non_menace_best_choices(
 fn block_requirement_bound(
     rules: &[BlockRequirements],
     edges: &[Vec<usize>],
-    blockers: usize,
     counts: &[usize],
     blocked: &mut [Option<bool>],
     rewards: &[usize],
@@ -494,9 +460,9 @@ fn block_requirement_bound(
         }
     }
     slots.sort_unstable_by(|a, b| b.cmp(a));
-    let mut assigned = vec![None; blockers];
+    let mut assigned = vec![None; rewards.len()];
     let mut total = counts.to_vec();
-    let mut seen = vec![false; blockers];
+    let mut seen = vec![false; rewards.len()];
     for (required, reward, attacker) in slots {
         seen.fill(false);
         if augment(attacker, edges, &mut assigned, &mut seen) {
@@ -516,11 +482,11 @@ fn block_requirement_bound(
     {
         debug_assert_eq!(counts[i], 0);
         blocked[i] = Some(true);
-        let mut best = block_requirement_bound(rules, edges, blockers, counts, blocked, rewards);
+        let mut best = block_requirement_bound(rules, edges, counts, blocked, rewards);
         if best != Some(score / 2) {
             blocked[i] = Some(false);
             best = best.max(block_requirement_bound(
-                rules, edges, blockers, counts, blocked, rewards,
+                rules, edges, counts, blocked, rewards,
             ));
         }
         blocked[i] = None;
@@ -648,7 +614,6 @@ mod tests {
                             block_requirement_bound(
                                 &rules,
                                 &edges,
-                                3,
                                 &counts,
                                 &mut [None; 2],
                                 &rewards,
@@ -729,7 +694,8 @@ mod tests {
                         .chain([None])
                         .collect();
                     let fast = non_menace_best_choices(&rules, &edges, None, 3, &counts, &options);
-                    let slow = general_best_choices(&rules, &edges, None, 3, &counts, &options);
+                    let slow =
+                        general_best_choices(&rules, &edges, None, &counts, &options, &[0; 3], 0);
                     assert_eq!(
                         fast, slow,
                         "mask={mask}, rules=({r0},{r1},{r2}), counts={counts:?}, options={options:?}"
@@ -751,9 +717,10 @@ mod tests {
                         &rules,
                         &edges,
                         Some(&decline_edges),
-                        3,
                         &counts,
                         &options,
+                        &[0; 3],
+                        0,
                     );
                     assert_eq!(
                         fast_d, slow_d,

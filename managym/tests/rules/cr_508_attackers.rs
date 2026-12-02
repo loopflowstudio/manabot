@@ -79,10 +79,7 @@ fn cr_508_2a_recoloring_an_attacker_does_not_retroactively_trigger() {
         play::{attack_with, resolve_top},
     };
     use managym::state::{
-        ability::{
-            Ability, Actor, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, ObjectSelector,
-            Per, TriggerCondition, TriggerSubject, TurnStep,
-        },
+        ability::{Ability, Actor, Effect, ObjectSelector, Per, TriggerCondition, TriggerSubject},
         effect::Modification,
         mana::Color,
         predicate::CardPredicate,
@@ -109,16 +106,10 @@ fn cr_508_2a_recoloring_an_attacker_does_not_retroactively_trigger() {
                 Per::Object,
             ),
             intervening_if: None,
-            effects: vec![Effect::CreateDelayedTrigger {
-                event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
-                    TurnStep::EndOfCombat,
-                    Actor::AnyPlayer,
-                ))),
-                frequency: DelayedFrequency::Once,
-                expiry: DelayedExpiry::Never,
-                remember: Some(ObjectSelector::Triggering),
-                effects: vec![Effect::destroy(ObjectSelector::Remembered)],
-            }],
+            effects: vec![Effect::at_end_of_combat(
+                ObjectSelector::Triggering,
+                vec![Effect::destroy(ObjectSelector::Remembered)],
+            )],
         },
     );
     clear_summoning_sickness(&mut s, bear);

@@ -198,6 +198,7 @@ fn eaten_alive() -> CardDefinition {
 }
 
 fn search_party_captain() -> CardDefinition {
+    let text_box = "This spell costs {1} less to cast for each creature you attacked with this turn.\nWhen this creature enters, draw a card.";
     CardDefinition {
         key: "mid.search_party_captain",
         scryfall_id: "cb9006c1-2e6f-4bca-a1c4-3cf2a8b6e964",
@@ -209,11 +210,11 @@ fn search_party_captain() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             statics: vec![StaticAbility::CostsLess {
-        amount: EffectValue::CreaturesAttackedThisTurn,
-        condition: None,
-    }],
-    abilities: vec![Ability::enters(vec![Effect::DrawCards { count: 1.into() }])],
-            text_box: "This spell costs {1} less to cast for each creature you attacked with this turn.\nWhen this creature enters, draw a card.".into(),
+                amount: EffectValue::CreaturesAttackedThisTurn,
+                condition: None,
+            }],
+            abilities: vec![Ability::enters(vec![Effect::DrawCards { count: 1.into() }])],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

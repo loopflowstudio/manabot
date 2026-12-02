@@ -138,9 +138,15 @@ fn cr_601_3a_void_winnower_allows_odd_x_rolling_thunder() {
     };
 
     let mut s = five_color_unfunded_setup(&["Void Winnower", "Rolling Thunder", "Runeclaw Bear"]);
-    s.force_permanent_on_battlefield(1, "Void Winnower");
     let thunder = move_to_hand(&mut s, "Rolling Thunder");
     let bear = move_to_hand(&mut s, "Runeclaw Bear");
+    let mut controller = s.clone();
+    controller.force_permanent_on_battlefield(0, "Void Winnower");
+    controller.set_player_mana_pool(0, "1G");
+    controller.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&controller, bear));
+
+    s.force_permanent_on_battlefield(1, "Void Winnower");
     s.set_player_mana_pool(0, "RR");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_cast(&s, thunder));
