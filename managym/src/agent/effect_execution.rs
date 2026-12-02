@@ -89,6 +89,23 @@ pub(crate) fn chosen_object_action(frame: &ContinuationFrame) -> ChosenObjectAct
     }
 }
 
+/// Where a retained frame returns when its choices finish: the value of its
+/// `return` fact. The writer accepts only these, so each is registered.
+pub(crate) const RETURN_POINTS: &[&str] = &[
+    "turn action",
+    "end the turn",
+    "finish state-based actions",
+    "caller frame",
+    "library order",
+    "saved decision",
+    "paid activation",
+    "commit completion event",
+    "finish spell",
+    "resume discard payment",
+    "resume sacrifice payment",
+    "paid announcement",
+];
+
 /// Names emitted by the retained-execution projection, including its return points.
 /// Keep this vocabulary beside the writer: fresh catalog policies reject unknown tokens.
 pub(crate) const EXECUTION_TEXT: &[&str] = &[
@@ -101,7 +118,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "batch",
     "bind moved",
     "bind result",
-    "caller frame",
     "captured activation",
     "cascade exiled",
     "cascade mana value limit",
@@ -118,7 +134,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     CHOSEN_INSTRUCTION,
     "chosen object",
     "chosen to exile",
-    "commit completion event",
     "contribution",
     "controller",
     "copy definition",
@@ -140,7 +155,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "distinct name search",
     "effect execution",
     "end batch",
-    "end the turn",
     "attacked defender",
     "entering card",
     "entering definition",
@@ -165,8 +179,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "execution holder",
     "exile choice",
     "exiled with",
-    "finish spell",
-    "finish state-based actions",
     "grant index",
     "grantor",
     "face-up pile",
@@ -217,9 +229,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "once each turn ability",
     "once each turn source",
     "ordered prefix",
-    "paid activation",
-    "paid announcement",
-    "resume discard payment",
     "discard cause",
     "discard controller",
     "resolving controller",
@@ -253,7 +262,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "revealed lands",
     "sacrificed object",
     "sacrificing player",
-    "saved decision",
     "selected",
     "selected distinct names",
     "selected for graveyard",
@@ -273,7 +281,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "this way",
     "token definition",
     "triggering player",
-    "turn action",
     "zone move",
 ];
 
@@ -329,6 +336,14 @@ impl<'a> Projection<'a> {
     fn field<T: Serialize + std::fmt::Debug>(&mut self, name: &str, value: &T) {
         self.field_tokens(name, value);
         self.note(|| format!("{name}: {value:?}"));
+    }
+
+    fn return_point(&mut self, point: &'static str) {
+        debug_assert!(
+            RETURN_POINTS.contains(&point),
+            "unregistered return point: {point}"
+        );
+        self.field("return", &point);
     }
 
     fn field_tokens<T: Serialize>(&mut self, name: &str, value: &T) {
@@ -550,33 +565,33 @@ impl<'a> Projection<'a> {
             FrameCompletion::Priority | FrameCompletion::Ability(_) => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
             FrameCompletion::Continue | FrameCompletion::PlayLand => {
-                self.field("return", &"turn action")
+                self.return_point("turn action")
             }
             FrameCompletion::EndTurn => {
                 self.summary(|| {
                     "The turn is ending. Cleanup follows the state-based actions.".into()
                 });
-                self.field("return", &"end the turn");
+                self.return_point("end the turn");
             }
             FrameCompletion::StateBased { next } => {
                 self.summary(|| "Finish the pending state-based actions before priority.".into());
-                self.field("return", &"finish state-based actions");
+                self.return_point("finish state-based actions");
                 self.completion(next);
             }
-            FrameCompletion::Frame(_) => self.field("return", &"caller frame"),
+            FrameCompletion::Frame(_) => self.return_point("caller frame"),
             FrameCompletion::LibraryBottom {
                 objects,
                 random_order,
                 ..
             } => {
-                self.field("return", &"library order");
+                self.return_point("library order");
                 self.object_ids("library order", objects);
                 self.field("placement", random_order);
             }
-            FrameCompletion::Decision(_) => self.field("return", &"saved decision"),
+            FrameCompletion::Decision(_) => self.return_point("saved decision"),
             FrameCompletion::ManaOutput(output) => {
                 self.summary(|| "Produce the mana after the remaining costs.".into());
-                self.field("return", &"paid activation");
+                self.return_point("paid activation");
                 self.field("payer", &output.player);
                 if let Some(source) = output.source {
                     self.object_id("activation source", source);
@@ -591,7 +606,7 @@ impl<'a> Projection<'a> {
                 self.summary(|| {
                     format!("Complete the {:?} event after these choices.", event.kind())
                 });
-                self.field("return", &"commit completion event");
+                self.return_point("commit completion event");
                 // These are precisely the operation events retained by
                 // complete_with_event, not arbitrary serialized game events.
                 match event {
@@ -610,22 +625,22 @@ impl<'a> Projection<'a> {
                 object: object_id,
                 attach_to,
             } => {
-                self.field("return", &"finish spell");
+                self.return_point("finish spell");
                 self.object_id("spell", *object_id);
                 if let Some(object) = attach_to {
                     self.object("attach to", *object);
                 }
             }
             FrameCompletion::DiscardDuringResolution(_) => {
-                self.field("return", &"resume discard payment")
+                self.return_point("resume discard payment")
             }
             FrameCompletion::DiscardPayment(payment) => {
-                self.field("return", &"resume discard payment");
+                self.return_point("resume discard payment");
                 self.receipt(&payment.receipt, None);
                 self.payment(payment);
             }
             FrameCompletion::SacrificePayment(payment) => {
-                self.field("return", &"resume sacrifice payment");
+                self.return_point("resume sacrifice payment");
                 self.receipt(&payment.receipt, None);
                 self.payment(payment);
             }
@@ -635,7 +650,7 @@ impl<'a> Projection<'a> {
                 if !payment.receipt.is_empty() {
                     self.receipt(&payment.receipt, None);
                 }
-                self.field("return", &"paid announcement");
+                self.return_point("paid announcement");
                 self.field("payer", player);
                 self.payment(payment);
             }
@@ -645,7 +660,7 @@ impl<'a> Projection<'a> {
                 cycling,
             } => {
                 self.paid_summary();
-                self.field("return", &"paid activation");
+                self.return_point("paid activation");
                 if *cycling {
                     self.field("cycling", cycling);
                 }

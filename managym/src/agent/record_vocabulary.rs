@@ -17,7 +17,7 @@ use crate::state::card::SpellProfile;
 use crate::{
     agent::{
         ability_description::{condition_text, predicate_description},
-        effect_execution::EXECUTION_TEXT,
+        effect_execution::{EXECUTION_TEXT, RETURN_POINTS},
         observation::MODIFICATION_NAMES,
         observation_encoder::{PLAY_GRANT, PLAY_GRANT_SOURCE, POOLED_MANA, SPENT_TYPE, WARD},
     },
@@ -222,7 +222,7 @@ pub fn missing_program_tokens(tokens: &[(u16, i32)]) -> BTreeSet<(u16, i32)> {
 /// their vocabulary. Register their serde names and projection labels explicitly.
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     let mut add = |kind, name: &str| out.push(runtime_token(kind, name));
-    for name in EXECUTION_TEXT {
+    for name in EXECUTION_TEXT.iter().chain(RETURN_POINTS) {
         add(TokenKind::Text, name);
     }
     add(TokenKind::Variant, "CostComponent::Discard");

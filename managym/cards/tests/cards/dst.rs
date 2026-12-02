@@ -90,3 +90,62 @@ fn losing_indestructible_allows_destruction_and_losing_all_abilities_allows_deat
         assert_eq!(zone_of(&branch, card), Some(zone));
     }
 }
+
+/// Sacrificing a Colossus with a finality counter as Deadly Dispute's cost
+/// stops payment at the replacement order. That decision's retained
+/// "resume sacrifice payment" return point is policy vocabulary, so both
+/// viewers observe and encode it, and the decision restores natively.
+#[test]
+fn finality_colossus_sacrificed_to_dispute_pauses_payment_at_a_readable_choice() {
+    use crate::support::{
+        game::set_counters,
+        inspect::offer_labels,
+        play::{choose_mode, spend_colorless},
+    };
+    use managym::{
+        agent::{
+            action::ActionSpaceKind,
+            observation::Observation,
+            observation_encoder::{unrepresentable_state, ObservationEncoderConfig},
+            observation_rows::InputRows,
+        },
+        state::permanent::CounterKind,
+    };
+    let mut s = five_color_setup(&["Darksteel Colossus", "Deadly Dispute"]);
+    let colossus = s.force_permanent_on_battlefield(0, "Darksteel Colossus");
+    let card = card_of(&s, colossus);
+    set_counters(&mut s, colossus, CounterKind::Finality, 1);
+    let object = s.game().state.permanents[colossus].as_ref().unwrap().object;
+    cast(&mut s, "Deadly Dispute");
+    select_card(&mut s, object);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let obs = Observation::for_player(s.game(), viewer);
+        assert_eq!(unrepresentable_state(&obs), None);
+        InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
+    }
+    let capture = s.game().capture_decision(PlayerId(0), 0).unwrap();
+    assert!(capture.frames.iter().any(|frame| frame
+        .effect_execution_description
+        .as_deref()
+        .is_some_and(|text| text.contains("resume sacrifice payment"))));
+    let labels = offer_labels(&s);
+    let snapshot = s.snapshot();
+    for (word, zone) in [
+        ("Exile instead", ZoneType::Exile),
+        ("shuffle", ZoneType::Library),
+    ] {
+        let mut branch = s.clone();
+        branch.restore(&snapshot);
+        let mode = labels
+            .iter()
+            .position(|label| label.contains(word))
+            .unwrap();
+        choose_mode(&mut branch, mode);
+        spend_colorless(&mut branch);
+        let hand = branch.zone_size(0, ZoneType::Hand);
+        settle(&mut branch);
+        assert_eq!(zone_of(&branch, card), Some(zone));
+        assert_eq!(branch.zone_size(0, ZoneType::Hand), hand + 2);
+    }
+}
