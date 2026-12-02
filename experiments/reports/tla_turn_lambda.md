@@ -1,6 +1,6 @@
 # Own-turn trace decay on TLA trophies
 
-**Exploratory — pre-launch status report.** No paid training or evaluation runs have started yet (`0` training runs, `0` evaluation games, `$0.00` committed against the `$25.00` Etude cap). A local CPU execution check verified teacher loading, a 1-update training run, a clock-switching continuation to update 2, and offline 32-deal evaluation discovery, and Etude quoted `$2.80` total for the first two 100-update arms on the rented Colab L4. Paid launches are paused until software [PR #706](https://github.com/loopflowstudio/manabot/pull/706) merges cleanly into `main`. Because no scored games exist yet, nothing in this report is a finding.
+**Exploratory, Stage 1 in progress.** The per-decision control started from branch commit `f4986ef3964f` on the existing Colab L4. At 18:30 UTC on December 2, Etude reported the first training update and USD 1.80 committed against the shared USD 25 limit. The other L4 slot was running a separate experiment. Held-out scores and promotion decisions await the u100 checkpoints.
 
 ## Question
 
@@ -48,7 +48,7 @@ Every stage is a prefix of the same planned 400-update schedule. Policy-only kic
 
 ### 1. Held-out playing strength (vs incumbent control and `native-v4`)
 
-No playing-strength numbers exist yet. Zero paid training jobs and zero held-out evaluation games have run because Stage 1 is waiting for software [PR #706](https://github.com/loopflowstudio/manabot/pull/706) to merge into `main`.
+At the first training update, zero u100 checkpoints and zero held-out games were available.
 
 ### 2. Cast timing patience, actor pass retention, and critic calibration
 
@@ -56,15 +56,15 @@ No behavioral timing, actor-retention, or critic-calibration numbers exist yet. 
 
 ### 3. Execution verification and compute cost
 
-The local CPU smoke check verified end-to-end execution of the own-turn clock, teacher loading, continuation with a clock switch, and offline evaluation checkpoint discovery, producing no scored games. Etude has the `$25.00` experiment limit in place with `$0.00` committed and quoted `$2.80` total for the first two 100-update screen arms sharing the already-rented two-slot Colab L4. No GPU training pace (`seconds/decision` or `games/hour`) has been measured yet.
+The local CPU check exercised teacher loading, continuation with a clock switch, and offline evaluation discovery. Etude then started the control on the rented L4. The run ledger distinguishes active commitments from final costs.
 
 | Stage / activity | Runs completed | Scored games | Measured pace | Spend / quote (USD) | Status |
 | --- | ---: | ---: | --- | ---: | --- |
 | Local CPU execution check (u1 + clock-switch u2) | 1 check | 0 | Unscored CPU check | `$0.00` | Passed offline |
-| Stage 1 — 12-arm u100 screen (seed `40902`) | 0 / 12 | 0 | Not yet measured | `$0.00` spent (`$2.80` quoted for first pair) | Blocked on PR #706 merge |
+| Stage 1 — 12-arm u100 screen (seed `40902`) | 0 / 12 | 0 | Pending | See experiment commitment below | Control running, 11 arms pending |
 | Stage 2 — 4-path u300 extend and branch | 0 / 4 | 0 | Not yet measured | `$0.00` | Not started |
 | Stage 3 — 2-seed u400 confirmation (`57201`, `57202`) | 0 / 4 | 0 | Not yet measured | `$0.00` | Not started |
-| **Total committed vs experiment cap** | **0 paid** | **0** | — | **`$0.00` of `$25.00`** | **Pre-launch** |
+| **Total committed vs experiment cap** | **1 active** | **0** | — | **`$1.80` of `$25.00`** | **18:30 UTC, December 2** |
 
 ## What this supports
 
@@ -74,19 +74,20 @@ The local CPU smoke check verified end-to-end execution of the own-turn clock, t
 ## Recommendation
 
 1. **Keep the incumbent default unchanged.** Per-decision λ (`0.50` policy, `0.80` critic) and global top-quartile actor filtering remain the default until Stage 1–3 evidence is collected and reviewed.
-2. **Unblock and merge software PR #706 first.** GitHub's required `Tests Result` check passed on `11f1354b7` (CI run `46933725081`), but PR #706 remains in `mergeable_state: blocked` with auto-merge enabled; clear the stale merge-status block and merge PR #706 into `main`.
-3. **Launch Stage 1 in two-slot pairs after rebasing.** Rebase the experiment commits onto updated `main`, push the launch revision, refresh the Colab L4 quote, and launch the first pair (per-decision control and 0.85 per-decision horizon check) followed by the remaining screen groups, scoring checkpoints on `mini-r2` (`$0.00`).
+2. **Use the existing L4 as slots open.** Launch the remaining Stage 1 arms from the same source revision. The initial live quote placed the control on the existing rental and requested a new rental for `decision-085`. Only the control was submitted.
+3. **Score u100 on mini-r2.** After each eligible checkpoint is delivered, submit the evaluation pass and verify the 32 crossed deals before ranking arms.
+
 4. **Enforce the `$25.00` cap at every promotion.** Check live quotes and remaining headroom before Stage 2 and Stage 3; if fresh-seed confirmation cannot fit within the remaining budget, close the sweep as exploratory and keep the incumbent.
 
 ## Caveats
 
-- **Zero empirical data:** No GPU training or held-out games have executed yet; all research questions remain open.
+- **Early coverage:** Training has started. The first update cannot establish GPU pace or answer the playing-strength and cast-timing questions.
 - **Early teacher overlap at update 100:** Stage 1 stops halfway through the 200-update linear kickstart fade, while every arm is still receiving teacher pull. An early screen leader can lose its edge once kickstarting reaches zero, which is why control must be carried through update 300 in Stage 2.
 - **Shared history in Stage 2 branches:** Continued and branched Stage 2 paths inherit their Stage 1 parent's update-100 weights, optimizer state, and seed `40902`; only Stage 3's fresh runs on seeds `57201` and `57202` provide independent replication.
 - **Behavioral timing confounds:** Shifts in Main 1, Main 2, or opponent-turn cast rates can arise from changes in spell availability, curve, or game length rather than better timing. Timing rates must always be read alongside paired strength, pooled denominators, draws, and critic calibration on the same deals.
 - **Rental window and hardware matching:** The currently rented Colab L4 (`colab-l4-4x-s2-6cbfb10af1ab`) expires `2026-12-03 14:45 UTC`. Refresh quotes before launching, record exact hardware for active-time comparisons, and repeat any cross-hardware comparison (`colab-g4-s4` vs `colab-l4-4x-s2`) on matched hardware in Stage 3.
 
-## Appendix: Run ledger, state, hashes, and launch commands
+## Appendix: Run ledger and launch commands
 
 ### Dated change log
 
@@ -94,11 +95,13 @@ The local CPU smoke check verified end-to-end execution of the own-turn clock, t
 - **2026-12-02 18:05 UTC (quote and merge check, commit `ace24b666`):** Etude quoted `USD 2.80` for the first two `u100` arms (`control` and `decision-085`, seed `40902`) sharing the existing Colab L4 (`colab-l4-4x-s2`). Etude reported zero training and evaluation runs and `USD 0.00` committed against the `USD 25.00` experiment limit. Ordinary merge of [PR #706](https://github.com/loopflowstudio/manabot/pull/706) returned HTTP 405 because GitHub still expected `Tests Result`, even though the check passed on head `11f1354b7` in [CI run `46933725081`](https://github.com/loopflowstudio/manabot/actions/runs/46933725081). Auto-merge is enabled.
 - **2026-12-02 18:09 UTC (report verification):** Re-checked Etude and GitHub state: `etude runs --experiment tla_turn_lambda` returned `0` runs, `etude limits` confirmed `$0.00 of $25.00 committed`, `colab-l4-4x-s2-6cbfb10af1ab` remained available (rented until `2026-12-03 14:45 UTC`), and PR #706 remained open (`mergeable: true`, `mergeable_state: blocked`, `auto_merge` squash enabled) with all 17 check-runs on `11f1354b75d38993c83144eb4a6397ab4cc0bca7` (`Tests Result` included) completed with `success`.
 
+- **2026-12-02 18:30 UTC (Stage 1 launch):** The immediate launch encountered a busy scheduler lock and recorded no run. Queuing the same control succeeded on `colab-l4-4x-s2-6cbfb10af1ab`, alongside `tla_fdn_champion/w384l8@65501`. Etude reported update 1. The L4 is a shared, existing rental.
+
 ### Run ledger and identities
 
 | Item | Identifier / commit | Cost (USD) | Notes |
 | --- | --- | ---: | --- |
-| Etude experiment label | `tla_turn_lambda` | `$0.00 / $25.00` cap | `0` training runs, `0` eval runs |
+| Stage 1 control | `tla_turn_lambda/control@40902` at `f4986ef3964f23a749e6fb0ece2282eb3ada4ed3` | Final cost pending | Target u100, raw checkpoints every 50 updates |
 | Software PR branch (`jack/mtg-572-own-turn-clock`) | `11f1354b75d38993c83144eb4a6397ab4cc0bca7` | `$0.00` | [PR #706](https://github.com/loopflowstudio/manabot/pull/706), [CI `46933725081`](https://github.com/loopflowstudio/manabot/actions/runs/46933725081) |
 | Experiment design commit | `80c0c4f032b8785752351925f9fa6dce07eb4fa3` | `$0.00` | Added `experiments/tla_turn_lambda.py` and initial report |
 | Pre-launch quote commit | `ace24b6665b176dd3736c9205cb8a52562af78a3` | `$0.00` | Recorded `$2.80` Colab L4 quote and PR #706 block |
@@ -107,15 +110,15 @@ The local CPU smoke check verified end-to-end execution of the own-turn clock, t
 | Available training rental | `colab-l4-4x-s2-6cbfb10af1ab` (`colab-l4-4x-s2`) | — | L4, 2 slots, rented until `2026-12-03 14:45 UTC` |
 | Evaluation pool | `mini-r2` (owned) | `$0.00` | Policy-only 32-deal evaluation (`DEALS=32`) |
 
-### Launch and continuation commands (after PR #706 merges)
+### Launch and continuation commands
 
 Per-job admission bounds are 12 hours (`$1.80` cap) for screen jobs and 22 hours (`$4.00` cap) for confirmation jobs, with `max_attempts=1`.
 
-Stage 1 screen quote/launch (remove `--quote` once PR #706 is merged and the experiment commits are rebased on `main`) and evaluation:
+Stage 1 screen quote and evaluation from the launch revision. Select one pending arm with `--job` when only one slot is free. The training launch uses the Etude experiment limit set with `--max-usd`. Submit the evaluation command when a promotion checkpoint is available.
 
 ```sh
 uv run etude limit set tla_turn_lambda --max-usd 25
-doppler run -p manabot -c prd -- uv run --extra artifacts etude launch experiments/tla_turn_lambda.py --stage screen --arm-group decision --seed 40902 --updates 100 --checkpoint-every 50 --rent colab-l4-4x-s2 --source r2://manabot/jobs --quote
+doppler run -p manabot -c prd -- uv run --extra artifacts etude launch experiments/tla_turn_lambda.py --revision f4986ef3964f23a749e6fb0ece2282eb3ada4ed3 --stage screen --job decision-085 --seed 40902 --updates 100 --checkpoint-every 50 --rent colab-l4-4x-s2 --source r2://manabot/jobs --quote
 doppler run -p manabot -c prd -- uv run --extra artifacts etude launch experiments/tla_turn_lambda.py --stage evaluate --pool mini-r2 --source r2://manabot/jobs
 ```
 
