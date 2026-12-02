@@ -543,13 +543,7 @@ fn pompous_battlemage() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::casts(
-                    Actor::You,
-                    CardPredicate {
-                        not_card_types: vec![CardType::Creature],
-                        ..Default::default()
-                    },
-                ),
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
@@ -1281,10 +1275,7 @@ fn overwrite_the_multiverse() -> CardDefinition {
 fn plan_for_all_outcomes() -> CardDefinition {
     let text_box = "When this enchantment enters, the owner of up to one other target nonland permanent puts it on their choice of the top or bottom of their library.\nWhenever you cast your first noncreature spell each turn, empower Jace 1. (Put a loyalty counter on a Jace token you control. If you don't control one, first create a blue Jace planeswalker token with \"[−1]: Surveil 1\" and \"[−3]: Draw a card.\")";
     let spec = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            not_card_types: vec![CardType::Land],
-            ..Default::default()
-        },
+        predicate: CardPredicate::nonland(),
     };
     CardDefinition {
         key: "fra.plan_for_all_outcomes",
@@ -1400,7 +1391,11 @@ fn solve_for_disappointment() -> CardDefinition {
     let mut effects = vec![Effect::RevealHandDiscardChosen {
         target: TargetSpec::Opponent,
         predicate: CardPredicate {
-            not_card_types: vec![CardType::Land, CardType::Instant, CardType::Sorcery],
+            none_of: vec![
+                CardPredicate::card_type(CardType::Land),
+                CardPredicate::card_type(CardType::Instant),
+                CardPredicate::card_type(CardType::Sorcery),
+            ],
             ..Default::default()
         },
     }];
@@ -2091,7 +2086,7 @@ fn ajani_unrelenting() -> CardDefinition {
                             except: Some(Except::Matching {
                                 controlled_by: Actor::You,
                                 predicate: Box::new(CardPredicate {
-                                    token: Some(true),
+                                    token: true,
                                     ..Default::default()
                                 }),
                             }),
