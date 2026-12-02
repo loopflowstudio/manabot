@@ -8,7 +8,7 @@ the machine's Cargo cache.
 """
 
 import argparse
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass, field
 import hashlib
@@ -729,8 +729,7 @@ def compare_edits(
             set_edits(arm, tree, output, receipt)
 
 
-@dataclass(frozen=True)
-class CommandUsage:
+class CommandUsage(TypedDict):
     wall_seconds: float
     cpu_seconds: float
     peak_rss_bytes: int
@@ -757,11 +756,11 @@ def time_command(
     if usage is None:
         raise RuntimeError("time did not report CPU and peak RSS")
     return result.stdout, CommandUsage(
-        wall,
-        float(usage[1]) + float(usage[2]),
-        int(usage[3]) * (1 if mac else 1024),
-        load_before,
-        load_after,
+        wall_seconds=wall,
+        cpu_seconds=float(usage[1]) + float(usage[2]),
+        peak_rss_bytes=int(usage[3]) * (1 if mac else 1024),
+        load_before=load_before,
+        load_after=load_after,
     )
 
 
@@ -822,16 +821,25 @@ class WorktreeCheckout:
     checkout: CommandUsage
 
 
-@dataclass(frozen=True)
-class WorktreeBuild:
+class BuildUsage(TypedDict):
     cargo: CommandUsage
+    target_allocated_bytes: int
+    cache_before_cargo: dict[str, object]
+    cache_after_cargo: dict[str, object]
+    shared_rust_cache_delta: dict[str, int] | None
+
+
+class WorktreeBuild(BuildUsage):
     tests_passed: int | None
     cargo_artifacts: dict[str, int]
     local_artifacts: list[Artifact]
-    target_allocated_bytes: int
-    cache_before_cargo: MachineCache
-    cache_after_cargo: MachineCache
-    shared_rust_cache_delta: dict[str, int] | None
+
+
+@dataclass(frozen=True)
+class MeasuredBuild:
+    stdout: str
+    timing: Path
+    usage: BuildUsage
 
 
 @contextmanager
@@ -876,6 +884,37 @@ def worktree_build_env() -> dict[str, str]:
     return env
 
 
+def measure_registered_build(
+    checkout: WorktreeCheckout,
+    hook: Path,
+    command: list[str],
+    *,
+    env: dict[str, str],
+) -> MeasuredBuild:
+    tree, target, seed = checkout.tree, checkout.target, checkout.seed
+    timing = target / "cargo-timings/cargo-timing.html"
+    timing.unlink(missing_ok=True)
+    before = machine_cache(tree, hook, seed)
+    stdout, cargo = time_command(command, cwd=tree, env=env)
+    if not timing.is_file():
+        raise RuntimeError(f"Cargo did not report timings in {target}")
+    after = machine_cache(tree, hook, seed)
+    if not before.listed or not after.loaded:
+        raise RuntimeError("checkout registration was not loaded by the serving cache")
+    target_kib = int(run(["du", "-sk", "."], cwd=target).split()[0])
+    return MeasuredBuild(
+        stdout,
+        timing,
+        BuildUsage(
+            cargo=cargo,
+            target_allocated_bytes=target_kib * 1024,
+            cache_before_cargo=asdict(before),
+            cache_after_cargo=asdict(after),
+            shared_rust_cache_delta=rust_cache_delta(before, after),
+        ),
+    )
+
+
 def worktree_build(
     checkout: WorktreeCheckout,
     hook: Path,
@@ -883,25 +922,15 @@ def worktree_build(
     *,
     env: dict[str, str] | None = None,
 ) -> WorktreeBuild:
-    tree, target, seed = checkout.tree, checkout.target, checkout.seed
-    timing = target / "cargo-timings/cargo-timing.html"
-    timing.unlink(missing_ok=True)
-    before = machine_cache(tree, hook, seed)
-    stdout, cargo = time_command(
-        command, cwd=tree, env=worktree_build_env() if env is None else env
+    build = measure_registered_build(
+        checkout, hook, command, env=worktree_build_env() if env is None else env
     )
-    if not timing.is_file():
-        raise RuntimeError(f"Cargo did not report timings in {target}")
-    after = machine_cache(tree, hook, seed)
-    if not before.listed or not after.loaded:
-        raise RuntimeError("checkout registration was not loaded by the serving cache")
-    artifacts = cargo_artifacts(tree, stdout, local_only=False)
+    artifacts = cargo_artifacts(checkout.tree, build.stdout, local_only=False)
     fresh = sum(artifact["fresh"] for artifact in artifacts)
-    target_kib = int(run(["du", "-sk", "."], cwd=target).split()[0])
     return WorktreeBuild(
-        cargo=cargo,
+        **build.usage,
         tests_passed=(
-            test_count(command, stdout)
+            test_count(command, build.stdout)
             if command[1] == "test" and "--no-run" not in command
             else None
         ),
@@ -911,10 +940,6 @@ def worktree_build(
             for artifact in artifacts
             if not Path(artifact["manifest"]).is_absolute()
         ],
-        target_allocated_bytes=target_kib * 1024,
-        cache_before_cargo=before,
-        cache_after_cargo=after,
-        shared_rust_cache_delta=rust_cache_delta(before, after),
     )
 
 
@@ -952,15 +977,18 @@ def compare_worktrees(repo: Path, revision: str, output: Path) -> None:
                     repo, tree, revision, cold_hooks=hooks if arm == "cold" else None
                 ) as checkout:
                     build = worktree_build(checkout, hook, command)
-                    wall = checkout.checkout.wall_seconds + build.cargo.wall_seconds
+                    wall = (
+                        checkout.checkout["wall_seconds"]
+                        + build["cargo"]["wall_seconds"]
+                    )
                     samples.append(
                         {
                             "cohort": cohort,
                             "arm": arm,
                             "checkout_command": checkout.checkout_command,
                             "test_command": command,
-                            "checkout": asdict(checkout.checkout),
-                            **asdict(build),
+                            "checkout": checkout.checkout,
+                            **build,
                             "seed": checkout.seed,
                             "checkout_to_passing_test_seconds": wall,
                         }
@@ -1049,14 +1077,14 @@ def profile_builds(
             "edited_paths": edit.paths,
             "step": step,
             "command": cargo,
-            **asdict(build),
+            **build,
             "incremental_bytes": incremental_bytes,
             "incremental_targets": targets,
             "seed": checkout.seed,
-            "checkout": asdict(checkout.checkout),
+            "checkout": checkout.checkout,
         }
         print(
-            f"{edit.name} {cohort} {arm} {step}: {build.cargo.wall_seconds:.2f}s",
+            f"{edit.name} {cohort} {arm} {step}: {build['cargo']['wall_seconds']:.2f}s",
             flush=True,
         )
 
@@ -1092,22 +1120,10 @@ def compare_test_profiles(
 def measure_extension(
     checkout: WorktreeCheckout, hook: Path, command: list[str], env: dict[str, str]
 ) -> dict[str, object]:
-    tree, target, seed = checkout.tree, checkout.target, checkout.seed
-    timing = target / "cargo-timings/cargo-timing.html"
-    timing.unlink(missing_ok=True)
-    before = machine_cache(tree, hook, seed)
-    _, usage = time_command(command, cwd=tree, env=env)
-    after = machine_cache(tree, hook, seed)
-    if not before.listed or not after.loaded:
-        raise RuntimeError("extension build did not use the registered Machine cache")
+    build = measure_registered_build(checkout, hook, command, env=env)
     return {
-        "cargo": asdict(usage),
-        "cargo_units": cargo_timing_units(timing),
-        "target_allocated_bytes": int(run(["du", "-sk", "."], cwd=target).split()[0])
-        * 1024,
-        "cache_before_cargo": asdict(before),
-        "cache_after_cargo": asdict(after),
-        "shared_rust_cache_delta": rust_cache_delta(before, after),
+        **build.usage,
+        "cargo_units": cargo_timing_units(build.timing),
     }
 
 
@@ -1140,7 +1156,7 @@ def compare_python_split(repo: Path, base: str, candidate: str, output: Path) ->
         arm: str,
         step: str,
         command: list[str],
-        build: dict[str, object],
+        build: Mapping[str, object],
     ) -> None:
         samples.append(
             {
@@ -1149,7 +1165,7 @@ def compare_python_split(repo: Path, base: str, candidate: str, output: Path) ->
                 "step": step,
                 "command": command,
                 "seed": checkout.seed,
-                "checkout": asdict(checkout.checkout),
+                "checkout": checkout.checkout,
                 **build,
             }
         )
@@ -1177,7 +1193,7 @@ def compare_python_split(repo: Path, base: str, candidate: str, output: Path) ->
                     arm,
                     "check_setup",
                     check,
-                    asdict(worktree_build(checkout, hook, check, env=env)),
+                    worktree_build(checkout, hook, check, env=env),
                 )
                 add_sample(
                     checkout,
@@ -1199,7 +1215,7 @@ def compare_python_split(repo: Path, base: str, candidate: str, output: Path) ->
                         arm,
                         "bindings_check",
                         check,
-                        asdict(worktree_build(checkout, hook, check, env=env)),
+                        worktree_build(checkout, hook, check, env=env),
                     )
                     add_sample(
                         checkout,
@@ -1227,7 +1243,7 @@ def compare_python_split(repo: Path, base: str, candidate: str, output: Path) ->
                         arm,
                         "state_card",
                         command,
-                        asdict(worktree_build(checkout, hook, command)),
+                        worktree_build(checkout, hook, command),
                     )
 
 
@@ -1250,12 +1266,13 @@ def compare_cold_workspace(repo: Path, base: str, candidate: str, output: Path) 
                         "step": "cold_workspace",
                         "command": SUITE,
                         "seed": checkout.seed,
-                        "checkout": asdict(checkout.checkout),
-                        **asdict(build),
+                        "checkout": checkout.checkout,
+                        **build,
                     }
                 )
                 print(
-                    f"{arm} cold workspace: {build.cargo.wall_seconds:.2f}s", flush=True
+                    f"{arm} cold workspace: {build['cargo']['wall_seconds']:.2f}s",
+                    flush=True,
                 )
                 write_receipt(
                     output,

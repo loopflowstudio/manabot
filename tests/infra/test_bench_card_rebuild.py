@@ -13,8 +13,8 @@ def test_timed_command_records_cpu_and_peak_rss(tmp_path: Path) -> None:
         [sys.executable, "-c", "print('directed test')"], cwd=tmp_path
     )
     assert output.strip() == "directed test"
-    assert usage.cpu_seconds >= 0
-    assert usage.peak_rss_bytes > 0
+    assert usage["cpu_seconds"] >= 0
+    assert usage["peak_rss_bytes"] > 0
 
 
 def test_cache_delta_excludes_a_daemon_restart_during_cargo() -> None:
@@ -59,7 +59,13 @@ def test_cold_workspace_build_records_compilation_without_test_results(
 ) -> None:
     target = tmp_path / "managym/target"
     timing = target / "cargo-timings/cargo-timing.html"
-    usage = bench.CommandUsage(1.0, 1.5, 100, (2.0, 3.0, 4.0), (2.0, 3.0, 4.0))
+    usage = bench.CommandUsage(
+        wall_seconds=1.0,
+        cpu_seconds=1.5,
+        peak_rss_bytes=100,
+        load_before=(2.0, 3.0, 4.0),
+        load_after=(2.0, 3.0, 4.0),
+    )
     cache = bench.MachineCache(True, True, 12, 0, 0, None, None)
     monkeypatch.setattr(bench, "machine_cache", lambda *_: cache)
 
@@ -83,8 +89,110 @@ def test_cold_workspace_build_records_compilation_without_test_results(
     monkeypatch.setattr(bench, "time_command", compile_tests)
     checkout = bench.WorktreeCheckout(tmp_path, target, None, [], usage)
     result = bench.worktree_build(checkout, tmp_path / "hook", bench.SUITE)
-    assert result.tests_passed is None
-    assert result.cargo_artifacts == {"fresh": 0, "compiled": 1}
+    assert result["tests_passed"] is None
+    assert result["cargo_artifacts"] == {"fresh": 0, "compiled": 1}
+
+
+@pytest.mark.parametrize("extension", [False, True])
+@pytest.mark.parametrize(
+    "failure", [None, "Cargo did not report timings", "registration was not loaded"]
+)
+def test_registered_build_lifecycle(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    extension: bool,
+    failure: str | None,
+) -> None:
+    target = tmp_path / "managym/target"
+    timing = target / "cargo-timings/cargo-timing.html"
+    timing.parent.mkdir(parents=True)
+    timing.write_text("const UNIT_DATA = [];")
+    usage = bench.CommandUsage(
+        wall_seconds=1.0,
+        cpu_seconds=1.5,
+        peak_rss_bytes=100,
+        load_before=(2.0, 3.0, 4.0),
+        load_after=(2.0, 3.0, 4.0),
+    )
+    seed = bench.SeedRecord(target="managym/target", source="sibling", commit=None)
+    hook = tmp_path / "hook"
+    before = bench.MachineCache(True, False, None, 0, 0, None, None)
+    after = bench.MachineCache(
+        True, failure != "registration was not loaded", 12, 8, 2, 100, 200
+    )
+    steps: list[str] = []
+    command = ["maturin", "develop"] if extension else bench.SUITE
+    env = {"CARGO_BUILD_JOBS": "2"}
+    units = [
+        bench.TimingUnit(
+            name="managym",
+            version="0.3.1",
+            target="lib",
+            features=["python"],
+            start=0.0,
+            duration=1.0,
+        )
+    ]
+
+    def cache(
+        tree: Path, hook_path: Path, receipt: bench.SeedRecord | None
+    ) -> bench.MachineCache:
+        assert (tree, hook_path, receipt) == (tmp_path, hook, seed)
+        if not steps:
+            assert not timing.exists()
+            steps.append("before")
+            return before
+        assert steps[-1] == "build"
+        steps.append("after")
+        return after
+
+    def build(
+        argv: list[str], *, cwd: Path, env: dict[str, str] | None = None
+    ) -> tuple[str, bench.CommandUsage]:
+        assert (argv, cwd, env) == (command, tmp_path, {"CARGO_BUILD_JOBS": "2"})
+        assert steps == ["before"]
+        steps.append("build")
+        if failure != "Cargo did not report timings":
+            timing.write_text(f"const UNIT_DATA = {json.dumps(units)};")
+        return "", usage
+
+    def disk_usage(
+        argv: list[str], *, cwd: Path, env: dict[str, str] | None = None
+    ) -> str:
+        assert (argv, cwd) == (["du", "-sk", "."], target)
+        assert steps[-1] == "after"
+        steps.append("size")
+        return "7 ."
+
+    monkeypatch.setattr(bench, "machine_cache", cache)
+    monkeypatch.setattr(bench, "time_command", build)
+    monkeypatch.setattr(bench, "run", disk_usage)
+    checkout = bench.WorktreeCheckout(tmp_path, target, seed, [], usage)
+    measure = bench.measure_extension if extension else bench.worktree_build
+    if failure is not None:
+        with pytest.raises(RuntimeError, match=failure):
+            measure(checkout, hook, command, env=env)
+        assert "size" not in steps
+        return
+
+    result = measure(checkout, hook, command, env=env)
+    assert steps == ["before", "build", "after", "size"]
+    assert result == {
+        "cargo": usage,
+        "target_allocated_bytes": 7 * 1024,
+        "cache_before_cargo": vars(before),
+        "cache_after_cargo": vars(after),
+        "shared_rust_cache_delta": {"hits": 8, "misses": 2},
+        **(
+            {"cargo_units": units}
+            if extension
+            else {
+                "tests_passed": None,
+                "cargo_artifacts": {"fresh": 0, "compiled": 0},
+                "local_artifacts": [],
+            }
+        ),
+    }
 
 
 def test_edit_always_starts_from_committed_text(
