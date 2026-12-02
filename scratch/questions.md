@@ -252,3 +252,14 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     d. Keep the move at commit, as before, and instead make the
        `add_produced_mana` / payment-time state check read the spell as
        departed (the narrower fix review 8 passed over in #16).
+
+19. **Concept review 9 questions 1–2 (2026-12-02, through `f9c204de5`)**
+    unanswered; recommended "yes" taken for both: an exact game-local
+    proposal (copy-on-write fork with the card on the stack) is the
+    reference for every cast offer and payment preview, with cheaper
+    queries only where they agree; the public stack object owns each
+    completed announcement choice (spells now; nonmana activations
+    deferred), the continuation only unfinished ones. Resolves #18 as
+    option a. Scoped out to separate Tasks: activation stack appearance at
+    announcement and activation admission over complete target sets
+    (pre-existing; recurring placement/announcement findings). Reversible.
