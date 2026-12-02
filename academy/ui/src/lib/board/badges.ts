@@ -60,7 +60,7 @@ function abilitiesOf(p: PermanentState, face: CardFace | null): Badge[] {
       // Older recordings contain the effective keywords, but only record grants have a source.
       const record = effects.find(e => e.modification === 'AddKeywords' && e.keywords?.includes(keyword));
       if (record) source = effectLabel(record);
-      else if (p.abilities_lost || p.face_down || (face && !face.keywords.includes(keyword))) source = 'Another ability';
+      else if (p.abilities_lost || p.face_down || (face?.keywords && !face.keywords.includes(keyword))) source = 'Another ability';
     }
     const overridden = keyword === 'defender' && p.attacks_despite_defender;
     return {

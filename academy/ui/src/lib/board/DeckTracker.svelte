@@ -101,8 +101,8 @@
         {#if inspectedFace?.cost}<span class="cost">{inspectedFace.cost.replaceAll('{', '').replaceAll('}', '')}</span>{/if}
       </div>
       {#if inspectedFace}
-        <p class="type-caption text-ink-2">{inspectedFace.type_line}{#if inspectedFace.power !== null && inspectedFace.toughness !== null}{' · '}{inspectedFace.power}/{inspectedFace.toughness}{/if}</p>
-        {#if inspectedFace.keywords.length > 0}
+        <p class="type-caption text-ink-2">{inspectedFace.type_line ?? ''}{#if inspectedFace.power !== null && inspectedFace.toughness !== null}{' · '}{inspectedFace.power}/{inspectedFace.toughness}{/if}</p>
+        {#if inspectedFace.keywords?.length}
           <p class="type-caption text-ink-3">{inspectedFace.keywords.join(', ')}</p>
         {/if}
       {/if}

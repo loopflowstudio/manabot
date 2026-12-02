@@ -66,3 +66,30 @@ def test_a_retired_token_name_reads_its_current_face() -> None:
         "Treasure": current["Treasure Token"],
         "Elf Warrior": current["Elf Warrior Token"],
     }
+
+
+def test_a_name_several_tokens_share_answers_only_what_they_all_print() -> None:
+    """Three Beast definitions are all "Beast Token": 3/3, 4/4 and 4/4 trample.
+    The face keeps what they share and never claims one Beast's power."""
+    with TestClient(server.app) as client:
+        faces = client.get(
+            "/api/card-faces", params={"names": ["Beast Token", "Beast"]}
+        ).json()
+    shared = {
+        "cost": "",
+        "colors": ["G"],
+        "type_line": "Token Creature — Beast",
+        "keywords": None,
+        "power": None,
+        "toughness": None,
+    }
+    assert faces == {"Beast Token": shared, "Beast": shared}
+
+
+def test_a_card_keeps_its_face_when_a_token_shares_its_name() -> None:
+    with TestClient(server.app) as client:
+        faces = client.get(
+            "/api/card-faces", params={"names": ["Ajani's Pridemate"]}
+        ).json()
+    assert faces["Ajani's Pridemate"]["cost"] == "{1}{W}"
+    assert faces["Ajani's Pridemate"]["type_line"] == "Creature — Cat Soldier"

@@ -10,13 +10,17 @@
  */
 import { SvelteMap } from 'svelte/reactivity';
 
+/**
+ * A label several token definitions share ("Beast Token") answers only what
+ * they all print: a field they disagree on is null, never one of them.
+ */
 export interface CardFace {
   /** Mana symbols as printed, `{2}{U/B}{R}`; empty for lands and tokens. */
-  cost: string;
+  cost: string | null;
   /** Printed colours as letters in printed order, `['G', 'W']`; empty when colourless. */
-  colors: string[];
-  type_line: string;
-  keywords: string[];
+  colors: string[] | null;
+  type_line: string | null;
+  keywords: string[] | null;
   power: number | null;
   toughness: number | null;
 }
@@ -61,7 +65,7 @@ const BASIC_COLORS: Record<string, string> = { Plains: 'W', Island: 'U', Swamp: 
  * (a Forest's frame is green, as printed). Empty draws the colourless frame.
  */
 export function frameColors(face: CardFace | null): string[] {
-  if (!face) return [];
+  if (!face?.colors || !face.type_line) return [];
   if (face.colors.length) return face.colors;
   if (!/\bLand\b/.test(face.type_line)) return [];
   const subtypes = face.type_line.split('—')[1]?.trim().split(/\s+/) ?? [];

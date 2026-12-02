@@ -6,16 +6,10 @@
  * `hand_hidden_count`) and printed card metadata from `GET /api/card-faces`.
  */
 
+import type { CardFace } from '$lib/card-faces.svelte';
 import type { PlayerState } from '$lib/types';
 
-export interface TrackerCardFace {
-  cost: string;
-  colors: string[];
-  type_line: string;
-  keywords: string[];
-  power: number | null;
-  toughness: number | null;
-}
+export type TrackerCardFace = CardFace;
 
 export interface TrackerRow {
   name: string;
@@ -76,14 +70,14 @@ export function compactCost(cost: string): string {
 }
 
 function accentFor(name: string, face: TrackerCardFace | undefined): string {
-  if (face && face.colors.length > 0) {
+  if (face?.colors?.length) {
     return COLOR_VAR[face.colors[0]] ?? 'var(--border-strong)';
   }
   return BASIC_LAND_COLORS[name] ?? 'var(--border-strong)';
 }
 
 function isLandCard(name: string, face: TrackerCardFace | undefined): boolean {
-  if (face) return /\bLand\b/i.test(face.type_line);
+  if (face?.type_line) return /\bLand\b/i.test(face.type_line);
   return name in BASIC_LAND_COLORS;
 }
 

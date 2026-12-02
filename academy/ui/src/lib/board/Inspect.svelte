@@ -50,7 +50,7 @@
 <div class="inspect" data-testid="inspect-card">
   <div class="art" style:height={`${art}px`} style:background-image={loaded === url ? `url('${url}')` : undefined}></div>
   <p class="name"><span>{name}</span>{#if face?.cost}<Pips cost={face.cost} size={14} />{/if}</p>
-  {#if face}<p class="type">{face.type_line}</p>{/if}
+  {#if face?.type_line}<p class="type">{face.type_line}</p>{/if}
   {#if abilities.length}
     <p class="keywords">
       {#each abilities as badge}

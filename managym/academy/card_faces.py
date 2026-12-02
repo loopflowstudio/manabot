@@ -26,15 +26,19 @@ COLOR_NAMES = ("White", "Blue", "Black", "Red", "Green")
 
 
 class CardFace(TypedDict):
-    """What a printed face shows besides its name, art and rules text."""
+    """What a printed face shows besides its name, art and rules text.
 
-    cost: str
+    A label several token definitions share ("Beast Token") answers only what
+    they all print; a field they disagree on is `None`, never one of them.
+    """
+
+    cost: str | None
     # Its colours as letters in printed order (`["G", "W"]`): a colour
     # indicator or token colour when the definition sets one, else the cost's.
     # Empty for colourless cards and lands.
-    colors: list[str]
-    type_line: str
-    keywords: list[str]
+    colors: list[str] | None
+    type_line: str | None
+    keywords: list[str] | None
     power: int | None
     toughness: int | None
 
@@ -106,26 +110,50 @@ def renamed_token_names() -> dict[str, str]:
     return {old: new for space, old, new in records if space == "name" and new}
 
 
+def face(definition: dict[str, Any]) -> CardFace:
+    return CardFace(
+        cost=cost_symbols(definition.get("mana_cost")),
+        colors=colors(definition),
+        type_line=type_line(definition),
+        keywords=list(definition["keywords"]),
+        power=definition.get("power"),
+        toughness=definition.get("toughness"),
+    )
+
+
+def agreed[T](values: list[T]) -> T | None:
+    return values[0] if all(value == values[0] for value in values) else None
+
+
+def shared_face(matches: list[CardFace]) -> CardFace:
+    """The fields every match prints alike; the rest are `None`."""
+    return CardFace(
+        cost=agreed([match["cost"] for match in matches]),
+        colors=agreed([match["colors"] for match in matches]),
+        type_line=agreed([match["type_line"] for match in matches]),
+        keywords=agreed([match["keywords"] for match in matches]),
+        power=agreed([match["power"] for match in matches]),
+        toughness=agreed([match["toughness"] for match in matches]),
+    )
+
+
 @cache
 def faces() -> dict[str, CardFace]:
-    """Every defined face by printed name; a card wins over a token of its name.
-    A retired token name reads its current definition's face."""
-    out: dict[str, CardFace] = {}
-    definitions = sorted(
-        json.loads(managym.card_definitions_json()), key=lambda d: d["is_token"]
-    )
-    for definition in definitions:
-        out.setdefault(
-            definition["name"],
-            CardFace(
-                cost=cost_symbols(definition.get("mana_cost")),
-                colors=colors(definition),
-                type_line=type_line(definition),
-                keywords=list(definition["keywords"]),
-                power=definition.get("power"),
-                toughness=definition.get("toughness"),
-            ),
-        )
+    """Every defined face by printed name.
+
+    A card wins over a token of its name. A name several token definitions
+    share keeps only their common fields, and a retired token name reads the
+    face of the name its definitions carry now.
+    """
+    cards: dict[str, CardFace] = {}
+    tokens: dict[str, list[CardFace]] = {}
+    for definition in json.loads(managym.card_definitions_json()):
+        if definition["is_token"]:
+            tokens.setdefault(definition["name"], []).append(face(definition))
+        else:
+            cards.setdefault(definition["name"], face(definition))
+    out = {name: shared_face(matches) for name, matches in tokens.items()}
+    out.update(cards)
     for old, current in renamed_token_names().items():
         if current in out:
             out.setdefault(old, out[current])

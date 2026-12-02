@@ -32,6 +32,18 @@ def test_printings_prefers_the_card_when_a_token_shares_its_name(
     assert printings.__wrapped__()[art_slug("Ajani's Pridemate")] == card["scryfall_id"]
 
 
+def test_a_name_several_tokens_share_has_no_printing() -> None:
+    """Three Beast definitions are all "Beast Token"; no one printing is theirs."""
+    rows = managym.content_pool(managym.WORLD_SETUP)["definitions"]
+    beasts = [row for row in rows if row["registry_name"] == "Beast Token"]
+    assert len(beasts) == 3
+    known = printings()
+    assert art_slug("Beast Token") not in known
+    assert art_slug("Beast") not in known
+    ally = known[art_slug("Ally Token")]
+    assert ally and known[art_slug("Ally")] == ally
+
+
 def _fetch(url: str, accept: str) -> bytes:
     if accept == "application/json":
         return json.dumps({"artist": "Test Artist"}).encode()

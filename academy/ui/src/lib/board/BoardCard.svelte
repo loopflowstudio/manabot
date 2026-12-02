@@ -254,7 +254,7 @@
       </span>
       {#if showType && face}
         {#if slice !== null && face.cost}<span class="bar-cost on-type" data-testid="slice-cost"><Pips cost={face.cost} size={pip} /></span>{/if}
-        <span class="type">{face.type_line}</span>
+        <span class="type">{face.type_line ?? ''}</span>
       {/if}
     </span>
     <span class="art" aria-hidden="true" bind:clientHeight={artHeight}>

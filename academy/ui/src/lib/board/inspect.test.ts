@@ -44,6 +44,15 @@ describe('ptProvenance', () => {
     expect(ptProvenance(permanent({ power: null, toughness: null }), face)).toBeNull();
   });
 
+  it('claims no printed P/T for a token name several definitions share', () => {
+    // "Beast Token" is a 3/3, a 4/4 and a 4/4 trample: the face leaves them out.
+    const beasts: CardFace = { cost: '', colors: ['G'], type_line: 'Token Creature — Beast', keywords: null, power: null, toughness: null };
+    const beast = permanent({ name: 'Beast Token', power: 4, toughness: 4, plus1_counters: 1 });
+    expect(ptProvenance(beast, beasts)?.parts).toEqual([
+      { label: '1 +1/+1 counter', power: 1, toughness: 1, base: false },
+    ]);
+  });
+
   it('gives a noncreature no power and toughness, though the projection reports 0/0', () => {
     const types = { is_creature: false, is_land: true, is_spell: false, is_artifact: false, is_enchantment: false, is_planeswalker: false, is_battle: false };
     expect(ptProvenance(permanent({ name: 'Island', power: 0, toughness: 0, types }), null)).toBeNull();

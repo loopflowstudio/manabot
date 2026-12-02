@@ -41,17 +41,25 @@ def art_slug(name: str) -> str:
 @cache
 def printings() -> dict[str, str]:
     """Scryfall id by name slug; back faces and unprinted tokens have none.
-    A retired token name reads its current definition's printing."""
+
+    A card wins over a token of its name. A name several token definitions
+    share has no printing, since none of them is the one asked for, and a
+    retired token name reads the printing of the name it carries now.
+    """
     rows = managym.content_pool(managym.WORLD_SETUP)["definitions"]
-    result: dict[str, str] = {}
-    # Front faces take priority when cards and tokens share a printed name.
-    for row in sorted(rows, key=lambda row: row["kind"] != "card"):
-        if row.get("scryfall_id"):
-            result.setdefault(art_slug(row["registry_name"]), row["scryfall_id"])
+    printed: dict[str, str | None] = {}
+    tokens: dict[str, list[str | None]] = {}
+    for row in rows:
+        slug = art_slug(row["registry_name"])
+        if row["kind"] == "token":
+            tokens.setdefault(slug, []).append(row["scryfall_id"])
+        elif row["scryfall_id"]:
+            printed.setdefault(slug, row["scryfall_id"])
+    found = {slug: ids[0] for slug, ids in tokens.items() if len(ids) == 1}
+    found.update(printed)
     for old, current in renamed_token_names().items():
-        if art_slug(current) in result:
-            result.setdefault(art_slug(old), result[art_slug(current)])
-    return result
+        found.setdefault(art_slug(old), found.get(art_slug(current)))
+    return {slug: printing for slug, printing in found.items() if printing}
 
 
 def _fetch(url: str, accept: str) -> bytes:
