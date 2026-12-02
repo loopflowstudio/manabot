@@ -218,6 +218,13 @@ This is a capacity estimate from serial runs. Peak RSS comes from system
 closeout. [Worktree receipts](../../../docs/benchmarks/worktree-seeding.md) ·
 [Rebuild receipts](../../../docs/benchmarks/engine-rebuild.md)
 
+The full seeded state-and-card verifier took 234.18 s and 944.24 CPU-s on
+one M4 Max run, averaging 4.0 core-equivalents through checkout and receipt.
+One-minute load rose from 16.23 to 60.64. This is the workload to allow for
+when scheduling rules and state verification. The paired timings above cover
+one card test. Keep staggering overlapping heavy builds.
+[Full verification sample](../../../docs/benchmarks/engine-rebuild.md#seeded-state-and-card-verification)
+
 Use `mini-heart` as the first option for sustained local overflow after
 freeing space, matching the laptop's Rust toolchain and installing the nested
 target hook and shared sccache. Start with one heavy build on the 8-core,

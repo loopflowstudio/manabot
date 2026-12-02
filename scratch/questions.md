@@ -142,3 +142,7 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     verifier and benchmark script edits select Python Unit (2a, not also
     Integration). LOO-1142 stays deferred. Both fixes are Pass 18; agent sources
     keep their own routes.
+37. **Pass 18 sample**: use the same `CardType` comment and TLA print-text
+    edit shape as the prior benchmark. Use the prepared uv environment for the
+    new worktree and include the verifier's dev wheel build and receipt in the
+    measurement.

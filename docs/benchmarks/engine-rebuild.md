@@ -149,3 +149,22 @@ each first test. Each sample records the load, target size, and shared
 sccache counters.
 [Raw binding and state-and-card receipt](python-split.json) ·
 [Raw empty-target workspace receipt](python-split-cold.json)
+
+## Seeded state-and-card verification
+
+One M4 Max run on December 1 reached a passing verifier receipt in **234.18 s
+from checkout**, using 944.24 CPU-s and peaking at 5.03 GiB RSS. One-minute load
+rose from 16.23 to 60.64. Checkout took 1.35 s, including the hook's seed of
+`managym/target`. The verifier passed 1,602 card tests across 16 targets,
+275 conformance, rules and vector tests, and 214 Python tests against a fresh
+dev wheel.
+[Timing and test counts](seeded-verify-plan.json)
+
+This sample uses the earlier benchmark's edit shape. Starting at `c10b56909`
+in a fresh seeded worktree, add a comment at `CardType` in
+`managym/state/src/card.rs` and append text to the first print text box in
+`managym/cards/src/tla.rs`. Run `uv run --no-sync python scripts/verify_plan.py
+run --base HEAD` from that checkout. The sample uses a prepared CPython 3.13 uv
+environment. Wall time includes checkout, edits, and receipt publication, and
+CPU time sums the checkout and verifier commands. The earlier paired table
+measures one directed card test per sample.

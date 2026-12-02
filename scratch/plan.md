@@ -1,7 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01. Passes 1–17 are built; Pass 18 (review 14 fixes) is next,
-then release acceptance and PR CI.
+Status 2026-12-01. Passes 1–18 are built. Release acceptance and PR CI remain.
 Choices are marked **[review]**.
 
 ## Done when
@@ -186,34 +185,16 @@ Choices are marked **[review]**.
   The timing covers the two card commands, excluding the rest of the plan.
   The source edit was restored.
 
-### Pass 18 — Next (fourteenth concept review, `ef7fec838`)
-Review 14 finding 1 (Fix here, 1a): a shared rules or state edit gets a passing
-receipt without the card scenarios that exercise it. Planning
-`managym/src/flow/decision.rs` alone selects zero card targets; with a Theros
-source it selects only `s_z` filtered to `ths`. A disposable workspace showed
-the current verifier passing a broken shared rule that the whole card batch
-catches (`ice::shared_rule`).
-- `scripts/verify_plan.py` `build_plan`: set `all_card_targets` for rules and
-  state inputs: `managym/state/**` (sources and `Cargo.toml`),
-  `managym/src/**/*.rs` outside `python/`, `policy_input/`, `agent/` and
-  `extension.rs`, `managym/src/Cargo.toml` and `managym/Cargo.lock`. Keep the
-  representative `BROAD_RUST`/`BROAD_PYTHON` for them. Keep a pure set edit on
-  its set, a binding edit on its targeted Python checks and observation edits on
-  their existing route. **[review]** Agent sources stay on their own routes;
-  passed over: fanning out on every Rust edit (reruns 16 card targets for
-  binding-only edits) and a per-mechanic file→set map (drifts as cards adopt
-  mechanics indirectly).
-- Tests in `tests/infra/test_verify_plan.py`: rules-only and rules-plus-set
-  edits select the whole batch; binding-only and set-only stay narrow; with
-  real nextest, a regression in an untouched set blocks the receipt.
-- Measure once on the M4 Max: a seeded state-and-card edit from checkout through
-  the verifier's passing receipt (wall, CPU-s, load), for the machine estimate.
-
-Review 14 finding 2 (Fix here, 2a): `.github/ci/select-tests.sh` routes
-`scripts/verify_plan.py` and `scripts/bench_card_rebuild.py` to Integration via
-`scripts/*`, which never runs `tests/infra/`. Add explicit cases selecting
-`python_unit` (keep `scripts/card_tests.py` → `rust python_unit`), and assert
-both source-only routes in `tests/infra/test_ci_selection.py`.
+### Pass 18 — Done
+- `c10b56909` runs the entire card batch for rules and state edits and routes
+  verifier and benchmark source changes to Python Unit. The real-nextest fixture
+  broke `ice::shared_value` with a shared rule edit and a LEA edit, left no
+  receipt, and passed with the repaired rule. The verifier and CI selection files
+  passed 149 tests.
+- The M4 Max seeded state-and-card edit passed the full verifier in 234.18 wall s
+  from checkout (944.24 CPU-s, one-minute load 16.23 to 60.64), with 1,602 card,
+  275 other Rust, and 214 Python tests passed. The sample used the prepared uv
+  environment and the installed nested-target hook. [Timing and test counts](../docs/benchmarks/seeded-verify-plan.json)
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
