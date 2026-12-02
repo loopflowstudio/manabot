@@ -39,3 +39,5 @@
 - "One held-out game ended 'environment or observation truncated': Drop"
 - "scratch/ is tracked in the PR: Drop"
 - Question 1 (automatic versus opt-in flag) was not answered; actor-row forwarding stays automatic as built.
+- Jack Heart, 2026-12-02: "with those changes this isnapproved to ship" — approved to ship once the restored AGENTS.md note and the epoch target cache are in.
+- Jack Heart, 2026-12-02: "dont worry about tunning another experimebt w the cache on" — no L4 timing or other experiment for the cache; the exact-target fixtures on Torch and MLX are its check.

@@ -13,11 +13,11 @@ teacher-target path, bounded to this update's detached targets.
 Gate: exact equality of the cached and recomputed legal teacher targets on a
 fixed rollout across both epochs (Torch and MLX fixtures), plus forwarded
 teacher calls halved at `epochs=2`. Do not gate on matching student weights or
-Adam state: two uncached CUDA learners already diverge at step 2. Measure
-time per update at `epochs=2` with and without the cache on one rented L4
-(within the remaining USD25 cap; about USD5.5 spent), reporting peak VRAM.
-No playing-strength trial is needed: the targets are identical by construction
-and verified exactly.
+Adam state: two uncached CUDA learners already diverge at step 2. Run no new
+experiment, rental or timing for the cache (Jack Heart: "dont worry about
+tunning another experimebt w the cache on"); the focused fixtures and the
+earlier L4 cache measurement (teacher calls 454 → 227) are its evidence.
+Jack Heart approved the PR to ship with this cache and the restored note.
 
 Keep the restored AGENTS.md host-memory section exactly as is; compress and
 later steps must not shorten or remove it. Nothing recipe-size runs on the Mac.
