@@ -84,3 +84,14 @@ Use one anonymous row per concealed hand or exile card until the stacking measur
 ## Pass 2b delayed triggers
 
 Use Jace, Reality Sculptor and Garruk, Curse Breaker for the fixed-weight priority check. Both create repeating attack watchers with the same expiry. Mask the watcher's source printing in both branches to isolate its body and predicate at the same Counterspell/pass choice over Opt. Searing Blood beside an earthbent land supplies the independent firing and cleanup branches.
+
+## Pass 2b prepared spells
+
+Use Peer Review as the comparison for Soul Tether. Both are untargeted prepared
+sorceries. Countering both originals before Codie resolves and countering the
+first copy leaves the same board with one copy under Opt. Mask the remaining
+copy's source printing in both branches to isolate its effective program.
+Keep an extra copy of both insets in exile. Blanking only the lower copy after
+encoding otherwise leaves the GRU with different packed shapes and produced up
+to 3.6e-7 of FP32 roundoff. With both texts present the blanked outputs are
+bit-identical.

@@ -1,17 +1,21 @@
-at: 9f29d9ca6fc45bd7bdac513c02872669f9964b6f
+at: 25afb7aea65b89693856bd5fd0d78de082a3ddd2
 first:
+  - path: docs/engine.md
+    why: What happens when Codie copies a prepared spell
+  - path: tests/model/test_scene_prepared.py
+    why: Two preparations, both casts, and the lower-copy control
+  - path: managym/src/scene/rows.rs
+    why: Spell provenance and the preparation relation
+  - path: managym/src/scene/mod.rs
+    why: Visible exile links and effective stack programs
+  - path: managym/src/scene/offers.rs
+    why: Legal cast route and announced face
   - path: tests/model/test_scene_delayed.py
     why: Counterspell versus pass, watcher firing and cleanup
   - path: managym/src/scene/delayed.rs
     why: Projects each watcher's predicate, body and visible subjects
   - path: tests/model/test_scene_board.py
     why: Live combat and concealed hand and exile pairs
-  - path: managym/src/scene/rows.rs
-    why: Native columns, program spans and relation roles
-  - path: managym/src/scene/mod.rs
-    why: Viewer rows, program bindings and pass destination
-  - path: managym/src/scene/offers.rs
-    why: Declarer and recipient of each combat offer
   - path: managym/src/agent/observation.rs
     why: Both projections share card visibility and ordering
   - path: managym/src/flow/tick.rs
