@@ -434,9 +434,10 @@ controls without compatible evaluation records. The trial reserves its own
 heuristic and endpoint tournament names. Among included sources that share a
 remaining name, the first declared source supplies the curve for that
 tournament. The chart title lists each omitted experiment and tournament.
-The `tla-v2` `MEDIUM` controls were scored against `native-v4`. The shared
-`LARGE` control and the `tla-v1` `MEDIUM` controls were scored against
-`native-v3`.
+Standing trials score in `float32`. The `tla-v2` `MEDIUM` controls were scored
+against `native-v4` in `bf16`, so the chart title names both precisions. The
+shared `LARGE` control and the `tla-v1` `MEDIUM` controls were scored against
+`native-v3` in `float32`.
 
 Each trial file declares one preset, and `control_report` draws one preset.
 To follow a `MEDIUM` screen through `u2000`, branch from the revision that
@@ -528,8 +529,8 @@ from one Etude job and policy role.
     r2://manabot/jobs EXPERIMENT RUN
   ```
 
-  Record each heuristic version and the tournaments that scored the run
-  against it on the run's `ControlRun`.
+  Record each heuristic version, evaluation precision, and the tournaments
+  that scored the run on its `ControlRun`.
 
 - **A promotion PR** updates the settings and `RECIPE_VERSION` in
   `manabot/recipes/tla_trophy.py`. Add the recipe row, guard status and notes

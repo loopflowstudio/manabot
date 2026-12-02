@@ -13,6 +13,8 @@ from etude.checkpoints import CheckpointRef
 from etude.eval.records import CheckpointPlayer
 from etude.records import ArtifactRef
 
+from manabot.sim.registration import EvalPrecision
+
 
 @dataclass(frozen=True)
 class Preset:
@@ -46,9 +48,10 @@ class ControlCheckpoint:
 
 @dataclass(frozen=True)
 class HeuristicEvaluation:
-    """Stored tournaments that scored a control run against one heuristic."""
+    """Stored tournaments with one heuristic version and inference precision."""
 
     version: str
+    precision: EvalPrecision
     tournaments: tuple[str, ...]
 
 
@@ -113,6 +116,7 @@ class Cohort:
 
 V1_MEDIUM_HEURISTIC = HeuristicEvaluation(
     version="native-v3",
+    precision="float32",
     tournaments=(
         "tla-util-held-out-32-control",
         "tla-util-held-out-extra-128-control-u400",
@@ -248,7 +252,11 @@ LARGE_40902 = ControlRun(
     machine="Colab L4",
     slots=2,
     heuristic_evaluations=(
-        HeuristicEvaluation("native-v3", ("tla-trophies-colab-held-out-32-w160l8",)),
+        HeuristicEvaluation(
+            version="native-v3",
+            precision="float32",
+            tournaments=("tla-trophies-colab-held-out-32-w160l8",),
+        ),
     ),
     checkpoints=(
         ControlCheckpoint(
@@ -377,6 +385,7 @@ LARGE_40902 = ControlRun(
 
 V2_MEDIUM_HEURISTIC = HeuristicEvaluation(
     version="native-v4",
+    precision="bf16",
     tournaments=(
         "tla-bf16-held-out-32-screen-ep2",
         "tla-bf16-held-out-extra-128-screen-ep2-u400",

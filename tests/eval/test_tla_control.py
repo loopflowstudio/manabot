@@ -901,7 +901,7 @@ def test_mixed_heuristics_keep_both_controls_in_head_to_head(
     current = replace(
         first,
         heuristic_evaluations=(
-            HeuristicEvaluation("native-v3", ("older-screen",)),
+            HeuristicEvaluation("native-v3", "float32", ("older-screen",)),
             *first.heuristic_evaluations,
         ),
     )
@@ -957,7 +957,9 @@ def test_report_selects_heuristic_tournaments_by_preset_in_one_experiment(
             run=f"medium@{run.seed}",
             heuristic_evaluations=(
                 HeuristicEvaluation(
-                    HEURISTIC_VERSION, ("medium-shared", f"medium-{run.seed}")
+                    HEURISTIC_VERSION,
+                    "float32",
+                    ("medium-shared", f"medium-{run.seed}"),
                 ),
             ),
         )
@@ -969,7 +971,7 @@ def test_report_selects_heuristic_tournaments_by_preset_in_one_experiment(
             experiment=experiment,
             run="large@40902",
             heuristic_evaluations=(
-                HeuristicEvaluation(HEURISTIC_VERSION, ("large-shared",)),
+                HeuristicEvaluation(HEURISTIC_VERSION, "float32", ("large-shared",)),
             ),
         ),
     )
@@ -988,6 +990,9 @@ def test_report_selects_heuristic_tournaments_by_preset_in_one_experiment(
         )
         assert report.evals[0].matches[1:] == tuple(
             Matches(tournament=tournament) for tournament in tournaments
+        )
+        assert report.evals[0].title == (
+            "Score against the heuristic (source-tournament context, all scored seeds)"
         )
 
 
@@ -1148,7 +1153,7 @@ def test_heuristic_context_draws_extra_seed_and_names_colliding_source(
             run=f"{source_job}@{other_seed}",
             seed=other_seed,
             heuristic_evaluations=(
-                HeuristicEvaluation(HEURISTIC_VERSION, (tournament,)),
+                HeuristicEvaluation(HEURISTIC_VERSION, "tf32", (tournament,)),
             ),
         )
         controls = (first, other)
@@ -1167,6 +1172,8 @@ def test_heuristic_context_draws_extra_seed_and_names_colliding_source(
 
     title = page.report.evals[0].title
     assert "source-tournament context, all scored seeds" in title
+    assert "(float32 candidate, bf16 archive)" in title
+    assert "tf32" not in title
     assert (
         f"duplicate tournament names omit {other_experiment}/{tournament}" in title
     ) == (select_other_source)
@@ -1236,7 +1243,8 @@ def test_candidate_heuristic_tournaments_name_colliding_control_archive(
             ],
         )
     first = replace(
-        first, heuristic_evaluations=(HeuristicEvaluation(HEURISTIC_VERSION, names),)
+        first,
+        heuristic_evaluations=(HeuristicEvaluation(HEURISTIC_VERSION, "bf16", names),),
     )
     second = replace(second, heuristic_evaluations=())
     monkeypatch.setitem(
@@ -1262,6 +1270,7 @@ def test_candidate_heuristic_tournaments_name_colliding_control_archive(
     assert all(not included.tournaments for included in page.report.include)
     title = page.report.evals[0].title
     assert "source-tournament context" not in title
+    assert " candidate, " not in title
     for name in names:
         assert f"{first.experiment}/{name}" in title
     selection = page.panel_selections[0].selection

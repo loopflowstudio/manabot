@@ -18,10 +18,11 @@ Each recipe row names the frozen comparison available at promotion.
 
 ## Comparisons
 
-Each comparison records the control runs with their source revisions and
-heuristic versions, anchor checkpoints, and combat saturation ceilings. Both
-presets use the `MEDIUM`-derived ceilings. Fresh controls can receive their
-own comparison version while the standing recipe uses the same settings.
+Each comparison records the control runs with their source revisions,
+heuristic versions, and evaluation precisions. It also records anchor
+checkpoints and combat saturation ceilings. Both presets use the
+`MEDIUM`-derived ceilings. Fresh controls can receive their own comparison
+version while the standing recipe uses the same settings.
 
 The `tla-v1` and `tla-v2` `MEDIUM` controls trained on two-slot Colab L4
 instances. Their shared `LARGE` control trained alongside `w64` through
@@ -30,8 +31,8 @@ kickstart teacher.
 
 | Comparison | MEDIUM controls | LARGE controls | Anchors | MEDIUM-derived attack ceiling | MEDIUM-derived block ceiling |
 | --- | --- | --- | --- | --- | --- |
-| `tla-v1` | `tla_learning_utilization/control@40901` (`c7209b4711a0`, `native-v3`), `tla_learning_utilization/control@40902` (`c7209b4711a0`, `native-v3`) | `tla_trophies_colab_500k_v2/w160l8@40902` (`82c5d1d1b7cf`, `native-v3`) | `tla_trophies_colab_500k_v2/w160l8@40902-u2000` | 15.1% | 11.1% |
-| `tla-v2` | `tla_aligned_bf16/screen-ep2@40901` (`19cf5408d24b`, `native-v4`), `tla_aligned_bf16/screen-ep2@40902` (`19cf5408d24b`, `native-v4`) | `tla_trophies_colab_500k_v2/w160l8@40902` (`82c5d1d1b7cf`, `native-v3`) | `tla_trophies_colab_500k_v2/w160l8@40902-u2000` | 9.3% | 4.6% |
+| `tla-v1` | `tla_learning_utilization/control@40901` (`c7209b4711a0`, `native-v3` in `float32`), `tla_learning_utilization/control@40902` (`c7209b4711a0`, `native-v3` in `float32`) | `tla_trophies_colab_500k_v2/w160l8@40902` (`82c5d1d1b7cf`, `native-v3` in `float32`) | `tla_trophies_colab_500k_v2/w160l8@40902-u2000` | 15.1% | 11.1% |
+| `tla-v2` | `tla_aligned_bf16/screen-ep2@40901` (`19cf5408d24b`, `native-v4` in `bf16`), `tla_aligned_bf16/screen-ep2@40902` (`19cf5408d24b`, `native-v4` in `bf16`) | `tla_trophies_colab_500k_v2/w160l8@40902` (`82c5d1d1b7cf`, `native-v3` in `float32`) | `tla_trophies_colab_500k_v2/w160l8@40902-u2000` | 9.3% | 4.6% |
 
 ## Guard status (`tla-v3`)
 

@@ -89,8 +89,10 @@ def ledger_rows(ledger: str, heading: str) -> dict[str, list[str]]:
 
 
 def control_label(run: ControlRun) -> str:
-    versions = ", ".join(f"`{item.version}`" for item in run.heuristic_evaluations)
-    heuristic = versions or "no heuristic evaluation"
+    evaluations = ", ".join(
+        f"`{item.version}` in `{item.precision}`" for item in run.heuristic_evaluations
+    )
+    heuristic = evaluations or "no heuristic evaluation"
     return f"`{run.experiment}/{run.run}` (`{run.commit}`, {heuristic})"
 
 

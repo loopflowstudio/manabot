@@ -40,6 +40,7 @@ from manabot.recipes.tla_trophy_cohort import (
 )
 from manabot.recipes.tla_trophy_pools import corpus_input
 from manabot.sim.heuristic import HEURISTIC_VERSION
+from manabot.sim.registration import EvalPrecision
 
 if TYPE_CHECKING:
     from etude.jobs import EvalJob, ExperimentState
@@ -273,12 +274,12 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
     selected = cohort(version)
     controls = selected.controls(preset)
     jobs_by_experiment: dict[str, set[str]] = defaultdict(set)
-    tournaments_by_experiment: dict[str, set[str]] = defaultdict(set)
+    tournaments_by_experiment: dict[str, dict[str, EvalPrecision]] = defaultdict(dict)
     omitted: list[str] = []
     for run in controls:
         jobs_by_experiment[run.experiment].add(run.run.split("@", 1)[0])
         compatible = {
-            tournament
+            tournament: evaluation.precision
             for evaluation in run.heuristic_evaluations
             if evaluation.version == HEURISTIC_VERSION
             for tournament in evaluation.tournaments
@@ -292,23 +293,32 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
     selected_tournaments = {heuristic_tag, endpoint_tournament(heuristic_tag)}
     include: list[Include] = []
     collisions: list[str] = []
+    archive_precisions: set[EvalPrecision] = set()
     for experiment, jobs in jobs_by_experiment.items():
         tournaments = tournaments_by_experiment[experiment]
+        included = sorted(tournaments.keys() - selected_tournaments)
+        archive_precisions.update(tournaments[name] for name in included)
         collisions.extend(
             f"{experiment}/{name}"
-            for name in sorted(tournaments & selected_tournaments)
+            for name in sorted(tournaments.keys() & selected_tournaments)
         )
         include.append(
             Include(
                 experiment=experiment,
                 jobs=tuple(sorted(jobs)),
-                tournaments=tuple(sorted(tournaments - selected_tournaments)),
+                tournaments=tuple(included),
             )
         )
         selected_tournaments.update(tournaments)
     heuristic_title = "Score against the heuristic"
-    if any(item.tournaments for item in include):
+    if archive_precisions:
         heuristic_title += " (source-tournament context, all scored seeds)"
+        candidate_precision = held_out_deal(0).precision
+        if archive_precisions != {candidate_precision}:
+            archive_precision = "/".join(sorted(archive_precisions))
+            heuristic_title += (
+                f" ({candidate_precision} candidate, {archive_precision} archive)"
+            )
     if omitted:
         heuristic_title += (
             f" (no {HEURISTIC_VERSION} evaluation for {', '.join(omitted)})"
