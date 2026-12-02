@@ -26,7 +26,7 @@ from uuid import uuid4
 
 from etude.records import Clock
 from etude.train.records import Time
-from etude.train.state import read_state
+from etude.train.state import RestoredState, SavedState, read_state
 from etude.train.tracking import TrainingRun
 import numpy as np
 import psutil
@@ -116,23 +116,27 @@ from manabot.training.state.game_errors import (
     open_ledger,
 )
 from manabot.training.state.incidents import save_incident
-from manabot.training.state.run_record import (
-    AdmittedSetup,
-    Behavior,
-    TrainingAdmission,
+from manabot.training.state.policy_sources import (
     admit_policies,
-    admitted_setup,
-    collection_settings,
     learner_digest,
     policy_path,
+)
+from manabot.training.state.run_record import (
+    TrainingAdmission,
     record_directory,
     require_recovery,
-    resume_setup,
-    setup_payload,
     snapshot_requirements,
     stage_state,
     training_admission,
     write_run_record,
+)
+from manabot.training.state.training_setup import (
+    AdmittedSetup,
+    Behavior,
+    admitted_setup,
+    collection_settings,
+    resume_setup,
+    setup_payload,
 )
 from manabot.training.update_metrics import (
     complete_game_rates,
@@ -529,11 +533,12 @@ def load_published_policy(
     settings: SelfPlay,
     space: ObservationSpace,
     backend: SelfPlayBackend,
-    path: Path,
     *,
     role: Literal["pretrained", "teacher"],
 ) -> BackendPolicy:
     """Load a checkpoint that can read the run's observations and decks."""
+    path = settings.pretrained if role == "pretrained" else settings.teacher
+    assert path is not None
     with backend.runtime.preserve_rng(settings.device):
         policy, published_space = backend.load_policy(
             path,
@@ -550,10 +555,10 @@ def load_published_policy(
 
 
 def teacher_policy(
-    settings: SelfPlay, space: ObservationSpace, backend: SelfPlayBackend, path: Path
+    settings: SelfPlay, space: ObservationSpace, backend: SelfPlayBackend
 ) -> BackendPolicy:
     """The frozen teacher can use its own architecture for distillation."""
-    teacher = load_published_policy(settings, space, backend, path, role="teacher")
+    teacher = load_published_policy(settings, space, backend, role="teacher")
     kickstart = (
         settings.learning.kickstart
         if isinstance(settings.learning, DampedPolicyLearning)
@@ -609,15 +614,13 @@ def create(
     *,
     seed: int,
     backend: SelfPlayBackend | None = None,
-    pretrained_path: Path | None = None,
 ) -> tuple[SelfPlayLearner, BackendPolicy | None]:
     """Fresh weights from `seed` (or the pretrained policy), EMA a copy, fresh Adam."""
     backend = backend or default_backend()
     space = ObservationSpace(settings.observation)
-    path = pretrained_path or settings.pretrained
     published = (
-        load_published_policy(settings, space, backend, path, role="pretrained")
-        if path is not None
+        load_published_policy(settings, space, backend, role="pretrained")
+        if settings.pretrained is not None
         else None
     )
     backend.seed(seed)
@@ -1174,7 +1177,14 @@ def resume_training(
         nonlocal restored
         if selected_folder is not None and folder != selected_folder:
             raise ValueError("the selected self-play save changed during admission")
-        admit_save_format(folder)
+        if inherited_staging is not None:
+            folder = stage_state(folder, inherited_staging)
+        # Etude restored Counts before entering this callback. Compare against
+        # the record beside the exact tensors being loaded, including staged saves.
+        saved = RestoredState(
+            folder, SavedState.model_validate_json((folder / "state.json").read_bytes())
+        )
+        admit_save_format(saved)
         if counts.learning is None and counts.updates > 0:
             raise ValueError(
                 "the save predates recorded learning settings; "
@@ -1185,10 +1195,8 @@ def resume_training(
         resume_teacher(counts.teacher_sha256, teacher_sha256, updates=counts.updates)
         if counts.learning is not None:
             resume_learning(counts.learning, learning)
-        if inherited_staging is not None:
-            folder = stage_state(folder, inherited_staging)
         restored = restore_continuation(
-            folder,
+            saved,
             state=state,
             learner=learner,
             ema=ema,
@@ -1266,22 +1274,19 @@ def self_play(
     if updates < 1:
         raise ValueError("updates must be positive")
     declaration = run.files.run_file()
-    admission = training_admission(record_directory(run.out, declaration))
+    address = declaration.id if declaration is not None else None
+    admission = training_admission(record_directory(run.out, address))
     saved = read_state(run.out / "state")
     require_recovery(run.out, saved, admission, producing_run=run.address)
     saved_inputs = admission.inputs if admission is not None else None
     if admission is None and saved is not None:
         saved_inputs = saved_training_inputs(saved)
-    continued = (
-        declaration
-        if admission is None
-        and declaration is not None
-        and declaration.continues is not None
-        else None
+    continuation = (
+        declaration.continues if admission is None and declaration is not None else None
     )
     state_staging = (
         TemporaryDirectory(prefix=".state-", dir=run.out)
-        if continued is not None
+        if continuation is not None
         else nullcontext()
     )
     with (
@@ -1289,24 +1294,14 @@ def self_play(
         device_settings(settings, backend=backend),
         admit_policies(settings, backend, out=run.out, inputs=saved_inputs) as policies,
     ):
-        checksums = policies.checksums()
-        settings_digest = learner_digest(settings, policies=checksums)
-        learner, ema = create(
-            settings,
-            seed=run.seed,
-            backend=backend,
-            pretrained_path=policies.pretrained.path if policies.pretrained else None,
-        )
+        loading = policies.loading_settings(settings)
+        settings_digest = learner_digest(settings, policies=policies)
+        learner, ema = create(loading, seed=run.seed, backend=backend)
         setup = admitted_setup(settings, learner.agent, state, policies.references())
         belief_trainer = deck_trainer(settings, backend, seed=run.seed)
         hands = hand_trainer(settings, learner, backend, seed=run.seed)
         teacher = (
-            teacher_policy(
-                settings,
-                ObservationSpace(settings.observation),
-                backend,
-                policies.teacher.path,
-            )
+            teacher_policy(loading, learner.agent.observation_space, backend)
             if policies.teacher is not None
             else None
         )
@@ -1316,7 +1311,7 @@ def self_play(
             backend,
             learner,
             ema,
-            teacher_sha256=checksums["teacher"],
+            teacher_sha256=policies.teacher.sha256 if policies.teacher else None,
             setup=setup,
             admission=admission,
             selected_folder=saved.path if saved is not None else None,
@@ -1354,18 +1349,18 @@ def self_play(
             write_run_record(
                 settings,
                 run,
-                backend,
+                backend.name,
                 collector,
                 policies=policies,
                 setup=setup,
                 settings_digest=settings_digest,
                 start_update=counts.updates,
                 target_updates=int(target),
-                declaration=declaration,
+                address=address,
                 kind=kind,
                 recipe=recipe,
                 restored_folder=restored.folder if restored is not None else None,
-                continued=continued,
+                continuation=continuation,
                 snapshot=snapshot_requirements(
                     collector,
                     vector=snapshot_vector,
@@ -1511,24 +1506,14 @@ def fresh_iteration(
         device_settings(settings, backend=backend),
         admit_policies(settings, backend, out=out) as policies,
     ):
-        checksums = policies.checksums()
-        settings_digest = learner_digest(settings, policies=checksums)
-        counts.teacher_sha256 = checksums["teacher"]
-        learner, ema = create(
-            settings,
-            seed=seed,
-            backend=backend,
-            pretrained_path=policies.pretrained.path if policies.pretrained else None,
-        )
+        loading = policies.loading_settings(settings)
+        settings_digest = learner_digest(settings, policies=policies)
+        counts.teacher_sha256 = policies.teacher.sha256 if policies.teacher else None
+        learner, ema = create(loading, seed=seed, backend=backend)
         belief_trainer = deck_trainer(settings, backend, seed=seed)
         hands = hand_trainer(settings, learner, backend, seed=seed)
         teacher = (
-            teacher_policy(
-                settings,
-                ObservationSpace(settings.observation),
-                backend,
-                policies.teacher.path,
-            )
+            teacher_policy(loading, learner.agent.observation_space, backend)
             if policies.teacher is not None
             else None
         )
@@ -1545,7 +1530,7 @@ def fresh_iteration(
             write_run_record(
                 settings,
                 run,
-                backend,
+                backend.name,
                 collector,
                 policies=policies,
                 setup=setup,

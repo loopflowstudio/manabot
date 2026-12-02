@@ -283,7 +283,8 @@ uv run python scripts/public_api.py check && \
 uv run pytest tests/model/test_pinned_pilot.py tests/test_public_api_contract.py \
   tests/model/test_attention_stabilization.py tests/model/test_record_vocabulary.py \
   tests/model/test_torch_container_load.py tests/model/test_prepare_rows.py \
-  tests/training/test_self_play_loop.py tests/training/test_tla_trophy_recipe.py \
+  tests/training/test_self_play_loop.py tests/training/test_training_run_record.py \
+  tests/training/test_tla_trophy_recipe.py \
   tests/training/test_kickstart.py tests/training/test_update_backends.py \
   tests/training/test_numerical_health.py tests/training/test_memory_self_play.py \
   tests/training/test_training_game_journals.py -q

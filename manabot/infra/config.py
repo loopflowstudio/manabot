@@ -445,17 +445,10 @@ class ModelConfig(BaseConfig):
         """
         payload = {"attention_qk_norm": False, **payload}
         config = cls(**payload)
-        if config.world is None:
-            return config
-        predated = {
-            key: value
-            for key, value in (
-                ("record_vocabulary", "hashed"),
-                ("definition_names", True),
-            )
-            if key not in payload
-        }
-        return cls(**{**payload, **predated}) if predated else config
+        historical = {"record_vocabulary": "hashed", "definition_names": True}
+        if config.world is not None and historical.keys() - payload.keys():
+            return cls(**(historical | payload))
+        return config
 
     def checkpoint_payload(self) -> dict[str, Any]:
         """The full serialized model configuration."""

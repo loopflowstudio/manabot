@@ -247,27 +247,10 @@ checkpoints on the same four deck/seat legs per deal, runs the existing native
 choice inspection, and writes `learning.json` for aggregation across training
 seeds. Training time and evaluation time remain separate.
 
-Every `self_play` run writes its complete resolved configuration to
-`out/runs/<etude-address>/_training/config.json` and each admitted attempt's
-settings to `out/runs/<etude-address>/_training/attempts/<start_update>.json`.
-Use the full address as supplied to `etude fetch`, including compact addresses
-such as `local`.
-Standalone `fresh_iteration` writes them directly under `out/`. Both retain
-content-addressed companions for sampled rosters and input policies under
-`out/inputs/`.
-See the [run record](training.md#run-record). Recipe declaration configs
-(`SelfPlayRecipe`, `RunSettings`) keep their Etude representation so existing
-runs continue to match Etude's resume checks. The run record includes every
-active model, observation, learning and loop field, including defaults.
-The attempt and portable save carry the same authored match or sampled roster
-reference, policy references, input readings, lookup-buffer digests, rollout
-behavior and collection procedure.
-A continued run gets its own config and retains its starting save when it
-first admits the restored game roots. Fetch the config and its referenced
-inputs to reconstruct the setup. Remote fetch is eventually consistent.
-Inputs can arrive in a later shipment, so verify them before use. If you supplied
-a snapshot vector, bank, scorer, or capture predicate, supply it again. The
-receipt keeps their producer names and the digest of a bank's initial state.
+Each self-play run records its resolved model, observation and learning settings,
+including defaults. Fetch its initial config using the stored Etude address.
+Each attempt also records its settings, target and input references. See the
+[run record](training.md#run-record) for how to fetch and verify those inputs.
 
 ```sh
 uv run etude fetch EXPERIMENT/JOB@SEED runs/EXPERIMENT/JOB@SEED/_training/config.json .

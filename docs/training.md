@@ -453,107 +453,12 @@ and learned from. It is not a count of `optimizer.step()` calls, which a run
 logs separately ([costs and counters](#costs-and-counters)).
 `learner_transitions` counts the rows learned from across every update.
 
-`self_play` (`manabot.training.loops.self_play`) is the loop every current
-recipe uses. This excerpt follows an ordinary fresh run or resume using the
-built-in collector and a learner initialized from the run seed.
-
-```python
-def self_play(
-    settings: SelfPlay,
-    run: TrainingRun,
-    *,
-    updates: int,
-    kind: str | None = None,
-    recipe: str | None = None,
-    backend: SelfPlayBackend | None = None,
-) -> Path:
-    """Train to the target; log report labels only when the recipe supplies them."""
-    backend = backend or default_backend()
-    state = require_continuation(backend)
-    settings = SelfPlay.model_validate(settings.model_dump())
-    if updates < 1:
-        raise ValueError("updates must be positive")
-    declaration = run.files.run_file()
-    admission = training_admission(record_directory(run.out, declaration))
-    saved = read_state(run.out / "state")
-    require_recovery(run.out, saved, admission, producing_run=run.address)
-    with device_settings(settings, backend=backend):
-        settings_digest = learner_digest(settings)
-        learner, ema = create(settings, seed=run.seed, backend=backend)
-        setup = admitted_setup(settings, learner.agent, state, None)
-        counts, restored = resume_training(
-            settings, run, backend, learner, ema, setup=setup, admission=admission,
-            selected_folder=saved.path if saved is not None else None,
-        )
-        coordinates = {"updates": counts.updates, **clocks(counts)}
-        if coordinates.keys() - {clock.name for clock in run.clocks}:
-            run.log(**coordinates)
-        target = run.until("updates", default=updates)
-        if target < 0 or not float(target).is_integer():
-            raise ValueError("steps requires whole positions and a whole target")
-        rng = np.random.default_rng(run.seed + MINIBATCH_SEED + counts.updates)
-        with self_play_games(
-            settings, run, counts, backend=backend,
-            snapshot=restored.host.collector if restored is not None else None,
-        ) as collector:
-            if restored is not None:
-                restore_host_rng(restored.host, rng)
-                if restored.sampling is not None:
-                    state.restore_sampling(collector.numerics, restored.sampling)
-
-            write_run_record(
-                settings, run, backend, collector,
-                policies=AdmittedPolicies(), setup=setup, settings_digest=settings_digest,
-                start_update=counts.updates, target_updates=int(target),
-                declaration=declaration, kind=kind, recipe=recipe,
-                restored_folder=restored.folder if restored is not None else None,
-            )
-            counts.inputs_sha256 = canonical_sha256(setup_payload(setup))
-            counts.producing_run = run.address
-            counts.readings = None
-            if counts.updates == 0 or is_checkpoint(settings, counts.updates):
-                publish(settings, run, learner, ema, counts, backend=backend)
-            if counts.updates == 0:
-                log_corpus_setup(
-                    run,
-                    collector,
-                    behavior=settings.behavior,
-                    curriculum=settings.matchup_curriculum,
-                    parent=setup["pretrained"],
-                    teacher=setup["teacher"],
-                    updates=0,
-                    **clocks(counts),
-                )
-            def export(folder: Path) -> None:
-                export_continuation(
-                    folder, state=state, learner=learner,
-                    ema=ema, counts=counts, settings=settings, collector=collector, rng=rng,
-                    setup=setup,
-                )
-
-            run.save(export=export)
-            first_update = counts.updates + 1
-            for update in run.steps("updates", to=updates):
-                row = step(
-                    settings, learner, ema, collector, counts, rng,
-                    out=run.out, backend=backend, settings_digest=settings_digest,
-                )
-                if update == first_update and restored is not None:
-                    if restored.sampling_reseeded:
-                        row["run/sampling_reseeded"] = 1
-                    if restored.adam_steps_aligned:
-                        row["run/adam_steps_aligned"] = restored.adam_steps_aligned
-                if kind is not None:
-                    row["run/kind"] = kind
-                if recipe is not None:
-                    row["run/recipe"] = recipe
-                run.log(row, **clocks(counts))
-                log_corpus_outcomes(run, collector, **clocks(counts))
-                run.save()
-                if is_checkpoint(settings, update):
-                    publish(settings, run, learner, ema, counts, backend=backend)
-        return publish(settings, run, learner, ema, counts, backend=backend)
-```
+On retry, `self_play` restores the learner, optimizer and game roots before
+recording the attempt. Each step collects one batch and updates the learner.
+Etude saves completed updates, and the loop publishes policies at the
+configured milestones. See the
+[self-play implementation](../manabot/training/loops/self_play.py) and the
+[run record](#run-record) for the inputs that bind a retry.
 
 Report labels are optional: without them or Etude declaration labels, the
 training-time report shows the run as `unclassified`; the local recipe supplies

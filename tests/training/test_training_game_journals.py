@@ -614,7 +614,7 @@ def test_atomic_replacement_retains_complete_old_bytes_on_error(
 def test_recipe_forwards_runtime_flag(recipe: str) -> None:
     from manabot.recipes.baseline import BaselineConfig, settings
     from manabot.recipes.local import LocalConfig
-    from manabot.training.state.run_record import learner_digest
+    from manabot.training.state.policy_sources import learner_digest
 
     config_type = LocalConfig if recipe == "local" else BaselineConfig
     plain = config_type(device="cpu")

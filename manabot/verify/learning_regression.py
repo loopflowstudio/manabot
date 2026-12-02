@@ -32,7 +32,7 @@ from manabot.sim.matchup import selected_decks
 from manabot.sim.search.flat_mc import ACTION_SPACE_KIND_NAMES
 from manabot.training.loops.self_play import Counts, SelfPlay
 from manabot.training.state.backend import VerificationBackend
-from manabot.training.state.run_record import learner_digest
+from manabot.training.state.policy_sources import learner_digest
 from manabot.verify.choice_corpus import PACK, Case, collect_choices, input_collisions
 from manabot.verify.choice_inputs import reorder_objects, reorder_offers
 import managym

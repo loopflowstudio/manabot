@@ -35,7 +35,7 @@ from manabot.training.rollout.collection import (
 )
 from manabot.training.rollout.snapshots import RandomState
 from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy_arrays
-from manabot.training.state.run_record import (
+from manabot.training.state.training_setup import (
     AdmittedSetup,
     TrainingInputs,
     admitted_setup,
@@ -217,12 +217,11 @@ def read_tensors(path: Path) -> tuple[dict[str, np.ndarray], dict[str, str]]:
         raise ValueError(f"{path.name}: {error}") from error
 
 
-def admit_save_format(folder: Path) -> None:
+def admit_save_format(saved: RestoredState) -> None:
     """Refuse pre-portable saves before model or reading admission."""
-    if (folder / "training.safetensors").exists():
+    if (saved.path / "training.safetensors").exists():
         raise ValueError("training.safetensors: unsupported pre-portable MLX save")
-    record = json.loads((folder / "state.json").read_bytes())
-    if "learner" in record["files"] or (folder / "learner.pt").exists():
+    if "learner" in saved.record.files or (saved.path / "learner.pt").exists():
         raise ValueError(
             "state.json: this save holds learner.pt, written before portable saves; "
             "resume it with manabot 0.2.5, or start a new run warm-started from "
@@ -249,7 +248,7 @@ def saved_training_inputs(
     saved: RestoredState,
 ) -> AdmittedSetup | TrainingInputs | None:
     """Read the selected save's input references before constructing the learner."""
-    admit_save_format(saved.path)
+    admit_save_format(saved)
     try:
         header = read_safetensor_metadata(saved.path / LEARNER_FILE)
     except (OSError, ValueError, StructError) as error:
@@ -263,7 +262,7 @@ def resume_observation(saved: ObservationConfig, current: ObservationConfig) -> 
 
 
 def restore_continuation(
-    folder: Path,
+    saved: RestoredState,
     *,
     state: Continuation,
     learner: SelfPlayLearner,
@@ -273,16 +272,17 @@ def restore_continuation(
     setup: AdmittedSetup | None = None,
 ) -> RestoredContinuation:
     """Validate the entire snapshot before copying into the live policies and Adam."""
-    admit_save_format(folder)
-    record = json.loads((folder / "state.json").read_bytes())
-    if record["at"].get("updates") != counts.updates:
+    folder, record = saved.path, saved.record
+    if record.at.get("updates") != counts.updates:
         raise ValueError("state.json: updates differs from the saved counts")
-    files = record["files"]
+    files = record.files
     # Etude decodes extra into Counts before the callback. Check the recorded
     # payload as well, so defaults or ignored fields cannot mask a damaged file.
-    counts_digest = canonical_sha256(record["extra"])
+    if record.extra is None:
+        raise ValueError("state.json: missing saved counts")
+    counts_digest = canonical_sha256(record.extra)
     decoded_counts = counts.model_dump(mode="json")
-    if "readings" in record["extra"] and counts.readings is None:
+    if "readings" in record.extra and counts.readings is None:
         # The older encoder wrote an explicit null for missing readings.
         decoded_counts["readings"] = None
     if counts_digest != canonical_sha256(decoded_counts):

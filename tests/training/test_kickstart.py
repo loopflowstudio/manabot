@@ -25,7 +25,7 @@ from manabot.training.loops.self_play import (
     self_play,
 )
 from manabot.training.state.backend import SelfPlayBackend
-from manabot.training.state.run_record import learner_digest
+from manabot.training.state.policy_sources import learner_digest
 from manabot.training.updates.objective import damped_policy_loss, minibatch_objective
 from tests.fixtures.training_records import recording
 
@@ -374,9 +374,8 @@ def test_cross_architecture_kickstart_fades_to_zero_and_skips_teacher_forwards(
         settings: SelfPlay,
         space: ObservationSpace,
         backend: SelfPlayBackend,
-        path: Path,
     ) -> BackendPolicy:
-        teacher = original_teacher_policy(settings, space, backend, path)
+        teacher = original_teacher_policy(settings, space, backend)
         original_forward = teacher.forward_distribution
 
         def counted_forward(obs):
