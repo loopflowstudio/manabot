@@ -302,3 +302,12 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     of every in-flight delve payment (`"delve": <object>` → `true`), which
     R8 says to keep, so the id stays as a serialized identity. Reversible:
     make it a bool together with the pass 23 digest rerecord if wanted.
+
+24. **Pass 21 choices (2026-12-02).** Resolves #20 the other way, as
+    review 10 asked: prohibitions and legal X are checked on the proposal.
+    `begin_cast` proves them on a separate proposal before moving the card
+    rather than moving first and undoing, so a refusal needs no rollback (one
+    extra clone per cast while any prohibition applies). Grouped cast
+    lowering trusts that the proposal's target set equals the native
+    prompt's; when no prompt appears it accepts only a one-member set
+    (otherwise `Invariant`). Reversible.

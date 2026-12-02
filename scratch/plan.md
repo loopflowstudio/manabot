@@ -81,6 +81,17 @@ effect), CR 603.4 (intervening if), CR 704.4.
   Debug `bench_steps` (all 512 games, assertion live) passes, digest
   573919418363629315 in both builds. Card roots 1655/1655 debug; managym
   roots fail only the 14 known frozen digests.
+- Pass 21 (`bed818429`): R1, R2, R7. `check_proposed_cast` proves
+  prohibitions and legal X on the proposal in `castable_mana_value` (any
+  prohibition skips the in-place shortcut) and in `begin_cast` (refusal
+  before the move); grouped/structured cast targets come from
+  `proposed_cast_targets`; lowering rejects an unasked commit unless the
+  set had one target. Tests: `tdm::teval_delve_proves_a_permitted_x_with_the_spell_on_the_stack`,
+  `rules::structured_offers::compound_cast_targets_are_read_with_the_card_on_the_stack`
+  (both thresholds, both `skip_trivial`, Command replay), Gran-Gran witness
+  around a recompute + preview. Card roots 1656/1656 debug. Cost: one clone
+  per cast under a prohibition and per targeted grouped offer (Academy
+  surfaces); not timed.
 
 ## Concept review 10 (`scratch/concept-review.html`, reviewed a9d0d9a46..32eef0046)
 
@@ -161,9 +172,6 @@ at announcement and activation admission over complete target sets
 
 ## Next
 
-- **Pass 21 — proposal correctness (R1, R2, R7).** Grouped target binding,
-  payable X, isolation witness. `prices_in_place` must still agree; grouped target enumeration
-  (R1) reads the proposal, not the in-place shortcut.
 - **Pass 22 — public announcement (R3, R4).**
 - **Pass 23 — payment order and release check (R5, R9).** Extension
   rebuild, pilot first divergence, public API, Academy fixtures/digests,
