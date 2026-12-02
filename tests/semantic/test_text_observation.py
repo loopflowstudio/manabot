@@ -1189,6 +1189,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "mana_spent_casting": "spent N mana casting spells",
         "life_gains": "gained life N times",
         "life_lost": "lost N life",
+        "was_dealt_noncombat_damage": "was dealt noncombat damage",
     },
     managym.Player: {
         "id": "the player's alias",

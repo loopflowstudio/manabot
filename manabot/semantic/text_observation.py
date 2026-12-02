@@ -255,6 +255,9 @@ _OBLIGATIONS = (
     "choose what an entering attacker attacks",
     "behold",
     "announce hybrid mana",
+    "proliferate",
+    "each player may",
+    "attach as it enters",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (

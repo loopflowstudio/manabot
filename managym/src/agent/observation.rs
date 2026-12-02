@@ -15,7 +15,7 @@ use crate::{
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
-        ability::{Effect, PaymentCost},
+        ability::{ContextRead, Effect, PaymentCost},
         card::{CardDefId, CardType, CardTypes},
         effect::{Affected, ContinuousEffect, CopyEffect, Modification},
         game_object::{ObjectId, PlayerId, PublicId, Target},
@@ -428,6 +428,9 @@ pub struct KeywordData {
 /// Number of evergreen keyword columns in each policy keyword block.
 pub const KEYWORD_COUNT: usize = 14;
 
+// Every keyword is either an evergreen column or a fact keyword.
+const _: () = assert!(KEYWORD_COUNT + Keyword::FACT_KEYWORDS.len() == Keyword::ALL.len());
+
 impl KeywordData {
     /// Evergreen flags in policy column order.
     pub fn flags(&self) -> [bool; KEYWORD_COUNT] {
@@ -467,12 +470,34 @@ impl KeywordData {
         ]
     }
 
-    /// Keywords the encoder writes as fact rows rather than columns, by name.
-    pub(super) fn open_keywords(&self) -> [(&'static str, bool); 2] {
-        [
-            ("changeling", self.changeling),
-            ("split_second", self.split_second),
-        ]
+    /// Whether this record holds `keyword`.
+    pub fn has(&self, keyword: Keyword) -> bool {
+        match keyword {
+            Keyword::Flying => self.flying,
+            Keyword::Reach => self.reach,
+            Keyword::Haste => self.haste,
+            Keyword::Flash => self.flash,
+            Keyword::Vigilance => self.vigilance,
+            Keyword::Trample => self.trample,
+            Keyword::FirstStrike => self.first_strike,
+            Keyword::DoubleStrike => self.double_strike,
+            Keyword::Deathtouch => self.deathtouch,
+            Keyword::Lifelink => self.lifelink,
+            Keyword::Defender => self.defender,
+            Keyword::Menace => self.menace,
+            Keyword::Hexproof => self.hexproof,
+            Keyword::Indestructible => self.indestructible,
+            Keyword::Changeling => self.changeling,
+            Keyword::SplitSecond => self.split_second,
+        }
+    }
+
+    /// The present keywords the encoder writes as fact rows
+    /// (`Keyword::FACT_KEYWORDS`), in declaration order.
+    pub(super) fn fact_keywords(&self) -> impl Iterator<Item = Keyword> + '_ {
+        Keyword::FACT_KEYWORDS
+            .into_iter()
+            .filter(|&keyword| self.has(keyword))
     }
 
     /// Evergreen keywords have fixed columns. Other keywords use fact rows.
@@ -2197,14 +2222,10 @@ impl Observation {
         stack_object: &StackObject,
         viewer: PlayerId,
     ) -> StackObjectData {
-        let source_power = game
-            .stack_object_reads(
-                stack_object,
-                Effect::reads_source_power,
-                crate::state::ability::Ability::reads_source_power,
-            )
-            .then_some(stack_object.source_object())
-            .and_then(|object| game.permanent_power_or_lki(object));
+        let source_power =
+            super::effect_execution::stack_object_reads(stack_object, ContextRead::SourcePower)
+                .then_some(stack_object.source_object())
+                .and_then(|object| game.permanent_power_or_lki(object));
         let paid_amount = match stack_object {
             StackObject::ActivatedAbility(a) => a
                 .effects

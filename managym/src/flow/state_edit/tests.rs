@@ -708,7 +708,11 @@ fn quiet_move_preserves_exile_cards_and_defers_an_unattached_aura() {
     let mut game = game();
     let source = put_on_board(&mut game, HERO, "Gleaming Barrier");
     let host = game.permanent_object(source).unwrap();
-    let aura = put_on_board(&mut game, OPPONENT, "Pacifism");
+    // An Aura entering without being cast chooses its object (CR 303.4f), so
+    // this fixture places it quietly and attaches it by hand.
+    let aura = game
+        .scenario_force_battlefield(OPPONENT, "Pacifism", true)
+        .unwrap();
     let aura_card = game
         .state
         .card_of(game.permanent_object(aura).unwrap())

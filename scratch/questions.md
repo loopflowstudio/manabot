@@ -6,7 +6,9 @@
   the same merge among its other Pass 12 work. Coordinate ownership before
   either task lands.
 - **Sync choice.** Keep MTG-622's plan, questions and concept review at the
-  shared scratch paths. The MTG-543 versions are available at `330e73322`.
+  shared scratch paths. The current incoming plan is at
+  `3fe483fe2:scratch/plan.md`. Keep the Bloom Tender checkpoint arm because
+  this checkout omits the paired Kuruk benchmark recipes and helper.
 - **Review Q1 (taken: a)** — conditions and cost reductions converted here,
   not in a follow-up. Alternative: costs here, conditions later (second round
   of token retirements).

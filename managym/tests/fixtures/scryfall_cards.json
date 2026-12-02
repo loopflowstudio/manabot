@@ -15758,5 +15758,363 @@
     "power": "1",
     "toughness": "1",
     "type_line": "Legendary Creature — Homunculus"
+  },
+  "Bloodline Recollector": {
+    "name": "Bloodline Recollector",
+    "mana_cost": "{1}{B}",
+    "type_line": "Creature — Vampire Warlock",
+    "power": "2",
+    "toughness": "2",
+    "keywords": [
+      "Prepared"
+    ],
+    "oracle_text": "At the beginning of each end step, if three or more creatures died this turn, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",
+    "colors": [
+      "B"
+    ]
+  },
+  "Budding Insurgent": {
+    "name": "Budding Insurgent",
+    "mana_cost": "{2}{G}",
+    "type_line": "Creature — Dryad Scout",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [
+      "Vigilance"
+    ],
+    "oracle_text": "Vigilance\nSacrifice this creature: Destroy target artifact or enchantment. If that permanent was a legendary enchantment, draw a card. Activate only as a sorcery.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Chandra, Chill of Compliance": {
+    "name": "Chandra, Chill of Compliance",
+    "mana_cost": "{1}{U}{U}",
+    "type_line": "Legendary Planeswalker — Chandra",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Surveil"
+    ],
+    "oracle_text": "+1: Surveil 1. If you put a noncreature, nonland card into your graveyard this way, put that card into your hand.\n+1: Add {U}. Spend this mana only to cast a noncreature spell.\n−X: Tap target artifact or creature. Put X stun counters on it.\n−6: You get an emblem with \"Whenever you cast a spell, draw a card.\"",
+    "colors": [
+      "U"
+    ],
+    "loyalty": "3"
+  },
+  "Clash of Elements": {
+    "name": "Clash of Elements",
+    "mana_cost": "{1}{U}{R}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Choose target nonland permanent. Its owner may put it on top of their library. If they do, Clash of Elements deals 2 damage to them. If they didn't put the card on top of their library, they put it on the bottom.",
+    "colors": [
+      "R",
+      "U"
+    ]
+  },
+  "Curse-Marred Demon": {
+    "name": "Curse-Marred Demon",
+    "mana_cost": "{2}{R}{R}",
+    "type_line": "Creature — Demon",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Flying",
+      "Trample"
+    ],
+    "oracle_text": "Flying, trample\nWhen this creature enters, search your library for a card, put it into your hand, shuffle, then discard a card at random.",
+    "colors": [
+      "R"
+    ]
+  },
+  "Dark Matter Manipulator": {
+    "name": "Dark Matter Manipulator",
+    "mana_cost": "{B}",
+    "type_line": "Creature — Human Warlock",
+    "power": "1",
+    "toughness": "2",
+    "keywords": [
+      "Mill"
+    ],
+    "oracle_text": "When this creature enters, mill three cards.\nThis creature gets +2/+0 for every seven cards in your graveyard.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Draconic Visitor": {
+    "name": "Draconic Visitor",
+    "mana_cost": "{3}{R}{R}",
+    "type_line": "Creature — Dragon",
+    "power": "5",
+    "toughness": "5",
+    "keywords": [
+      "Flying"
+    ],
+    "oracle_text": "Flying\nIf one or more artifact tokens would be created under your control, that many 5/5 red Dragon creature tokens with flying are created instead.",
+    "colors": [
+      "R"
+    ]
+  },
+  "Enlightened Confidant": {
+    "name": "Enlightened Confidant",
+    "mana_cost": "{1}{W}",
+    "type_line": "Creature — Kor Cleric",
+    "power": "2",
+    "toughness": "1",
+    "keywords": [
+      "Surveil",
+      "Lifelink"
+    ],
+    "oracle_text": "Lifelink\nAt the beginning of your end step, if you gained life this turn, surveil 1. If you put a card with mana value less than or equal to the amount of life you gained this turn into your graveyard this way, put that card into your hand.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Extrapolate the Impossible": {
+    "name": "Extrapolate the Impossible",
+    "mana_cost": "{1}{B}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "You may reveal exactly two cards you own with different names from outside the game. An opponent chooses one of them. You put that card into your hand.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Fblthp, Knows the Way": {
+    "name": "Fblthp, Knows the Way",
+    "mana_cost": "{X}{G}{G}",
+    "type_line": "Legendary Creature — Homunculus Scout",
+    "power": "*",
+    "toughness": "2",
+    "keywords": [
+      "Domain"
+    ],
+    "oracle_text": "Domain — Fblthp's power is equal to the number of basic land types among lands you control.\nWhen Fblthp enters, search your library for up to X basic land cards with different names, reveal them, put them into your hand, then shuffle.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Ghalta the Immovable": {
+    "name": "Ghalta the Immovable",
+    "mana_cost": "{8}{W}",
+    "type_line": "Legendary Creature — Elder Dinosaur",
+    "power": "0",
+    "toughness": "7",
+    "keywords": [],
+    "oracle_text": "This spell costs {X} less to cast, where X is the greatest toughness among creatures you control.\nCreatures you control can attack as though they didn't have defender.\nEach creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Hall of Echoes": {
+    "name": "Hall of Echoes",
+    "mana_cost": "",
+    "type_line": "Land",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "{T}: Add {C}.\n{5}: This land becomes a copy of target creature you control until end of turn. The \"legend rule\" doesn't apply to permanents you control this turn.",
+    "colors": []
+  },
+  "Hapatra, the Desert Fang": {
+    "name": "Hapatra, the Desert Fang",
+    "mana_cost": "{2}{B}{B}{G}",
+    "type_line": "Legendary Creature — Human Cleric",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "When Hapatra enters, for each opponent, put X -1/-1 counters on up to one target creature that player controls, where X is the greatest mana value among cards in your graveyard.",
+    "colors": [
+      "B",
+      "G"
+    ]
+  },
+  "Hexhaven Dueling Arena": {
+    "name": "Hexhaven Dueling Arena",
+    "mana_cost": "",
+    "type_line": "Land",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Prepared"
+    ],
+    "oracle_text": "{T}: Add {C}.\n{2}, {T}: Target creature that attacked this turn becomes prepared. Activate only as a sorcery. (Only creatures with prepare spells can become prepared.)\n{4}, {T}: Target creature becomes prepared.",
+    "colors": []
+  },
+  "Hexhaven Invigorator": {
+    "name": "Hexhaven Invigorator",
+    "mana_cost": "{G}{G}{G}{G}",
+    "type_line": "Creature — Chimera Horror",
+    "power": "6",
+    "toughness": "6",
+    "keywords": [
+      "Vigilance"
+    ],
+    "oracle_text": "Vigilance\nWhenever this creature is dealt damage, you may search your library for up to that many land cards, put them onto the battlefield tapped, then shuffle.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Karn, Argent Defender": {
+    "name": "Karn, Argent Defender",
+    "mana_cost": "{2}",
+    "type_line": "Legendary Artifact Creature — Golem",
+    "power": "1",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "Artifacts and creatures entering the battlefield don't cause abilities to trigger.",
+    "colors": []
+  },
+  "Kindred Judgment": {
+    "name": "Kindred Judgment",
+    "mana_cost": "{5}{W}{W}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Choose a creature type. Destroy all creatures that aren't of the chosen type.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Loot, the Anomaly": {
+    "name": "Loot, the Anomaly",
+    "mana_cost": "{2}{B}",
+    "type_line": "Legendary Creature — Beast Horror",
+    "power": "-2",
+    "toughness": "4",
+    "keywords": [
+      "Threshold"
+    ],
+    "oracle_text": "If Loot's power is negative, he assigns combat damage as though his power were positive.\nThreshold — Sacrifice another creature or planeswalker: Loot gets -2/-0 until end of turn. Activate only if there are seven or more cards in your graveyard.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Prophesied End": {
+    "name": "Prophesied End",
+    "mana_cost": "{1}{W}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Destroy target creature. If it wasn't attacking, its controller draws a card.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Recursive Recruitment": {
+    "name": "Recursive Recruitment",
+    "mana_cost": "{2}{U}{B}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Flashback"
+    ],
+    "oracle_text": "Create two 2/2 colorless Wizard Soldier creature tokens named Cadet. If this spell was cast from a graveyard, put a +1/+1 counter on each of them for every three cards in your graveyard.\nFlashback {6}{U}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "colors": [
+      "B",
+      "U"
+    ]
+  },
+  "Return to the Light Realms": {
+    "name": "Return to the Light Realms",
+    "mana_cost": "{7}{W}{W}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Return all nonland permanent cards from your graveyard to the battlefield.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Rise of the Deathbringer": {
+    "name": "Rise of the Deathbringer",
+    "mana_cost": "{4}{B}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Choose one —\n• Draw cards equal to the greatest power among creatures you control. You lose life equal to the number of cards drawn this way.\n• All creatures get -3/-3 until end of turn.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Seasoned Cryomancer": {
+    "name": "Seasoned Cryomancer",
+    "mana_cost": "{1}{U}{U}",
+    "type_line": "Creature — Human Wizard",
+    "power": "2",
+    "toughness": "2",
+    "keywords": [],
+    "oracle_text": "When this creature enters, draw two cards, then discard two cards. When you discard one or more nonland cards this way, tap up to that many target creatures and put a stun counter on each of them.\n{3}{U}{U}, Exile this card from your graveyard: Draw two cards.",
+    "colors": [
+      "U"
+    ]
+  },
+  "Tam, the Possibility": {
+    "name": "Tam, the Possibility",
+    "mana_cost": "{1}{G}{U}",
+    "type_line": "Legendary Creature — Gorgon Wizard",
+    "power": "2",
+    "toughness": "4",
+    "keywords": [
+      "Proliferate"
+    ],
+    "oracle_text": "Planeswalker spells you cast cost {1} less to cast.\n{W}{U}{B}{R}{G}, {T}: Proliferate X times, where X is the number of planeswalker types among planeswalkers you control. (To proliferate, choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+    "colors": [
+      "G",
+      "U"
+    ]
+  },
+  "Tetsuko Umezawa, Fugitive": {
+    "name": "Tetsuko Umezawa, Fugitive",
+    "mana_cost": "{1}{U}",
+    "type_line": "Legendary Creature — Human Rogue",
+    "power": "1",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "Creatures you control with power or toughness 1 or less can't be blocked.",
+    "colors": [
+      "U"
+    ]
+  },
+  "Variable Chaser": {
+    "name": "Variable Chaser",
+    "mana_cost": "{2}{U}",
+    "type_line": "Creature — Human Wizard",
+    "power": "2",
+    "toughness": "3",
+    "keywords": [
+      "Flying",
+      "Prowess",
+      "Prepared"
+    ],
+    "oracle_text": "Flying, prowess\nThis creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",
+    "colors": [
+      "U"
+    ]
+  },
+  "Whiplash Wordsmith": {
+    "name": "Whiplash Wordsmith",
+    "mana_cost": "{3}{B/R}",
+    "type_line": "Creature — Vampire Sorcerer",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [
+      "Prepared"
+    ],
+    "oracle_text": "This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)\nAs long as an opponent was dealt noncombat damage this turn, this creature has flying and haste.",
+    "colors": [
+      "B",
+      "R"
+    ]
   }
 }

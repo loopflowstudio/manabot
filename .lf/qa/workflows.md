@@ -14,3 +14,8 @@ Read when the change touches Loopflow graphs, skills or QA notes (`.lf/graphs/`,
   process supervised through completion or cleanup. Measurements require the
   Task's scope and resource authority; never create artificial contention to
   test them (see `TESTING.md`).
+- A skill that cites files in another public repository: list its tree once
+  (`gh api 'repos/<owner>/<repo>/git/trees/HEAD?recursive=1' --jq '.tree[].path'`)
+  and check each cited path. For guard commands a guide prescribes, check that
+  each `cargo test` filter and `pytest -k` selector matches real tests (`rg`
+  over the targets) before deciding whether a cold debug build is worth it.

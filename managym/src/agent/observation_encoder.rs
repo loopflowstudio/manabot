@@ -17,13 +17,15 @@ use std::{
 
 use crate::{
     agent::observation::{
-        CardData, CastPermissionData, ContinuousEffectData, EventData, KeywordData, Observation,
-        PermanentData, PlayerData, RestrictedManaData, StackObjectData, StackObjectKindData,
-        TurnData,
+        CardData, CastPermissionData, ContinuousEffectData, EventData, Observation, PermanentData,
+        PlayerData, RestrictedManaData, StackObjectData, StackObjectKindData, TurnData,
     },
     cards::{content_pack::default_content_pack, tokens::name_value},
     flow::turn::{PhaseKind, StepKind},
-    state::mana::{ManaCost, ManaRestriction},
+    state::{
+        card::Keyword,
+        mana::{ManaCost, ManaRestriction},
+    },
 };
 
 // Feature widths. Column indices, names and value encodings live in
@@ -956,27 +958,23 @@ fn facts(obs: &Observation) -> Vec<Fact> {
     }
     for item in &obs.stack_objects {
         // A spell's printed and granted keywords are one fact each.
-        let mut open = item.spell.as_ref().map_or_else(
-            || KeywordData::default().open_keywords(),
-            |s| s.keywords.open_keywords(),
-        );
-        if let Some(granted) = &item.granted_keywords {
-            for (slot, (_, present)) in open.iter_mut().zip(granted.open_keywords()) {
-                slot.1 |= present;
-            }
-        }
-        for (name, present) in open {
-            if present {
-                push(item.stack_object_id, FactKind::Keyword, name_value(name), 1);
+        let printed = item.spell.as_ref().map(|s| &s.keywords);
+        let granted = item.granted_keywords.as_ref();
+        for keyword in Keyword::FACT_KEYWORDS {
+            if printed.is_some_and(|k| k.has(keyword)) || granted.is_some_and(|k| k.has(keyword)) {
+                push(
+                    item.stack_object_id,
+                    FactKind::Keyword,
+                    name_value(keyword.name()),
+                    1,
+                );
             }
         }
     }
     // Counters and open keyword facts on visible cards off the battlefield.
     for card in obs.agent_cards.iter().chain(&obs.opponent_cards) {
-        for (name, present) in card.keywords.open_keywords() {
-            if present {
-                push(card.id, FactKind::Keyword, name_value(name), 1);
-            }
+        for keyword in card.keywords.fact_keywords() {
+            push(card.id, FactKind::Keyword, name_value(keyword.name()), 1);
         }
         for (kind, count) in &card.counters {
             push(
@@ -990,10 +988,8 @@ fn facts(obs: &Observation) -> Vec<Fact> {
     let permanents = || obs.agent_permanents.iter().chain(&obs.opponent_permanents);
     for permanent in permanents() {
         let object = permanent.id;
-        for (name, present) in permanent.keywords.open_keywords() {
-            if present {
-                push(object, FactKind::Keyword, name_value(name), 1);
-            }
+        for keyword in permanent.keywords.fact_keywords() {
+            push(object, FactKind::Keyword, name_value(keyword.name()), 1);
         }
         if permanent.plus1_counters > 0 {
             push(
