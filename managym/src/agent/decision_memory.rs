@@ -12,6 +12,7 @@ use crate::{
     cards::tokens::name_value,
     flow::game::Game,
     state::{
+        ability::DayNight,
         game_object::{ObjectId, PlayerId},
         zone::ZoneType,
     },
@@ -311,6 +312,11 @@ pub struct DecisionContext {
     /// Total, tapped, land, creature, artifact, enchantment, planeswalker, battle.
     pub board_counts: [[u32; 8]; 2],
     pub mana_sources: Vec<Arc<DecisionReference>>,
+    /// Day or night at the choice (CR 730.1); absent while it is neither, so
+    /// records of games without day/night keep their serialized bytes. Kept out
+    /// of the encoded record rows: the current observation carries it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day_night: Option<DayNight>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1109,6 +1115,7 @@ pub(crate) fn capture(
             hand,
             board_counts,
             mana_sources: board,
+            day_night: game.state.turn.day_night,
         },
         response,
         choice,
@@ -1491,6 +1498,71 @@ mod tests {
         assert_eq!(issued.decision_memory.len(), 1);
         assert_eq!(game.decision_memory[0].iter().next().unwrap().count, 1);
         assert_eq!(fork.decision_memory[0].iter().next().unwrap().count, 2);
+    }
+
+    /// Day or night is part of each record's context (CR 730.1): successive
+    /// night choices coalesce, the change from day starts a new record, records
+    /// at neither keep their old bytes, and a fork keeps what was issued.
+    #[test]
+    fn decision_memory_records_day_and_night() {
+        let mut game = game();
+        let neither = pending_pass(&game).unwrap();
+        assert_eq!(neither.record.context.day_night, None);
+        let json = serde_json::to_string(&neither.record).unwrap();
+        assert!(
+            !json.contains("day_night"),
+            "records at neither keep their bytes"
+        );
+        let decoded: DecisionRecord = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, neither.record);
+
+        game.state.turn.day_night = Some(DayNight::Day);
+        let pending = pending_pass(&game);
+        commit(&mut game, pending);
+        game.state.turn.day_night = Some(DayNight::Night);
+        let pending = pending_pass(&game);
+        commit(&mut game, pending);
+        let pending = pending_pass(&game);
+        commit(&mut game, pending);
+        let rows: Vec<_> = game.decision_memory[1]
+            .iter()
+            .map(|row| (row.context.day_night, row.count))
+            .collect();
+        assert_eq!(
+            rows,
+            [(Some(DayNight::Day), 1), (Some(DayNight::Night), 2)],
+            "successive night choices coalesce; the change from day does not"
+        );
+        let night = game.decision_memory[1].iter().last().unwrap().clone();
+        let json = serde_json::to_string(&night).unwrap();
+        assert!(json.contains(r#""day_night":"Night""#));
+        assert_eq!(
+            serde_json::from_str::<DecisionRecord>(&json).unwrap(),
+            night
+        );
+
+        let issued = game.decision_memory[1].clone();
+        let mut fork = game.clone();
+        fork.decision_memory_enabled = true;
+        fork.state.turn.day_night = Some(DayNight::Day);
+        let pending = pending_pass(&fork);
+        commit(&mut fork, pending);
+        assert_eq!(
+            game.decision_memory[1], issued,
+            "the fork leaves the original"
+        );
+        let forked: Vec<_> = fork.decision_memory[1]
+            .iter()
+            .map(|row| row.context.day_night)
+            .collect();
+        assert_eq!(
+            forked,
+            [
+                Some(DayNight::Day),
+                Some(DayNight::Night),
+                Some(DayNight::Day)
+            ]
+        );
     }
 
     #[test]

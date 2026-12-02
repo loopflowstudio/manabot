@@ -7,7 +7,7 @@ must never be refreshed by looking up an appearance in the current game.
 from dataclasses import dataclass
 from functools import cache
 import json
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -64,6 +64,8 @@ class DecisionContext(_Record):
     hand: tuple[UnsignedWord, UnsignedWord]
     board_counts: tuple[BoardCounts, BoardCounts]
     mana_sources: list[DecisionReference]
+    # Absent while it is neither day nor night (CR 730.1).
+    day_night: Literal["Day", "Night"] | None = None
 
 
 class PublicChoice(_Record):

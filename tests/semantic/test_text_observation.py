@@ -2349,6 +2349,30 @@ def test_decision_memory_text_reference_alias_preserves_historical_status() -> N
     assert text.count("historical rules") == 1
 
 
+def test_decision_memory_text_prints_day_and_night_once_set() -> None:
+    from manabot.semantic.text_observation import _memory_lines
+
+    env = managym.Env(seed=0, decision_memory=True)
+    env.reset(Match().to_rust())
+    for _ in range(12):
+        env.step(0)
+    first = read_records(env.observation_for_player(1).decision_memory_json())[0]
+    assert first.context.day_night is None
+    night = first.model_copy(
+        update={
+            "ordinal": 1,
+            "context": first.context.model_copy(update={"day_night": "Night"}),
+        }
+    )
+    again = night.model_copy(update={"ordinal": 2})
+    memory = [first, night, again]
+    text = "\n".join(_memory_lines(memory))
+    lines = [line for line in text.splitlines() if line[:1].isdigit()]
+    assert "time:" not in lines[0]
+    assert "time: night" in lines[1]
+    assert "time:" not in lines[2], "an unchanged time is inherited"
+
+
 def _assert_memory_contexts(text: str, memory: list[DecisionRecord]) -> None:
     """Read the documented changes independently and recover every native value."""
     history = text.split("Decision history, chronological")[1].split(
@@ -2375,10 +2399,13 @@ def _assert_memory_contexts(text: str, memory: list[DecisionRecord]) -> None:
         assert values.pop("actor") == ("You" if record.actor == 1 else "Opponent")
         assert values.pop("count") == str(record.count)
         assert values.pop("span") == f"{record.first_position}..{record.last_position}"
-        for name in ("turn", "phase", "step", "life", "hand", "board", "mana"):
+        for name in ("turn", "phase", "step", "life", "hand", "board", "mana", "time"):
             if name in values:
                 context[name] = values.pop(name)
         native = record.context
+        assert context.get("time") == (
+            native.day_night.lower() if native.day_night else None
+        )
         assert context["turn"] == str(native.turn)
         assert context["phase"] == str(native.phase)
         assert context["step"] == str(native.step)
@@ -3083,9 +3110,7 @@ def test_discard_payment_refuses_opponent_sampling_and_keeps_caster_sampling() -
     assert spell.characteristics is not None
     assert spell.characteristics.name == "Seize the Spoils"
     [exiled] = [
-        card
-        for card in observation.agent_cards
-        if card.zone == managym.ZoneEnum.EXILE
+        card for card in observation.agent_cards if card.zone == managym.ZoneEnum.EXILE
     ]
     assert exiled.characteristics.name == "Lightning Bolt"
 
