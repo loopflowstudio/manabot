@@ -10,10 +10,21 @@ card rows."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from pathlib import Path
+
 from etude.eval.records import Rollup
+from etude.eval.result import Result, Row
 
 from manabot.infra.identity import StrictModel
-from manabot.sim.card_evidence import GameEvidence, Seat
+from manabot.infra.source import source_commit, source_dirty
+from manabot.sim.card_evidence import (
+    CAPTURE_VERSION,
+    EvidenceRef,
+    GameEvidence,
+    Seat,
+    read_evidence,
+)
 from managym.statistics import reduce_cards as count_cards
 
 METRIC_VERSION = "gih-copies-v1"
@@ -133,6 +144,65 @@ def normalize(rows: list[CardGame]) -> CardRows:
     return CardRows(
         plays=list(plays.values()), counts=counts, cards=list(cards.values())
     )
+
+
+def read_trace_evidence(
+    root: Path, trace: Mapping[str, object]
+) -> list[tuple[bytes, EvidenceRef, GameEvidence]]:
+    """Verify each game's evidence from the replay worker's scratch directory.
+
+    Remove each file once read. The worker hands its bytes to Etude as a blob.
+    """
+    references = trace.get("card_evidence")
+    if not isinstance(references, list):
+        raise ValueError("play_cell retained no card evidence; pass card_evidence_dir")
+    games = []
+    for raw in references:
+        ref = EvidenceRef.model_validate(raw)
+        body = (root / ref.path).read_bytes()
+        games.append((body, ref, read_evidence(body, ref)))
+        (root / ref.path).unlink()
+    return games
+
+
+def game_card_tables(
+    ref: EvidenceRef, game: GameEvidence, participants: tuple[str, str]
+) -> dict[str, list[Row]]:
+    """One game's normalized card rows, with evidence and provenance on `card_plays`."""
+    rows = normalize(reduce_cards(game, participants))
+    evidence = {
+        "evidence_sha256": ref.sha256,
+        "evidence_bytes": ref.bytes,
+        "trace_sha256": game.trace_sha256,
+        "replay_sha256": game.replay_sha256,
+        "capture_version": CAPTURE_VERSION,
+        "source_commit": source_commit(),
+        "source_dirty": source_dirty(),
+    }
+    return {
+        "card_plays": [
+            {**play, **evidence, "participant": participants[int(play["seat"] or 0)]}
+            for play in rows.plays
+        ],
+        "card_counts": list(rows.counts),
+        "cards": list(rows.cards),
+    }
+
+
+def trace_card_tables(
+    root: Path, trace: Mapping[str, object], participants: tuple[str, str]
+) -> Result:
+    """Return card tables and blobs from a `play_cell` trace in Etude row order.
+
+    Consumes the files under the call's `card_evidence_dir`.
+    """
+    tables: dict[str, list[Row]] = {}
+    blobs = []
+    for body, ref, game in read_trace_evidence(root, trace):
+        blobs.append(body)
+        for name, rows in game_card_tables(ref, game, participants).items():
+            tables.setdefault(name, []).extend(rows)
+    return Result(tables=tables, blobs=blobs)
 
 
 # ---- Rollups ------------------------------------------------------------------
