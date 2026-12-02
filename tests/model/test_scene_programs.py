@@ -6,6 +6,9 @@ import torch
 from manabot.backends.torch.scene_policy import Encoder, ScenePolicy
 from manabot.scene.input import ProgramRanges
 from manabot.semantic.learning import TOKEN_KINDS
+from manabot.verify.scene_modes import choose, pay
+from manabot.verify.text_observation import priority_root
+from managym._managym import _scene as observe
 
 
 @pytest.mark.parametrize("encoder", ["transformer", "gru", "separate-gru"])
@@ -50,3 +53,34 @@ def test_identity_dropout_removes_whole_lookups_only_while_training() -> None:
     removed = (masked == 0).all(1)
     assert kept.any() and removed.any() and (kept | removed).all()
     torch.testing.assert_close(model.eval().card_identity(indices), full)
+
+
+@pytest.mark.parametrize("encoder", ["transformer", "gru"])
+def test_batch_shares_printed_text_and_preserves_logits_and_gradients(
+    encoder: Encoder,
+) -> None:
+    model = ScenePolicy(32, 4, depth=3, encoder=encoder).eval()
+    env = priority_root(("Opt", "Consider"), ("Island", "Island"))
+    before = observe(env)
+    choose(env, "(Opt)")
+    pay(env)
+    after = observe(env)
+    scalar = [model.prepare(native) for native in (before, after)]
+    together = model.prepare_many([before, after])
+    assert together[0].programs is together[1].programs
+    assert len(together[0].programs.words) < sum(
+        len(scene.programs.words) for scene in scalar
+    )
+    separate = [model(scene) for scene in scalar]
+    batched = model.forward_many(together)
+    torch.testing.assert_close(batched, separate, atol=2e-6, rtol=1e-5)
+
+    def derivative(outputs: list[tuple[torch.Tensor, torch.Tensor]]) -> torch.Tensor:
+        objective = torch.stack(
+            [logits.sum() + value for logits, value in outputs]
+        ).sum()
+        return torch.autograd.grad(objective, model.words.weight)[0]
+
+    torch.testing.assert_close(
+        derivative(batched), derivative(separate), atol=2e-6, rtol=1e-5
+    )
