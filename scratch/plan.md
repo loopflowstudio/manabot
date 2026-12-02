@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–28 are built. Local acceptance and PR #696 results
+Status 2026-12-02. Passes 1–28 are built; Pass 29 is next. Local acceptance and PR #696 results
 are recorded below. The released hook check stays with LOO-1142.
 Choices are marked **[review]**.
 
@@ -136,95 +136,15 @@ Choices are marked **[review]**.
   and `docs/benchmarks/engine-rebuild.md`; the seeded full-verifier sample
   (234.18 wall s, 944.24 CPU-s) is `docs/benchmarks/seeded-verify-plan.json`.
 
-### Pass 23 — Done
-- `68daf5cd3` runs Cargo metadata, nextest and Maturin from `managym/`, records
-  command arguments and working directories, shares the allocation check's
-  Cargo feature with CI, and routes native and Python replay edits to their
-  snapshot witnesses. The three focused tooling files passed 202 tests in
-  51.38 s. Ruff and Actionlint passed.
-- The actual allocation regression passed with the shared CI invocation and
-  with `--no-default-features`. The footprint example passed using `-p managym`
-  (`eff863d26`), which reused the engine build from the allocation check.
-- A disposable Maturin binary wheel reproduced the root-directory compile
-  failure with workspace-local rustflags and built from `managym/`. The mixed
-  PyO3 fixture passed through nextest, Maturin and pytest with both default and
-  workspace-local Cargo settings. With the override, a dev build failure left
-  the existing extension byte-for-byte intact and removed the receipt. The
-  repaired build wrote a receipt.
-- The actual snapshot binding temporarily accepted a malformed signed replay.
-  Nextest passed the native divergence witness, the Python structure witness
-  failed, and the verifier left no receipt. Restoring the check passed one
-  native test and all 37 snapshot tests in 11.482 wall s and wrote a receipt.
-- `b9dcb5734` measures three alternating pairs on the state and TLA edit. The
-  median was 52.11 s seeded versus 59.75 s cold and 239.92 versus 259.65 CPU-s.
-  All six directed tests passed. The hook chose two different seed sources
-  across the three pairs. [Report and raw samples](../docs/benchmarks/worktree-seeding.md)
-
-### Pass 24 — Done
-- `5a9d30ba0` runs the exact allocation regression with `benchmark` through
-  the same nextest and fresh JUnit check in local verification and CI. Both
-  callers rejected a broken assertion, a removed, ignored or renamed witness,
-  a deleted test target, and a report with passes outside the required witness.
-  The repaired fixture passed in both callers and the actual regression passed
-  with the workflow command.
-- A temporary `snapshot.rs` edit accepted an out-of-range forced action. The
-  native replay witness passed, `test_game_snapshot.py` caught the missing
-  rejection, and the verifier left no receipt. The repaired restore and replay
-  sources passed the same base with one native test and 37 Python tests in
-  70.817 wall s. Both temporary source edits were restored.
-- The card check and Engine Budget example checks passed from `managym/` in
-  6.89 s and 8.51 s. The agent guide uses the root uv project for Maturin from
-  the workspace. The verifier tests passed all 106 in 45.49 s, CI selection
-  passed all 77 in 2.89 s, and Ruff and Actionlint passed.
-- `095ce26bf` leads the seeding report with the paired median saving for the
-  state and TLA edit (4.24 wall s and 2.32 CPU-s). The next Ubuntu PR job will
-  supply the Rust job timing for the allocation change. The prior job took
-  601 s against a 480 s budget. The hook reinstall remains with LOO-1142.
-
-### Pass 25 — Done
-
-- `0fbd2a405` adds the exact benchmark-feature allocation check for edits to
-  `managym/src/flow/game.rs` and `managym/state/src/game_object.rs`. Both retain
-  shared rules, Python and card-batch checks. The ordinary state-and-card edit
-  retains its prior selection. Ten focused tests passed in 8.30 s. With the
-  clone implementation as the only edited path, local nextest and the CI command
-  rejected a broken, removed, ignored and renamed witness. Repair passed and
-  wrote a receipt for the same base. Ruff passed.
-- The development guide runs card-batch Rust checks from `managym/`, with an
-  explicit `managym-engine` package for the state-edit tests. The documented
-  filter passed all 23 tests. Both guides link to the atomic extension rebuild
-  in AGENTS.md.
-- PR #696 leads with the paired state-and-TLA savings (4.24 s wall and 2.32 CPU-s,
-  with cold and seeded medians of 59.75 and 52.11 s). It labels 234.18 s as one
-  seeded full-verifier sample and 11.87 to 5.10 s as an unedited checkout
-  comparison. The build-machine section stays in the description. [PR #696](https://github.com/loopflowstudio/manabot/pull/696)
-
-### Pass 26 — Done
-
-- `1e3050b09` selects the exact allocation check from one set of six paths,
-  each covered by a planner test. The ordinary state-and-card plan kept its
-  prior selection. In the real nextest fixture, removing the top manifest's
-  engine benchmark feature left the ordinary rules check green, failed the
-  allocation compile with exit 101, and left no receipt. Restoring the
-  feature wrote a passing receipt on the same base. The scoped verifier on
-  `c5b800819` passed 112 tests in 75.514 wall s end to end (88.39 CPU-s).
-  Ruff lint and format checks passed.
-- `c5b800819` runs the card guide's commands from `managym/` and records CI
-  selection for `verify_plan.py`, `card_tests.py`, and `bench_card_rebuild.py`.
-
-### Pass 27 — Done
-
-- `0aae68aac` runs the checked-in `ci` profile in the verifier and CI with a
-  fresh nextest store per invocation. Shared Cargo and nextest configuration,
-  including the workspace lockfile, selects the allocation witness. In the
-  real executor fixture, the filter exited 4 and the timeout exited 100
-  while the rules and card checks passed. Both left no receipt. Restoring the
-  policy wrote a receipt requiring the allocation test on the same base. A
-  workspace store override produced a passing JUnit elsewhere and left no
-  receipt. A card-only edit ran the LEA test. The CI shell step's reported
-  path supplied the JUnit accepted by the card ownership check. Fifty focused
-  pytest cases, Ruff and Actionlint passed. The repository allocation witness
-  passed in 2.62 wall s (2.52 CPU-s, one-minute load 36.96 at both boundaries).
+### Passes 23–27 — Done
+- `68daf5cd3`, `b9dcb5734`, `5a9d30ba0`, `095ce26bf`, `0fbd2a405`, `1e3050b09`,
+  `c5b800819`, `0aae68aac`: verifier runs Cargo/nextest/Maturin from `managym/`
+  with the checked-in `ci` profile and a fresh nextest store per invocation;
+  exact benchmark-feature allocation witness selected from six paths; snapshot
+  edits route to native and Python witnesses. Each route was checked with a
+  broken fixture (no receipt) and repair (receipt). Paired state+TLA seeding
+  medians 59.75 s cold vs. 52.11 s seeded (saving 4.24 wall s, 2.32 CPU-s).
+  [Report](../docs/benchmarks/worktree-seeding.md)
 
 ### Pass 28 — Done
 
@@ -243,6 +163,28 @@ Choices are marked **[review]**.
   passes, including 20 semantic conformance passes. Earlier canceled runs
   supplied no complete job timing with this step layout.
   [Run 46845060963](https://github.com/loopflowstudio/manabot/actions/runs/46845060963/job/143335408659)
+
+### Pass 29 — Next: keep the allocation check's JUnit in CI
+
+Review 25 (`scratch/concept-review.html`, at `cecbf1d78`) found one mismatch:
+`.github/workflows/ci.yml:96-97` runs `verify_plan.py allocation-check` through
+`execute_rust_check` without the CI output path, so the runner deletes its fresh
+JUnit when the command exits; only `rust-suite` publishes and uploads
+(`ci.yml:105-113`). The reviewer's disposable fixture (nextest 0.9.138, renamed
+`reports/rust-checks.xml`) showed exit 100 with no retained report at HEAD, and
+with report retention enabled a failing report and a distinct passing report.
+
+- Give the allocation step an `id` and pass the same step-output publication
+  the suite uses; upload its path as a separate artifact (e.g.
+  `rust-allocation-junit`) with `if: always() && steps.<id>.outputs.junit != ''`
+  and a present file. **[review]** Choice 1a taken; passed over 1b (one artifact
+  with distinct filenames), which would change the suite artifact's layout read
+  by the card-ownership step.
+- Extend the workflow fixture test: a failed named allocation test leaves its
+  JUnit published; the repaired run publishes a different report; the suite
+  artifact and `card_tests.py` consumer are unchanged.
+- Teaches: whether the extra upload keeps Ubuntu `Rust Tests` under 480 s (last
+  complete run 467 s at `1bdee5612`; record the next PR job's time).
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

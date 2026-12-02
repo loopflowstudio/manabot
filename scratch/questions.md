@@ -224,3 +224,6 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 - Q2 JUnit filename owner → 2a: the shared runner reads `[profile.ci.junit] path` from the workspace nextest config. Passed over 2b (define the name in the runner): duplicates what the profile declares.
 - Finding 3 (complete Rust job timing) → Pass 28; finding 4 (released hook) stays with LOO-1142.
 - Scratch-only pushes have canceled every Rust Tests run since `27f7d276c`; hold pushes until the timing run completes.
+
+## Review 25 (cecbf1d78)
+- Q1 allocation report location → 1a, separate `rust-allocation-junit` artifact. Passed over 1b (one artifact, distinct filenames): changes the suite artifact layout the card-ownership step reads.
