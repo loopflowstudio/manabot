@@ -746,7 +746,7 @@ They can be gathered with live rows using the same layout.
 | `agent_cards`, `opponent_cards` | 60 × 58 (`cards_per_player`) | Cards outside the battlefield and stack |
 | `agent_permanents`, `opponent_permanents` | 256 × 63 (`permanents_per_player`) | Permanents with their characteristics |
 | `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
-| `player_turn_state`, `card_turn_state` | 2 × 18, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
+| `player_turn_state`, `card_turn_state` | 2 × 19, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
 | `relations` | 256 × 52 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
 | `facts` | 2048 × 12 (`facts`) | One row per object and detail of an open vocabulary |
 | `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |

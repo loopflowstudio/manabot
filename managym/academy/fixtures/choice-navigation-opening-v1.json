@@ -251,12 +251,12 @@
           "label": "Cast Man-o'-War"
         }
       ],
-      "digest": "b9b1910fe28f0d07eb04987c4e50526448f2a929300f059ef3f613271561f014",
+      "digest": "dc8b5c995e7cb1fd44a47e928fc7839e35d55da4a0681307d4f74515ad1cbf6a",
       "frame": {
         "protocol": 1,
-        "match_id": "GnAn7yS99EI14CQJDr-iWA",
+        "match_id": "8dHVAY0nG9Sb4dX4oAhTwA",
         "revision": 76,
-        "frame_hash": "a8959b59aebc058ec29680f0f7a326ec47efe11fe7fde2e53dd79e0502c94a0d",
+        "frame_hash": "57eabd945bf504cea29fe26900e4cc9672d6fa04a37d64fdbedc5b9a080bef99",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -1628,7 +1628,8 @@
             "phase": "PRECOMBAT_MAIN",
             "step": "PRECOMBAT_MAIN_STEP",
             "active_player_id": 0,
-            "agent_player_id": 0
+            "agent_player_id": 0,
+            "last_turn_player_id": 1
           },
           "agent": {
             "mana": [
@@ -2796,12 +2797,12 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "5f970d4a13c5b30472299ca1e75d5308a7c3890629428cd413a9b8df870c89ee",
+      "digest": "e1de639371df7a3481a239a47a05503724a04a87dc628cf68f9ed2bcd56ca2fe",
       "frame": {
         "protocol": 1,
-        "match_id": "x_ThYpA2OscFz_D0s44jFw",
+        "match_id": "k1DNdInH9uHg44eMO4OXCA",
         "revision": 60,
-        "frame_hash": "a67209ec973f31f2c04baadcf5cb8ea3aa9c3b88f33cb7538c07ef938a7be874",
+        "frame_hash": "70cbd5e84354055850db1719408a8c54eabbe2c1ecec4e09ace8fe2802449d95",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -4184,7 +4185,8 @@
             "phase": "PRECOMBAT_MAIN",
             "step": "PRECOMBAT_MAIN_STEP",
             "active_player_id": 0,
-            "agent_player_id": 0
+            "agent_player_id": 0,
+            "last_turn_player_id": 1
           },
           "agent": {
             "mana": [
@@ -4941,12 +4943,12 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "e73cfcc6055edc340de0b8c5c3c56b8e92e717865388097be9e0883c160cdee0",
+      "digest": "651c5c467c21c705f95e6c1eb3be37b74a0b04dda28282f27906f47636327dd0",
       "frame": {
         "protocol": 1,
-        "match_id": "Y7XbJqqORXI0Ecp4MEZpbQ",
+        "match_id": "uKoiI-BulXMpRKjnMKZTyQ",
         "revision": 9,
-        "frame_hash": "b77504708e3dfad626d13c104c3f51a826eb8b2c85194283bedc665c5638774f",
+        "frame_hash": "f371b84232922ff44fb3c410ebe68c1acecbbf5294ec1e22f8b2b1307a22cc1f",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -6302,7 +6304,8 @@
             "phase": "ENDING",
             "step": "ENDING_CLEANUP",
             "active_player_id": 0,
-            "agent_player_id": 0
+            "agent_player_id": 0,
+            "last_turn_player_id": 1
           },
           "agent": {
             "mana": [
@@ -6982,12 +6985,12 @@
           "label": "Cast Callous Inspector"
         }
       ],
-      "digest": "e0f8672b77cedc468bdbee52c0a32981e2130bb8cc392216455dbc956ccf4008",
+      "digest": "6c77a776fefe200ba169f0b75405c3b8b87bb872fdaf765fa517c184c59d8cbb",
       "frame": {
         "protocol": 1,
-        "match_id": "9uINOLovR6Cg3oFj9Llp7g",
+        "match_id": "U6Qdu4pamwwv0ozpUU29xw",
         "revision": 7,
-        "frame_hash": "ab4f7c5b45575976d8bd57f7882be2745362e584c3f1b9eca899492b59db24ac",
+        "frame_hash": "8a12ca206c778924bdaa53b694394f138214fd1b4fe858c643ba7704e1af9e06",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -8351,7 +8354,8 @@
             "phase": "COMBAT",
             "step": "COMBAT_DECLARE_BLOCKERS",
             "active_player_id": 1,
-            "agent_player_id": 0
+            "agent_player_id": 0,
+            "last_turn_player_id": 0
           },
           "agent": {
             "mana": [
@@ -9139,12 +9143,12 @@
           "label": "Target Savannah Lions"
         }
       ],
-      "digest": "d70c4d269369e5869b8e217cea596ac7c2d577a767c9c9dce6e8d7f1b0891c2a",
+      "digest": "b6714fdf7012a54240a254938f12527bbdf53a48316097910cc180a46df495ef",
       "frame": {
         "protocol": 1,
-        "match_id": "iRS3QiEnk16zanvN94hKcw",
+        "match_id": "tw2HWnOvW5iUZ4pAer2naA",
         "revision": 96,
-        "frame_hash": "d86de8172665ff3e04996ef9df903c7d2fc5babbc3671b442a910bc0b5d5f4cf",
+        "frame_hash": "de3ce5cd68a056d2e9935a5da380dc39c8bbbd450dd5fa2109f2f57cc2b8611f",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -10554,7 +10558,8 @@
             "phase": "PRECOMBAT_MAIN",
             "step": "PRECOMBAT_MAIN_STEP",
             "active_player_id": 0,
-            "agent_player_id": 0
+            "agent_player_id": 0,
+            "last_turn_player_id": 1
           },
           "agent": {
             "mana": [
