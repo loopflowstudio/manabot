@@ -312,8 +312,8 @@ next: etude launch experiments/tla_trial_template.py --quote
 
 Set the experiment's spending ceiling, quote and launch training, play the
 evaluations locally, and open the report. Training rents `colab-l4-s2`, which
-packs both `MEDIUM` seeds onto one 2-slot Colab L4 as the controls trained;
-any other machine class voids the equal-time objective. To play the
+packs both `MEDIUM` seeds onto one 2-slot Colab L4 as the controls trained.
+The equal-time objective requires this machine class and packing. To play the
 evaluations on rented machines, run `etude launch` again on the same file.
 
 ```sh
@@ -346,8 +346,10 @@ variables, corpus input, machine setup, and extras, and raises `ValueError` if
 | `MEDIUM` | 400 | 50 | `40901`, `40902` | 22 h / $3.00 | 4 | Exploratory screens (add a matched arm to isolate one factor while controls are retained) |
 | `LARGE` | 2,000 | 100 | `40902` | 80 h / $10.00 | 12 | Long-horizon verification (equal-time reading is diagnostic while 1 solo seed meets a packed control) |
 
-The `LARGE` equal-time chart calls out the diagnostic comparison between the
-default solo candidate and the retained two-slot control.
+Every equal-time chart qualifies the comparison as valid only under matching
+training conditions, including machine class and process packing. For example,
+the default solo `LARGE` candidate and the retained two-slot control yield a
+diagnostic reading.
 
 All three presets keep `IterationSchedule(steps=2000, reference_steps=10_000)`,
 so `SMALL` and `MEDIUM` follow the exact rate trajectory of `LARGE`.
@@ -437,8 +439,8 @@ controls without compatible evaluation records. The trial reserves its own
 heuristic and endpoint tournament names. Among included sources that share a
 remaining name, the first declared source supplies the curve for that
 tournament. The chart title lists each omitted experiment and tournament.
-Controls can reference the same archived tournament. Its heuristic version and
-inference precision must agree across those references.
+Register each archived tournament once with its heuristic version and inference
+precision. Control runs reference that entry by experiment and tournament.
 Standing trials score in `float32`. The `tla-v2` `MEDIUM` controls were scored
 against `native-v4` in `bf16`, so the chart title names both precisions. The
 shared `LARGE` control and the `tla-v1` `MEDIUM` controls were scored against
@@ -471,9 +473,9 @@ from one Etude job and policy role.
   and pooled over seeds and deals. Include the equal-update score beside it in
   the written report. Name the comparison and its opponents, and state what
   the matchup measures. Candidate and controls must train on the same machine
-  class (2-slot Colab L4). If the machine class differs,
-  mark the equal-time result void in the experiment's written report. Etude
-  still plots the scheduled comparisons.
+  class (2-slot Colab L4) with matching process packing. If those conditions
+  differ, mark the equal-time result void in the experiment's written report.
+  Etude still plots the scheduled comparisons.
 - **Guards.** Verification claims require every guard to hold.
   - `numerical/rejected_steps == 0` and `numerical/nonfinite_count == 0` over
     the full run.
@@ -534,8 +536,9 @@ from one Etude job and policy role.
     r2://manabot/jobs EXPERIMENT RUN
   ```
 
-  Record each heuristic version, evaluation precision, and the tournaments
-  that scored the run on its `ControlRun`.
+  Register each tournament that scored the run once in `HEURISTIC_ARCHIVE`
+  with its heuristic version and inference precision. Reference it by
+  `(experiment, tournament)` in `ControlRun.heuristic_tournaments`.
 
 - **A promotion PR** updates the settings and `RECIPE_VERSION` in
   `manabot/recipes/tla_trophy.py`. Add the recipe row, guard status and notes

@@ -46,11 +46,13 @@ from manabot.recipes.tla_trophy_cohort import (
     LARGE,
     MEDIUM,
     SMALL,
-    V2_MEDIUM_HEURISTIC,
+    V2_MEDIUM_TOURNAMENTS,
     ControlRun,
     HeuristicEvaluation,
+    HeuristicTournament,
     Preset,
     cohort,
+    heuristic_archive,
 )
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from tests.fixtures.training_records import recording
@@ -893,31 +895,28 @@ def test_report_selects_family_tags_and_only_compatible_heuristic_overlays() -> 
     assert "tla_trophies_colab_500k_v2/w160l8@40902" in large.evals[0].title
 
 
-@pytest.mark.parametrize("reverse", [False, True])
-@pytest.mark.parametrize("change_version", [False, True], ids=["precision", "version"])
-def test_report_rejects_conflicting_archive_scoring(
-    monkeypatch: pytest.MonkeyPatch, reverse: bool, change_version: bool
+def register_heuristic_tournaments(
+    monkeypatch: pytest.MonkeyPatch, *evaluations: HeuristicEvaluation
+) -> tuple[HeuristicTournament, ...]:
+    archive = heuristic_archive(
+        *tla_trophy_cohort.HEURISTIC_ARCHIVE.values(), *evaluations
+    )
+    monkeypatch.setattr(tla_trophy_cohort, "HEURISTIC_ARCHIVE", archive)
+    return tuple(evaluation.key for evaluation in evaluations)
+
+
+def test_reports_share_archive_scoring_across_comparisons(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     selected = cohort(COMPARISON)
-    first, second = selected.medium
-    archive = V2_MEDIUM_HEURISTIC[0]
-    conflicting = (
-        replace(archive, version="native-v3")
-        if change_version
-        else replace(archive, precision="float32")
-    )
-    second = replace(second, heuristic_evaluations=(conflicting,))
-    controls = (second, first) if reverse else (first, second)
-    monkeypatch.setitem(
-        tla_trophy_cohort.COHORTS, COMPARISON, replace(selected, medium=controls)
-    )
+    future = replace(selected, version="tla-next", medium=selected.medium[1:])
+    monkeypatch.setitem(tla_trophy_cohort.COHORTS, future.version, future)
 
-    with pytest.raises(ValueError) as error:
-        tla_control.control_report(NAME, MEDIUM, version=COMPARISON)
-    assert (
-        f"Conflicting heuristic scoring descriptions for {archive.experiment}/{archive.tournament}"
-        in str(error.value)
-    )
+    retained = tla_control.control_report(NAME, MEDIUM, version=COMPARISON)
+    next_report = tla_control.control_report(NAME, MEDIUM, version=future.version)
+    assert retained.include == next_report.include
+    assert retained.evals[0].title == next_report.evals[0].title
+    assert "(float32 candidate, bf16 archive)" in next_report.evals[0].title
 
 
 def test_report_keeps_distinct_archive_scoring_precisions(
@@ -925,10 +924,15 @@ def test_report_keeps_distinct_archive_scoring_precisions(
 ) -> None:
     selected = cohort(COMPARISON)
     first, second = selected.medium
-    archive = replace(
-        V2_MEDIUM_HEURISTIC[0], tournament="float32-held-out", precision="float32"
+    tournaments = register_heuristic_tournaments(
+        monkeypatch,
+        HeuristicEvaluation(
+            second.experiment, "float32-held-out", HEURISTIC_VERSION, "float32"
+        ),
     )
-    second = replace(second, heuristic_evaluations=(*V2_MEDIUM_HEURISTIC, archive))
+    second = replace(
+        second, heuristic_tournaments=(*V2_MEDIUM_TOURNAMENTS, *tournaments)
+    )
     monkeypatch.setitem(
         tla_trophy_cohort.COHORTS, COMPARISON, replace(selected, medium=(first, second))
     )
@@ -946,14 +950,13 @@ def test_mixed_heuristics_keep_both_controls_in_head_to_head(
     retained = cohort(COMPARISON)
     older = cohort("tla-v1").medium[1]
     first = retained.medium[0]
+    tournaments = register_heuristic_tournaments(
+        monkeypatch,
+        HeuristicEvaluation(first.experiment, "older-screen", "native-v3", "float32"),
+    )
     current = replace(
         first,
-        heuristic_evaluations=(
-            HeuristicEvaluation(
-                first.experiment, "older-screen", "native-v3", "float32"
-            ),
-            *first.heuristic_evaluations,
-        ),
+        heuristic_tournaments=(*tournaments, *first.heuristic_tournaments),
     )
     mixed = replace(retained, medium=(current, older))
     monkeypatch.setattr(tla_control, "cohort", lambda version: mixed)
@@ -999,31 +1002,41 @@ def test_report_selects_heuristic_tournaments_by_preset_in_one_experiment(
 ) -> None:
     incumbent = cohort(COMPARISON)
     experiment = "tla-v2-rc"
+    register_heuristic_tournaments(
+        monkeypatch,
+        *(
+            HeuristicEvaluation(experiment, name, HEURISTIC_VERSION, "float32")
+            for name in (
+                "medium-shared",
+                "medium-40901",
+                "medium-40902",
+                "large-shared",
+            )
+        ),
+    )
     medium = tuple(
         replace(
             run,
             experiment=experiment,
             run=f"medium@{run.seed}",
-            heuristic_evaluations=tuple(
-                HeuristicEvaluation(experiment, name, HEURISTIC_VERSION, "float32")
-                for name in ("medium-shared", f"medium-{run.seed}")
+            heuristic_tournaments=(
+                (experiment, "medium-shared"),
+                (experiment, f"medium-{run.seed}"),
             ),
         )
         for run in incumbent.medium
     )
-    large = (
-        replace(
-            incumbent.large[0],
-            experiment=experiment,
-            run="large@40902",
-            heuristic_evaluations=(
-                HeuristicEvaluation(
-                    experiment, "large-shared", HEURISTIC_VERSION, "float32"
-                ),
-            ),
-        ),
+    large = replace(
+        incumbent.large[0],
+        experiment=experiment,
+        run="large@40902",
+        heuristic_tournaments=((experiment, "large-shared"),),
     )
-    promoted = replace(incumbent, medium=medium, large=large)
+    promoted = replace(
+        incumbent,
+        medium=medium,
+        large=(large, replace(large, seed=40901, run="large@40901")),
+    )
     monkeypatch.setattr(tla_control, "cohort", lambda version: promoted)
 
     for preset, tournaments in (
@@ -1042,6 +1055,7 @@ def test_report_selects_heuristic_tournaments_by_preset_in_one_experiment(
         assert report.evals[0].title == (
             "Score against the heuristic (source-tournament context, all scored seeds)"
         )
+        assert "only under matching training conditions" in report.evals[2].title
 
 
 @pytest.fixture
@@ -1164,7 +1178,7 @@ def test_heuristic_context_draws_extra_seed_and_names_colliding_source(
 ) -> None:
     selected = cohort(COMPARISON)
     first, second = selected.medium
-    tournament = V2_MEDIUM_HEURISTIC[0].tournament
+    tournament = first.heuristic_evaluations[0].tournament
     source_job = first.run.split("@", 1)[0]
     other_experiment = "other-screen"
     other_seed = 40904
@@ -1198,7 +1212,8 @@ def test_heuristic_context_draws_extra_seed_and_names_colliding_source(
             experiment=other_experiment,
             run=f"{source_job}@{other_seed}",
             seed=other_seed,
-            heuristic_evaluations=(
+            heuristic_tournaments=register_heuristic_tournaments(
+                monkeypatch,
                 HeuristicEvaluation(
                     other_experiment, tournament, HEURISTIC_VERSION, "tf32"
                 ),
@@ -1292,12 +1307,15 @@ def test_candidate_heuristic_tournaments_name_colliding_control_archive(
         )
     first = replace(
         first,
-        heuristic_evaluations=tuple(
-            HeuristicEvaluation(first.experiment, name, HEURISTIC_VERSION, "bf16")
-            for name in names
+        heuristic_tournaments=register_heuristic_tournaments(
+            monkeypatch,
+            *(
+                HeuristicEvaluation(first.experiment, name, HEURISTIC_VERSION, "bf16")
+                for name in names
+            ),
         ),
     )
-    second = replace(second, heuristic_evaluations=())
+    second = replace(second, heuristic_tournaments=())
     monkeypatch.setitem(
         tla_trophy_cohort.COHORTS, COMPARISON, replace(selected, medium=(first, second))
     )
@@ -1336,23 +1354,11 @@ def test_candidate_heuristic_tournaments_name_colliding_control_archive(
     } == {(run.name, 100), (run.name, 400)}
 
 
-@pytest.mark.parametrize(
-    ("preset", "time_title"),
-    [
-        (MEDIUM, "Score at equal active training time"),
-        (
-            LARGE,
-            "Score at equal active training time "
-            "(diagnostic, default solo candidate vs. two-slot control)",
-        ),
-    ],
-    ids=["medium", "large"],
-)
+@pytest.mark.parametrize("preset", [MEDIUM, LARGE], ids=["medium", "large"])
 def test_page_pools_paired_controls_and_places_only_candidates(
     trial_records: Path,
     monkeypatch: pytest.MonkeyPatch,
     preset: Preset,
-    time_title: str,
 ) -> None:
     directory = trial_records
     monkeypatch.setattr(tla_trial_template, "PRESET", preset)
@@ -1384,7 +1390,9 @@ def test_page_pools_paired_controls_and_places_only_candidates(
         assert not any("-equal-updates-" in name for name in stored)
 
     page = trial_page(directory, expected_coverage, preset=preset)
-    assert page.report.evals[2].title == time_title
+    assert page.report.evals[2].title == (
+        "Score at equal active training time (only under matching training conditions)"
+    )
     # The compiler offers each tournament and its family tag, the fixed
     # deal names, and a handful of panel unions and global choices.
     assert len(page.selections) <= 2 * len(jobs) + 2 * tla_control.ENDPOINT_DEALS + 5

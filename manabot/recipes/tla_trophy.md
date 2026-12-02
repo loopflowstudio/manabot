@@ -18,11 +18,12 @@ Each recipe row names the frozen comparison available at promotion.
 
 ## Comparisons
 
-Each comparison records the control runs with their source revisions,
-heuristic versions, and evaluation precisions. It also records anchor
-checkpoints and combat saturation ceilings. Both presets use the
-`MEDIUM`-derived ceilings. Fresh controls can receive their own comparison
-version while the standing recipe uses the same settings.
+Each comparison records its control runs and their source revisions, its anchor
+checkpoints, and its combat saturation ceilings. Register each archived
+tournament once with its heuristic version and inference precision in
+`HEURISTIC_ARCHIVE`. Control runs reference it by experiment and tournament.
+Both presets use the `MEDIUM`-derived ceilings. Fresh controls can receive their
+own comparison version while the standing recipe uses the same settings.
 
 The `tla-v1` and `tla-v2` `MEDIUM` controls trained on two-slot Colab L4
 instances. Their shared `LARGE` control trained alongside `w64` through

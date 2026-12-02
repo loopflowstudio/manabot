@@ -2,11 +2,14 @@
 
 Pins carry the training clock and content identity, so trial declarations can
 pair checkpoints without opening the control runs or fetching policy weights.
+Control runs reference scoring settings by archived tournament.
 """
 
 from argparse import ArgumentParser
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
+from types import MappingProxyType
 from typing import Literal
 
 from etude.checkpoints import CheckpointRef
@@ -46,6 +49,9 @@ class ControlCheckpoint:
         return f"out/policies/{self.updates:08d}-raw.safetensors"
 
 
+type HeuristicTournament = tuple[str, str]  # (experiment, tournament)
+
+
 @dataclass(frozen=True)
 class HeuristicEvaluation:
     """A stored tournament and its scoring settings."""
@@ -54,6 +60,49 @@ class HeuristicEvaluation:
     tournament: str
     version: str
     precision: EvalPrecision
+
+    @property
+    def key(self) -> HeuristicTournament:
+        return self.experiment, self.tournament
+
+
+def heuristic_archive(
+    *evaluations: HeuristicEvaluation,
+) -> Mapping[HeuristicTournament, HeuristicEvaluation]:
+    """Freeze the scoring settings shared by every comparison."""
+    archive: dict[HeuristicTournament, HeuristicEvaluation] = {}
+    for evaluation in evaluations:
+        previous = archive.setdefault(evaluation.key, evaluation)
+        if previous != evaluation:
+            raise ValueError(
+                "Conflicting heuristic scoring descriptions for "
+                f"{evaluation.experiment}/{evaluation.tournament} "
+                f"({previous.version} in {previous.precision} and "
+                f"{evaluation.version} in {evaluation.precision})"
+            )
+    return MappingProxyType(archive)
+
+
+V1_MEDIUM_TOURNAMENTS = (
+    ("tla_learning_utilization", "tla-util-held-out-32-control"),
+    ("tla_learning_utilization", "tla-util-held-out-extra-128-control-u400"),
+)
+V1_LARGE_TOURNAMENT = (
+    "tla_trophies_colab_500k_v2",
+    "tla-trophies-colab-held-out-32-w160l8",
+)
+V2_MEDIUM_TOURNAMENTS = (
+    ("tla_aligned_bf16", "tla-bf16-held-out-32-screen-ep2"),
+    ("tla_aligned_bf16", "tla-bf16-held-out-extra-128-screen-ep2-u400"),
+)
+
+HEURISTIC_ARCHIVE = heuristic_archive(
+    *(
+        HeuristicEvaluation(*key, "native-v3", "float32")
+        for key in (*V1_MEDIUM_TOURNAMENTS, V1_LARGE_TOURNAMENT)
+    ),
+    *(HeuristicEvaluation(*key, "native-v4", "bf16") for key in V2_MEDIUM_TOURNAMENTS),
+)
 
 
 @dataclass(frozen=True)
@@ -65,7 +114,11 @@ class ControlRun:
     machine: str
     slots: int
     checkpoints: tuple[ControlCheckpoint, ...]
-    heuristic_evaluations: tuple[HeuristicEvaluation, ...] = ()
+    heuristic_tournaments: tuple[HeuristicTournament, ...] = ()
+
+    @property
+    def heuristic_evaluations(self) -> tuple[HeuristicEvaluation, ...]:
+        return tuple(HEURISTIC_ARCHIVE[key] for key in self.heuristic_tournaments)
 
     @property
     def uri(self) -> str:
@@ -115,14 +168,6 @@ class Cohort:
                 )
 
 
-V1_MEDIUM_HEURISTIC = tuple(
-    HeuristicEvaluation("tla_learning_utilization", tournament, "native-v3", "float32")
-    for tournament in (
-        "tla-util-held-out-32-control",
-        "tla-util-held-out-extra-128-control-u400",
-    )
-)
-
 MEDIUM_40901 = ControlRun(
     experiment="tla_learning_utilization",
     run="control@40901",
@@ -130,7 +175,7 @@ MEDIUM_40901 = ControlRun(
     commit="c7209b4711a0",
     machine="Colab L4",
     slots=2,
-    heuristic_evaluations=V1_MEDIUM_HEURISTIC,
+    heuristic_tournaments=V1_MEDIUM_TOURNAMENTS,
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -190,7 +235,7 @@ MEDIUM_40902 = ControlRun(
     commit="c7209b4711a0",
     machine="Colab L4",
     slots=2,
-    heuristic_evaluations=V1_MEDIUM_HEURISTIC,
+    heuristic_tournaments=V1_MEDIUM_TOURNAMENTS,
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -251,14 +296,7 @@ LARGE_40902 = ControlRun(
     commit="82c5d1d1b7cf",
     machine="Colab L4",
     slots=2,
-    heuristic_evaluations=(
-        HeuristicEvaluation(
-            experiment="tla_trophies_colab_500k_v2",
-            tournament="tla-trophies-colab-held-out-32-w160l8",
-            version="native-v3",
-            precision="float32",
-        ),
-    ),
+    heuristic_tournaments=(V1_LARGE_TOURNAMENT,),
     checkpoints=(
         ControlCheckpoint(
             100,
@@ -384,14 +422,6 @@ LARGE_40902 = ControlRun(
 )
 
 
-V2_MEDIUM_HEURISTIC = tuple(
-    HeuristicEvaluation("tla_aligned_bf16", tournament, "native-v4", "bf16")
-    for tournament in (
-        "tla-bf16-held-out-32-screen-ep2",
-        "tla-bf16-held-out-extra-128-screen-ep2-u400",
-    )
-)
-
 V2_MEDIUM_40901 = ControlRun(
     experiment="tla_aligned_bf16",
     run="screen-ep2@40901",
@@ -399,7 +429,7 @@ V2_MEDIUM_40901 = ControlRun(
     commit="19cf5408d24b",
     machine="Colab L4",
     slots=2,
-    heuristic_evaluations=V2_MEDIUM_HEURISTIC,
+    heuristic_tournaments=V2_MEDIUM_TOURNAMENTS,
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -459,7 +489,7 @@ V2_MEDIUM_40902 = ControlRun(
     commit="19cf5408d24b",
     machine="Colab L4",
     slots=2,
-    heuristic_evaluations=V2_MEDIUM_HEURISTIC,
+    heuristic_tournaments=V2_MEDIUM_TOURNAMENTS,
     checkpoints=(
         ControlCheckpoint(
             50,

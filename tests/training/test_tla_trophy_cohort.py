@@ -15,13 +15,15 @@ from manabot.eval.tla_control import ENDPOINT_DEALS, control_evaluations
 from manabot.recipes import tla_trophy, tla_trophy_cohort
 from manabot.recipes.tla_trophy_cohort import (
     COHORTS,
+    HEURISTIC_ARCHIVE,
     LARGE,
     MEDIUM,
     SMALL,
-    V2_MEDIUM_HEURISTIC,
+    V2_MEDIUM_TOURNAMENTS,
     Cohort,
     ControlRun,
     cohort,
+    heuristic_archive,
 )
 from tests.fixtures.training_records import recording
 
@@ -123,10 +125,29 @@ def assert_ledger(ledger: str, cohorts: dict[str, Cohort]) -> None:
 
 def test_ledger_lists_recipe_versions_and_comparison_pins() -> None:
     assert all(
-        run.heuristic_evaluations == V2_MEDIUM_HEURISTIC
+        run.heuristic_tournaments == V2_MEDIUM_TOURNAMENTS
         for run in cohort("tla-v2").medium
     )
     assert_ledger(LEDGER.read_text(), COHORTS)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("change_version", [False, True], ids=["precision", "version"])
+def test_archive_rejects_conflicting_tournament_registration(
+    reverse: bool, change_version: bool
+) -> None:
+    evaluation = HEURISTIC_ARCHIVE[V2_MEDIUM_TOURNAMENTS[0]]
+    conflicting = (
+        replace(evaluation, version="native-v3")
+        if change_version
+        else replace(evaluation, precision="float32")
+    )
+    entries = (conflicting, evaluation) if reverse else (evaluation, conflicting)
+    with pytest.raises(
+        ValueError,
+        match=f"Conflicting heuristic scoring descriptions for {evaluation.experiment}/{evaluation.tournament}",
+    ):
+        heuristic_archive(*entries)
 
 
 def test_three_control_seeds_schedule_without_a_recipe_promotion(
@@ -140,7 +161,7 @@ def test_three_control_seeds_schedule_without_a_recipe_promotion(
             run=f"w384l8@{seed}",
             commit="0123456789ab",
             seed=seed,
-            heuristic_evaluations=(),
+            heuristic_tournaments=(),
         )
         for seed in (101, 102, 103)
     )
