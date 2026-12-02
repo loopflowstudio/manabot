@@ -264,7 +264,10 @@ active field explicitly (including defaults). Older checkpoints that omit
 `attention_qk_norm` load via `ModelConfig.from_checkpoint` with
 `attention_qk_norm=False` (regardless of `world`), and `architecture_identity`
 strips historical default omissions so existing checkpoints keep their
-identity hashes. Enabling either switch preserves parameter shapes and
+identity hashes. A warm start from such a checkpoint must request
+`attention_qk_norm=False`; the default model is refused with
+`pretrained model settings differ from requested arm (attention_qk_norm:
+False -> True)`. Enabling either switch preserves parameter shapes and
 initialization draws and changes the checkpoint's `architecture_identity`;
 readers that predate the switch reject the unknown field. For the exploratory
 result behind the QK normalization and z-loss defaults, see

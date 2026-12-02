@@ -1186,9 +1186,10 @@ def resume_training(
         )
         admit_save_format(saved)
         if counts.learning is None and counts.updates > 0:
+            written_by = saved.record.commit or "unknown"
             raise ValueError(
                 "the save predates recorded learning settings; "
-                "resume from the revision that started the run"
+                f"resume from the revision that started the run ({written_by})"
             )
         if counts.model is not None:
             resume_model(ModelConfig.from_checkpoint(counts.model), settings.model)

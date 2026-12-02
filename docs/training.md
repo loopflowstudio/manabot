@@ -289,8 +289,9 @@ or digest before using it.
 
   - **Pretrained and teacher policies** record the byte SHA-256 and the
     producer experiment, run and update when present. The learner loads the
-    admitted bytes. Input references take the place of worker paths in the
-    saved settings. `path` names the retained copy under the consuming run's
+    admitted bytes. The saved settings omit a supplied `pretrained` or
+    `teacher`; `inputs.pretrained` and `inputs.teacher` hold the references
+    in place of worker paths. `path` names the retained copy under the consuming run's
     `out/inputs/policy-<sha256>.safetensors`. Fetch it with
     `etude fetch RUN NAME`, using `path` as `NAME`. Verify the SHA-256 and use
     that file for `settings.pretrained` or `settings.teacher` when recreating
