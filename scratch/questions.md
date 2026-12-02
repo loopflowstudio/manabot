@@ -210,3 +210,9 @@
   payment offers at all three sizes.
 - Used temporary builds for the function timers, allocation attribution
   and single-change curated comparisons. Section 5 records the results.
+
+## Payment-source measurement
+
+- Used the synced checkout (`ea3efa796`) for the before arm. The sync brought
+  in rules changes after the profile, so the paired measurements use the same
+  engine and catalog apart from the payment-source edit.

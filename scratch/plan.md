@@ -461,14 +461,7 @@ command and the two-state bounded search reproduced their respective digests
 
 #### Optimization slices
 
-1. **Build each mana source once.** Delete the single-caller
-   `permanent_mana_activations` traversal boundary and its second computation
-   of tap and activation eligibility. Keep fixed and activated outputs in
-   their existing order, including the graveyard-exile predicate. Check both
-   default release benchmarks against the source-construction probe above.
-   Check cold priority, activation and bounded search on the Wolfrider and
-   Blossom-Clad boards, and use the debug payment-cache oracle for exact
-   mutations and selected taps.
+1. **Built (`b26bb0d40`).** Fixed taps and activated mana abilities share one eligibility check per permanent. Curated steps retired 1.70% fewer instructions and search 2.86% fewer.
 2. **Allocate candidate storage only for a real exile cost.** The empty
    candidate allocation belongs to MTG-577. Represent an absent charge
    without allocating an `Arc<Vec<ObjectId>>` for each ordinary ability or
@@ -507,6 +500,27 @@ tests. Keep native trivial skipping, all strategic choices, and the observation
 capacities fixed throughout. Reprofile a remaining curated regression after
 the measured changes land. General layer evaluation and color-payment search
 remain follow-ups for `engine-performance`.
+
+#### Payment-source results · 2026-12-02
+
+One paired release run on the synced base `ea3efa796` and `b26bb0d40`.
+The default-feature executables retired 38,326,787,237 → 37,675,474,849
+instructions for steps and 686,616,101,954 → 666,980,879,698 for search.
+Both reproduced the 512-game step digest, all three full score digests above,
+the per-decision action counts and simulation counts, with zero cap hits.
+
+With `--features benchmark`, the `kessig-wolfrider blossom-clad-werewolf
+--sizes 4,8,16 --layers actions,step:resolve,step:choice,step:activate,step:cast,search
+--allocations` run retired 1,065,048,616 → 1,054,413,972 instructions for
+the whole process. All 45 rows matched, including work counters, first
+payment witnesses, allocation counts and bytes. Both arms produced digest
+`b8f1395f36f09b3f0834e2897f16af313fdd98bef889464d2777901333eefab1`.
+Blossom-Clad activation still allocated 561/853/1,436 times at 4/8/16
+producers. Slice 2 targets the empty exile lists within those totals.
+
+The debug payment-cache oracle and the mixed fixed-tap, exile and sacrifice
+payment test passed. All three `bench_states` debug self-tests passed after
+`70f88e2e5` updated the deathtouch assertion to use the keyword query.
 
 ---
 

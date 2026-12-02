@@ -1,5 +1,7 @@
-at: b80f7a48dc7127efc4785c7ff14766011556a6de
+at: 70f88e2e53f6c81bb94b8c64f562f7be3acc34ed
 first:
+  - path: scratch/plan.md
+    why: Card coverage, review findings and measured payment costs
   - path: managym/state/src/ability.rs
     why: Daybound/nightbound, DayNightChanges trigger, new conditions
   - path: managym/state/src/card.rs
@@ -13,6 +15,10 @@ first:
   - path: managym/src/flow/triggers.rs
   - path: managym/src/flow/payment.rs
     why: Graveyard-exile cost for Kessig Wolfrider
+  - path: managym/src/flow/mana.rs
+    why: Fixed and activated mana share per-permanent eligibility
+  - path: managym/src/flow/mana/tests/manual_payment.rs
+    why: Which payments survive tapping or an activation prohibition
   - path: managym/src/flow/resolution.rs
   - path: managym/src/agent/observation.rs
     why: Appended day/night and cards_discarded columns
@@ -24,6 +30,8 @@ first:
   - path: managym/cards/tests/cards/vow.rs
     why: Directed card and interaction tests
   - path: managym/cards/tests/cards/observability.rs
+  - path: managym/examples/bench_states/vow.rs
+    why: Reproducible VOW payment and transformation positions
   - path: academy/ui/src/lib/board/tell.ts
     why: Academy tells day/night changes
 hide:
