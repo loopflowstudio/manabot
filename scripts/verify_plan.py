@@ -35,10 +35,16 @@ class RustCheck:
     target: tuple[str, ...]
     filterset: str
     required_tests: tuple[str, ...] = ()
+    features: tuple[str, ...] = ()
 
     def command(self, *, profile: str = "ci") -> tuple[str, ...]:
         return card_tests.nextest_command(
-            "run", self.package, self.target, self.filterset, profile=profile
+            "run",
+            self.package,
+            self.target,
+            self.filterset,
+            profile=profile,
+            features=self.features,
         )
 
 
@@ -102,8 +108,8 @@ class ExecutedChecks:
     python_files: dict[str, PythonOutcome]
 
 
-def rust_binary(name: str, package: str = "managym") -> RustCheck:
-    return RustCheck(package, ("--test", name), f"binary(={name})")
+def rust_binary(name: str, *, features: tuple[str, ...] = ()) -> RustCheck:
+    return RustCheck("managym", ("--test", name), f"binary(={name})", features=features)
 
 
 def engine_tests(filterset: str, *, required_tests: tuple[str, ...] = ()) -> RustCheck:
@@ -292,6 +298,11 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             )
         elif path.startswith("managym/tests/rules/"):
             rust.add(rust_binary("rules_tests"))
+        elif (
+            path == "managym/tests/content_pack_clone_allocations.rs"
+            and (root / file).is_file()
+        ):
+            rust.add(rust_binary(file.stem, features=("benchmark",)))
         elif re.fullmatch(r"managym/tests/\w+\.rs", path) and (root / path).is_file():
             rust.add(rust_binary(file.stem))
         elif path == "scripts/card_tests.py":
@@ -464,7 +475,9 @@ def execute_plan(
                 str(config),
             )
             print(f"(cd managym && {shlex.join(command)})", flush=True)
-            subprocess.run(command, cwd=root / "managym", env=env, check=True)
+            subprocess.run(
+                command, cwd=root / card_tests.CARGO_WORKSPACE, env=env, check=True
+            )
             tests = card_tests.junit_passes(report)
             if isinstance(check, CardCheck):
                 card_tests.require_card_tests(tests, check.selections)
@@ -568,7 +581,10 @@ def main() -> int:
                                         ]
                                     }
                                     if isinstance(check, CardCheck)
-                                    else {"required_tests": check.required_tests}
+                                    else {
+                                        "features": check.features,
+                                        "required_tests": check.required_tests,
+                                    }
                                 ),
                             }
                             for check in plan.rust

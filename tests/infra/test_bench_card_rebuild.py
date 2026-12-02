@@ -37,6 +37,7 @@ def test_workspace_sample_records_the_target_it_built(
     ) -> str:
         if command != bench.SUITE:
             return run(command, cwd=cwd, env=env)
+        assert cwd == tmp_path / "managym"
         assert env is not None
         target = Path(env["CARGO_TARGET_DIR"])
         assert target == tmp_path / "workspace-target"
@@ -73,7 +74,7 @@ def test_cold_workspace_build_records_compilation_without_test_results(
         command: list[str], *, cwd: Path, env: dict[str, str] | None = None
     ) -> tuple[str, bench.CommandUsage]:
         assert command == bench.SUITE
-        assert cwd == tmp_path
+        assert cwd == tmp_path / "managym"
         assert not target.exists()
         timing.parent.mkdir(parents=True)
         timing.write_text("const UNIT_DATA = [];")
@@ -149,7 +150,11 @@ def test_registered_build_lifecycle(
     def build(
         argv: list[str], *, cwd: Path, env: dict[str, str] | None = None
     ) -> tuple[str, bench.CommandUsage]:
-        assert (argv, cwd, env) == (command, tmp_path, {"CARGO_BUILD_JOBS": "2"})
+        assert (argv, cwd, env) == (
+            command,
+            tmp_path / "managym",
+            {"CARGO_BUILD_JOBS": "2"},
+        )
         assert steps == ["before"]
         steps.append("build")
         if failure != "Cargo did not report timings":
@@ -193,6 +198,66 @@ def test_registered_build_lifecycle(
             }
         ),
     }
+
+
+@pytest.mark.parametrize("configured_target", [False, True])
+def test_seeded_checkout_requires_cargos_target_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, configured_target: bool
+) -> None:
+    monkeypatch.delenv("CARGO_TARGET_DIR", raising=False)
+    monkeypatch.delenv("CARGO_BUILD_TARGET_DIR", raising=False)
+    repo = tmp_path / "repo"
+    workspace = repo / "managym"
+    (workspace / "src").mkdir(parents=True)
+    (workspace / "src/lib.rs").touch()
+    (workspace / "Cargo.toml").write_text(
+        '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n'
+    )
+    if configured_target:
+        config = workspace / ".cargo/config.toml"
+        config.parent.mkdir()
+        config.write_text('[build]\ntarget-dir = "alternate-target"\n')
+    bench.run(["cargo", "generate-lockfile", "--offline"], cwd=workspace)
+    bench.run(["git", "init"], cwd=repo)
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    hook = hooks / "post-checkout"
+    seed = json.dumps(dict(target="managym/target", source="sibling", commit=None))
+    hook.write_text(
+        "#!/bin/sh\n"
+        "mkdir -p managym/target\n"
+        f"printf '%s\\n' '{seed}' > managym/target/.loopflow-seed\n"
+    )
+    hook.chmod(0o700)
+    bench.run(["git", "config", "core.hooksPath", str(hooks)], cwd=repo)
+    bench.run(["git", "add", "."], cwd=repo)
+    bench.run(
+        [
+            "git",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-m",
+            "Benchmark fixture",
+        ],
+        cwd=repo,
+    )
+    tree = tmp_path / "checkout"
+    if configured_target:
+        with (
+            pytest.raises(
+                RuntimeError,
+                match="seeded cohort unavailable: Cargo uses .*managym/alternate-target",
+            ),
+            bench.benchmark_checkout(repo, tree, "HEAD"),
+        ):
+            pytest.fail("benchmark started with a seed outside Cargo's target")
+    else:
+        with bench.benchmark_checkout(repo, tree, "HEAD") as checkout:
+            assert checkout.target == tree / "managym/target"
+    assert not tree.exists()
 
 
 def test_edit_always_starts_from_committed_text(

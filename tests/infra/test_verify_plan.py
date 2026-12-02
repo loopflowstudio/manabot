@@ -265,6 +265,67 @@ def require_nextest() -> None:
         pytest.skip("cargo-nextest is unavailable")
 
 
+@pytest.mark.usefixtures("require_nextest")
+def test_allocation_check_runs_with_its_cargo_feature(
+    checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(checkout / "managym/target"))
+    write_source(
+        checkout,
+        "managym/Cargo.toml",
+        '[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
+        "[features]\nbenchmark = []\n",
+    )
+    path = "managym/tests/content_pack_clone_allocations.rs"
+    source = checkout / path
+    test = (
+        '#[test]\n#[cfg_attr(not(feature = "benchmark"), ignore)]\n'
+        "fn clone_allocations() { assert_eq!(1, 1); }\n"
+    )
+    write_source(checkout, path, test)
+    subprocess.run(
+        ("cargo", "generate-lockfile", "--offline"),
+        cwd=checkout / "managym",
+        check=True,
+    )
+    verify_plan.git(checkout, "add", ".")
+    commit(checkout)
+    base = verify_plan.resolve_revision(checkout, "HEAD")
+    receipt = checkout / ".cache/verify-plan.json"
+
+    ordinary = verify_plan.rust_binary("content_pack_clone_allocations")
+    assert "--features" not in ordinary.command()
+    result = subprocess.run(ordinary.command(), cwd=checkout / "managym", check=False)
+    assert result.returncode == 4
+
+    source.write_text(test.replace("1, 1", "1, 2"))
+    monkeypatch.setattr(
+        verify_plan, "__file__", str(checkout / "scripts/verify_plan.py")
+    )
+    monkeypatch.setattr(sys, "argv", ["verify_plan.py", "plan", "--base", base])
+    assert verify_plan.main() == 0
+    (preview,) = json.loads(capsys.readouterr().out)["rust"]
+    assert preview["features"] == ["benchmark"]
+    (command,) = preview["commands"]
+    assert command[command.index("--features") + 1] == "benchmark"
+
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        verify_plan.run(checkout, base)
+    assert failure.value.returncode == 100
+    assert not receipt.exists()
+
+    source.write_text(test + "// repaired allocation test\n")
+    verify_plan.run(checkout, base)
+    passed = json.loads(receipt.read_text())
+    assert passed["base"] == base
+    assert passed["plan"]["rust"][0]["features"] == ["benchmark"]
+    (executed,) = passed["commands"]
+    assert executed[executed.index("--features") + 1] == "benchmark"
+    assert passed["result"] == "passed"
+
+
 @pytest.mark.parametrize(
     ("paths", "modules"),
     (
@@ -516,7 +577,11 @@ def test_plan_preview_shows_commands_and_rust_requirements(
         checkout, (CARD_TARGET, OBSERVABILITY_TARGET, rules)
     ).rust
     assert preview["rust"] == [
-        {"commands": [list(rules_check.command())], "required_tests": []},
+        {
+            "commands": [list(rules_check.command())],
+            "features": [],
+            "required_tests": [],
+        },
         {
             "commands": [list(card.command())],
             "card_targets": [

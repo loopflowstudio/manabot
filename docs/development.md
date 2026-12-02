@@ -178,9 +178,11 @@ Card-only plans run Rust checks.
 [Card test roots](../managym/cards/tests/cards/README.md#test-roots)
 
 Vector changes select the vector test module, including the required slot-load
-regressions, and Python snapshot and capacity tests. Lockfiles, shared types and
-paths outside the focused mappings add representative rules, conformance and
-Python checks. The full suites run at the CI gate.
+regressions, and Python snapshot and capacity tests. The content-pack clone
+allocation test runs with Cargo's `benchmark` feature, as in CI. The preview
+and passing receipt show the features for each named Rust check. Lockfiles,
+shared types and paths outside the focused mappings add representative rules,
+conformance and Python checks. The full suites run at the CI gate.
 
 Rust checks run first. Before pytest, every plan that selects Python checks
 builds a dev wheel with Maturin in the prepared uv environment. Cargo checks

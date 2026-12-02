@@ -10,10 +10,11 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Literal
+from typing import Literal, TypedDict
 from xml.etree import ElementTree
 
-CARD_ROOT = Path("managym/cards")
+CARGO_WORKSPACE = Path("managym")
+CARD_ROOT = CARGO_WORKSPACE / "cards"
 CARD_PACKAGE = "managym-cards"
 CATALOG_MODULES = {
     "definitions": "catalog",
@@ -76,14 +77,36 @@ class CardTestSelection:
         return f"({binary} & test(/^({names})::/))"
 
 
-def card_test_sources(root: Path) -> dict[str, Path]:
-    manifest = root / CARD_ROOT / "Cargo.toml"
-    metadata = json.loads(
+class CargoTarget(TypedDict):
+    name: str
+    src_path: str
+    kind: list[str]
+    test: bool
+
+
+class CargoPackage(TypedDict):
+    manifest_path: str
+    targets: list[CargoTarget]
+
+
+class CargoMetadata(TypedDict):
+    packages: list[CargoPackage]
+    target_directory: str
+
+
+def cargo_metadata(root: Path, *, env: dict[str, str] | None = None) -> CargoMetadata:
+    return json.loads(
         subprocess.check_output(
             ("cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"),
-            cwd=root / "managym",
+            cwd=root / CARGO_WORKSPACE,
+            env=env,
         )
     )
+
+
+def card_test_sources(root: Path) -> dict[str, Path]:
+    manifest = root / CARD_ROOT / "Cargo.toml"
+    metadata = cargo_metadata(root)
     return {
         target["name"]: Path(os.path.normpath(target["src_path"]))
         for package in metadata["packages"]
@@ -231,12 +254,14 @@ def nextest_command(
     filterset: str,
     *,
     profile: str = "ci",
+    features: tuple[str, ...] = (),
 ) -> tuple[str, ...]:
     options = (
         ("--message-format", "json")
         if action == "list"
         else ("--test-threads", "2", "--no-tests", "fail")
     )
+    cargo_features = ("--features", ",".join(features)) if features else ()
     return (
         "cargo",
         "nextest",
@@ -251,6 +276,7 @@ def nextest_command(
         "none",
         "-p",
         package,
+        *cargo_features,
         *target,
         "-E",
         filterset,

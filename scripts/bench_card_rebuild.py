@@ -30,7 +30,7 @@ if __package__:
 else:
     import card_tests
 
-MANIFEST = "managym/Cargo.toml"
+CARGO_WORKSPACE = card_tests.CARGO_WORKSPACE
 CARDS = card_tests.CARD_PACKAGE
 STATE_SOURCE = "managym/state/src/card.rs"
 FLOW_SOURCE = "managym/src/flow/game.rs"
@@ -46,8 +46,6 @@ CARD_TESTS = {
 }
 MULTI_SET = ("lea", "gtc", "sos")
 CARGO_FLAGS = [
-    "--manifest-path",
-    MANIFEST,
     "--locked",
     "--timings",
     "--message-format=json",
@@ -378,13 +376,8 @@ def verify_test_inventory(
         for arg in (flag, value)
     )
     listing = subprocess.check_output(
-        (
-            *card_tests.card_command("list", selections),
-            "--manifest-path",
-            MANIFEST,
-            *config,
-        ),
-        cwd=tree,
+        (*card_tests.card_command("list", selections), *config),
+        cwd=tree / CARGO_WORKSPACE,
         env=env,
     )
     card_tests.require_card_tests(card_tests.nextest_tests(listing), selections)
@@ -451,7 +444,7 @@ def measure(
         log.seek(0, os.SEEK_END)
         load_before = os.getloadavg()
         start = perf_counter()
-        stdout = run(command, cwd=tree, env=env)
+        stdout = run(command, cwd=tree / CARGO_WORKSPACE, env=env)
         wall = perf_counter() - start
         load_after = os.getloadavg()
         artifacts = cargo_artifacts(tree, stdout)
@@ -900,7 +893,7 @@ def benchmark_checkout(
     add = ["git", "worktree", "add", "--detach", str(tree), revision]
     if cold_hooks is not None:
         add[1:1] = ["-c", f"core.hooksPath={cold_hooks}"]
-    target = tree / Path(MANIFEST).parent / "target"
+    target = tree / CARGO_WORKSPACE / "target"
     try:
         _, checkout = time_command(add, cwd=repo)
         marker = target / ".loopflow-seed"
@@ -912,6 +905,13 @@ def benchmark_checkout(
                 raise RuntimeError(f"post-checkout did not seed {target}")
         elif target.exists():
             raise RuntimeError(f"cold checkout already has {target}")
+        metadata = card_tests.cargo_metadata(tree, env=worktree_build_env())
+        cargo_target = Path(metadata["target_directory"]).resolve()
+        if cargo_target != target.resolve():
+            arm = "seeded" if cold_hooks is None else "cold"
+            raise RuntimeError(
+                f"{arm} cohort unavailable: Cargo uses {cargo_target}, expected {target}"
+            )
         yield WorktreeCheckout(tree, target, seed, add, checkout)
     finally:
         if (tree / ".git").is_file():
@@ -921,8 +921,6 @@ def benchmark_checkout(
 def worktree_build_env() -> dict[str, str]:
     env = {**os.environ, "CARGO_BUILD_JOBS": str(CARGO_JOBS)}
     for name in (
-        "CARGO_TARGET_DIR",
-        "CARGO_BUILD_TARGET_DIR",
         "CARGO_BUILD_BUILD_DIR",
         "CARGO_INCREMENTAL",
         "CARGO_PROFILE_TEST_INCREMENTAL",
@@ -942,7 +940,7 @@ def measure_registered_build(
     timing = target / "cargo-timings/cargo-timing.html"
     timing.unlink(missing_ok=True)
     before = machine_cache(tree, hook, seed)
-    stdout, cargo = time_command(command, cwd=tree, env=env)
+    stdout, cargo = time_command(command, cwd=tree / CARGO_WORKSPACE, env=env)
     if not timing.is_file():
         raise RuntimeError(f"Cargo did not report timings in {target}")
     after = machine_cache(tree, hook, seed)
@@ -1192,8 +1190,6 @@ def compare_python_split(repo: Path, base: str, candidate: str, output: Path) ->
         "develop",
         "--skip-install",
         "--locked",
-        "--manifest-path",
-        MANIFEST,
         "--features",
         "python",
         "--timings",

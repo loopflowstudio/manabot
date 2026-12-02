@@ -41,8 +41,12 @@ uv run --no-project --python 3.13 python scripts/bench_card_rebuild.py \
   --worktrees 9583adf64 --output /tmp/worktree-seeding.json
 ```
 
-The benchmark runs one locked Cargo test at a time with two build jobs. The
-timing adds checkout and Cargo wall time, excluding status probes and cleanup.
+The benchmark runs one locked Cargo test at a time with two build jobs.
+Test inventory and timed builds run from `managym/`, as the verifier does.
+Before a seeded checkout enters the comparison, the benchmark checks that
+Cargo's effective target directory matches the hook's seed. A target override
+that puts Cargo elsewhere makes the cohort unavailable.
+The timing adds checkout and Cargo wall time, excluding status probes and cleanup.
 CPU-s and peak RSS come from the two commands' system `time` reports. The
 receipt records the hook hash, seed source, toolchain, target sizes, cache
 counters and load at command boundaries. The one-minute load ranged from 93 to

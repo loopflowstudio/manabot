@@ -59,7 +59,8 @@ Each arm uses the same source revision, checkout hook and shared sccache.
 The candidate passes `--config profile.test.incremental=true` to Cargo
 for tests. The current profile already enables incremental compilation for
 the `managym-cards` catalog crate. The dev profile stays as shipped in both
-arms.
+arms. The benchmark runs Cargo from `managym/` and requires Cargo's target
+directory to match the hook's seed before recording a seeded sample.
 
 Each first test starts in a separate seeded checkout without
 `debug/incremental`. The state and card case changes a comment at
