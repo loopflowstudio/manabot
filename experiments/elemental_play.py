@@ -33,7 +33,7 @@ from manabot.eval.agents import (
     scalar_players,
 )
 from manabot.eval.behaviour import Play, checkpoint_counts
-from manabot.eval.card_evaluation import trace_card_tables
+from manabot.eval.card_metrics import trace_card_tables
 from manabot.eval.evaluation import attempt_play_counts
 from manabot.eval.match import play_cell
 from manabot.eval.models import EvaluationKey

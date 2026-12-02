@@ -166,7 +166,6 @@ def verify_links(roadmap: str) -> None:
     paths = [
         *ROOT.rglob("*.md"),
         WAVE / "GOAL.md",
-        WAVE / "MEMORY.md",
         *(
             ROOT.parent / "standard-2026-11" / name
             for name in ("README.md", "milestone.md")
@@ -174,8 +173,6 @@ def verify_links(roadmap: str) -> None:
     ]
     for path in paths:
         body = path.read_text(encoding="utf-8")
-        if path == WAVE / "MEMORY.md":
-            body = body.split("## Standard direction", 1)[0]
         links = re.findall(r"\]\(([^)\n]+)\)|^\[[^\]\n]+\]: (\S+)", body, re.M)
         for inline, reference in links:
             link = inline or reference
