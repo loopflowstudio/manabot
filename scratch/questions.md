@@ -47,3 +47,6 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     LOO-1142); PyO3 boundary revisited only after a test-to-Maturin timing (3a);
     verification receipts reused for identical plan, source and runtime in one
     worktree (4a).
+15. **Local verification scope**: default to the merge base with `origin/main`.
+    Widen unknown paths to representative rules, conformance and Python checks.
+    Use the developer's prepared uv environment and rebuilt extension.

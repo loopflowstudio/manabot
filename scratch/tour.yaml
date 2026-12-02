@@ -1,19 +1,23 @@
-at: 7d70236656e8902dcd47be1a516331f140e7927a
+at: a95d01e003807cd92fb4b377c35895ff1c215bdb
 first:
+  - path: docs/development.md
+    why: Worktree setup, local verification and integrated budget checks
   - path: docs/benchmarks/engine-rebuild.md
     why: Profile and crate decisions with comparable measurements
   - path: docs/benchmarks/worktree-seeding.md
     why: Timings, registration checks and reproduction
-  - path: .lf/wave/infrastructure/MEMORY.md
+  - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
-  - path: docs/development.md
-    why: Hook prerequisites, clone receipts and Cargo reuse
+  - path: scripts/verify_plan.py
+    why: Diff selection, serial checks and worktree receipt
   - path: managym/src/extension.rs
     why: Extension entry point retained in release provenance
   - path: managym/Cargo.toml
     why: Shared PyO3 version and the extension feature
   - path: managym/src/agent/vector_env/slots.rs
     why: Shared slot admission with distinct write orders
+  - path: managym/src/python/vector_env_bindings.rs
+    why: Admission rows live through the callback
   - path: managym/src/python/deck_bindings.rs
     why: Deck and format classes keep native method implementations
   - path: scripts/bench_card_rebuild.py
@@ -24,6 +28,8 @@ first:
     why: Wheel validation requires the extension source
   - path: tests/infra/test_bench_card_rebuild.py
     why: Both build commands exercise the same lifecycle
+  - path: tests/infra/test_verify_plan.py
+    why: Scope widening, receipt reuse and invalidation
 hide:
   - path: docs/benchmarks/engine-rebuild.json
     why: Generated Cargo profile samples

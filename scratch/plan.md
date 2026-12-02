@@ -1,9 +1,9 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–5 are built. The second concept review at `be60551d2`
-(`scratch/concept-review.page.html`) confirms Pass 5's fixes, keeps the split,
-profiles and machine decision, and finds two code fixes plus the unbuilt MTG-264
-verification scope. Pass 6 delivers them. Concept review choices are marked **[review]**.
+Status 2026-12-01: Passes 1–6 are built. The second concept review at `be60551d2`
+(`scratch/concept-review.page.html`) confirms Pass 5's fixes and keeps the split,
+profiles and machine decision. Pass 6 addresses its remaining code findings
+and the MTG-264 verification scope. Concept review choices are marked **[review]**.
 
 ## Done when
 
@@ -120,41 +120,15 @@ verification scope. Pass 6 delivers them. Concept review choices are marked **[r
 - `bbb484158`, `308893350`, `64ab260b2`: moved the Python entry point and policy input up while keeping engine-owned deck and format methods in place. Binding-only check and develop medians fell from 9.61 → 1.93 s and 34.90 → 8.54 s. All six state-and-card tests passed with identical Cargo unit counts, and the empty-target comparison built both arms. Example checks, wheel provenance and 164 focused Python tests passed. Strict Clippy and formatting reported existing violations. [Report and receipts](../docs/benchmarks/engine-rebuild.md).
 
 ### Pass 4 — Done
-- Keep three or more Tasks on the M4 Max and stagger overlapping heavy builds. Prepare `mini-heart` for one overflow build at a time before renting. Compare occasional Modal use at USD 0.95184/h against the USD 198/month OVHcloud Advance-2 (208 h/month, plus setup). Keep the build machine section of the PR description through publication. [Infrastructure Wave memory](../.lf/wave/infrastructure/MEMORY.md#rust-build-capacity-mtg-587-2026-12-01)
+- Keep three or more Tasks on the M4 Max and stagger overlapping heavy builds. Prepare `mini-heart` for one overflow build at a time before renting. Compare occasional Modal use at USD 0.95184/h against the USD 198/month OVHcloud Advance-2 (208 h/month, plus setup). Keep the build machine section of the PR description through publication. [Infrastructure Wave memory](../.lf/wave/infra/MEMORY.md#rust-build-capacity-mtg-587-2026-12-01)
 - Pass 1 covers MTG-264's warm-Rust-build work on this Machine. The remaining MTG-264 work is diff-scoped verification. LOO-1142 tracks the upstream hook change.
 
 ### Pass 5 — Done
 - `00e8ade0a`, `b6ce2316c`, `70e0d286d`, `7d7023665`: documented the hook prerequisite and cold fallback, moved the extension entry point into retained source, and consolidated slot loading and benchmark timing. The installed evaluation check exposed a stale read of the retired pilot fingerprint, which the last commit removes.
 - Cargo selected `managym/src/extension.rs` from the unpacked sdist. The macOS arm64 CPython 3.13 dev wheel and both sdists passed release validation with the manabot wheel, and the installed evaluation source hash included the extension entry point. Passed 35 vector Rust tests, the Python-feature and Engine Budget example checks, focused Python infra, conformance and evaluation tests, and the capacity and order regressions against the rebuilt extension. The LOO-1142 reinstall and Ubuntu CI budget remain deferred.
 
-### Pass 6 — Next (review `be60551d2` fixes + MTG-264 verification plan)
-- **Admission scratch lifetime** (review finding 1, choice 1a **[review]**; 1b single
-  staged batch passed over: it changes row ordering and offsets). In
-  `managym/src/python/vector_env_bindings.rs` (`load_slots_into_buffers`, ~line 535)
-  the outer `let mut admission = PackedRows::new(..)` lives to the end of the call,
-  so a large refill holds the admitted batch and the published output together;
-  base freed it before publication. Move the `PackedRows` into the admission
-  callback (borrow only the outcome descriptors it checks) so it drops at the
-  phase boundary, one engine load call kept. Check the out-of-order capacity
-  rejection and retry test with both worker configurations.
-- **`PyPlayerConfig` import** (finding 2): `vector_env_bindings.rs:41` imports it via
-  `bindings`; import from `deck_bindings` on both paths, drop the intermediary
-  re-export, keep the Python class registration and shared type identity.
-- **Diff-scoped verification** (findings 5–6, choice 4a **[review]**; 4b
-  measurement-only receipts passed over: the brief asks for reuse). One script
-  (e.g. `scripts/verify_plan.py`, `plan`/`run`) maps changed paths to Rust
-  `cargo nextest -E` filters and Python test files from the existing validation
-  guidance and test mounts, widens on `Cargo.lock`/`uv.lock`, shared types or
-  unmapped paths, runs Cargo commands serially with `CARGO_BUILD_JOBS=2`, and
-  writes a receipt (tree hash, plan, `.so` digest, interpreter, toolchain,
-  features, profile, elapsed, reused flag) under the worktree's ignored state.
-  An empty filter, failure or interruption leaves no reusable pass. Tests: plan
-  for a slot-admission edit names the Rust slot tests and Python vector snapshot
-  tests; a changed `.so` invalidates reuse. `docs/development.md`: the command,
-  and rerunning Engine Budget on the integrated head after a sibling sync.
-  `select-tests.sh` keeps choosing CI jobs.
-- Teaches: whether the receipt key is tight enough to reuse a pass without
-  hiding an extension rebuild.
+### Pass 6 — Done
+- `278dacc93`, `a95d01e00`: admission owns and drops scratch rows before publication, both bindings import `PyPlayerConfig` from its owner, and `scripts/verify_plan.py` plans and reuses focused checks. The dev wheel rebuilt in 39.30 wall s (170.13 CPU-s), and capacity rejection and retry passed with one and two workers. The pass scoped to these changes ran 2 Rust and 101 Python tests in 9.013 s and reused the receipt in 0.272 s. The receipt tests cover extension replacement, source and environment edits, failed and interrupted checks, and input drift during a check. The developer guide calls for rerunning Engine Budget on the integrated head after a sibling sync.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
