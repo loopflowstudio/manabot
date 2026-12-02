@@ -77,7 +77,7 @@ def test_world_pool_reports_registered_kind_and_fixture() -> None:
         ("Kelp Hollow", "card", True),
         ("Tidal Haven", "back_face", True),
         ("Ragnarok, Divine Deliverance", "meld_result", False),
-        ("Ally", "token", False),
+        ("Ally Token", "token", False),
         ("Emblem — Vivien Reid", "emblem", False),
     ):
         assert (rows[name]["kind"], rows[name]["fixture"]) == (kind, fixture)

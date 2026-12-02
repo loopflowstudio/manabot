@@ -3,7 +3,7 @@
 
 use crate::agent::ability_description::{
     counter_description, effects_description, mana_choices_description, mana_description,
-    pending_trigger_description,
+    pending_trigger_description, token_creation_description,
 };
 use crate::state::ability::LibraryEnd;
 
@@ -584,10 +584,14 @@ impl Game {
                 [Effect::CreateToken {
                     token,
                     count: EffectValue::Fixed(1),
-                    ..
-                }] => Some(format!(
-                    "Create a {}",
-                    default_content_pack().token_noun(token)
+                    tapped,
+                    tapped_and_attacking,
+                }] => Some(token_creation_description(
+                    "a",
+                    false,
+                    token,
+                    *tapped,
+                    *tapped_and_attacking,
                 )),
                 [Effect::PlaceTargetInLibrary { second_from_top }] => Some(if *second_from_top {
                     "Second from the top".into()
@@ -2028,7 +2032,7 @@ mod identity_tests {
     }
 
     /// A resolving mode that creates one token reads "Create a"; one that
-    /// creates several keeps its count.
+    /// creates several keeps its count. Either keeps how the token enters.
     #[test]
     fn a_mode_creating_tokens_names_its_count() {
         use crate::flow::decision::{EffectFrame, SuspendedResolution};
@@ -2050,6 +2054,19 @@ mod identity_tests {
                 modes: vec![
                     vec![Effect::create_tokens("token.goblin_1_1_r", 1)],
                     vec![Effect::create_tokens("token.goblin_1_1_r", 2)],
+                    vec![Effect::CreateToken {
+                        token: "token.goblin_1_1_r".into(),
+                        count: EffectValue::Fixed(1),
+                        tapped_and_attacking: false,
+                        tapped: true,
+                    }],
+                    vec![Effect::CreateToken {
+                        token: "token.goblin_1_1_r".into(),
+                        count: EffectValue::Fixed(1),
+                        tapped_and_attacking: true,
+                        tapped: false,
+                    }],
+                    vec![Effect::create_tokens("token.food", 1)],
                 ],
             },
         });
@@ -2060,6 +2077,18 @@ mod identity_tests {
         assert_eq!(
             game.mode_description(1).as_deref(),
             Some("Create 2 Goblin tokens")
+        );
+        assert_eq!(
+            game.mode_description(2).as_deref(),
+            Some("Create a tapped Goblin token")
+        );
+        assert_eq!(
+            game.mode_description(3).as_deref(),
+            Some("Create a Goblin token tapped and attacking")
+        );
+        assert_eq!(
+            game.mode_description(4).as_deref(),
+            Some("Create a Food token")
         );
     }
 }

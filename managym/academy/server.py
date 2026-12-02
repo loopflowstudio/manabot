@@ -36,7 +36,7 @@ from starlette.websockets import WebSocketState
 
 import managym
 from managym.academy.card_art import card_art
-from managym.academy.card_faces import CardFace, card_faces
+from managym.academy.card_faces import CardFace, NameRequest, card_faces
 from managym.bots import BotDecision, BotPolicy, FlatSearchPolicy, choose_bot
 from managym.decision import (
     Command as SemanticCommand,
@@ -4239,10 +4239,13 @@ async def play_socket(websocket: WebSocket) -> None:
 
 
 @app.get("/api/card-art/credits")
-def card_art_credits(names: list[str] = Query(default=[])) -> Response:
-    return JSONResponse(
-        card_art().credits(names[:1024]), headers={"Cache-Control": "no-store"}
-    )
+def card_art_credits(
+    names: list[str] = Query(default=[]), cards: list[str] = Query(default=[])
+) -> Response:
+    """Credits for art shown: `names` as seen on objects, `cards` as deck entries."""
+    art = card_art()
+    found = art.credits(names[:1024], "object") | art.credits(cards[:1024], "card")
+    return JSONResponse(found, headers={"Cache-Control": "no-store"})
 
 
 def _art_response(path: Path | None) -> Response:
@@ -4256,9 +4259,12 @@ def _art_response(path: Path | None) -> Response:
 
 
 @app.get("/api/card-faces")
-def get_card_faces(names: list[str] = Query(default=[])) -> dict[str, CardFace]:
-    """Printed cost, type line and keywords for names the viewer already sees."""
-    return card_faces(names[:1024])
+def get_card_faces(
+    names: list[str] = Query(default=[]), of: NameRequest = "object"
+) -> dict[str, CardFace]:
+    """Printed cost, type line and keywords for names the viewer already sees,
+    as deck entries (`of=card`) or as objects on the table (`of=object`)."""
+    return card_faces(names[:1024], of)
 
 
 @app.get("/api/card-art/back.jpg")
@@ -4267,8 +4273,10 @@ def card_back() -> Response:
 
 
 @app.get("/api/card-art/{kind}/{slug}.jpg")
-def card_image(kind: Literal["art", "full"], slug: str) -> Response:
-    return _art_response(card_art().image(slug, kind))
+def card_image(
+    kind: Literal["art", "full"], slug: str, of: NameRequest = "object"
+) -> Response:
+    return _art_response(card_art().image(slug, kind, of))
 
 
 @app.get("/api/opponents")

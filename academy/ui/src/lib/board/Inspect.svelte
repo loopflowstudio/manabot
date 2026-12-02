@@ -31,7 +31,7 @@
 
   const face = $derived(cardFace(permanent?.copy_of?.name ?? name));
   const badges: Badge[] = $derived(permanent ? badgesOf(permanent, face, blocks, enteredUnder) :
-    (face?.keywords ?? []).map(keyword => ({ kind: 'ability', label: labelText(keyword) })));
+    (face?.keywords ?? []).map(keyword => ({ kind: 'ability', label: labelText(keyword), printed: true })));
   const abilities = $derived(badges.filter(badge => badge.kind === 'ability' || badge.kind === 'status'));
   const facts = $derived(badges.filter(badge => badge.kind !== 'ability' && badge.kind !== 'status').map(badgeReading).join(' · '));
   const pt = $derived(permanent ? ptProvenance(permanent, face) : null);
@@ -54,7 +54,7 @@
   {#if abilities.length}
     <p class="keywords">
       {#each abilities as badge}
-        <span class:granted={badge.granted} title={badge.source ?? (badge.kind === 'ability' ? 'Printed' : undefined)}>{badge.detail ?? badge.label}{#if badge.source}<small>{' · '}{badge.source}</small>{/if}</span>
+        <span class:granted={badge.granted} title={badge.source ?? (badge.printed ? 'Printed' : undefined)}>{badge.detail ?? badge.label}{#if badge.source}<small>{' · '}{badge.source}</small>{/if}</span>
       {/each}
     </p>
   {/if}

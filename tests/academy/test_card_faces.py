@@ -86,10 +86,37 @@ def test_a_name_several_tokens_share_answers_only_what_they_all_print() -> None:
     assert faces == {"Beast Token": shared, "Beast": shared}
 
 
-def test_a_card_keeps_its_face_when_a_token_shares_its_name() -> None:
+def test_a_name_a_card_and_a_token_share_resolves_by_request() -> None:
+    """Ajani's Pridemate is a {1}{W} card and a costless token. A deck entry
+    is the card; a permanent of that name may be either, or a copy of either,
+    so inspecting one shows only what both print."""
+    with TestClient(server.app) as client:
+        card = client.get(
+            "/api/card-faces", params={"names": ["Ajani's Pridemate"], "of": "card"}
+        ).json()
+        seen = client.get(
+            "/api/card-faces", params={"names": ["Ajani's Pridemate", "Tarmogoyf"]}
+        ).json()
+    assert card["Ajani's Pridemate"]["cost"] == "{1}{W}"
+    assert card["Ajani's Pridemate"]["type_line"] == "Creature — Cat Soldier"
+    assert seen["Ajani's Pridemate"] == {
+        "cost": None,
+        "colors": ["W"],
+        "type_line": None,
+        "keywords": [],
+        "power": 2,
+        "toughness": 2,
+    }
+    # Disa's Tarmogoyf token prints the card's {1}{G}; only the type line differs.
+    assert seen["Tarmogoyf"]["cost"] == "{1}{G}"
+    assert seen["Tarmogoyf"]["type_line"] is None
+
+
+def test_a_card_request_never_answers_a_token() -> None:
     with TestClient(server.app) as client:
         faces = client.get(
-            "/api/card-faces", params={"names": ["Ajani's Pridemate"]}
+            "/api/card-faces", params={"names": ["Cadet", "Ally"], "of": "card"}
         ).json()
-    assert faces["Ajani's Pridemate"]["cost"] == "{1}{W}"
-    assert faces["Ajani's Pridemate"]["type_line"] == "Creature — Cat Soldier"
+        seen = client.get("/api/card-faces", params={"names": ["Cadet"]}).json()
+    assert faces == {}
+    assert seen["Cadet"]["type_line"] == "Token Creature — Wizard Soldier"

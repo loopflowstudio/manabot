@@ -298,6 +298,8 @@ export async function loadTrackerCardFaces(names: readonly string[]): Promise<Re
     try {
       const params = new URLSearchParams();
       for (const name of missing.slice(0, 256)) params.append('names', name);
+      // Deck entries are cards; a token sharing a card's name never answers.
+      params.set('of', 'card');
       const response = await fetch(`/api/card-faces?${params.toString()}`);
       if (response.ok) {
         const fetched = (await response.json()) as Record<string, TrackerCardFace>;

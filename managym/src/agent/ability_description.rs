@@ -1614,6 +1614,29 @@ fn effects_description_in(triggering: TriggerText, effects: &[Effect]) -> String
     }
 }
 
+/// "Create {quantity} [tapped] {noun}[s][ tapped and attacking]": one
+/// wording for every count form, so an entry condition (CR 111.2, 508.4)
+/// is never dropped from a variable count or a single-token mode.
+pub(crate) fn token_creation_description(
+    quantity: &str,
+    plural: bool,
+    token: &str,
+    tapped: bool,
+    tapped_and_attacking: bool,
+) -> String {
+    format!(
+        "Create {quantity} {}{}{}{}",
+        if tapped { "tapped " } else { "" },
+        default_content_pack().token_noun(token),
+        if plural { "s" } else { "" },
+        if tapped_and_attacking {
+            " tapped and attacking"
+        } else {
+            ""
+        },
+    )
+}
+
 /// Exhaustive matching makes new effect vocabulary require a human description.
 /// The internal target-clause cursor is not itself an effect a person chooses.
 fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String> {
@@ -1830,8 +1853,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let emblem = pack.emblem_id(key).and_then(|id| pack.definition(id)).expect("registered emblem");
             format!("Get an emblem with “{}”", emblem.printed.text_box)
         },
-        CreateToken { token, count: EffectValue::Fixed(count), tapped_and_attacking, tapped } => format!("Create {count} {}{}{}{}",if *tapped { "tapped " } else { "" },default_content_pack().token_noun(token),if *count == 1 { "" } else { "s" },if *tapped_and_attacking { " tapped and attacking" } else { "" }),
-        CreateToken { token, count, tapped_and_attacking, .. } => format!("Create X {}s, where X is {}{}",default_content_pack().token_noun(token),value_description(triggering, count),if *tapped_and_attacking { ". They enter tapped and attacking" } else { "" }),
+        CreateToken { token, count: EffectValue::Fixed(count), tapped_and_attacking, tapped } => token_creation_description(&count.to_string(), *count != 1, token, *tapped, *tapped_and_attacking),
+        CreateToken { token, count, tapped_and_attacking, tapped } => format!("{}, where X is {}",token_creation_description("X", true, token, *tapped, *tapped_and_attacking),value_description(triggering, count)),
         GainLife { amount: EffectValue::Fixed(amount) } => format!("You gain {amount} life"),
         GainLife { amount } => format!("You gain life equal to {}", value_description(triggering, amount)),
         Fight { first, second } => format!("{} fights {}", selector_description(triggering, first), selector_description(triggering, second)),
@@ -1899,6 +1922,16 @@ fn copy_description(
             selector_description(triggering, of)
         ),
     };
+    text.push_str(&copy_exceptions_description(triggering, exceptions));
+    text
+}
+
+/// ", except it … and it …" for a copy's exceptions (CR 707.9), or nothing.
+fn copy_exceptions_description(
+    triggering: TriggerText,
+    exceptions: &[CopyException<EffectValue>],
+) -> String {
+    let mut text = String::new();
     for (index, exception) in exceptions.iter().enumerate() {
         // "It …", lowercased after "except".
         let phrase = continuous_description_in(
@@ -1912,6 +1945,31 @@ fn copy_description(
         text.push_str(&phrase[1..]);
     }
     text
+}
+
+/// "create 2 token copies of Cadet, except it …": a proposed copy creation
+/// whose count and exceptions are already resolved. The copied name is the
+/// copiable value a viewer sees on the original (CR 707.2); a nameless one
+/// (a face-down permanent's, CR 708.2) reads as such.
+pub(crate) fn token_copies_description(
+    count: i32,
+    copied_name: &str,
+    exceptions: &[CopyException],
+) -> String {
+    let copies = if count == 1 { "copy" } else { "copies" };
+    let name = if copied_name.is_empty() {
+        "a nameless permanent"
+    } else {
+        copied_name
+    };
+    let exceptions: Vec<CopyException<EffectValue>> = exceptions
+        .iter()
+        .map(|exception| exception.map(|amount| EffectValue::Fixed(*amount)))
+        .collect();
+    format!(
+        "create {count} token {copies} of {name}{}",
+        copy_exceptions_description(TriggerText::symbolic("permanent"), &exceptions)
+    )
 }
 
 /// One sentence for a continuous effect: whom, what, how long.
@@ -2152,6 +2210,40 @@ mod tests {
             colorless
         ))
         .ends_with(" only)"));
+    }
+
+    /// Revenge of the Rats and Dread Summons create tapped tokens for a
+    /// counted X; the entry condition survives every count form.
+    #[test]
+    fn token_creation_keeps_its_entry_condition_in_every_count_form() {
+        let create = |count: EffectValue, tapped: bool, tapped_and_attacking: bool| {
+            effects_description(&[Effect::CreateToken {
+                token: "token.black_rat".into(),
+                count,
+                tapped_and_attacking,
+                tapped,
+            }])
+        };
+        let counted = || EffectValue::GraveyardMatching {
+            base: 0,
+            predicate: CardPredicate::creature(),
+        };
+        assert_eq!(
+            create(counted(), true, false),
+            "Create X tapped Rat tokens, where X is 0 plus the number of creature cards in your graveyard"
+        );
+        assert_eq!(
+            create(counted(), false, true),
+            "Create X Rat tokens tapped and attacking, where X is 0 plus the number of creature cards in your graveyard"
+        );
+        assert_eq!(
+            create(EffectValue::Fixed(1), true, false),
+            "Create 1 tapped Rat token"
+        );
+        assert_eq!(
+            create(EffectValue::Fixed(2), false, true),
+            "Create 2 Rat tokens tapped and attacking"
+        );
     }
 
     #[test]

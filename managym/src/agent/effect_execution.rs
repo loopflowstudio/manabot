@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use crate::{
     agent::{
-        ability_description::{effects_description, mana_description},
+        ability_description::{effects_description, mana_description, token_copies_description},
         continuation::{ContinuationFrame, VisibleReference},
     },
     cards::{
@@ -1147,6 +1147,12 @@ impl<'a> Projection<'a> {
                                 );
                             }
                             self.field("copy exceptions", &(copy, exceptions));
+                            self.summary(|| {
+                                format!(
+                                    "Pending: {}.",
+                                    token_copies_description(*count, &definition.name, exceptions)
+                                )
+                            });
                             self.note(|| {
                                 format!(
                                     "Create {count} token copies of {} with {exceptions:?}",

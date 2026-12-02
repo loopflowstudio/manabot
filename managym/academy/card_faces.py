@@ -8,13 +8,17 @@ value comes from the engine's own card definitions
 (`managym.card_definitions_json`); nothing here is game state. A permanent's
 current power, toughness and continuous effects stay in the frame's projection,
 and the browser asks only for names a viewer already sees, as with card art.
+
+`name_match(name, request)` is the one decision of which definition a name
+means, shared by faces, art images and art credits (`card_art`).
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from functools import cache
 import json
-from typing import Any, TypedDict
+from typing import Any, Literal, NamedTuple, TypedDict
 
 import managym
 
@@ -137,29 +141,88 @@ def shared_face(matches: list[CardFace]) -> CardFace:
     )
 
 
-@cache
-def faces() -> dict[str, CardFace]:
-    """Every defined face by printed name.
+# What a name is asked for. A deck entry (`card`) names the one card of that
+# name (deck entries are never tokens). Anything else (`object`) names
+# whatever a viewer sees by that label: a card, a token, or a copy of either,
+# which takes the copied name (CR 707.2), so neither a name nor a token flag
+# picks one definition when several share the name.
+type NameRequest = Literal["card", "object"]
 
-    A card wins over a token of its name. A name several token definitions
-    share keeps only their common fields, and a retired token name reads the
-    face of the name its definitions carry now.
+
+class NameMatch(NamedTuple):
+    """The printed face and Scryfall printing a request resolves to. An
+    unresolved label answers only what its definitions share and no printing:
+    showing one of them would claim a cost, art and credit it may not have."""
+
+    face: CardFace
+    printing: str | None
+
+
+@dataclass
+class NamedDefinitions:
+    """The definitions sharing one printed name, split by kind."""
+
+    card: NameMatch | None = None
+    tokens: list[NameMatch] = field(default_factory=list)
+
+
+@cache
+def definitions_by_name() -> dict[str, NamedDefinitions]:
+    """Every defined face and its printing by printed name.
+
+    The face table (`card_definitions_json`) and the printing table
+    (`content_pool`) list the same definitions in different orders and share
+    no key, so each is grouped by name and kind. A token printing is kept only
+    for a name one token carries; several are only ever answered together.
+    Back faces and other non-token definitions count with cards; a name's
+    first card wins.
     """
-    cards: dict[str, CardFace] = {}
-    tokens: dict[str, list[CardFace]] = {}
+    faces: dict[tuple[str, bool], list[CardFace]] = {}
     for definition in json.loads(managym.card_definitions_json()):
-        if definition["is_token"]:
-            tokens.setdefault(definition["name"], []).append(face(definition))
+        faces.setdefault((definition["name"], definition["is_token"]), []).append(
+            face(definition)
+        )
+    printings: dict[tuple[str, bool], list[str | None]] = {}
+    for row in managym.content_pool(managym.WORLD_SETUP)["definitions"]:
+        key = (row["registry_name"], row["kind"] == "token")
+        printings.setdefault(key, []).append(row["scryfall_id"])
+    out: dict[str, NamedDefinitions] = {}
+    for (name, is_token), matches in faces.items():
+        ids = printings.get((name, is_token), [])
+        entry = out.setdefault(name, NamedDefinitions())
+        if is_token:
+            printing = ids[0] if len(ids) == 1 else None
+            entry.tokens = [NameMatch(match, printing) for match in matches]
         else:
-            cards.setdefault(definition["name"], face(definition))
-    out = {name: shared_face(matches) for name, matches in tokens.items()}
-    out.update(cards)
-    for old, current in renamed_token_names().items():
-        if current in out:
-            out.setdefault(old, out[current])
+            entry.card = NameMatch(matches[0], next(filter(None, ids), None))
     return out
 
 
-def card_faces(names: list[str]) -> dict[str, CardFace]:
-    known = faces()
-    return {name: known[name] for name in names if name in known}
+def name_match(name: str, request: NameRequest) -> NameMatch | None:
+    """The one match decision behind faces, art and credits.
+
+    A `card` request gets the card of that name. An `object` request gets the
+    definition when only one carries the name, and otherwise (Ajani's
+    Pridemate the card and the token, three Beast Tokens) only the fields they
+    all print, with no printing. A retired token name ("Ally") resolves as the
+    name its definitions carry now; the label itself is unchanged.
+    """
+    known = definitions_by_name()
+    entry = known.get(name)
+    if entry is None and name in renamed_token_names():
+        entry = known.get(renamed_token_names()[name])
+    if entry is None:
+        return None
+    if request == "card":
+        return entry.card
+    matches = ([entry.card] if entry.card else []) + entry.tokens
+    if len(matches) == 1:
+        return matches[0]
+    return NameMatch(shared_face([match.face for match in matches]), None)
+
+
+def card_faces(
+    names: list[str], request: NameRequest = "object"
+) -> dict[str, CardFace]:
+    found = {name: name_match(name, request) for name in names}
+    return {name: match.face for name, match in found.items() if match is not None}

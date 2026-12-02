@@ -628,6 +628,65 @@ fn cr_111_4_rite_of_replication_copies_a_token_name() {
     }
 }
 
+/// With two Doubling Seasons, Rite of Replication's copy waits on the
+/// controller's replacement order. Its pending line names the copy, and
+/// either order makes four new Cadets (CR 616.1, 707.2).
+#[test]
+fn rite_of_replication_pending_copy_names_cadet_in_either_order() {
+    use crate::support::{inspect::card_of, play::cast};
+    use managym::state::game_object::{ObjectKind, Target};
+    use std::collections::BTreeSet;
+
+    for order in [0, 1] {
+        let mut s = five_color_setup(&["Rite of Replication", "Doubling Season"]);
+        // Placed before the Seasons, whose order the direct creation can't ask.
+        let cadet = s
+            .game_mut()
+            .create_token("token.cadet", PlayerId(0))
+            .unwrap();
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        cast(&mut s, "Rite of Replication");
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        assert!(s.choose_target(Target::Permanent(cadet)));
+        let mut pending = Vec::new();
+        for _ in 0..20 {
+            let context = s.game().decision_context(PlayerId(0));
+            let ordering = context
+                .as_ref()
+                .is_some_and(|context| context.stage == "order_replacement");
+            if ordering {
+                pending.extend(context.unwrap().pending);
+                s.step_action(order);
+                continue;
+            }
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. }))
+                .unwrap_or(0);
+            s.step_action(index);
+        }
+        assert!(
+            pending.contains(&"Pending: create 1 token copy of Cadet.".to_owned()),
+            "order {order}: {pending:?}"
+        );
+        let cadets = s.battlefield_permanents_named(0, "Cadet");
+        let distinct: BTreeSet<_> = cadets.iter().copied().collect();
+        assert_eq!((cadets.len(), distinct.len()), (5, 5), "order {order}");
+        for id in cadets {
+            assert_eq!(s.game().state[card_of(&s, id)].kind(), ObjectKind::Token);
+            assert_eq!(s.game().characteristics(id).name, "Cadet");
+        }
+    }
+}
+
 /// With two Doubling Seasons the controller orders the replacements; the
 /// pending creation reads one Soldier token, in the singular.
 #[test]
