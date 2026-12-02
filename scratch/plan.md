@@ -398,45 +398,26 @@ field with an error naming v0.3.x as the last release that reads them (like the
 v1–v8 policy-input drop). The pinned pilot and the hosted released policy need
 re-saving before 0.4.0.
 
-Pass 12 (completed):
+- Pass 12 `f76ec1c48` + `63c8f0e76` (completed): every compatibility path
+  this PR adds carries `# compatibility: remove in 0.4.0 (implicit checkpoint
+  configs)` (or its old-save graph), `tests/infra/test_release.py::
+  test_compatibility_removal_deadlines` fails once `pyproject.toml` reaches a
+  marker's version, `docs/development.md` documents the marker, and the
+  0.4.0 replacement (refuse checkpoints missing any field, naming v0.3.x) is
+  documented. The eval precision profile labels attention in both the native
+  and QK-normalized paths (CI finding f1).
 
-1. Tag every compatibility path this PR adds as one deletable graph removable in
-   0.4.0, using the existing comment form (`managym/src/python/layout_bindings.rs:236`):
-   - old-save resume: `TrainingInputs`, the `legacy_input` branches in
-     `continuation.py`, `legacy_readings` decoding of older saves, the null-readings
-     encoder case, the "save predates recorded learning settings" refusal,
-     `AdmittedSetup.collection` NotRequired;
-   - old-checkpoint load: the `attention_qk_norm=False` fill in
-     `ModelConfig.from_checkpoint`, `HISTORICAL_AGENT_OMISSIONS` /
-     `HISTORICAL_OBSERVATION_OMISSIONS` and `historical_omissions` in
-     `manabot/model/architecture.py`.
-   For the checkpoint graph, the 0.4.0 replacement is refusal: a checkpoint missing
-   any `ModelConfig`/`ObservationConfig` field raises a typed error naming
-   `v0.3.x` as the last release that reads it. Document that in
-   `docs/observation-and-model.md` beside the old-checkpoint paragraph and in
-   `docs/training.md` for old saves.
-2. Enforce the deadline: one machine-readable marker (e.g.
-   `# compatibility: remove in 0.4.0 (<graph name>)`) and a test that reads
-   tracked files and fails when `pyproject.toml`'s version is >= a marker's
-   version. Convert the existing `layout_bindings.rs` 0.4.0 tag to the same
-   marker so it is covered. Document the marker in `docs/development.md`
-   under "Patch-clean main".
-3. Fix CI (review finding f1): `experiments/eval_precision_profile.py` hooks
-   `nn.MultiheadAttention`, but QK-norm attention calls `attend_objects`
-   functionally, so the profile loses its `attention` bucket
-   (`tests/eval/test_eval_precision_profile.py:174`, `KeyError: 'attention'`).
-   Label the attention computation in both paths.
+Verification: the deadline test passed on 0.3.1; a temporary repository's
+Rust marker passed at 0.3.99 and failed with file and line at 0.4.0/0.10.0.
+CPU capture and replay reproduced arena logits with positive attention time,
+QK norm on and off; synthetic CUDA trace test passed (no CUDA hardware).
+When removing the projection in 0.4.0, re-save the pinned pilot and hosted
+policy and verify them with the 0.4.0 reader.
 
 Ship-review questions 1–4 (scope, layout, old-save refusal, receipt) and
-findings f2–f6 were not answered; keep them as built.
+findings f2–f6 were not answered; kept as built.
 
-The deadline test passed on 0.3.1. In a temporary Git repository a tracked
-Rust marker passed at 0.3.99 and failed with its file and line at 0.4.0 and
-0.10.0. When removing the architecture projection, verify the replacement
-pilot and hosted policy with the 0.4.0 reader. Current writers still use
-the layout-v2 hash even when all config fields are explicit.
+## Remaining
 
-CPU capture and replay reproduced the arena logits and reported positive
-attention time with QK normalization both enabled and disabled. The focused
-test found exactly one populated attention scope per layer in each case.
-The synthetic CUDA trace test passed. The run used no CUDA hardware.
+None in scope. Realign (decision pass 1, 2026-12-02): advance. Full CI runs
+on the PR; MTG-650 and the Etude Tasks above carry the deferred work.
