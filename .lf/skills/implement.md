@@ -23,7 +23,8 @@ with `CARGO_BUILD_JOBS=2`. CI runs the full suite. [Card test roots](../../manag
 When moving dependencies between managym crates, also run `cargo check --locked
 --manifest-path managym/Cargo.toml --example bench_search --example
 bench_steps` to catch missing dependencies in the Engine Budget targets.
-Retry only failed checks.
+Run individual failing commands while debugging. To record a passing receipt,
+rerun `scripts/verify_plan.py run` through uv with the original `--base` scope.
 
 For an unreleased integration, run the consumer smoke against the companion
 checkout. When reviewers need to reproduce it from the PR, use a temporary

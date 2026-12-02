@@ -146,6 +146,14 @@ CARD_PACKAGE = "managym-cards"
 CARD_REGISTRATION = (
     "definitions::every_set_file_is_registered_and_every_card_test_file_is_mounted"
 )
+CARD_TEST_CONFIG = {
+    "managym/Cargo.toml",
+    "managym/.config/nextest.toml",
+    ".cargo/config.toml",
+    ".cargo/config",
+    "managym/.cargo/config.toml",
+    "managym/.cargo/config",
+}
 
 
 def mounted_modules(source: Path, prefix: str) -> tuple[str, ...]:
@@ -159,8 +167,24 @@ def mounted_modules(source: Path, prefix: str) -> tuple[str, ...]:
     )
 
 
+def card_test_sources(root: Path) -> dict[str, Path]:
+    metadata = json.loads(
+        subprocess.check_output(
+            ("cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"),
+            cwd=root / "managym",
+        )
+    )
+    return {
+        target["name"]: Path(target["src_path"])
+        for package in metadata["packages"]
+        if Path(package["manifest_path"]) == root / CARD_ROOT / "Cargo.toml"
+        for target in package["targets"]
+        if target["kind"] == ["test"]
+    }
+
+
 def card_checks(
-    root: Path, paths: list[Path], whole_binaries: set[str]
+    root: Path, paths: list[Path], whole_binaries: set[str], *, shared_config: bool
 ) -> tuple[set[RustCheck], tuple[str, ...]]:
     cards = root / CARD_ROOT
     set_owners = {
@@ -168,18 +192,42 @@ def card_checks(
         for source in cards.glob("sets/*/src/lib.rs")
         for name in mounted_modules(source, "../../../src/")
     }
-    mounts: dict[str, set[str]] = defaultdict(set)
+    sources = card_test_sources(root) if (cards / "Cargo.toml").is_file() else {}
+    behavior_tests = cards / "tests/cards"
     test_roots = {
-        target.stem: mounted_modules(target, "cards/")
-        for target in (cards / "tests").glob("*.rs")
+        target: tuple(
+            mount.stem
+            for name in mounted_modules(source, "")
+            if (mount := (source.parent / f"{name}.rs").resolve()).parent
+            == behavior_tests
+        )
+        for target, source in sources.items()
     }
+    targets_by_source: dict[Path, set[str]] = defaultdict(set)
+    for target, source in sources.items():
+        targets_by_source[source].add(target)
+    mounts: dict[str, set[str]] = defaultdict(set)
     for target, declarations in test_roots.items():
         for name in declarations:
             mounts[name].add(target)
 
+    # The registration guard assigns behavior files to set crates. Keep those
+    # obligations when Cargo replaces or disables a target's default source.
+    expected: dict[str, str] = {}
+    for test in behavior_tests.glob("*.rs"):
+        name = test.stem
+        if name in {"definitions", "scryfall"}:
+            expected[name] = "catalog"
+        elif name == "observability":
+            expected[name] = name
+        elif owner := set_owners.get(name):
+            expected[name] = owner
+
     whole = whole_binaries.copy()
     modules: dict[str, set[str]] = defaultdict(set)
-    registration = False
+    all_roots = shared_config
+    affected_roots: set[str] = set()
+    registration = shared_config
     notes = []
     for path in paths:
         parts = path.relative_to(CARD_ROOT).parts
@@ -188,25 +236,36 @@ def card_checks(
         is_set_source = (
             path.suffix == ".rs" and parts[:-1] == ("src",) and name in set_owners
         )
+        active_targets = targets_by_source.get(root / path)
         is_test_root = path.suffix == ".rs" and parts[:-1] == ("tests",)
         is_set_registration = parts[:1] == ("sets",) and parts[2:] == ("src", "lib.rs")
-        if is_card_test or is_set_source:
-            if name in mounts:
-                for target in mounts[name]:
-                    modules[target].add(name)
-            elif is_card_test:
-                registration = True
-                owner = set_owners.get(name)
-                expected = f" (expected tests/{owner}.rs)" if owner else ""
-                notes.append(f"No card test target mounts {path}{expected}")
-            else:
-                whole.add("catalog")
-        elif is_test_root or is_set_registration:
+        if path.name == "Cargo.toml":
             registration = True
-            target = name if is_test_root else parts[1]
-            if target in test_roots:
-                whole.add(target)
-                modules[target].update(test_roots[target])
+            if parts[:1] == ("sets",) and len(parts) == 3:
+                affected_roots.add(parts[1])
+            else:
+                all_roots = True
+        elif is_card_test or is_set_source:
+            targets = mounts.get(name, set())
+            owner = expected.get(name)
+            if owner is not None and owner not in targets:
+                registration = True
+                modules[owner].add(name)
+            for target in targets:
+                modules[target].add(name)
+            if not targets and is_card_test:
+                registration = True
+                hint = f" (expected Cargo target {owner})" if owner else ""
+                notes.append(f"No card test target mounts {path}{hint}")
+            elif not targets and owner is None:
+                whole.add("catalog")
+        elif active_targets or is_test_root or is_set_registration:
+            registration = True
+            target = parts[1] if is_set_registration else name
+            if active_targets:
+                affected_roots.update(active_targets)
+            elif target in test_roots or target in expected.values():
+                affected_roots.add(target)
             elif is_set_registration:
                 whole.add("catalog")
         elif parts[:1] == ("sets",) and len(parts) >= 3:
@@ -216,9 +275,20 @@ def card_checks(
             registration |= parts == ("src", "lib.rs")
             whole.add("catalog")
 
+    if all_roots:
+        affected_roots.update(test_roots)
+        affected_roots.update(expected.values())
+    for name, target in expected.items():
+        if target in affected_roots:
+            modules[target].add(name)
+    for target in affected_roots:
+        modules[target].update(test_roots.get(target, ()))
+        if target in test_roots or modules[target]:
+            whole.add(target)
+
     filters = {target: f"binary(={target})" for target in whole}
     for target, names in modules.items():
-        if target not in filters:
+        if names and target not in filters:
             filters[target] = f"test(/^({'|'.join(sorted(names))})::/)"
     if registration and "catalog" not in whole:
         guard = f"test(={CARD_REGISTRATION})"
@@ -246,10 +316,12 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     cards: list[Path] = []
     card_binaries: set[str] = set()
     wider = []
+    shared_card_config = False
     for path in changed:
         file = Path(path)
         if path.startswith("scratch/") or path == "docs/development.md":
             continue
+        shared_card_config |= path in CARD_TEST_CONFIG
         if file.is_relative_to(CARD_ROOT):
             cards.append(file)
         elif path in {
@@ -302,8 +374,10 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         rust.update(BROAD_RUST)
         python.update(BROAD_PYTHON)
     notes = ()
-    if cards or card_binaries:
-        checks, notes = card_checks(root, cards, card_binaries)
+    if cards or card_binaries or shared_card_config:
+        checks, notes = card_checks(
+            root, cards, card_binaries, shared_config=shared_card_config
+        )
         rust.update(checks)
     return VerificationPlan(
         changed,
@@ -465,7 +539,8 @@ def execute_plan(
         subprocess.run(command, cwd=root / "managym", env=env, check=True)
         commands.append(command)
     python_files: dict[str, PythonOutcome] = {}
-    if plan.python:
+    if extension_command := plan.extension_command():
+        commands.append(build_extension(root, extension_command, env))
         with TemporaryDirectory(prefix="verify-plan-") as temp:
             report = Path(temp) / "pytest.xml"
             command = (*plan.python_command(), "--junitxml", str(report))
@@ -496,11 +571,7 @@ def run(root: Path, base: str | None) -> None:
 
         env = {**os.environ, "CARGO_BUILD_JOBS": "2"}
         env.pop("PYTEST_ADDOPTS", None)
-        commands = []
-        if extension_command := plan.extension_command():
-            commands.append(build_extension(root, extension_command, env))
         executed = execute_plan(root, plan, env)
-        commands.extend(executed.commands)
         if (
             resolve_revision(root, "HEAD") != head
             or checkout_changes(root, head) != initial_changes
@@ -515,7 +586,7 @@ def run(root: Path, base: str | None) -> None:
             "head": head,
             "checkout_changes": initial_changes,
             "plan": asdict(plan),
-            "commands": commands,
+            "commands": executed.commands,
             "python_files": executed.python_files,
             "result": "passed",
             "elapsed_seconds": elapsed,

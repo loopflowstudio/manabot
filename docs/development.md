@@ -151,10 +151,12 @@ implementation pass, use `uv run --no-sync python scripts/verify_plan.py run
 unstaged and non-ignored untracked files.
 
 Card set files and their behavior tests select the mounted module in the card
-test target. An edited test root or set registration selects the owning binary
-and requires the exact catalog registration check plus a runnable test in
-every module the root mounts. The verifier takes the module name from the
-filename stem in each `#[path = "cards/<set>.rs"]` line. The JSON preview groups
+test target. A test-root, set registration or bucket manifest edit selects the
+owning binary. Changes to shared Cargo or nextest configuration select all card
+test roots. These edits require the exact catalog registration check and a
+runnable test in each affected module. The verifier reads mounts from the target
+source Cargo reports and keeps the catalog's set obligations when a manifest
+redirects a target. The JSON preview groups
 each Rust check's commands with its required tests and modules.
 An unmounted card test selects the registration check and prints the missing
 mount. Card-only plans run Rust checks.
@@ -165,15 +167,15 @@ regressions, and Python snapshot and capacity tests. Lockfiles, shared types and
 paths outside the focused mappings add representative rules, conformance and
 Python checks. The full suites run at the CI gate.
 
-Every plan that selects Python checks first builds a dev wheel with Maturin in
-the prepared uv environment. Cargo checks the native build's inputs, including
+Rust checks run first. Before pytest, every plan that selects Python checks
+builds a dev wheel with Maturin in the prepared uv environment. Cargo checks
+the native build's inputs, including
 embedded data, even when the diff contains only Python changes. The runner
 atomically replaces the local extension with the one from the wheel. It runs
 one Cargo command at a time with `CARGO_BUILD_JOBS=2` and two nextest test
 threads. The selected nextest inventory must include each required Rust test
 and at least one runnable test per affected card module in its owning binary.
-This applies to whole-binary and shared filters. Python tests run after Rust
-tests.
+This applies to whole-binary and shared filters.
 
 Each invocation of `run` executes the selected checks and can benefit from
 warm builds. `.cache/verify-plan.json` records the resolved base commit, HEAD,
@@ -182,6 +184,8 @@ each selected Python file's outcome as `passed`, `skipped` or `no-tests`. A file
 with any passing test counts as passed. The runner prints the skipped and
 no-tests paths alongside a passing run. Failed or interrupted runs, empty plans
 and detected Git-visible edits during verification leave no passing receipt.
+You can run individual failing commands while debugging. Rerun the original
+`run` scope with the same `--base` to get a receipt after a fix.
 
 ### Targeted checks
 

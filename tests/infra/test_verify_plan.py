@@ -116,12 +116,28 @@ CARD_SOURCE = "managym/cards/src/lea.rs"
 CARD_TEST = "managym/cards/tests/cards/lea.rs"
 CARD_TARGET = "managym/cards/tests/h_l.rs"
 SET_REGISTRATION = "managym/cards/sets/h_l/src/lib.rs"
+CARD_MANIFEST = "managym/cards/Cargo.toml"
+NEXTEST_CONFIG = "managym/.config/nextest.toml"
 CATALOG_GUARD = verify_plan.RustCheck(
     "managym-cards",
     ("--test", "catalog"),
     f"test(={verify_plan.CARD_REGISTRATION})",
     (verify_plan.CARD_REGISTRATION,),
 )
+
+
+@pytest.fixture
+def card_checkout(checkout: Path) -> Path:
+    (checkout / "managym/Cargo.toml").write_text('[workspace]\nmembers = ["cards"]\n')
+    manifest = checkout / CARD_MANIFEST
+    manifest.parent.mkdir()
+    manifest.write_text('[package]\nname = "managym-cards"\nversion = "0.1.0"\n')
+    library = manifest.parent / "src/lib.rs"
+    library.parent.mkdir()
+    library.touch()
+    verify_plan.git(checkout, "add", ".")
+    commit(checkout)
+    return checkout
 
 
 @pytest.mark.parametrize(
@@ -158,6 +174,7 @@ def test_card_edits_run_the_mounted_target(
         (CARD_TARGET,),
         (CARD_SOURCE, CARD_TEST, CARD_TARGET),
         (SET_REGISTRATION,),
+        ("managym/cards/sets/h_l/Cargo.toml",),
     ),
 )
 def test_card_mount_owners_run_their_binary_and_registration_guard(
@@ -175,9 +192,28 @@ def test_card_mount_owners_run_their_binary_and_registration_guard(
     assert plan.wider == plan.notes == plan.python == ()
 
 
+@pytest.mark.parametrize("path", (CARD_MANIFEST, "managym/Cargo.toml", NEXTEST_CONFIG))
+def test_shared_card_configuration_requires_all_active_roots(path: str) -> None:
+    root = Path(verify_plan.__file__).resolve().parents[1]
+    plan = verify_plan.build_plan(root, (path,))
+    checks = {
+        check.target[1]: check
+        for check in plan.rust
+        if check.package == "managym-cards"
+    }
+    assert set(checks) == verify_plan.card_test_sources(root).keys()
+    assert checks["catalog"].required_tests == (verify_plan.CARD_REGISTRATION,)
+    assert {"lea", "ice"} <= set(checks["h_l"].required_modules)
+    assert checks["tla"].required_modules == ("tla",)
+    assert checks["observability"].required_modules == ("observability",)
+
+
 def test_plan_preview_shows_commands_and_rust_requirements(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    card_checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    checkout = card_checkout
     target = checkout / CARD_TARGET
     target.parent.mkdir(parents=True)
     target.write_text('#[path = "cards/lea.rs"]\nmod lea;\n')
@@ -214,8 +250,9 @@ def test_plan_preview_shows_commands_and_rust_requirements(
 
 
 def test_removing_a_card_mount_checks_registration_without_editing_the_module(
-    checkout: Path,
+    card_checkout: Path,
 ) -> None:
+    checkout = card_checkout
     test_module = checkout / CARD_TEST
     test_module.parent.mkdir(parents=True)
     test_module.write_text("#[test]\nfn lea_test() {}\n")
@@ -319,8 +356,9 @@ def test_card_printings_data_selects_catalog_without_a_python_build(
     assert plan.extension_command() is None
 
 
-def test_embedded_data_diff_attempts_build_before_checks(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("rust_passes", (False, True))
+def test_mixed_plan_checks_rust_before_building_the_extension(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch, rust_passes: bool
 ) -> None:
     path = "content/semantic/current/setups.json"
     data = checkout / path
@@ -331,14 +369,78 @@ def test_embedded_data_diff_attempts_build_before_checks(
     data.write_text("edited contents\n")
     assert verify_plan.changed_paths(checkout, "HEAD") == (path,)
 
-    def fail_build(root: Path, command: tuple[str, ...], env: dict[str, str]) -> None:
-        assert command[:5] == ("uv", "run", "--no-sync", "maturin", "build")
-        raise subprocess.CalledProcessError(101, command)
+    commands: list[tuple[str, ...]] = []
+    plan = verify_plan.build_plan(checkout, (path,))
+    rust_commands = [
+        command
+        for check in plan.rust
+        for command in (
+            (check.command("list"), check.command())
+            if check.needs_inventory
+            else (check.command(),)
+        )
+    ]
 
-    monkeypatch.setattr(verify_plan, "build_extension", fail_build)
-    with pytest.raises(subprocess.CalledProcessError) as failure:
-        verify_plan.run(checkout, "HEAD")
-    assert failure.value.returncode == 101
+    def list_tests(
+        command: tuple[str, ...], *, cwd: Path, env: dict[str, str] | None = None
+    ) -> bytes:
+        if command[0] == "git":
+            return subprocess.check_output(command, cwd=cwd)
+        commands.append(command)
+        return json.dumps(
+            {
+                "rust-suites": {
+                    "engine": {
+                        "testcases": {
+                            name: {
+                                "ignored": False,
+                                "filter-match": {"status": "matches"},
+                            }
+                            for name in verify_plan.VECTOR_SLOT_TESTS
+                        }
+                    }
+                }
+            }
+        ).encode()
+
+    def run_check(
+        command: tuple[str, ...], *, cwd: Path, env: dict[str, str], check: bool
+    ) -> None:
+        commands.append(command)
+        if not rust_passes:
+            raise subprocess.CalledProcessError(101, command)
+        if command[1:3] == ("-m", "pytest"):
+            Path(command[-1]).write_text(
+                '<testsuite><testcase file="tests/env/test_observation.py"/></testsuite>'
+            )
+
+    monkeypatch.setattr(
+        verify_plan,
+        "subprocess",
+        SimpleNamespace(check_output=list_tests, run=run_check),
+    )
+    receipt = checkout / ".cache/verify-plan.json"
+    if not rust_passes:
+        with pytest.raises(subprocess.CalledProcessError) as failure:
+            verify_plan.run(checkout, "HEAD")
+        assert failure.value.returncode == 101
+        assert commands == rust_commands[:1]
+        assert not receipt.exists()
+        return
+
+    def build(
+        root: Path, command: tuple[str, ...], env: dict[str, str]
+    ) -> tuple[str, ...]:
+        commands.append(command)
+        return command
+
+    monkeypatch.setattr(verify_plan, "build_extension", build)
+    verify_plan.run(checkout, "HEAD")
+    assert commands[:-1] == [*rust_commands, plan.extension_command()]
+    assert commands[-1][:-2] == plan.python_command()
+    assert json.loads(receipt.read_text())["commands"] == [
+        list(cmd) for cmd in commands
+    ]
 
 
 @pytest.mark.parametrize(
@@ -415,13 +517,16 @@ def test_required_rust_tests_are_checked_in_the_selected_inventory(
         "cfg_after_path",
         "comment_before_cfg",
         "registration_only",
+        "manifest_remap",
     ),
 )
 def test_each_affected_card_module_must_have_a_runnable_test(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch, edit: str
+    card_checkout: Path, monkeypatch: pytest.MonkeyPatch, edit: str
 ) -> None:
+    checkout = card_checkout
     whole_binary = edit != "shared_filter"
     target = checkout / CARD_TARGET
+    alternate = checkout / "managym/cards/alternate.rs"
     lea = checkout / CARD_TEST
     ice = lea.with_name("ice.rs")
     lea.parent.mkdir(parents=True)
@@ -434,6 +539,10 @@ def test_each_affected_card_module_must_have_a_runnable_test(
         registration.write_text('#[path = "../../../src/lea.rs"]\nmod lea;\n')
     else:
         target.write_text(mounts)
+    if edit == "manifest_remap":
+        registration.parent.mkdir(parents=True)
+        registration.write_text('#[path = "../../../src/lea.rs"]\nmod lea;\n')
+        alternate.write_text('#[path = "tests/cards/ice.rs"]\nmod ice;\n')
     lea.write_text("#[test]\nfn card_test() {}\n")
     ice.write_text(lea.read_text())
     verify_plan.git(checkout, "add", ".")
@@ -454,6 +563,11 @@ def test_each_affected_card_module_must_have_a_runnable_test(
         target.write_text(gated_mounts)
     elif edit == "registration_only":
         registration.write_text(registration.read_text() + "// edit\n")
+    elif edit == "manifest_remap":
+        manifest = checkout / CARD_MANIFEST
+        manifest.write_text(
+            manifest.read_text() + '\n[[test]]\nname = "h_l"\npath = "alternate.rs"\n'
+        )
     else:
         ice.write_text(ice.read_text() + "// edit\n")
         lea.write_text("#[ignore]\n" + lea.read_text())
@@ -475,7 +589,7 @@ def test_each_affected_card_module_must_have_a_runnable_test(
     def list_tests(
         command: tuple[str, ...], *, cwd: Path, env: dict[str, str] | None = None
     ) -> bytes:
-        if command[0] == "git":
+        if command[0] == "git" or command[:2] == ("cargo", "metadata"):
             return subprocess.check_output(command, cwd=cwd)
         commands.append(command)
         if command == CATALOG_GUARD.command("list"):
@@ -484,7 +598,11 @@ def test_each_affected_card_module_must_have_a_runnable_test(
             }
         else:
             tests = {"ice::card_test": False}
-            if "#[cfg(any())]" not in target.read_text():
+            source = alternate if edit == "manifest_remap" else target
+            if (
+                'lea.rs"' in source.read_text()
+                and "#[cfg(any())]" not in source.read_text()
+            ):
                 tests["lea::card_test"] = "#[ignore]" in lea.read_text()
             suites = {
                 "h_l": suite("h_l", tests),
@@ -500,6 +618,13 @@ def test_each_affected_card_module_must_have_a_runnable_test(
     changed = verify_plan.changed_paths(checkout, "HEAD")
     if edit == "registration_only":
         assert changed == (SET_REGISTRATION,)
+    if edit == "manifest_remap":
+        assert changed == (CARD_MANIFEST,)
+        assert verify_plan.card_test_sources(checkout)["h_l"] == alternate
+        guard, directed = verify_plan.build_plan(checkout, (CARD_SOURCE,)).rust
+        assert guard == CATALOG_GUARD
+        assert directed.target == ("--test", "h_l")
+        assert directed.required_modules == ("lea",)
     (card_check,) = (
         check
         for check in verify_plan.build_plan(checkout, changed).rust
@@ -520,7 +645,9 @@ def test_each_affected_card_module_must_have_a_runnable_test(
     assert commands == [*guard_commands, card_check.command("list")]
     assert not receipt.exists()
 
-    if whole_binary:
+    if edit == "manifest_remap":
+        alternate.write_text(mounts.replace('"cards/', '"tests/cards/'))
+    elif whole_binary:
         target.write_text(mounts + "// edit\n")
     else:
         lea.write_text(lea.read_text().removeprefix("#[ignore]\n") + "// edit\n")
