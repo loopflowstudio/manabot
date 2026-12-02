@@ -1,61 +1,55 @@
-at: 3e604c8b78abba355d2269c4ebf1dbef2b183f7f
+at: 1b84a33a8e0816e1518e8dc6a1714e8c22374aba
 first:
   - path: managym/README.md
-    why: Ledger format and offline guard command
+    why: Ledger statuses, test paths and guard commands
   - path: scratch/report.md
-    why: Coverage counts, discovered bugs, and follow-on mechanics
+    why: Coverage counts, first failures and missing mechanics
   - path: managym/tests/fixtures/cr_examples.jsonl
-    why: Rule ordinals, coverage statuses, and scenario paths
-  - path: managym/state/src/card.rs
-    why: Static restrictions, loyalty costs, and layer counts
-  - path: managym/state/src/ability.rs
-    why: Block trigger bindings, attack counts, and card-specific cycling
-  - path: managym/state/src/predicate.rs
-    why: Color exclusion, ability presence, and mana value
-  - path: managym/src/flow/play.rs
-    why: Casting prohibitions and announced values of X
-  - path: managym/src/flow/payment.rs
-    why: Loyalty costs and committed cycling activations
-  - path: managym/src/flow/statics.rs
-    why: Library-top access and effective ability presence
-  - path: managym/src/flow/knowledge.rs
-    why: Public library tops and exact sampling witnesses
-  - path: managym/src/flow/layers.rs
-    why: Layered ability checks and hand-size dependencies
-  - path: managym/src/flow/block_requirements.rs
-    why: Blocker requirements scored alongside attacker requirements
-  - path: managym/src/flow/triggers.rs
-    why: Completed declaration matching and bound combatants
-  - path: managym/src/agent/ability_description.rs
-    why: Text for plain and creature-qualified block triggers
-  - path: managym/cards/src/som.rs
-    why: Linked imprint swaps and target-specific damage
-  - path: managym/cards/src/sth.rs
-    why: Wall of Tears binds its blocked permanent
-  - path: managym/cards/shared/src/lib.rs
-    why: Printed characteristics shared by Tarmogoyf and its named token
-  - path: managym/cards/sets/m/src/lib.rs
-    why: Commander set registration in the split card catalog
+    why: All 278 worked examples in rules order
   - path: managym/tests/rules/cr_examples_ledger.rs
-    why: Entire core scope checked for unresolved rows
+    why: Test registration, issue references and reviewed sections
+  - path: managym/state/src/ability.rs
+    why: Block trigger subjects, counterparts and delayed effects
+  - path: managym/state/src/card.rs
+    why: Static restrictions, loyalty costs and layer counts
+  - path: managym/state/src/predicate.rs
+    why: Color exclusion, ability presence and mana value
+  - path: managym/src/flow/statics.rs
+    why: Static rules indexed by the affected player
+  - path: managym/src/flow/play.rs
+    why: Shared cast admission and permitted values of X
+  - path: managym/src/flow/knowledge.rs
+    why: Library-top evidence for observation and sampling
+  - path: managym/src/agent/observation.rs
+    why: Public and privately visible library cards
+  - path: managym/src/flow/layers.rs
+    why: Ability predicates and hand-size dependencies
+  - path: managym/src/flow/payment.rs
+    why: Locked loyalty costs and cycling activations
+  - path: managym/src/flow/block_requirements.rs
+    why: Block choices satisfying the most combat requirements
+  - path: managym/src/flow/triggers.rs
+    why: Binding a combatant from a completed declaration
+  - path: managym/cards/src/sth.rs
+    why: Wall of Tears remembers the attacker it blocked
+  - path: managym/cards/shared/src/lib.rs
+    why: Characteristics shared by Tarmogoyf and its token
+  - path: managym/cards/tests/cards/bfz.rs
+    why: Void Winnower casting from both seats
   - path: managym/tests/rules/cr_509_blockers.rs
-    why: Occurrence counts, bound combatants, and color at declaration
-  - path: managym/cards/tests/cards/
-    why: Directed scenarios for the registered cards
+    why: Block trigger counts and bound creatures
   - path: managym/tests/rules/cr_704_sba.rs
     why: Maro survival and the tracked state-trigger failure
   - path: conformance/README.md
-    why: Current replay corpus and receipt generation commands
-  - path: managym/tests/semantic_conformance_tests.rs
-    why: Replay inventories and checks against the current catalog
+    why: Current replay corpus and receipt commands
 hide:
   - path: managym/tests/fixtures/scryfall_cards.json
-    why: Scryfall snapshot rows checked by card conformance
+    why: Printing data checked against card definitions
   - path: managym/academy/fixtures/
-    why: Generated openings exercised through the live Command path
+    why: Generated opening positions exercised by Academy tests
   - path: conformance/semantic-kernel-w17-v6/evidence-cr-examples.json
     why: Generated semantic replay digests
   - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-cr-examples.json
-    why: Generated authored match tape and terminal witness
+    why: Recorded commands and terminal witness
   - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-examples.json
-    why: Generated replay parity and viewer projection evidence
+    why: Generated replay and viewer projection evidence

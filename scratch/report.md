@@ -207,6 +207,14 @@ files passed. Workspace formatting still reports existing differences in
 other files. The Rust diff changes only comments, so the existing recordings
 remain valid.
 
+## Compression checks
+
+All 23 distinct focused Rust checks passed, including the 278-row ledger
+guard, both exhaustive blocker-solver comparisons, and the cast, activation,
+delayed-trigger and library-knowledge regressions. Void Winnower's scenario
+checked that its controller can cast the same even-cost creature it prohibits
+for the opponent. Formatting passed for all edited Rust files.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under
