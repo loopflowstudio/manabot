@@ -101,7 +101,10 @@ def test_announced_prepared_spell_asks_for_its_own_target() -> None:
     pay(env)
     stacked = observe(env)
     (arrow,) = stacked.arrows
-    assert arrow.source == stacked.about and arrow.instruction == body
+    assert (
+        arrow.source == stacked.about
+        and stacked.rows[arrow.source].programs[0][slice(*arrow.span)] == body
+    )
     assert arrow.target == choosing.offers[target].focus[0]
     resolve(env)
     assert columns(observe(env), 1)["life"] == 19
@@ -171,7 +174,7 @@ def test_lower_copy_program_reaches_counter_or_pass(
 ) -> None:
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(seed)
-        policy = ScenePolicy(32, 4)
+        policy = ScenePolicy(32, 4).eval()
     readings = []
     for scene in copy_pair:
         _, copy = spells(scene)
@@ -180,9 +183,12 @@ def test_lower_copy_program_reaches_counter_or_pass(
         # lower spell's effect text at an otherwise identical priority choice.
         cards = position.row_cards.clone()
         cards[copy] = 0
-        isolated = replace(position, row_cards=cards)
+        text = position.row_text.clone()
+        slots = (position.text_row == copy).nonzero().flatten()
+        text[slots[len(scene.rows[copy].programs) :]] = 0
+        isolated = replace(position, row_cards=cards, row_text=text)
         blank = isolated.row_text.clone()
-        blank[isolated.text_row == copy] = isolated.sizes[0]
+        blank[isolated.text_row == copy] = 0
         readings.append(
             (
                 read_priority(policy, position, copy),

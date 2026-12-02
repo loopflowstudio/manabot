@@ -76,12 +76,14 @@ def test_delayed_predicate_and_body_reach_counter_or_pass(
 ) -> None:
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(seed)
-        policy = ScenePolicy(32, 4)
+        policy = ScenePolicy(32, 4).eval()
     readings = []
     for scene in priority_pair:
         (watcher,) = watchers(scene)
         prepared = policy.prepare(scene)
-        body, predicate, _, _ = (prepared.text_row == watcher).nonzero().flatten()
+        body, predicate, _, _, *printing = (
+            (prepared.text_row == watcher).nonzero().flatten()
+        )
         # The two branches name different source cards. Remove just that join
         # before attributing any change to the watcher's text.
         cards = prepared.row_cards.clone()
@@ -94,8 +96,8 @@ def test_delayed_predicate_and_body_reach_counter_or_pass(
             ("blank", [body, predicate]),
         ]:
             text = prepared.row_text.clone()
-            for slot in hide:
-                text[slot] = prepared.sizes[0]  # shared empty program
+            for slot in [*hide, *printing]:
+                text[slot] = 0  # shared empty program
             branch[label] = read_priority(
                 policy, replace(prepared, row_cards=cards, row_text=text), watcher
             )

@@ -15,7 +15,7 @@ def test_hand_rows_include_unplayable_cards_and_conceal_opponent_printings() -> 
     env = priority_root(("Gray Ogre", "Island"), ("Forest",))
     viewer = env.current_agent_index()
     assert viewer is not None
-    policy = ScenePolicy(32, 4)
+    policy = ScenePolicy(32, 4).eval()
     positions = []
     for hidden in ("Forest", "Gray Ogre"):
         branch = env.clone_env()
@@ -50,7 +50,7 @@ def test_hand_rows_include_unplayable_cards_and_conceal_opponent_printings() -> 
 
 def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
     env = priority_root((), ("Armasaur Guide",), opponent=("Youthful Knight",))
-    policy = ScenePolicy(32, 4)
+    policy = ScenePolicy(32, 4).eval()
     scene = observe(env)
     prompt = columns(scene, -1)
     assert prompt["phase"] == int(managym.PhaseEnum.PRECOMBAT_MAIN) + 1
@@ -118,7 +118,7 @@ def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
 def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
     cards = ("Sozin's Comet", "Dwarven Reinforcements")
     env = priority_root(cards, ("Mountain",) * 2)
-    policy = ScenePolicy(32, 4)
+    policy = ScenePolicy(32, 4).eval()
     positions = []
     faces = []
     for card in cards:

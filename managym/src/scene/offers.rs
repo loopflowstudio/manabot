@@ -207,7 +207,7 @@ impl Projection<'_> {
         text: &Instructions<'_>,
         requirement: usize,
     ) -> Result<(), AgentError> {
-        let (instruction, operand) = text.binding(requirement)?;
+        let (instruction, operand) = text.prompt(requirement)?;
         self.prompt_operand = operand;
         self.scene.prompt_kind = PromptKind::Target.word();
         self.prompt_program = instruction;

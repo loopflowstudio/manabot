@@ -46,7 +46,7 @@ def test_scene_scores_live_spends_and_preserves_the_native_choice() -> None:
 
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        model = ScenePolicy(32, 4)
+        model = ScenePolicy(32, 4).eval()
     original = model.prepare(scene)
     logits, value = model(original)
     assert logits.shape == (2,) and logits[0].item() != logits[1].item()
@@ -91,7 +91,7 @@ def test_scene_preserves_a_restriction_on_two_green_spends() -> None:
     assert ordinary.operands[1].program == restricted.operands[1].program
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        model = ScenePolicy(32, 4)
+        model = ScenePolicy(32, 4).eval()
     logits, _ = model(model.prepare(scene))
     assert logits[0].item() != logits[1].item()
     # Spending the restricted unit leaves the ordinary green available.

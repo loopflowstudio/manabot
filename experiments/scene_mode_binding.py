@@ -6,18 +6,24 @@ the correct native action. Each minibatch contains both bindings at both
 decisions. Native action indices serve only to look up supervised labels.
 """
 
+import argparse
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from itertools import combinations
+import json
 from random import Random
+import resource
+from statistics import median
+import sys
+from time import perf_counter
 from typing import Literal
 
 import torch
 from torch import Tensor
 from torch.nn import functional as F
 
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.scene_policy import Encoder, ScenePolicy
 from manabot.scene.input import SceneInput
 from manabot.verify.scene_modes import (
     AZULA,
@@ -29,7 +35,7 @@ from manabot.verify.scene_modes import (
     pay,
 )
 from manabot.verify.text_observation import priority_root
-from managym._managym import _scene as observe
+from managym._managym import _Scene, _scene as observe
 
 TRAIN = (
     "Gray Ogre",
@@ -65,7 +71,8 @@ def shuffle_scene(scene: SceneInput[Tensor], seed: int) -> SceneInput[Tensor]:
     n = len(scene.row_kind) - 1
     rows = torch.cat((torch.randperm(n, generator=rng), torch.tensor([n])))
     offers = torch.randperm(len(scene.actions), generator=rng)
-    row_index, offer_index = rows.argsort(), offers.argsort()
+    row_index = rows.argsort().to(scene.row_kind.device)
+    offer_index = offers.argsort().to(scene.row_kind.device)
     return replace(
         scene,
         text_row=row_index[scene.text_row],
@@ -101,7 +108,7 @@ def examples(
             )
             branch.step(0 if f"({attacker})" in attack else 1)
         announce(branch, spell)
-        pair = []
+        raw: list[tuple[Decision, _Scene, int, int]] = []
         # The two bindings see the same random permutation at each decision.
         priority_order, target_order = rng.getrandbits(63), rng.getrandbits(63)
         for first, second in (creatures, creatures[::-1]):
@@ -113,14 +120,17 @@ def examples(
             label = "(Counterspell)" if counter else "Pass priority"
             offers = choices(game)
             (action,) = (i for i, offer in enumerate(offers) if label in offer)
-            scene = shuffle_scene(policy.prepare(observe(game)), priority_order)
-            pair.append(Example(spell.name, "priority", scene, action))
+            raw.append(("priority", observe(game), priority_order, action))
 
             choose(game, "(Unsummon)")
-            scene = shuffle_scene(policy.prepare(observe(game)), target_order)
+            scene = observe(game)
             action = choose(game, f"({first})")
-            pair.append(Example(spell.name, "target", scene, action))
-        yield pair
+            raw.append(("target", scene, target_order, action))
+        scenes = policy.prepare_many([native for _, native, _, _ in raw])
+        yield [
+            Example(spell.name, decision, shuffle_scene(scene, order), action)
+            for scene, (decision, _, order, action) in zip(scenes, raw, strict=True)
+        ]
 
 
 def boards(
@@ -134,73 +144,142 @@ def boards(
     ]
 
 
+@dataclass(frozen=True)
+class Arm:
+    depth: int = 8
+    encoder: Encoder = "transformer"
+    identity_dropout: float = 0.5
+
+
+ARMS = {
+    "baseline": Arm(),
+    **{f"depth-{depth}": Arm(depth=depth) for depth in (3, 6, 12)},
+    "gru": Arm(encoder="gru"),
+    "separate-gru": Arm(encoder="separate-gru"),
+    "no-dropout": Arm(identity_dropout=0),
+}
+SEEDS = (609, 612, 614)
+
+
 @torch.no_grad()
-def score(
-    policy: ScenePolicy, pairs: list[list[Example]], seed: int, split: str
-) -> None:
-    results: Counter[tuple[str, Decision, str]] = Counter()
+def score(policy: ScenePolicy, pairs: list[list[Example]]) -> dict[str, dict[str, int]]:
+    results: dict[str, Counter[str]] = {}
     for pair in pairs:
-        for e in pair:
-            scene = e.scene
-            # Empty program is one row beyond the live GRU outputs.
-            blank = replace(
-                scene, arrow_text=torch.full_like(scene.arrow_text, scene.sizes[0])
+        scenes = [e.scene for e in pair]
+        blanks = [replace(s, arrow_text=torch.zeros_like(s.arrow_text)) for s in scenes]
+        decisions = policy.forward_many(scenes + blanks)
+        for i, example in enumerate(pair):
+            counts = results.setdefault(
+                f"{example.spell} {example.decision}", Counter()
             )
-            results[e.spell, e.decision, "total"] += 1
-            for label, variant in (("intact", scene), ("blank", blank)):
-                logits, _ = policy(variant)
-                results[e.spell, e.decision, label] += int(
-                    variant.actions[int(logits.argmax())] == e.action
+            counts["total"] += 1
+            for key, (logits, _) in (
+                ("intact", decisions[i]),
+                ("blank", decisions[i + len(pair)]),
+            ):
+                counts[key] += int(
+                    example.scene.actions[int(logits.argmax())] == example.action
                 )
-    for spell in (AZULA, EPIPHANY):
-        for decision in ("priority", "target"):
-            print(
-                seed,
-                split,
-                spell.name,
-                decision,
-                {
-                    key: results[spell.name, decision, key]
-                    for key in ("intact", "blank", "total")
-                },
-                flush=True,
-            )
+    return dict(results)
 
 
-def run_seed(seed: int) -> None:
+def peak_mib() -> float:
+    # getrusage reports bytes on macOS, KiB on Linux.
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (
+        2**20 if sys.platform == "darwin" else 1024
+    )
+
+
+def run_seed(name: str, seed: int, device: str, fixture: bool) -> None:
+    started = perf_counter()
     torch.manual_seed(seed)
-    policy = ScenePolicy(64, 4)
+    arm = ARMS[name]
+    policy = ScenePolicy(
+        depth=arm.depth, encoder=arm.encoder, identity_dropout=arm.identity_dropout
+    ).to(device)
     rng = Random(seed)
-    train = boards(policy, TRAIN, rng)
+    train = (
+        list(examples(policy, EPIPHANY, TRAIN[:2], rng))
+        if fixture
+        else boards(policy, TRAIN, rng)
+    )
     optimizer = torch.optim.AdamW(policy.parameters(), lr=0.002)
-    for step in range(600):
+    for step in range(1 if fixture else 600):
         if step % len(train) == 0:
             rng.shuffle(train)
         pair = train[step % len(train)]
         optimizer.zero_grad()
-        losses = []
-        for e in pair:
-            logits, _ = policy(e.scene)
-            losses.append(
-                F.cross_entropy(logits, torch.tensor(e.scene.actions.index(e.action)))
+        decisions = policy.forward_many([e.scene for e in pair])
+        losses = [
+            F.cross_entropy(
+                logits,
+                logits.new_tensor(e.scene.actions.index(e.action), dtype=torch.long),
             )
-        loss = torch.stack(losses).mean()
-        loss.backward()
+            for (logits, _), e in zip(decisions, pair, strict=True)
+        ]
+        torch.stack(losses).mean().backward()
         optimizer.step()
-        if (step + 1) % 100 == 0:
-            print(
-                f"seed {seed}, step {step + 1}, paired loss {loss.item():.4f}",
-                flush=True,
-            )
+    if fixture:
+        print(
+            json.dumps(
+                {"fixture_peak_mib": peak_mib(), "seconds": perf_counter() - started}
+            ),
+            flush=True,
+        )
+        return
     policy.eval()
-    score(policy, train, seed, "training")
-    score(policy, boards(policy, HELD_OUT, Random(610)), seed, "held-out")
+    held = boards(policy, HELD_OUT, Random(610))
+    training, held_out = score(policy, train), score(policy, held)
+    # Time an ordinary scalar call. Construct its own compact program table.
+    env = priority_root(
+        (EPIPHANY.name, "Counterspell"),
+        EPIPHANY.lands + TRAIN[:2] + ("Island", "Island"),
+    )
+    announce(env, EPIPHANY)
+    for creature in TRAIN[:2]:
+        choose(env, f"({creature})")
+    pay(env)
+    position = policy.prepare(observe(env))
+    times = []
+    with torch.no_grad():
+        for _ in range(35):
+            if device.startswith("cuda"):
+                torch.cuda.synchronize()
+            start = perf_counter()
+            policy(position)
+            if device.startswith("cuda"):
+                torch.cuda.synchronize()
+            times.append((perf_counter() - start) * 1000)
+    print(
+        json.dumps(
+            {
+                "arm": name,
+                "seed": seed,
+                "device": device,
+                "training": training,
+                "held_out": held_out,
+                "forward_ms": median(times[5:]),
+                "seconds": perf_counter() - started,
+                "peak_mib": peak_mib(),
+            }
+        ),
+        flush=True,
+    )
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arm", choices=ARMS, nargs="+", default=list(ARMS))
+    parser.add_argument(
+        "--seed", type=int, choices=SEEDS, nargs="+", default=list(SEEDS)
+    )
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--fixture", action="store_true")
+    args = parser.parse_args()
     torch.set_num_threads(1)
-    for seed in (609, 611, 612, 613, 614):
-        run_seed(seed)
+    for name in args.arm:
+        for seed in args.seed:
+            run_seed(name, seed, args.device, args.fixture)
 
 
 if __name__ == "__main__":

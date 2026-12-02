@@ -38,7 +38,7 @@ def source_row(scene: _Scene, role: str) -> int:
 def policy() -> ScenePolicy:
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        return ScenePolicy(32, 4)
+        return ScenePolicy(32, 4).eval()
 
 
 def bolt_replacements() -> managym.Env:

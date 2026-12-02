@@ -21,7 +21,7 @@ def programs_about(scene: _Scene) -> list[list[tuple[int, int]]]:
 def policy() -> ScenePolicy:
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        return ScenePolicy(32, 4)
+        return ScenePolicy(32, 4).eval()
 
 
 def test_cascade_offers_both_faces_of_regent_and_declining(policy: ScenePolicy) -> None:
@@ -178,7 +178,10 @@ def test_spew_flame_binds_its_target_and_returns_smaug_as_a_cast_offer(
     assert programs_about(stacked) == [body, inset]
     for view in (paying, stacked):
         (arrow,) = view.arrows
-        assert arrow.instruction == body and arrow.source == view.about
+        assert (
+            view.rows[arrow.source].programs[0][slice(*arrow.span)] == body
+            and arrow.source == view.about
+        )
         assert (
             view.rows[arrow.target].definition
             == target.rows[target.offers[0].focus[0]].definition

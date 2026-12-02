@@ -41,7 +41,7 @@ struct Arrow {
     role: Word,
     source: usize,
     target: usize,
-    instruction: Program,
+    span: Option<(usize, usize)>,
     operand: usize,
 }
 
@@ -341,7 +341,7 @@ impl Projection<'_> {
                 role: role.word(),
                 source,
                 target,
-                instruction: vec![],
+                span: None,
                 operand: 0,
             });
         }
@@ -356,13 +356,14 @@ impl Projection<'_> {
     ) -> Result<(), AgentError> {
         for (slot, target) in targets.iter().enumerate() {
             let requirement = requirements.get(slot).copied().unwrap_or(0);
-            let (instruction, operand) = text.binding(requirement)?;
+            let (span, operand) =
+                text.binding(requirement, &self.scene.rows[source].programs[0])?;
             let target = self.target(*target);
             self.scene.arrows.push(Arrow {
                 role: ArrowRole::Target.word(),
                 source,
                 target,
-                instruction,
+                span: Some((span.start, span.end)),
                 operand,
             });
         }
@@ -417,7 +418,7 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
             role: role.word(),
             source,
             target,
-            instruction: vec![],
+            span: None,
             operand: 0,
         });
     }

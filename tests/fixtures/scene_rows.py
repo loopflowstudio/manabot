@@ -36,11 +36,18 @@ def read_priority(
     inputs: list[Tensor] = []
     prompts: list[Tensor] = []
 
-    def capture(module: nn.Module, args: tuple[Tensor, ...], output: Tensor) -> None:
+    def capture_input(module: nn.Module, args: tuple[Tensor, ...]) -> None:
         inputs.append(args[0])
+
+    def capture_prompt(
+        module: nn.Module, args: tuple[Tensor, ...], output: Tensor
+    ) -> None:
         prompts.append(output[0, -1].detach())
 
-    with policy.attention.register_forward_hook(capture):
+    with (
+        policy.attention[0].register_forward_pre_hook(capture_input),
+        policy.norm.register_forward_hook(capture_prompt),
+    ):
         logits, value = policy(position)
     counter_minus_pass = logits[0] - logits[1]
     for head in (counter_minus_pass, value):

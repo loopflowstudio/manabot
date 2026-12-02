@@ -27,7 +27,7 @@ from tests.fixtures.scene_rows import columns, word
 def policy() -> ScenePolicy:
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        return ScenePolicy(32, 4)
+        return ScenePolicy(32, 4).eval()
 
 
 @pytest.mark.parametrize("spell", [AZULA, EPIPHANY], ids=lambda spell: spell.name)
@@ -50,7 +50,11 @@ def test_swapping_targets_exchanges_their_printed_instructions(
             assert columns(scene, -1)["operand"] == 0
             if i:
                 (arrow,) = scene.arrows
-                assert arrow.instruction == bullets[0] and arrow.source == scene.about
+                assert (
+                    scene.rows[arrow.source].programs[0][slice(*arrow.span)]
+                    == bullets[0][1:-1]
+                    and arrow.source == scene.about
+                )
             logits, _ = policy(policy.prepare(scene))
             index = choose(branch, f"({name})")
             assert scene.offers[index].action == index and torch.isfinite(logits[index])
@@ -58,7 +62,9 @@ def test_swapping_targets_exchanges_their_printed_instructions(
         assert any("Counterspell" in label for label in choices(branch))
         assert "Pass priority" in choices(branch)
         scene = observe(branch)
-        assert [a.instruction for a in scene.arrows] == bullets
+        assert [
+            scene.rows[a.source].programs[0][slice(*a.span)] for a in scene.arrows
+        ] == [b[1:-1] for b in bullets]
         assert [a.operand for a in scene.arrows] == [0, 0]
         ends.append(policy.prepare(scene))
 
@@ -66,7 +72,7 @@ def test_swapping_targets_exchanges_their_printed_instructions(
     torch.testing.assert_close(left.arrow_target, right.arrow_target.flip(0))
     source = left.arrow_source[0]
     assert source == left.arrow_source[1]
-    rows = [policy.encode_rows(p, policy.encode_programs(p)) for p in ends]
+    rows = [policy.encode_rows(p, policy.encode_programs(p.programs)) for p in ends]
     for row in [source, *left.arrow_target]:
         assert not torch.allclose(rows[0][row], rows[1][row], atol=1e-7, rtol=0)
     permuted = shuffle_scene(left, seed=609)
@@ -79,8 +85,8 @@ def test_swapping_targets_exchanges_their_printed_instructions(
     # Blanking just the instructions makes both possible bindings identical.
     controls = []
     for p in ends:
-        programs = policy.encode_programs(p)
-        blank = replace(p, arrow_text=torch.full_like(p.arrow_text, len(programs) - 1))
+        programs = policy.encode_programs(p.programs)
+        blank = replace(p, arrow_text=torch.full_like(p.arrow_text, 0))
         controls.append(policy.encode_rows(blank, programs))
     torch.testing.assert_close(*controls)
 
@@ -99,7 +105,7 @@ def test_probe_labels_follow_the_first_mode_after_permutation(
             blanks = [
                 replace(
                     e.scene,
-                    arrow_text=torch.full_like(e.scene.arrow_text, e.scene.sizes[0]),
+                    arrow_text=torch.full_like(e.scene.arrow_text, 0),
                 )
                 for e in (a, b)
             ]
@@ -169,7 +175,10 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
         bullets.append(offers[choose(paired, f"mode {mode}.")].operands[0].program)
     choose(paired, "Target ")
     choose(paired, "(Forest)")
-    assert [a.instruction for a in observe(paired).arrows] == bullets
+    view = observe(paired)
+    assert [view.rows[a.source].programs[0][slice(*a.span)] for a in view.arrows] == [
+        b[1:-1] for b in bullets
+    ]
 
     games: list[SceneInput[Tensor]] = []
     for pump in (False, True):
@@ -198,7 +207,7 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
         assert columns(scene, lower)["stack_depth"] == 2
         games.append(policy.prepare(scene))
     left, right = games
-    a, b = policy.encode_programs(left), policy.encode_programs(right)
+    a, b = policy.encode_programs(left.programs), policy.encode_programs(right.programs)
     # Exactly one row changed: Bumi's pending trigger under Opt. Its
     # definition, controller, the prompt, and all legal offers stayed fixed.
     changed = (
@@ -222,7 +231,7 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
     def capture(module: torch.nn.Module, args: tuple[Tensor, ...]) -> None:
         args[0].register_hook(gradients.append)
 
-    with policy.attention.register_forward_pre_hook(capture):
+    with policy.attention[0].register_forward_pre_hook(capture):
         scores, predicted = policy(right)
         torch.autograd.grad(
             scores[0] - scores[-1], policy.words.weight, retain_graph=True
@@ -235,7 +244,7 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
     controls = []
     for p in games:
         text = p.row_text.clone()
-        text[text_slot] = p.sizes[0]
+        text[text_slot] = 0
         controls.append(policy(replace(p, row_text=text)))
     torch.testing.assert_close(*controls)
 

@@ -2,6 +2,7 @@
 //! addresses the flattened selected text; the policy sees its original bullet.
 use super::{program, AgentError, Program};
 use crate::state::{ability::Effect, card::PrintedCharacteristics};
+use std::ops::Range;
 
 pub(super) struct Instructions<'a> {
     spans: Vec<&'a [Effect]>,
@@ -42,35 +43,70 @@ impl<'a> Instructions<'a> {
         }
     }
 
-    pub fn binding(&self, requirement: usize) -> Result<(Program, usize), AgentError> {
+    fn clause(&self, requirement: usize) -> Result<(usize, usize), AgentError> {
         if self.whole {
-            return Ok((program(&self.spans[0])?, requirement));
+            return Ok((0, requirement));
         }
         // Same explicit-clause precedence as effect_target_requirements.
         let mut remaining = requirement;
         let mut explicit = false;
-        for span in &self.spans {
+        for (index, span) in self.spans.iter().enumerate() {
             let clauses = span
                 .iter()
                 .filter(|e| matches!(e, Effect::TargetClause { .. }))
                 .count();
             if remaining < clauses {
-                return Ok((program(span)?, remaining));
+                return Ok((index, remaining));
             }
             explicit |= clauses != 0;
             remaining -= clauses;
         }
         if !explicit && requirement == 0 {
-            if let Some(span) = self
+            if let Some(index) = self
                 .spans
                 .iter()
-                .find(|s| s.iter().any(|e| e.target_spec().is_some()))
+                .position(|s| s.iter().any(|e| e.target_spec().is_some()))
             {
-                return Ok((program(span)?, 0));
+                return Ok((index, 0));
             }
         }
         Err(AgentError(
             "Scene target has no consuming instruction".into(),
         ))
+    }
+
+    pub fn prompt(&self, requirement: usize) -> Result<(Program, usize), AgentError> {
+        let (index, operand) = self.clause(requirement)?;
+        Ok((program(&self.spans[index])?, operand))
+    }
+
+    /// The row's first program owns the selected effects. A trigger with an
+    /// intervening condition nests them in the outer If's then list.
+    pub fn binding(
+        &self,
+        requirement: usize,
+        body: &Program,
+    ) -> Result<(Range<usize>, usize), AgentError> {
+        let (index, operand) = self.clause(requirement)?;
+        let effects: Vec<_> = self.spans.iter().flat_map(|span| span.iter()).collect();
+        let selected = program(&effects)?;
+        let base = if *body == selected {
+            0
+        } else {
+            body.windows(selected.len())
+                .rposition(|window| window == selected)
+                .ok_or_else(|| AgentError("Scene target is outside its source program".into()))?
+        };
+        if self.whole {
+            return Ok((base..base + selected.len(), operand));
+        }
+        // Each standalone effect list has one opening and one closing word.
+        // The selected program flattens its bullets inside one pair of delimiters.
+        let mut start = base + 1;
+        for span in &self.spans[..index] {
+            start += program(span)?.len() - 2;
+        }
+        let end = start + program(&self.spans[index])?.len() - 2;
+        Ok((start..end, operand))
     }
 }
