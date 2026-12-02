@@ -10,7 +10,11 @@ use crate::{
 };
 
 fn ready_game(skip_trivial: bool, decklists: DecklistMode) -> Game {
-    let deck: std::collections::BTreeMap<String, usize> = [
+    ready_game_with(skip_trivial, decklists, &[])
+}
+
+fn ready_game_with(skip_trivial: bool, decklists: DecklistMode, extra: &[(&str, usize)]) -> Game {
+    let mut deck: std::collections::BTreeMap<String, usize> = [
         ("Mountain".into(), 12),
         ("Island".into(), 4),
         ("Forest".into(), 4),
@@ -23,6 +27,7 @@ fn ready_game(skip_trivial: bool, decklists: DecklistMode) -> Game {
         ("Uncharted Haven".into(), 1),
     ]
     .into();
+    deck.extend(extra.iter().map(|&(name, count)| (name.into(), count)));
     let mut setup: GameSetup = vec![
         PlayerConfig::new("first", deck.clone()),
         PlayerConfig::new("second", deck),
@@ -645,7 +650,11 @@ fn public_facts_cast_board_has_spell_and_target_before_resolution() {
 fn public_facts_modal_cast_commits_after_both_targets() {
     use crate::{agent::effect_execution::chosen_spell_modes, state::player::ManaPayment};
 
-    let mut game = ready_game(false, DecklistMode::Closed);
+    let mut game = ready_game_with(
+        false,
+        DecklistMode::Closed,
+        &[("Swamp", 1), ("Azula Always Lies", 1)],
+    );
     let player = game.active_player();
     let opponent = game.non_active_player();
     game.mana_payment[player.0] = ManaPayment::Auto;
