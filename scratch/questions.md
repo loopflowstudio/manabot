@@ -106,7 +106,10 @@ generic offset value; fold `OpponentLostLifeThisTurnAtLeast` into
 
 Slice 13 (concept review `c74befa6d`, headless choice): threshold text uses
 digits ("2 or more creatures died this turn"), matching other generated
-descriptions, rather than Oracle words ("two or more").
+descriptions, rather than Oracle words ("two or more"), in the simple past for every
+subject ("you gained 3 or more life this turn", "you drew 2 or more cards")
+so no clause needs verb agreement; Oracle's "you've gained" is passed over.
+`EachPlayer` reads as "players"; a chosen-target reader keeps the symbolic text.
 
 Sync onto `08818c023`: use the shared `BlocksAssigned` event and bind the
 FRA block trigger to the matching blocker's controller. Keep filtered discard
