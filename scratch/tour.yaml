@@ -1,4 +1,4 @@
-at: 03bcdda6c269585e30be39fcb63b61d97542dd0e
+at: cfaac6cd187426c03d2de58962680d1b56349fb4
 first:
   - path: docs/development.md
     why: Worktree setup, local verification and integrated budget checks
@@ -7,23 +7,23 @@ first:
   - path: managym/README.md
     why: Buffered vector load guarantees
   - path: docs/benchmarks/engine-rebuild.md
-    why: Profile and crate decisions with comparable measurements
+    why: Build comparisons and paired warm verifier timings
   - path: docs/benchmarks/worktree-seeding.md
     why: Timings, registration checks and reproduction
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
+  - path: scripts/verify_plan.py
+    why: Observation routing and proof from each nextest run
   - path: scripts/card_tests.py
     why: Required witnesses and active Cargo target ownership
-  - path: scripts/verify_plan.py
-    why: Shared rules and state select every card target
   - path: .github/ci/select-tests.sh
     why: Developer tools select their Python Unit tests
   - path: .github/workflows/ci.yml
-    why: Nextest, the guard and upload share one report path
+    why: Rust report sharing and nextest setup in Python Unit
   - path: tests/infra/test_verify_plan.py
-    why: Cross-set rule failures and card target ownership
+    why: Broken projections and incomplete reports leave no receipt
   - path: tests/infra/test_ci_selection.py
-    why: Tool routing and a shared Rust job report
+    why: Tool routing, Rust report sharing and Python provisioning
   - path: .lf/skills/implement.md
     why: Focused verification during each implementation pass
   - path: managym/src/extension.rs
