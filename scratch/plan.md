@@ -174,6 +174,15 @@ Rust debug suite.
   before and after the CPython 3.13 development rebuild. The keyed meld and
   fixture regressions, state edits, deck readers and Scryfall naming check
   passed. All 12 focused Python binding and fixture checks passed.
+- Publishing sync (`cbcfcdc92`): FIN now exports Ragnarok from its set
+  crate. On the synced branch, 93 focused Rust unit tests, 19 Rust
+  integration tests, 90 Python tests and the public API check passed. The
+  CPython 3.13 release build and the MTG-585 extension produced the same
+  catalog and seeded opening-state snapshot (`d77461cac462e1019ceb9882ff364c1a80f3be734fadb0228c9e08dd8dd9b897`).
+  Ragnarok was rejected from decks and direct battlefield edits, and the
+  scripted Fang and Vanille game melded in all six seeds. Changed files
+  passed rustfmt and Ruff. Workspace rustfmt reports differences in files
+  inherited from main.
 
 ## Docs
 
