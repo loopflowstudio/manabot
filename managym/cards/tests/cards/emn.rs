@@ -159,26 +159,6 @@ fn harmless_offering_requires_both_targets_to_remain_legal() {
     assert_eq!(permanent(&s, land).controller, PlayerId(0));
 }
 
-pub(super) fn meld_chittering_host(
-    s: &mut crate::support::game::Scenario,
-    owner: usize,
-) -> (
-    managym::state::game_object::PermanentId,
-    [managym::state::game_object::ObjectId; 2],
-) {
-    use crate::support::inspect::card_of;
-    use managym::flow::turn::StepKind;
-
-    let fronts = ["Graf Rats", "Midnight Scavengers"]
-        .map(|name| s.force_permanent_on_battlefield(owner, name));
-    let cards = fronts.map(|id| card_of(s, id));
-    s.advance_to_active_step(owner, StepKind::BeginningOfCombat);
-    settle(s);
-    let hosts = s.battlefield_permanents_named(owner, "Chittering Host");
-    assert_eq!(hosts.len(), 1);
-    (hosts[0], cards)
-}
-
 #[test]
 fn cr_701_42c_graf_rats_token_cannot_meld() {
     use crate::support::{
@@ -211,6 +191,7 @@ fn cr_701_42c_graf_rats_token_cannot_meld() {
 #[test]
 fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
     use crate::support::{
+        cards::meld_chittering_host,
         game::inject_ability,
         inspect::{card_of, zone_of},
         play::enter_until_target,

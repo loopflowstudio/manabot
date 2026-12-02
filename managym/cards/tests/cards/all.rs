@@ -1,6 +1,7 @@
 #[test]
 fn cr_713_8c_false_demise_returns_both_meld_cards_under_its_control() {
     use crate::support::{
+        cards::meld_chittering_host,
         game::five_color_setup,
         inspect::{permanent, permanent_of, zone_of},
         play::{cast, settle, spend_colorless},
@@ -19,7 +20,7 @@ fn cr_713_8c_false_demise_returns_both_meld_cards_under_its_control() {
         "False Demise",
         "Day of Judgment",
     ]);
-    let (host, cards) = crate::emn::meld_chittering_host(&mut s, 1);
+    let (host, cards) = meld_chittering_host(&mut s, 1);
     s.advance_to_active_step(0, StepKind::Main);
     s.set_player_mana_pool(0, "4UWW");
     let demise = cast(&mut s, "False Demise");

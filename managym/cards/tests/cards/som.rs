@@ -434,6 +434,7 @@ fn cr_707_9d_quicksilver_gargantuan_does_not_copy_the_goyf_cda() {
 #[test]
 fn cr_713_8c_mimic_vat_makes_one_choice_for_both_meld_cards() {
     use crate::support::{
+        cards::meld_chittering_host,
         game::five_color_setup,
         inspect::zone_of,
         play::{cast, choose_mode, pass_until, spend_colorless},
@@ -450,7 +451,7 @@ fn cr_713_8c_mimic_vat_makes_one_choice_for_both_meld_cards() {
         "Mimic Vat",
         "Day of Judgment",
     ]);
-    let (_, cards) = crate::emn::meld_chittering_host(&mut s, 0);
+    let (_, cards) = meld_chittering_host(&mut s, 0);
     s.force_permanent_on_battlefield(0, "Mimic Vat");
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.set_player_mana_pool(0, "2WW");

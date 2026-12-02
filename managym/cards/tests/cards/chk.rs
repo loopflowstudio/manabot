@@ -419,6 +419,7 @@ fn myojin_discards_two_lieges_into_play_together() {
 #[test]
 fn cr_713_8c_otherworldly_journey_returns_both_meld_cards_with_counters() {
     use crate::support::{
+        cards::meld_chittering_host,
         game::five_color_setup,
         inspect::{counters, permanent, permanent_of, zone_of},
         play::{cast_card, settle, spend_colorless},
@@ -432,7 +433,7 @@ fn cr_713_8c_otherworldly_journey_returns_both_meld_cards_with_counters() {
     };
 
     let mut s = five_color_setup(&["Graf Rats", "Midnight Scavengers", "Otherworldly Journey"]);
-    let (host, cards) = crate::emn::meld_chittering_host(&mut s, 0);
+    let (host, cards) = meld_chittering_host(&mut s, 0);
     let journey = crate::support::game::force_new_card_in_hand(&mut s, 1, "Otherworldly Journey");
     s.set_player_mana_pool(1, "1W");
     s.pass_priority();

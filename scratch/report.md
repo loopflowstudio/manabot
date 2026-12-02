@@ -162,3 +162,11 @@ effect and trigger token checks. The run used debug nextest with the
 registered rules and conformance targets and a temporary card target
 with the same scenario bodies and shared helpers. The full card suite,
 Python extension rebuild and pinned pilot remain for Pass 4 and CI.
+
+## MTG-588 split card targets
+
+The first post-sync compile found that the False Demise, Otherworldly Journey,
+and Mimic Vat tests could no longer import their meld setup from the EMN test
+module. The four meld examples now use the same setup in
+`managym-test-support`. All six focused checks passed: the four meld examples,
+the 278-row ledger guard, and the catalog and test registration guard.
