@@ -18,21 +18,21 @@ pub(super) enum PublicGroupKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct PublicGroupHeader {
-    pub(crate) kind: i32,
-    pub(crate) actor: usize,
-    pub(crate) passers: u8,
-    pub(crate) first_step: i32,
-    pub(crate) last_step: i32,
-    pub(crate) turn: u32,
-    pub(crate) choice: u32,
-    pub(crate) amount: u32,
-    pub(crate) amount2: i64,
-    pub(crate) definition: u32,
-    pub(crate) first_fact: u32,
-    pub(crate) last_fact: u32,
+pub struct PublicGroupHeader {
+    pub kind: i32,
+    pub actor: usize,
+    pub passers: u8,
+    pub first_step: i32,
+    pub last_step: i32,
+    pub turn: u32,
+    pub choice: u32,
+    pub amount: u32,
+    pub amount2: i64,
+    pub definition: u32,
+    pub first_fact: u32,
+    pub last_fact: u32,
     /// Slice-local commit board index.
-    pub(crate) board: usize,
+    pub board: usize,
 }
 
 impl PublicGroupHeader {
@@ -81,26 +81,28 @@ impl PublicGroupHeader {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct PublicGroupSlice {
-    pub(crate) cursor: u32,
+pub struct PublicGroupSlice {
+    pub cursor: u32,
     /// The last row is the current public board, even for an empty suffix.
-    pub(crate) boards: Vec<Observation>,
-    pub(crate) lands_played: Vec<u32>,
+    pub boards: Vec<Observation>,
+    pub lands_played: Vec<u32>,
     /// Outcome of the current position from the requested viewer's seat.
-    pub(crate) game_over: bool,
-    pub(crate) won: bool,
+    pub game_over: bool,
+    pub won: bool,
     /// Every group before the tail is closed.
-    pub(crate) tail_closed: bool,
-    pub(crate) group_header: Vec<PublicGroupHeader>,
-    pub(crate) role_offsets: Vec<usize>,
+    pub tail_closed: bool,
+    pub group_header: Vec<PublicGroupHeader>,
+    pub role_offsets: Vec<usize>,
     /// One-based commit-board object coordinate, role, ordinal.
-    pub(crate) group_roles: Vec<(i32, i32, u32)>,
-    pub(crate) pass_offsets: Vec<usize>,
-    pub(crate) passes: Vec<(i32, usize)>,
+    pub group_roles: Vec<(i32, i32, u32)>,
+    pub pass_offsets: Vec<usize>,
+    pub passes: Vec<(i32, usize)>,
 }
 
 #[derive(Debug)]
-pub(crate) enum PublicGroupError {
+pub enum PublicGroupError {
+    #[cfg(feature = "python")]
+    EnvNotReset,
     CaptureDisabled,
     InvalidViewer,
     CursorPastEnd,

@@ -2,43 +2,33 @@
 # Select independent CI jobs from NUL-delimited changed paths. Unknown inputs
 # run everything; docs and unrelated packages do not fan out into browser tests.
 # `--all` selects every job; `--only <job>...` selects exactly the named jobs.
+# `--by-path` emits one line of selected job IDs per input path, in input order.
 set -euo pipefail
 jobs=(rust python_unit integration academy_integration protocol_v1 semantic_conformance frontend clean_machine_play engine_budget)
-for job in "${jobs[@]}"; do declare "$job=false"; done
+reset_jobs() { local job; for job in "${jobs[@]}"; do printf -v "$job" false; done; }
 select_jobs() { local job; for job in "$@"; do printf -v "$job" true; done; }
 all() { select_jobs "${jobs[@]}"; }
-seen=false
-if [[ "${1:-}" == --all ]]; then
-  all
-elif [[ "${1:-}" == --only ]]; then
-  shift
-  for job in "$@"; do
-    [[ " ${jobs[*]} " == *" $job "* ]] || { echo "unknown job: $job" >&2; exit 1; }
-  done
-  select_jobs "$@"
-else
-  while IFS= read -r -d '' file; do
-    seen=true
-    case "$file" in
+select_path() {
+    case "$1" in
       .github/ci/*|.github/workflows/ci.yml|pyproject.toml|uv.lock|managym/Cargo.toml|managym/Cargo.lock|managym/*/Cargo.toml|managym/pyproject.toml)
         all ;;
       .github/workflows/manabot-integration.yml) select_jobs integration ;;
       .github/workflows/academy-integration.yml) select_jobs academy_integration ;;
       .github/workflows/engine-budget.yml) select_jobs python_unit engine_budget ;;
-      managym/examples/bench_search.rs) select_jobs rust engine_budget ;;
       managym/examples/bench_footprint.rs) select_jobs rust ;;
-      managym/examples/bench_*.rs|managym/examples/curated/*|managym/perf/*)
-        select_jobs engine_budget ;;
+      managym/examples/bench_*.rs|managym/examples/curated/*) select_jobs rust engine_budget ;;
+      managym/perf/*) select_jobs engine_budget ;;
       scripts/engine_budget.py) select_jobs python_unit engine_budget ;;
+      scripts/card_tests.py|scripts/verify_plan.py) select_jobs rust python_unit ;;
       .github/workflows/*) ;; # Separate workflows own their own triggers.
-      scripts/audit_rules.py) select_jobs python_unit ;;
+      scripts/audit_rules.py|scripts/bench_card_rebuild.py) select_jobs python_unit ;;
       manabot/README.md) select_jobs integration ;;
       content/DECKS.md|AGENTS.md|README.md|WORLDS.md|*/README.md|academy/ui/DESIGN.md) ;;
       managym/academy/packs/*) select_jobs rust integration academy_integration protocol_v1 frontend semantic_conformance clean_machine_play ;;
       managym/academy/fixtures/*|managym/academy/server.py|managym/academy/presentation.py|managym/academy/play_demo.py|managym/academy/curated_pack.py|managym/academy/villain.py|managym/academy/presets.py)
         select_jobs academy_integration protocol_v1 frontend ;;
       managym/academy/*) select_jobs academy_integration protocol_v1 ;;
-      content/*|conformance/*|manabot/managym/*|managym/extension.rs|managym/src/*|managym/state/src/*|managym/cards/src/*|managym/cards/sets/*|managym/cards/shared/*|managym/cards/tokens/*|managym/*.py|managym/*.pyi)
+      content/*|conformance/*|manabot/managym/*|managym/src/*|managym/state/src/*|managym/cards/src/*|managym/cards/sets/*|managym/cards/shared/*|managym/cards/tokens/*|managym/*.py|managym/*.pyi)
         all ;;
       tests/semantic/fixtures/elemental/*) select_jobs academy_integration ;;
       protocol/*) select_jobs rust protocol_v1 frontend semantic_conformance ;;
@@ -72,6 +62,32 @@ else
       paper/*|scratch/*|.lf/*|docs/*|*.md|LICENSE|.gitignore|.dockerignore) ;;
       *) all ;;
     esac
+}
+
+reset_jobs
+seen=false
+if [[ "${1:-}" == --all ]]; then
+  all
+elif [[ "${1:-}" == --only ]]; then
+  shift
+  for job in "$@"; do
+    [[ " ${jobs[*]} " == *" $job "* ]] || { echo "unknown job: $job" >&2; exit 1; }
+  done
+  select_jobs "$@"
+elif [[ "${1:-}" == --by-path ]]; then
+  while IFS= read -r -d '' file; do
+    reset_jobs
+    select_path "$file"
+    for job in "${jobs[@]}"; do
+      if [[ "${!job}" == true ]]; then printf '%s ' "$job"; fi
+    done
+    printf '\n'
+  done
+  exit 0
+else
+  while IFS= read -r -d '' file; do
+    seen=true
+    select_path "$file"
   done
   [[ "$seen" == true ]] || all
 fi

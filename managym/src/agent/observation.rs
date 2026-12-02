@@ -1197,6 +1197,7 @@ impl Observation {
     }
 
     /// Rebase an absolute-seat public board for the shared policy encoder.
+    #[cfg(any(feature = "python", test))]
     pub(super) fn public_for_viewer(mut self, viewer: PlayerId) -> Self {
         if viewer == PlayerId(1) {
             std::mem::swap(&mut self.agent, &mut self.opponent);

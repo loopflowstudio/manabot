@@ -11,7 +11,7 @@ are admitted one at a time: a crash, timeout or failed replay is an ineligible
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from contextlib import contextmanager
 from itertools import combinations
 import os
@@ -38,8 +38,8 @@ from manabot.eval.agents import registration, scalar_players
 from manabot.eval.card_metrics import (
     CARD_ROLLUPS,
     METRIC_VERSION,
-    normalize,
-    reduce_cards,
+    game_card_tables,
+    read_trace_evidence,
 )
 from manabot.eval.card_schedule import (
     RUNTIME_FIELDS,
@@ -56,13 +56,11 @@ from manabot.eval.match import play_cell
 from manabot.eval.models import EvaluationKey
 from manabot.infra.identity import StrictModel, canonical_sha256
 from manabot.infra.provenance import runtime_fingerprints
-from manabot.infra.source import source_commit, source_dirty
 from manabot.policy.checkpoint import read_container
 from manabot.sim.card_evidence import (
     CAPTURE_VERSION,
     EvidenceRef,
     GameEvidence,
-    read_evidence,
 )
 from manabot.sim.matchup import SELECTED_SUITE, AuthoredMatchup, selected_match
 from manabot.sim.registration import PlayerRegistration
@@ -253,31 +251,11 @@ def play_card_match(match: Match) -> Result:
         card_evidence_dir=root,
         agents={p.player_id: agent for p, agent in zip(players, agents, strict=True)},
     )
-    games = _handed_over(root, trace)
+    games = read_trace_evidence(root, trace)
     return Result(
         tables=card_tables(match, [(ref, game) for _, ref, game in games]),
         blobs=[body for body, _, _ in games],
     )
-
-
-def _handed_over(
-    root: Path, trace: Mapping[str, object]
-) -> list[tuple[bytes, EvidenceRef, GameEvidence]]:
-    """Each game's evidence bytes the replay worker wrote under `root`, verified.
-
-    `root` is a scratch folder: each file is removed once read, since its bytes
-    leave as a blob of the match.
-    """
-    references = trace.get("card_evidence")
-    if not isinstance(references, list):
-        raise ValueError("play_cell retained no card evidence; pass card_evidence_dir")
-    games = []
-    for raw in references:
-        ref = EvidenceRef.model_validate(raw)
-        body = (root / ref.path).read_bytes()
-        games.append((body, ref, read_evidence(body, ref)))
-        (root / ref.path).unlink()
-    return games
 
 
 def card_tables(match: Match, games: list[tuple[EvidenceRef, GameEvidence]]) -> Tables:
@@ -285,7 +263,7 @@ def card_tables(match: Match, games: list[tuple[EvidenceRef, GameEvidence]]) -> 
     tables: dict[str, list[Row]] = {"plays": []}
     for ref, game in games:
         participants = admit_card_game(game, match)
-        game_tables = _game_card_tables(ref, game, participants)
+        game_tables = game_card_tables(ref, game, participants)
         for name, rows in game_tables.items():
             tables.setdefault(name, []).extend(rows)
         for play in game_tables["card_plays"]:
@@ -304,48 +282,6 @@ def card_tables(match: Match, games: list[tuple[EvidenceRef, GameEvidence]]) -> 
     if not tables["plays"]:
         raise ValueError("match retained no card evidence")
     return tables
-
-
-def trace_card_tables(
-    root: Path, trace: Mapping[str, object], participants: tuple[str, str]
-) -> Result:
-    """Return card tables and blobs for the games in one `play_cell` trace.
-
-    Read and remove the evidence files from the call's `card_evidence_dir`.
-    Each game must seat the two `participants`, given here in Etude row order.
-    Merge these tables and blobs into the evaluation's own `Result`.
-    """
-    tables: dict[str, list[Row]] = {}
-    blobs = []
-    for body, ref, game in _handed_over(root, trace):
-        blobs.append(body)
-        for name, rows in _game_card_tables(ref, game, participants).items():
-            tables.setdefault(name, []).extend(rows)
-    return Result(tables=tables, blobs=blobs)
-
-
-def _game_card_tables(
-    ref: EvidenceRef, game: GameEvidence, participants: tuple[str, str]
-) -> dict[str, list[Row]]:
-    """One game's normalized card rows, with its evidence and provenance on `card_plays`."""
-    rows = normalize(reduce_cards(game, participants))
-    evidence = {
-        "evidence_sha256": ref.sha256,
-        "evidence_bytes": ref.bytes,
-        "trace_sha256": game.trace_sha256,
-        "replay_sha256": game.replay_sha256,
-        "capture_version": CAPTURE_VERSION,
-        "source_commit": source_commit(),
-        "source_dirty": source_dirty(),
-    }
-    return {
-        "card_plays": [
-            {**play, **evidence, "participant": participants[int(play["seat"] or 0)]}
-            for play in rows.plays
-        ],
-        "card_counts": list(rows.counts),
-        "cards": list(rows.cards),
-    }
 
 
 def evaluate_cards(spec: CardEvaluationSpec, directory: Path) -> EvalResult:

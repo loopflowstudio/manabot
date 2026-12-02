@@ -6,13 +6,12 @@ mod archive;
 use super::bindings::{map_agent_err, map_encode_err, PyEnv, PyObservation};
 use super::layout_bindings::{ObservationLayout, PackedTableLayout};
 use crate::agent::{
+    env::{PublicGroupError, PublicGroupSlice},
     observation::Observation,
     observation_encoder::{ActionOverflow, ObservationEncoderConfig},
     observation_rows::PackedRows,
-    public_facts::groups::{PublicGroupError, PublicGroupSlice},
 };
 use crate::policy_input::Table;
-use crate::state::game_object::PlayerId;
 use pyo3::{
     exceptions::{PyRuntimeError, PyTypeError, PyValueError},
     prelude::*,
@@ -487,10 +486,11 @@ fn _public_groups<'py>(
         pass_offsets,
         passes,
     } = env
-        .game()
-        .map_err(map_agent_err)?
-        .public_groups(since, PlayerId(viewer), config.layout.limits)
+        .public_groups(since, viewer, config.layout.limits)
         .map_err(|error| match error {
+            PublicGroupError::EnvNotReset => {
+                map_agent_err(crate::agent::action::AgentError("env must be reset".into()))
+            }
             PublicGroupError::CaptureDisabled => map_agent_err(crate::agent::action::AgentError(
                 "public facts are not enabled for this game".into(),
             )),
