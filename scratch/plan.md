@@ -1,7 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01. Passes 1–20 are built; Pass 21 is next, then release
-acceptance and PR CI.
+Status 2026-12-01. Passes 1–21 are built. Release acceptance and PR CI are next.
 Choices are marked **[review]**.
 
 ## Done when
@@ -220,33 +219,18 @@ Choices are marked **[review]**.
   executed against the repository's sources and passed 108 card, 27 engine, and
   61 Python tests in 33.26 wall s (56.83 CPU-s, load 25.87 to 26.75).
 
-### Pass 21 — Next (review 17, `456277b9e`)
-Deliver, in one pass, and teach whether the observation route now matches the
-whole Python-facing contract:
-1. **Layout binding route (1a).** `managym/src/python/layout_bindings.rs` alone
-   selects the focused Python named-layout and capacity checks (the assertion that
-   `effect_details` publishes the encoder's token kinds) after the dev extension
-   rebuild, not the representative fallback and not the engine/card batch.
-   `agent/decision_memory.rs` and `agent/policy_history.rs` join the native
-   observation membership (`OBSERVATION_MODULES` in `scripts/verify_plan.py`) and
-   select their own engine tests (decision-memory, packed-memory) plus the same
-   Python checks. Counterexample for the test: a binding that drops
-   `program_token_kinds` builds but must fail the scoped run; the repaired
-   binding passes with the same base. Pure set, vector and general binding edits
-   stay focused.
-2. **Receipt keeps card obligations (2a).** Derive card `required_tests` once
-   when building `CardTestSelection` and store them as a field, so preview,
-   validation and `asdict(plan)` in `.cache/verify-plan.json` all carry the exact
-   witness. No retained JUnit report.
-3. **MTG-264 identical-tree reuse (3a).** Shipped behavior is warm-artifact
-   reuse plus fresh verification each run; say so in `docs/development.md` where
-   the verifier's retry is described, with the reason (Git-visible digest does not
-   identify the prepared Python/native runtime; focused warm Rust segment < 1 s).
-   Record it in the PR description as a departure from MTG-264's brief.
-Checks: `tests/infra/test_verify_plan.py`, `tests/infra/test_ci_selection.py`, one
-scoped verifier run on the pass's diff. After Pass 21, further router-coverage
-gaps that a concept review finds go to Deferred (the fallback and CI full suites
-cover them); only broken promised behavior reopens the loop.
+### Pass 21 — Done
+- `c821a3cd1` routes layout bindings to focused Python checks, includes decision
+  memory and policy history in native observation verification, and records the
+  exact card witness in the passing receipt. The development guide and PR #696
+  explain the choice to reuse warm artifacts and rerun checks on identical trees.
+- A binding that omitted `program_token_kinds` built a dev wheel and failed during
+  pytest collection. Omitting only `program_boolean` failed the named-layout
+  assertion. Both failures left no receipt. Restoring the export passed 41 Python
+  tests with the same base in 13.77 wall s (37.06 CPU-s, load 23.45 to 18.91).
+- Passed 178 verifier and CI-selection tests and 46 native observation tests. The
+  scoped pass against `2d939137d` rebuilt the extension and passed 119 Python
+  tests in 53.41 wall s (72.89 CPU-s, load 18.91 to 24.88).
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

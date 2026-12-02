@@ -1,7 +1,7 @@
-at: 8d3be6d1b7c374c9561b87ba2684c661b1ee79b9
+at: c821a3cd10614275e017ef7a8ea7d38a8a048c03
 first:
   - path: docs/development.md
-    why: Worktree setup, local verification and integrated budget checks
+    why: Worktree setup, scoped verification and warm retry behavior
   - path: managym/cards/tests/cards/README.md
     why: Card test ownership and the required exhaustive effect witness
   - path: managym/README.md
@@ -13,15 +13,15 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Shared observation routing and effect-token admission checks
+    why: Native observation and Python layout routing
   - path: scripts/card_tests.py
-    why: Exact effect witness proof and active Cargo target ownership
+    why: Active Cargo targets and serializable card witness requirements
+  - path: tests/infra/test_verify_plan.py
+    why: Focused observation routes and exact witness receipts
   - path: .github/ci/select-tests.sh
     why: Developer tools select their Python Unit tests
   - path: .github/workflows/ci.yml
     why: Rust report sharing and nextest setup in Python Unit
-  - path: tests/infra/test_verify_plan.py
-    why: Rejection of broken projections and omitted exhaustive tests
   - path: tests/infra/test_ci_selection.py
     why: Tool routing, Rust report sharing and Python provisioning
   - path: .lf/skills/implement.md
