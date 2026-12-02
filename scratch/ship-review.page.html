@@ -1,0 +1,109 @@
+<h1>Token names in managym and Academy</h1>
+<p>Dwarven Reinforcements now creates two permanents named <strong>Dwarf Berserker Token</strong>. Creating instructions still read naturally, as in “Create a Clue token.” Boo keeps its specified name. Rite of Replication keeps Cadet’s copied name. <a href="https://github.com/loopflowstudio/manabot/pull/705">PR #705</a> · <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 111.4 and 707.2</a></p>
+
+<h2>What was built</h2>
+<p><strong>How to try it</strong> · From the checkout root run <code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml -p managym-cards --test h_l -E 'test(khm::cr_111_4_dwarven_reinforcements_unnamed_token_name)' --test-threads 2</code>.</p>
+<table>
+  <thead><tr><th>Where</th><th>What the run showed</th></tr></thead>
+  <tbody>
+    <tr><td>Dwarven Reinforcements</td><td>Both tokens have the subtypes <code>Dwarf</code> and <code>Berserker</code> and the name <code>Dwarf Berserker Token</code>.</td></tr>
+    <tr><td>Minsc, Beloved Ranger</td><td><code>Boo</code> keeps its name after it gains the Giant creature type.</td></tr>
+    <tr><td>Rite of Replication</td><td>The pending replacement reads <code>Pending: create 1 token copy of Cadet.</code></td></tr>
+    <tr><td>Academy Play, Precision demo</td><td><code>Treasure Token</code> appears on the battlefield. Paying for Deadly Precision consumes it. Reload restores the paid position, and resending the same Command returns <code>duplicate</code>.</td></tr>
+    <tr><td>Academy Replay, Learn recording</td><td>With the graveyard open at <code>after:60</code>, <code>Divide by Zero</code> disappears on Previous and returns on Next in the same dialog.</td></tr>
+    <tr><td>Academy stack, Cityscape Leveler</td><td>The cast trigger reads <code>Destroy target nonland permanent</code> in its recorded instructions. The trigger’s source joins to the Leveler spell below it, including after snapshot restore.</td></tr>
+    <tr><td>Academy exile, foretold Dwarven Reinforcements</td><td>Reviewer saw <code>Exile 2</code> with <code>Mountain</code>, then <code>Exile 1</code> with zero visible cards. The final UI says <code>No cards visible at this stop</code>. The review used a legal foretell action and a native state edit to supply a face-up Mountain. The final wording was verified in the view regression.</td></tr>
+  </tbody>
+</table>
+<p>The prior review mounted the Learn Replay route and the exile Board with recorded or native viewer projections. The Playwright Play run exercised payment and reconnect through the app. The pinned Watch rewind and Study branch changes have view-model evidence. The Dwarven Reinforcements command above was re-run on the published revision. <a href="concept-review.html">Concept review and QA evidence</a> · <a href="https://github.com/loopflowstudio/manabot/pull/705">Publication verification</a></p>
+
+<h2>How it works</h2>
+<p>The catalog constructs the printed name once from ordered subtypes. A token with no subtypes gets <code>Token</code>. The constructor for explicitly named faces supplies the effect’s name.</p>
+<lf-diff path="managym/state/src/card.rs" lines="1801-1812"></lf-diff>
+<lf-diff path="managym/cards/src/tokens.rs" lines="176-206"></lf-diff>
+<p>Pending creation takes the resolved count, tap state, attacking intent and counters from the proposed event. A copy uses the copied values and adds any exceptions to the description.</p>
+<lf-diff path="managym/src/agent/effect_execution.rs" lines="1107-1133"></lf-diff>
+<p>Checkpoint binding fixes the stored program’s row mapping before seeding the new spelling from the old text embedding.</p>
+<lf-diff path="manabot/policy/binding.py" lines="284-301">
+  <lf-note line="289">Keep a writer’s learned row for a bare subtype such as Ally. Seed Ally Token only if the writer lacks that spelling.</lf-note>
+</lf-diff>
+<p>Native presentation identifies an ability source only while that exact game object is visible in a public zone. Academy reads stack rows, targets, pins and zone contents from the current stop, the position on screen as you step through the game.</p>
+<lf-diff path="managym/src/decision_context.rs" lines="251-272"></lf-diff>
+<lf-diff path="academy/ui/src/lib/board/inspect.ts" lines="242-283"></lf-diff>
+<lf-file path="managym/src/agent/observation.rs" lines="1742-1751"></lf-file>
+
+<h2>Key data structures and APIs</h2>
+<ul>
+  <li><code>TokenDefinition</code> carries the catalog key, Scryfall printing and <code>PrintedCharacteristics</code>. The rules name lives on the face. <code>TokenSource::Copy</code> takes the original’s copiable values.</li>
+  <li><code>catalog_token_renames()</code> records old name and text keys and their successors. Live Academy faces join the pool and printed characteristics by <code>card_def_id</code>. The same catalog index recognizes old labels such as <code>Ally</code>.</li>
+  <li><code>NameRequest</code> distinguishes <code>of=card</code> for a deck entry from <code>of=object</code> for a visible game object. <code>NameMatch</code> carries shared face fields and an optional Scryfall printing. Face, art and credits share that lookup.</li>
+  <li><code>StackEntryView</code> adds optional <code>object_id</code> for a spell and <code>source_object</code> for an ability’s visible source. Academy uses recorded order and supports frames with either field absent. An unresolved spell preview keeps its recorded label. An ability without a visible source previews its recorded instructions.</li>
+  <li><code>InspectSelection</code> identifies a stack entry, drawn object, history segment or offered card. <code>ZoneSelection</code> keeps the player, zone and game/viewer scope. The drawn board supplies the subject and the visible cards on every step. History pins follow the history the rail shows.</li>
+</ul>
+<lf-diff path="managym/experience.py" lines="697-708"></lf-diff>
+<lf-diff path="managym/academy/card_faces.py" lines="180-199"></lf-diff>
+
+<h2>Trade-offs and invariants going forward</h2>
+<ul>
+  <li>Fifty-five catalog faces derive their name. That includes Jace and Heartwood, whose creating text specifies a subtype. Nine keep the named or copied face. The token’s name is fixed at creation and still participates in rules that compare names after a type change.</li>
+  <li>Historical text keeps its recorded label. A name-only history link omits disputed rules text. Three different printings share <code>Beast Token</code>, so a name-only face lookup shows shared fields and leaves art and credit unset. Rewinding may clear an inspection while its evidence is absent. Returning to its scope restores it. A changed Study line clears the pin and keeps the dock open.</li>
+  <li>Name-based art URLs carry the request kind and revalidate by ETag. The server caches by Scryfall printing ID. The art and face routes now accept the public <code>of</code> query and the image route reads <code>If-None-Match</code>. An explicit art request can fetch a catalog-resolved printing from Scryfall. Viewer recordings also gain the optional public stack IDs. Run <code>lf security-review</code> before delivery to review route input, outbound lookup and recorded visibility.</li>
+  <li>The published Python surface and v11 policy-input layout are stable. Frozen receipts and v2 pack manifests retain their bytes. The new corpus uses the <code>cr-examples-token-names</code> suffix.</li>
+</ul>
+
+<h3>Engine Budget</h3>
+<p>Headless steps measure how quickly the engine advances committed decisions without the UI. Search-64 tests each offered action with 16 possible hidden worlds and four simulations per world. Its worst reply is the slowest decision across three seeded games.</p>
+<p>CI ran the published head <code>2629a0b1</code> and the budget reference <code>b612847b7</code> twice each on the same 4-vCPU Ubuntu AMD EPYC 9V74 runner. Each metric was within the 10% budget. The fixture corrections after publication only touch test inputs and assertions. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46895573314/job/143511013988">Engine Budget job</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46895573314/artifacts/15614470989">Raw paired artifact</a></p>
+<table>
+  <thead><tr><th>Metric</th><th>Reference</th><th>Candidate</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td>Headless steps per second</td><td>21,169.3</td><td>20,438.2</td><td>−3.5%</td></tr>
+    <tr><td>Total Search-64 reply time</td><td>97.198 s</td><td>103.471 s</td><td>+6.5%</td></tr>
+    <tr><td>Worst Search-64 reply</td><td>2.581 s</td><td>2.796 s</td><td>+8.3%</td></tr>
+  </tbody>
+</table>
+<p>Both sides completed 119,453 steps with digest <code>9897414478134187774</code>. Across all four raw samples, seeds 1, 2 and 3 used the same 6,208, 7,424 and 6,976 simulations, with matching action counts, full score hashes and search digests (<code>16432375288198849020</code>, <code>12945150739141146268</code>, <code>200128212830785895</code>). There were zero cap hits. Wall time per simulation increased from 6.281 to 6.663 ms, 3.800 to 4.052 ms, and 4.299 to 4.591 ms. The slowest reply in every sample was seed 3, decision 15, with seven actions. Search CPU time also increased, from 96.75–97.66 s to 103.30–103.65 s. The runner took more time to execute equivalent work.</p>
+<p>The PR base’s engine tree had already measured −3.0% steps throughput, +5.8% total search and +6.7% worst reply against the same budget reference on a different runner. The same-Mac test against the actual PR base measured +0.66% retired instructions for steps and +0.70% for search, with the same gameplay digests. The CPU timing gap against the budget reference cannot be assigned to token naming from these runs. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46846176333/job/143339217276">PR base tree’s earlier Engine Budget</a></p>
+<p>The Rust diff allocates the derived string during catalog construction. The headless paths still carry names in game state. Creation description strings are built when text is requested. The stack walk for exact sources is in Academy presentation, outside the headless benchmark. The duplicate-token and Food stress cases matched work counters across sizes 4, 8 and 16. Their serialized-state digest changed with the token labels. Both the absolute CI budget and the incremental local instruction check support proceeding.</p>
+
+<h2>Findings</h2>
+<lf-component name="decision" id="fixtures" title="Three fixtures still used the old catalog labels" recommendation="Fix here">
+  <p>Updated Sanar’s battlefield assertion to Treasure Token and the synthetic import and training-corpus inputs to Ally Token. The reruns confirmed creation and preserved the distinction between a known token that is unsupported in a deck and an unknown name. Fixed in <code>589e60126</code>.</p>
+</lf-component>
+<lf-component name="decision" id="replay-continuation" title="Study can race a pending policy-line read" recommendation="File Task">
+  <p>A delayed Hill Giant response can leave policy-line controls over a Study board. One continuation should own the pending selection, drawn board, controls and return path. Filed with the related Replay navigation work. <a href="https://linear.app/loopflow/issue/MTG-654/keep-academy-replay-navigation-consistent-and-keyboard-accessible">MTG-654</a></p>
+</lf-component>
+<lf-component name="decision" id="history-keyboard" title="Card names in jump rows need keyboard access" recommendation="File Task">
+  <p>Keep Enter-to-jump and make every named spell or target keyboard-reachable for inspection. Filed in the same Replay navigation Task. <a href="https://linear.app/loopflow/issue/MTG-654/keep-academy-replay-navigation-consistent-and-keyboard-accessible">MTG-654</a></p>
+</lf-component>
+<lf-component name="decision" id="cast-trigger-label" title="Cityscape Leveler’s cast trigger can read as delayed" recommendation="File Task">
+  <p>An ordinary cast trigger loses the event used for its description. Added Leveler and a genuine delayed-trigger comparison to the existing engine Task for preserving trigger identity and event provenance. <a href="https://linear.app/loopflow/issue/MTG-625/preserve-triggered-ability-identity-through-placement-and-resolution">MTG-625</a></p>
+</lf-component>
+<lf-component name="decision" id="deck-counts" title="Closed deck counts can use a copied face’s name" recommendation="File Task">
+  <p>Clone copying Beast Token or the Ajani’s Pridemate token can be counted under the copy’s effective name. Count Clone when the shown stop carries authorized physical-card evidence. <a href="https://linear.app/loopflow/issue/MTG-653/use-viewer-authorized-card-identity-for-academy-faces-and-deck-counts">MTG-653</a></p>
+</lf-component>
+<lf-component name="decision" id="exact-face" title="Shared token labels need a viewer-authorized face reference" recommendation="File Task">
+  <p>New recordings need a stable reference to the displayed face to distinguish Beast Token printings. The lookup must account for copy exceptions and face-down cards. Exported viewer tracks must keep concealed backing identities private. <a href="https://linear.app/loopflow/issue/MTG-653/use-viewer-authorized-card-identity-for-academy-faces-and-deck-counts">MTG-653</a></p>
+</lf-component>
+<lf-component name="decision" id="face-retry" title="A failed face request is cached as a miss" recommendation="File Task">
+  <p>Recover transient failures with bounded retries and keep definitive misses cached. Filed with the work on Academy face lookup. <a href="https://linear.app/loopflow/issue/MTG-653/use-viewer-authorized-card-identity-for-academy-faces-and-deck-counts">MTG-653</a></p>
+</lf-component>
+<lf-component name="decision" id="extra-rules-tests" title="Additional standalone CR 111 test cases" recommendation="Drop">
+  <p>Dwarven Reinforcements covers the derived name, and Minsc covers the explicit name through a type change. Concept review exercised the name predicate with directed probes. Separate test expansion can wait for a failing rules case.</p>
+</lf-component>
+<lf-component name="decision" id="smoke-timing" title="Long-running smoke checks can reach their timeout under load" recommendation="Drop">
+  <p>The plan flags four engine smoke checks and the Learn evidence test near the five-minute limit under load. Delivery owns any reproduced CI failures. There is no separate performance finding for those checks in this review.</p>
+</lf-component>
+
+<h2>Questions for you</h2>
+<p>These choices concern the follow-up Tasks. The headless pass advanced this PR to delivery on the evidence above.</p>
+<div data-choice="q1" data-label="1. Scope of precise face references">
+  <p>1. How widely should Academy ship exact face references in MTG-653? Stored references improve later Replay inspection and require review of exported viewer tracks.</p>
+  <button data-value="1a">1a. Live and future recordings</button>
+  <button data-value="1b">1b. Live first</button>
+</div>
+<div data-choice="q2" data-label="2. Overlapping Replay requests">
+  <p>2. In MTG-654, what should happen when you choose Study while a policy line is loading? Keeping the first request makes both controls reflect a single pending choice. Letting the latest choice win requires cancelling or discarding the earlier result.</p>
+  <button data-value="2a">2a. First choice wins</button>
+  <button data-value="2b">2b. Latest choice wins</button>
+</div>

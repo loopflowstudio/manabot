@@ -1,4 +1,4 @@
-at: cfe85445706ad2aec9aea0b5b9da50b2f69448da
+at: 589e60126899d8e13f62feba9d912e4d7498804c
 first:
   - path: managym/README.md
     why: Run the Dwarven Reinforcements rules example
@@ -39,6 +39,11 @@ first:
     why: Check explicit names and derived names across the catalog
   - path: managym/cards/tests/cards/zen.rs
     why: A copy retains its original’s name
+  - path: managym/cards/tests/cards/sos.rs
+    why: Sanar’s resolved instant enables Treasure Token creation
+  - path: tests/semantic/test_decklist_import.py
+    why: Ally Token remains unsupported in submitted decks
+  - path: tests/training/test_tla_corpus.py
   - path: tests/model/test_checkpoint_binding.py
     why: Stored programs retain the original subtype row
   - path: tests/academy/test_stack_targets.py

@@ -144,3 +144,8 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 ## Compress (2026-12-02)
 
 41. The two earlier `lf compress:` commits entered through the MTG-588 merge. Used the MTG-612 diff against its merge base with main for this first pass on the token changes.
+
+## Ship review (2026-12-02)
+
+42. Kept the published implementation. The last pass corrected the empty visible-zone message and the published revision still passes the Dwarven Reinforcements witness. Grouped deck counts, exact faces and transport retry in MTG-653, and the continuation race and keyboard history navigation in MTG-654. Added Cityscape Leveler as an ordinary cast-trigger witness to MTG-625, which already owns trigger event provenance. Dropped additional standalone CR 111 tests given the derived-name witness, Boo's type-change test and directed name-predicate probes. The choices on the ship-review page concern the follow-ups. Nobody participated in this headless decision.
+43. CI found three fixtures with old names. Updated Sanar's battlefield assertion to Treasure Token and the synthetic deck import and training-corpus fixtures to Ally Token, following the native deck import tests. Both old and current token labels are rejected from decklists. The current label exercises the existing unsupported-token diagnostic. All three targeted reruns passed.
