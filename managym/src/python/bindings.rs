@@ -2724,11 +2724,6 @@ impl PyStackObject {
     fn flashback(&self) -> bool {
         self.data.flashback
     }
-    /// A copy of a spell or triggered ability (CR 707.10).
-    #[getter]
-    fn is_copy(&self) -> bool {
-        self.data.is_copy || self.data.spell.as_ref().is_some_and(|spell| spell.is_copy)
-    }
     #[getter]
     fn characteristics(&self) -> Option<PyObservationCharacteristics> {
         self.data
@@ -2746,9 +2741,14 @@ impl PyStackObject {
     fn owner_id(&self) -> Option<i32> {
         self.data.spell.as_ref().map(|s| s.owner_id)
     }
+    /// A spell's copy status; for an ability, `True` when it is a copied
+    /// triggered ability (CR 707.10) and `None` otherwise.
     #[getter]
     fn is_copy(&self) -> Option<bool> {
-        self.data.spell.as_ref().map(|s| s.is_copy)
+        match &self.data.spell {
+            Some(spell) => Some(spell.is_copy),
+            None => self.data.is_copy.then_some(true),
+        }
     }
     #[getter]
     fn effective_mana_value(&self) -> Option<u8> {

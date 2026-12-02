@@ -593,7 +593,7 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
             "x": int(entry.x) or None,
             "from_prepared": entry.from_prepared,
             "flashback": entry.flashback,
-            "is_copy": entry.is_copy,
+            "is_copy": bool(entry.is_copy),
         }
         for entry in observation.stack_objects
     ]

@@ -1386,6 +1386,8 @@ class StackObject:
     characteristics: ObservationCharacteristics | None
     object_id: int | None
     owner_id: int | None
+    # A spell's copy status; for an ability True when it is a copied
+    # triggered ability (CR 707.10), otherwise None.
     is_copy: bool | None
     effective_mana_value: int | None
     announced_x: int | None
@@ -1412,9 +1414,6 @@ class StackObject:
     # A spell cast with flashback (exiled as it leaves the stack).
     @property
     def flashback(self) -> bool: ...
-    # A copy of a spell or triggered ability (CR 707.10).
-    @property
-    def is_copy(self) -> bool: ...
 
 class EventData:
     event_type: EventTypeEnum
