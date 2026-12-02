@@ -331,6 +331,9 @@ pub struct TurnState {
     pub player_controls: Vec<PlayerControl>,
     pub active_player: PlayerId,
     pub turn_number: u32,
+    /// Completed turns by seat, used only for training trace lengths.
+    #[serde(skip)]
+    pub turns_completed: [u32; 2],
     pub lands_played: u32,
     /// Each player's casts this turn, in order (CR 601.2).
     pub spells_cast: [Vec<RecordedCast>; 2],
@@ -388,6 +391,11 @@ pub struct TurnState {
 }
 
 impl TurnState {
+    /// Own turns begun, including the current turn, with both seats at zero during opening.
+    pub fn own_turn_round(&self, seat: usize) -> u32 {
+        self.turns_completed[seat] + u32::from(self.turn_number > 0 && self.active_player.0 == seat)
+    }
+
     /// Earlier casts by this player, bounded by the exact stack appearance.
     pub fn casts_before(&self, caster: PlayerId, spell: ObjectId) -> Option<&[RecordedCast]> {
         let casts = &self.spells_cast[caster.0];
@@ -434,6 +442,7 @@ impl TurnState {
             player_controls: Vec::new(),
             active_player,
             turn_number: 1,
+            turns_completed: [0; 2],
             lands_played: 0,
             spells_cast: [Vec::new(), Vec::new()],
 
@@ -612,6 +621,7 @@ impl TurnState {
         self.ability_resolutions_this_turn.clear();
         self.ability_triggers_this_turn.clear();
         self.used_trigger_grants.0.clear();
+        self.turns_completed[self.active_player.0] += 1;
         self.active_player = self.next_turn_player();
     }
 
@@ -633,6 +643,20 @@ impl TurnState {
 mod schedule_tests {
     use super::*;
     use crate::state::card::CardType;
+
+    #[test]
+    fn own_turn_clock_counts_extra_turns_and_the_resumed_turn() {
+        let mut turn = TurnState::new(PlayerId(1));
+        assert_eq!([turn.own_turn_round(0), turn.own_turn_round(1)], [0, 1]);
+        turn.extra_turns.push(PlayerId(1));
+        for expected in [[0, 2], [1, 2], [1, 3]] {
+            let previous = turn.turn_number;
+            while turn.turn_number == previous {
+                turn.advance_step();
+            }
+            assert_eq!([turn.own_turn_round(0), turn.own_turn_round(1)], expected);
+        }
+    }
 
     #[test]
     fn public_schedule_preserves_opposite_queues_and_normal_resume() {

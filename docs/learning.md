@@ -196,6 +196,14 @@ recursion with λ = 0.8, which leans more on what actually happened. A
 categorical value head uses a three-way loss/draw/win mixture with the same λ
 and a one-hot terminal. A scalar head uses $A_t + V_t$.
 
+Damped policy learning configures the two traces independently with
+`policy_lambda_clock` and `value_lambda_clock`. Both default to `"decision"`.
+With `"own-turn"`, the trace multiplier from one decision to the next is
+λ raised to the number of turns that seat started between them. Main 1,
+combat, Main 2 and the following opponent turn share one round. A seat's
+extra turn starts a new round even if the same seat just finished its turn.
+Terminals and bootstrap cuts still stop the trace.
+
 The backend's `transition_gae` calls the shared
 [`policy/returns.py`](../manabot/policy/returns.py) recursion. Its equivalent
 row-by-row form is:

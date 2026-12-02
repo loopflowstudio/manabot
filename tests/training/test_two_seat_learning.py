@@ -14,7 +14,7 @@ from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import transition_gae
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
+from manabot.env.observation import ObservationSpace, column
 from manabot.infra.config import (
     ModelConfig,
     RewardConfig,
@@ -61,6 +61,9 @@ class ScriptedGames:
     def load_slots_into_buffers(self, requests: list[SlotLoad]) -> None:
         for request in requests:
             self.positions[request.slot] = 0
+
+    def _acting_player_rounds(self, slots: list[int]) -> list[int]:
+        return [1 for _ in slots]
 
     def current_agent_indices(self) -> list[int]:
         return [
@@ -219,6 +222,13 @@ def test_two_seat_real_native_games() -> None:
     batch = collect(collector, agent, 1)
     assert batch.actions.size == collector.stats.micro_steps
     assert collector.stats.games == 2
+    # These decks alternate turns. Check every retained seat decision against
+    # the public turn number and active player, including the nonstarting seat.
+    players = batch.observation_selection.project("agent_player")[:, 0]
+    turns = np.rint(players[:, column("agent_player", "turn")] * 20).astype(int)
+    active = players[:, column("agent_player", "is_active")].astype(int)
+    assert batch.own_turn_rounds is not None
+    np.testing.assert_array_equal(batch.own_turn_rounds[:, 0], (turns + active) // 2)
     assert int(batch.dones.sum()) == 4
     assert float(batch.rewards.sum()) == 0
     _at_update_boundary(collector)
