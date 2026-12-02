@@ -46,12 +46,7 @@ Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin 
 
 Settled: passes 5–11 (`3eb8b9049`, `209d2efee`, `b99dd6c46`, `131d216b8`, `c180b7c02`, `872795f22`, `8ef95c2ef`). Review confirms recipe, comparison, teacher, equal-time qualification, single archive registry and recovery trace fit.
 
-### Pass 12 (next): scorer bundle covers policy-catalog admission; archive references never widen job selection
-
-1. **Scoring bundle misses catalog admission.** Checkpoint load binds tables through `manabot/semantic/policy_catalog.py` → `BoundSemanticPack.bind()` (`manabot/semantic/learning.py`), which reads `content/semantic/current/learning_schema.json`. Review evidence: setting the schema version to -1 in memory made the reader raise `UnknownSchemaError` while `trophy_environment()` kept its identity; byte edits to both semantic modules also kept it; an edit to `manabot/eval/card_schedule.py` (unrelated scheduler) changed it. Fix in `manabot/eval/tla_trophy_deals.py:scoring_sources()`: add the semantic policy-catalog code and `learning_schema.json`; bound the bundle by actual scoring dependencies so unrelated evaluator scheduling (`card_schedule.py`) stays out; keep the portable relative-path digest and report exclusions. Extend `tests/eval/test_tla_control.py::test_evaluation_environment_hashes_playing_code`: catalog-binding module and schema change the environment (match key fixed); `card_schedule.py` does not. Refresh the ledger's current source digest/environment ID and keep the earlier digest beside the revision that used it (passed over: hashing the whole checkout, which makes report edits strand scores).
-2. **Archive-only experiment selects every job.** `control_report()` (`manabot/eval/tla_control.py:275-311`) emits `Include(experiment, jobs=())` for an experiment that only supplies archived tournaments; Etude reads `jobs=()` as all training jobs. Review evidence: a temporary store with jobs `scored` and `unrelated` in an archive-only experiment compiled `unrelated@40901` into training data. Fix: keep control training jobs and archive references distinct; give archive-only experiments the explicit evaluated jobs they need to place heuristic points (record the evaluated job on `HeuristicEvaluation` if the current Etude contract requires it), never an empty job tuple. Fixture: archive-only experiment with an unrelated completed job keeps the intended heuristic points and excludes the unrelated job from compiled training data (passed over: inferring jobs from tournament names; name and evaluated job are independent).
-
-Pass 12 teaches whether the remaining review surface is Etude-only. Expect fresh environment IDs to move; scored trials extend from their recorded revisions.
+Pass 12 `72102c221` binds catalog admission and its schema into the scorer fingerprint, separates card evidence from scheduling, and adds only the evaluated jobs for selected archive tournaments.
 
 ## Source of truth
 
@@ -157,6 +152,11 @@ Results at `8ef95c2ef`:
 
 - 44 comparison and cohort tests passed. The registry rejects conflicting versions and precisions in either registration order. Two comparison versions sharing the same archive show the same precision label. The compiled MEDIUM and LARGE fixtures and a two-control LARGE declaration carry the same time qualification.
 - Etude accepted both candidate seeds. Ruff lint and format and `git diff --check` passed. The environment probe returned `be9eb18e11a803ec386b36b65358e3568b4bb2ce702a2ba62a14840a372c8d8d` before and after the edit. A revision comparison confirmed frozen checkpoint pins, archived scoring settings, anchors, and saturation ceilings.
+
+Results at `72102c221`:
+
+- 49 focused tests passed across TLA comparisons, cohorts, card evidence delivery and replay, evaluation-child imports, and the Elemental declaration. The compiled archive fixture places `scored@40901` and excludes the completed `unrelated@40901` job. Etude accepted both candidate seeds. Ruff lint and format and `git diff --check` passed. The full acceptance suite goes to CI.
+- Byte changes in policy catalog admission, the learning schema, and card evidence scoring change the environment while preserving the match key. Report and card scheduling edits keep the identity. The checkout and extracted commit match for all 535 scoring files. Fresh source digest is `bff047de140c73cdd04e471aeaedb0522e7075053651f0de9099184ca9f6144b` and environment identity is `a7cabd3b7ccd43dabcf2b6a8fe3b2601cc01708c48e78e3cfed8f0668481af0b`. The ledger retains the previous values at `8ef95c2ef`.
 
 ## Done when
 

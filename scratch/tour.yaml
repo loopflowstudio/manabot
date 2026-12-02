@@ -1,4 +1,4 @@
-at: 8ef95c2ef8e5b1093d06d2a2e416a5304e175819
+at: 72102c2215ffb424bfd0444442e1a75fe57a1427
 first:
   - path: docs/experiments.md
     why: How trials choose, score, and reproduce a comparison
@@ -7,21 +7,25 @@ first:
   - path: manabot/recipes/tla_trophy.py
     why: Standing recipe version, model, learning rule, and teacher
   - path: manabot/recipes/tla_trophy_cohort.py
-    why: Frozen checkpoint pins and the archived tournament registry
+    why: Frozen checkpoint pins and evaluated jobs by tournament
   - path: experiments/tla_trial_template.py
     why: Trial selects tla-v2 for its schedule and report
   - path: manabot/recipes/tla_trophy_pools.py
     why: Exact pool corpus admission before deck construction
   - path: manabot/eval/tla_trophy_deals.py
-    why: Crossed deals, scoring source identity, and worker provenance
+    why: Crossed deals, scoring dependencies, and portable environment identity
+  - path: manabot/eval/card_metrics.py
+    why: Card evidence delivery shared by both arenas
   - path: manabot/eval/tla_control.py
-    why: Pinned comparisons, archive overlays, and equal-time qualification
+    why: Pinned comparisons and job-scoped archive overlays
   - path: tests/training/test_tla_trophy_recipe.py
     why: Training settings and standing teacher binding
   - path: tests/training/test_tla_trophy_cohort.py
     why: Ledger checks, registration conflicts, and control scheduling
   - path: tests/eval/test_tla_control.py
-    why: Scorer identity, shared archive labels, and compiled reports
+    why: Scorer identity and archive-only scope in compiled reports
+  - path: tests/eval/test_card_evaluation.py
+    why: Shared card evidence handoff still verifies and delivers
 hide:
   - path: scratch/concept-review.html
     why: Generated reading page from the concept review source
