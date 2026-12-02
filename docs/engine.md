@@ -1551,7 +1551,8 @@ The trigger remembers kicker if the Cleric dies in response. Exiling and
 returning the Cleric gives it a fresh entry, so it offers no second target.
 
 A copy of a kicked permanent spell enters with the original kicker choice and
-X. Only the cast spell has a payment receipt, including when its cost was zero.
+X. A spell copy carries the objects that paid the original cost, so a Fling
+copy uses the original sacrifice. Mana spent belongs to the original spell.
 A battlefield copy takes its characteristics from the permanent and starts with
 its own entry choices. [Zendikar Rising release notes](https://magic.wizards.com/en/news/feature/zendikar-rising-release-notes-2020-09-10)
 

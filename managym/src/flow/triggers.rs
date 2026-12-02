@@ -2625,6 +2625,20 @@ impl Game {
                             let this = self.state.permanent_of(source_object);
                             this.is_some_and(|id| targets.contains(&Target::Permanent(id)))
                         }
+                        SpellTargetFilter::Only(subject) => match targets.first() {
+                            Some(Target::Permanent(id)) => {
+                                targets
+                                    .iter()
+                                    .all(|target| *target == Target::Permanent(*id))
+                                    && self.subject_matches_permanent(
+                                        subject,
+                                        source_object,
+                                        source_controller,
+                                        *id,
+                                    )
+                            }
+                            _ => false,
+                        },
                     }
                     && nth.is_none_or(|n| {
                         self.state.turn.casts_before(caster, *object).map(|before| {

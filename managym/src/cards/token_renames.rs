@@ -10,6 +10,16 @@ use crate::agent::record_vocabulary::content_names;
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (
         Variant,
+        "Effect::CopyTriggeringSpellForEach",
+        Some("Effect::CopySpell"),
+    ),
+    (
+        Structure,
+        "/Effect::CopyTriggeringSpellForEach",
+        Some("/Effect::CopySpell"),
+    ),
+    (
+        Variant,
         "Redirect::OwnerLibraryShuffled",
         Some("Redirect::OwnerLibrary"),
     ),

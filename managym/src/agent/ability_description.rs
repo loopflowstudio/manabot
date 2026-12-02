@@ -5,11 +5,11 @@
 use crate::cards::content_pack::default_content_pack;
 use crate::state::{
     ability::{
-        Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
-        DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, EntryCounters,
-        Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector,
-        PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec, TriggerCondition,
-        TriggerRule, TriggerSubject, TurnStep,
+        Ability, Actor, AttackSize, Condition, CopyTargets, DamageKind, DamageRecipientFilter,
+        DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue,
+        EntryCounters, Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec,
+        TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -289,6 +289,10 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             let spell = match targets {
                 SpellTargetFilter::Any => spell,
                 SpellTargetFilter::TargetsThis => format!("{spell} that targets this"),
+                SpellTargetFilter::Only(subject) => format!(
+                    "{spell} that targets only {}",
+                    subject_description(subject, "the attached permanent"),
+                ),
             };
             match nth {
                 None => format!("Whenever {} a {spell}", actor_does(*who, "cast", "casts")),
@@ -1399,7 +1403,12 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::LifeLostThisWay => "the life lost this way".into(),
         EffectValue::SourcePower => "this permanent's power".into(),
         EffectValue::AttachedCreaturePower => "equipped creature's power".into(),
-        EffectValue::ManaSpentToCast => "the amount of mana spent to cast it".into(),
+        EffectValue::ManaSpentToCast { color: None } => {
+            "the amount of mana spent to cast it".into()
+        }
+        EffectValue::ManaSpentToCast { color: Some(color) } => {
+            format!("the amount of {{{}}} spent to cast it", color.symbol())
+        }
         EffectValue::ColorsSpentToCast => "the number of colors of mana spent to cast it".into(),
         EffectValue::TriggeringPower => "that creature's power".into(),
         EffectValue::PowerTappedToPay => "the power of the creatures tapped to pay".into(),
@@ -1747,7 +1756,22 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ),
         GainControl { player, what, duration } => format!("{} gains control of {}{}", player_description(player), selector_description(triggering, what), match duration { EffectDuration::EndOfTurn => " until end of turn", _ => "" }),
         CopyTriggeringObject => "Copy it. You may choose new targets for the copy".into(),
-        CopyTriggeringSpellForEach { each } => format!("Copy that spell for {} it could target. Each copy targets a different one of them", selector_description(triggering, each)),
+        CopySpell { what, exceptions, targets } => {
+            let spell = selector_description(triggering, what);
+            let text = match targets {
+                CopyTargets::MayChooseNew | CopyTargets::Set(_) => format!("Copy {spell}"),
+                CopyTargets::Each(each) => format!(
+                    "Copy {spell} for {} it could target",
+                    selector_description(triggering, each),
+                ),
+            };
+            let text = copy_exceptions_description(triggering, text, exceptions);
+            match targets {
+                CopyTargets::MayChooseNew => format!("{text}. You may choose new targets for the copy"),
+                CopyTargets::Each(_) => format!("{text}. Each copy targets a different one of them"),
+                CopyTargets::Set(set) => format!("{text}. The copy targets {}", selector_description(triggering, set)),
+            }
+        }
         CastFromGraveyard { predicate, exile_instants_and_sorceries } => format!("You may cast a {} from your graveyard.{}", predicate_description(predicate, "spell"), if *exile_instants_and_sorceries { " Exile an instant or sorcery cast this way if it would go to your graveyard." } else { "" }),
         CastExiledWithSource { predicate } => format!("You may cast a {} from among cards you own exiled with this", predicate_description(predicate, "spell")),
         ChangeTarget { target, may_keep } => {
@@ -1891,7 +1915,7 @@ fn copy_description(
             value_description(triggering, count)
         )
     };
-    let mut text = match of {
+    let text = match of {
         ObjectSelector::Each { .. } => {
             format!(
                 "For {}, create {tokens} of it",
@@ -1903,6 +1927,14 @@ fn copy_description(
             selector_description(triggering, of)
         ),
     };
+    copy_exceptions_description(triggering, text, exceptions)
+}
+
+fn copy_exceptions_description(
+    triggering: TriggerText,
+    mut text: String,
+    exceptions: &[CopyException<EffectValue>],
+) -> String {
     for (index, exception) in exceptions.iter().enumerate() {
         // "It …", lowercased after "except".
         let phrase = continuous_description_in(

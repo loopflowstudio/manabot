@@ -95,7 +95,9 @@ pub(crate) fn spent_mana_read(id: CardDefId) -> Option<SpentManaRead> {
                 .definitions()
                 .map(|definition| {
                     let json = serde_json::to_string(definition).expect("serializable definition");
-                    if json.contains("ColorsSpentToCast") {
+                    if json.contains("ColorsSpentToCast")
+                        || json.contains(r#""ManaSpentToCast":{"color":"#)
+                    {
                         Some(SpentManaRead::Colors)
                     } else if json.contains("ManaSpentToCast") {
                         Some(SpentManaRead::Amount)

@@ -261,6 +261,8 @@ impl<N> Modification<N> {
 #[serde(rename = "Modification")]
 pub enum CopyException<N = i32> {
     AddSubtypes(Vec<String>),
+    AddTypes(Vec<CardType>),
+    SetColors(Colors),
     BecomeCreature,
     GrantTriggered(Box<Ability>),
     GrantStatic(Box<StaticAbility>),
@@ -280,6 +282,8 @@ impl<N> CopyException<N> {
                 toughness: toughness.as_ref().map(amount),
             },
             Self::AddSubtypes(types) => CopyException::AddSubtypes(types.clone()),
+            Self::AddTypes(types) => CopyException::AddTypes(types.clone()),
+            Self::SetColors(colors) => CopyException::SetColors(colors.clone()),
             Self::BecomeCreature => CopyException::BecomeCreature,
             Self::GrantTriggered(ability) => CopyException::GrantTriggered(ability.clone()),
             Self::GrantStatic(ability) => CopyException::GrantStatic(ability.clone()),
@@ -298,6 +302,8 @@ impl<N: Clone> CopyException<N> {
                 toughness: toughness.clone(),
             },
             Self::AddSubtypes(types) => Modification::AddSubtypes(types.clone()),
+            Self::AddTypes(types) => Modification::AddTypes(types.clone()),
+            Self::SetColors(colors) => Modification::SetColors(colors.clone()),
             Self::BecomeCreature => Modification::BecomeCreature,
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
             Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
@@ -320,6 +326,8 @@ impl CopyException {
             Self::BecomeCreature => {
                 definition.types.types.insert(CardType::Creature);
             }
+            Self::AddTypes(types) => definition.types.types.extend(types),
+            Self::SetColors(colors) => definition.color_override = Some(colors.clone()),
             // "Except it has [this card's] other abilities" (CR 707.9b).
             Self::GrantTriggered(ability) => definition.abilities.push((**ability).clone()),
             Self::GrantStatic(ability) => definition.statics.push((**ability).clone()),

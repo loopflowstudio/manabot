@@ -77,8 +77,12 @@ fn mirrorwing_dragon() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::ForPlayer {
                     player: PlayerSelector::TriggeringPlayer,
-                    effects: vec![Effect::CopyTriggeringSpellForEach {
-                        each: ObjectSelector::each_other_you_control(CardPredicate::creature()),
+                    effects: vec![Effect::CopySpell {
+                        what: ObjectSelector::Triggering,
+                        exceptions: Vec::new(),
+                        targets: managym_state::ability::CopyTargets::Each(
+                            ObjectSelector::each_other_you_control(CardPredicate::creature()),
+                        ),
                     }],
                 }],
             }],

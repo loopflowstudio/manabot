@@ -8,7 +8,7 @@ use crate::{
         cast_permission::PlayGrant,
         decision::{
             Decision, EffectFrame, FrameCompletion, ResolutionCastOffer, ResolutionTarget,
-            TargetIteration,
+            SelectionOrigin, TargetIteration,
         },
         event::GameEvent,
         game::Game,
@@ -22,9 +22,9 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-            EffectValue, Except, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector,
-            PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerRule,
+            effect_target_requirements, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency,
+            Effect, EffectValue, Except, LinkedChooser, LinkedExile, ObjectProperty,
+            ObjectSelector, PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerRule,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
@@ -488,7 +488,13 @@ impl Game {
             EffectValue::PowerTappedToPay => paid_properties(How::Tapped, ObjectProperty::Power)
                 .map(|power| power.max(0))
                 .sum(),
-            EffectValue::ManaSpentToCast => i32::from(frame.spent.total()),
+            EffectValue::ManaSpentToCast { color: None } => i32::from(frame.spent.total()),
+            EffectValue::ManaSpentToCast { color: Some(color) } => frame
+                .spent
+                .mana()
+                .iter()
+                .filter(|unit| unit.color == *color as u8)
+                .count() as i32,
             EffectValue::ColorsSpentToCast => i32::from(frame.spent.colors()),
             EffectValue::TargetDivision => frame
                 .active_targets()
@@ -1777,17 +1783,66 @@ impl Game {
                 self.state.turn.extra_turns.push(frame.controller);
                 None
             }
-            Effect::CopyTriggeringSpellForEach { each } => {
-                let spell = frame.context?;
-                let legal = self.retarget_candidates(spell, 0);
-                let onto: Vec<Target> = self
-                    .selected_permanents(each, frame)
-                    .into_iter()
-                    .map(Target::Permanent)
-                    .filter(|target| legal.contains(target))
+            Effect::CopySpell {
+                what,
+                exceptions,
+                targets,
+            } => {
+                let spell = match what {
+                    ObjectSelector::Triggering => frame.context?,
+                    _ => Target::StackSpell(*self.select(what, frame).first()?),
+                };
+                if !matches!(spell, Target::StackSpell(_)) {
+                    return None;
+                }
+                let resolved: Vec<_> = exceptions
+                    .iter()
+                    .map(|exception| exception.resolve(|value| self.effect_value(value, frame)))
                     .collect();
-                for target in onto {
-                    let Some(copy) = self.copy_stack_object(spell, frame.controller) else {
+                let selector = match targets {
+                    CopyTargets::MayChooseNew => {
+                        let copy = self.copy_stack_object_with_exceptions(
+                            spell,
+                            frame.controller,
+                            &resolved,
+                        )?;
+                        return self.next_retarget(frame.controller, copy, Vec::new(), true);
+                    }
+                    CopyTargets::Each(selector) | CopyTargets::Set(selector) => selector,
+                };
+                let candidates = self
+                    .selected_permanents(selector, frame)
+                    .into_iter()
+                    .map(Target::Permanent);
+                let legal =
+                    self.legal_spell_copy_targets(spell, frame.controller, &resolved, candidates);
+                if matches!(targets, CopyTargets::Set(_)) && legal.len() > 1 {
+                    let objects: Vec<_> = legal
+                        .iter()
+                        .filter_map(|target| self.target_object(*target))
+                        .collect();
+                    return Some(Decision::SelectCards {
+                        origin: SelectionOrigin::Other,
+                        player: frame.controller,
+                        from: None,
+                        pool: objects.clone(),
+                        inspected: false,
+                        candidates: objects,
+                        selected: Vec::new(),
+                        min: 1,
+                        max: 1,
+                        effects: vec![Effect::CopySpell {
+                            what: what.clone(),
+                            exceptions: exceptions.clone(),
+                            targets: CopyTargets::Set(ObjectSelector::Selected),
+                        }],
+                        if_declined: Vec::new(),
+                    });
+                }
+                for target in legal {
+                    let Some(copy) =
+                        self.copy_stack_object_with_exceptions(spell, frame.controller, &resolved)
+                    else {
                         break;
                     };
                     let count = self

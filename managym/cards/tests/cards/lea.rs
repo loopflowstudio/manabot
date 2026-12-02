@@ -523,3 +523,71 @@ fn howling_mine_gives_the_active_player_an_extra_draw() {
     s.assert_zone_size(0, ZoneType::Hand, 0);
     s.assert_zone_size(1, ZoneType::Hand, 2);
 }
+
+#[test]
+fn cr_707_10_fork_changes_the_copy_color_and_keeps_the_mode() {
+    use crate::support::{inspect::keywords, play::choose_mode};
+    use managym::state::{card::Keyword, mana::Color, stack_object::StackObject};
+
+    let mut s = five_color_setup(&["Fork", "Emerald Charm", "Serra Angel", "Shivan Dragon"]);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    s.set_player_mana_pool(0, "G");
+    cast(&mut s, "Emerald Charm");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    let original = s.game().state.stack_objects.last().unwrap().as_target();
+
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(original));
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    let [StackObject::Spell(charm), StackObject::Spell(copy)] =
+        s.game().state.stack_objects.as_slice()
+    else {
+        panic!("expected Emerald Charm and its copy");
+    };
+    assert_eq!(charm.mode, Some(2));
+    assert_eq!(copy.mode, charm.mode);
+    assert_eq!(s.game().state[charm.object].colors(), [Color::Green].into());
+    assert_eq!(s.game().state[copy.object].colors(), [Color::Red].into());
+    resolve_top(&mut s);
+    assert!(keywords(&s, angel).has(Keyword::Flying));
+    assert!(!keywords(&s, dragon).has(Keyword::Flying));
+    settle(&mut s);
+    assert!(!keywords(&s, angel).has(Keyword::Flying));
+}
+
+#[test]
+fn cr_707_9b_copy_artifact_adds_a_copiable_enchantment_type() {
+    use managym::state::card::CardType;
+
+    let mut s = five_color_setup(&["Copy Artifact", "Juggernaut", "Clone"]);
+    let juggernaut = s.force_permanent_on_battlefield(0, "Juggernaut");
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Copy Artifact");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(juggernaut)));
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, "Juggernaut")
+        .into_iter()
+        .find(|&id| id != juggernaut)
+        .unwrap();
+
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast_clone_as(&mut s, copy);
+    for id in [copy, permanent_of(&s, clone).expect("Clone entered")] {
+        assert_eq!(
+            s.game().characteristics(id).types.types,
+            [
+                CardType::Artifact,
+                CardType::Creature,
+                CardType::Enchantment
+            ]
+            .into()
+        );
+    }
+}

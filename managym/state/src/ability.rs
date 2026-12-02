@@ -1,7 +1,7 @@
 use super::card::{Keyword, Keywords};
 use super::effect::{CopyException, EffectDuration, Modification};
 use super::game_object::{ObjectId, PermanentId, PlayerId, PublicId};
-use super::mana::{Mana, ManaCost};
+use super::mana::{Color, Mana, ManaCost};
 use super::payment::How;
 use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
@@ -665,11 +665,13 @@ impl AttackedKind {
 }
 
 /// What a cast spell targets, for a cast trigger.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SpellTargetFilter {
     Any,
     /// At least one of its targets is the trigger's source permanent.
     TargetsThis,
+    /// Every target is the same matching permanent, with at least one target.
+    Only(TriggerSubject),
 }
 
 impl SpellTargetFilter {
@@ -1202,7 +1204,10 @@ pub enum EffectValue {
     /// "The amount of mana spent to cast" the resolving spell, or the
     /// permanent whose entering triggered the resolving ability (CR 601.2h):
     /// mana actually paid, additional costs included; 0 for anything else.
-    ManaSpentToCast,
+    ManaSpentToCast {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        color: Option<Color>,
+    },
     /// Converge: the number of colors of that mana.
     ColorsSpentToCast,
     /// Each active target's announced divided share (CR 601.2d, 602.2b),
@@ -1597,6 +1602,16 @@ pub enum LinkedGrant {
 pub enum PlayerControlDuration {
     NextCombat,
     NextTurn,
+}
+
+/// How a spell copy gets its targets (CR 707.10c–e).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum CopyTargets {
+    MayChooseNew,
+    /// One copy for each legal permanent named, with every slot aimed at it.
+    Each(ObjectSelector),
+    /// One copy targeting one legal permanent named, chosen by its controller.
+    Set(ObjectSelector),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -2178,13 +2193,12 @@ pub enum Effect {
     /// Copy the spell or ability the trigger names (its context): "copy it",
     /// "copy that ability" (CR 707.10). The copy may get new targets.
     CopyTriggeringObject,
-    /// "Copy that spell for each [each] the spell could target. Each copy
-    /// targets a different one of those" (Mirrorwing Dragon): the triggering
-    /// spell is copied under the resolving player once per selected
-    /// permanent that is a legal new target for it, and each copy's targets
-    /// become that permanent; nobody chooses.
-    CopyTriggeringSpellForEach {
-        each: ObjectSelector,
+    /// Copy a spell with its announced choices (CR 707.10).
+    CopySpell {
+        what: ObjectSelector,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        exceptions: Vec<CopyException<EffectValue>>,
+        targets: CopyTargets,
     },
     /// "Change the target of target spell or ability with a single target"
     /// (CR 115.7): to another legal target, if there is one.
@@ -2671,9 +2685,9 @@ impl Effect {
             _ => false,
         };
         match self {
-            Self::MayExileTriggeringWithSource
-            | Self::CopyTriggeringObject
-            | Self::CopyTriggeringSpellForEach { .. } => read == ContextRead::TriggeringObject,
+            Self::MayExileTriggeringWithSource | Self::CopyTriggeringObject => {
+                read == ContextRead::TriggeringObject
+            }
             Self::ApplyContinuous { modification, .. } => modification_reads(modification),
             Self::CreateTokenCopy {
                 count, exceptions, ..
@@ -2683,6 +2697,9 @@ impl Effect {
                         .iter()
                         .any(|exception| modification_reads(&exception.modification()))
             }
+            Self::CopySpell { exceptions, .. } => exceptions
+                .iter()
+                .any(|exception| modification_reads(&exception.modification())),
             Self::If { condition, .. } | Self::RepeatWhile { condition, .. }
                 if condition.reads(read) =>
             {
@@ -2809,13 +2826,16 @@ impl Effect {
                 second: on,
             } => f(from).or_else(|| f(on)),
             Effect::DealDamage { what, by, .. } => f(what).or_else(|| by.as_ref().and_then(f)),
+            Effect::CopySpell { what, targets, .. } => f(what).or_else(|| match targets {
+                CopyTargets::Each(selector) | CopyTargets::Set(selector) => f(selector),
+                CopyTargets::MayChooseNew => None,
+            }),
             Effect::SelectCards { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::SearchAndExileNamed {
                 named: selector, ..
             }
-            | Effect::CopyTriggeringSpellForEach { each: selector }
             | Effect::ApplyContinuous {
                 affected: selector, ..
             }
@@ -3033,7 +3053,7 @@ impl Effect {
             | Effect::OptionalManaPaymentX { .. }
             | Effect::CreateDelayedTrigger { .. }
             | Effect::CopyTriggeringObject
-            | Effect::CopyTriggeringSpellForEach { .. }
+            | Effect::CopySpell { .. }
             | Effect::CastExiledWithSource { .. }
             | Effect::RestoreController(_)
             | Effect::EachPlayerKeepsCreatures { .. }
@@ -3561,7 +3581,7 @@ impl EffectValue {
             | Self::TriggeringAmount
             | Self::ExcessDamage
             | Self::LifeLostThisWay
-            | Self::ManaSpentToCast
+            | Self::ManaSpentToCast { .. }
             | Self::ColorsSpentToCast
             | Self::PowerTappedToPay
             | Self::TriggeringPower

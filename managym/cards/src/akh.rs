@@ -2,14 +2,35 @@
 use managym_state::ability::{Ability, Actor, Effect, TriggerSubject};
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerCount, LayerValue,
-    PrintedCharacteristics, StaticAbility, StaticScope,
+    PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![enigma_drake(), regal_caracal(), vizier_of_the_menagerie()]
+    vec![
+        enigma_drake(),
+        regal_caracal(),
+        vizier_of_the_menagerie(),
+        anointed_procession(),
+    ]
+}
+
+fn anointed_procession() -> CardDefinition {
+    CardDefinition {
+        key: "akh.anointed_procession",
+        scryfall_id: "9a52c265-6920-4929-ba0a-70da08df01f1",
+        printed: PrintedCharacteristics {
+            name: "Anointed Procession".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            replacement_effects: vec![ReplacementEffect::MultiplyTokens { multiplier: 2 }],
+            text_box: "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn enigma_drake() -> CardDefinition {

@@ -201,15 +201,15 @@
 {"rule":"707.8a","n":1,"status":"needs","needs":["card-afflicted-deserter"],"summary":"A copying token inherits both faces and starts on the copied back face."}
 {"rule":"707.8a","n":2,"status":"tested","test":"cards::lea::cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry","summary":"A token created as a copy of Clone stays single-faced even when its entry replacement copies a double-faced creature."}
 {"rule":"707.9a","n":1,"status":"needs","needs":["card-unstable-shapeshifter","card-quirion-elves"],"summary":"A later Clone inherits the earlier copy's retained trigger as part of its copiable values."}
-{"rule":"707.9b","n":1,"status":"needs","needs":["card-copy-artifact"],"summary":"Copy Artifact's type exception becomes part of its own copiable values."}
+{"rule":"707.9b","n":1,"status":"tested","test":"cards::lea::cr_707_9b_copy_artifact_adds_a_copiable_enchantment_type","summary":"Copy Artifact's type exception becomes part of its own copiable values."}
 {"rule":"707.9d","n":1,"status":"tested","test":"cards::som::cr_707_9d_quicksilver_gargantuan_does_not_copy_the_goyf_cda","summary":"A fixed 7/7 copy exception omits Tarmogoyf's stat-defining ability."}
 {"rule":"707.9d","n":2,"status":"tested","test":"cards::znr::cr_707_9d_glasspool_mimic_keeps_changeling","summary":"Changeling supplies all creature types despite the Mimic's subtype exception."}
-{"rule":"707.9e","n":1,"status":"needs","needs":["card-altered-ego"],"summary":"Copying through Clone preserves Altered Ego's extra entry counters."}
+{"rule":"707.9e","n":1,"status":"needs","needs":["card-altered-ego"],"summary":"A second copy replacement from Clone supersedes Altered Ego's additional entry counters."}
 {"rule":"707.9f","n":1,"status":"needs","needs":["conditional-copy-exceptions","snow"],"summary":"Moritte's conditional creature benefits do not see the copied land's temporary animation."}
-{"rule":"707.10","n":1,"status":"needs","needs":["card-fork","card-emerald-charm"],"summary":"Fork copies the selected mode but changes the new spell's color."}
+{"rule":"707.10","n":1,"status":"tested","test":"cards::lea::cr_707_10_fork_changes_the_copy_color_and_keeps_the_mode","summary":"Fork copies the selected mode but changes the new spell's color."}
 {"rule":"707.10","n":2,"status":"tested","test":"cards::sth::cr_707_10_fling_copy_uses_the_original_sacrifice","summary":"A copy of Fling uses the original sacrifice's power."}
-{"rule":"707.10","n":3,"status":"needs","needs":["spell-copy-payment-receipts","card-dawnglow-infusion"],"summary":"A spell copy does not inherit the mana spent to cast the original."}
-{"rule":"707.10e","n":1,"status":"needs","needs":["card-frontline-heroism","card-anointed-procession"],"summary":"A token doubler makes the controller choose which created token the spell copy targets."}
+{"rule":"707.10","n":3,"status":"tested","test":"cards::shm::cr_707_10_dawnglow_infusion_copy_spent_no_mana","summary":"A spell copy does not inherit the mana spent to cast the original."}
+{"rule":"707.10e","n":1,"status":"tested","test":"cards::j25::cr_707_10e_frontline_heroism_chooses_one_of_two_created_soldiers","summary":"A token doubler makes the controller choose which created token the spell copy targets."}
 {"rule":"707.11","n":1,"status":"needs","needs":["card-unstable-shapeshifter","card-olivia-voldaren"],"summary":"Unstable Shapeshifter uses its own object for Olivia Voldaren's self-references."}
 {"rule":"709.4b","n":1,"status":"needs","needs":["split-cards"],"summary":"A split card's combined value gives way to the chosen spell half's value on the stack."}
 {"rule":"709.4b","n":2,"status":"needs","needs":["split-cards","companion"],"summary":"Combined costs of split cards preserve repeated mana symbols."}

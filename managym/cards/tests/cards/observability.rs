@@ -909,7 +909,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::EachPlayerSacrifices { .. } => "Effect::EachPlayerSacrifices",
         Effect::GainControl { .. } => "Effect::GainControl",
         Effect::CopyTriggeringObject => "Effect::CopyTriggeringObject",
-        Effect::CopyTriggeringSpellForEach { .. } => "Effect::CopyTriggeringSpellForEach",
+        Effect::CopySpell { .. } => "Effect::CopySpell",
         Effect::ChangeTarget { .. } => "Effect::ChangeTarget",
         Effect::CounterAbility { .. } => "Effect::CounterAbility",
         Effect::CastExiledWithSource { .. } => "Effect::CastExiledWithSource",
@@ -1270,8 +1270,12 @@ fn effect_witnesses() -> Vec<Effect> {
             duration: EffectDuration::EndOfTurn,
         },
         Effect::CopyTriggeringObject,
-        Effect::CopyTriggeringSpellForEach {
-            each: ObjectSelector::each_other_you_control(CardPredicate::creature()),
+        Effect::CopySpell {
+            what: ObjectSelector::Triggering,
+            exceptions: Vec::new(),
+            targets: managym::state::ability::CopyTargets::Each(
+                ObjectSelector::each_other_you_control(CardPredicate::creature()),
+            ),
         },
         Effect::CastExiledWithSource {
             predicate: CardPredicate::subtype("Ally"),

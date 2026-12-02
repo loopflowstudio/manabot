@@ -680,6 +680,16 @@
     "toughness": "2",
     "type_line": "Creature — Human Citizen"
   },
+  "Anointed Procession": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}",
+    "name": "Anointed Procession",
+    "oracle_text": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.",
+    "type_line": "Enchantment"
+  },
   "Anthem of Champions": {
     "colors": [
       "G",
@@ -2742,6 +2752,16 @@
     "toughness": "*",
     "type_line": "Creature — Horror"
   },
+  "Copy Artifact": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Copy Artifact",
+    "oracle_text": "You may have this enchantment enter as a copy of any artifact on the battlefield, except it's an enchantment in addition to its other types.",
+    "type_line": "Enchantment"
+  },
   "Corrupt Court Official": {
     "colors": [
       "B"
@@ -3119,6 +3139,17 @@
     "power": "2",
     "toughness": "2",
     "type_line": "Creature — Human Soldier"
+  },
+  "Dawnglow Infusion": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{G/W}",
+    "name": "Dawnglow Infusion",
+    "oracle_text": "You gain X life if {G} was spent to cast this spell and X life if {W} was spent to cast this spell. (Do both if {G}{W} was spent.)",
+    "type_line": "Sorcery"
   },
   "Dawnwing Marshal": {
     "colors": [
@@ -4301,6 +4332,16 @@
     "power": null,
     "toughness": null,
     "type_line": "Legendary Artifact — Equipment"
+  },
+  "Emerald Charm": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}",
+    "name": "Emerald Charm",
+    "oracle_text": "Choose one —\n• Untap target permanent.\n• Destroy target non-Aura enchantment.\n• Target creature loses flying until end of turn.",
+    "type_line": "Instant"
   },
   "Emergency Phytomedic": {
     "colors": [
@@ -5601,6 +5642,16 @@
     "toughness": null,
     "type_line": "Basic Land — Forest"
   },
+  "Fork": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}{R}",
+    "name": "Fork",
+    "oracle_text": "Copy target instant or sorcery spell, except that the copy is red. You may choose new targets for the copy.",
+    "type_line": "Instant"
+  },
   "Formidable Commons": {
     "colors": [],
     "keywords": [],
@@ -5636,6 +5687,16 @@
     "power": "2",
     "toughness": "2",
     "type_line": "Creature — Frog Squirrel"
+  },
+  "Frontline Heroism": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Frontline Heroism",
+    "oracle_text": "When this enchantment enters, create a 1/1 red Soldier creature token with haste.\nWhenever you cast a spell that targets only a single creature you control, create a 1/1 red Soldier creature token with haste, then copy that spell. The copy targets that token.",
+    "type_line": "Enchantment"
   },
   "Fulminous Forte": {
     "colors": [

@@ -69,6 +69,7 @@ mod iko;
 mod inv;
 mod isd;
 mod j22;
+mod j25;
 mod jmp;
 mod jou;
 mod khc;
@@ -268,6 +269,7 @@ const SETS: &[fn() -> Vec<CardDefinition>] = &[
     inv::cards,
     isd::cards,
     j22::cards,
+    j25::cards,
     jmp::cards,
     jou::cards,
     khc::cards,

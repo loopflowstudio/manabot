@@ -1,13 +1,15 @@
 //! Limited Edition Alpha.
 use managym_state::{
-    ability::{Effect, EffectValue, ObjectSelector, Scope, TargetRequirement, TargetSpec},
+    ability::{
+        CopyTargets, Effect, EffectValue, ObjectSelector, Scope, TargetRequirement, TargetSpec,
+    },
     card::{
         ActivatedAbilityDefinition, BlockRestriction, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
         StaticAbility, StaticRestriction, StaticScope,
     },
-    effect::Modification,
-    mana::{Mana, ManaCost},
+    effect::{CopyException, Modification},
+    mana::{Color, Mana, ManaCost},
     predicate::CardPredicate,
 };
 
@@ -39,7 +41,51 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         wall_of_stone(),
         war_mammoth(),
         howling_mine(),
+        fork(),
+        copy_artifact(),
     ]
+}
+
+fn fork() -> CardDefinition {
+    CardDefinition {
+        key: "lea.fork",
+        scryfall_id: "e6b43916-fe2d-417a-a550-d7c795023297",
+        printed: PrintedCharacteristics {
+            name: "Fork".into(),
+            mana_cost: Some(ManaCost::parse("{R}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::CopySpell {
+                what: ObjectSelector::Target(TargetSpec::SpellMatching {
+                    predicate: CardPredicate::instant_or_sorcery(),
+                }),
+                exceptions: vec![CopyException::SetColors([Color::Red].into_iter().collect())],
+                targets: CopyTargets::MayChooseNew,
+            }],
+            text_box: "Copy target instant or sorcery spell, except that the copy is red. You may choose new targets for the copy.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn copy_artifact() -> CardDefinition {
+    CardDefinition {
+        key: "lea.copy_artifact",
+        scryfall_id: "fd5ed955-1193-4e6a-a3e2-f54c1f9bf063",
+        printed: PrintedCharacteristics {
+            name: "Copy Artifact".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                scope: Scope::Battlefield,
+                predicate: CardPredicate::card_type(CardType::Artifact),
+                exceptions: vec![CopyException::AddTypes(vec![CardType::Enchantment])],
+            }],
+            text_box: "You may have this enchantment enter as a copy of any artifact on the battlefield, except it's an enchantment in addition to its other types.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn ancestral_recall() -> CardDefinition {
