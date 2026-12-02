@@ -315,6 +315,7 @@ impl Batch<'_> {
         let mut parents = Vec::new();
         let mut decisions = Vec::new();
         let mut headers = Vec::new();
+        let mut spell_parents = slices.into_iter().flat_map(|s| &s.spell_parents).peekable();
         for row in 0..self.rows {
             let start = row * cap;
             let count = table.count(row);
@@ -412,6 +413,9 @@ impl Batch<'_> {
                 }
             }
             if frame_links.is_some() {
+                while let Some(link) = spell_parents.next_if(|link| link.row == row) {
+                    parents[link.frame as usize - 1] = link.parent;
+                }
                 schedule_parents(&parents, start, &mut levels)?;
                 decisions.push(asking);
             }

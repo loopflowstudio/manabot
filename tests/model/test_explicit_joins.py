@@ -338,6 +338,152 @@ def test_resolving_activation_keeps_its_printed_slice(
             )
 
 
+@pytest.mark.parametrize("retained", [False, True], ids=["opt", "peer-review"])
+def test_resolving_spell_inherits_its_stack_program(retained: bool) -> None:
+    actions = managym.ActionEnum
+    if retained:
+        env = priority_root(("Semester Foreseer",), ("Island",) * 7)
+        path = (
+            actions.PRIORITY_CAST_SPELL,
+            *([actions.PRIORITY_PASS_PRIORITY] * 4),
+            actions.DECLINE_CHOICE,
+            actions.PRIORITY_CAST_SPELL,
+        )
+    else:
+        env = priority_root(("Opt", "Opt"), ("Island", "Island"))
+        path = (actions.PRIORITY_CAST_SPELL, actions.PRIORITY_CAST_SPELL)
+    obs = env.scenario_refresh()
+    for action in (
+        *path,
+        actions.PRIORITY_PASS_PRIORITY,
+        actions.PRIORITY_PASS_PRIORITY,
+    ):
+        obs = _step_offer(env, obs, action)
+
+    frames = obs.continuation
+    owner = obs.stack_objects[0]
+    assert owner.characteristics is not None
+    assert owner.characteristics.name == ("Peer Review" if retained else "Opt")
+    assert owner.from_prepared == retained
+    root = len(obs.stack_objects)
+    asking = len(frames) - 1
+    assert frames[root].kind == 5 and frames[root].parent is None
+    assert frames[root].stack_object_id == owner.stack_object_id
+    assert all(not frame.program for frame in frames[root:])
+    assert frames[asking].asks == 1
+    assert frames[0].reads_own_program == retained
+
+    capture = capture_text_decision(env)
+    assert render_decision(capture.capture_json).text == capture.text
+    frames_json = obs.continuation_json()
+    viewer_json = obs.toJSON()
+    restored = managym.Observation.from_json(viewer_json, continuation_json=frames_json)
+    model = _model().eval()
+    space = model.observation_space
+    batch = encode_policy_batch(space, [obs])
+    archive = managym.ObservationBatch.from_bytes(batch.gather([(batch, 0)]).to_bytes())
+    positions = [(batch, 0), (archive, 0), (encode_policy_batch(space, [restored]), 0)]
+    if not retained:
+        assert len(obs.stack_objects) == 2
+        assert (
+            obs.stack_objects[1].source_card_registry_key
+            == owner.source_card_registry_key
+        )
+        viewer = json.loads(viewer_json)
+        viewer["stack_objects"].reverse()
+        reordered = managym.Observation.from_json(
+            json.dumps(viewer), continuation_json=frames_json
+        )
+        reordered_batch = encode_policy_batch(space, [reordered])
+        positions.append(
+            (managym.ObservationBatch.from_bytes(reordered_batch.to_bytes()), 1)
+        )
+
+    for rows, slot in positions:
+        prepared = model.prepare(rows)
+        assert (
+            prepared.stack_slices is not None and prepared.relation_slices is not None
+        )
+        if retained:
+            assert prepared.stack_slices[0, slot] == 0
+            programs = prepared.facts.programs
+            assert programs is not None and programs.joins is not None
+            assert np.count_nonzero(programs.joins.frames == 0) == len(
+                frames[0].program
+            )
+        else:
+            program = prepared.stack_slices[0, slot]
+            assert program > 0 and prepared.relation_slices[0, 0, 0] == program
+        assert prepared.decision_frames is not None
+        assert prepared.decision_frames.tolist() == [asking]
+        assert [
+            (level.parents.tolist(), level.children.tolist())
+            for level in prepared.frame_parents
+        ] == [
+            ([0], [root]),
+            *[([child - 1], [child]) for child in range(root + 1, asking + 1)],
+        ]
+
+    historical_frames = json.loads(frames_json)
+    del historical_frames[root]["stack_object_id"]
+    historical = managym.Observation.from_json(
+        viewer_json, continuation_json=json.dumps(historical_frames)
+    )
+    legacy = ActorCritic(
+        space, model.config.model_copy(update={"explicit_joins": False})
+    ).eval()
+    with torch.no_grad():
+        current_state = model._gather_object_embeddings(device_input(model, archive))
+        historical_state = model._gather_object_embeddings(
+            device_input(model, historical)
+        )
+        assert not torch.allclose(
+            current_state.frame_context[:, asking],
+            historical_state.frame_context[:, asking],
+        )
+        legacy.facts.output.weight.copy_(0.1 * torch.eye(8))
+        for actual, expected in zip(
+            legacy(device_input(legacy, archive)),
+            legacy(device_input(legacy, historical)),
+            strict=True,
+        ):
+            torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
+    if not retained:
+        historical_frames[root]["stack_object_id"] = obs.stack_objects[
+            1
+        ].stack_object_id
+        with pytest.raises(ValueError, match="continuation stack association"):
+            managym.Observation.from_json(
+                viewer_json, continuation_json=json.dumps(historical_frames)
+            )
+        relation_kind, frame, stack, valid = columns(
+            "relations", "kind", "frame", "stack", "valid"
+        )
+        relations = observation_arrays(space, obs)["relations"][None]
+        header = (relations[..., relation_kind] == 1) & (
+            relations[..., frame] == root + 1
+        )
+        assert relations[..., stack][header].tolist() == [1]
+        relations[..., stack][header] = 2
+        mismatched = packed_batch(
+            batch,
+            {
+                "relations": pack_rows(
+                    space, "relations", relations, relations[..., valid] == 1
+                )
+            },
+        )
+        with pytest.raises(
+            ValueError, match="invalid packed continuation stack association"
+        ):
+            model.prepare(mismatched)
+        with pytest.raises(
+            ValueError, match="invalid packed continuation stack association"
+        ):
+            managym.ObservationBatch.from_bytes(mismatched.to_bytes())
+
+
 def test_observation_rejects_a_different_spell_continuation() -> None:
     actions = managym.ActionEnum
 

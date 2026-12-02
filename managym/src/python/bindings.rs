@@ -5258,9 +5258,19 @@ fn _stack_frame_indexes(
         return Ok(None);
     }
     let mut indexes = vec![0; observation.stack_objects.len()];
-    for (frame, slot) in stack.frame_rows.into_iter().enumerate() {
-        if let Some(slot) = slot {
-            indexes[slot] = frame;
+    for (index, (frame, slot)) in observation
+        .continuation
+        .iter()
+        .zip(stack.frame_rows)
+        .enumerate()
+    {
+        if (crate::agent::continuation::kind::SPELL
+            ..=crate::agent::continuation::kind::TRIGGERED_ABILITY)
+            .contains(&frame.kind)
+        {
+            if let Some(slot) = slot {
+                indexes[slot] = index;
+            }
         }
     }
     Ok(Some(indexes))

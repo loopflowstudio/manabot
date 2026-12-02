@@ -18,8 +18,8 @@ use crate::{
     },
     flow::{
         decision::{
-            Decision, EffectFrame, ManaProduction, ResolutionProgram, ResolutionRef,
-            SuspendedResolution,
+            Decision, EffectFrame, FrameCompletion, ManaProduction, ResolutionProgram,
+            ResolutionRef, SuspendedResolution,
         },
         game::{ActivationSource, Game, PendingChoice},
         payment::{AnnouncedSpell, CostComponent, Operation},
@@ -225,7 +225,7 @@ pub struct ContinuationFrame {
     /// mode: 0 pending/1 active; creation order), 14 delegated decision
     /// (controller: chooser, context: player whose decision it is), 15 opening hands.
     pub kind: u8,
-    /// Public identity of the stack object represented by this frame.
+    /// Public identity of this stack frame's object or the spell a root is resolving.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stack_object_id: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1282,6 +1282,12 @@ impl Game {
     fn effect_frame(&self, effect: &EffectFrame, viewer: PlayerId) -> ContinuationFrame {
         let mut frame = ContinuationFrame {
             kind: kind::RESOLUTION,
+            stack_object_id: match &effect.completion {
+                FrameCompletion::Spell { object, .. } => {
+                    self.spell_on_stack(*object).map(|spell| spell.id.0 as i32)
+                }
+                _ => None,
+            },
             controller: effect.controller.0,
             source: effect
                 .source_ref()
@@ -1641,8 +1647,9 @@ pub(crate) struct StackAssociations {
 pub(crate) fn require_complete_stack_association(
     linked_frames: usize,
     stack_count: usize,
+    has_resolution_link: bool,
 ) -> Result<(), &'static str> {
-    if linked_frames == 0 || linked_frames == stack_count {
+    if linked_frames == stack_count || (linked_frames == 0 && !has_resolution_link) {
         Ok(())
     } else {
         Err("invalid continuation stack association: missing stack frame")
@@ -1662,6 +1669,19 @@ pub(crate) fn stack_frame_kind(spell: i32, activated: i32, triggered: i32) -> i3
 #[cfg(feature = "python")]
 pub(crate) fn is_stack_ability(kind: i32) -> bool {
     kind == i32::from(kind::ACTIVATED_ABILITY) || kind == i32::from(kind::TRIGGERED_ABILITY)
+}
+
+#[cfg(feature = "python")]
+pub(crate) fn is_spell_resolution_link(
+    stack_kind: i32,
+    parent: i32,
+    source: i32,
+    stack_start: usize,
+    slot: i32,
+) -> bool {
+    stack_kind == i32::from(kind::SPELL)
+        && parent == 0
+        && i64::from(source) == stack_start as i64 + i64::from(slot)
 }
 
 /// Check that separately captured frames describe the same public stack.
@@ -1723,6 +1743,7 @@ pub(crate) fn stack_associations(
         return Ok(associations);
     }
     let mut seen = std::collections::HashSet::new();
+    let mut has_spell_resolution = false;
     associations.frame_rows = obs
         .continuation
         .iter()
@@ -1736,6 +1757,20 @@ pub(crate) fn stack_associations(
                 .enumerate()
                 .find(|(_, object)| object.stack_object_id == id)
                 .ok_or_else(|| format!("invalid continuation stack association for object {id}"))?;
+            if frame.kind == kind::RESOLUTION {
+                if frame.parent.is_some()
+                    || !object
+                        .spell
+                        .as_ref()
+                        .is_some_and(|spell| frame.source.object == Some(spell.object_id))
+                {
+                    return Err(format!(
+                        "invalid continuation stack association for object {id}"
+                    ));
+                }
+                has_spell_resolution = true;
+                return Ok(Some(slot));
+            }
             let expected_kind = match object.kind {
                 StackObjectKindData::Spell => kind::SPELL,
                 StackObjectKindData::ActivatedAbility => kind::ACTIVATED_ABILITY,
@@ -1755,7 +1790,7 @@ pub(crate) fn stack_associations(
             Ok(Some(slot))
         })
         .collect::<Result<_, _>>()?;
-    require_complete_stack_association(seen.len(), obs.stack_objects.len())?;
+    require_complete_stack_association(seen.len(), obs.stack_objects.len(), has_spell_resolution)?;
     Ok(associations)
 }
 

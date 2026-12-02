@@ -3,7 +3,10 @@
 //! All indexing below follows layout-derived widths and bounds checked on borrowed bytes.
 use super::{FrozenTable, ObservationBatch, ObservationLayout, PackedTableLayout};
 use crate::agent::{
-    continuation::{is_stack_ability, require_complete_stack_association, stack_frame_kind},
+    continuation::{
+        is_spell_resolution_link, is_stack_ability, kind as frame_kind,
+        require_complete_stack_association, stack_frame_kind,
+    },
     observation_encoder::{ActionOverflow, FactKind},
     observation_extents::{joins, Join},
     observation_layout::{
@@ -493,6 +496,7 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
     // Frame headers are numbered consecutively from one in relation order.
     let mut last_frame = 0_i32;
     let mut stack_frames = std::collections::BTreeSet::new();
+    let mut has_spell_resolution = false;
     let stack = &tables["stack"];
     let stack_count = stack.rows(game).len();
     let stack_row = |slot: i32| stack.rows(game).nth((i64::from(slot) - 1) as usize);
@@ -513,6 +517,18 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
             require(
                 slot == 0
                     || stack_row(slot).is_some_and(|object| match kind {
+                        1 if relations.integer(row, relation::FRAME_KIND)
+                            == i32::from(frame_kind::RESOLUTION) =>
+                        {
+                            has_spell_resolution = true;
+                            is_spell_resolution_link(
+                                stack_kind(object),
+                                relations.integer(row, relation::PARENT),
+                                relations.integer(row, relation::SOURCE),
+                                objects.last().expect("stack object range").start,
+                                slot,
+                            )
+                        }
                         1 => {
                             stack_kind(object) != 0
                                 && stack_kind(object)
@@ -544,7 +560,7 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
             "invalid continuation frame reference",
         )?;
     }
-    require_complete_stack_association(stack_frames.len(), stack_count)
+    require_complete_stack_association(stack_frames.len(), stack_count, has_spell_resolution)
         .map_err(PyValueError::new_err)?;
     for (key, col) in [
         ("relations", relation::PARENT),

@@ -1,12 +1,13 @@
 //! Bind printed coordinates and retained clause markers while all IDs are on the host.
 
 use super::{Batch, Prepared, OBJECTS};
-use crate::agent::continuation::{kind, require_complete_stack_association, stack_frame_kind};
+use crate::agent::continuation::{
+    is_spell_resolution_link, kind, require_complete_stack_association, stack_frame_kind,
+};
 use crate::cards::tokens::printed_programs::{
     CatalogSliceKey, ACTIVATION_SLICE, SPELL_SLICE, TRIGGER_SLICE,
 };
 use crate::policy_input::read_i32;
-use std::collections::HashSet;
 
 #[derive(Default)]
 struct FrameProgram {
@@ -21,6 +22,13 @@ pub(super) struct Slices {
     pub relations: usize,
     pub clauses: usize,
     pub actions: usize,
+    pub spell_parents: Vec<SpellParent>,
+}
+
+pub(super) struct SpellParent {
+    pub row: usize,
+    pub frame: i32,
+    pub parent: i32,
 }
 
 impl Batch<'_> {
@@ -66,6 +74,8 @@ impl Batch<'_> {
         let action_rows = out.index("action_slices", &[actions.len()], 0);
         let r = &self.plan.schema["relations"];
         let a = &self.plan.schema["actions"];
+        let parent = r.field("parent");
+        let source = r.field("source");
         let stack = r.field("stack");
         let stack_link = (stack.offset < relations.stride).then_some(stack);
         let resolution_definition = r.field("resolution_definition");
@@ -116,11 +126,16 @@ impl Batch<'_> {
             ]
             .map(|name| a.field(name));
 
+        let mut spell_parents = Vec::new();
+        let mut stack_frames = Vec::new();
+        let mut resolving_spells = Vec::new();
         for row in 0..self.rows {
             let mut frames = Vec::<FrameProgram>::new();
             let mut asking = None;
-            let mut stack_frames = HashSet::new();
             let stack_count = stacks.count(row);
+            stack_frames.clear();
+            stack_frames.resize(stack_count, 0);
+            let mut linked_frames = 0;
 
             for (slot, relation) in relations.group(row).enumerate() {
                 let relation_kind = relation_kind.integer(relation);
@@ -186,22 +201,41 @@ impl Batch<'_> {
                     });
                     let stack = stack_link.map_or(0, |link| link.integer(relation));
                     if stack != 0 {
-                        let object = stacks.group(row).nth((i64::from(stack) - 1) as usize);
-                        if !object.is_some_and(|object| {
-                            frame_kind != 0
-                                && stack_frame_kind(
-                                    spell_flag.integer(object),
-                                    activated_flag.integer(object),
-                                    triggered_flag.integer(object),
-                                ) == frame_kind
-                                && stack_definition.integer(object) == source_definition
-                                && stack_ability.integer(object) == ability
-                                && stack_mode.integer(object) == mode
-                                && stack_frames.insert(stack)
-                        }) {
+                        let index = (i64::from(stack) - 1) as usize;
+                        let Some(object) = stacks.group(row).nth(index) else {
                             return Err("invalid packed continuation stack association".into());
+                        };
+                        let stack_kind = stack_frame_kind(
+                            spell_flag.integer(object),
+                            activated_flag.integer(object),
+                            triggered_flag.integer(object),
+                        );
+                        if relation_kind == 1 && frame_kind == i32::from(kind::RESOLUTION) {
+                            if !is_spell_resolution_link(
+                                stack_kind,
+                                parent.integer(relation),
+                                source.integer(relation),
+                                self.objects - stack_cap,
+                                stack,
+                            ) {
+                                return Err("invalid packed continuation stack association".into());
+                            }
+                            resolving_spells.push((id, index));
+                        } else {
+                            if relation_kind != 1
+                                || stack_kind == 0
+                                || stack_kind != frame_kind
+                                || stack_definition.integer(object) != source_definition
+                                || stack_ability.integer(object) != ability
+                                || stack_mode.integer(object) != mode
+                                || stack_frames[index] != 0
+                            {
+                                return Err("invalid packed continuation stack association".into());
+                            }
+                            stack_frames[index] = id;
+                            linked_frames += 1;
+                            out.indexes[stack_rows + row * stack_cap + index] = slice;
                         }
-                        out.indexes[stack_rows + row * stack_cap + stack as usize - 1] = slice;
                     }
                 }
                 let Some(program) = frames.get((i64::from(id) - 1) as usize) else {
@@ -228,7 +262,20 @@ impl Batch<'_> {
                     }
                 }
             }
-            require_complete_stack_association(stack_frames.len(), stack_count)?;
+            require_complete_stack_association(
+                linked_frames,
+                stack_count,
+                !resolving_spells.is_empty(),
+            )?;
+            spell_parents.extend(
+                resolving_spells
+                    .drain(..)
+                    .map(|(frame, stack)| SpellParent {
+                        row,
+                        frame,
+                        parent: stack_frames[stack],
+                    }),
+            );
 
             for (slot, (action, focus)) in actions.group(row).zip(focus.group(row)).enumerate() {
                 let key = if offer_misses.integer(action) != 0 {
@@ -279,6 +326,7 @@ impl Batch<'_> {
             relations: relation_rows,
             clauses: clause_rows,
             actions: action_rows,
+            spell_parents,
         })
     }
 }

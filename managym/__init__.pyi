@@ -1488,6 +1488,7 @@ class ResolutionAbility:
     triggered: bool
 
 class ContinuationFrame:
+    # The stack frame's object or the spell a root is resolving.
     stack_object_id: int | None
     resolution_ability: ResolutionAbility | None
     effect_execution: list[tuple[int, int]]

@@ -333,8 +333,10 @@ this decision.**
   selectors. Historical execution tokens without an exact operand and legacy
   policies use the ability's source. A resolving ability that leaves the stack
   keeps its original printed coordinate or retained rules on its resolution frame.
-  Child scopes inherit context through their parent join. A resolving spell
-  keeps its program on its existing stack frame while it is still on the stack.
+  A resolving spell keeps its program on its stack frame. Its resolution root
+  joins that exact spell as its parent, and child scopes inherit the printed
+  slice or retained program through parent propagation. Captures without this
+  link use their recorded parent chains.
 - **Retained programs.** Spells with different effective rules, triggers with
   inline or composed effects, and activations whose non-mana costs, effects or
   origin differ from their printed row carry the effects they run.
@@ -829,8 +831,8 @@ dtypes).
 | `agent_permanents`, `opponent_permanents` | 256 × 62 (`permanents_per_player`) | Permanents with their characteristics |
 | `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
 | `player_turn_state`, `card_turn_state` | 2 × 16, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
-| `relations` | 256 × 54 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
-| `facts` | 2048 × 13 (`facts`) | One row per object and detail of an open vocabulary |
+| `relations` | 256 × 59 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
+| `facts` | 2048 × 14 (`facts`) | One row per object and detail of an open vocabulary |
 | `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |
 | `known_library` | 2 × 20 × 2 | Exact library facts: definition + 1, position from top + 1 |
 | `decklists`, `known_hand`, `semantic_cards` | 2 × 60 × 5, 2 × 60 × 2, 2 × 60 (`cards_per_player`) | Disclosed lists, known-hand minima, definition joins |
@@ -1143,11 +1145,13 @@ A warm start keeps the policy's readings but builds the requested
 
 ### Relations and facts
 
-The 55-column relation table has validity at column 31, `asks` at column 52,
+The 59-column relation table has validity at column 31, `asks` at column 52,
 `reads_own_program` at column 53 and the one-based `stack` join at column 54.
-On a frame header, `stack` names the frame's stack object. On a target row,
-it names the targeted ability on the stack. Each row in the asking continuation
-frame carries 1 for a general decision or 2 for a printed mode of that frame.
+On a frame header, `stack` names the frame's stack object or the live spell
+being resolved by the root frame. On a target row, it names the targeted ability
+on the stack. Columns 55–58 name the printed ability of a resolving ability.
+Each row in the asking continuation frame carries 1 for a general decision or
+2 for a printed mode of that frame.
 Zero means the frame is inactive. `reads_own_program` marks a printed join
 miss, including an "up to" trigger that chose zero modes and has an empty
 program. Only the acting viewer receives private continuation.
@@ -1157,7 +1161,8 @@ mana ability's source; a triggered mana ability's type choice (Heartbeat of
 Spring) names that ability's source, with the permanent tapped for mana as
 its context.
 
-The 13-column fact table has `program_role` at column 12. In continuation
+The 14-column fact table has `program_role` at column 12 and `reference_stack`
+at column 13 for execution operands that target a live stack ability. In continuation
 program facts (kind 14), 1 marks a source program token, 2 marks a targeting
 clause start in the source program, 3 marks an execution token, and 4 marks
 an execution reference whose integer payload names a kind-10 slot. Role 5
@@ -1715,7 +1720,7 @@ it does not make hidden cards observable.
 
 | Layer | Holds | Representation | Must not carry |
 | --- | --- | --- | --- |
-| Effective state | Current characteristics from `Game::characteristics`, zones, stack, suspended decisions, waiting triggers, hand minima, exact library positions, game-level disclosure | Object rows, library facts and the relation table (256 × 53 by default) | Raw effect bookkeeping a consumer must replay to learn the current value |
+| Effective state | Current characteristics from `Game::characteristics`, zones, stack, suspended decisions, waiting triggers, hand minima, exact library positions, game-level disclosure | Object rows, library facts and the relation table (256 × 59 by default) | Raw effect bookkeeping a consumer must replay to learn the current value |
 | Shared records | Each active effect once: payload, duration, timestamp rank, controller, source definition, exact visible source and memberships | `effects`, `effect_details`, `effect_members`; local facts for copy exceptions and other per-object kinds | A recomputed layer result, or a merged record that loses a future difference |
 | Recent events | Chronological public events, explicitly bounded | At most 32 rows of arrival, damage, life, cast, resolved and countered; optional and off by default | Anything needed to know the current rules state. Effect creation is not an event kind, and an activation adds no row |
 | Decision memory | Whole-game viewer-safe decision records; optional own public signals | Unreleased: four decision tables and transformer/GRU summaries for board attention | Unavailable information, or a substitute for current native rules facts |
