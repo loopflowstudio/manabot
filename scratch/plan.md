@@ -134,46 +134,30 @@ finding's reproduction is in the review; all are queued in pass 13.
   `is_copy`; Academy pending line per kind-7 frame; one rebuild, pinned pilot
   zero drift, authored parity 143/143, release tome/ogre 1.5–2.2× (unchanged).
 
-**Pass 13** — one simultaneous action per printed instruction, and forks
-that survive entry choices. Delivers, each with the review's witness as a
-test that fails before the fix:
+- Pass 13 (aef0a1e9e, 1a8607e1a, this commit): Elemental Teachings commits
+  both destinations in one Shuffle batch (watcher stays at 20; exact fork
+  after pick one finishes the same move); Crashing Wave, Fancy Footwork,
+  Earth Kingdom Soldier, Jet, Appa, Fire Lord Sozin, Appeal to Eirdu and
+  Secret Tunnel use `ObjectSelector::Targets` (Zimone's per-target
+  `PutCountersFrom` and Foggy Swamp Visions' exile-then-copy pairing keep
+  `ForEachTarget`); retained selections carry the asking frame's source
+  (`Retained`), so namesake and excluded-namesake picks sample without a
+  panic; triggers placement certainly removes (CR 603.3d) leave before the
+  ordering prompt, so two target-less copies draw (CR 104.4b) and a
+  placeable trigger beside a spent once-each-turn one stacks; granted
+  pending and stacked triggers name their grant's event
+  (`granted_trigger_event`), waiting text is filled with its frame in
+  `describe_effect_execution`; copy docs name activated abilities; a
+  look-and-select's entrants and rest form one inspected group that sampled
+  worlds bind and repin on top (`inspected_groups`). Witnesses checked
+  against the review's reproductions; the Clone witness fails with the
+  repin disabled. Debug: rules_tests 294/294, engine lib 602/602, tla
+  495/495, observability 97/97, d_g appeal, state-hash/search contracts,
+  protocol schema tests. One extension rebuild: pinned pilot zero drift,
+  text observation + learn contract 137/137, public API check; Academy
+  fixture digests refreshed (card programs changed; labels unchanged).
 
-1. Elemental Teachings (`decision.rs`, final `OpponentSplitsRevealed`): one
-   `EventBatch` with a destination per card and the shuffle binding; watcher
-   on Sol Ring ends at life 20; exact fork resumed after the first pick
-   finishes the same move.
-2. Crashing Wave (`tla.rs::crashing_wave`): tap clause over
-   `ObjectSelector::Targets`, not `ForEachTarget`; tapped count goes 1 → 3,
-   life stays 20. Audit other `ForEachTarget` programs against printed verbs
-   (Fancy Footwork's untap); keep separate instructions where printed.
-3. `LookAndSelect` → entry replacement (Clone) → `LibraryBottom`: carry the
-   inspected positions through the entry batch so sampling binds entrant and
-   remaining slots jointly; witness `cr_603_8_the_rest_stay_on_top_until_the_entry_choices_finish`
-   sampled from seat 1 seed 0 must not bottom a card the viewer never saw there.
-4. `selection_sampling.rs::matches_slot`: source-relative predicates
-   (`CardPredicate::namesake()` on Day of Judgment) evaluate against the
-   retained frame source, not `Asker::SourceNotKept`; currently a debug panic
-   in `determinize(PlayerId(1), 0)`. Also the excluded-predicate variant.
-5. Placement loop: `IdlePlacements` evidence survives `OrderTriggers`
-   suspension (or equivalent forced outcomes are detected) so two
-   target-less mandatory copies in `empty_hand_targeting_a_creature` end in
-   a draw (CR 104.4b) instead of 32+ ordering prompts; keep the legal-target,
-   spent-once-per-turn and mixed-round controls.
-6. Waiting text names the grant that triggered: decision context reads the
-   captured grant slot's trigger condition (not "delayed ability");
-   remove the parallel scan in `decision_context_from_frames`; check two
-   grants, a real delayed trigger and the other seat.
-7. Copy contract docs: Python getter/stub, experience type, schemas and
-   Academy type say spells, triggered and activated abilities; regenerate
-   derived text; exercise an activated copy through getter, JSON, v11 and
-   `stackProvenance`.
-
-Teaches whether the per-instruction batch owner covers every split commit
-left; if a later review still finds split actions, they are bounded by the
-`ForEachTarget` audit list in item 2. Checks: debug rules_tests, engine lib,
-touched card roots (tla, elemental teachings' set), state hash; one
-extension rebuild for item 7's Python/Academy path if time allows,
-otherwise leave to CI.
+All planned passes are built.
 
 ## Deferred findings
 
@@ -184,4 +168,5 @@ otherwise leave to CI.
 ## Checks left to CI
 
 Clippy, full Rust debug suite, Engine Budget, Python pilot and Academy
-fixture suites.
+fixture suites, Academy vitest (`stackProvenance` activated-copy case; no
+node_modules here), paired base/branch state-check measurement.

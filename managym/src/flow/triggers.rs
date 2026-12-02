@@ -327,22 +327,12 @@ impl Game {
         trigger: &'a PendingTrigger,
     ) -> Option<TriggerRule<'a>> {
         if let Some(effects) = &trigger.inline_effects {
-            // A granted trigger keeps the event of the exact grant slot that
-            // fired it (CR 607.5); delayed and reflexive programs have none.
-            let event = trigger.acquired.and_then(|acquired| {
-                trigger
-                    .source_lki
-                    .as_ref()?
-                    .granted_abilities
-                    .iter()
-                    .find(|grant| {
-                        grant.acquired == Some(acquired)
-                            && grant.ability_index == trigger.ability_index
-                    })
-                    .and_then(|grant| grant.ability.trigger_rule().event)
-            });
             return Some(TriggerRule {
-                event,
+                event: crate::flow::resolution::granted_trigger_event(
+                    trigger.source_lki.as_ref(),
+                    trigger.acquired,
+                    trigger.ability_index,
+                ),
                 effects,
                 intervening_if: trigger.intervening_if.as_deref(),
             });

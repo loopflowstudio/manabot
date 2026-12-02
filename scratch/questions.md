@@ -122,3 +122,14 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
    description of the inspected positions and eligibility. Alternative
    passed over: defer all detection until the spell leaves, which would hide
    the real empty hand between a discard and a draw.
+
+8. **Pass 13 placement and audit choices (2026-12-02).** A trigger that
+   placement certainly removes for want of a required target (CR 603.3d)
+   leaves before the ordering prompt rather than being ordered: its order is
+   unobservable. Clauses that can target an ability, and modal triggers, are
+   kept for the ordinary prompt because placement can change their outcome.
+   The `ForEachTarget` audit kept Zimone's counter doubling (each target
+   reads its own counters) and Foggy Swamp Visions (a token per exiled
+   card); every other per-target program now acts once over its targets.
+   Reversible.
+

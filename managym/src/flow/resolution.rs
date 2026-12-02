@@ -134,10 +134,30 @@ pub(crate) fn stacked_trigger_face(trigger: &TriggeredAbilityOnStack) -> &Printe
     })
 }
 
+/// The event of the exact grant slot that fired a granted trigger, read from
+/// its source's captured characteristics (CR 607.5). Delayed and reflexive
+/// programs have none.
+pub(crate) fn granted_trigger_event(
+    source: Option<&crate::state::game_object::ObjectLki>,
+    acquired: Option<crate::state::ability::GrantKey>,
+    ability_index: usize,
+) -> Option<&crate::state::ability::TriggerCondition> {
+    let acquired = acquired?;
+    source?
+        .granted_abilities
+        .iter()
+        .find(|grant| grant.acquired == Some(acquired) && grant.ability_index == ability_index)
+        .and_then(|grant| grant.ability.trigger_rule().event)
+}
+
 pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> TriggerRule<'_> {
     match &trigger.inline_effects {
         Some(effects) => TriggerRule {
-            event: None,
+            event: granted_trigger_event(
+                trigger.source_lki.as_ref(),
+                trigger.acquired,
+                trigger.ability_index,
+            ),
             effects,
             intervening_if: trigger.intervening_if.as_deref(),
         },

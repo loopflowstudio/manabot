@@ -1446,6 +1446,18 @@ fn cr_603_8_two_grants_from_one_effect_are_two_abilities() {
     );
     let other = s.game().decision_context(PlayerId(1)).unwrap();
     assert!(other.pending.is_empty(), "{:#?}", other.pending);
+    // The resolving grant on the stack is described by its own event too.
+    let stacked: Vec<_> =
+        managym::agent::observation::Observation::for_player(s.game(), PlayerId(1))
+            .stack_objects
+            .iter()
+            .filter_map(|row| row.description.clone())
+            .collect();
+    assert_eq!(stacked.len(), 1, "{stacked:?}");
+    assert!(
+        stacked[0].contains("When the number of cards in your hand = 0:"),
+        "{stacked:?}"
+    );
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, 2);
 }
