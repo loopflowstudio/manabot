@@ -135,7 +135,7 @@ Slices are ordered riskiest primitive first, sized for ~30–50 minutes each. De
 ### Slice 5 — DONE `695acb378`: 18 Blood makers and sacrifice payoffs composed from existing types (Syphon Essence … Vampires' Vengeance), 13 tests. Findings: multi-target returns use `ObjectSelector::Targets` (not `Target`); conformance compares fixture `keywords` with printed keywords, so a card that only *mentions* keywords (Odric) gets `[]` in its fixture row. Assumptions in `scratch/questions.md`.
 
 ### Slice 6 — CARDS DONE `0cd99e433`, `2dcbdf50c`: 16 Vampire payoffs and DFCs (Voldaren Epicure … Wedding Invitation) + `token.insect_1_1_g`, 21 tests; vow::/observability::/scryfall:: 169/169. Findings: floating mana empties between steps, so tests refloat where they pay; a mana ability (Voldaren Estate) is offered only while paying, so its restriction is tested through castability.
-- **Remaining branch-wide gates:** rebuild the extension once; `uv run python scripts/refresh_academy_fixtures.py`; `uv run --extra dev pytest tests/model/test_pinned_pilot.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/academy/test_learn_setup.py -q`; managym conformance_tests; write `scratch/tour.yaml`.
+- Branch-wide gates DONE: extension rebuilt at 65ebffbf8; Academy fixtures refreshed; pinned pilot/vocabulary/admission/learn-setup 35 passed (no drift); conformance_tests 2/2; tour written.
 - Cost-field refactor is MTG-543 Pass 11's (steer 2026-12-01); this branch keeps current cost fields and rebases if it lands second.
 
 ---
