@@ -1,7 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–26 are built; Pass 27 is next. Local acceptance and the PR #696
-results are recorded below.
+Status 2026-12-02. Passes 1–27 are built. Local acceptance and PR #696 results
+are recorded below.
 Choices are marked **[review]**.
 
 ## Done when
@@ -212,38 +212,19 @@ Choices are marked **[review]**.
 - `c5b800819` runs the card guide's commands from `managym/` and records CI
   selection for `verify_plan.py`, `card_tests.py`, and `bench_card_rebuild.py`.
 
-### Pass 27 — Next (from the twenty-third concept review, `d441a6382`)
+### Pass 27 — Done
 
-Delivers one nextest policy for local verification and CI, and allocation
-coverage for shared test-configuration edits. Teaches whether the `ci`
-profile's timeouts and filters now gate receipts. Fix here, together:
-
-1. **Generated profiles bypass `ci` policy (1a, recommended).** `verify_plan.py`
-   writes a `verify-plan` profile and CI a `github-actions` profile only to pick
-   a JUnit path. With nextest 0.9.138 in a disposable workspace, a `ci` default
-   filter excluding the test exited 4 under `ci` and 0 under the generated
-   profile; a 20 ms per-test timeout on a 500 ms test exited 100 vs. 0. Run
-   `--profile ci` directly on both surfaces, give each invocation a fresh
-   absolute `[store] dir` through `--tool-config-file`, and derive its JUnit path
-   from that store. Require the expected fresh path before a receipt (a repo
-   setting outranks tool config). CI passes the same report path to the card
-   ownership check and the timing upload. Delete both generated-profile writers.
-   *Passed over (1b):* keep generated profiles and prove inheritance — keeps test
-   policy tied to report placement.
-2. **Shared test-config edits omit the allocation witness (2a, recommended).**
-   A `managym/.config/nextest.toml` or `Cargo.lock` diff selects the card batch
-   and broad checks but not `ALLOCATION`; a config-only edit excluding the
-   witness wrote a passing receipt in the fixture. Reuse the planner's existing
-   shared Cargo/nextest configuration classification (including `Cargo.lock`)
-   to add the named allocation check, keeping the six direct clone/allocator
-   routes. Ordinary state-and-card edits keep their selection. *Passed over:*
-   running allocation in every broad plan (charges each state edit a separate
-   feature build), and 2b (leave it to the merge gate).
-3. **Proof.** Through the real executor: a config-only timeout/filter failure
-   with ordinary checks green exits nonzero and leaves no receipt; restoring the
-   config writes a receipt containing the witness for the same base; a card-only
-   edit keeps its ordinary card tests. Planner tests cover the new routes.
-   Update `docs/development.md` where it names the generated profiles.
+- `0aae68aac` runs the checked-in `ci` profile in the verifier and CI with a
+  fresh nextest store per invocation. Shared Cargo and nextest configuration,
+  including the workspace lockfile, selects the allocation witness. In the
+  real executor fixture, the filter exited 4 and the timeout exited 100
+  while the rules and card checks passed. Both left no receipt. Restoring the
+  policy wrote a receipt requiring the allocation test on the same base. A
+  workspace store override produced a passing JUnit elsewhere and left no
+  receipt. A card-only edit ran the LEA test. The CI shell step's reported
+  path supplied the JUnit accepted by the card ownership check. Fifty focused
+  pytest cases, Ruff and Actionlint passed. The repository allocation witness
+  passed in 2.62 wall s (2.52 CPU-s, one-minute load 36.96 at both boundaries).
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
@@ -288,8 +269,8 @@ At `8c2f85efe`, the job was canceled after 355 s, 330 s into nextest.
 [Run 46839272105](https://github.com/loopflowstudio/manabot/actions/runs/46839272105/job/143315693547)
 At `c5b800819`, the job was canceled at 251 s before allocation started.
 [Run 46840366854](https://github.com/loopflowstudio/manabot/actions/runs/46840366854/job/143319432767)
-At `9893f2c00`, the nextest step took 363 s (08:25:49–08:31:52) and the
-allocation step was still running at the Pass 27 realign; job wall time pending.
+At `9893f2c00`, nextest passed in 363 s (08:25:49–08:31:52). The allocation
+step was canceled after 13 s, and the job ended at 398 s.
 [Run 46841051468](https://github.com/loopflowstudio/manabot/actions/runs/46841051468/job/143321750536)
 
 ## Operational boundary
