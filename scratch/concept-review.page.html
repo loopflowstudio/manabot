@@ -1,32 +1,34 @@
-<h1>Can the performance reviewer find the board the author meant to measure?</h1>
-<p>MTG-619 · Five coverage skills at <code>e06699e943</code> against their integrated main base <code>8857f06e5</code>. The author knows which interaction may grow expensive. The performance reviewer needs the cards, the decision to reach and the dimension to vary. That handoff matters even when every card uses existing rules.</p>
+<h1>Does a card author know what to leave for the performance reviewer?</h1>
+<p>MTG-619 · Review of the six coverage skills at <code>09fafe666</code> against the integrated main base <code>8857f06e5</code>. A cohort can expose two different things about the engine. A rule may need a clearer representation. A combination of cards may make an existing rule expensive. Either can happen on its own.</p>
 
-<h2>Follow a life-gain trigger through a two-slice cohort</h2>
-<p>Take a hypothetical first slice that adds a life-gain listener using existing primitives. A second slice still has cards to build. The author wants to measure one Food resolving with many different listeners when the player must order the resulting triggers. The existing benchmark distinguishes that board from a board full of Cat Collectors.</p>
-<lf-file path="managym/examples/bench_states.rs" lines="55-60"></lf-file>
-<p>If the slice reshapes shared trigger handling, its design note survives. The reviewer checks the cited source and the directed test. If the note went missing in an earlier pass, the reviewer can recover it from the slice commit. In the card-only case, the same board can merit measurement even though the author has no new rule to justify.</p>
+<h2>Follow one Food activation</h2>
+<p>Suppose a cohort adds a life-gain listener that composes from existing triggers and effects. The author wants to know how much work one Food activation takes as the number of listeners grows. The benchmark already distinguishes a board full of Cat Collectors from a board with several kinds of listener.</p>
+<lf-file path="managym/examples/bench_states.rs" lines="55-59"></lf-file>
+<p>The author can write one line under <code>Stress shapes</code> naming the new card, the Food activation and the listener count to vary. A second author can finish the next slice. Its predecessor can shrink to a commit reference while the board description stays in the plan. The performance reviewer can then select or extend the matching recipe and measure it across sizes.</p>
 
-<table><thead><tr><th>What the author or reviewer does</th><th>What carries it across sessions</th><th>Aligned?</th></tr></thead><tbody>
-<tr><td>Give later cards one spelling for a rule</td><td>The batch owns a unification slice when it extends a split or edits its owner.</td><td>Yes</td></tr>
-<tr><td>Explain and check a changed mechanism once</td><td>The plan keeps its peer source, design choice and directed test under <code>Shared mechanisms</code>. The inherited concept review owns citation verification. Card review checks the interaction and engine constraints.</td><td>Yes</td></tr>
-<tr><td>Measure a costly combination of existing primitives</td><td>The slice can hold the planned shape. Only the shared-mechanism section has an explicit lifetime through measurement.</td><td>No · finding 1</td></tr>
-<tr><td>Assess a claimed speedup and recover from a regression</td><td>Implementation requires measurement for a speedup claim. Given the board, <code>card-perf</code> checks growth across sizes and compares base and candidate. A regression goes to the optimization path with its measured scope.</td><td>Yes</td></tr>
+<table><thead><tr><th>What someone needs to do</th><th>Where the workflow puts it</th><th>Aligned?</th></tr></thead><tbody>
+<tr><td>Give cards one way to express a rule</td><td>Batch planning schedules unification when the cohort extends a split. Review identifies the affected owner and realignment schedules the fix.</td><td>Yes</td></tr>
+<tr><td>Explain a changed shared rule and show it works</td><td>One entry under <code>Shared mechanisms</code> carries the peer source, design choice and directed test. Concept review checks the citation and test. Card review examines how two cards exercise the rule.</td><td>Yes</td></tr>
+<tr><td>Identify a costly board during card-only implementation</td><td>The plan and performance step agree on <code>Stress shapes</code>. The implementation step also asks for the workload in a mechanism note, even when the author reused the rule unchanged.</td><td>No · finding 1</td></tr>
+<tr><td>Measure the board after a later session compacts the plan</td><td>Implementation and realignment retain the shape. The performance step reads it, can recover a previously recorded shape from git, and records the measurements and any regression for investigation.</td><td>Yes</td></tr>
 </tbody></table>
 
-<h2>Where the board shape can disappear</h2>
+<h2>One workload, two instructions</h2>
 <lf-component name="before-after">
-<slot name="before"><h3>Current handoff</h3><p>Put the mixed-listener workload under slice one as permitted by batch step 4. Complete the card-only slice and reduce it to its commit before starting slice two. There is no changed mechanism to hold that workload in the preserved section. The performance step now needs the earlier plan or a fresh inference from the cards.</p>
-<lf-file path=".lf/skills/card-batch.md" lines="59-65"></lf-file>
-<lf-diff path=".lf/skills/card-implement.md" lines="15-17"></lf-diff>
-</slot>
-<slot name="after"><h3>Recommended handoff</h3><p>Keep every outstanding board shape in the plan until measured. A mechanism note can hold its own workload. For a card-only workload, a single surviving line suffices, for example “Resolve one Food with increasing numbers of distinct life-gain listeners, including the new card. Measure at trigger ordering.” An older compacted plan can supply that line from git.</p>
-<lf-file path=".lf/skills/card-perf.md" lines="11-16"></lf-file>
+<slot name="before"><h3>What the card author reads</h3>
+<lf-diff path=".lf/skills/card-implement.md" lines="10-13"></lf-diff>
+<p>Adding the listener changes what executes when Food resolves. Follow the first paragraph of the resolved <code>card-implement</code> skill literally and the author needs a mechanism note. Follow its next paragraph and the same case already has a home. Creating a note would also send the reviewer looking for a peer citation and a directed test for a shared-rule change that never happened.</p></slot>
+<slot name="after"><h3>Recommended wording for implementation</h3>
+<blockquote>Record a large-board workload under <code>Stress shapes</code>. If the slice changes a shared mechanism, reference the applicable shape from its design note. Claim a speedup only after measuring the affected workload.</blockquote>
+<p>This uses the handoff the batch planner already defines.</p>
+<lf-file path=".lf/skills/card-batch.md" lines="61-67"></lf-file>
 </slot></lf-component>
+<p>If trigger handling itself changes, the reviewer still needs its design note and directed test. If only the new listener changes, the stress line gives the reviewer the board to measure. On resuming an older slice with an incomplete plan, restore a previously recorded board from its commit. Recover a missing design citation only for a changed shared rule.</p>
 
-<h2>Findings</h2>
-<lf-component name="decision" id="retain-card-workload" title="1. Keep card-only workloads through measurement" recommendation="Fix here">
-<p>In <code>card-batch.md</code> step 4, place each planned shape where slice compaction will preserve it. In <code>card-implement.md</code> (“Keep mechanism notes through review”) and <code>realign.md</code> (“Keep the plan short”), preserve pending shapes regardless of where the author recorded them. The two-slice example above reproduces the gap. A fresh performance session should be able to identify the mixed-listener case from the current plan alone.</p>
-<p>Requiring a full mechanism note for every performance case would make the card author research a rule they reused unchanged. Keeping the workload line gives the benchmark its input while retaining the existing trigger for prior-art research.</p>
+<h2>Finding</h2>
+<lf-component name="decision" id="card-only-workload" title="1. Give card-only workloads one destination" recommendation="Fix here">
+<p>Target the opening paragraph of <code>.lf/skills/card-implement.md</code>, lines 10–13. The Food example reproduces the conflict using the resolved skill alone. Qualify the mechanism-note instruction and keep the measured-speedup rule. Requiring a design note for every new workload would duplicate the board description and extend prior-art review to ordinary card authoring.</p>
 </lf-component>
+
 <h2>Question</h2>
-<div data-question="q1" data-label="1. Card-only performance handoff"><p>1. Should a planned card-only stress shape stay in the plan until measured? I recommend keeping one line for each outstanding shape.</p><textarea></textarea></div>
+<div data-question="q1" data-label="1. Card-only workload"><p>1. Is the stress-shape line sufficient for the Food example? I recommend it. The existing design-note requirement still applies when a shared rule changes.</p><textarea></textarea></div>
