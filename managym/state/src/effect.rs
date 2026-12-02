@@ -264,6 +264,7 @@ pub enum CopyException<N = i32> {
     AddTypes(Vec<CardType>),
     SetColors(Colors),
     BecomeCreature,
+    GrantActivated(Box<ActivatedAbilityDefinition>),
     GrantTriggered(Box<Ability>),
     GrantStatic(Box<StaticAbility>),
     Nonlegendary,
@@ -285,6 +286,7 @@ impl<N> CopyException<N> {
             Self::AddTypes(types) => CopyException::AddTypes(types.clone()),
             Self::SetColors(colors) => CopyException::SetColors(colors.clone()),
             Self::BecomeCreature => CopyException::BecomeCreature,
+            Self::GrantActivated(ability) => CopyException::GrantActivated(ability.clone()),
             Self::GrantTriggered(ability) => CopyException::GrantTriggered(ability.clone()),
             Self::GrantStatic(ability) => CopyException::GrantStatic(ability.clone()),
             Self::Nonlegendary => CopyException::Nonlegendary,
@@ -305,6 +307,7 @@ impl<N: Clone> CopyException<N> {
             Self::AddTypes(types) => Modification::AddTypes(types.clone()),
             Self::SetColors(colors) => Modification::SetColors(colors.clone()),
             Self::BecomeCreature => Modification::BecomeCreature,
+            Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
             Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
             Self::Nonlegendary => Modification::Nonlegendary,
@@ -329,6 +332,9 @@ impl CopyException {
             Self::AddTypes(types) => definition.types.types.extend(types),
             Self::SetColors(colors) => definition.color_override = Some(colors.clone()),
             // "Except it has [this card's] other abilities" (CR 707.9b).
+            Self::GrantActivated(ability) => {
+                definition.activated_abilities.push((**ability).clone())
+            }
             Self::GrantTriggered(ability) => definition.abilities.push((**ability).clone()),
             Self::GrantStatic(ability) => definition.statics.push((**ability).clone()),
             Self::Nonlegendary => definition

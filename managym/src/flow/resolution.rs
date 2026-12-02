@@ -2,6 +2,8 @@
 // Resolving stack objects. Effects execute through an EffectFrame so a
 // resolution can suspend on a mid-resolution decision (see decision.rs).
 
+use std::sync::Arc;
+
 use crate::{
     cards::content_pack::default_content_pack,
     flow::{
@@ -32,7 +34,8 @@ use crate::{
         },
         effect::{Affected, CopyException, EffectDuration, Modification},
         game_object::{
-            AbilitySource, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
+            AbilitySource, CopiableValues, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId,
+            Target,
         },
         mana::{Color, Colors, ManaCost},
         payment::How,
@@ -821,6 +824,7 @@ impl Game {
         // independent effects (such as drawing) resolve after that object leaves.
         let frame = EffectFrame {
             program,
+            copy_ability: ability.copy_ability,
             source_identity: Some(source),
             inherited_from: ability.inherited_from,
             source_transforms: ability.source_transforms,
@@ -857,9 +861,17 @@ impl Game {
             .inline_effects
             .is_none()
             .then_some(triggered.ability_index);
+        let copy_ability = ability
+            .filter(|_| effects.iter().any(Effect::retains_copy_ability))
+            .map(|index| {
+                Arc::new(CopyException::GrantTriggered(Box::new(
+                    stacked_trigger_face(&triggered).abilities[index].clone(),
+                )))
+            });
 
         let mut frame = EffectFrame {
             program,
+            copy_ability,
             remembered: triggered.remembered,
             source_identity: Some(triggered.source_identity),
             inherited_from: triggered
@@ -2466,6 +2478,33 @@ impl Game {
                 }
                 None
             }
+            Effect::BecomeCopy {
+                of,
+                exceptions,
+                retain_ability,
+            } => {
+                let source = self.state.permanents[self.source_permanent_id(frame)?]
+                    .as_ref()?
+                    .object;
+                let copied = match (of, frame.context) {
+                    (ObjectSelector::Paid(how), _) => frame.spent.paid_as(*how).next(),
+                    (ObjectSelector::Triggering, Some(Target::Permanent(id))) => self
+                        .permanent_object(id)
+                        .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object)),
+                    _ => self.select(of, frame).into_iter().next(),
+                }?;
+                let values = self.copiable_values(copied)?;
+                let mut exceptions: Vec<_> = exceptions
+                    .iter()
+                    .map(|exception| exception.resolve(|value| self.effect_value(value, frame)))
+                    .collect();
+                if *retain_ability {
+                    exceptions.push(frame.copy_ability.as_deref()?.clone());
+                }
+                self.state[source].become_copy_of_values(values, &exceptions);
+                self.refresh_control();
+                None
+            }
             Effect::CreateTokenCopy {
                 of,
                 count,
@@ -3637,14 +3676,18 @@ impl Game {
 
     /// Read the current form or the exact appearance's final values (CR 608.2h).
     fn copy_source(&self, copied: ObjectId, exceptions: Vec<CopyException>) -> TokenSource {
-        let content = default_content_pack();
-        let values = if let Ok(object) = self.state.object(copied) {
-            content.copiable_values(object)
-        } else {
-            let lki = self.object_lki(copied).expect("departed copy source");
-            content.departed_copiable_values(lki)
-        };
+        let values = self.copiable_values(copied).expect("copy source");
         TokenSource::Copy { values, exceptions }
+    }
+
+    fn copiable_values(&self, copied: ObjectId) -> Option<CopiableValues> {
+        let content = default_content_pack();
+        if let Ok(object) = self.state.object(copied) {
+            Some(content.copiable_values(object))
+        } else {
+            self.object_lki(copied)
+                .map(|lki| content.departed_copiable_values(lki))
+        }
     }
 
     #[cfg(test)]

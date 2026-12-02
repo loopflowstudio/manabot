@@ -1,6 +1,76 @@
 //! Tempest card behavior.
 
 #[test]
+fn cr_707_4_shapeshifter_keeps_giant_growth_when_it_changes_copy() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::card_of,
+        play::{cast, settle},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Unstable Shapeshifter", "Giant Growth", "Hill Giant"]);
+    let shifter = s.force_permanent_on_battlefield(0, "Unstable Shapeshifter");
+    let object = card_of(&s, shifter);
+    s.set_player_mana_pool(0, "3GR");
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(shifter)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(shifter).pt(), (3, 4));
+    cast(&mut s, "Hill Giant");
+    settle(&mut s);
+    let view = s.game().characteristics(shifter);
+    assert_eq!(view.name, "Hill Giant");
+    assert_eq!(view.pt(), (6, 6));
+    assert_eq!(card_of(&s, shifter), object);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.game().characteristics(shifter).pt(), (3, 3));
+}
+
+#[test]
+fn cr_707_9a_clone_inherits_shapeshifters_retained_trigger() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{permanent, permanent_of},
+        play::{cast, choose_entry_value, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, mana::Color, permanent::EntryChoice};
+
+    let mut s = five_color_setup(&[
+        "Unstable Shapeshifter",
+        "Quirion Elves",
+        "Clone",
+        "Hill Giant",
+    ]);
+    let shifter = s.force_permanent_on_battlefield(0, "Unstable Shapeshifter");
+    s.set_player_mana_pool(0, "1G");
+    cast(&mut s, "Quirion Elves");
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Blue");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(shifter).name, "Quirion Elves");
+    assert!(permanent(&s, shifter).chosen.is_none());
+
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast(&mut s, "Clone");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(shifter)));
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    let clone = permanent_of(&s, clone).expect("Clone entered");
+    assert_eq!(s.game().characteristics(clone).name, "Quirion Elves");
+    assert_eq!(
+        permanent(&s, clone).chosen.as_deref(),
+        Some(&EntryChoice::Color(Color::Red))
+    );
+
+    s.set_player_mana_pool(0, "3R");
+    cast(&mut s, "Hill Giant");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(clone).name, "Hill Giant");
+}
+
+#[test]
 fn foundations_spell_overrun() {
     use crate::support::game::five_color_setup;
     use crate::support::play::{cast, settle};

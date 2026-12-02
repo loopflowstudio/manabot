@@ -4,11 +4,11 @@ use managym_state::ability::{
     PaymentCost, Per, PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
-    AdditionalCost, BlockRestriction, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics, ReplacementEffect, SacrificeCost, SpellCostReduction, StaticAbility,
-    StaticScope,
+    ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardDefinition, CardType,
+    CardTypes, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, SacrificeCost,
+    SpellCostReduction, StaticAbility, StaticScope,
 };
-use managym_state::effect::Modification;
+use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::ManaCost;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
@@ -24,7 +24,64 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         diregraf_ghoul(),
         altar_s_reap(),
         heartless_summoning(),
+        olivia_voldaren(),
     ]
+}
+
+fn olivia_voldaren() -> CardDefinition {
+    let text_box = "Flying\n{1}{R}: Olivia Voldaren deals 1 damage to another target creature. That creature becomes a Vampire in addition to its other types. Put a +1/+1 counter on Olivia Voldaren.\n{3}{B}{B}: Gain control of target Vampire for as long as you control Olivia Voldaren.";
+    CardDefinition {
+        key: "isd.olivia_voldaren",
+        scryfall_id: "ed750692-ba6a-4a89-ad6d-92fda7edc2cb",
+        printed: PrintedCharacteristics {
+            name: "Olivia Voldaren".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Vampire".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{1}{R}"),
+                    effects: vec![Effect::another_target(TargetSpec::Creature, |spec| {
+                        let target = ObjectSelector::Target(spec);
+                        vec![
+                            Effect::deal_damage(1, target.clone()),
+                            Effect::indefinitely(
+                                target,
+                                Modification::AddSubtypes(vec!["Vampire".into()]),
+                            ),
+                            Effect::PutCounters {
+                                on: ObjectSelector::This,
+                                kind: CounterKind::PlusOnePlusOne,
+                                amount: 1.into(),
+                            },
+                        ]
+                    })],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{3}{B}{B}"),
+                    effects: vec![Effect::GainControl {
+                        player: PlayerSelector::You,
+                        what: ObjectSelector::Target(TargetSpec::Permanent {
+                            predicate: CardPredicate {
+                                subtype: Some("Vampire".into()),
+                                ..Default::default()
+                            },
+                        }),
+                        duration: EffectDuration::WhileYouControlSource,
+                    }],
+                    ..Default::default()
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn mentor_of_the_meek() -> CardDefinition {

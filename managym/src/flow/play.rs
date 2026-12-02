@@ -31,12 +31,12 @@ use crate::{
         turn::{PhaseKind, StepKind},
     },
     state::{
-        ability::{EffectValue, TargetRequirement},
+        ability::{Effect, EffectValue, TargetRequirement},
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, PrintedCharacteristics,
             SpellProfile, StaticAbility,
         },
-        effect::Modification,
+        effect::{CopyException, Modification},
         game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},
         mana::{ManaCost, SpellSnapshot, SpendingContext, SpendingObject},
         payment::PaymentReceipt,
@@ -51,6 +51,24 @@ use crate::{
 /// is monotone in X, so the scan stops at the first unpayable value.
 fn payable_x_values(least: u8, can_pay: impl Fn(u8) -> bool) -> Vec<u8> {
     (least..=u8::MAX).take_while(|&x| can_pay(x)).collect()
+}
+
+fn copy_activation(ability: &ActivatedAbilityDefinition) -> Option<Arc<CopyException>> {
+    ability
+        .effects
+        .iter()
+        .any(Effect::retains_copy_ability)
+        .then(|| {
+            Arc::new(CopyException::GrantActivated(Box::new(
+                ActivatedAbilityDefinition {
+                    // These bind an activation to a Layer-6 grantor, not to the text
+                    // the copy acquires in layer 1.
+                    granted_by: None,
+                    acquired: None,
+                    ..ability.clone()
+                },
+            )))
+        })
 }
 
 impl CastChoices {
@@ -2462,6 +2480,7 @@ impl Game {
         Ok(ActivatedAbilityOnStack {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
+            copy_ability: copy_activation(&ability),
             effects: ability.effects,
             program,
             source_transforms,
@@ -2510,6 +2529,7 @@ impl Game {
         Ok(ActivatedAbilityOnStack {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
+            copy_ability: copy_activation(&ability),
             effects: ability.effects,
             program: false,
             source_transforms: 0,

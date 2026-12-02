@@ -1,14 +1,44 @@
 //! Tempest.
 use managym_state::{
-    ability::{Effect, ObjectSelector},
+    ability::{Ability, Effect, ObjectSelector, TriggerSubject},
     card::{CardDefinition, CardType, CardTypes, Keyword, PrintedCharacteristics},
     mana::ManaCost,
     predicate::CardPredicate,
 };
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![overrun(), rolling_thunder(), lobotomy()]
+    vec![
+        overrun(),
+        rolling_thunder(),
+        lobotomy(),
+        unstable_shapeshifter(),
+    ]
 }
 
+fn unstable_shapeshifter() -> CardDefinition {
+    CardDefinition {
+        key: "tmp.unstable_shapeshifter",
+        scryfall_id: "84e8cbd4-f49d-420d-a027-3be64ca58989",
+        printed: PrintedCharacteristics {
+            name: "Unstable Shapeshifter".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Shapeshifter".into()],
+            power: Some(0),
+            toughness: Some(1),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another(CardPredicate::creature()),
+                vec![Effect::BecomeCopy {
+                    of: ObjectSelector::Triggering,
+                    exceptions: vec![],
+                    retain_ability: true,
+                }],
+            )],
+            text_box: "Whenever another creature enters, this creature becomes a copy of that creature, except it has this ability.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
 fn overrun() -> CardDefinition {
     let text_box = "Creatures you control get +3/+3 and gain trample until end of turn. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)";
     CardDefinition {

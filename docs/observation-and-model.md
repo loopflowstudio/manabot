@@ -1606,6 +1606,9 @@ Unless marked, the anchor shows the rule; it is not a paired-observation proof.
   exceptions, not counters, status or effects:
   `ran_and_shaw_copy_records_its_copy_effect_and_exception` and
   `ran_and_shaw_copy_ignores_the_sources_status_counters_and_effects`.
+  When the copy retains an ability, its copy-exception fact carries the
+  granted program. A Clone of an Unstable Shapeshifter can copy another
+  creature when it enters because the trigger is part of its copiable values.
 - **Ability loss.** Effective activated-ability order fixes activation and
   payment indices, so losing a grant can remove an action while power,
   toughness and keywords stay equal. The lost-abilities status alone is paired

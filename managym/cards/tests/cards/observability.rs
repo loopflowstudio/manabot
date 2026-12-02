@@ -910,6 +910,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::GainControl { .. } => "Effect::GainControl",
         Effect::CopyTriggeringObject => "Effect::CopyTriggeringObject",
         Effect::CopySpell { .. } => "Effect::CopySpell",
+        Effect::BecomeCopy { .. } => "Effect::BecomeCopy",
         Effect::ChangeTarget { .. } => "Effect::ChangeTarget",
         Effect::CounterAbility { .. } => "Effect::CounterAbility",
         Effect::CastExiledWithSource { .. } => "Effect::CastExiledWithSource",
@@ -922,7 +923,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 107;
+const EFFECT_VARIANTS: usize = 108;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -939,6 +940,11 @@ fn effect_witnesses() -> Vec<Effect> {
             count: 1.into(),
             of: ObjectSelector::Target(TargetSpec::Creature),
             exceptions: vec![CopyException::Nonlegendary],
+        },
+        Effect::BecomeCopy {
+            of: ObjectSelector::Triggering,
+            exceptions: vec![],
+            retain_ability: true,
         },
         Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 1)),
         Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),

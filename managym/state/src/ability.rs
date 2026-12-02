@@ -1718,6 +1718,16 @@ pub enum Effect {
         of: ObjectSelector,
         exceptions: Vec<CopyException<EffectValue>>,
     },
+    /// This permanent becomes a copy without changing zones (CR 707.4).
+    BecomeCopy {
+        of: ObjectSelector,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        exceptions: Vec<CopyException<EffectValue>>,
+        /// "Except it has this ability": retain the resolving ability as a
+        /// copiable value. The stack binds its definition independently.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        retain_ability: bool,
+    },
     OptionalPayment {
         cost: PaymentCost,
         if_paid: Vec<Effect>,
@@ -2660,6 +2670,16 @@ impl Default for Effect {
 }
 
 impl Effect {
+    pub fn retains_copy_ability(&self) -> bool {
+        matches!(
+            self,
+            Self::BecomeCopy {
+                retain_ability: true,
+                ..
+            }
+        ) || self.any_child_effect(Self::retains_copy_ability)
+    }
+
     pub fn reads(&self, read: ContextRead) -> bool {
         let target_reads_power = match self {
             Self::TargetClause { requirement, .. } => requirement.reads_source_power(),
@@ -2698,7 +2718,7 @@ impl Effect {
                         .iter()
                         .any(|exception| modification_reads(&exception.modification()))
             }
-            Self::CopySpell { exceptions, .. } => exceptions
+            Self::CopySpell { exceptions, .. } | Self::BecomeCopy { exceptions, .. } => exceptions
                 .iter()
                 .any(|exception| modification_reads(&exception.modification())),
             Self::If { condition, .. } | Self::RepeatWhile { condition, .. }
@@ -2834,6 +2854,7 @@ impl Effect {
             Effect::SelectCards { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
+            | Effect::BecomeCopy { of: selector, .. }
             | Effect::SearchAndExileNamed {
                 named: selector, ..
             }
@@ -2993,6 +3014,7 @@ impl Effect {
                 effects.iter().find_map(Effect::target_spec)
             }
             Effect::CreateTokenCopy { .. }
+            | Effect::BecomeCopy { .. }
             | Effect::PutCounters { .. }
             | Effect::PutCountersFrom { .. }
             | Effect::Sacrifice { .. }

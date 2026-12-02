@@ -6,6 +6,49 @@ use managym::agent::action::ActionSpaceKind;
 use managym::state::zone::ZoneType;
 
 #[test]
+fn cr_707_11_copied_olivia_ability_still_names_its_source_after_copy_changes() {
+    use crate::support::{
+        inspect::{card_of, counters, permanent},
+        play::{activate, cast, choose, spend_colorless},
+    };
+    use managym::{agent::action::Action, state::game_object::Target};
+
+    let mut s = five_color_setup(&[
+        "Unstable Shapeshifter",
+        "Olivia Voldaren",
+        "Hill Giant",
+        "Spectral Sailor",
+    ]);
+    let shifter = s.force_permanent_on_battlefield(0, "Unstable Shapeshifter");
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let source = card_of(&s, shifter);
+    s.set_player_mana_pool(0, "2BR");
+    cast(&mut s, "Olivia Voldaren");
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == source),
+    );
+    assert_eq!(s.game().characteristics(shifter).name, "Olivia Voldaren");
+
+    s.set_player_mana_pool(0, "1RU");
+    activate(&mut s, shifter, 0);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    spend_colorless(&mut s);
+    cast(&mut s, "Spectral Sailor");
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(shifter).name, "Spectral Sailor");
+
+    resolve_top(&mut s);
+    assert_eq!(permanent(&s, victim).damage, 1);
+    assert!(s.game().characteristics(victim).has_subtype("Vampire"));
+    assert_eq!(card_of(&s, shifter), source);
+    assert_eq!(counters(&s, shifter), 1);
+}
+
+#[test]
 fn blasphemous_act_costs_one_less_per_creature_on_the_battlefield() {
     let mut s = five_color_unfunded_setup(&["Blasphemous Act", "Gray Ogre"]);
     let act = owned_card(&s, 0, "Blasphemous Act");

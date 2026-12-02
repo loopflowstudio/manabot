@@ -37,7 +37,7 @@
 {"rule":"201.5a","n":1,"status":"needs","needs":["creator-linked-token-cda"],"summary":"A Gutter Grime token counts counters only on the enchantment that made it."}
 {"rule":"201.5b","n":1,"status":"needs","needs":["regeneration","infect"],"summary":"A gained self-referencing regeneration ability refers to Quicksilver Elemental."}
 {"rule":"201.5b","n":2,"status":"needs","needs":["splice"],"summary":"Damage from a spliced Glacial Ray comes from the spell carrying it."}
-{"rule":"201.5b","n":3,"status":"needs","needs":["card-the-ever-changing-dane"],"summary":"The Dane's retained self-reference follows the object through a name change."}
+{"rule":"201.5b","n":3,"status":"tested","test":"cards::dmc::cr_201_5b_dane_keeps_its_self_reference_as_a_copy","summary":"The Dane's retained self-reference follows the object through a name change."}
 {"rule":"202.2a","n":1,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_2a_colored_pips_define_default_colors","summary":"Colored pips determine the object's colors in the absence of another color definition."}
 {"rule":"202.3","n":1,"status":"tested","test":"rules::cr_202_mana_cost::cr_202_3_mana_value_counts_generic_and_colored_pips","summary":"A cost of three generic and two blue has mana value five."}
 {"rule":"202.3b","n":1,"status":"needs","needs":["card-huntmaster-of-the-fells"],"summary":"Huntmaster retains its front-face mana value after transforming."}
@@ -194,13 +194,13 @@
 {"rule":"707.3","n":2,"status":"needs","needs":["flip-cards"],"summary":"A flipped copy uses the flipped face of the newly copied card."}
 {"rule":"707.3","n":3,"status":"needs","needs":["morph"],"summary":"A face-down morph card remains face down after copying a different morph creature."}
 {"rule":"707.3","n":4,"status":"needs","needs":["morph"],"summary":"A face-down copy of a card without morph cannot turn up by paying a morph cost."}
-{"rule":"707.4","n":1,"status":"needs","needs":["card-unstable-shapeshifter"],"summary":"Unstable Shapeshifter keeps a separate power and toughness bonus when its copy changes."}
+{"rule":"707.4","n":1,"status":"tested","test":"cards::tmp::cr_707_4_shapeshifter_keeps_giant_growth_when_it_changes_copy","summary":"Unstable Shapeshifter keeps a separate power and toughness bonus when its copy changes."}
 {"rule":"707.5","n":1,"status":"needs","needs":["fading"],"summary":"Clone receives both Skyshroud Behemoth's entry tap and its fading counters."}
 {"rule":"707.5","n":2,"status":"tested","test":"cards::roe::cr_707_5_clone_triggers_wall_of_omens_on_entry","summary":"Clone acquires and triggers Wall of Omens's draw ability on entry."}
 {"rule":"707.6","n":1,"status":"tested","test":"cards::m12::cr_707_6_clone_makes_its_own_creature_type_choice","summary":"A copy of Adaptive Automaton makes an independent creature-type choice."}
 {"rule":"707.8a","n":1,"status":"needs","needs":["card-afflicted-deserter"],"summary":"A copying token inherits both faces and starts on the copied back face."}
 {"rule":"707.8a","n":2,"status":"tested","test":"cards::lea::cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry","summary":"A token created as a copy of Clone stays single-faced even when its entry replacement copies a double-faced creature."}
-{"rule":"707.9a","n":1,"status":"needs","needs":["card-unstable-shapeshifter","card-quirion-elves"],"summary":"A later Clone inherits the earlier copy's retained trigger as part of its copiable values."}
+{"rule":"707.9a","n":1,"status":"tested","test":"cards::tmp::cr_707_9a_clone_inherits_shapeshifters_retained_trigger","summary":"A later Clone inherits the earlier copy's retained trigger as part of its copiable values."}
 {"rule":"707.9b","n":1,"status":"tested","test":"cards::lea::cr_707_9b_copy_artifact_adds_a_copiable_enchantment_type","summary":"Copy Artifact's type exception becomes part of its own copiable values."}
 {"rule":"707.9d","n":1,"status":"tested","test":"cards::som::cr_707_9d_quicksilver_gargantuan_does_not_copy_the_goyf_cda","summary":"A fixed 7/7 copy exception omits Tarmogoyf's stat-defining ability."}
 {"rule":"707.9d","n":2,"status":"tested","test":"cards::znr::cr_707_9d_glasspool_mimic_keeps_changeling","summary":"Changeling supplies all creature types despite the Mimic's subtype exception."}
@@ -210,7 +210,7 @@
 {"rule":"707.10","n":2,"status":"tested","test":"cards::sth::cr_707_10_fling_copy_uses_the_original_sacrifice","summary":"A copy of Fling uses the original sacrifice's power."}
 {"rule":"707.10","n":3,"status":"tested","test":"cards::shm::cr_707_10_dawnglow_infusion_copy_spent_no_mana","summary":"A spell copy does not inherit the mana spent to cast the original."}
 {"rule":"707.10e","n":1,"status":"tested","test":"cards::j25::cr_707_10e_frontline_heroism_chooses_one_of_two_created_soldiers","summary":"A token doubler makes the controller choose which created token the spell copy targets."}
-{"rule":"707.11","n":1,"status":"needs","needs":["card-unstable-shapeshifter","card-olivia-voldaren"],"summary":"Unstable Shapeshifter uses its own object for Olivia Voldaren's self-references."}
+{"rule":"707.11","n":1,"status":"tested","test":"cards::isd::cr_707_11_copied_olivia_ability_still_names_its_source_after_copy_changes","summary":"Unstable Shapeshifter uses its own object for Olivia Voldaren's self-references."}
 {"rule":"709.4b","n":1,"status":"needs","needs":["split-cards"],"summary":"A split card's combined value gives way to the chosen spell half's value on the stack."}
 {"rule":"709.4b","n":2,"status":"needs","needs":["split-cards","companion"],"summary":"Combined costs of split cards preserve repeated mana symbols."}
 {"rule":"710.2","n":1,"status":"needs","needs":["flip-cards"],"summary":"Only the current face contributes a flip card's legendary supertype."}

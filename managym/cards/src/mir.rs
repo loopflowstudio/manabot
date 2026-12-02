@@ -10,9 +10,51 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![pacifism(), maro(), gravebane_zombie()]
+    vec![pacifism(), maro(), gravebane_zombie(), quirion_elves()]
 }
 
+fn quirion_elves() -> CardDefinition {
+    use managym_state::{
+        card::{ActivatedAbilityDefinition, EntryChoiceKind, ReplacementEffect},
+        mana::Mana,
+    };
+
+    CardDefinition {
+        key: "mir.quirion_elves",
+        scryfall_id: "be9a64fb-1e8d-4ed8-b4c5-3d44db9c1d3b",
+        printed: PrintedCharacteristics {
+            name: "Quirion Elves".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Druid".into()],
+            power: Some(1),
+            toughness: Some(1),
+            replacement_effects: vec![ReplacementEffect::AsEntersChoose {
+                kind: EntryChoiceKind::Color,
+                look_at_opponent_hand: false,
+            }],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    tap_source: true,
+                    effects: vec![Effect::add_mana(Mana::parse("G"))],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    tap_source: true,
+                    effects: vec![Effect::AddOneColorManaValue {
+                        amount: 1.into(),
+                        chosen_color: true,
+                        creature_purposes: vec![],
+                    }],
+                    ..Default::default()
+                },
+            ],
+            text_box: "As this creature enters, choose a color.\n{T}: Add {G}.\n{T}: Add one mana of the chosen color.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
 fn pacifism() -> CardDefinition {
     let text_box = "Enchant creature\nEnchanted creature can't attack or block.";
     CardDefinition {

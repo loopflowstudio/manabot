@@ -758,14 +758,44 @@ impl Object {
     /// value is the copied face's (CR 712.8e, 712.9). Token status is not
     /// copiable. The printing returns at [`Object::mint_appearance`].
     pub fn become_copy_of(&mut self, source: &Object, exceptions: &[crate::effect::CopyException]) {
+        self.become_copy(
+            source.definition_id,
+            source.copiable_definition(),
+            source.copy().cloned(),
+            exceptions,
+        );
+    }
+
+    /// Same copy operation when the source is known by its current or last
+    /// known copiable values (CR 608.2h).
+    pub fn become_copy_of_values(
+        &mut self,
+        values: CopiableValues,
+        exceptions: &[crate::effect::CopyException],
+    ) {
+        self.become_copy(
+            values.definition_id.unwrap_or(CardDefId::ANONYMOUS),
+            values.definition.printed,
+            values.copy,
+            exceptions,
+        );
+    }
+
+    fn become_copy(
+        &mut self,
+        definition_id: CardDefId,
+        definition: Arc<PrintedCharacteristics>,
+        copy: Option<crate::effect::CopyEffect>,
+        exceptions: &[crate::effect::CopyException],
+    ) {
         let (id, row) = self.retained_definition();
         let backing = (id, Arc::clone(row));
-        self.definition_id = source.definition_id;
-        self.registry_key = PublicId(source.definition_id.0);
-        self.definition = source.copiable_definition();
+        self.definition_id = definition_id;
+        self.registry_key = PublicId(definition_id.0);
+        self.definition = definition;
         self.form = Some(Box::new(ObjectForm {
             backing: Some(backing),
-            copy: source.copy().cloned(),
+            copy,
             ..Default::default()
         }));
         self.apply_copy_exceptions(exceptions);

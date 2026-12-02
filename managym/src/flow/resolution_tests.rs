@@ -98,6 +98,7 @@ fn stack(
                 ..Default::default()
             }];
             StackObject::ActivatedAbility(ActivatedAbilityOnStack {
+                copy_ability: None,
                 effects: game.state[source_object].activated_abilities[0]
                     .effects
                     .clone(),

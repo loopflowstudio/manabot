@@ -1742,6 +1742,13 @@ minting consumes those values in place. Without a new copy choice, minting
 uses the retained printing, including any fixture edits, and discards the old
 appearance's copy effect.
 
+A permanent that becomes a copy on the battlefield keeps its object identity
+and the noncopy effects already on it (CR 707.4). Unstable Shapeshifter keeps
+Giant Growth's bonus, and a Clone copying the Shapeshifter inherits its
+retained trigger as a copiable ability. The Ever-Changing 'Dane reads the
+sacrificed creature's last known copiable values. Its retained activation
+still costs {1} and another creature when it has the new name.
+
 When Zhao, the Moon Slayer has a conqueror counter, Dark Depths enters
 as a Mountain with zero ice counters. Zhao’s separate ability makes it
 enter tapped. If Zhao has also lost all abilities, the Mountain effect

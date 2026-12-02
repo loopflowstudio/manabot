@@ -1629,6 +1629,14 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
     Some(match effect {
         SelectTargetRequirement { .. } => return None,
         CreateTokenCopy { of, count, exceptions } => copy_description(triggering, of, count, exceptions),
+        BecomeCopy { of, exceptions, retain_ability } => {
+            let text = format!("This permanent becomes a copy of {}", selector_description(triggering, of));
+            let mut text = copy_exceptions_description(triggering, text, exceptions);
+            if *retain_ability {
+                text.push_str(if exceptions.is_empty() { ", except it has this ability" } else { " and it has this ability" });
+            }
+            text
+        }
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
         Sacrifice { what, optional } => format!("{}acrifice {}", if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),

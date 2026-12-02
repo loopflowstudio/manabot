@@ -6,6 +6,8 @@ mod dgm;
 mod dis;
 #[path = "../../../src/dka.rs"]
 mod dka;
+#[path = "../../../src/dmc.rs"]
+mod dmc;
 #[path = "../../../src/dmu.rs"]
 mod dmu;
 #[path = "../../../src/dom.rs"]
@@ -50,6 +52,7 @@ pub fn cards() -> Vec<CardDefinition> {
         dgm::cards(),
         dis::cards(),
         dka::cards(),
+        dmc::cards(),
         dmu::cards(),
         dom::cards(),
         drk::cards(),

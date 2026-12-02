@@ -710,6 +710,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_activated_ability_on_stack(&mut self, ability: &ActivatedAbilityOnStack) {
         let ActivatedAbilityOnStack {
             effects: _,
+            copy_ability: _,
             program: _,
             source_transforms: _,
             inherited_from: _,
@@ -1159,6 +1160,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_effect_frame(&mut self, frame: &EffectFrame) {
         let EffectFrame {
             program: _,
+            copy_ability: _,
             batch,
             iteration,
             remembered,
