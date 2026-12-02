@@ -160,15 +160,7 @@ ALLOCATION_TEST = "content_pack_clone_allocations_do_not_scale_with_definition_b
 FOOTPRINT_TEST = "tests::bank_admission_includes_both_roots_and_inline_storage"
 FOOTPRINT_EXAMPLE = "bench_footprint"
 CURATED_EXAMPLE_INPUTS = "managym/examples/curated"
-SHARED_EXAMPLE_INPUTS = {
-    FOOTPRINT_EXAMPLE: ("managym/src/benchmark_footprint.rs",),
-    "bench_layers": (CURATED_EXAMPLE_INPUTS, "managym/src/benchmark_layers.rs"),
-    "bench_search": (CURATED_EXAMPLE_INPUTS,),
-    "bench_states": (
-        "managym/src/benchmark_layers.rs",
-        "managym/src/benchmark_payments.rs",
-    ),
-}
+CURATED_EXAMPLES = {"bench_search", "bench_layers"}
 WORKSPACE_MANIFEST = Path(CARGO_CWD) / "Cargo.toml"
 
 
@@ -211,11 +203,14 @@ def tested_examples(
     ):
         name = target["name"]
         source = Path(os.path.normpath(target["src_path"])).relative_to(root)
+        inputs = (source.as_posix(),)
+        if name in CURATED_EXAMPLES:
+            inputs += (CURATED_EXAMPLE_INPUTS,)
         examples.append(
             RustTestTarget(
                 "example",
                 name,
-                (source.as_posix(), *SHARED_EXAMPLE_INPUTS.get(name, ())),
+                inputs,
                 tuple(target.get("required-features", ())),
                 required_tests=(FOOTPRINT_TEST,) if name == FOOTPRINT_EXAMPLE else (),
             )
@@ -369,6 +364,12 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         path: {path, *(parent.as_posix() for parent in Path(path).parents)}
         for path in changed
     }
+    # Enabling benchmark compiles all of these engine modules together.
+    benchmark_paths = {
+        path
+        for path in changed
+        if re.fullmatch(r"managym/src/benchmark_[^/]*\.rs", path)
+    }
     examples: tuple[RustTestTarget, ...] = ()
     if (root / WORKSPACE_MANIFEST).is_file() and (
         shared_test_config
@@ -391,7 +392,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     ordinary_paths = tuple(
         path
         for path, inputs in changed_inputs.items()
-        if target_inputs.isdisjoint(inputs)
+        if path not in benchmark_paths and target_inputs.isdisjoint(inputs)
     )
     all_card_targets = shared_test_config or any(
         path.startswith("managym/tests/support/") or is_rules_input(path)
@@ -476,6 +477,11 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         target
         for target in targets
         if shared_test_config
+        or (
+            benchmark_paths
+            and target.kind == "example"
+            and "benchmark" in target.features
+        )
         or any(
             not inputs.isdisjoint((*target.inputs, *target.shared_inputs))
             for inputs in changed_inputs.values()

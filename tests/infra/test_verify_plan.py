@@ -1483,7 +1483,6 @@ def test_clone_inputs_and_shared_config_add_the_named_benchmark_checks(
     (
         (ALLOCATION_SOURCE, ALLOCATION_BINARY),
         (FOOTPRINT_SOURCE, FOOTPRINT_BINARY),
-        ("managym/src/benchmark_footprint.rs", FOOTPRINT_BINARY),
     ),
 )
 def test_benchmark_edits_select_only_the_affected_check(
@@ -1499,15 +1498,17 @@ def test_benchmark_edits_select_only_the_affected_check(
 
 
 @pytest.mark.parametrize(
-    ("helper", "examples"),
+    "helper",
     (
-        ("benchmark_payments.rs", ("bench_states",)),
-        ("benchmark_layers.rs", ("bench_layers", "bench_states")),
+        "benchmark_footprint.rs",
+        "benchmark_layers.rs",
+        "benchmark_payments.rs",
+        "benchmark_search.rs",
     ),
 )
 @pytest.mark.parametrize("with_card_edit", (False, True))
-def test_benchmark_helpers_select_their_examples_alongside_card_checks(
-    helper: str, examples: tuple[str, ...], with_card_edit: bool
+def test_benchmark_modules_select_all_feature_examples_alongside_card_checks(
+    helper: str, with_card_edit: bool
 ) -> None:
     root = Path(verify_plan.__file__).resolve().parents[1]
     helper_path = f"managym/src/{helper}"
@@ -1518,10 +1519,15 @@ def test_benchmark_helpers_select_their_examples_alongside_card_checks(
     card_checks = (
         verify_plan.build_plan(root, (CARD_SOURCE,)).rust if with_card_edit else ()
     )
+    examples = ("bench_footprint", "bench_layers", "bench_states")
     benchmark = verify_plan.RustCheck(
         "managym",
         tuple(arg for name in examples for arg in ("--example", name)),
-        required_tests={f"managym::example/{name}": () for name in examples},
+        required_tests={
+            FOOTPRINT_BINARY: (verify_plan.FOOTPRINT_TEST,),
+            "managym::example/bench_layers": (),
+            "managym::example/bench_states": (),
+        },
         features=("benchmark",),
     )
     assert set(plan.rust) == {benchmark, *card_checks}
