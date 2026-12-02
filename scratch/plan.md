@@ -46,20 +46,17 @@ Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin 
 
 Settled earlier (910cc864d): run-level heuristic evidence, recipe-owned version, shared-match recovery fixture (Pass 5 `3eb8b9049`).
 
-1. **Heuristic chart loses the selected run** (Fix here, Pass 6). `control_report()` reduces `ControlRun.heuristic_evaluations` to whole tournaments; Etude 0.5.1 `Include`/`Matches` stop at experiment, tournament, seating or tag, so an unpinned seed sharing a tournament is drawn too (review's offline build: pins `screen-ep2@40901/40902`, chart also drew `@40903`). Recommended direction taken for manabot: title and docs present the overlay as **source-tournament context** ("all seeds in the controls' heuristic tournaments"), with a rendered/offline fixture holding a shared tournament with an unpinned seed and a same-name tournament in a second experiment, asserting what is drawn and that head-to-head still seats only pins. Passed over: exact learner-line selection — needs a new Etude selector (Etude is ours; Deferred). Mark for `ship-review`.
-2. **Scorer identity tied to report source** (Fix here, Pass 6). `Environment.files` hashes all of `tla_control.py` (`manabot/eval/tla_control.py:240`), so Pass 5's report edit moved the digest `3d696791…` → `d5085752…`. Move the worker (`Deal`, `held_out_deal`, `held_out_pairing`, `trophy_heuristic`, `pairing_spec`, `play_batch`, `HEURISTIC`) into its own module hashed with its playing dependencies; scheduling/report stay in `tla_control.py` outside the hash. Update `tests/eval/test_tla_control.py::test_evaluation_environment_hashes_playing_code`: report-only edit keeps identity, worker edit moves it. Etude imports callbacks by module and qualified name, so the evaluation `Code`/callback path changes; check `etude check` and the smoke-eval path still resolve. Future digest changes once more; scored trials keep their recorded checkout (docs already say so).
+Pass 6 `209d2efee` addressed findings 1 and 2. The heuristic chart labels whole tournaments as source-tournament context. The deal worker owns the scoring source digest and `tla_control.py` owns scheduling and report assembly. Review the chart scope at `ship-review`.
+
 3. **PR #697 copy** (Fix at publish) — describe the one-epoch `tla-v3` recipe, retained `tla-v2` comparison, pending direct score and full-run guards; link archived declaration `68810557954e` and report `e699c4fc8`, date the Colab capacity refusal; the two-epoch template and synthetic report checks verify workflow only.
 4. **Legacy saved defaults** — MTG-629 (Deferred).
-
-## Next pass (6, ~40 min)
-
-Delivers findings 1 and 2 together: a worker module whose digest ignores report edits, and an honestly labeled heuristic context chart with a shared-tournament fixture. Teaches whether Etude callback import and `etude check`/smoke eval survive the module move. Then acceptance below plus the new test; record results here.
 
 ## Source of truth
 
 - `manabot/recipes/tla_trophy.py` — `RECIPE_VERSION` and standing settings (`DEFAULT_EPOCHS = 1`, `DEFAULT_LOGIT_Z_LOSS = 1e-4`, `w384l8` model with `attention_qk_norm=True`).
 - `manabot/recipes/tla_trophy_cohort.py` — `COHORTS`, frozen pins and per-run heuristic evidence.
-- `manabot/eval/tla_control.py` — scheduling/report helpers; after Pass 6 only the worker module and its playing dependencies are hashed into the evaluator environment.
+- `manabot/eval/tla_control.py` — checkpoint scheduling and report declarations.
+- `manabot/eval/tla_trophy_deals.py` — evaluation callback, crossed deals, and scoring source digest.
 - `manabot/recipes/tla_trophy.md` — ledger row, `## Guard status (tla-v3)`, `## Notes on tla-v3` (written in `write-docs`).
 
 ## User-facing docs written (`write-docs`)
@@ -78,7 +75,7 @@ Read these before implementing Pass 1 so code, template docstring, and tests mat
 
 ## Publish
 
-Replace PR #697's placeholder title and body (finding 4). Suggested title: “Promote stabilized w384l8 to the standing TLA trophy recipe.” Review order: `scratch/tour.yaml`.
+Replace PR #697's placeholder title and body (finding 3). Suggested title is “Promote stabilized w384l8 to the standing TLA trophy recipe.” Review order is in `scratch/tour.yaml`.
 
 ## Acceptance
 
@@ -124,6 +121,13 @@ Results at `3eb8b9049`:
 - The mixed-heuristic fixture keeps both controls in equal-update and equal-time scoring. The `LARGE` fixture stores shared matches only under equal time, and both panels draw every scheduled candidate checkpoint. Verified the frozen runs, pins, anchors, tournament names, and ceilings against the previous revision.
 - The evaluator environment identity moved from `3d696791e96d56b11aab25d1dd4fb46223ef5ecdb8614c615c980f0fa55b2ade` to `d5085752f460b910faa2036861800f5ceecd8af85be6fa6945490c023e837938` because Etude hashes `tla_control.py`. Extend scored trials from their recorded revision.
 
+Results at `209d2efee`:
+
+- 157 tests passed and one MLX-only test skipped. Public API, Ruff lint and format, and Etude checks passed. The settings probe returned `tla-v3 384 8 6 1536 True 0.0001 1 bf16 tla-v2 2`.
+- The synthetic report draws `screen-ep2@40901`, `@40902`, and `@40903` from the selected source tournament. A same-name tournament from an unselected experiment stays out of the chart. Equal updates and equal time seat the frozen `@40901` and `@40902` pins.
+- Report-module edits keep the environment identity stable. Worker and pool-helper edits change it. The move gives new evaluations a source digest of `42b4a80e87632d6d8d079c05a0c6e93a31c523373241b16e9eaa5ed80e8eba6e`. Extend scored trials from their recorded revision.
+- A one-update CPU training run used a temporary Etude store. `etude check --source` resolved 32 matches, then `etude smoke --step eval --step report` loaded `manabot.eval.tla_trophy_deals:play_batch`, completed all 32 heuristic matches, and built the report.
+
 ## Done when
 
 Recipe defaults to stabilized `w384l8` at `tla-v3`; cohort registered once with retained pins; ledger, template and docs describe the direct promotion and real comparison; gatekeeping files gone; acceptance passes; PR #697 copy replaced.
@@ -136,5 +140,5 @@ Recipe defaults to stabilized `w384l8` at `tla-v3`; cohort registered once with 
 - **Dedicated `w384l8` controls.** When `w384l8` MEDIUM runs exist (e.g. harvested `tla_w384l8_promotion/w384l8-qk@4090{1,2}`), pin them under a new comparison version. Needs Colab runs and a small PR.
 - **Direct `tla-v3` vs `tla-v2` score and full-run guards** (RSS, reserved VRAM, saturation at u351–400). Needs the above runs.
 - **Long-horizon saturation ceiling** for LARGE verification — needs matching LARGE runs; until then the ledger labels ceilings MEDIUM-derived.
-- **Etude learner-line selector** — `Matches`/`Include` scoped to experiment + tournament + learner line so a comparison's heuristic chart draws only pinned runs. Etude PR, then switch `control_report()` from source-tournament context to exact pins.
+- **Etude learner-line selector** — `Matches`/`Include` scoped to experiment + tournament + learner line so a comparison's heuristic chart draws only pinned runs. Etude 0.5.1 also keeps the first tournament when two included sources share a name. Scope selections by experiment to preserve both sources, then switch `control_report()` to exact pins.
 - **Template with matched baseline arm** if researchers want isolated-factor claims by default (choice 4 alternative).

@@ -1,4 +1,4 @@
-at: 3eb8b904968a6f0b1862ff9714cca36471ea53f8
+at: 209d2efee1e1086b9076fe30d18c212f5ae92f27
 first:
   - path: docs/experiments.md
     why: How trials choose and reproduce a comparison
@@ -11,13 +11,15 @@ first:
   - path: experiments/tla_trial_template.py
     why: Trial pins tla-v2 for its schedule and report
   - path: manabot/eval/tla_control.py
-    why: Comparison scheduling and compatible heuristic overlays
+    why: Comparison scheduling and heuristic source-tournament context
+  - path: manabot/eval/tla_trophy_deals.py
+    why: Crossed deals, batch worker, and evaluation source identity
   - path: tests/training/test_tla_trophy_recipe.py
     why: Training settings and standing teacher binding
   - path: tests/training/test_tla_trophy_cohort.py
     why: Ledger checks and scheduling with three synthetic controls
   - path: tests/eval/test_tla_control.py
-    why: Mixed heuristics and report recovery from shared matches
+    why: Scorer identity, tournament context, and shared-match recovery
 hide:
   - path: scratch/concept-review.html
     why: Generated reading page from the concept review source
