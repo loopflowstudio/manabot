@@ -198,9 +198,11 @@ pytest from the repository root. It runs one Cargo command at a time with
 `CARGO_BUILD_JOBS=2` and two nextest test
 threads. The verifier runs the checked-in `ci` profile directly, including its
 filters and timeouts, and gives each invocation a fresh nextest store. The
-report must appear at `ci/junit.xml` in that store. The verifier checks it for each
-required Rust test and at least one pass per affected card module in its
-owning binary. This applies to whole-binary and shared filters.
+report must appear at the JUnit path configured under `[profile.ci.junit]`
+in `managym/.config/nextest.toml`, under the fresh store's `ci` directory. The
+verifier checks it for each required Rust test and at least one pass per
+affected card module in its owning binary. This applies to whole-binary and
+shared filters.
 
 Retries reuse warm build artifacts and execute the selected checks again, even
 on an identical Git tree. The checkout digest cannot identify the prepared
@@ -495,7 +497,7 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 
 | Job | Runs |
 |---|---|
-| Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The job runs the checked-in `ci` profile and uses the same fresh JUnit report for the card test ownership check and artifact upload. |
+| Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The full suite bypasses the `ci` profile's default filter and keeps its timeouts. The verifier publishes the configured fresh JUnit path for the card test ownership check and artifact upload, including upload on test failure. |
 | Python Unit Tests | `tests/infra/`, clean-machine verifier, website |
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
 | Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay/study contracts, play, recovery, game records and card art) |

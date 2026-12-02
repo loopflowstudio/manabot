@@ -87,21 +87,11 @@ jobs:
         with:
           enable-cache: false
 
-      # nextest runs every test of every binary in parallel and reports each
-      # failure as it happens. The `ci` profile
-      # kills any single test after 5 minutes. The suite has no doctests.
+      # Run every test of every binary, retaining the ci profile's timeouts.
       - name: Rust tests
         id: rust-tests
-        working-directory: managym
         run: |
-          store_dir=$(mktemp -d "$RUNNER_TEMP/rust-tests.XXXXXX")
-          junit="$store_dir/ci/junit.xml"
-          printf 'junit=%s\n' "$junit" >> "$GITHUB_OUTPUT"
-          config="$store_dir/nextest.toml"
-          store_path=$(jq -n --arg dir "$store_dir" '$dir')
-          printf '[store]\ndir = %s\n' "$store_path" > "$config"
-          cargo nextest run --profile ci --tool-config-file "manabot:$config"
-          test -f "$junit"
+          uv run --no-project python scripts/verify_plan.py rust-suite
 
       - name: Check content-pack clone allocations
         run: uv run --no-project python scripts/verify_plan.py allocation-check

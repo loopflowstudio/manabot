@@ -6,6 +6,7 @@ import shlex
 from shutil import which
 import subprocess
 import sys
+from textwrap import dedent
 import tomllib
 from types import SimpleNamespace
 from xml.etree import ElementTree
@@ -272,6 +273,81 @@ def require_nextest() -> None:
 
 
 @pytest.mark.usefixtures("require_nextest")
+def test_rust_workflow_runs_filtered_replay_and_publishes_fresh_junit(
+    card_checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = card_checkout
+    workspace = root / "managym"
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(workspace / "target"))
+    monkeypatch.setenv("CARGO_BUILD_JOBS", "2")
+    manifest = workspace / "Cargo.toml"
+    manifest.write_text(
+        manifest.read_text()
+        + 'default-members = [".", "cards"]\n'
+        + '\n[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
+    )
+    report_name = "reports/rust-checks.xml"
+    write_source(
+        root,
+        NEXTEST_CONFIG,
+        "[profile.ci]\ndefault-filter = 'not binary(=semantic_conformance_tests)'\n"
+        f'[profile.ci.junit]\npath = "{report_name}"\n',
+    )
+    repo = Path(verify_plan.__file__).resolve().parents[1]
+    workflow = (repo / ".github/workflows/ci.yml").read_text()
+    producer = workflow.split("      - name: Rust tests\n", 1)[1].split(
+        "\n      - name:", 1
+    )[0]
+    shell = dedent(producer.split("        run: |\n", 1)[1])
+    guard = workflow.split("      - name: Check card test ownership\n", 1)[1]
+    guard_command = guard.split("        run: ", 1)[1].splitlines()[0]
+    for script in ("scripts/verify_plan.py", "scripts/card_tests.py"):
+        write_source(root, script, (repo / script).read_text())
+
+    output = root / "github-output"
+    runner_temp = root / "runner-temp"
+    runner_temp.mkdir()
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv("RUNNER_TEMP", str(runner_temp))
+    binary = "managym::semantic_conformance_tests"
+    replay = "managym/tests/semantic_conformance_tests.rs"
+    reports: list[Path] = []
+    for expected, assertion in ((100, "assert_eq!(1, 2);"), (0, "")):
+        write_source(
+            root,
+            replay,
+            f"#[test]\nfn recorded_replay() {{ {assertion} }}\n",
+        )
+        output.unlink(missing_ok=True)
+        result = subprocess.run(
+            ("bash", "-eo", "pipefail", "-c", shell), cwd=root, check=False
+        )
+        assert result.returncode == expected
+        (entry,) = output.read_text().splitlines()
+        key, path = entry.split("=", 1)
+        assert key == "junit"
+        report = Path(path)
+        assert report.is_relative_to(runner_temp)
+        assert report.is_file()
+        assert report.as_posix().endswith(f"/ci/{report_name}")
+        reports.append(report)
+
+    failure, repaired = reports
+    assert failure != repaired
+    assert (
+        ElementTree.parse(failure).find(
+            f".//testsuite[@name='{binary}']/testcase[@name='recorded_replay']/failure"
+        )
+        is not None
+    )
+    assert card_tests.junit_passes(repaired)[binary] == {"recorded_replay"}
+    monkeypatch.setenv("JUNIT", str(repaired))
+    subprocess.run(
+        ("bash", "-eo", "pipefail", "-c", guard_command), cwd=root, check=True
+    )
+
+
+@pytest.mark.usefixtures("require_nextest")
 def test_allocation_check_requires_the_regression_locally_and_in_ci(
     card_checkout: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -500,7 +576,9 @@ def test_config_edits_apply_ci_policy_before_writing_a_receipt(
         assert failure.value.returncode == status
         assert not receipt.exists()
 
-    config.write_text(original + "# Keep the ci filter and timeout for all checks.\n")
+    report_name = "reports/rust-checks.xml"
+    renamed = original.replace("junit.xml", report_name)
+    config.write_text(renamed)
     verify_plan.run(root, base)
     result = json.loads(receipt.read_text())
     assert result["base"] == base
@@ -510,12 +588,12 @@ def test_config_edits_apply_ci_policy_before_writing_a_receipt(
         check.get("required_tests") == [witness] for check in result["plan"]["rust"]
     )
 
-    config.write_text(original + '\n[store]\ndir = "target/nextest"\n')
-    with pytest.raises(FileNotFoundError, match="ci/junit.xml"):
+    config.write_text(renamed + '\n[store]\ndir = "target/nextest"\n')
+    with pytest.raises(FileNotFoundError, match=f"ci/{report_name}"):
         verify_plan.run(root, base)
     assert (
         witness
-        in card_tests.junit_passes(target / "nextest/ci/junit.xml")[
+        in card_tests.junit_passes(target / "nextest" / "ci" / report_name)[
             "managym::content_pack_clone_allocations"
         ]
     )

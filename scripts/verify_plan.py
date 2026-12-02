@@ -19,6 +19,7 @@ import sys
 import sysconfig
 from tempfile import TemporaryDirectory
 import time
+import tomllib
 from typing import Literal
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
@@ -508,26 +509,61 @@ def python_outcomes(report: Path, paths: tuple[str, ...]) -> dict[str, PythonOut
 
 
 def execute_rust_check(
-    root: Path, check: RustCheck | CardCheck, env: dict[str, str]
+    root: Path,
+    check: RustCheck | CardCheck | Command,
+    env: dict[str, str],
+    *,
+    github_output: Path | None = None,
 ) -> Command:
-    with TemporaryDirectory(prefix="verify-plan-nextest-") as temp:
-        store = Path(temp).resolve()
-        config = store / "nextest.toml"
+    profile = "ci"
+    workspace_config = root / CARGO_CWD / ".config/nextest.toml"
+    with workspace_config.open("rb") as source:
+        config_data = tomllib.load(source)
+    try:
+        junit_path = config_data["profile"][profile]["junit"]["path"]
+    except (KeyError, TypeError) as error:
+        raise ValueError(
+            f"{workspace_config} must set profile.{profile}.junit.path"
+        ) from error
+    if not isinstance(junit_path, str) or not junit_path:
+        raise ValueError(
+            f"{workspace_config} must set profile.{profile}.junit.path to a file"
+        )
+
+    with TemporaryDirectory(
+        prefix="verify-plan-nextest-",
+        dir=env.get("RUNNER_TEMP") if github_output is not None else None,
+        delete=github_output is None,
+    ) as temp:
+        config = Path(temp).resolve() / "nextest.toml"
+        store = config.parent / "store"
+        report = (store / profile / junit_path).resolve()
+        if report == store or not report.is_relative_to(store):
+            raise ValueError(
+                f"Nextest JUnit path must be inside the fresh store: {report}"
+            )
         config.write_text(
             f"[store]\ndir = {json.dumps(str(store), ensure_ascii=False)}\n"
         )
-        report = store / "ci" / "junit.xml"
-        command = check.command().with_args("--tool-config-file", f"manabot:{config}")
+        command = check if isinstance(check, Command) else check.command()
+        command = command.with_args("--tool-config-file", f"manabot:{config}")
+        # GitHub Actions can collect JUnit even when nextest exits nonzero.
+        if github_output is not None:
+            with github_output.open("a") as output:
+                output.write(f"junit={report}\n")
         run_command(root, command, env)
-        tests = card_tests.junit_passes(report)
-        if isinstance(check, CardCheck):
-            card_tests.require_card_tests(tests, check.selections)
-        elif missing := sorted(
-            set(check.required_tests) - tests.get(check.binary_id(), set())
-        ):
-            raise ValueError(
-                f"Missing exact Rust tests in {check.binary_id()}: {', '.join(missing)}"
-            )
+        if not report.is_file():
+            raise FileNotFoundError(f"Nextest did not write JUnit to {report}")
+        if not isinstance(check, Command):
+            tests = card_tests.junit_passes(report)
+            if isinstance(check, CardCheck):
+                card_tests.require_card_tests(tests, check.selections)
+            elif missing := sorted(
+                set(check.required_tests) - tests.get(check.binary_id(), set())
+            ):
+                raise ValueError(
+                    f"Missing exact Rust tests in {check.binary_id()}: {', '.join(missing)}"
+                )
     return command
 
 
@@ -599,7 +635,9 @@ def run(root: Path, base: str | None) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("plan", "run", "allocation-check"))
+    parser.add_argument(
+        "action", choices=("plan", "run", "allocation-check", "rust-suite")
+    )
     parser.add_argument(
         "--base",
         help="Git revision to compare with (default: merge base with origin/main)",
@@ -647,9 +685,27 @@ def main() -> int:
             )
         elif args.action == "run":
             run(root, args.base)
-        else:
+        elif args.action == "allocation-check":
             execute_rust_check(
                 root, ALLOCATION, {**os.environ, "CARGO_BUILD_JOBS": "2"}
+            )
+        else:
+            output = os.environ.get("GITHUB_OUTPUT")
+            execute_rust_check(
+                root,
+                Command(
+                    CARGO_CWD,
+                    (
+                        "cargo",
+                        "nextest",
+                        "run",
+                        "--profile",
+                        "ci",
+                        "--ignore-default-filter",
+                    ),
+                ),
+                dict(os.environ),
+                github_output=Path(output) if output else None,
             )
     except subprocess.CalledProcessError as error:
         return error.returncode if error.returncode > 0 else 128 - error.returncode

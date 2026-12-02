@@ -645,7 +645,8 @@ admission. Admission-rejection fixtures must mark the config as submitted
   lookup and a heap allocation on every `GameState::clone`.
 - **CI runs the Rust suite in debug, so validate in debug before landing.**
   The dev profile is opt-level 1 with debug assertions on; CI runs it with
-  `cargo nextest run --profile ci`, which terminates any test after 5 minutes.
+  `cargo nextest run --profile ci --ignore-default-filter`, which terminates
+  any test after 5 minutes.
   Limit nextest builds with `CARGO_BUILD_JOBS=2`, and tests with
   `--test-threads 2`; nextest `-j` aliases test threads, not build jobs.
   The diff verifier and CI run the checked-in `ci` profile directly and use
