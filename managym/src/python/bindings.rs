@@ -7,8 +7,6 @@
 use crate::state::player::{ManaFloats, ManaPayment};
 
 #[cfg(feature = "python")]
-pub(super) use super::deck_bindings::PyPlayerConfig;
-#[cfg(feature = "python")]
 use std::{
     collections::BTreeMap,
     sync::{
@@ -61,7 +59,7 @@ use crate::{
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     known_decklist::{HiddenSlotClass, HypothesisError, KnownDecklist},
-    python::convert::info_dict_to_pydict,
+    python::{convert::info_dict_to_pydict, deck_bindings::PyPlayerConfig},
     search_state::SearchStateWitness,
     state::{
         deck::Deck,

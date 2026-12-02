@@ -37,10 +37,9 @@ use crate::{
     },
     infra::profiler::InfoDict,
     python::{
-        bindings::{
-            map_agent_err, map_determinize_err, map_encode_err, PyObservation, PyPlayerConfig,
-        },
+        bindings::{map_agent_err, map_determinize_err, map_encode_err, PyObservation},
         convert::{info_dict_to_pydict, require_numpy_array},
+        deck_bindings::PyPlayerConfig,
         layout_bindings::ObservationLayout,
         snapshot_bindings::{PyGameSnapshot, PyRestoreOptions, PySnapshotMetadata},
     },
@@ -531,20 +530,29 @@ impl PyVectorEnv {
     ) -> PyResult<Vec<SlotLoadResult>> {
         let requests: Vec<_> = requests.into_iter().map(|request| request.0).collect();
         let loaded = self.with_buffers(py, 1, move |inner, buffers, config, layout| {
-            // Admit all rows with the same layout before publishing the load.
-            let mut admission = PackedRows::new(&layout.arrays);
             inner
                 .load_slots_checked_into(
                     &requests,
                     isolated,
-                    |slot, obs| {
-                        buffers.rewards.element_ptr(slot)?;
-                        buffers.terminated.element_ptr(slot)?;
-                        buffers.truncated.element_ptr(slot)?;
-                        if let Some(obs) = obs {
-                            admission.append(obs, &config)?;
+                    {
+                        // The admission callback owns the scratch rows and drops
+                        // them before the engine starts publishing openings.
+                        let mut admission = PackedRows::new(&layout.arrays);
+                        let SendWriteBuffers {
+                            rewards,
+                            terminated,
+                            truncated,
+                            ..
+                        } = &buffers;
+                        move |slot, obs| {
+                            rewards.element_ptr(slot)?;
+                            terminated.element_ptr(slot)?;
+                            truncated.element_ptr(slot)?;
+                            if let Some(obs) = obs {
+                                admission.append(obs, &config)?;
+                            }
+                            Ok(())
                         }
-                        Ok(())
                     },
                     |slot, obs, terminal| buffers.write_opening(slot, obs, terminal, &config),
                 )
