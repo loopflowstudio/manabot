@@ -1,16 +1,16 @@
-<h1>Can you recover the settings that trained a policy?</h1>
-<p>MTG-629 covers the self-play lifecycle from a recipe through a published policy, an interrupted run and its next admitted attempt. This review compares implementation at <code>431e319e0</code> with current <code>origin/main</code> at <code>ea3c1fffa</code>.</p>
+<h1>Can the saved record recreate the start of a training run?</h1>
+<p>MTG-629 covers the self-play lifecycle from recipe and inputs through a published policy, an interrupted worker and a continued run. This review compares <code>23d8b1419</code> with <code>origin/main</code> at <code>ea3c1fffa</code>.</p>
 
-<h2>One run, from launch to recovery</h2>
-<p>Start an FDN and TLA run with a frozen teacher. Open the initial config to see the model, learning objective and collection settings. Fetch the realized ordered roster and the teacher file, then check their digests. If the worker stops, Etude restores the last committed update, including Adam, sampling state and replayed game roots. Read the attempt at that update to see the settings that governed the resumed work. A policy published before or after the interruption opens independently through the shared checkpoint reader.</p>
+<h2>Follow one run through recovery</h2>
+<p>Start self-play from a published policy and use a frozen teacher and an ordered deck population. Open the run config to see the settings and fetch the inputs. If the worker stops, resume the same run from Etude's last committed save. If you launch a child, its starting state belongs to a specific save of the parent. Later attempts can change execution settings, and the parent can keep training. The saved record should still tell you which settings and starting inputs produced each run.</p>
 
 <table>
-  <thead><tr><th>Situation</th><th>What survives</th><th>What can change</th></tr></thead>
+  <thead><tr><th>Situation</th><th>What must survive</th><th>What can change</th></tr></thead>
   <tbody>
-    <tr><td>First launch</td><td>The producer revision, seed, resolved settings and exact inputs are available before the first update. The deck companion retains order, duplicate entries, both boards and entry IDs.</td><td>A launch target of 1,000 updates can extend a recipe with an 800-update target. The configured learning horizon stays 800.</td></tr>
-    <tr><td>Failure</td><td>The last committed continuation and the initial settings remain available. Invalid replay roots or a changed learning objective leave the previous record intact.</td><td>An attempt can fail before committing any updates. A retry can start at the same update, so both admissions need to stay identifiable.</td></tr>
-    <tr><td>Recovery</td><td>The restored model, input readings, learning objective and teacher are checked. A checkpoint with omitted QK normalization still opens with unnormalized attention.</td><td>The resumed operation can use a different collection quota or checkpoint selection. Both can affect the artifacts produced after the restore.</td></tr>
-    <tr><td>Counterexample</td><td>A two-attempt run retained <code>transitions=4</code> and <code>checkpoint_weights="ema"</code> in its initial config.</td><td>The second attempt used <code>transitions=8</code> and returned <code>00000002-raw.safetensors</code>. Its attempt file omitted both settings.</td></tr>
+    <tr><td>Start from published weights</td><td>The admitted policy bytes, exact deck population, resolved model, objective and rewards.</td><td>Worker staging paths and the launch target. An 800-update schedule can run to update 1,000 with its original horizon.</td></tr>
+    <tr><td>Worker stops</td><td>Etude's last committed save and the initial attempt receipt. A failed root replay or changed learning objective leaves earlier records intact.</td><td>Uncommitted work is repeated. A retry can start at the same update and use a different collection quota.</td></tr>
+    <tr><td>Continue into a child</td><td>The starting tensors, Adam, RNG and replayed roots used at the branch point. The child has its own admitted configuration.</td><td>The parent can advance its save pointer. The child can change execution settings after passing continuation checks.</td></tr>
+    <tr><td>Open a published policy</td><td>The saved model meaning, input readings and architecture receipt. An older checkpoint with omitted QK normalization still opens with unnormalized attention.</td><td>Fresh models and damped training use the new stabilizer defaults.</td></tr>
   </tbody>
 </table>
 
@@ -18,91 +18,78 @@
 <table>
   <thead><tr><th>What someone works with</th><th>What the code works with</th><th>Aligned?</th><th>What happens</th></tr></thead>
   <tbody>
-    <tr><td>Choose a recipe and seed</td><td><code>SelfPlayRecipe</code>, <code>RunSettings</code> and Etude's declaration</td><td>Yes</td><td>The declaration still identifies the run for Etude. The branch tests an older declaration with omitted defaults and a real backend change.</td></tr>
-    <tr><td>Inspect the initial run setup</td><td><code>SelfPlay</code> and <code>out/config.json</code></td><td>No</td><td>The explicit settings round-trip. Rewards are constructed separately, and a continued config gives the restored update without naming its parent save.</td></tr>
-    <tr><td>Fetch the exact deck population</td><td><code>UniformDecks</code> and the digest-addressed companion</td><td>Yes</td><td>Both entry points retain the full population. The fixture changes only an entry ID and restores two distinct populations from their recorded paths.</td></tr>
-    <tr><td>Fetch the exact teacher or starting weights</td><td><code>PolicyReference</code>, checkpoint provenance and artifact storage</td><td>No</td><td>The source coordinates can name both raw and EMA weights. The checksum distinguishes their bytes after retrieval.</td></tr>
-    <tr><td>Open an existing policy</td><td>Portable weights, saved readings, <code>ModelConfig.from_checkpoint</code> and the v2 architecture receipt</td><td>Yes</td><td>The fresh defaults apply at construction. The checkpoint reader fills historical omissions and the architecture hash keeps its historical encoding. The pinned pilot still passes.</td></tr>
-    <tr><td>Resume a committed update with the same learner</td><td><code>Counts</code>, canonical tensors, <code>HostContinuation</code> and root replay</td><td>Yes</td><td>The resume boundary checks the saved objective before installing tensors. Saves that predate it name the starting revision as the recovery route.</td></tr>
-    <tr><td>See what ran on each attempt</td><td><code>out/attempts/&lt;start_update&gt;.json</code> and another list of settings</td><td>No</td><td>The list covers selected runtime fields. Other admitted settings stay visible only as their initial values.</td></tr>
-    <tr><td>Run the same loop for one update</td><td><code>fresh_iteration</code> and the shared writer</td><td>No</td><td>The one-update path accepts and records a deck-belief co-trainer while only opening the hand-belief co-trainer.</td></tr>
+    <tr><td>Choose a recipe and seed</td><td><code>SelfPlayRecipe</code>, <code>RunSettings</code> and Etude's declaration</td><td>Yes</td><td>The declaration still identifies the request. Omitted historical defaults reach the restore callback, and a changed backend is refused by Etude on same-run resume.</td></tr>
+    <tr><td>See what ran on an admitted attempt</td><td><code>SelfPlay</code>, resolved reward, <code>attempts/&lt;start_update&gt;.json</code> and <code>prior_attempts</code></td><td>Yes</td><td>Ordinary retries record the entire configuration, the effective target and the source revision. Implicit and declared clocks both work. The one-update entry point also trains and exports the configured deck-belief model.</td></tr>
+    <tr><td>Find the first recorded admission</td><td><code>config.json</code> and the first attempt file</td><td>No</td><td>The config is independently written first. A failure between the writes leaves a config that a retry treats as final even though its corresponding attempt is missing.</td></tr>
+    <tr><td>Fetch the realized deck population</td><td><code>UniformDecks</code> and its digest-addressed companion</td><td>Yes</td><td>The companion keeps entry order, duplicates, both boards and entry IDs. A fixed match is saved directly.</td></tr>
+    <tr><td>Fetch the policy the worker actually loaded</td><td><code>load_published_policy</code>, <code>PolicyChecksums</code>, <code>PolicyReference</code> and Etude <code>Input</code></td><td>No</td><td>Verified raw and EMA keys distinguish two files at one update. The loader and the receipt still read the staged filename independently, so the receipt can describe a different file.</td></tr>
+    <tr><td>Resume the current learner</td><td>Etude's committed save, <code>Counts</code>, continuation tensors and root replay</td><td>Yes</td><td>Resume checks the saved model, readings and learning settings before installing the learner. Older saves without a learning record name the starting revision as the recovery route.</td></tr>
+    <tr><td>Recreate a continued run from its starting state</td><td>Etude <code>Continuation</code> plus a path under the parent's <code>out/state/</code></td><td>No</td><td>The parent address disambiguates identical save numbers. The path names rolling recovery storage that Etude can prune after the parent advances.</td></tr>
+    <tr><td>Open a policy trained before the default changed</td><td>Shared checkpoint reader, <code>ModelConfig.from_checkpoint</code> and the historical architecture projection</td><td>Yes</td><td>The checkpoint carries its own model meaning. The pinned pilot and published Python API checks still pass.</td></tr>
+    <tr><td>Recreate a custom snapshot setup</td><td><code>SnapshotRequirements</code> and the caller's runtime objects</td><td>No</td><td>The receipt can name a producer and sometimes a bank state digest. The caller still supplies the code and objects.</td></tr>
   </tbody>
 </table>
 
-<h2>The attempt is where settings take effect</h2>
-<p>The biggest mismatch is that the record has a common settings model at launch and a second, hand-picked list on resume. A reader should be able to start from the saved update and tell exactly which admitted settings and inputs the worker used. Keep the initial config as the stable entry point. Build each attempt from the same resolved settings and input references used on that first admission. Keep megabyte-scale inputs in the existing companions.</p>
+<h2>The starting state needs an owner for the lifetime of the run record</h2>
+<p>A continued run should name the state it started from in the same sense that a warm start names its policy. Give the child a verified reference to the exact inherited save, with retention independent of either run's moving recovery pointer. Ordinary retries can record their restored state identity and follow Etude's existing rolling recovery policy. If the history is meant to replay every attempt, that promise also needs retained state at each distinct resumed boundary.</p>
 
 <lf-component name="before-after">
   <slot name="before">
-    <h3>Today, a second field list describes the attempt</h3>
-    <lf-diff path="manabot/training/state/run_record.py" lines="178-200">
-      <lf-note line="179">This object writes the effective target, backend and a list of execution fields. The admitted quota and checkpoint selection can still differ from the initial config.</lf-note>
+    <h3>Current behavior</h3>
+    <p>The run record derives the parent's save path from the folder Etude just restored. After the parent advances, that directory can leave its published output. An up-to-date parent now offers a different state.</p>
+    <lf-diff path="manabot/training/state/run_record.py" lines="335-353">
+      <lf-note line="349">The child has a parent address and a save folder name. Neither keeps the save fetchable after Etude advances its pointer.</lf-note>
     </lf-diff>
   </slot>
   <slot name="after">
-    <h3>Proposed, one projection for every admission</h3>
-    <p>Use the existing projection of <code>SelfPlay</code> as the basis for the initial config and every attempt. Write the small resolved settings record with the attempt's start, target, producer and input references. Check that both entries for a retry at the same update can be read independently.</p>
-    <lf-file path="manabot/training/state/run_record.py" lines="130-156"></lf-file>
+    <h3>Recommended behavior</h3>
+    <p>Use verified save bytes from the existing restore boundary. Retain them once under an immutable artifact reference and put that reference in the child's first attempt. Keep the parent address and clock for lineage. The reader can retrieve and verify the starting state after the parent and child both advance.</p>
+    <lf-file path="manabot/training/loops/self_play.py" lines="1181-1207"></lf-file>
   </slot>
 </lf-component>
 
-<p>A list of individually selected overrides would grow every time a setting becomes mutable. A computed difference from the initial config would save some JSON while making each attempt depend on that file and on merge semantics. A complete attempt record reuses one projection and lets a reader inspect a retry directly. Keep the initial file stable and write input companions and the initial attempt before exposing a new config. This is the first version of the path and field contract.</p>
+<p>Using the parent's current save would select different weights and roots. Keeping every checkpoint would multiply large state files. Retaining each distinct save used to start a continued run preserves its initial setup with storage shared across children that use the same save. The record format is still open. Once downstream readers rely on it, changing what <code>continuation</code> resolves to requires a compatibility path.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="Record the settings of every admitted attempt" recommendation="Fix here">
-  <p>The local two-attempt run changed the collection quota from 4 to 8 and selected raw weights on recovery. The attempt completed and published the raw file. Its recorded settings still described the initial run when read with <code>config.json</code>. Derive the attempt record from the resolved config instead of extending the execution field list. Exercise the changed quota and weight choice, a target-only retry at the same update, and a refused replay that preserves earlier records. The continuation remains the authority for which learner and roots are eligible to resume.</p>
+<lf-component name="decision" id="f1" title="Keep the state that starts a continued run fetchable" recommendation="Fix here">
+  <p>A local parent stopped at update 1. A child took that save to update 2 and named the original parent path. The parent then resumed to update 2. Etude excluded the old save from publication and removed its directory during pruning. The child still named the old path. Bind continuation records to immutable, verified state and exercise that lookup after the parent advances. Include Adam and host state in the retained artifact, since published policy weights alone cannot reproduce the branch point.</p>
+  <lf-file path="tests/training/test_self_play_loop.py" lines="413-443"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Reference the exact policy artifact" recommendation="Fix here">
-  <p>Two locally produced policies at update 1 had the same experiment, run and update, different digests, and neither record supplied a retrieval path. <code>write_policies</code> writes both files and <code>publish</code> selects one for Etude's milestone. A recorded update can therefore resolve to EMA when the run consumed raw, or the reverse. Record a durable locator for the file that was admitted. Reuse an available Etude input artifact reference, and otherwise keep the checksum-addressed companion. Keep writer coordinates as provenance. An address inferred from the header alone also fails when those bytes were only written locally.</p>
-  <p>Verify that a fetched teacher matches the admitted checksum when a milestone has both weight kinds, and that a policy staged under two filenames has one input identity. The new run record exposes <code>learner_digest</code> as a portable identity, but the underlying dump still hashes worker paths for <code>pretrained</code> and <code>teacher</code>. Bind the input byte identities before grouping evidence from new records.</p>
-  <lf-file path="manabot/training/state/run_record.py" lines="91-114"></lf-file>
-  <lf-file path="manabot/training/loops/self_play.py" lines="746-770"></lf-file>
+<lf-component name="decision" id="f2" title="Bind the receipt to the policy bytes loaded by the worker" recommendation="Fix here">
+  <p>A local <code>fresh_iteration</code> loaded an update-0 warm start. Replacing its staged file with an update-1 policy just before the writer ran let training complete and record the update-1 digest. The existing raw and EMA test checks retrieval and detects a changed file at the producer's retained key. It leaves the consumer file stable across admission and recording.</p>
+  <p>Produce one admitted input per selected policy and use it for loading, the stored locator or companion, the teacher continuation check and the learner digest. A staged copy, when needed, can serve both loading and retention. Keep worker filenames out of the portable settings so a reader gets the input from one place. Rechecking a mutable path later can detect some replacements but cannot establish which bytes the loader used. Reusing admission identity also gives numerical incidents a digest even if the original staged file has gone away.</p>
+  <lf-diff path="manabot/training/state/run_record.py" lines="294-313"></lf-diff>
+  <lf-file path="manabot/training/loops/self_play.py" lines="504-526"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Make one update exercise the same co-trainers" recommendation="Fix here">
-  <p>A closed-decklist <code>fresh_iteration</code> with recording enabled completed and wrote a non-null <code>deck_belief</code> config. Its deck trainer constructor had zero calls. Share the optional trainer setup and the publication of fitted outputs across the two entry points. A bounded test should reach deck-trainer construction and its update hook, even if the configured warmup leaves fitting for later. The trainer settings in the saved config then describe a path the worker took.</p>
-  <lf-file path="manabot/training/loops/self_play.py" lines="1261-1276"></lf-file>
-  <lf-file path="manabot/training/loops/self_play.py" lines="1448-1483"></lf-file>
+<lf-component name="decision" id="f3" title="Give initial admission one commit point" recommendation="Fix here">
+  <p>Injecting a write failure after <code>config.json</code> left that file visible with quota 4 and no attempt. A same-address retry at update 0 completed with quota 8. Its attempt was the only one on disk, while the permanent config still said 4. Each file was written atomically, but readers could see a partial admission.</p>
+  <p>Commit the attempt after its input files. Derive the stable initial config from the earliest committed attempt for this run, including when retrying an interrupted config write. If both paths stay, publish the config after the attempt and test a failure at each write. Keeping one authoritative admission also keeps the first attempt's target and source revision available from the initial setup.</p>
+  <lf-diff path="manabot/training/state/run_record.py" lines="351-370"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="Identify the state a continued run started from" recommendation="Fix here">
-  <p>The child keeps its own admitted settings, but <code>started_at_update</code> gives only a number. Starting from its recorded seed at update zero creates a fresh learner. Include Etude's existing parent continuation coordinate when the initial attempt starts from inherited state, and give the reader a route to its save. Keep the parent state at its existing owner. Test a child whose starting update shares the same number as a save from a different parent. Reproduction should select the right state before replaying roots.</p>
-  <lf-file path="manabot/training/state/run_record.py" lines="157-176"></lf-file>
-  <lf-file path="tests/training/test_self_play_loop.py" lines="355-385"></lf-file>
+<lf-component name="decision" id="f4" title="State what the snapshot receipt can reproduce" recommendation="Fix here">
+  <p>The receipt identifies caller-supplied objects by producer and can hash an initial bank. Two closures with the same qualified name can capture different values. The training guide describes this dependency, while the experiment guide says to fetch the config to replicate a run. Carry the dependency into that promise. A general serialization format for Python callables would add a new capability.</p>
+  <lf-file path="manabot/training/state/run_record.py" lines="222-256"></lf-file>
+  <lf-file path="docs/experiments.md" lines="250-261"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="Preserve Etude's implicit clock declaration" recommendation="Fix here">
-  <p>With Etude 0.5.1 and <code>track()</code>, the base loop completed one update and wrote the final policy. The branch fails early with <code>undeclared clock: 'updates'</code>. <code>run.until</code> now runs before Etude's normal clock declaration. Preserve clock discovery and resolve the target once the clock is established. Retain the effective target in the record and verify both the implicit and explicitly declared clock paths.</p>
-  <lf-diff path="manabot/training/loops/self_play.py" lines="1253-1259"></lf-diff>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="Record the settings supplied outside SelfPlay" recommendation="Fix here">
-  <p>The collector constructs <code>RewardConfig()</code> outside <code>SelfPlay</code>. Resolve it once and use that value for collection and the record, so rewards are explicit without adding an author-facing knob. For a caller-supplied snapshot vector, scorer, bank or capture predicate, record which input must be supplied by the caller and identify its producer or retained state where available. An arbitrary callable requires the original code. Reuse the checkpoint's dirty-source marker beside the attempt commit, so a local run tells the reader when its revision is insufficient on its own.</p>
-  <lf-file path="manabot/training/loops/self_play.py" lines="408-442"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="f7" title="Keep the documentation tied to retained evidence and current code" recommendation="Fix here">
-  <p>Keep the new defaults and link the retained receipt for the reported playing-strength figures. The exploratory report at <code>12d3f9acb</code> reports an 8-layer result of +7.0 ± 8.6 points, pending 12-layer and pooled evaluations, and a lower legal-logit partition on the bundled treatment. The new learning guide gives later figures without pointing to their receipt. Use the scoped interim evidence if the later receipt is unavailable. Update the training guide's loop excerpt too. It still calls the removed <code>parent_checkpoint</code> and skips the run-record boundary.</p>
-  <lf-file path="docs/learning.md" lines="398-412"></lf-file>
-  <lf-file path="docs/training.md" lines="419-442"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="f8" title="Review other experiment loops separately" recommendation="File Task">
-  <p>The branch neither adds to nor edits the standalone belief sampler or the Etude tutorial loop. Extending run export to those loops would require identifying each loop's fitted inputs and recovery state.</p>
+<lf-component name="decision" id="f5" title="Review the other experiment loops separately" recommendation="File Task">
+  <p>The diff neither adds to nor edits the standalone belief-sampler or Etude tutorial loop. An export for those paths would start by identifying their admitted inputs, fitting settings and recovery state.</p>
 </lf-component>
 
 <h2>Questions</h2>
-<div data-question="q1" data-label="1. Attempt settings">
-  <p>1. Should every attempt carry its complete resolved settings before the file format ships? The recommendation keeps the existing paths and shares large inputs by digest.</p>
+<div data-question="q1" data-label="1. Starting-state retention">
+  <p>1. Should a continued run preserve its exact starting save, with rolling retention for ordinary retries? Keeping every resumed boundary would support replaying any attempt and increase state storage.</p>
   <textarea></textarea>
 </div>
-<div data-question="q2" data-label="2. Artifact retention">
-  <p>2. Is a durable Etude artifact locator sufficient when it resolves to the verified bytes, with a companion for policies lacking one? Keeping all initial policies as companions would make every run directory more portable and use more storage.</p>
+<div data-question="q2" data-label="2. Initial config path">
+  <p>2. Should <code>config.json</code> stay as a stable view of the first committed attempt? The recommendation keeps the one-file lookup and makes the attempt the admission receipt.</p>
   <textarea></textarea>
 </div>
-<div data-question="q3" data-label="3. Programmatic callers">
-  <p>3. Do programmatic snapshot callers need a portable description of their custom inputs now? The recommendation records the requirement and any available provenance, and reserves a separate portable format for callers that need to reconstruct those inputs without the recipe.</p>
+<div data-question="q3" data-label="3. Custom snapshot inputs">
+  <p>3. Is a recorded dependency on the original programmatic snapshot components sufficient for the callers using them today?</p>
   <textarea></textarea>
 </div>
