@@ -202,6 +202,7 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
         max: 1,
         effects: Vec::new(),
         if_declined: Vec::new(),
+        walk: None,
     });
     game.tick().unwrap();
     assert_eq!(main(&game), counts(&[("Island", library.len())]));
@@ -560,6 +561,7 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
                 max: 1,
                 effects: Vec::new(),
                 if_declined: Vec::new(),
+                walk: None,
             }
         };
         game.suspend_rule_decision(decision);

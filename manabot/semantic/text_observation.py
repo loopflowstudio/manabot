@@ -151,6 +151,7 @@ _STAGES = frozenset(
         "distribute_counters",
         "keep_creatures",
         "keep_permanents",
+        "each_player_chooses",
         "retarget",
         "resolution_cast",
         "surveil",

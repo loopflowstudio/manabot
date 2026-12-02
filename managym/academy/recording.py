@@ -86,6 +86,7 @@ RESOLVING_STAGES = frozenset(
         "choose_to_exile",
         "keep_creatures",
         "keep_permanents",
+        "each_player_chooses",
         "linked_exile",
         "choose_revealed",
         "partition_piles",

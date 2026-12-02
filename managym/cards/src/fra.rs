@@ -2277,16 +2277,14 @@ fn garruk_veiled_butcher() -> CardDefinition {
                 ),
                 loyalty(
                     -2,
-                    vec![
-                        Effect::EachPlayerSacrifices {
-                            predicate: CardPredicate::creature(),
-                            count: 1,
-                        },
-                        Effect::if_you_do(vec![Effect::create_tokens(
+                    vec![Effect::each_player_sacrifices(
+                        CardPredicate::creature(),
+                        1,
+                        vec![Effect::if_you_do(vec![Effect::create_tokens(
                             "token.beast_4_4_g_trample",
                             1,
-                        )]),
-                    ],
+                        )])],
+                    )],
                 ),
                 loyalty(
                     -3,
@@ -2726,6 +2724,7 @@ fn break_under_pressure() -> CardDefinition {
                         min: 1,
                         max: 1.into(),
                         effects: vec![Effect::Sacrifice {
+                            who: PlayerSelector::You,
                             what: ObjectSelector::Selected,
                             optional: false,
                         }],

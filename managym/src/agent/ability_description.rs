@@ -1833,7 +1833,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         CreateTokenCopy { of, count, exceptions } => copy_description(triggering, of, count, exceptions),
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
-        Sacrifice { what, optional } => format!("{}acrifice {}", if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
+        Sacrifice { who, what, optional } => match who {
+            PlayerSelector::You => format!("{}acrifice {}", if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
+            _ => format!("{} sacrifices {} they control", player_description(who), selector_description(triggering, what)),
+        },
         Move { what, to, tapped, transformed, under, with_counter, linked, library_end, unrevealed, face_down: _ } => {
             if let Some(end) = library_end { format!("Put {} on the {} of its owner's library", selector_description(triggering, what), format!("{end:?}").to_lowercase()) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
@@ -1950,9 +1953,18 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         NameAndExileFromTargetPlayer { count } => format!("Choose a card name. Search target opponent's graveyard, hand, and library for up to {count} cards with that name and exile them. Then that player shuffles"),
         ExileNamed { name, count } => format!("Exile up to {count} cards named {name} from that player's graveyard, hand, and library, then they shuffle"),
         OptionalManaPaymentX { if_paid } => format!("Choose X. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
-        EachPlayerChoosesToExile { predicate } => format!(
-            "Starting with you, each player chooses up to one {} from among permanents your opponents control. Exile those permanents",
-            predicate_description(predicate, "permanent")
+        EachPlayerChooses { from, own, starting_with_you, min, max, max_total_power, effects } => format!(
+            "{}ach player chooses {} from among {}{}{}. Then: {}",
+            if *starting_with_you { "Starting with you, e" } else { "E" },
+            match (min, max) {
+                (_, None) => "any number".to_string(),
+                (min, Some(max)) if min == max => min.to_string(),
+                (_, Some(max)) => format!("up to {max}"),
+            },
+            selector_description(triggering, from),
+            if *own { " they control" } else { "" },
+            max_total_power.map_or_else(String::new, |power| format!(" with total power {power} or less")),
+            effects_description_in(triggering, effects)
         ),
         GainControl { player, what, duration } => format!("{} gains control of {}{}", player_description(player), selector_description(triggering, what), match duration { EffectDuration::EndOfTurn => " until end of turn", _ => "" }),
         CopyTriggeringObject => "Copy it. You may choose new targets for the copy".into(),
@@ -1993,8 +2005,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             effects_description_in(triggering, effects)
         ),
         RestoreController(_) => return None,
-        EachPlayerKeepsCreatures { max_total_power } => format!("Each player chooses any number of creatures they control with total power {max_total_power} or less, then sacrifices all other creatures they control"),
-        EachPlayerSacrifices { predicate, count } => format!("Each player sacrifices {count} of their choice ({})", predicate_description(predicate, "permanent")),
         ShuffleGraveyardIntoLibrary => "Shuffle your graveyard into your library".to_string(),
         Reveal { what } => format!("Reveal {}", selector_description(triggering, what)),
         RevealUntil { predicate, to } => format!(

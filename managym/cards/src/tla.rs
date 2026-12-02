@@ -2810,7 +2810,19 @@ fn destined_confrontation() -> CardDefinition {
             name: "Destined Confrontation".into(),
             mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::EachPlayerKeepsCreatures { max_total_power: 4 }],
+            spell_effects: vec![Effect::EachPlayerChooses {
+                from: ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
+                own: true,
+                starting_with_you: false,
+                min: 0,
+                max: None,
+                max_total_power: Some(4),
+                effects: vec![Effect::Sacrifice {
+                    who: PlayerSelector::EachPlayer,
+                    what: ObjectSelector::Unselected,
+                    optional: false,
+                }],
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -3957,6 +3969,7 @@ fn fire_navy_trebuchet() -> CardDefinition {
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
                         effects: vec![Effect::Sacrifice {
+                            who: PlayerSelector::You,
                             what: ObjectSelector::Remembered,
                             optional: false,
                         }],
@@ -4384,6 +4397,7 @@ fn foggy_swamp_visions() -> CardDefinition {
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
                         effects: vec![Effect::Sacrifice {
+                            who: PlayerSelector::You,
                             what: ObjectSelector::Remembered,
                             optional: false,
                         }],
@@ -5651,6 +5665,7 @@ fn joo_dee_one_of_many() -> CardDefinition {
                     Effect::Surveil { count: 1 },
                     Effect::create_token_copies(ObjectSelector::This, 1),
                     Effect::Sacrifice {
+                        who: PlayerSelector::You,
                         what: ObjectSelector::chosen(CardPredicate {
                             card_types_any: vec![CardType::Artifact, CardType::Creature],
                             ..Default::default()
@@ -9489,11 +9504,20 @@ fn the_legend_of_yangchen() -> CardDefinition {
             abilities: vec![
                 Ability::chapter(
                     1,
-                    vec![Effect::EachPlayerChoosesToExile {
-                        predicate: CardPredicate {
-                            min_mana_value: Some(3),
-                            ..Default::default()
-                        },
+                    vec![Effect::EachPlayerChooses {
+                        from: ObjectSelector::each(
+                            Scope::OpponentsControl,
+                            CardPredicate {
+                                min_mana_value: Some(3),
+                                ..Default::default()
+                            },
+                        ),
+                        own: false,
+                        starting_with_you: true,
+                        min: 0,
+                        max: Some(1),
+                        max_total_power: None,
+                        effects: vec![Effect::exile(ObjectSelector::Selected)],
                     }],
                 ),
                 Ability::chapter(

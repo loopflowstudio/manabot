@@ -1449,32 +1449,41 @@ impl Game {
                 frame.batch = Some(self.event_batch(EventBinding::None, events));
                 None
             }
-            Effect::Sacrifice { what, optional } => {
+            Effect::Sacrifice {
+                who,
+                what,
+                optional,
+            } => {
                 debug_assert!(
                     !optional || what.is_chosen(),
                     "\"you may sacrifice\" chooses among permanents"
                 );
                 // A player sacrifices only what they control (CR 701.17a).
+                let players = self.selected_players(who, frame);
                 let events = self
                     .selected_permanents(what, frame)
                     .into_iter()
                     .filter_map(|id| {
                         let permanent = self.state.permanents[id].as_ref()?;
-                        (permanent.controller == frame.controller).then_some(
+                        players.contains(&permanent.controller).then_some(
                             ProposedEvent::Sacrifice {
                                 target: permanent.object,
                             },
                         )
-                    });
-                frame.batch = Some(self.event_batch(
+                    })
+                    .collect::<Vec<_>>();
+                // "If you do" reads only what the resolving player sacrificed.
+                let binding = if *who == PlayerSelector::You {
                     EventBinding::Moved {
                         linked: None,
                         shuffle: false,
                         library_end: None,
                         reveal: false,
-                    },
-                    events,
-                ));
+                    }
+                } else {
+                    EventBinding::OwnSacrifices
+                };
+                frame.batch = Some(self.event_batch(binding, events));
                 None
             }
             Effect::Move {
@@ -1900,6 +1909,7 @@ impl Game {
                         distinct_names: *distinct_names,
                         effects: effects.clone(),
                         if_declined: if_declined.clone(),
+                        walk: None,
                     })
                 }
             }
@@ -2867,28 +2877,35 @@ impl Game {
                     effects: effects.clone(),
                 })
             }
-            Effect::EachPlayerChoosesToExile { predicate } => self.choose_to_exile(
-                frame.controller,
-                frame.controller,
-                predicate.clone(),
-                Vec::new(),
-                frame,
-            ),
-            Effect::EachPlayerKeepsCreatures { max_total_power } => self.keep_permanents(
-                self.active_player(),
-                crate::flow::decision::KeepLimit::TotalCreaturePower(*max_total_power),
-                Vec::new(),
-                frame,
-            ),
-            Effect::EachPlayerSacrifices { predicate, count } => self.keep_permanents(
-                self.active_player(),
-                crate::flow::decision::KeepLimit::AllBut {
-                    count: *count,
-                    predicate: Box::new(predicate.clone()),
-                },
-                Vec::new(),
-                frame,
-            ),
+            Effect::EachPlayerChooses {
+                from,
+                own,
+                starting_with_you,
+                min,
+                max,
+                max_total_power,
+                effects,
+            } => {
+                let first = if *starting_with_you {
+                    frame.controller
+                } else {
+                    self.active_player()
+                };
+                self.walk_selection(
+                    super::decision::SelectionWalk {
+                        from: from.clone(),
+                        own: *own,
+                        min: *min,
+                        max: *max,
+                        max_total_power: *max_total_power,
+                        waiting: vec![first, PlayerId(1 - first.0)],
+                        chosen: Vec::new(),
+                        unchosen: Vec::new(),
+                    },
+                    effects.clone(),
+                    frame,
+                )
+            }
             Effect::CreateDelayedTrigger {
                 event,
                 frequency,

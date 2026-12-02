@@ -8,6 +8,18 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // "Each player chooses" is one `EachPlayerChooses` walk over
+    // `SelectCards`; the verb that follows reads `Selected`/`Unselected`.
+    (Variant, "Effect::EachPlayerChoosesToExile", None),
+    (Structure, "/Effect::EachPlayerChoosesToExile", None),
+    (Variant, "Effect::EachPlayerKeepsCreatures", None),
+    (Structure, "/Effect::EachPlayerKeepsCreatures", None),
+    (Variant, "Effect::EachPlayerSacrifices", None),
+    (Structure, "/Effect::EachPlayerSacrifices", None),
+    (Text, "chosen to exile", None),
+    (Text, "exile choice", None),
+    (Text, "kept permanent", None),
+    (Text, "permanents each player sacrifices", None),
     // A distinct-name search is `SelectCards { distinct_names }`; an
     // opponent's split of revealed cards is `OpponentChoosesRevealed`.
     (Variant, "Effect::SearchDistinctNames", None),
@@ -266,25 +278,14 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "controller_only", None),
     (Field, "if_cast", None),
     (Field, "recipient_by", None),
-    (Field, "opponent_picks", Some("picks")),
+    (Field, "opponent_picks", None),
+    (Field, "picks", None),
     (Field, "restricted", None),
     (Field, "spells", None),
-    (
-        Variant,
-        "Effect::EachPlayerSacrificesCreatures",
-        Some("Effect::EachPlayerSacrifices"),
-    ),
-    (
-        Text,
-        "creatures each player sacrifices",
-        Some("permanents each player sacrifices"),
-    ),
-    (Text, "kept creature", Some("kept permanent")),
-    (
-        Structure,
-        "/Effect::EachPlayerSacrificesCreatures",
-        Some("/Effect::EachPlayerSacrifices"),
-    ),
+    (Variant, "Effect::EachPlayerSacrificesCreatures", None),
+    (Text, "creatures each player sacrifices", None),
+    (Text, "kept creature", None),
+    (Structure, "/Effect::EachPlayerSacrificesCreatures", None),
     (Text, "attached at activation", None),
     (Text, "land choices remaining", None),
     (Text, "selected lands", None),
@@ -955,7 +956,7 @@ mod tests {
         let memory = "DecisionMemory::Priority";
         assert!(!PROGRAM_VOCABULARY.contains(&(Text as u16, name_value(old))));
         assert!(!PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(memory))));
-        assert!(token_renames().any(|entry| entry == (Text, old, Some("kept permanent"))));
+        assert!(token_renames().any(|entry| entry == (Text, old, None)));
         assert!(token_renames().any(|entry| entry == (Variant, memory, None)));
 
         let records = record_names();

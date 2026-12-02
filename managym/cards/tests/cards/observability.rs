@@ -843,7 +843,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::LoseGame => "Effect::LoseGame",
         Effect::EndTheTurn => "Effect::EndTheTurn",
         Effect::AdditionalCombatPhase { .. } => "Effect::AdditionalCombatPhase",
-        Effect::EachPlayerChoosesToExile { .. } => "Effect::EachPlayerChoosesToExile",
+        Effect::EachPlayerChooses { .. } => "Effect::EachPlayerChooses",
         Effect::NameAndExileFromTargetPlayer { .. } => "Effect::NameAndExileFromTargetPlayer",
         Effect::ExileNamed { .. } => "Effect::ExileNamed",
         Effect::OptionalManaPaymentX { .. } => "Effect::OptionalManaPaymentX",
@@ -929,8 +929,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CreateDelayedTrigger { .. } => "Effect::CreateDelayedTrigger",
         Effect::ForPlayer { .. } => "Effect::ForPlayer",
         Effect::RestoreController(_) => "Effect::RestoreController",
-        Effect::EachPlayerKeepsCreatures { .. } => "Effect::EachPlayerKeepsCreatures",
-        Effect::EachPlayerSacrifices { .. } => "Effect::EachPlayerSacrifices",
         Effect::GainControl { .. } => "Effect::GainControl",
         Effect::CopyTriggeringObject => "Effect::CopyTriggeringObject",
         Effect::CopyTriggeringSpellForEach { .. } => "Effect::CopyTriggeringSpellForEach",
@@ -945,7 +943,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 104;
+const EFFECT_VARIANTS: usize = 102;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1266,10 +1264,18 @@ fn effect_witnesses() -> Vec<Effect> {
             effects: vec![Effect::discard()],
         },
         Effect::RestoreController(PlayerId(0)),
-        Effect::EachPlayerKeepsCreatures { max_total_power: 4 },
-        Effect::EachPlayerSacrifices {
-            predicate: CardPredicate::creature(),
-            count: 13,
+        Effect::EachPlayerChooses {
+            from: ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
+            own: true,
+            starting_with_you: true,
+            min: 0,
+            max: Some(1),
+            max_total_power: Some(4),
+            effects: vec![Effect::Sacrifice {
+                who: PlayerSelector::EachPlayer,
+                what: ObjectSelector::Unselected,
+                optional: false,
+            }],
         },
         Effect::ExileMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
@@ -1292,9 +1298,6 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::EndTheTurn,
         Effect::AdditionalCombatPhase {
             attackers: Some(CardPredicate::creature()),
-        },
-        Effect::EachPlayerChoosesToExile {
-            predicate: CardPredicate::creature(),
         },
         Effect::NameAndExileFromTargetPlayer { count: 4 },
         Effect::ExileNamed {

@@ -10003,7 +10003,7 @@ fn abyssal_harvester_exiles_this_turns_graveyard_creature_copies_as_nightmare_an
 }
 
 #[test]
-fn keep_permanents_emits_keep_permanents_stage() {
+fn each_player_sacrifices_emits_each_player_chooses_stage() {
     use crate::support::play::pass_until;
     use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
     let mut s = five_color_setup(&["Deadly Brew", "Gray Ogre", "Hill Giant"]);
@@ -10014,7 +10014,7 @@ fn keep_permanents_emits_keep_permanents_stage() {
     cast(&mut s, "Deadly Brew");
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let ctx = s.game().decision_context(PlayerId(0)).unwrap();
-    assert_eq!(ctx.stage, "keep_permanents");
+    assert_eq!(ctx.stage, "each_player_chooses");
 }
 
 #[test]

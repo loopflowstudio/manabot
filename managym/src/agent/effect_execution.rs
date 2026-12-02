@@ -107,6 +107,8 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "revealed cards",
     "chosen revealed cards",
     "revealed choices remaining",
+    "chosen by earlier players",
+    "players still to choose",
     "after selection",
     "applied replacements",
     "attach to",
@@ -128,7 +130,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "choice",
     CHOSEN_INSTRUCTION,
     "chosen object",
-    "chosen to exile",
     "commit completion event",
     "contribution",
     "controller",
@@ -173,7 +174,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "DamageEvent::Amount",
     "excluded",
     "execution holder",
-    "exile choice",
     "exiled with",
     "finish spell",
     "finish state-based actions",
@@ -188,7 +188,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "inspected",
     "instructions",
     "iteration instructions",
-    "kept permanent",
     KEPT_ON_TOP,
     "last known attacking",
     "last known characteristics",
@@ -216,7 +215,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "spending option",
     "cost sacrifice",
     "maximum total power",
-    "permanents each player sacrifices",
     "may copy",
     "mode",
     "moved",
@@ -1683,10 +1681,18 @@ pub(crate) fn project_decision(
             max,
             effects,
             if_declined,
+            walk,
             ..
         } => {
             if *inspected {
                 out.object_ids("inspected", pool);
+            }
+            if let Some(walk) = walk {
+                out.objects("chosen by earlier players", &walk.chosen);
+                out.field("players still to choose", &walk.waiting);
+                if let Some(limit) = walk.max_total_power {
+                    out.field("maximum total power", &limit);
+                }
             }
             out.objects("selected so far", selected);
             out.field("selection limits", &(min, max));
@@ -1943,30 +1949,6 @@ pub(crate) fn project_decision(
             }
         }
         Decision::Discard { remaining, .. } => out.field("discards remaining", remaining),
-        Decision::KeepPermanents { limit, kept, .. } => {
-            match limit {
-                crate::flow::decision::KeepLimit::AllBut { count, predicate } => {
-                    out.field("permanents each player sacrifices", &(count, predicate));
-                }
-                crate::flow::decision::KeepLimit::TotalCreaturePower(max) => {
-                    out.field("maximum total power", max)
-                }
-            }
-            for id in kept {
-                out.target("kept permanent", Target::Permanent(*id));
-            }
-        }
-        Decision::ChooseToExile {
-            controller,
-            predicate,
-            chosen,
-            ..
-        } => {
-            out.field("exile choice", &(controller, predicate));
-            for id in chosen {
-                out.target("chosen to exile", Target::Permanent(*id));
-            }
-        }
         Decision::LegendRule { groups, keep, .. } => {
             for group in groups {
                 out.object_ids("legend group", group);
@@ -2172,6 +2154,7 @@ mod tests {
             ),
             (
                 Effect::Sacrifice {
+                    who: crate::state::ability::PlayerSelector::You,
                     what,
                     optional: false,
                 },

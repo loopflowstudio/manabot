@@ -64,7 +64,8 @@ pub(crate) mod obligation {
     pub(crate) const DISTRIBUTE_COUNTERS: u8 = 19;
     pub(crate) const SURVEIL: u8 = 22;
     pub(crate) const ORDER_LIBRARY_BOTTOM: u8 = 23;
-    pub(crate) const CHOOSE_TO_EXILE: u8 = 26;
+    /// A turn in an "each player chooses" walk (`SelectCards` with a walk).
+    pub(crate) const EACH_PLAYER_CHOOSES: u8 = 26;
     pub(crate) const ORDER_LIBRARY_TOP: u8 = 27;
     pub(crate) const ASSIGN_COMBAT_DAMAGE: u8 = 32;
     pub const BEHOLD: u8 = 40;
@@ -1343,6 +1344,7 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::ManaChoice { .. } => 3,
         Decision::ManaSpend { .. } => 31,
         Decision::ChooseObject { .. } => obligation::CHOOSE_OBJECT,
+        Decision::SelectCards { walk: Some(_), .. } => obligation::EACH_PLAYER_CHOOSES,
         Decision::SelectCards { .. } => 28,
         Decision::Scry { .. } => obligation::SCRY,
         Decision::LookAndSelect { .. } => 9,
@@ -1355,7 +1357,6 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::CastDuringResolution { .. } => 17,
         Decision::ExileLinked { .. } => obligation::EXILE_LINKED,
         Decision::DistributeCounters { .. } => obligation::DISTRIBUTE_COUNTERS,
-        Decision::KeepPermanents { .. } => 20,
         Decision::Retarget { .. } => 21,
         Decision::ManifestDread { .. } => 33,
         Decision::Surveil { .. } => obligation::SURVEIL,
@@ -1367,7 +1368,6 @@ pub fn decision_code(decision: &Decision) -> u8 {
             end: LibraryEnd::Top,
             ..
         } => obligation::ORDER_LIBRARY_TOP,
-        Decision::ChooseToExile { .. } => obligation::CHOOSE_TO_EXILE,
     }
 }
 
@@ -1773,6 +1773,32 @@ mod tests {
                 max: 1,
                 effects: vec![],
                 if_declined: vec![],
+                walk: None,
+            },
+            Decision::SelectCards {
+                origin: crate::flow::decision::SelectionOrigin::Other,
+                may: false,
+                distinct_names: false,
+                player,
+                from: None,
+                pool: vec![],
+                inspected: false,
+                candidates: vec![],
+                selected: vec![],
+                min: 0,
+                max: 1,
+                effects: vec![],
+                if_declined: vec![],
+                walk: Some(Box::new(crate::flow::decision::SelectionWalk {
+                    from: crate::state::ability::ObjectSelector::Selected,
+                    own: true,
+                    min: 0,
+                    max: None,
+                    max_total_power: None,
+                    waiting: vec![],
+                    chosen: vec![],
+                    unchosen: vec![],
+                })),
             },
             Decision::Scry {
                 player,
@@ -1865,17 +1891,6 @@ mod tests {
             Decision::Discard {
                 player,
                 remaining: 1,
-            },
-            Decision::KeepPermanents {
-                player,
-                limit: crate::flow::decision::KeepLimit::TotalCreaturePower(0),
-                kept: vec![],
-            },
-            Decision::ChooseToExile {
-                player,
-                controller: player,
-                predicate: CardPredicate::default(),
-                chosen: vec![],
             },
             Decision::Retarget {
                 player,

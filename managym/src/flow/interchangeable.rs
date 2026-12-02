@@ -1673,7 +1673,13 @@ impl<'a> ReferenceCensus<'a> {
                 max: _,
                 effects: _,
                 if_declined: _,
+                walk,
             } => {
+                if let Some(walk) = walk {
+                    for &object in walk.chosen.iter().chain(&walk.unchosen) {
+                        self.mark_object(object);
+                    }
+                }
                 if !is_current {
                     for &object in pool {
                         self.mark_object(object);
@@ -1822,15 +1828,6 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(object);
                 }
             }
-            Decision::KeepPermanents {
-                player: _,
-                limit: _,
-                kept,
-            } => {
-                for &id in kept {
-                    self.mark_permanent(id);
-                }
-            }
             Decision::Retarget {
                 player: _,
                 object,
@@ -1840,16 +1837,6 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_target(*object);
                 for &target in chosen {
                     self.mark_target(target);
-                }
-            }
-            Decision::ChooseToExile {
-                player: _,
-                controller: _,
-                predicate: _,
-                chosen,
-            } => {
-                for &id in chosen {
-                    self.mark_permanent(id);
                 }
             }
             Decision::LegendRule {
@@ -2607,8 +2594,6 @@ impl Game {
             | Decision::CastDuringResolution { .. }
             | Decision::ExileLinked { .. }
             | Decision::Discard { .. }
-            | Decision::KeepPermanents { .. }
-            | Decision::ChooseToExile { .. }
             | Decision::LegendRule { .. } => true,
             Decision::OrderEntryChoices { .. }
             | Decision::EnterAttacking { .. }

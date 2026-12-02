@@ -87,6 +87,7 @@ fn the_cabbage_merchant() -> CardDefinition {
                         per: Per::Object,
                     },
                     effects: vec![Effect::Sacrifice {
+                        who: managym_state::ability::PlayerSelector::You,
                         optional: false,
                         what: ObjectSelector::chosen(CardPredicate {
                             subtype: Some("Food".into()),

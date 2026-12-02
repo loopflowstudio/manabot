@@ -684,24 +684,26 @@ pub enum AfterNaming {
     },
 }
 
+/// The rest of an "each player chooses" walk (CR 101.4) around the current
+/// chooser's `Decision::SelectCards`: who chooses next and what earlier
+/// players chose, so every choice is acted on together.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum KeepLimit {
-    TotalCreaturePower(i32),
-    AllBut {
-        predicate: Box<CardPredicate>,
-        count: usize,
-    },
-}
-
-impl KeepLimit {
-    fn includes(&self, game: &Game, id: PermanentId) -> bool {
-        match self {
-            Self::TotalCreaturePower(_) => game.characteristics(id).is_creature(),
-            Self::AllBut { predicate, .. } => {
-                game.permanent_matches_predicate(id, predicate, Asker::SourceNotKept)
-            }
-        }
-    }
+pub struct SelectionWalk {
+    /// The resolving player's selector, read for each chooser in turn.
+    pub from: crate::state::ability::ObjectSelector,
+    /// Each chooser picks only among objects they control.
+    pub own: bool,
+    pub min: usize,
+    pub max: Option<usize>,
+    pub max_total_power: Option<i32>,
+    /// Players still to choose, in order.
+    pub waiting: Vec<PlayerId>,
+    /// Earlier players' choices.
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub chosen: Vec<ObjectId>,
+    /// What earlier players could have chosen and did not.
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub unchosen: Vec<ObjectId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -866,6 +868,8 @@ pub enum Decision {
         distinct_names: bool,
         effects: Vec<Effect>,
         if_declined: Vec<Effect>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        walk: Option<Box<SelectionWalk>>,
     },
     /// Choose cards in their desired top/bottom order (CR 701.26).
     Scry {
@@ -989,12 +993,6 @@ pub enum Decision {
         player: PlayerId,
         remaining: usize,
     },
-    /// Both players choose in APNAP order, then sacrifice the unkept permanents together.
-    KeepPermanents {
-        player: PlayerId,
-        limit: KeepLimit,
-        kept: Vec<PermanentId>,
-    },
     /// `player` chooses a new target for the next slot of the stack object
     /// (CR 115.7), after the targets `chosen` for the earlier slots, or
     /// keeps the current one when `may_keep` ("you may choose new targets
@@ -1005,16 +1003,6 @@ pub enum Decision {
         object: Target,
         chosen: Vec<Target>,
         may_keep: bool,
-    },
-    /// "Starting with you, each player chooses up to one [predicate]
-    /// permanent from among permanents your opponents control. Exile those
-    /// permanents." `player` chooses now; `controller` is "you". Once the
-    /// last player has chosen, every chosen permanent is exiled together.
-    ChooseToExile {
-        player: PlayerId,
-        controller: PlayerId,
-        predicate: CardPredicate,
-        chosen: Vec<PermanentId>,
     },
     /// All legend selections precede the simultaneous SBA batch (CR 704.5j).
     LegendRule {
@@ -1045,8 +1033,6 @@ impl Decision {
             | Decision::ManaChoice { player, .. }
             | Decision::ManaSpend { player, .. }
             | Decision::ChooseObject { player, .. }
-            | Decision::KeepPermanents { player, .. }
-            | Decision::ChooseToExile { player, .. }
             | Decision::Retarget { player, .. }
             | Decision::DistributeCounters { player, .. } => *player,
             Decision::SelectCards { player, .. }
@@ -1112,8 +1098,6 @@ impl Decision {
             | Self::ManaChoice { .. }
             | Self::ManaSpend { .. }
             | Self::ChooseObject { .. }
-            | Self::KeepPermanents { .. }
-            | Self::ChooseToExile { .. }
             | Self::Retarget { .. }
             | Self::DistributeCounters { .. }
             | Self::OpponentSplitsRevealed { .. }
@@ -1263,146 +1247,79 @@ impl Game {
             .or_default() += 1;
     }
 
-    fn keep_candidates(
-        &self,
-        player: PlayerId,
-        limit: &KeepLimit,
-        kept: &[PermanentId],
-    ) -> Vec<PermanentId> {
-        let mut eligible: Vec<_> = self
-            .iter_battlefield_permanents(player)
-            .filter(|id| limit.includes(self, *id) && !kept.contains(id))
-            .collect();
-        match limit {
-            KeepLimit::AllBut { count, .. } if eligible.len() <= *count => eligible.clear(),
-            KeepLimit::TotalCreaturePower(max) => {
-                let kept_power: i32 = kept
-                    .iter()
-                    .filter(|id| {
-                        self.state.permanents[**id]
-                            .as_ref()
-                            .is_some_and(|p| p.controller == player)
-                    })
-                    .map(|id| self.characteristics(*id).power)
-                    .sum();
-                eligible.retain(|id| self.characteristics(*id).power + kept_power <= *max);
+    /// The power a total-power limit counts for `object` (zero off the battlefield).
+    fn selection_power(&self, object: ObjectId) -> i32 {
+        self.state
+            .permanent_of(object)
+            .map_or(0, |id| self.characteristics(id).power)
+    }
+
+    /// Open the next chooser's selection in an "each player chooses" walk.
+    /// A player with no more than `min` eligible objects chooses them all
+    /// without a decision; after the last player, `effects` run in a child
+    /// scope over every player's choices together.
+    pub(crate) fn walk_selection(
+        &mut self,
+        mut walk: SelectionWalk,
+        effects: Vec<Effect>,
+        frame: &mut EffectFrame,
+    ) -> Option<Decision> {
+        while !walk.waiting.is_empty() {
+            let player = walk.waiting.remove(0);
+            let pool: Vec<ObjectId> = self
+                .select(&walk.from, frame)
+                .into_iter()
+                .filter(|object| !walk.chosen.contains(object))
+                .filter(|&object| {
+                    !walk.own
+                        || self
+                            .state
+                            .permanent_of(object)
+                            .and_then(|id| self.state.permanents[id].as_ref())
+                            .is_some_and(|permanent| permanent.controller == player)
+                })
+                .collect();
+            let candidates: Vec<ObjectId> = pool
+                .iter()
+                .copied()
+                .filter(|&object| {
+                    walk.max_total_power
+                        .is_none_or(|limit| self.selection_power(object) <= limit)
+                })
+                .collect();
+            if candidates.len() > walk.min && walk.max != Some(0) {
+                let max = walk.max.unwrap_or(candidates.len());
+                return Some(Decision::SelectCards {
+                    origin: SelectionOrigin::Other,
+                    player,
+                    from: None,
+                    pool,
+                    inspected: false,
+                    candidates,
+                    selected: Vec::new(),
+                    min: walk.min,
+                    max,
+                    may: false,
+                    distinct_names: false,
+                    effects,
+                    if_declined: Vec::new(),
+                    walk: Some(Box::new(walk)),
+                });
             }
-            KeepLimit::AllBut { .. } => {}
+            let forced = if walk.min > 0 { candidates } else { Vec::new() };
+            walk.unchosen
+                .extend(pool.into_iter().filter(|object| !forced.contains(object)));
+            walk.chosen.extend(forced);
         }
-        eligible
-    }
-
-    pub(crate) fn keep_permanents(
-        &mut self,
-        player: PlayerId,
-        limit: KeepLimit,
-        kept: Vec<PermanentId>,
-        frame: &mut EffectFrame,
-    ) -> Option<Decision> {
-        if self.keep_candidates(player, &limit, &kept).is_empty() {
-            self.finish_keeping(player, limit, kept, frame)
-        } else {
-            Some(Decision::KeepPermanents {
-                player,
-                limit,
-                kept,
-            })
-        }
-    }
-
-    /// The permanents a `Decision::ChooseToExile` may add: matching, controlled
-    /// by an opponent of its controller, not yet chosen.
-    fn exile_choice_candidates(
-        &self,
-        controller: PlayerId,
-        predicate: &CardPredicate,
-        chosen: &[PermanentId],
-    ) -> Vec<PermanentId> {
-        self.battlefield_permanents(PlayerId(1 - controller.0))
-            .into_iter()
-            .filter(|id| {
-                !chosen.contains(id)
-                    && self.permanent_matches_predicate(*id, predicate, Asker::SourceNotKept)
-            })
-            .collect()
-    }
-
-    /// Ask `player` to choose, skipping a player with nothing to choose;
-    /// after the last player (the controller's opponent), exile the choices.
-    pub(crate) fn choose_to_exile(
-        &mut self,
-        player: PlayerId,
-        controller: PlayerId,
-        predicate: CardPredicate,
-        chosen: Vec<PermanentId>,
-        frame: &mut EffectFrame,
-    ) -> Option<Decision> {
-        if self
-            .exile_choice_candidates(controller, &predicate, &chosen)
-            .is_empty()
-        {
-            return self.next_exile_chooser(player, controller, predicate, chosen, frame);
-        }
-        Some(Decision::ChooseToExile {
-            player,
-            controller,
-            predicate,
+        let SelectionWalk {
             chosen,
-        })
-    }
-
-    fn next_exile_chooser(
-        &mut self,
-        player: PlayerId,
-        controller: PlayerId,
-        predicate: CardPredicate,
-        chosen: Vec<PermanentId>,
-        frame: &mut EffectFrame,
-    ) -> Option<Decision> {
-        if player == controller {
-            return self.choose_to_exile(
-                PlayerId(1 - controller.0),
-                controller,
-                predicate,
-                chosen,
-                frame,
-            );
-        }
-        frame.batch = Some(
-            self.event_batch(
-                EventBinding::None,
-                chosen
-                    .iter()
-                    .filter_map(|id| self.permanent_object(*id))
-                    .map(|object| {
-                        self.zone_move_proposal(object, ZoneType::Exile, Default::default())
-                    }),
-            ),
-        );
-        None
-    }
-
-    fn finish_keeping(
-        &mut self,
-        player: PlayerId,
-        limit: KeepLimit,
-        kept: Vec<PermanentId>,
-        frame: &mut EffectFrame,
-    ) -> Option<Decision> {
-        if player == self.active_player() {
-            return self.keep_permanents(PlayerId(1 - player.0), limit, kept, frame);
-        }
-        let events = [self.active_player(), PlayerId(1 - self.active_player().0)]
-            .into_iter()
-            .flat_map(|player| self.iter_battlefield_permanents(player))
-            .filter(|id| !kept.contains(id) && limit.includes(self, *id))
-            .filter_map(|id| self.permanent_object(id))
-            .map(|target| crate::flow::proposed_event::ProposedEvent::Sacrifice { target });
-        let binding = match limit {
-            KeepLimit::AllBut { .. } => EventBinding::OwnSacrifices,
-            KeepLimit::TotalCreaturePower(_) => EventBinding::None,
-        };
-        frame.batch = Some(self.event_batch(binding, events));
+            mut unchosen,
+            ..
+        } = walk;
+        unchosen.retain(|object| !chosen.contains(object));
+        let mut seen = std::collections::HashSet::new();
+        unchosen.retain(|object| seen.insert(*object));
+        frame.select_scope(chosen, unchosen, None, effects);
         None
     }
 
@@ -2298,39 +2215,6 @@ impl Game {
                     focus: source_focus,
                 }
             }
-            Decision::ChooseToExile {
-                player,
-                controller,
-                predicate,
-                chosen,
-            } => ActionSpace {
-                player: Some(*player),
-                kind: ActionSpaceKind::LookAndSelect,
-                actions: select_objects(
-                    *player,
-                    self.exile_choice_candidates(*controller, predicate, chosen)
-                        .into_iter()
-                        .map(|id| self.state.permanents[id].as_ref().unwrap().object),
-                    true,
-                ),
-                focus: source_focus,
-            },
-            Decision::KeepPermanents {
-                player,
-                limit,
-                kept,
-            } => ActionSpace {
-                player: Some(*player),
-                kind: ActionSpaceKind::LookAndSelect,
-                actions: select_objects(
-                    *player,
-                    self.keep_candidates(*player, limit, kept)
-                        .into_iter()
-                        .map(|id| self.state.permanents[id].as_ref().unwrap().object),
-                    matches!(limit, KeepLimit::TotalCreaturePower(_)),
-                ),
-                focus: source_focus,
-            },
             Decision::DistributeCounters { player, .. } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::LookAndSelect,
@@ -3246,72 +3130,6 @@ impl Game {
                 Ok(())
             }
             (
-                Decision::ChooseToExile {
-                    player,
-                    controller,
-                    predicate,
-                    chosen,
-                },
-                action @ (Action::SelectCard { .. } | Action::Decline { .. }),
-            ) => {
-                if let Action::SelectCard {
-                    object: object_id, ..
-                } = action
-                {
-                    let candidates = self.exile_choice_candidates(*controller, predicate, chosen);
-                    let selected = self
-                        .state
-                        .permanent_of(*object_id)
-                        .filter(|id| candidates.contains(id));
-                    let Some(selected) = selected else {
-                        *self.state.suspended_decision_mut() = Some(suspended);
-                        return Err(AgentError("illegal permanent to choose".into()));
-                    };
-                    chosen.push(selected);
-                }
-                let next = self.next_exile_chooser(
-                    *player,
-                    *controller,
-                    predicate.clone(),
-                    std::mem::take(chosen),
-                    &mut suspended.frame,
-                );
-                self.continue_resolution(suspended.frame, next);
-                Ok(())
-            }
-            (
-                Decision::KeepPermanents {
-                    player,
-                    limit,
-                    kept,
-                },
-                Action::SelectCard {
-                    object: object_id, ..
-                },
-            ) => {
-                let candidates = self.keep_candidates(*player, limit, kept);
-                let selected = self
-                    .state
-                    .permanent_of(*object_id)
-                    .filter(|id| candidates.contains(id));
-                let Some(selected) = selected else {
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("illegal permanent to keep".into()));
-                };
-                let Decision::KeepPermanents {
-                    player,
-                    limit,
-                    mut kept,
-                } = suspended.decision
-                else {
-                    unreachable!()
-                };
-                kept.push(selected);
-                let next = self.keep_permanents(player, limit, kept, &mut suspended.frame);
-                self.continue_resolution(suspended.frame, next);
-                Ok(())
-            }
-            (
                 Decision::Retarget {
                     player,
                     object,
@@ -3350,24 +3168,6 @@ impl Game {
                     .targets()[chosen.len()];
                 chosen.push(kept);
                 let next = self.retarget_after(player, object, chosen, true);
-                self.continue_resolution(suspended.frame, next);
-                Ok(())
-            }
-            (
-                Decision::KeepPermanents {
-                    player,
-                    limit: KeepLimit::TotalCreaturePower(max),
-                    kept,
-                },
-                Action::Decline { .. },
-            ) => {
-                let kept = std::mem::take(kept);
-                let next = self.finish_keeping(
-                    *player,
-                    KeepLimit::TotalCreaturePower(*max),
-                    kept,
-                    &mut suspended.frame,
-                );
                 self.continue_resolution(suspended.frame, next);
                 Ok(())
             }
@@ -3934,11 +3734,7 @@ impl Game {
             }
             (
                 Decision::SelectCards {
-                    selected,
-                    min,
-                    max,
-                    distinct_names,
-                    ..
+                    selected, min, max, ..
                 },
                 Action::SelectCard {
                     object: object_id, ..
@@ -3950,14 +3746,11 @@ impl Game {
                     return Err(AgentError("not an available selection candidate".into()));
                 }
                 selected.push(*object_id);
-                let has_another = available.into_iter().any(|candidate| {
-                    candidate != *object_id
-                        && (!*distinct_names
-                            || self.state.entry_object(candidate).name
-                                != self.state.entry_object(*object_id).name)
-                });
-                if selected.len() == *max || !has_another {
-                    debug_assert!(selected.len() >= *min);
+                let (at_max, enough) = (selected.len() == *max, selected.len() >= *min);
+                // Read again after the pick: a name or total-power limit can
+                // rule out what remains.
+                if at_max || self.available_selections(&suspended.decision).is_empty() {
+                    debug_assert!(enough);
                     self.finish_card_selection(suspended);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -4188,11 +3981,22 @@ impl Game {
             candidates,
             selected,
             distinct_names,
+            walk,
             ..
         } = decision
         else {
             unreachable!("pending card selection")
         };
+        let power_left = walk
+            .as_ref()
+            .and_then(|walk| walk.max_total_power)
+            .map(|limit| {
+                limit
+                    - selected
+                        .iter()
+                        .map(|&object| self.selection_power(object))
+                        .sum::<i32>()
+            });
         let chosen: std::collections::HashSet<_> = selected.iter().copied().collect();
         let names: std::collections::HashSet<_> = selected
             .iter()
@@ -4207,6 +4011,7 @@ impl Game {
                     && !chosen.contains(&object)
                     && (!*distinct_names
                         || !names.contains(self.state.entry_object(object).name.as_str()))
+                    && power_left.is_none_or(|left| self.selection_power(object) <= left)
             })
             .collect()
     }
@@ -4429,6 +4234,7 @@ impl Game {
             from,
             effects,
             if_declined,
+            walk,
             ..
         } = suspended.decision
         else {
@@ -4438,6 +4244,14 @@ impl Game {
             .into_iter()
             .filter(|object| !selected.contains(object) && self.selection_present(origin, *object))
             .collect();
+        if let Some(mut walk) = walk {
+            walk.chosen.extend(selected);
+            walk.unchosen.extend(unselected);
+            let mut frame = suspended.frame;
+            let next = self.walk_selection(*walk, effects, &mut frame);
+            self.continue_resolution(frame, next);
+            return;
+        }
         let effects = if selected.is_empty() {
             if_declined
         } else {
