@@ -9,10 +9,10 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–7 are committed. The fifth review found that retries still reopen
-the recipe's warm-start path and trust an existing roster companion by name;
-pass 8 binds both to the run's retained inputs and documents the fixed
-objective for continuations.
+Passes 1–8 are committed. Retries load the first committed policy inputs,
+repair invalid roster companions from admitted decks, and preserve the saved
+learning objective. The focused checks passed. The full acceptance command
+remains for CI.
 
 ## User-visible outcome
 
@@ -188,14 +188,12 @@ ed5b63063) reproduced:
    `inputs/policy-<sha256>` after verifying the checksum; before the first save
    initialize from those bytes, after a save restore the save and use the
    retained input only for construction readings/bindings and teacher digest
-   checks. A differing recipe path on retry is ignored with a logged note (or
-   refused if it names different bytes — pick the refusal: a deliberate
-   replacement warm start takes a new run address). Damaged/missing retained
-   copy: repair from an exact verified source if available, else fail naming
-   the digest before training. Tests through `self_play`: (a) replace input
-   before first save → learner initial tensors equal the published update-0
-   milestone; (b) remove input after a save → resume reaches update 2 from
-   run-owned inputs.
+   checks. A recipe path with different bytes is refused. A replacement warm
+   start takes a new run address. A missing or damaged retained copy fails
+   admission with its expected digest. Tests through `self_play` replace the
+   input before the first save, verify the retried learner's initial tensors
+   against the published update-0 milestone, and reach update 2 with the
+   recipe path removed.
 2. **Roster companion trusted by filename** (`retain_decks`, line 154). Repro:
    replace `inputs/decks-<digest>.json` with `{}`, resume → training reaches
    update 2 and commits another reference to the invalid file.
@@ -246,8 +244,12 @@ continuation, public API check; compact parent / qualified child refusal and
 retry published correctly; two-update CLI smoke matched under
 `out/runs/local/_training/`.
 
-- **Pass 8 (next):** fifth-review fixes 1–3 above. Teaches whether the run
-  record is now the sole authority for a run's starting inputs.
+- Pass 8 `ec4982365` binds retries to committed policy inputs, repairs invalid
+  roster companions, and documents the objective restriction for continuations.
+  Thirteen focused pytest cases passed, including Torch-free MLX continuation.
+  The warm-start case also passed with the final assertions for exact initial
+  tensors and refusal of damaged retained copies despite a matching source.
+  The public API check and lint for changed Python files passed.
 
 The full acceptance command remains for CI.
 

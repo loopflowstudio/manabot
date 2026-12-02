@@ -19,3 +19,4 @@
 - (realign 4) Remote fetch of a record is documented as eventually consistent; consistent publication is an Etude Task. Alternative passed over: a manabot reader that waits for inputs.
 - (realign 5, fifth review) Retry loads the run's retained warm-start policy; a different policy at the recipe path is refused (alternative: silently ignore it). A replacement warm start takes a new run address.
 - (realign 5) Learning objective fixed across retries and continuations; documented beside `etude continue` (alternative: define an objective transition with inherited Adam — new capability).
+- (implement 8) A missing or damaged retained policy fails admission with the expected SHA-256, even when the recipe path has a matching copy. The committed attempt is the authority for retries.
