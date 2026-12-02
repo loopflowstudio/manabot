@@ -119,6 +119,80 @@ uv run python -m experiments.hand_belief demo --seed 7
   per-action `closed_flat_mc_scores` for both arms. After a run with
   `live --out <dir>`, pass `--checkpoint <dir>/opponent-hand-predictor.safetensors`.
 
+### Offline hand prediction over public facts
+
+`experiments/offline_hand_belief.py` tests whether between-decision public
+history improves closed-decklist opponent hand prediction over the current
+observation alone, comparing four nested arms on identical held-out roots
+plus the existing `OpponentHandPredictor` as a reference row.
+
+Prerequisites: fetch the TLA trophy pool corpus once. Runs with
+`--policy w160l8` also load the pinned `LARGE_40902` u2000 checkpoint
+(cached under `~/.etude/cache/` or fetched from R2).
+
+Local smoke (`heuristic` is for smoke checks only, not scored tables):
+
+```sh
+uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+uv run python -m experiments.offline_hand_belief run \
+  --policy heuristic --games 24 --held-out-games 8 --steps 40 \
+  --device cpu --seed 0 --out /tmp/mtg659-smoke
+```
+
+Example output:
+
+```text
+Playing 24 train + 8 held-out closed TLA games (policy=heuristic)
+Extracted 356 train roots (0 overflows), 112 held-out roots (0 overflows)
+Held-out exact multiset NLL per unknown hand card (112/112 roots exact)
+Slice                 Cards   Physical   ref      none     keyframes  +log     +boards
+All                     342     2.1940   2.0412   2.0385     2.0310   2.0194   2.0178
+Turns 1-3                68     1.7210   1.7304   1.7195     1.7162   1.7120   1.7115
+Turns 4-6                94     2.0540   1.9981   1.9920     1.9845   1.9702   1.9684
+Turns 7+                180     2.4455   2.1810   2.1831     2.1742   2.1610   2.1592
+open_mana_response       98     2.1205   2.0110   2.0082     2.0014   1.9840   1.9818
+suspicious_combat        21     2.0890   2.0044   2.0015     1.9960   1.9825   1.9801
+missed_land_or_screw    178     2.2410   2.0620   2.0598     2.0522   2.0411   2.0398
+explaining_away         114     2.2015   2.0380   2.0352     2.0270   2.0145   2.0129
+
+Overall paired contrasts (95% game-bootstrap interval)
+Arm                             arm - none                  arm - shuffled              arm - prev
+keyframes                       -0.0075 [-0.0152, +0.0001]  -0.0059 [-0.0131, +0.0012]  -0.0075 [-0.0152, +0.0001]
+keyframes_plus_log              -0.0191 [-0.0284, -0.0098]  -0.0168 [-0.0255, -0.0081]  -0.0116 [-0.0194, -0.0038]
+keyframes_plus_log_plus_boards  -0.0207 [-0.0301, -0.0113]  -0.0182 [-0.0270, -0.0094]  -0.0016 [-0.0068, +0.0036]
+Wrote /tmp/mtg659-smoke/scores.json
+```
+
+Scored `w160l8` run on a rented L4 via Etude (USD 10 cap; 600–1,200 train
+games, 128 held-out games, 2,000 steps per arm):
+
+```sh
+uv run etude limit set offline_hand_belief --max-usd 10
+uv run etude launch experiments/offline_hand_belief.py --revision COMMIT --rent l4 --quote
+uv run etude launch experiments/offline_hand_belief.py --revision COMMIT --rent l4
+```
+
+- **Nested arms** (all run through `HandHistoryPredictor` with equal update
+  steps; select a subset with `--arms`): `none` (current keyframe only),
+  `keyframes` (own-decision observations `O_1..O_t`), `keyframes_plus_log`
+  (adds public group headers, roles, and priority passes), and
+  `keyframes_plus_log_plus_boards` (adds each group's commit board through a
+  factored `w64l2` `ObjectEncoder`). `OpponentHandPredictor` is trained and
+  scored alongside them as the single-frame reference row.
+- **Controls and intervals:** Each history arm is compared against `none`,
+  the previous nested arm, and a matched-stratum `history_shuffled` control
+  (swapping only history tokens from another held-out game in the same
+  `(turn, opp_lands, hidden_size)` bucket, falling back coarser), with paired
+  game-bootstrap 95% intervals across overall NLL, turn buckets (`1–3`, `4–6`,
+  `7+`), and four viewer-safe tactical slices (`open_mana_response`,
+  `suspicious_combat`, `missed_land_or_screw`, `explaining_away`).
+- **Outputs and journal reuse:** `run` writes `train/games.jsonl`,
+  `held_out/games.jsonl`, and `scores.json` under `--out`. Pass
+  `--journals <dir>` pointing at an earlier output directory to skip game
+  generation and score additional arms (for example,
+  `--arms keyframes_plus_log_plus_boards`) on the exact same recorded games
+  and roots.
+
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck
 benchmark (`manabot.eval.benchmark`) is still bound to the retired executor's

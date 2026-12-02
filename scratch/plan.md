@@ -179,6 +179,18 @@ The next concept review passes when:
 5. The first scored result (`none`, `keyframes`, `keyframes_plus_log` on
    `w160l8`) can be produced before `BoardSource` exists.
 
+## Docs written before implementation
+
+- `experiments/README.md` (`### Offline hand prediction over public facts`):
+  prerequisites, local `heuristic` smoke command and expected output layout
+  (arm × slice NLL table + per-arm paired contrast intervals), Etude L4 launch
+  commands (`training_jobs()`), `--arms` subset selection, and `--journals <dir>`
+  reuse for scoring Pass 3 on the same recorded games.
+- `docs/belief-and-memory.md` (Track 2 item 2, `Offline hand prediction`):
+  per-decision `HistoryStep(observation, delta)` capture, the four nested arms
+  on `HandHistoryPredictor`, scoring slices/controls, and link to
+  `experiments/README.md`.
+
 ## Passes
 
 1. **History steps + log arms + smoke.** Opt-in step recording in
