@@ -144,3 +144,25 @@ Testing membership on the board keeps both checks aligned as costs evolve.
   writers and pairwise messages regardless.
 - Kept from kickoff: shared causal Transformer aggregator (not GRU); producer
   `LARGE_40902.player(2000)`.
+
+## MTG-659 pass 1 evidence
+
+- Started from `42e4d5b33a5a225f4904a8eb88bd7c42d783a37d`. The prior
+  work supplied probe measurements and planning docs. The first end-to-end
+  benchmark is `46125537e`.
+- Chose 600 training games for the first strong gate, at the lower end of
+  the planned range, with 128 held-out games and 2,000 updates per arm.
+  The job cap is USD 8 with a four-hour limit under the USD 10 experiment
+  cap. Use the quote to check startup and rental admission together.
+- The 24 + 8 heuristic CPU smoke completed in 1,233.69 seconds. It admitted
+  371 training roots and 122 held-out roots, with zero capacity overflows.
+  Exact likelihoods covered 400 hidden cards across the three gate arms,
+  and every slice had coverage. Scores are at `/tmp/mtg659-smoke/scores.json`.
+  The smoke exercised the pipeline. The strong-policy gate is pending.
+- Journal reuse with `--arms keyframes_plus_log` reproduced every common
+  score and interval in the two-game held-out probe in 47.73 seconds.
+- Scoped `uv run --no-sync python scripts/verify_plan.py run --base 42e4d5b33`
+  passed in 747.551 seconds, with 235 tests passed and six skipped. The focused package
+  boundary, suffix invariance, likelihood and hand loss checks passed
+  with 56 tests and two skips in 141.64 seconds. Ruff and the public API
+  check passed. The public API snapshot was unchanged.

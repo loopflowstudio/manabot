@@ -193,14 +193,12 @@ The next concept review passes when:
 
 ## Passes
 
-1. **History steps + log arms + smoke.** Opt-in step recording in
-   `extract_hand_trajectory`, leak test; `HandHistoryPredictor` with
-   `KeyframeSource` and `LogSource`; experiment with slices, shuffle,
-   contrasts, reference row; acceptance smoke on `heuristic`. Commit the
-   report's opening paragraph. Teaches: whether the pipeline is sound and
-   cheap enough before boards.
-2. **Gate run.** Scored `w160l8` L4 run of `none`, `keyframes`,
-   `keyframes_plus_log`. Teaches: does history move at all.
+1. **History steps + log arms + smoke.** Built in `46125537e`, with the prediction committed in `b43c32eb1` and all 122 held-out smoke roots scored exactly across the three gate arms.
+2. **Gate run.** Quote and run the pinned `w160l8` L4 job in
+   `experiments/offline_hand_belief.py` under the USD 10 experiment cap.
+   Score `none`, `keyframes`, and `keyframes_plus_log` for 2,000 updates
+   per arm, then add the result to `experiments/reports/offline_hand_belief.md`.
+   Keep the returned journals for the board comparison.
 3. **Boards.** `BoardSource` + `ObjectEncoder` hook; scored run of the fourth
    arm on the same roots (and the 4-query writer only if boards beat the
    log). Finalize the report with the PR 3 recommendation; run

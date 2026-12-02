@@ -1,0 +1,15 @@
+at: 46125537eee48ef805b93a6537d288d6bd71d652
+first:
+  - path: experiments/reports/offline_hand_belief.md
+    why: Prediction, tactical slices and scoring protocol
+  - path: manabot/belief/hand_trajectories.py
+    why: Replay boundaries, per-seat steps and root admission
+  - path: manabot/belief/public_history.py
+    why: Cursor deltas and commit-board role joins
+  - path: manabot/backends/torch/hand_history.py
+    why: Token sources, causal reads and conditional scoring
+  - path: experiments/offline_hand_belief.py
+    why: Journal generation, matched controls and paired intervals
+  - path: tests/belief/test_hand_history.py
+    why: Replay suffix and causal readout invariance
+hide: []
