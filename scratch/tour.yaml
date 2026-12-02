@@ -1,9 +1,13 @@
-at: 420f5c3ecfe503bcc5ae89963b27f98a397e5aa7
+at: 9f29d9ca6fc45bd7bdac513c02872669f9964b6f
 first:
+  - path: tests/model/test_scene_delayed.py
+    why: Counterspell versus pass, watcher firing and cleanup
+  - path: managym/src/scene/delayed.rs
+    why: Projects each watcher's predicate, body and visible subjects
   - path: tests/model/test_scene_board.py
     why: Live combat and concealed hand and exile pairs
   - path: managym/src/scene/rows.rs
-    why: Native row columns and three word vocabularies
+    why: Native columns, program spans and relation roles
   - path: managym/src/scene/mod.rs
     why: Viewer rows, program bindings and pass destination
   - path: managym/src/scene/offers.rs
