@@ -21,6 +21,7 @@ use std::{
 };
 
 pub const HISTORY_DIM: usize = history::WIDTH;
+/// The policy rows a window keeps; day/night rows sit between them.
 pub const HISTORY_LIMIT: usize = 32;
 pub type HistoryWindow = Arc<VecDeque<HistoryEvent>>;
 
@@ -45,6 +46,10 @@ pub enum HistoryKind {
     Cast,
     Resolved,
     Countered,
+    /// It became day (amount 0) or night (amount 1) (CR 732). A public
+    /// change the policy reads from the present turn state instead, so the
+    /// policy encoder skips it and it never displaces a policy row.
+    DayNight,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -53,6 +58,13 @@ pub struct HistoryEvent {
     pub amount: i32,
     pub source: HistoryReference,
     pub target: HistoryReference,
+}
+
+impl HistoryEvent {
+    /// Whether the policy encoder reads this row.
+    pub fn policy_row(&self) -> bool {
+        self.kind != HistoryKind::DayNight
+    }
 }
 
 fn public(zone: ZoneType) -> bool {
@@ -233,6 +245,15 @@ pub(crate) fn record(game: &mut Game, event: &GameEvent) {
             source_reference(game, *by),
             vec![object_reference(game, *object)],
         ),
+        GameEvent::DayNightChanged { to, .. } => (
+            DayNight,
+            match to {
+                crate::state::ability::DayNight::Day => 0,
+                crate::state::ability::DayNight::Night => 1,
+            },
+            unknown.clone(),
+            vec![unknown],
+        ),
         // The countered ability is gone; its source card stands for it.
         GameEvent::AbilityCountered {
             source_object, by, ..
@@ -246,15 +267,34 @@ pub(crate) fn record(game: &mut Game, event: &GameEvent) {
     };
     let history = Arc::make_mut(&mut game.policy_history);
     for target in targets {
-        if history.len() == HISTORY_LIMIT {
-            history.pop_front();
-        }
-        history.push_back(HistoryEvent {
+        let event = HistoryEvent {
             kind,
             amount,
             source: source.clone(),
             target,
-        });
+        };
+        // Policy rows are bounded as if day/night rows were absent, and
+        // day/night rows by the same limit, oldest first.
+        let full = |history: &VecDeque<HistoryEvent>| {
+            history
+                .iter()
+                .filter(|row| row.policy_row() == event.policy_row())
+                .count()
+                == HISTORY_LIMIT
+        };
+        if full(history) {
+            let oldest = history
+                .iter()
+                .position(|row| row.policy_row() == event.policy_row())
+                .expect("a full window holds a row of this class");
+            if event.policy_row() {
+                // Day/night rows before the oldest policy row go with it.
+                history.drain(..=oldest);
+            } else {
+                history.remove(oldest);
+            }
+        }
+        history.push_back(event);
     }
 }
 
@@ -307,9 +347,10 @@ pub(crate) fn encode_rows(
             }
         }
     };
-    obs.policy_history
-        .iter()
-        .skip(obs.policy_history.len().saturating_sub(capacity))
+    let policy_rows = obs.policy_history.iter().filter(|event| event.policy_row());
+    policy_rows
+        .clone()
+        .skip(policy_rows.count().saturating_sub(capacity))
         .map(|event| {
             let mut row = [0; HISTORY_DIM];
             row[history::KIND] = event.kind as u8 as i64;
@@ -477,6 +518,39 @@ mod tests {
         assert!(game.policy_history.is_empty());
         assert_eq!(a[0][6], 0.0); // unavailable source
     }
+    /// Day/night rows never reach the policy encoder or displace one of
+    /// its rows, and are themselves bounded.
+    #[test]
+    fn day_night_rows_leave_policy_rows_unchanged() {
+        use crate::state::ability::DayNight;
+        let life = |game: &mut Game, new: i32| {
+            game.emit(GameEvent::LifeChanged {
+                player: PlayerId(1),
+                old: 20,
+                new,
+                gain_ordinal: 0,
+            });
+        };
+        let mut plain = game();
+        let mut flipping = game();
+        for index in 0..40 {
+            life(&mut plain, index);
+            life(&mut flipping, index);
+            for to in [DayNight::Night, DayNight::Day] {
+                flipping.emit(GameEvent::DayNightChanged { from: None, to });
+            }
+        }
+        let policy = |game: &Game| rows(&Observation::for_player(game, PlayerId(0)), 32);
+        assert_eq!(policy(&plain), policy(&flipping));
+        let window = &flipping.policy_history;
+        assert_eq!(
+            window.iter().filter(|row| row.policy_row()).count(),
+            HISTORY_LIMIT
+        );
+        assert_eq!(window.len(), 2 * HISTORY_LIMIT);
+        assert_eq!(window.back().unwrap().kind, HistoryKind::DayNight);
+    }
+
     #[test]
     fn observations_share_bounded_suffix_and_forks_isolate_it() {
         let mut game = game();

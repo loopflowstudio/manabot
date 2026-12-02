@@ -202,6 +202,10 @@ class TextDecision:
         return count
 
 
+# `HistoryKind::DayNight`: amount 0 is day, 1 is night (CR 732).
+_HISTORY_DAY_NIGHT = 6
+
+
 def _enum(values: tuple[str, ...], index: int) -> str:
     index = int(index)
     if not 0 <= index < len(values):
@@ -1524,6 +1528,9 @@ class _Renderer:
             f"Public policy history v1: chronological suffix, capacity {capture.history.capacity} records; no writable model memory.",
         ]
         for row in capture.history.rows:
+            if row.kind == _HISTORY_DAY_NIGHT:
+                lines.append(f"It became {_enum(('day', 'night'), row.amount)}.")
+                continue
             lines.append(
                 f"{_enum(('Arrival', 'Damage', 'Life change', 'Cast', 'Resolved', 'Countered'), row.kind)}: amount {row.amount}; source {self.history_reference(row.source)}; target {self.history_reference(row.target)}."
             )

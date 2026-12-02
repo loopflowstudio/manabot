@@ -3154,3 +3154,16 @@ def test_angel_replaces_a_one_life_gain_and_updates_its_power_at_25() -> None:
             return
         _choose(env, "Pass priority")
     pytest.fail("Angel of Vitality did not replace the gain from 24 life")
+
+
+def test_day_night_history_rows_render_in_order() -> None:
+    env = priority_root((), ("Mountain", "Gray Ogre"))
+    payload = json.loads(capture_text_decision(env, history_capacity=32).capture_json)
+    unavailable = {"kind": "unavailable"}
+    payload["history"]["rows"] = [
+        {"kind": 6, "amount": amount, "source": unavailable, "target": unavailable}
+        for amount in (1, 0)
+    ]
+    text = render_decision(_redigest(payload)).text
+    history = text.split("Public policy history v1", 1)[1]
+    assert history.index("It became night.") < history.index("It became day.")
