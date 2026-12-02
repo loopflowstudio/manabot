@@ -52,7 +52,7 @@ At the first training update, zero u100 checkpoints and zero held-out games were
 
 ### 2. Cast timing patience, actor pass retention, and critic calibration
 
-No behavioral timing, actor-retention, or critic-calibration numbers exist yet. Zero held-out games and zero calibration-probe runs have been scored.
+Over control updates 1–5, the actor retained 11,278 of 65,302 pass-priority rows (17.3%) and 7,342 of 30,383 cast-spell rows (24.2%), summed across terminal-distance bins. These counts cover training actions from one seed. Cast timing on held-out deals and critic calibration await scored checkpoints.
 
 ### 3. Execution verification and compute cost
 
@@ -61,7 +61,7 @@ The local CPU check exercised teacher loading, continuation with a clock switch,
 | Stage / activity | Runs completed | Scored games | Measured pace | Spend / quote (USD) | Status |
 | --- | ---: | ---: | --- | ---: | --- |
 | Local CPU execution check (u1 + clock-switch u2) | 1 check | 0 | Unscored CPU check | `$0.00` | Passed offline |
-| Stage 1 — 12-arm u100 screen (seed `40902`) | 0 / 12 | 0 | Pending | See experiment commitment below | Control running, 11 arms pending |
+| Stage 1 — 12-arm u100 screen (seed `40902`) | 0 / 12 | 0 | 349 active seconds/update through u5 | See experiment commitment below | Control running, 11 arms pending |
 | Stage 2 — 4-path u300 extend and branch | 0 / 4 | 0 | Not yet measured | `$0.00` | Not started |
 | Stage 3 — 2-seed u400 confirmation (`57201`, `57202`) | 0 / 4 | 0 | Not yet measured | `$0.00` | Not started |
 | **Total committed vs experiment cap** | **1 active** | **0** | — | **`$1.80` of `$25.00`** | **18:30 UTC, December 2** |
@@ -96,6 +96,8 @@ The local CPU check exercised teacher loading, continuation with a clock switch,
 - **2026-12-02 18:09 UTC (report verification):** Re-checked Etude and GitHub state: `etude runs --experiment tla_turn_lambda` returned `0` runs, `etude limits` confirmed `$0.00 of $25.00 committed`, `colab-l4-4x-s2-6cbfb10af1ab` remained available (rented until `2026-12-03 14:45 UTC`), and PR #706 remained open (`mergeable: true`, `mergeable_state: blocked`, `auto_merge` squash enabled) with all 17 check-runs on `11f1354b75d38993c83144eb4a6397ab4cc0bca7` (`Tests Result` included) completed with `success`.
 
 - **2026-12-02 18:30 UTC (Stage 1 launch):** The immediate launch encountered a busy scheduler lock and recorded no run. Queuing the same control succeeded on `colab-l4-4x-s2-6cbfb10af1ab`, alongside `tla_fdn_champion/w384l8@65501`. Etude reported update 1. The L4 is a shared, existing rental.
+
+- **2026-12-02 18:59 UTC (control telemetry):** Etude’s sealed u1–u5 rows recorded 279,417 learner transitions in 1,743.84 active training seconds, with zero nonfinite values, rejected steps or skipped steps. R2 listed the raw u0 policy. At the observed pace u100 would take about 9.7 active hours, longer than the worker window ending December 3 at 02:07 UTC. A new G4 quote had no price until assignment. No additional machine was rented.
 
 ### Run ledger and identities
 
