@@ -4,15 +4,27 @@ Integrated plan: Neon's kickoff (`95abcf478`) revised by Astra's concept review
 (`scratch/concept-review-astra.page.html`, `03f3c1f9f`). Direction is
 [scratch/brief.md](brief.md). The first playable slice and its measurements are recorded below.
 
-## First implementation and design finding
+## Done so far
 
-- `f6a8f200b` implements all five Sublime Epiphany effects. The directed casts exchange bounce and copy, target one creature twice, remove a target in response, and counter a spell and an ability before drawing for the chosen player.
-- `51b35d764` takes a live pooled mana decision from the acting seat through private Scene preparation and Torch scoring to a native step. The two player rows and prompt share attention. Every offer has its own spent unit and remaining cost. Reordering two offers preserves the chosen native action. A separate position distinguishes two green units by the Lesson spending restriction.
-- The preceding implementation left the card and copy-resolution edits in the worktree without a test result. Both directed Rust tests, both Torch tests, the pinned v11 pilot and the public API check passed in this run. A local one-thread CPU probe of the two-offer decision (100 warm calls, width 160, eight heads, one attention block) took 8, 52 and 383 µs median for observation, preparation and forward. CUDA training and strength are unmeasured.
+- `f6a8f200b` Sublime Epiphany (`managym/cards/src/m21.rs`) with directed casts: bounce/copy swap, one creature targeted twice, target removed in response, counter a spell and an ability. Copy-resolution fix: `CreateTokenCopy` over a target reads the departed permanent's last known form (CR 608.2h; the review confirms it, do not re-litigate).
+- `51b35d764` private Scene payment slice: live pooled-mana decision → `managym._managym._scene(env)` → `manabot/scene/input.py` → `backends/torch/scene_policy.py` → native step. Offers carry spent unit and remaining cost; offer permutation preserves the chosen action; Lesson-restricted green units differ. Passed: both directed Rust tests, both Torch tests, pinned v11 pilot, public API check. One-thread CPU probe (two offers, w160, 8 heads, 1 block): 8 / 52 / 383 µs median for observation / preparation / forward. CUDA training and strength unmeasured.
+- `9f1109776` concept review of the modal choice and the Scene slice (`scratch/concept-review.page.html`); dispositions below.
 
-**Realign the printed mode model before implementing the target arrows.** The plan assumed existing spell modes could carry the printed instructions. `PrintedCharacteristics::spell_modes` in `managym/state/src/card.rs` selects exactly one alternative. Expressing “choose one or more” this way duplicates five printed modes into 31 alternatives and 80 clause occurrences. The spell resolves correctly, but the printed program loses the identity of each original mode. The catalog emits 2,892 tokens for that spell. In the same installed catalog, the longest other spell or ability program has 617 tokens. The v11 table in `manabot/policy/catalog.py` pads 1,251 definition rows to 2,933 tokens when the longest other definition needs 773. That costs 20.6 MiB of additional int64 padding per table.
+## Concept review 2026-12-02 (modal choice + Scene slice): dispositions
 
-The card and its tests are executable evidence for review. Replan around storing each printed mode once with its selection rule, then bind the selected modes to their target clauses during announcement. Compare the native trigger mode selection in `managym/state/src/ability.rs` and `managym/src/flow/triggers.rs` before choosing how spells share that rule. Keep the swap and same-creature casts as the resolution oracle. The Scene swap probe, pending-item gradient check and hidden-pile viewer pair remain open.
+Verdict: the payment slice matches what a player sees; the spell modal model does not, and it blocks target arrows (an arrow means "this target is used by that mode", so a mode needs an identity).
+
+1. **One modes rule — take, next pass.** Triggers store each mode once with `min`/`up_to` (`Effect::TriggerModes`, `state/src/ability.rs`; selection in `flow/triggers.rs`). Spells store one alternative per subset (`Effect::Modal`, `PrintedCharacteristics::spell_modes` in `state/src/card.rs`, `Spell.mode: Option<usize>`): Epiphany is 31 alternatives / 80 clause copies / 2,892 catalog tokens (next longest program 617; v11 catalog pads 1,251 rows to 2,933 tokens, +20.6 MiB int64 per table). Azula Always Lies (`managym/cards/src/tla.rs:1327`, TLA hero pool) already has the same 3-subset shape on `main`. Change: one modes rule (modes, `min`, `up_to`, `unchosen`) shared by spell-level `Effect::Modal` and `Effect::TriggerModes`; `Spell.mode` → `chosen_modes: Vec<usize>`; one selection routine (one `ChooseMode` per legal remaining mode, `Decline` once `min` is met, "chosen + legal < min" check) for casting and trigger placement. A resolution-time `Modal` inside an ability keeps its single choice. Finish in the same change: `spell_modes`, `spell_effects_for_mode`, `target_requirements_for_mode` and their 19 call sites, `legal_spell_modes`, spell copies, mode labels in `flow/action.rs`, the decision surface, `continuation.rs` / `effect_execution.rs` projections, token catalog, v16 `Spell` serialization. Must precede any Scene checkpoint or capture.
+2. **Azula carries the swap probe with Epiphany — take.** Its two modes have identical target requirements, the exact case eligibility text cannot separate. Confirm item 3 becomes "Azula and Epiphany carry the swap; Bumi for composition".
+3. **Scene native type shaped for payment — take when mode choice is added.** Today `Scene { players, pools, cost, spends }` is mirrored by `_NativeScene`, a Python `Scene`/`Spend` and `SceneInput`. In the pass that adds mode offers, make the native type rows + one prompt program + offers as a list of operand programs with roles (a new decision is a new match arm), read it directly in `prepare`, and delete the Python mirror and `_NativeScene` protocol.
+4. **`pips` writes `SpendingContext::Resolving` for every payment (`managym/src/scene/mod.rs:33`) — take.** Omit the purpose from the program until pending rows exist; then it is the prompt's `about` arrow to the pending item, never a token.
+5. **Seat has two owners in `project` — take.** It derives `viewer` from `decision_controller` and also orders rows with `players_starting_with_agent`. Use `viewer` for both.
+6. **`program_vocabulary` numbers words by sorted position — Pass 3.** Record `(kind, value)` words with Scene weights and rebind by them, as v11 catalog rebinding does.
+
+Review questions, taken as recommended (headless; reversible until a Scene recording exists; flagged for ship-review):
+- Q1a: convert Azula in the same change, accepting refreshed Academy fixtures (`scripts/refresh_academy_fixtures.py`), a declared pinned-pilot break (`scripts/pinned_pilot.py record --reason`) and changed action-index replays for games casting it. Passed over 1b (Epiphany only): keeps both representations, and Azula is what training games contain.
+- Q2a: mode picks only in printed order (bullets after the last pick) for spells **and** triggers, so each set has one path. Changes trigger offers for "choose up to" cards such as Bumi; refresh their fixtures. Passed over 2b/2c: they leave equivalent sequences the policy must learn are the same.
+- Q3a: "choose one" spells move to `chosen_modes` with one entry; their offer sequence and replays are unchanged.
 
 ## Outcome
 
@@ -85,7 +97,7 @@ Jack Heart, 2026-12-02: "Okay I think I've given enough direction. Keep it movin
    method. Alternative (kickoff): a public `observation_format` literal now;
    passed over because it sets a compatibility obligation even if Scene loses
    and changes what published callers must handle.
-3. **Decided (Jack Heart, 2026-12-02): implement the real Sublime Epiphany.** "I also think we should just go ahead and implement the literal cards of suimee Epiphany to test it". Define it in `managym/cards/src/m21.rs` (first printing, Core Set 2021) as an ordinary card with its directed behavior test in `managym/cards/tests/cards/m21.rs`, using existing rules types (counter target spell, counter target activated or triggered ability, return target nonland permanent, `CreateTokenCopy` of target creature you control, target player draws). The swap pair: two creatures you control, bounce one and copy the other, then exchange. Bumi stays as a composition case. This is the first step of Pass 1.
+3. **Decided (Jack Heart, 2026-12-02): implement the real Sublime Epiphany.** "I also think we should just go ahead and implement the literal cards of suimee Epiphany to test it". Define it in `managym/cards/src/m21.rs` (first printing, Core Set 2021) as an ordinary card with its directed behavior test in `managym/cards/tests/cards/m21.rs`, using existing rules types (counter target spell, counter target activated or triggered ability, return target nonland permanent, `CreateTokenCopy` of target creature you control, target player draws). The swap pair: two creatures you control, bounce one and copy the other, then exchange. Bumi stays as a composition case. Done (`f6a8f200b`). Per the concept review, Azula Always Lies (identical target requirements in both modes) carries the swap probe with Epiphany.
 4. **Exact Scene re-scoring needs a packed batch or a replay, not viewer
    JSON.** (Astra, taken.) Alternative: serialize the new public evidence into
    `Observation` JSON and carry it through the Academy provider; passed over as
@@ -100,49 +112,9 @@ Jack Heart, 2026-12-02: "Okay I think I've given enough direction. Keep it movin
    tables, both archive paths and public config first; passed over because a
    miss in what an offer means would reopen every consumer.
 
-## Review findings (Astra, 8, all "Fix here") and their disposition
+## Astra's kickoff review (8 findings, all taken; detail in `03f3c1f9f`)
 
-1. **Offers lack operands — take.** Kickoff `actions` rows for the two legal
-   spends of {1} from a red+green pool were identical (`ChooseMode`, same
-   focus). Checked: `flow/action.rs:574` already resolves each
-   `Decision::ManaSpend` offer to its unit for display. Each offer row now
-   carries its resolved operands (design §Offers).
-2. **Target arrows carried eligibility, not use — take.** Checked: archived
-   `clause_slices` emits `rules_tokens` of a `TargetRequirement`; two modes with
-   the same requirement deduplicate to the same text, which no model can undo.
-   The arrow now carries the instruction span that consumes the target.
-3. **Viewer projection must precede interning — take.** Row allocation, text
-   spans, offsets, offer rows and fallback definition joins all come after the
-   seat's visibility authorities, never scrubbed afterwards.
-4. **Pending items need the public state they will read — take, bounded.**
-   Three ingredients per item: effective instruction, public operands, visible
-   progress. The kickoff's three-link `resumes` cap and the `opening` pending
-   status are dropped. Not taken as a general dump: registers and applied
-   replacement ids stay out.
-5. **Program content is shared by content; storage coordinates stay private —
-   take.** Catalog versus inline is packing. `DefinitionRef` and object ids
-   never enter the token lookup.
-6. **Choose the reader once; make recovery explicit — take**, with confirm
-   items 2 and 4. The kickoff's `#[serde(skip)] arena_pending` on `Observation`
-   is rejected: it charges v11 and vanishes on JSON restore.
-7. **Encode each acting seat once in a mixed game — take.** The kickoff's
-   `encode_slots` beside a registered layout encodes twice and can raise the
-   other family's capacity error first. Checked: `shared_space` is called in
-   `eval/vector.py:172`, `sim/sim.py:224`, `sim/native_game.py:233` and
-   `sim/search/flat_mc.py:509`; the kickoff covered only the first two.
-8. **Prove the representation before freezing tables — take.** Passes
-   reordered.
-
-Also taken from the review's body: store each relation once (`is_asking`
-derives from the prompt's `about` arrow); turn and phase live on the prompt
-row, not both players; owner and controller are separate; category sizes derive
-from native enums (the kickoff's "17 roles" listed 18 and "14 badge kinds"
-listed 17); the ≤1.05× speed promise becomes a measurement.
-
-Rejected from the kickoff rather than the review: nothing else. Kept as Neon
-proposed: the six row kinds, the nonlinear arrow
-coupling, continuous integers, an always-present prompt row, Academy/LLM
-text/heuristics left on `Observation`.
+Offers carry resolved operands; target arrows carry the consuming instruction span, not eligibility; viewer projection precedes interning; pending items carry effective instruction, public operands and visible progress (no registers or replacement ids); programs shared by content, storage coordinates never looked up; reader chosen once at admission with explicit recovery; each acting seat encoded once in a mixed game (all four `shared_space` callers: `eval/vector.py`, `sim/sim.py`, `sim/native_game.py`, `sim/search/flat_mc.py`); prove the representation before freezing tables. Also: each relation stored once, turn/phase on the prompt row, owner and controller separate, category sizes from native enums, speed is a measurement not a promise.
 
 ## Design
 
@@ -322,7 +294,7 @@ item without private operands.
    of one color with different spending restrictions, and the two `ChoosePile`
    offers. Permuting offers permutes scores and the selected native action is
    unchanged.
-2. **Mode-to-target swap.** On a legal pair where both creatures qualify for
+2. **Mode-to-target swap** (Azula and Epiphany). On a legal pair where both creatures qualify for
    both modes and only the bindings are exchanged: each target's row differs
    before attention by the instruction it receives; with distinguishable
    creatures the spell's row differs too. A probe trained on balanced pairs,
@@ -357,16 +329,15 @@ item without private operands.
    identically; reordered definitions, a newly added card and an unseen
    categorical word behave as the admission rule declares.
 7. **Families.** A pre-change v11 checkpoint and archive open, resume,
-   reproduce the pinned pilot and serve through Academy unchanged. A Scene
-   checkpoint saves, reopens in the other backend and scores the same packed
-   row after leaving the process. Torch and MLX agree over ≥200 live TLA
-   decisions (f32 `max |Δp|, |Δv| < 1e-5`; bf16 within tolerance).
+   reproduce the pinned pilot (after the declared modes break) and serve through Academy. A Scene
+   checkpoint saves, reopens and scores the same packed
+   row after leaving the process. (MLX Scene model and parity deferred out of this Task.)
 8. **Head to head.** Scene plays v11 on paired TLA deals in both seatings
    through the real evaluation child; scalar and mixed vector scores agree for
    the same seat and native decision; the recorded action maps back to that
    decision; a live Academy choice goes through the provider.
 9. **Measured cost.** Encode, preparation, forward/backward and whole-update
-   time against v11 on CUDA (L4) and MLX under one workload, precision and
+   time against v11 on CUDA (L4) under one workload, precision and
    optimization setting, with p50/p95 live rows and text lengths, cache
    behavior and overflow counts on the frontier recipe's capacities (128 cards
    per player, 64 offers). No target ratio is promised and no default changes
@@ -374,44 +345,21 @@ item without private operands.
 10. `scripts/public_api.py check`, package boundaries, release and report
     helper tests pass; the deletion list for each family is written down.
 
-## Review targets (next pass = Pass 1)
-
-- The red/green payment offers get different scores from a Torch Scene model
-  on a live game, and permuting offers permutes them.
-- The legal two-mode swap pair differs on each target's own row before
-  attention, and the blanked-instruction control does not.
-- A non-asking pending item's program changes logits at priority with a real
-  alternative to passing.
-- The hidden-pile pair is identical for the uninformed seat and different for
-  the entitled one.
-- No published surface changed: `uv run python scripts/public_api.py check`
-  is clean and v11 files are untouched.
-
 ## Passes
 
-1. **One playable decision, Torch only, private.** Live game → viewer-safe
-   Scene rows → shared program encoder → one attention stack → native choice,
-   in `managym/src/scene/`, `manabot/scene/` and `torch/scene_policy.py`, with
-   the printed program catalog salvaged from the archive
-   (`managym/src/cards/printed_programs.rs`, outside the `cards/tokens/` wheel
-   exclusion). Covers only what the four paired checks need. *Teaches* whether
-   offers, target bindings, pending text and the viewer boundary carry what a
-   decision needs before any schema is fixed. Settle confirm item 1 first.
+1. **One playable decision, Torch only, private.** Payment slice done (`51b35d764`).
+   - **1b (next): modes have identity.** Review findings 1, 4, 5 and Q1a/2a/3a: unified modes rule, `chosen_modes` on spells, one selection routine in printed order; convert Epiphany, Azula and single-mode spells; Epiphany's directed test drops its bitmask for two picks; refresh Academy fixtures; declare the pinned-pilot break; check `Engine Budget` digests move only as expected. Validate with the M21/TLA card roots, directed trigger-mode rules tests (Bumi), and v11 model/pilot tests in debug (`CARGO_BUILD_JOBS=2`). *Teaches* whether one routine covers spells and triggers without special cases. Catalog row for Epiphany should drop to roughly five clauses.
+   - **1c: mode offers, target arrows and the paired checks.** Reshape native Scene per finding 3 (rows, prompt program, offers as operand programs with roles; delete the Python mirror); mode offer operand = one bullet's program; target arrow `text_ref` = its mode's program, `operand` = place inside it. Then the four review targets: Azula/Epiphany swap pair differs on each target's row before attention and the blanked-instruction control does not; a non-asking pending item's program changes logits at priority with a real alternative; the hidden-pile viewer pair; `scripts/public_api.py check` clean and v11 files untouched.
 2. **Every decision.** Exhaustive projection over `Decision`, `PendingChoice`
-   and `ActionSpaceKind` (a match arm that emits an empty row still compiles,
-   so each arm gets a position); done-when 5 and 6; strict capacity errors;
-   random TLA and Foundations games without overflow. *Teaches* the real row,
+   and `ActionSpaceKind` (each arm gets a position); done-when 5 and 6; strict capacity errors;
+   random TLA and Foundations games without overflow; p50/p95 rows with and without stacking. *Teaches* the real row,
    arrow and text sizes that set the caps.
-3. **Checkpoints, MLX and two-family games.** Family admission, packed
-   capture and re-scoring, save/reopen across backends, MLX model, mixed
-   evaluation through the child, scalar `sim`, native game child, Academy
-   provider, search refusal; done-when 7 and 8. *Teaches* whether the fork
+3. **Checkpoints and two-family games.** Family admission, vocabulary rebinding by word (finding 6), packed
+   capture and re-scoring, save/reopen, mixed evaluation through the child, scalar `sim`, native game child, Academy
+   provider, search refusal; done-when 7 (Torch only; MLX deferred) and 8. *Teaches* whether the fork
    deletes cleanly on both sides.
-4. **Cost and the experiment.** Matched timings (done-when 9),
-   `experiments/<name>.py` on `experiments/tla_frontier.py` with both arms and
-   paired, seat-reversed evaluation across independent training seeds, and the
-   contract checks. Launching the campaign needs separate approval above
-   USD 25.
+4. **Cost and the experiment.** Matched L4 timings (done-when 9) including live-token BF16 on Scene,
+   `experiments/<name>.py` on `experiments/tla_frontier.py` with both arms, `SMALL` runs first, paired seat-reversed evaluation. Rentals within the USD 50 Task cap.
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
 
@@ -432,5 +380,6 @@ reads no other transport; the brief supersedes it. Update that section and
   separate Task if Scene wins.
 - Search and belief support for Scene checkpoints: separate Task after the
   comparison.
+- MLX Scene model and Torch–MLX parity: separate Task after the comparison.
 - Publishing the family selector on `ObservationConfig`: decided at the release
   that retires one family.

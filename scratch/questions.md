@@ -34,3 +34,10 @@ The playable Epiphany fixture represents nonempty subsets as one native choice
 per subset. Its printed program and padded catalog cost are measured in
 `plan.md`. Review how to represent the five printed modes before binding Scene
 arrows or persisting a catalog based on these choices.
+
+## Concept review 2026-12-02 (modal choice), taken headlessly
+
+Q1a convert Azula Always Lies with Epiphany; Q2a printed-order mode picks for
+spells and triggers (changes Bumi's trigger offers); Q3a single-mode spells on
+`chosen_modes`. Reversible until a Scene recording or capture exists; see
+`plan.md` "Concept review 2026-12-02".
