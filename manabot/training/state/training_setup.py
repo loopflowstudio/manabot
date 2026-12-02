@@ -43,6 +43,7 @@ class DeckReference(TypedDict):
     sampling: str
 
 
+# compatibility: remove in 0.4.0 (implicit training saves)
 class TrainingInputs(PolicyReferences):
     """The references in saves written before the full setup was recorded."""
 
@@ -67,6 +68,7 @@ class AdmittedSetup(PolicyReferences):
     decks: MatchConfig | DeckReference
     behavior: Behavior
     policy_input: PolicyInput
+    # compatibility: remove in 0.4.0 (implicit training saves)
     # Older setups predate collection admission.
     collection: NotRequired[CollectionSettings]
 
@@ -145,6 +147,7 @@ def setup_payload(setup: AdmittedSetup | TrainingInputs) -> dict[str, object]:
 
 
 def decode_inputs(value: dict[str, object]) -> AdmittedSetup | TrainingInputs:
+    # compatibility: remove in 0.4.0 (implicit training saves)
     if value.keys() & {"policy_input", "behavior", "collection"}:
         return TypeAdapter(AdmittedSetup).validate_python(value)
     return TypeAdapter(TrainingInputs).validate_python(value)
@@ -161,6 +164,7 @@ def resume_setup(
     current: AdmittedSetup,
     space: ObservationSpace,
     *,
+    # compatibility: remove in 0.4.0 (implicit training saves)
     legacy_match: MatchConfig | None = None,
 ) -> None:
     decks = current["decks"]
@@ -203,6 +207,7 @@ def resume_readings(
     updates: int = 0,
 ) -> None:
     """Check named readings, including omissions in historical run states."""
+    # compatibility: remove in 0.4.0 (implicit training saves)
     missing = saved is None
     if saved is None:
         if updates == 0:

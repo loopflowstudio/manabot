@@ -264,7 +264,12 @@ active field explicitly (including defaults). Older checkpoints that omit
 `attention_qk_norm` load via `ModelConfig.from_checkpoint` with
 `attention_qk_norm=False` (regardless of `world`), and `architecture_identity`
 strips historical default omissions so existing checkpoints keep their
-identity hashes. A warm start from such a checkpoint must request
+identity hashes. The 0.4.0 cutoff requires every model and observation config
+field. A checkpoint missing a field will raise a typed error naming v0.3.x
+as the last release line that reads it. Re-save the pinned pilot and the
+hosted released policy with explicit configs before that cutoff.
+
+A warm start from such a checkpoint must request
 `attention_qk_norm=False`; the default model is refused with
 `pretrained model settings differ from requested arm (attention_qk_norm:
 False -> True)`. Enabling either switch preserves parameter shapes and

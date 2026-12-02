@@ -16,6 +16,7 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.infra.identity import canonical_sha256
 
+# compatibility: remove in 0.4.0 (implicit checkpoint configs)
 # Layout v2 hashed these values as omissions. Keep this projection independent
 # of the defaults used for new models and of the fields saved in checkpoints.
 HISTORICAL_AGENT_OMISSIONS = {
@@ -65,6 +66,7 @@ class ArchitectureReceipt(BaseModel):
     components: dict[str, ParameterCount]
 
 
+# compatibility: remove in 0.4.0 (implicit checkpoint configs)
 def historical_omissions(config: BaseModel, defaults: Mapping[str, object]) -> set[str]:
     return {name for name, value in defaults.items() if getattr(config, name) == value}
 

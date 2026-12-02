@@ -66,6 +66,7 @@ class AdmittedSettings(TypedDict):
     model: dict[str, object]
     observation: dict[str, object]
     learning: dict[str, object]
+    # compatibility: remove in 0.4.0 (implicit training saves)
     match: NotRequired[MatchConfig | None]
 
 

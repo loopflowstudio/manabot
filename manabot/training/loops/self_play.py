@@ -475,6 +475,7 @@ class Counts(BaseModel):
     idle_stream_steps: int = 0
     optimizer_updates: int = 0
     optimizer_exposures: int = 0
+    # compatibility: remove in 0.4.0 (implicit training saves)
     # Before the admitted setup carried the contract, counts held the readings.
     readings: dict[str, list[str]] | None = Field(
         default=None, exclude_if=lambda value: value is None
@@ -1185,6 +1186,7 @@ def resume_training(
             folder, SavedState.model_validate_json((folder / "state.json").read_bytes())
         )
         admit_save_format(saved)
+        # compatibility: remove in 0.4.0 (implicit training saves)
         if counts.learning is None and counts.updates > 0:
             written_by = saved.record.commit or "unknown"
             raise ValueError(

@@ -47,8 +47,9 @@ duplicating module filenames across packages. When renaming or replacing a
 published API, rename surviving core modules and functions into the new
 vocabulary, convert callers, and keep the old names only on thin compatibility
 wrappers emitting a `DeprecationWarning` targeting the next minor release (e.g.
-`0.3.0` on `0.2.x`), tagged as one deletable compatibility graph; serialized
-keys, checkpoint fields and frozen evidence keep their spelling.
+`0.3.0` on `0.2.x`). Tag the deletable code with the release-tested
+`# compatibility: remove in X.Y.Z (graph name)` marker (`//` in Rust).
+Serialized keys, checkpoint fields and frozen evidence keep their spelling.
 
 Published library API and patch-clean `main`: `manabot`'s published surface is
 the fifteen modules in `PUBLIC_MODULES` (`scripts/public_api.py`, mirrored in

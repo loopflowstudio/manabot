@@ -443,6 +443,7 @@ class ModelConfig(BaseConfig):
         world both values build the same model, and omission reads as the
         fresh default so it equals its regime's configuration.
         """
+        # compatibility: remove in 0.4.0 (implicit checkpoint configs)
         payload = {"attention_qk_norm": False, **payload}
         config = cls(**payload)
         historical = {"record_vocabulary": "hashed", "definition_names": True}

@@ -234,6 +234,7 @@ def continuation_inputs(
 ) -> AdmittedSetup | TrainingInputs | None:
     """Decode the setup after checking the digest recorded by Etude."""
     payload = header.get("inputs")
+    # compatibility: remove in 0.4.0 (implicit training saves)
     if payload is None and digest is None:
         return None
     if (
@@ -282,6 +283,7 @@ def restore_continuation(
         raise ValueError("state.json: missing saved counts")
     counts_digest = canonical_sha256(record.extra)
     decoded_counts = counts.model_dump(mode="json")
+    # compatibility: remove in 0.4.0 (implicit training saves)
     if "readings" in record.extra and counts.readings is None:
         # The older encoder wrote an explicit null for missing readings.
         decoded_counts["readings"] = None
@@ -319,6 +321,7 @@ def restore_continuation(
         else None,
     )
     expected_keys = expected_header.keys() | {"sampling_domain", "param_steps"}
+    # compatibility: remove in 0.4.0 (implicit training saves)
     legacy_input = saved_inputs is None or "collection" not in saved_inputs
     if legacy_input:
         expected_keys.add("buffers")
@@ -334,6 +337,7 @@ def restore_continuation(
                 f"{DIGESTED_FILES[key]} differs from the {key} that "
                 f"{LEARNER_FILE} recorded; the save is damaged or mixed"
             )
+        # compatibility: remove in 0.4.0 (implicit training saves)
         if key == "observation":
             try:
                 previous = ObservationConfig.from_checkpoint(json.loads(header[key]))
@@ -377,6 +381,7 @@ def restore_continuation(
         admit_adam(adam, shapes, step=counts.optimizer_updates)
     except (KeyError, ValueError) as error:
         raise ValueError(f"{LEARNER_FILE}: {error}") from error
+    # compatibility: remove in 0.4.0 (implicit training saves)
     if legacy_input:
         policy_input = setup["policy_input"]
         resume_readings(

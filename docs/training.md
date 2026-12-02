@@ -1495,6 +1495,11 @@ lookup-buffer digests in the learner header. The collector then replays and
 verifies the native game roots before the loop can commit the run record,
 publish a milestone or advance the saved update.
 
+The 0.3.x line is the last to resume portable saves that rely on implicit
+config fields, readings in `Counts`, or lookup-buffer digests in the learner
+header. Before upgrading to 0.4.0, resume a compatible run on 0.3.x and
+write a fresh save with explicit settings and the complete admitted setup.
+
 Etude compares the config and the seed between attempts and nothing else.
 Keeping the code compatible is the recipe author's: an attempt may run a later
 commit, which it records, but settings built in the recipe's body are not
