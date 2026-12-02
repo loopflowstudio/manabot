@@ -191,7 +191,7 @@ fn vanille() -> CardDefinition {
 }
 
 /// The meld result of Fang and Vanille (CR 713.2g, 713.5c).
-pub(super) fn ragnarok() -> MeldResultDefinition {
+pub fn ragnarok() -> MeldResultDefinition {
     let text_box = "Reach, vigilance, menace, trample, haste\nWhen Ragnarok dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield.";
     let destroy = TargetSpec::Permanent {
         predicate: CardPredicate::default(),
