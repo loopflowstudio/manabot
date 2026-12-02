@@ -104,3 +104,8 @@
 - Capture starts with an empty log. The reader already supplies the live board
   before any facts, so storing a board at enable time would leave an unreferenced
   row when the first commitment changes the position.
+
+# Review fcd8f15f1 choices taken headless (2026-12-02)
+
+- Took 1a: name `group_roles` and `passes` columns in this PR. Alternative 1b: leave tuples for PR 2's wrapper.
+- 2 (file a Task for lands played in v11 policy input): recommended 2a, recorded under the plan's deferred findings rather than filed from a headless step; ship-review decides.

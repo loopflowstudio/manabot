@@ -9,6 +9,19 @@ consolidation are deferred for consideration in PR 2. See
 `scratch/questions.md`.
 Jack Heart: "Let's get to the simplest, the most minimal model and then I'll take a look."
 
+## Next pass: f5 named role and pass columns (review `fcd8f15f1`)
+
+The review found no wrong concept and called the branch ready to look at.
+One rule is half applied: the header is named columns, but `group_roles`
+`[(coordinate, role, ordinal)]` and `passes` `[(step, seat)]` in
+`_public_groups` are still positional tuples. Export them as named columns
+(`roles: {object, role, ordinal}`, `passes: {step, seat}`) in the binding,
+update the two Python assertions that index them and the docs sentence if
+one states tuple order. Nothing native changes. Took 1a headless; the
+alternative (1b, PR 2's wrapper names them) lost for the same reason it lost
+for the header. Then run the focused Python files on the rebuilt wheel and
+`scripts/public_api.py check`; no census rerun (no native change).
+
 ## Verification (`bcf316790`)
 
 - All 27 focused debug Rust tests passed, including the 34 roles from a
@@ -50,4 +63,6 @@ rebuilt release extension.
 - **f4 naming (review `bb4bd37a8`):** per-choice fields (`Scried { looked, bottomed }`, `Kept { mulligans }`, `Revealed { definition }`, `CostPaid { mana }`) and one kind enum; line-neutral, fold into PR 2 if its wrapper wants it.
 - **`PublicBoard::contains` vs `public_card_zone`:** may reduce to the rule check for payment roles; unproven for every cost — compress-pass item.
 - **Capture enabled after reset loses keep/mulligan facts:** setup flag belongs with PR 3 `VectorEnv` batching.
+- **Lands played this turn in v11 (review `fcd8f15f1` f2):** append `lands_played` to `TurnData` and the v11 turn columns with LLM text, tokens and the observability guard, via the pinned-pilot record; then the log stores `Observation` directly and `PublicBoard` plus the `lands_played` side list go. Its own Task (recommended 2a; not filed headless). Does not block PR 1 or PR 2.
+- **`same_pass_position` name** is narrower than its use (it also dedupes non-pass boards); behaviour is right, rename optional.
 - **`GameEnded` fact:** only when a standalone stored-log reader without a live `Game` exists.
