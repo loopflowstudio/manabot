@@ -51,9 +51,7 @@ Failed, each queued below by substance (reproductions in `scratch/concept-review
 
 **Sync onto `799c9d026`.** VOW uses main's per-set crate and its own `vow` test target. Inherited trigger programs use main's placement and intervening-if path (`8dac75d0f`), Circle uses composed source relations (`8a44f87b9`), and the token assertions use subtype-based names (`de8bb6ae5`).
 
-**Pass 7 — review fixes (one implement pass).** R1, R2 (ExactSource + occurrence identity + description), R3, R4, R5, R7, R8, and R6's remaining-count projection. Each fix gets the directed test the review names (Markov at one- and two-creature roots from clones, every admitted offer executes; countered Olivia exile retriggers; Ogre/animated-artifact copy with one and two defenders; Grace alone and Grace+Malice; LibraryTop(2) reveal of the second card; restored second Forebear choice). Then rebuild the extension, refresh Academy fixtures, rerun pinned pilot. Teaches whether the sync left the trigger and predicate areas coherent.
-- Choice marked for ship-review: R6's remaining count rides the existing continuation fact that counter payments use for their remainder (alternative: a new sacrifice-specific field; passed over to keep one representation).
-- Choice: R1 filters the existing mode enumeration by a first-witness completeness check, preserving offer order where all three modes work.
+**Pass 7 — review fixes DONE `3788466e9`..`b9e5d1a20`:** R1–R8 fixed with directed tests; vow 69/69 in debug. Remaining before card-perf: rules/observability filters for state triggers, combat entry, Reveal and decision context; extension rebuild; Academy fixture refresh (Markov, Olivia, Bloodcaster, Anje definitions changed); pinned pilot. Choices in `scratch/questions.md` "Pass 7 choices".
 
 **card-perf.** Section 5 shapes; measure R6's quadratic `sacrifice_payment_choices` at 4/8/16 Blood tokens and fix there if it shows.
 
