@@ -116,3 +116,19 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
     `56d7463c6:scratch/questions.md`. Cast admission shares one priced cost
     and includes the reveal-or-mana surcharge before reductions when no
     eligible reveal is available.
+
+- Pass 3i treats each crew contribution as one occurrence under CR 702.122b.
+  The card binds the crewed Vehicle from the event. This keeps the modifier on
+  the exact battlefield appearance. If the Vehicle leaves, its next appearance
+  never receives the modifier.
+- Tapestry Warden's combat and station abilities share the same power and
+  toughness comparison. Each remains a separate printed static ability so
+  effects can grant, copy, or remove them independently.
+- Record the three Pass 3i examples as `tested` after their directed tests
+  pass. The pass's prior note about keeping rows in `needs` applies to
+  mechanics that still lack a faithful example.
+- The crew payment stops at the first contribution that reaches its power
+  threshold. CR 702.122a also permits additional creatures in the same cost.
+  Two Motorists and a crew-3 Vehicle make that choice observable through two
+  separate bonuses. A complete crew offer needs a way to finish payment
+  after the threshold while still offering more contributors.

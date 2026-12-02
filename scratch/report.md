@@ -387,3 +387,55 @@ conformance with the temporary printing fixture. Academy's three pile tests
 and Svelte diagnostics passed. The Python-enabled Rust
 engine type-checked. The artifact-mean and archive runtime checks are queued
 for the Pass 4 rebuild with the full catalog, v37 receipts, and pinned pilot.
+
+## Pass 3i crew, exhaust, and toughness
+
+Pass 3h added two tested examples and deferred the Python runtime checks to
+Pass 4. Pass 3i adds four debut card definitions and three ledger scenarios.
+
+| Scope | Tested | Needs | Out of scope |
+| --- | ---: | ---: | ---: |
+| All 278 examples | 138 | 84 | 56 |
+| 144 examples for MTG-589 | 92 | 52 | 0 |
+
+- CR 208.3a #1 uses Veteran Motorist and Cultivator's Caravan. The crew
+  contribution triggers while the Caravan is still an artifact. After the
+  trigger resolves, the Caravan has a continuous effect and is still a
+  noncreature. The crew ability makes it a 6/6 creature.
+- CR 702.177b #1 spends both Elvish Refueler and Loot, the Pathfinder on a
+  previous turn. On the next own turn Loot may be reused independently.
+  Refueler's priority offer requires another payer. While the payment is open,
+  both viewers see the begun exhaust activation and the payment offers
+  Treasure. The case runs with manual and automatic mana payment.
+- CR 702.184c #1 uses Tapestry Warden and Lumen-Class Frigate. Both viewers see
+  the amount the Frigate will use with the contributor present or in the
+  graveyard. Removing the Warden restores the power calculation. A separate
+  combat test covers an unblocked Warden and a blocker with zero power.
+  [Edge of Eternities release notes](https://magic.wizards.com/en/news/feature/edge-of-eternities-release-notes)
+
+The first compile found an ambiguous integer conversion in the Refueler
+definition. The next compile found the observation call site that reads spent
+abilities. It keeps reporting historical uses, and native offers apply current
+reuse permission. The public API snapshot now records the four additive
+observation fields from Passes 3e, 3h, and 3i. The public API check, Ruff, and
+Academy Svelte diagnostics passed.
+
+The first exhaust witness expected automatic payment to stop at the Treasure
+offer. Manual payment shows the offer. Automatic payment consumes the
+Treasure before it returns priority. Both modes leave Loot untapped and
+record one exhaust announcement. The initial Python wire fixture also
+assumed the Bolt target was still on the battlefield. The revised fixture
+uses the player history and previous-turn cast count for the round trip.
+
+Twenty-one focused Rust checks passed across the card, rules, learning-token,
+observation, and Scryfall shell targets. Five more passed across the
+Experience, canonical replay, and Study schema targets. Python validated the
+new optional wire fields. The schemas and Academy projector also picked up
+the previous-turn cast count and the physical double-faced orientation from
+Pass 3e.
+
+Pass 4 still needs the catalog and opening-fixture refresh, v37 semantic
+receipts, rebuilt CPython extension, pinned-pilot and Python runtime checks,
+and the follow-on grouping. The current crew payment closes as soon as the
+required power is reached. The separate rules gap for additional voluntary
+contributors is recorded in [questions](questions.md).

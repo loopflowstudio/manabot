@@ -1,87 +1,71 @@
-at: b3e121b17a17963337c4bce2e50610f51a53d75a
+at: 14b90284042b8abf43dccbe78ea81791555b209b
 first:
   - path: scratch/report.md
     why: Coverage totals, first runs, and verified fixes
+  - path: managym/README.md
+    why: Crew timing, exhaust reuse, and station amounts
+  - path: docs/observation-and-model.md
+    why: Scoped names, turn history, and physical orientation
   - path: docs/engine.md
     why: Copy behavior, transformation, and replay hash version
-  - path: docs/observation-and-model.md
-    why: Scoped names, previous-turn casts, and physical orientation
   - path: managym/tests/fixtures/cr_examples.jsonl
-    why: Every example's classification and registered scenario
-  - path: managym/README.md
-    why: Entry, attachments, revealed hands, and shuffles
-  - path: managym/src/cards/names.rs
-    why: Eligible names grouped with stable public catalog rows
-  - path: managym/src/policy_input/projection/objects.rs
-    why: Exact eligible rows for each group's policy score
-  - path: managym/src/flow/decision.rs
-    why: Naming, optional searches, and the pile handoff
-  - path: docs/academy.md
-    why: Drafting a split when both piles are revealed
-  - path: managym/cards/tests/cards/akh.rs
-    why: Artifact names from printed characteristics and optional exile
-  - path: managym/cards/tests/cards/inv.rs
-    why: Both viewers see the revealed cards in place
-  - path: managym/src/flow/statics.rs
-    why: Live hand visibility shared by observation and sampling
-  - path: managym/src/flow/payment.rs
-    why: Reveal the chosen card or pay additional mana
-  - path: managym/src/flow/play.rs
-    why: Price casts including any required reveal-or-mana surcharge before reductions
-  - path: managym/src/flow/action.rs
-    why: Priority offers reuse admitted casts and their costs
-  - path: managym/cards/tests/cards/lrw.rs
-    why: Already revealed Merfolk and the reduced mana branch
-  - path: managym/cards/tests/cards/dis.rs
-    why: Graveyard targets and a shuffle with zero cards
+    why: Example classifications and linked scenarios
   - path: managym/state/src/card.rs
-    why: Chosen source qualities and creature counts
-  - path: managym/src/flow/layers.rs
-    why: Bind chosen protection and read current attachments
-  - path: managym/src/flow/zones.rs
-    why: Install the type effect before the entry event
-  - path: managym/src/flow/knowledge.rs
-    why: Save public library reveals before cards leave
-  - path: managym/src/agent/observation_encoder.rs
-    why: Chosen opponents reach viewer-relative policy facts
-  - path: managym/cards/tests/cards/pls.rs
-    why: Each Voice token chooses independently after creation replacements
-  - path: managym/cards/tests/cards/bng.rs
-    why: Arbiter's enchantment type triggers on entry
-  - path: managym/cards/tests/cards/khm.rs
-    why: Rune and Hammer through a second equip
-  - path: managym/cards/tests/cards/ice.rs
-    why: Lost Order's characteristic-defining stats across zones
-  - path: managym/state/src/game_object.rs
-    why: Copiable values, physical faces, and mana value
-  - path: managym/src/flow/turn.rs
-    why: Ordered casts by seat across the turn boundary
-  - path: managym/src/state/hash.rs
-    why: Previous-turn cast records enter the canonical hash
+    why: Separate toughness statics and exhaust permission
   - path: managym/state/src/ability.rs
-    why: Rules vocabulary for transforms, copying, and linked targets
-  - path: managym/src/flow/proposed_event.rs
-    why: Order, apply, and reevaluate chained entry replacements
+    why: Crew triggers, copy effects, and station values
+  - path: managym/src/flow/turn.rs
+    why: Exhaust announcements and the preceding turn's casts
+  - path: managym/src/flow/decision.rs
+    why: Crew receipts, naming, and the pile handoff
   - path: managym/src/flow/triggers.rs
-    why: Match transformations and check linked targets
+    why: Bind crew participants and transformations
+  - path: managym/src/flow/play.rs
+    why: Record exhaust starts and price reveal-or-mana casts
+  - path: managym/src/flow/mana.rs
+    why: Payment witnesses track when exhaust reuse closes
+  - path: managym/src/flow/statics.rs
+    why: Functioning toughness, visibility, and play rules
+  - path: managym/src/flow/combat_actions.rs
+    why: Assign damage from the layered combat board
   - path: managym/src/flow/resolution.rs
-    why: Count past casts and resolve retained copy abilities
+    why: Station values, past casts, and retained copy abilities
+  - path: managym/src/agent/observation_encoder.rs
+    why: Turn history and viewer-relative policy facts
+  - path: managym/src/cards/token_renames.rs
+    why: Compatible learning names for the changed programs
+  - path: managym/src/cards/names.rs
+    why: Stable public rows for eligible naming groups
+  - path: managym/src/policy_input/projection/objects.rs
+    why: Exact eligible rows for policy group scoring
+  - path: managym/src/flow/layers.rs
+    why: Chosen protection and current attachments
+  - path: managym/src/flow/zones.rs
+    why: Install type effects before entry
+  - path: managym/src/flow/proposed_event.rs
+    why: Order and reevaluate entry replacements
+  - path: managym/src/flow/knowledge.rs
+    why: Save library reveal evidence before moves
+  - path: managym/state/src/game_object.rs
+    why: Copiable values and physical faces
   - path: managym/src/flow/retarget.rs
     why: Stack copies and legal prescribed targets
-  - path: managym/src/cards/token_renames.rs
-    why: Learning compatibility for spell copies and library redirects
-  - path: managym/cards/src/isd.rs
-    why: Delver, Village Ironsmith, and Instigator Gang
-  - path: managym/cards/src/dka.rs
-    why: Huntmaster and Afflicted Deserter with both faces
-  - path: managym/tests/rules/cr_202_mana_cost.rs
-    why: Clone and transformed Delver copy Ravager
+  - path: managym/cards/tests/cards/kld.rs
+    why: Motorist's effect exists before the Vehicle animates
+  - path: managym/cards/tests/cards/dft.rs
+    why: Open exhaust costs can use Treasure
+  - path: managym/cards/tests/cards/eoe.rs
+    why: Combat and station use the right characteristic
+  - path: managym/cards/tests/cards/akh.rs
+    why: Artifact names use printed characteristics
+  - path: managym/cards/tests/cards/inv.rs
+    why: Both viewers see the revealed piles
+  - path: managym/cards/tests/cards/lrw.rs
+    why: Revealed Merfolk and reduced reveal-or-mana costs
   - path: managym/cards/tests/cards/dka.rs
-    why: Werewolf damage, upkeep, and token orientation
-  - path: managym/cards/tests/cards/isd.rs
-    why: Copy replacement, orientation, and in-place transformation scenarios
-  - path: managym/cards/tests/cards/soi.rs
-    why: Altered Ego through direct, accepted, and declined copies
+    why: Werewolves use the preceding turn's casts
   - path: managym/tests/rules/cr_examples_ledger.rs
-    why: Validate classification and test registration across split roots
+    why: Validate classifications and registered tests
+  - path: tests/academy/test_experience_protocol.py
+    why: Exhaust history survives a viewer wire round trip
 hide: []

@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1, 2, and 3a–3h are complete. The MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. It now also reuses cast pricing and the layered combat board, and consolidates library reveal bookkeeping. The parent plan at `56d7463c6:scratch/plan.md` records its completed reviews and its pending work on predicate composition, library-top appearance identity, and CR 601.3e cast assertions. See [the report](report.md) for counts and first runs.
+**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1, 2, and 3a–3i are complete. The MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. It now also reuses cast pricing and the layered combat board, and consolidates library reveal bookkeeping. The parent plan at `56d7463c6:scratch/plan.md` records its completed reviews and its pending work on predicate composition, library-top appearance identity, and CR 601.3e cast assertions. See [the report](report.md) for counts and first runs.
 
 ## User-visible outcome
 
@@ -174,15 +174,14 @@ Pass 3g (`a8805eee4`) added Telepathy, Silvergill Adept, and Loaming Shaman and 
 
 Pass 3h (`b3e121b17`) added Dispossess and Fact or Fiction and verified CR 201.4a #1 and CR 700.3c #1. Artifact naming groups use global catalog bounds with an explicit artifact scope. Public piles use the same sequential split and choose decisions as private piles.
 
-### Pass 3i — Combat, crew, exhaust and station
-
-Add the `Crews` event (`Veteran Motorist`, `kld`), `ReuseExhaustOnceEachTurn` (`Elvish Refueler` + `Loot, the Pathfinder`, `dft`), and `UseToughnessIfGreater { affected }` (`Tapestry Warden`, `eoe`). Each new variant is printed by its card and has a directed test (observability guard). Rows whose primitive grows stay `needs`.
+Pass 3i (`14b902840`) added Veteran Motorist, Elvish Refueler, Loot, and Tapestry Warden. Three ledger examples and an attacker/blocker regression pass. Exhaust announcements reach v11 and viewer history. The v1 wire schemas and public API snapshot include the additive fields through this pass.
 
 ### Pass 4 — Catalog refresh, cross-consumer check, report
 
 - Rebuild the cp313 extension atomically; refresh `scryfall_cards.json`, `reprints.tsv`/`boosters.tsv` (`scripts/cards/refresh_printings.py /tmp/default-cards.jsonl.gz`), Academy fixtures (`scripts/refresh_academy_fixtures.py`), semantic conformance receipts.
-- Refresh receipts using match-state hash v37. Verify the pinned pilot against the appended `player_turn_state.spells_cast_last_turn` and permanent `double_faced_orientation` columns and the existing token aliases for spell copies and library redirects. `tests/model/test_pinned_pilot.py` must pass or record the break with `scripts/pinned_pilot.py record --reason`.
+- Refresh receipts using match-state hash v37. Verify the pinned pilot against the appended `player_turn_state.spells_cast_last_turn`, `player_turn_state.exhaust_abilities_activated`, and permanent `double_faced_orientation` columns and the token aliases for spell copies, library redirects, and station. `tests/model/test_pinned_pilot.py` must pass or record the break with `scripts/pinned_pilot.py record --reason`.
 - Run `tests/model/test_catalog_naming.py` and `tests/env/test_observation_batch_archive.py` against the rebuilt extension. They check exact artifact group scoring and archives from before the flag.
+- Verify the rebuilt Python observation fields in `tests/semantic/test_text_observation.py` and Academy.
 - Full acceptance check; report: counts, first-run failures, derived needs table (choice 9) with grouping; write the grouping to coverage Wave memory.
 
 ## Deferred findings
