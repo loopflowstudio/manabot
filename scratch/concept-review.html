@@ -849,217 +849,74 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <h1>Standing TLA recipes and frozen trial evidence</h1>
-<p>This review follows a TLA trophy trial from recipe choice through scoring, recovery, and promotion. It covers <code>c47bd0c9f</code> against the Task base <code>1549f0bed</code>, which already contains the current <code>origin/main</code> tip <code>8a44f87b9</code>.</p>
+<p>This review follows a TLA trophy trial from recipe choice through paired scoring, recovery, and promotion. It covers <code>60cf3e1c6</code> against the Task base <code>1549f0bed</code>, which contains the locally recorded <code>origin/main</code> tip <code>8a44f87b9</code>.</p>
 
 <h2>Do the concepts line up?</h2>
 <table>
   <thead><tr><th scope="col">What a researcher does</th><th scope="col">What the code and records use</th><th scope="col">Fits?</th></tr></thead>
   <tbody>
-    <tr><td>Train today's hero</td><td><code>tla_trophy.RECIPE_VERSION</code> and <code>settings()</code> select one-epoch <code>w384l8</code> with QK-RMSNorm and policy logit z-loss. The device and backend select training precision.</td><td><strong>Yes.</strong> The ledger records direct adoption based on exploratory studies. The direct head-to-head and full-run two-slot L4 guards are pending.</td></tr>
-    <tr><td>Choose opponents and study size</td><td>The template pins the <code>tla-v2</code> comparison separately from today's recipe. <code>Cohort</code> holds controls, anchors, and saturation ceilings. <code>Preset</code> supplies candidate seed defaults, budget, and checkpoint cadence.</td><td><strong>Yes.</strong> The comparison can add a three-control roster under a new version while the standing recipe remains at <code>tla-v3</code>. The template's two-epoch candidate measures the full treatment against width-160 controls. An isolated epoch comparison needs a matched arm.</td></tr>
-    <tr><td>Bind the same teacher in a kickstarted trial</td><td>The recipe selects <code>TEACHER</code> by checkpoint. <code>teacher_input()</code> binds the artifact by digest. The comparison selects its anchors independently.</td><td><strong>Yes.</strong> Both roles currently use the same <code>u2000</code> checkpoint record. Choosing new comparison opponents leaves the teacher binding stable.</td></tr>
-    <tr><td>Read strength at equal updates and equal active time</td><td>The scheduler selects pinned checkpoints on each clock. The same environment and match key let the per-deal seatings read a shared result. Each deal crosses deck and seat assignments.</td><td><strong>Yes.</strong> The <code>LARGE</code> fixture draws both views from games stored under equal time. Solo-versus-packed equal time is diagnostic. Keep deal-clustered uncertainty and training seed variation visible in the written result.</td></tr>
-    <tr><td>Recover the same held-out games</td><td><code>Environment</code> records the corpus pin from the repository manifest. <code>Deal</code> carries numeric pool positions. The worker resolves them against the corpus it finds on disk.</td><td><strong>No.</strong> The worker can resolve those positions to different decks while reporting the original pool digest. The environment and match keys survive the substitution.</td></tr>
-    <tr><td>Change scoring, or edit a report and continue scoring</td><td><code>trophy_environment()</code> hashes an explicit source manifest with the loaded card digest. Etude reuses results by the declared environment and match key.</td><td><strong>No.</strong> The branch now tracks the vector scorer and native rules source. Some code that computes policy logits is still outside the manifest, and the worker executes under the declared identity without independently binding its loaded engine.</td></tr>
-    <tr><td>See the frozen controls' historical heuristic context</td><td>Each <code>ControlRun</code> names source tournaments and heuristic versions. <code>Include</code> selects archives by experiment. Etude resolves selected tournaments by name.</td><td><strong>No.</strong> The branch handles collisions between included control sources. A tournament from the candidate experiment can still displace an included control with the same name, and the chart gives no indication.</td></tr>
-    <tr><td>Recover the earlier promotion trial</td><td>The ledger points to the original Etude runs and revision, with a dated correction distinguishing float32 scoring from bf16 CUDA training.</td><td><strong>Yes.</strong> The archived capacity refusal and zero scored games remain recoverable. The ledger describes what the archived declaration would actually score.</td></tr>
-    <tr><td>Understand the decision from the PR</td><td>The code and ledger select <code>tla-v3</code>. PR #697 still describes the promotion as on hold and points to the removed branch path for the archived study.</td><td><strong>No.</strong> The public summary still describes the earlier decision.</td></tr>
+    <tr><td>Train today's hero</td><td><code>tla_trophy.settings()</code> selects the one-epoch <code>tla-v3</code> recipe with <code>w384l8</code>, QK-RMSNorm, and policy logit z-loss. The backend and device select training precision.</td><td><strong>Yes.</strong> The ledger records direct adoption from exploratory studies. The direct head-to-head and full-run guards are pending.</td></tr>
+    <tr><td>Choose opponents and study size</td><td>The template selects the retained <code>tla-v2</code> comparison and a <code>Preset</code>. <code>Cohort</code> owns frozen pins, anchors, and the MEDIUM-derived saturation ceilings.</td><td><strong>Yes.</strong> A new roster can get a new comparison version while the standing recipe remains <code>tla-v3</code>. The template compares full recipes. A matched arm would isolate an epoch effect.</td></tr>
+    <tr><td>Start from the same teacher</td><td><code>TEACHER</code> selects the retained <code>u2000</code> checkpoint. <code>teacher_input()</code> binds its artifact by digest. The comparison selects anchors independently.</td><td><strong>Yes.</strong> The checkpoint serves both roles today, and choosing a new set of opponents leaves the teacher binding stable.</td></tr>
+    <tr><td>Read strength at equal updates and equal active training time</td><td>The scheduler selects exact opponent checkpoints on each clock. The environment and match key let the two views read a shared result. Each deal crosses decks and seats.</td><td><strong>Yes.</strong> A single played deal can answer both comparisons. The LARGE solo-versus-packed time comparison is diagnostic. The report still needs per-seed readings and deal-clustered uncertainty for a strength claim.</td></tr>
+    <tr><td>Recover the same held-out decks</td><td><code>read_playable_pools()</code> hashes the corpus before parsing those same bytes. The worker binds the resulting ordered pools into the pairing resolver.</td><td><strong>Yes.</strong> With the same manifest and catalog, staging or restoring the pinned corpus preserves pool order and match keys. The targeted fixture rejects a reordered corpus at both input locations.</td></tr>
+    <tr><td>Resume games in the declared arena</td><td><code>trophy_environment()</code> binds the scorer source bundle, catalog, and corpus. <code>play_batch()</code> verifies the corpus against its manifest and writes runtime fingerprints alongside the result.</td><td><strong>No.</strong> The worker receives matches without their declared environment and never compares the running scorer to that declaration. Etude can admit a new result under the original arena while recording a different loaded catalog in the same result.</td></tr>
+    <tr><td>See historical heuristic scores alongside the trial</td><td><code>HeuristicEvaluation</code> stores a version and source tournament names. The report reserves candidate names, omits collisions visibly, and selects whole source tournaments on a version match.</td><td><strong>No.</strong> Source selection and omission are visible. The panel still puts the candidate's float32 games beside retained bf16 games under one undifferentiated score label. A matching opponent version is only part of a scoring contract.</td></tr>
+    <tr><td>Recover the earlier capacity-limited trial</td><td>The ledger identifies the original Etude runs and launch revision and distinguishes float32 scoring from bf16 CUDA training.</td><td><strong>Yes.</strong> The archived capacity refusal and zero scored games remain discoverable. The saved declaration can be recovered at its revision.</td></tr>
+    <tr><td>Understand the change from the PR</td><td>The branch and ledger select <code>tla-v3</code>. PR #697 still describes a hold and links to the archived experiment at a path removed on the branch.</td><td><strong>No.</strong> The PR summary describes the earlier decision.</td></tr>
   </tbody>
 </table>
 
-<h2>The declared arena and the played arena need one identity</h2>
-<p>A researcher should be able to resume a trial and have every pending match use the same scoring code and the same ordered held-out pools. The result then belongs to both equal-time and equal-update views when they select that match. A chart edit should preserve the environment. A change to the arena should distinguish the new results from the stored games.</p>
+<h2>Admit the running scorer against the scheduled arena</h2>
+<p>When a trial resumes, it should bring the original scoring contract to the worker along with the pending matches. Admit the runtime once per contract before a policy loads or a deal starts. Write execution fingerprints alongside accepted results so a reviewer can trace the build and device used. Report edits should leave previously delivered games available to both comparison views.</p>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>Today the declaration names the corpus and the worker loads it independently</h3>
-    <div class="lf-codeblock" data-path="manabot/eval/tla_trophy_deals.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_trophy_deals.py:73-102</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,157 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>def trophy_heuristic(version: str | None) -&gt; Code:</td></tr>
-<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>    config = HEURISTIC if version is None else {**HEURISTIC, &quot;version&quot;: version}</td></tr>
-<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>    return Code(name=&quot;heuristic&quot;, source=heuristic_source_paths(), config=config)</td></tr>
-<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="78"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign">+</td><td>def pairing_spec(match: Match[Deal]) -&gt; PairingSpec:</td></tr>
-<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td>    return held_out_pairing(</td></tr>
-<tr class="lf-add lf-code-row" data-line="80"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign">+</td><td>        Deal.model_validate(match.config),</td></tr>
-<tr class="lf-add lf-code-row" data-line="81"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign">+</td><td>        playable(&quot;held_out&quot;),</td></tr>
-<tr class="lf-add lf-code-row" data-line="82"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign">+</td><td>        corpus_input().sha256,</td></tr>
-<tr class="lf-add lf-code-row" data-line="83"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign">+</td><td>        arena=ARENA,</td></tr>
-<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td>def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -&gt; None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>    play_deals(matches, emit, pairing_spec)</td></tr>
-<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="90"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="91"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign">+</td><td>def trophy_environment(corpus_sha256: str) -&gt; Environment:</td></tr>
-<tr class="lf-add lf-code-row" data-line="92"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Identify the standing arena and the code that plays its games.&quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="93"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign">+</td><td>    # Source paths keep the identity portable between declaration and workers.</td></tr>
-<tr class="lf-add lf-code-row" data-line="94"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign">+</td><td>    # The loaded catalog also determines which pools the worker can play.</td></tr>
-<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td>    sources = (</td></tr>
-<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>        &quot;manabot/backends/mlx/checkpoint.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>        &quot;manabot/backends/mlx/object_attention.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td>        &quot;manabot/backends/mlx/policy.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>        &quot;manabot/backends/torch/checkpoint.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>        &quot;manabot/backends/torch/object_attention.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>        &quot;manabot/backends/torch/policy.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>        &quot;manabot/env/match.py&quot;,</td></tr>
+    <h3>The scheduler declares the arena and the worker records what ran</h3>
+    <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:172-175</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -236,18 +170,7 @@ def control_evaluations(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="238" data-line="172"><td class="lf-ln lf-ln-old">238</td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign"> </td><td>    pools = corpus_input()</td></tr>
+<tr class="lf-add lf-code-row" data-line="173"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">173</td><td class="lf-sign">+</td><td>    environment = trophy_environment(pools.sha256)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="251" data-line="174"><td class="lf-ln lf-ln-old">251</td><td class="lf-ln lf-ln-new">174</td><td class="lf-sign"> </td><td>    setup = machine_setup(&quot; --extra artifacts --extra evaluation&quot;)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="252" data-line="175"><td class="lf-ln lf-ln-old">252</td><td class="lf-ln lf-ln-new">175</td><td class="lf-sign"> </td><td></td></tr>
 </tbody></table></div></div>
-    <div class="lf-codeblock" data-path="manabot/recipes/tla_trophy_pools.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/recipes/tla_trophy_pools.py:17-40</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="17"><td class="lf-ln lf-ln-single">17</td><td>def corpus_input() -&gt; Input:</td></tr>
-<tr class="lf-code-row" data-line="18"><td class="lf-ln lf-ln-single">18</td><td>    entry = load_manifest().files[POOLS]</td></tr>
-<tr class="lf-code-row" data-line="19"><td class="lf-ln lf-ln-single">19</td><td>    return Input(</td></tr>
-<tr class="lf-code-row" data-line="20"><td class="lf-ln lf-ln-single">20</td><td>        name=&quot;pools.json&quot;,</td></tr>
-<tr class="lf-code-row" data-line="21"><td class="lf-ln lf-ln-single">21</td><td>        key=f&quot;sha256/{entry.sha256}&quot;,</td></tr>
-<tr class="lf-code-row" data-line="22"><td class="lf-ln lf-ln-single">22</td><td>        sha256=entry.sha256,</td></tr>
-<tr class="lf-code-row" data-line="23"><td class="lf-ln lf-ln-single">23</td><td>        size_bytes=entry.bytes,</td></tr>
-<tr class="lf-code-row" data-line="24"><td class="lf-ln lf-ln-single">24</td><td>        uri=(ROOT / POOLS).as_uri(),</td></tr>
-<tr class="lf-code-row" data-line="25"><td class="lf-ln lf-ln-single">25</td><td>    )</td></tr>
-<tr class="lf-code-row" data-line="26"><td class="lf-ln lf-ln-single">26</td><td></td></tr>
-<tr class="lf-code-row" data-line="27"><td class="lf-ln lf-ln-single">27</td><td></td></tr>
-<tr class="lf-code-row" data-line="28"><td class="lf-ln lf-ln-single">28</td><td>def corpus_path() -&gt; Path:</td></tr>
-<tr class="lf-code-row" data-line="29"><td class="lf-ln lf-ln-single">29</td><td>    directory = os.environ.get(&quot;ETUDE_INPUTS_DIR&quot;)</td></tr>
-<tr class="lf-code-row" data-line="30"><td class="lf-ln lf-ln-single">30</td><td>    return Path(directory) / &quot;pools.json&quot; if directory else ROOT / POOLS</td></tr>
-<tr class="lf-code-row" data-line="31"><td class="lf-ln lf-ln-single">31</td><td></td></tr>
-<tr class="lf-code-row" data-line="32"><td class="lf-ln lf-ln-single">32</td><td></td></tr>
-<tr class="lf-code-row" data-line="33"><td class="lf-ln lf-ln-single">33</td><td>@cache</td></tr>
-<tr class="lf-code-row" data-line="34"><td class="lf-ln lf-ln-single">34</td><td>def playable(split: PoolSplit) -&gt; tuple[Pool, ...]:</td></tr>
-<tr class="lf-code-row" data-line="35"><td class="lf-ln lf-ln-single">35</td><td>    return tuple(</td></tr>
-<tr class="lf-code-row" data-line="36"><td class="lf-ln lf-ln-single">36</td><td>        p</td></tr>
-<tr class="lf-code-row" data-line="37"><td class="lf-ln lf-ln-single">37</td><td>        for p in PoolCorpus.read(corpus_path()).pools</td></tr>
-<tr class="lf-code-row" data-line="38"><td class="lf-ln lf-ln-single">38</td><td>        if p.split == split</td></tr>
-<tr class="lf-code-row" data-line="39"><td class="lf-ln lf-ln-single">39</td><td>        and not managym.unsupported_cards([*p.cards, *p.human_build])</td></tr>
-<tr class="lf-code-row" data-line="40"><td class="lf-ln lf-ln-single">40</td><td>    )</td></tr>
+    <div class="lf-codeblock" data-path="manabot/eval/tla_trophy_deals.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_trophy_deals.py:86-101</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="86"><td class="lf-ln lf-ln-single">86</td><td>def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -&gt; None:</td></tr>
+<tr class="lf-code-row" data-line="87"><td class="lf-ln lf-ln-single">87</td><td>    corpus_sha256 = corpus_input().sha256</td></tr>
+<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>    pools = read_playable_pools(corpus_path(), corpus_sha256, &quot;held_out&quot;)</td></tr>
+<tr class="lf-code-row" data-line="89"><td class="lf-ln lf-ln-single">89</td><td>    fingerprints = process_fingerprints()</td></tr>
+<tr class="lf-code-row" data-line="90"><td class="lf-ln lf-ln-single">90</td><td></td></tr>
+<tr class="lf-code-row" data-line="91"><td class="lf-ln lf-ln-single">91</td><td>    def pairing_spec(match: Match[Deal]) -&gt; PairingSpec:</td></tr>
+<tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>        return held_out_pairing(</td></tr>
+<tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>            Deal.model_validate(match.config), pools, corpus_sha256, arena=ARENA</td></tr>
+<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="95"><td class="lf-ln lf-ln-single">95</td><td></td></tr>
+<tr class="lf-code-row" data-line="96"><td class="lf-ln lf-ln-single">96</td><td>    def emit_result(match: Match[Deal], result: Tables | Result | Exception) -&gt; None:</td></tr>
+<tr class="lf-code-row" data-line="97"><td class="lf-ln lf-ln-single">97</td><td>        if isinstance(result, Result):</td></tr>
+<tr class="lf-code-row" data-line="98"><td class="lf-ln lf-ln-single">98</td><td>            result = replace(result, execution={**result.execution, **fingerprints})</td></tr>
+<tr class="lf-code-row" data-line="99"><td class="lf-ln lf-ln-single">99</td><td>        emit(match, result)</td></tr>
+<tr class="lf-code-row" data-line="100"><td class="lf-ln lf-ln-single">100</td><td></td></tr>
+<tr class="lf-code-row" data-line="101"><td class="lf-ln lf-ln-single">101</td><td>    play_deals(matches, emit_result, pairing_spec)</td></tr>
 </tbody></table></div></div>
-    <p>Reversing the pool order in a temporary corpus changed the pair of pool IDs returned by the pairing resolver. The reported pool digest, Etude environment identity, and match key all stayed the same. The probe stopped at pairing resolution.</p>
+    <p>In a temporary Etude store, the review simulated a worker with a different loaded catalog and used a stub scorer. Etude stored its result under the original environment and match key, alongside the altered content digest. The probe exercised admission and persistence without scoring live games.</p>
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>Proposed arena admission binds the bytes used by the worker</h3>
-    <div class="lf-codeblock" data-path="manabot/eval/batch_play.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/batch_play.py:128-143</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>def play_deals[C: MatchConfig](</td></tr>
-<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>    matches: Sequence[Match[C]],</td></tr>
-<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>    emit: Emit[C],</td></tr>
-<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>    spec_for: SpecFor[C],</td></tr>
-<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>    *,</td></tr>
-<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>    slots: int = VECTOR_SLOTS,</td></tr>
-<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>    replay_workers: int = REPLAY_WORKERS,</td></tr>
-<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>) -&gt; BatchReport:</td></tr>
-<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>    &quot;&quot;&quot;Resolve each deal and run the wave using this worker&#39;s checkpoint cache.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>    batch = resolve_pairings(matches, emit, spec_for)</td></tr>
-<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>    return play_resolved(</td></tr>
-<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>        batch,</td></tr>
-<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>        emit,</td></tr>
-<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>        policies=resident_policies(),</td></tr>
-<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>        slots=slots,</td></tr>
-<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>        replay_workers=replay_workers,</td></tr>
+    <h3>Proposed admission checks the declaration before scoring</h3>
+    <div class="lf-codeblock" data-path="manabot/eval/tla_trophy_deals.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_trophy_deals.py:159-169</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="159"><td class="lf-ln lf-ln-single">159</td><td>def trophy_environment(corpus_sha256: str) -&gt; Environment:</td></tr>
+<tr class="lf-code-row" data-line="160"><td class="lf-ln lf-ln-single">160</td><td>    &quot;&quot;&quot;Identify the standing arena and the code that plays its games.&quot;&quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="161"><td class="lf-ln lf-ln-single">161</td><td>    return Environment(</td></tr>
+<tr class="lf-code-row" data-line="162"><td class="lf-ln lf-ln-single">162</td><td>        name=ARENA,</td></tr>
+<tr class="lf-code-row" data-line="163"><td class="lf-ln lf-ln-single">163</td><td>        files=source_bundle_sha256(scoring_sources()),</td></tr>
+<tr class="lf-code-row" data-line="164"><td class="lf-ln lf-ln-single">164</td><td>        config={</td></tr>
+<tr class="lf-code-row" data-line="165"><td class="lf-ln lf-ln-single">165</td><td>            &quot;pools&quot;: corpus_sha256,</td></tr>
+<tr class="lf-code-row" data-line="166"><td class="lf-ln lf-ln-single">166</td><td>            &quot;heuristic_version&quot;: HEURISTIC_VERSION,</td></tr>
+<tr class="lf-code-row" data-line="167"><td class="lf-ln lf-ln-single">167</td><td>            &quot;card_digest&quot;: managym.world_identity()[&quot;card_digest&quot;],</td></tr>
+<tr class="lf-code-row" data-line="168"><td class="lf-ln lf-ln-single">168</td><td>        },</td></tr>
+<tr class="lf-code-row" data-line="169"><td class="lf-ln lf-ln-single">169</td><td>    )</td></tr>
 </tbody></table></div></div>
-    <p>Use the existing Etude corpus pin as the expected identity. Read and verify the corpus once at worker input admission, parse the same bytes, and bind the admitted held-out sequence into the pairing resolver. Let the resident policy cache and vector arena consume admitted pairings as they do today. Use the same corpus admission for staged and checkout-local paths.</p>
-    <p>Give the scoring runtime a single source boundary that includes its policy readers and inference dependencies. Reuse repository-relative source identities, and record the loaded runtime provenance at execution. Keep report assembly outside that boundary. Fresh declarations can adopt the resulting identity before they score. A scored trial keeps its original definition and uses its recorded checkout for recovery.</p>
-    <p>I passed over adding the corpus digest to each <code>Deal</code>. It identifies a common input to all deals, and Etude already keys stored results by environment. I also passed over hashing the entire revision because an unrelated documentation or report edit would invalidate reusable scores.</p>
-  </div>
-</div>
-
-
-<h2>One trial through launch, failure, and recovery</h2>
-<ol>
-  <li><strong>Launch.</strong> Copy the template and choose the candidate settings, preset, and comparison. Use one epoch to screen the standing hero. Etude records the launch revision and candidate runs. The evaluator loads each opponent checkpoint by its frozen artifact digest and schedules the same crossed held-out deals in each eligible comparison.</li>
-  <li><strong>Recover capacity.</strong> The earlier promotion trial's snapshot shows a two-slot L4 capacity refusal and zero scored games. Resume its recorded run when capacity returns. With saved state, Etude continues the existing learner line and retains its checkpoints. Direct adoption of the standing recipe leaves that measurement pending. A fresh long-horizon trial declares its own <code>LARGE</code> workload and keeps the existing <code>MEDIUM</code> result.</li>
-  <li><strong>Recover interrupted scoring.</strong> If the checkout holds a reordered or stale corpus, the proposed admission detects the digest mismatch before the pending games run. Restore the pinned input and retry on the recorded scoring revision. The match keys and previously delivered results survive. A chart edit can still show those results with the original environment.</li>
-  <li><strong>Counterexamples.</strong> Changing a Torch fact encoder can change an action under the same match key. Source identity must distinguish that scorer. A machine rebuild of the same source should still participate under the same declared scoring contract if it satisfies that contract. Record execution provenance separately from the portable key. A previously archived tournament can share its name with a copied trial's own tournament. The old source needs its own qualified selection or a visible omission.</li>
-</ol>
-<p><a href="https://github.com/loopflowstudio/manabot/blob/68810557954e32f5028d2eb3bb906e0b5b38556f/experiments/tla_w384l8_promotion.py">Archived trial declaration</a> · <a href="https://github.com/loopflowstudio/manabot/blob/e699c4fc8/experiments/reports/tla_w384l8_promotion.md">Archived capacity report</a></p>
-
-<h2>Findings</h2>
-<div class="lf-decision" data-decision-id="f1">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Admit the named corpus before resolving pool positions</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>The branch moves the pairing worker and revises the arena identity it runs under. The worker puts the manifest digest on the matchup even when the parsed input bytes differ. Bind the ordered corpus through the verified input once, outside the per-match path. Add an offline check that a reordered but structurally valid corpus fails before any pairing is played, then restore the original input and verify the pair and keys match. Keep the frozen declaration and archived results with their recorded revision.</p>
-  <div class="lf-codeblock" data-path="manabot/eval/tla_trophy_deals.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_trophy_deals.py:78-89</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="78"><td class="lf-ln lf-ln-single">78</td><td>def pairing_spec(match: Match[Deal]) -&gt; PairingSpec:</td></tr>
-<tr class="lf-code-row" data-line="79"><td class="lf-ln lf-ln-single">79</td><td>    return held_out_pairing(</td></tr>
-<tr class="lf-code-row" data-line="80"><td class="lf-ln lf-ln-single">80</td><td>        Deal.model_validate(match.config),</td></tr>
-<tr class="lf-code-row" data-line="81"><td class="lf-ln lf-ln-single">81</td><td>        playable(&quot;held_out&quot;),</td></tr>
-<tr class="lf-code-row" data-line="82"><td class="lf-ln lf-ln-single">82</td><td>        corpus_input().sha256,</td></tr>
-<tr class="lf-code-row" data-line="83"><td class="lf-ln lf-ln-single">83</td><td>        arena=ARENA,</td></tr>
-<tr class="lf-code-row" data-line="84"><td class="lf-ln lf-ln-single">84</td><td>    )</td></tr>
-<tr class="lf-code-row" data-line="85"><td class="lf-ln lf-ln-single">85</td><td></td></tr>
-<tr class="lf-code-row" data-line="86"><td class="lf-ln lf-ln-single">86</td><td></td></tr>
-<tr class="lf-code-row" data-line="87"><td class="lf-ln lf-ln-single">87</td><td>def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -&gt; None:</td></tr>
-<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>    play_deals(matches, emit, pairing_spec)</td></tr>
-<tr class="lf-code-row" data-line="89"><td class="lf-ln lf-ln-single">89</td><td></td></tr>
-</tbody></table></div></div>
-</div>
-  <div data-choice="f1" data-label="Admit the named corpus before resolving pool positions">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f2">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Cover policy execution with the scoring source boundary</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>The branch added a per-file source manifest. A byte probe changed the identity for <code>vector.py</code>. Changes to Torch <code>facts.py</code> and <code>shared_effects.py</code> left the identity unchanged. Both modules run in the policy forward pass before the vector arena samples an action. Adding these two names alone leaves future inference splits dependent on someone remembering a second list. Use stable execution package boundaries where possible and reuse the repository's portable source identity machinery. Keep a fixture that changes a policy helper and a native rules file, alongside a report-only edit. Ensure the worker builds the loaded engine from the declared source and record loaded engine provenance with the execution.</p>
-  <div class="lf-codeblock" data-path="manabot/eval/tla_trophy_deals.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_trophy_deals.py:95-125</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,157 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td>    sources = (</td></tr>
-<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>        &quot;manabot/backends/mlx/checkpoint.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>        &quot;manabot/backends/mlx/object_attention.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td>        &quot;manabot/backends/mlx/policy.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>        &quot;manabot/backends/torch/checkpoint.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>        &quot;manabot/backends/torch/object_attention.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>        &quot;manabot/backends/torch/policy.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>        &quot;manabot/env/match.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>        &quot;manabot/env/observation.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>        &quot;manabot/eval/admission.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>        &quot;manabot/eval/agent_loader.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>        &quot;manabot/eval/agents.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>        &quot;manabot/eval/batch_play.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign">+</td><td>        &quot;manabot/eval/behaviour.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign">+</td><td>        &quot;manabot/eval/benchmark.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td>        &quot;manabot/eval/card_evaluation.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign">+</td><td>        &quot;manabot/eval/evaluation.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>        &quot;manabot/eval/game.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>        &quot;manabot/eval/match.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign">+</td><td>        &quot;manabot/eval/pairing.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>        &quot;manabot/eval/results.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>        &quot;manabot/eval/vector.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>        &quot;manabot/infra/config.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign">+</td><td>        &quot;manabot/policy/admission.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign">+</td><td>        &quot;manabot/policy/binding.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign">+</td><td>        &quot;manabot/policy/checkpoint.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign">+</td><td>        &quot;manabot/policy/prepare.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign">+</td><td>        &quot;manabot/policy/readings.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign">+</td><td>        &quot;manabot/policy/spans.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="124"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign">+</td><td>        &quot;manabot/recipes/tla_trophy_pools.py&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="125"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign">+</td><td>        &quot;manabot/sim/card_evidence.py&quot;,</td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="manabot/backends/torch/policy.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/policy.py:1134-1147</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1134"><td class="lf-ln lf-ln-single">1134</td><td>        objects = self._join_stack_sources(obs, objects)</td></tr>
-<tr class="lf-code-row" data-line="1135"><td class="lf-ln lf-ln-single">1135</td><td>        token_embedding = (</td></tr>
-<tr class="lf-code-row" data-line="1136"><td class="lf-ln lf-ln-single">1136</td><td>            self.semantic_cards.token_embedding</td></tr>
-<tr class="lf-code-row" data-line="1137"><td class="lf-ln lf-ln-single">1137</td><td>            if self.semantic_cards is not None and self.semantic_cards.records</td></tr>
-<tr class="lf-code-row" data-line="1138"><td class="lf-ln lf-ln-single">1138</td><td>            else None</td></tr>
-<tr class="lf-code-row" data-line="1139"><td class="lf-ln lf-ln-single">1139</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="1140"><td class="lf-ln lf-ln-single">1140</td><td>        objects = self.facts(obs.facts, objects, token_embedding, definitions)</td></tr>
-<tr class="lf-code-row" data-line="1141"><td class="lf-ln lf-ln-single">1141</td><td>        objects = self.shared_effects(</td></tr>
-<tr class="lf-code-row" data-line="1142"><td class="lf-ln lf-ln-single">1142</td><td>            obs.effects, objects, token_embedding, definitions</td></tr>
-<tr class="lf-code-row" data-line="1143"><td class="lf-ln lf-ln-single">1143</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="1144"><td class="lf-ln lf-ln-single">1144</td><td>        encoded_relations = self.continuation.encode_rows(</td></tr>
-<tr class="lf-code-row" data-line="1145"><td class="lf-ln lf-ln-single">1145</td><td>            obs, objects, lookup(obs.relation_rows)</td></tr>
-<tr class="lf-code-row" data-line="1146"><td class="lf-ln lf-ln-single">1146</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="1147"><td class="lf-ln lf-ln-single">1147</td><td>        relation_count = obs.relation_valid.sum(1, keepdim=True)</td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="manabot/infra/provenance.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/infra/provenance.py:76-98</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+    <div class="lf-codeblock" data-path="manabot/infra/provenance.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/infra/provenance.py:76-93</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="76"><td class="lf-ln lf-ln-single">76</td><td>@cache</td></tr>
 <tr class="lf-code-row" data-line="77"><td class="lf-ln lf-ln-single">77</td><td>def process_fingerprints() -&gt; dict[str, str | int]:</td></tr>
 <tr class="lf-code-row" data-line="78"><td class="lf-ln lf-ln-single">78</td><td>    &quot;&quot;&quot;Fingerprint the loaded engine and its process-wide catalog once.&quot;&quot;&quot;</td></tr>
@@ -1078,14 +935,109 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <tr class="lf-code-row" data-line="91"><td class="lf-ln lf-ln-single">91</td><td>        &quot;experience_content_hash&quot;: UNVERSIONED_CONTENT_HASH,</td></tr>
 <tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>        &quot;asset_manifest_hash&quot;: RECORDED_ASSET_MANIFEST_HASH,</td></tr>
 <tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td></td></tr>
+</tbody></table></div></div>
+    <p>Carry the existing expected environment through the evaluation launch. Use it to admit the source bundle, loaded catalog, and the exact corpus before calling <code>play_deals()</code>. A content digest attests to cards. Verify the build's rules source as well, using build provenance or a build from the verified tree, so the same catalog in a stale extension cannot qualify by itself.</p>
+    <p>I recommend a launch-level contract because both comparison clocks can share its matches. A batch callback currently receives only matches and an emitter. Verify the contract handoff in both a local Etude path and the lowered launch before choosing its transport. Keep computing the extension digest for the evidence record. Requiring identical extension binary bytes would exclude builds of the same sources across platforms.</p>
+  </div>
+</div>
+
+
+<h2>One trial through launch, failure, and recovery</h2>
+<ol>
+  <li><strong>Launch.</strong> Copy the template, choose the candidate settings and a preset, and pin <code>tla-v2</code> as the comparison. Etude records the source revision and learner lines. The evaluator seats each checkpoint against the digest-pinned opponents. The same four crossed games can support both clock views.</li>
+  <li><strong>Recover capacity.</strong> The older promotion trial records a two-slot L4 refusal and zero scored games. Recover its inputs and source from the original declaration and resume its learner lines if the provider supplies capacity. The standing recipe is already adopted. The direct comparison remains open.</li>
+  <li><strong>Recover scoring.</strong> A reordered corpus with the original manifest already fails before pairing. A worker running a different rules build should fail at the same boundary, before delivering outcomes. Restore the pinned input and verified build then retry, with completed matches, seed assignments, and pending keys preserved.</li>
+  <li><strong>Check the counterexamples.</strong> A rebuild on a different machine can change an extension's binary digest while compiling the same rules. A stale build can expose the same card catalog while running different rules. A heuristic archive can use the same opponent and a different policy precision. Treat the build and the scoring conditions as distinct facts and make both readable in their respective records.</li>
+</ol>
+<p><a href="https://github.com/loopflowstudio/manabot/blob/68810557954e32f5028d2eb3bb906e0b5b38556f/experiments/tla_w384l8_promotion.py">Archived trial declaration</a> · <a href="https://github.com/loopflowstudio/manabot/blob/e699c4fc8/experiments/reports/tla_w384l8_promotion.md">Archived capacity report</a></p>
+
+<h2>Findings</h2>
+<div class="lf-decision" data-decision-id="f1">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Bind worker admission to the declared scoring contract</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>The branch expanded the arena's identity and added worker-side input admission and result fingerprints. Compare the declared and running scorer before the worker can emit a result. Carry an expected value from the same <code>Environment</code> that Etude records, and use its corpus pin on the worker. Check source and build provenance separately from the loaded card digest. A boundary fixture should reject the mismatched worker before any scorer call, then accept a corrected worker with the same pending key. Include a same-catalog stale-rules case. Changing the key after results exist would strand reusable scores, so existing scored trials keep their recorded revision and identity.</p>
+  <div class="lf-codeblock" data-path="manabot/eval/tla_trophy_deals.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_trophy_deals.py:86-101</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="86"><td class="lf-ln lf-ln-single">86</td><td>def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -&gt; None:</td></tr>
+<tr class="lf-code-row" data-line="87"><td class="lf-ln lf-ln-single">87</td><td>    corpus_sha256 = corpus_input().sha256</td></tr>
+<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>    pools = read_playable_pools(corpus_path(), corpus_sha256, &quot;held_out&quot;)</td></tr>
+<tr class="lf-code-row" data-line="89"><td class="lf-ln lf-ln-single">89</td><td>    fingerprints = process_fingerprints()</td></tr>
+<tr class="lf-code-row" data-line="90"><td class="lf-ln lf-ln-single">90</td><td></td></tr>
+<tr class="lf-code-row" data-line="91"><td class="lf-ln lf-ln-single">91</td><td>    def pairing_spec(match: Match[Deal]) -&gt; PairingSpec:</td></tr>
+<tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>        return held_out_pairing(</td></tr>
+<tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>            Deal.model_validate(match.config), pools, corpus_sha256, arena=ARENA</td></tr>
+<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td>        )</td></tr>
 <tr class="lf-code-row" data-line="95"><td class="lf-ln lf-ln-single">95</td><td></td></tr>
-<tr class="lf-code-row" data-line="96"><td class="lf-ln lf-ln-single">96</td><td>@cache</td></tr>
-<tr class="lf-code-row" data-line="97"><td class="lf-ln lf-ln-single">97</td><td>def arena_source_sha256() -&gt; str:</td></tr>
-<tr class="lf-code-row" data-line="98"><td class="lf-ln lf-ln-single">98</td><td>    return source_bundle_sha256((REPO_ROOT / &quot;manabot&quot;).rglob(&quot;*.py&quot;))</td></tr>
+<tr class="lf-code-row" data-line="96"><td class="lf-ln lf-ln-single">96</td><td>    def emit_result(match: Match[Deal], result: Tables | Result | Exception) -&gt; None:</td></tr>
+<tr class="lf-code-row" data-line="97"><td class="lf-ln lf-ln-single">97</td><td>        if isinstance(result, Result):</td></tr>
+<tr class="lf-code-row" data-line="98"><td class="lf-ln lf-ln-single">98</td><td>            result = replace(result, execution={**result.execution, **fingerprints})</td></tr>
+<tr class="lf-code-row" data-line="99"><td class="lf-ln lf-ln-single">99</td><td>        emit(match, result)</td></tr>
+<tr class="lf-code-row" data-line="100"><td class="lf-ln lf-ln-single">100</td><td></td></tr>
+<tr class="lf-code-row" data-line="101"><td class="lf-ln lf-ln-single">101</td><td>    play_deals(matches, emit_result, pairing_spec)</td></tr>
 </tbody></table></div></div>
 </div>
-  <div data-choice="f2" data-label="Cover policy execution with the scoring source boundary">
+  <div data-choice="f1" data-label="Bind worker admission to the declared scoring contract">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f2">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Identify the precision on historical heuristic overlays</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>The branch owns the rule deciding which archived evidence appears in the panel. The retained MEDIUM declarations at <code>19cf5408d24b</code> explicitly score in bf16, while the standing candidate's <code>held_out_deal(index)</code> resolves to float32. The generated title only identifies source-tournament context and seed coverage. Keep the archives readable as context and visibly attribute precision to the candidate and archive. Carry that fact in the archive record alongside heuristic version, sourced from its frozen declaration. Reserve like-for-like interpretations for known matching scoring conditions. I passed over changing the default scorer to bf16 for the sake of the overlay because that would change the games and their reuse keys. Fresh head-to-head comparisons already place both checkpoints in the same pairing.</p>
+  <div class="lf-codeblock" data-path="manabot/recipes/tla_trophy_cohort.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/recipes/tla_trophy_cohort.py:378-384</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -369,9 +375,12 @@ LARGE_40902 = ControlRun(</td></tr>
+<tr class="lf-add lf-code-row" data-line="378"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">378</td><td class="lf-sign">+</td><td>V2_MEDIUM_HEURISTIC = HeuristicEvaluation(</td></tr>
+<tr class="lf-add lf-code-row" data-line="379"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">379</td><td class="lf-sign">+</td><td>    version=&quot;native-v4&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="380"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">380</td><td class="lf-sign">+</td><td>    tournaments=(</td></tr>
+<tr class="lf-add lf-code-row" data-line="381"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">381</td><td class="lf-sign">+</td><td>        &quot;tla-bf16-held-out-32-screen-ep2&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="382"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">382</td><td class="lf-sign">+</td><td>        &quot;tla-bf16-held-out-extra-128-screen-ep2-u400&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="383"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">383</td><td class="lf-sign">+</td><td>    ),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="375" data-line="384"><td class="lf-ln lf-ln-old">375</td><td class="lf-ln lf-ln-new">384</td><td class="lf-sign"> </td><td>)</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -381,7 +390,7 @@ V2_MEDIUM_40901 = ControlRun(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="381" data-line="390"><td class="lf-ln lf-ln-old">381</td><td class="lf-ln lf-ln-new">390</td><td class="lf-sign"> </td><td>    commit=&quot;19cf5408d24b&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="382" data-line="391"><td class="lf-ln lf-ln-old">382</td><td class="lf-ln lf-ln-new">391</td><td class="lf-sign"> </td><td>    machine=&quot;Colab L4&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="383" data-line="392"><td class="lf-ln lf-ln-old">383</td><td class="lf-ln lf-ln-new">392</td><td class="lf-sign"> </td><td>    slots=2,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="384"><td class="lf-ln lf-ln-old">384</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    heuristic_tournaments=V2_MEDIUM_HEURISTIC_TOURNAMENTS,</td></tr>
+</tbody></table></div></div>
+  <div class="lf-codeblock" data-path="experiments/tla_aligned_bf16.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_aligned_bf16.py:50-56</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="50"><td class="lf-ln lf-ln-single">50</td><td>if TYPE_CHECKING:</td></tr>
+<tr class="lf-code-row" data-line="51"><td class="lf-ln lf-ln-single">51</td><td>    from manabot.training.loops.self_play import SelfPlay</td></tr>
+<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td></td></tr>
+<tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td></td></tr>
+<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>EVAL_PRECISION: EvalPrecision = &quot;bf16&quot;</td></tr>
+<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td>HEURISTIC_VERSION = &quot;native-v4&quot;</td></tr>
+<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td></td></tr>
+</tbody></table></div></div>
+  <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:309-325</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="309"><td class="lf-ln lf-ln-single">309</td><td>    heuristic_title = &quot;Score against the heuristic&quot;</td></tr>
+<tr class="lf-code-row" data-line="310"><td class="lf-ln lf-ln-single">310</td><td>    if any(item.tournaments for item in include):</td></tr>
+<tr class="lf-code-row" data-line="311"><td class="lf-ln lf-ln-single">311</td><td>        heuristic_title += &quot; (source-tournament context, all scored seeds)&quot;</td></tr>
+<tr class="lf-code-row" data-line="312"><td class="lf-ln lf-ln-single">312</td><td>    if omitted:</td></tr>
+<tr class="lf-code-row" data-line="313"><td class="lf-ln lf-ln-single">313</td><td>        heuristic_title += (</td></tr>
+<tr class="lf-code-row" data-line="314"><td class="lf-ln lf-ln-single">314</td><td>            f&quot; (no {HEURISTIC_VERSION} evaluation for {&#39;, &#39;.join(omitted)})&quot;</td></tr>
+<tr class="lf-code-row" data-line="315"><td class="lf-ln lf-ln-single">315</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="316"><td class="lf-ln lf-ln-single">316</td><td>    if collisions:</td></tr>
+<tr class="lf-code-row" data-line="317"><td class="lf-ln lf-ln-single">317</td><td>        heuristic_title += f&quot; (duplicate tournament names omit {&#39;, &#39;.join(collisions)})&quot;</td></tr>
+<tr class="lf-code-row" data-line="318"><td class="lf-ln lf-ln-single">318</td><td>    heuristic = (</td></tr>
+<tr class="lf-code-row" data-line="319"><td class="lf-ln lf-ln-single">319</td><td>        Matches(tag=heuristic_tag),</td></tr>
+<tr class="lf-code-row" data-line="320"><td class="lf-ln lf-ln-single">320</td><td>        *(</td></tr>
+<tr class="lf-code-row" data-line="321"><td class="lf-ln lf-ln-single">321</td><td>            Matches(tournament=tournament)</td></tr>
+<tr class="lf-code-row" data-line="322"><td class="lf-ln lf-ln-single">322</td><td>            for item in include</td></tr>
+<tr class="lf-code-row" data-line="323"><td class="lf-ln lf-ln-single">323</td><td>            for tournament in item.tournaments</td></tr>
+<tr class="lf-code-row" data-line="324"><td class="lf-ln lf-ln-single">324</td><td>        ),</td></tr>
+<tr class="lf-code-row" data-line="325"><td class="lf-ln lf-ln-single">325</td><td>    )</td></tr>
+</tbody></table></div></div>
+</div>
+  <div data-choice="f2" data-label="Identify the precision on historical heuristic overlays">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1095,50 +1047,14 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Expose collisions with the candidate&#39;s own heuristic tournaments</span>
+    <span class="lf-decision-title">Publish the standing recipe described by the ledger</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>The branch names collisions among included archives. In an offline report, an included control and the candidate each recorded <code>tla-v2-medium-epochs-2-heuristic</code>. The title offered source-tournament context, but the assembled chart held only the candidate learner line. Apply the same omission rule to the candidate's declared heuristic family and its endpoint. Derive their names from the scheduler's naming rule and check the rendered report with both sources. Preserve the control's exact head-to-head pins. Full qualification of arbitrary historical tournament selections belongs in Etude.</p>
-  <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:286-320</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="286"><td class="lf-ln lf-ln-single">286</td><td>    # Etude resolves tournaments by name across included experiments.</td></tr>
-<tr class="lf-code-row" data-line="287"><td class="lf-ln lf-ln-single">287</td><td>    include: list[Include] = []</td></tr>
-<tr class="lf-code-row" data-line="288"><td class="lf-ln lf-ln-single">288</td><td>    selected_tournaments: set[str] = set()</td></tr>
-<tr class="lf-code-row" data-line="289"><td class="lf-ln lf-ln-single">289</td><td>    collisions: list[str] = []</td></tr>
-<tr class="lf-code-row" data-line="290"><td class="lf-ln lf-ln-single">290</td><td>    for experiment, jobs in jobs_by_experiment.items():</td></tr>
-<tr class="lf-code-row" data-line="291"><td class="lf-ln lf-ln-single">291</td><td>        tournaments = tournaments_by_experiment[experiment]</td></tr>
-<tr class="lf-code-row" data-line="292"><td class="lf-ln lf-ln-single">292</td><td>        collisions.extend(</td></tr>
-<tr class="lf-code-row" data-line="293"><td class="lf-ln lf-ln-single">293</td><td>            f&quot;{experiment}/{name}&quot;</td></tr>
-<tr class="lf-code-row" data-line="294"><td class="lf-ln lf-ln-single">294</td><td>            for name in sorted(tournaments &amp; selected_tournaments)</td></tr>
-<tr class="lf-code-row" data-line="295"><td class="lf-ln lf-ln-single">295</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="296"><td class="lf-ln lf-ln-single">296</td><td>        include.append(</td></tr>
-<tr class="lf-code-row" data-line="297"><td class="lf-ln lf-ln-single">297</td><td>            Include(</td></tr>
-<tr class="lf-code-row" data-line="298"><td class="lf-ln lf-ln-single">298</td><td>                experiment=experiment,</td></tr>
-<tr class="lf-code-row" data-line="299"><td class="lf-ln lf-ln-single">299</td><td>                jobs=tuple(sorted(jobs)),</td></tr>
-<tr class="lf-code-row" data-line="300"><td class="lf-ln lf-ln-single">300</td><td>                tournaments=tuple(sorted(tournaments - selected_tournaments)),</td></tr>
-<tr class="lf-code-row" data-line="301"><td class="lf-ln lf-ln-single">301</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="302"><td class="lf-ln lf-ln-single">302</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="303"><td class="lf-ln lf-ln-single">303</td><td>        selected_tournaments.update(tournaments)</td></tr>
-<tr class="lf-code-row" data-line="304"><td class="lf-ln lf-ln-single">304</td><td>    heuristic_title = &quot;Score against the heuristic&quot;</td></tr>
-<tr class="lf-code-row" data-line="305"><td class="lf-ln lf-ln-single">305</td><td>    if selected_tournaments:</td></tr>
-<tr class="lf-code-row" data-line="306"><td class="lf-ln lf-ln-single">306</td><td>        heuristic_title += &quot; (source-tournament context, all scored seeds)&quot;</td></tr>
-<tr class="lf-code-row" data-line="307"><td class="lf-ln lf-ln-single">307</td><td>    if omitted:</td></tr>
-<tr class="lf-code-row" data-line="308"><td class="lf-ln lf-ln-single">308</td><td>        heuristic_title += (</td></tr>
-<tr class="lf-code-row" data-line="309"><td class="lf-ln lf-ln-single">309</td><td>            f&quot; (no {HEURISTIC_VERSION} evaluation for {&#39;, &#39;.join(omitted)})&quot;</td></tr>
-<tr class="lf-code-row" data-line="310"><td class="lf-ln lf-ln-single">310</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="311"><td class="lf-ln lf-ln-single">311</td><td>    if collisions:</td></tr>
-<tr class="lf-code-row" data-line="312"><td class="lf-ln lf-ln-single">312</td><td>        heuristic_title += f&quot; (duplicate tournament names omit {&#39;, &#39;.join(collisions)})&quot;</td></tr>
-<tr class="lf-code-row" data-line="313"><td class="lf-ln lf-ln-single">313</td><td>    heuristic = (</td></tr>
-<tr class="lf-code-row" data-line="314"><td class="lf-ln lf-ln-single">314</td><td>        Matches(tag=family_tag(version, preset, name, &quot;heuristic&quot;)),</td></tr>
-<tr class="lf-code-row" data-line="315"><td class="lf-ln lf-ln-single">315</td><td>        *(</td></tr>
-<tr class="lf-code-row" data-line="316"><td class="lf-ln lf-ln-single">316</td><td>            Matches(tournament=tournament)</td></tr>
-<tr class="lf-code-row" data-line="317"><td class="lf-ln lf-ln-single">317</td><td>            for item in include</td></tr>
-<tr class="lf-code-row" data-line="318"><td class="lf-ln lf-ln-single">318</td><td>            for tournament in item.tournaments</td></tr>
-<tr class="lf-code-row" data-line="319"><td class="lf-ln lf-ln-single">319</td><td>        ),</td></tr>
-<tr class="lf-code-row" data-line="320"><td class="lf-ln lf-ln-single">320</td><td>    )</td></tr>
-</tbody></table></div></div>
+  <p>Replace the hold summary at publication with the one-epoch <code>tla-v3</code> recipe, the retained <code>tla-v2</code> comparison, and the pending direct score and full-run guards. Link the archived declaration and capacity report at their revisions. Attribute the completed stabilizer figures to the Task brief while PR #691 contains the interim result.</p>
+  <p><a href="https://github.com/loopflowstudio/manabot/pull/697">Promotion PR</a> · <a href="https://github.com/loopflowstudio/manabot/pull/691">Interim stabilizer report</a></p>
 </div>
-  <div data-choice="f3" data-label="Expose collisions with the candidate&#39;s own heuristic tournaments">
+  <div data-choice="f3" data-label="Publish the standing recipe described by the ledger">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1148,14 +1064,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Publish the recipe that the branch actually selects</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">Select exact archived learner lines in Etude</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p>At publication, describe the one-epoch <code>tla-v3</code> recipe, retained <code>tla-v2</code> comparison, and pending direct score and full-run guards. Link the archived declaration and capacity result, including the ledger's precision correction. PR #691 still holds the interim stabilizer report. Attribute the completed figures to the Task brief until their receipt is published.</p>
-  <p><a href="https://github.com/loopflowstudio/manabot/pull/697">Promotion PR</a> · <a href="https://github.com/loopflowstudio/manabot/pull/691">Interim stabilizer report</a></p>
+  <p>Etude's report API and aggregator need to carry experiment, tournament, and learner line as one selection. That mechanism is outside the branch diff. A qualified selector could keep same-name tournaments and choose the exact pinned learners. Current head-to-head pins already identify checkpoint artifacts precisely.</p>
 </div>
-  <div data-choice="f4" data-label="Publish the recipe that the branch actually selects">
+  <div data-choice="f4" data-label="Select exact archived learner lines in Etude">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1165,29 +1080,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Select archived learner lines by qualified tournament in Etude</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>Exact historical overlays need Etude's report API and aggregation to carry experiment, tournament, and learner line together. The branch does not edit that SDK mechanism. A qualified selection can retain both archives with the same tournament name and select just the pinned learners. The pinned head-to-head already selects exact checkpoint artifacts.</p>
-</div>
-  <div data-choice="f5" data-label="Select archived learner lines by qualified tournament in Etude">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
     <span class="lf-decision-title">Preserve saved defaults in MTG-629</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p>MTG-629 owns the library-wide default change and saved-config migration. This recipe sets QK-RMSNorm and policy logit z-loss explicitly.</p>
+  <p>Open Task MTG-629 owns the library-wide default change and saved-config migration. The standing recipe sets QK-RMSNorm and policy logit z-loss explicitly.</p>
 </div>
-  <div data-choice="f6" data-label="Preserve saved defaults in MTG-629">
+  <div data-choice="f5" data-label="Preserve saved defaults in MTG-629">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1197,12 +1096,12 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <h2>Questions</h2>
 <ol>
-  <li><div data-question="q1" data-label="Portable scoring"><p>Should local and rented evaluations pool whenever their recorded scoring contracts agree, or should strength claims require a fixed inference backend as well as a fixed precision?</p><textarea></textarea></div></li>
-  <li><div data-question="q2" data-label="Heuristic context"><p>When Etude can select exact learner lines, should the default chart show only the frozen controls or also offer whole-tournament context?</p><textarea></textarea></div></li>
+  <li><div data-question="q1" data-label="Scoring across backends"><p>Should scores from local and rented workers share a result set when verified source and precision agree, or should a strength claim use a fixed inference backend?</p><textarea></textarea></div></li>
+  <li><div data-question="q2" data-label="Heuristic context"><p>Once Etude can select exact learner lines, should the default chart retain the whole archived tournament as context or show only pinned runs scored under matching conditions?</p><textarea></textarea></div></li>
   <li><div data-question="q3" data-label="Next comparison"><p>Should the first <code>w384l8</code> comparison roster use the archived two-seed trial if recovered, or a separately declared verification?</p><textarea></textarea></div></li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-628"},"directory":"/Users/jack/src/manabot.mtg-628-promote-w384l8-with","base":"1549f0bed","head":"c47bd0c9f","path":"scratch/concept-review.html","build_id":"ef1e69bcfb67e632","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-628"},"directory":"/Users/jack/src/manabot.mtg-628-promote-w384l8-with","base":"1549f0bed","head":"60cf3e1c6","path":"scratch/concept-review.html","build_id":"3cc2bec73c950272","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
