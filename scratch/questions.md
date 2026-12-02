@@ -100,3 +100,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     `plan` shows each check's required tests and modules (2a); a slot writer error
     leaves every game, setup and seed unchanged (3a, not per-slot partial success).
     All three are Pass 13.
+28. **Tenth concept review** (`4cb7b805f`): card manifest, bucket and nextest
+    configuration edits require the affected roots' mounted modules, checked against
+    Cargo's active target source (1a, not leaving it to CI); mixed passes build the
+    extension after Rust passes, right before pytest (2a); a rejected slot load
+    preserves games, rows and step outcomes together (3a). All three are Pass 14.
