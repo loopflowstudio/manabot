@@ -3,10 +3,15 @@ extends: builtin
 ---
 ## In this repository
 
+Trace the operations a downstream caller needs across the process boundary.
 Check hot paths for throughput, cache and memory ownership, thread safety,
-statistical validity and composability. When the execution model changes,
-revisit the wrappers, caps and batch layouts it justified. Trace a downstream
-caller across the process boundary to see which operations it still needs.
+statistical validity and composability. Revisit wrappers, caps and batch
+layouts when their execution model changes.
+
+Before adding history to a policy input, walk two successive decisions from
+the viewer's seat using only the observations the policy already receives.
+Which public choice, or detail of the board when it was made, disappears
+between them? Use that example to decide what extra history to capture.
 
 Model Comprehensive Rules state directly. Before splitting a format into types,
 apply its rules to the same deck with and without a known pool. Pass the pool

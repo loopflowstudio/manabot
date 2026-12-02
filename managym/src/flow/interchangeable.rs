@@ -1317,7 +1317,9 @@ impl<'a> ReferenceCensus<'a> {
                 self.walk_activated_ability_on_stack(ability);
                 self.mark_opt_object(*source_after_cost);
             }
-            FrameCompletion::Frame(frame) => self.walk_effect_frame(frame),
+            FrameCompletion::Frame(frame) | FrameCompletion::ResolutionPayment(frame) => {
+                self.walk_effect_frame(frame)
+            }
             FrameCompletion::Event { event, frame } => {
                 self.walk_game_event(event);
                 self.walk_effect_frame(frame);

@@ -128,6 +128,8 @@ pub enum FrameCompletion {
     ManaOutput(Box<PendingManaOutput>),
     /// An iteration child returns to its interrupted scope.
     Frame(Box<EffectFrame>),
+    /// Publish the resolution payment after its sacrifice batch and any followups.
+    ResolutionPayment(Box<EffectFrame>),
     /// Announce a completed rules operation before resuming its caller.
     /// Keyword events happen after every selection and ordering choice.
     Event {
@@ -156,7 +158,9 @@ impl FrameCompletion {
         match self {
             Self::Continue => *self = completion,
             Self::StateBased { next } => next.then(completion),
-            Self::Frame(frame) | Self::Event { frame, .. } => frame.completion.then(completion),
+            Self::Frame(frame) | Self::ResolutionPayment(frame) | Self::Event { frame, .. } => {
+                frame.completion.then(completion)
+            }
             Self::Decision(caller) => caller.frame.completion.then(completion),
             Self::ManaOutput(output) => output.caller.completion.then(completion),
             _ => panic!("rule continuation must return to its caller"),
@@ -1012,7 +1016,50 @@ pub enum Decision {
     },
 }
 
+/// The branch a retained instruction can run on when its choice completes.
+pub(crate) enum DecisionBranch {
+    Chosen,
+    Selected,
+    NoneSelected,
+    Paid,
+    Declined,
+    Accepted,
+    Mode(usize),
+}
+
 impl Decision {
+    /// Work moved out of the resolution queue while this decision is pending.
+    /// Saved decisions in a mana caller chain list their own instructions.
+    pub(crate) fn instructions(&self) -> impl Iterator<Item = (DecisionBranch, &[Effect])> {
+        use DecisionBranch::*;
+
+        (0..).map_while(move |index| {
+            let branch: (DecisionBranch, &[Effect]) = match (self, index) {
+                (Self::ChooseObject { effect, .. }, 0) => (Chosen, std::slice::from_ref(effect)),
+                (
+                    Self::SelectCards { effects, .. }
+                    | Self::OpponentSplitsRevealed { effects, .. },
+                    0,
+                ) => (Selected, effects),
+                (Self::SelectCards { if_declined, .. }, 1) => (NoneSelected, if_declined),
+                (Self::EachPlayerMay { effects, .. }, 0) => (Accepted, effects),
+                (Self::Payment(progress) | Self::Behold(progress), 0) => (Paid, &progress.if_paid),
+                (Self::Payment(progress) | Self::Behold(progress), 1) => {
+                    (Declined, &progress.if_declined)
+                }
+                (Self::ChoosePaymentX { if_paid, .. }, 0) => (Paid, if_paid),
+                (Self::ManaSpend { completion, .. }, 0) => match completion.as_ref() {
+                    SpendCompletion::Resolution(progress) => (Paid, &progress.if_paid),
+                    _ => return None,
+                },
+                (Self::CastDuringResolution { offer, .. }, 0) => (Declined, &offer.if_none_cast),
+                (Self::Modal { modes, .. }, index) => (Mode(index), modes.get(index)?),
+                _ => return None,
+            };
+            Some(branch)
+        })
+    }
+
     pub fn player(&self) -> PlayerId {
         match self {
             Decision::Payment(payment) | Decision::Behold(payment) => payment.player,
@@ -1168,11 +1215,17 @@ impl SuspendedResolution {
     /// Walk the complete caller chain, outermost first. Projection and private
     /// inspection use this same order across both child scopes and mana costs.
     pub(crate) fn continuation(&self) -> Vec<ResolutionRef<'_>> {
+        let mut chain = Vec::new();
+        self.append_continuation(&mut chain);
+        chain
+    }
+
+    pub(crate) fn append_continuation<'a>(&'a self, chain: &mut Vec<ResolutionRef<'a>>) {
         fn completion_chain<'a>(completion: &'a FrameCompletion, out: &mut Vec<ResolutionRef<'a>>) {
             match completion {
-                FrameCompletion::Frame(parent) | FrameCompletion::Event { frame: parent, .. } => {
-                    frame_chain(parent, out)
-                }
+                FrameCompletion::Frame(parent)
+                | FrameCompletion::ResolutionPayment(parent)
+                | FrameCompletion::Event { frame: parent, .. } => frame_chain(parent, out),
                 FrameCompletion::Decision(caller)
                 | FrameCompletion::DiscardDuringResolution(caller) => {
                     frame_chain(&caller.frame, out);
@@ -1219,10 +1272,8 @@ impl SuspendedResolution {
             }
             out.push(ResolutionRef::Decision(decision));
         }
-        let mut chain = Vec::new();
-        frame_chain(&self.frame, &mut chain);
-        decision_chain(&self.decision, &mut chain);
-        chain
+        frame_chain(&self.frame, chain);
+        decision_chain(&self.decision, chain);
     }
 
     /// A child's chooser does not end the retained caller's inspection rights.
@@ -1543,6 +1594,13 @@ impl Game {
                         frame = *parent;
                         continue;
                     }
+                    FrameCompletion::ResolutionPayment(parent) => {
+                        if !matches!(parent.completion, FrameCompletion::TurnFaceUp(_)) {
+                            self.record_public_resolution_payment(frame.controller, &frame.spent);
+                        }
+                        frame = *parent;
+                        continue;
+                    }
                     FrameCompletion::Decision(caller) => {
                         *self.state.suspended_decision_mut() = Some(*caller);
                         return Ok(());
@@ -1611,21 +1669,19 @@ impl Game {
                         {
                             ability.source_object = source;
                         }
-                        self.emit_permanents_targeted(
-                            &ability.targets,
-                            Target::StackAbility(ability.id),
-                            ability.controller,
-                        );
+                        let target = Target::StackAbility(ability.id);
+                        let controller = ability.controller;
+                        self.emit_permanents_targeted(&ability.targets, target, controller);
                         let loyalty = ability.loyalty_change.map(|change| {
                             GameEvent::LoyaltyAbilityActivated {
-                                player: ability.controller,
+                                player: controller,
                                 source_object: ability.source_object,
                                 counters_removed: (-change).max(0) as u32,
                             }
                         });
                         let cycled = cycling.then_some(GameEvent::CardCycled {
                             object: ability.source_object,
-                            player: ability.controller,
+                            player: controller,
                         });
                         let ability =
                             crate::state::stack_object::StackObject::ActivatedAbility(ability);
@@ -1639,6 +1695,7 @@ impl Game {
                             self.emit_trigger_event(event);
                         }
                         self.complete_announcement(Announcement::Ability);
+                        self.record_public_stack(controller, target);
                     }
                     FrameCompletion::TurnFaceUp(object) => {
                         if self.state.permanent_of(object).is_some() {
@@ -1869,6 +1926,10 @@ impl Game {
                 frame.this_way = moved
                     .filter(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Graveyard))
                     .collect();
+                // A pending order choice resumes with the same surveilled cards.
+                if let FrameCompletion::Decision(caller) = &mut frame.completion {
+                    caller.frame.this_way = std::mem::take(&mut frame.this_way);
+                }
             }
             EventBinding::Milled => {
                 frame.this_way = moved
@@ -3240,7 +3301,7 @@ impl Game {
             (
                 Decision::Scry {
                     player,
-                    looked: _,
+                    looked,
                     remaining,
                     top,
                     bottom,
@@ -3270,6 +3331,12 @@ impl Game {
                     }
                     self.put_on_top_of_library(*player, top);
                     self.remember_library_objects(*player, bottom);
+                    self.record_public_choice(
+                        *player,
+                        crate::agent::public_facts::PublicChoice::Scried,
+                        looked.len() as u32,
+                        bottom.len() as u32,
+                    );
                     self.run_frame(suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -4331,6 +4398,7 @@ impl Game {
             )
         });
         let batch = self.event_batch(EventBinding::Surveil, events);
+        self.stage_public_surveil(*player, looked.len() as u32, graveyard.len() as u32);
         looked.retain(|object| !graveyard.contains(object));
         // A single kept card is already in order. The batch shifts its known
         // position when the selected cards actually leave the library.

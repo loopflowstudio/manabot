@@ -43,12 +43,16 @@ that seat could see. See the
 for options, costs, interrupted games and replay.
 
 Decision memory is also opt-in: construct `Env` or `VectorEnv` with
-`decision_memory=True` to retain viewer-safe past decisions. The training
+`decision_memory=True` to retain past decisions. The training
 wrappers derive this choice from positive observation record capacity; disabling
 it leaves empty logs and skips capture. `decision_memory_include_own=True` enables
 both capture and own-seat records. Search clones retain the existing log without
 recording hypothetical choices. Saved diagnostic inputs retain the setting;
 older inputs with no setting keep their original enabled behavior on replay.
+An opponent's recorded priority pass can disclose that the engine offered a
+decision, which depends on private legality. The internal public fact log
+records both explicit and automatic passes for consumers that need public
+history.
 
 ## Play in the browser
 
@@ -1062,9 +1066,12 @@ pre-move subjects after replacement choices and before any batch member leaves;
 trigger placement still waits for resolution. The policy input projects the
 retained program, results, completion and proposals through fact-kind 14 as bare
 name/value facts, with viewer-safe reference slots in relation kind 10; a frame
-that retains nothing emits no occurrence. Academy's pending-resolution summary
-and LLM text are rendered by the same walk only through `describe_effect_execution`
-(decision context and capture), never by a policy observation.
+that retains nothing emits no occurrence. Each frame that reads a departed
+object carries its last-known snapshot. Catalog-matched copies use a
+definition reference and ordered exceptions. Decision context and capture
+render text with the same projection.
+See [relations and facts](../docs/observation-and-model.md#relations-and-facts)
+for the token and text encodings.
 
 A permanent's `damaged_permanents` lists the live permanents it dealt damage
 to this turn. Multiple hits on one recipient give one entry. Either permanent

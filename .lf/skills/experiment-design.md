@@ -15,8 +15,12 @@ Design the smallest experiment that answers the question.
    question, what is measured against what, the strongest confound and a cost
    cap—and commit it before any scored run. Name the control, the matching
    clock (learner decisions, hours or dollars), independent training seeds
-   and paired evaluation deals. State the open decision, which results would
-   favor each option and what you expect. Leave the verdict until scoring.
+   and paired evaluation deals. State the open decision and which results
+   would favor each option, including what would justify the candidate's
+   cost. Write your prediction separately and leave the verdict until scoring.
+   If a signal matters at rare tactical decisions, define those positions
+   before scoring and report performance there alongside the overall metric.
+   Use game outcomes for claims about win rate.
 4. Keep the experiment to its Python module at a commit: `training_jobs()`,
    `eval_jobs(state)` and `report()`, using recipes from
    `manabot.recipes.builders` launched through Etude. For joint training,

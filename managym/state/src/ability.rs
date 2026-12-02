@@ -168,7 +168,7 @@ impl<'a> TriggerRule<'a> {
     }
 
     pub fn reads(self, read: ContextRead) -> bool {
-        self.effects.iter().any(|effect| effect.reads(read))
+        read.in_effects(self.effects)
             || self
                 .intervening_if
                 .is_some_and(|condition| condition.reads(read))
@@ -708,6 +708,7 @@ impl CompareOp {
         }
     }
 }
+/// A fact a rules program reads from its resolving context.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ContextRead {
     SourcePower,
@@ -720,6 +721,12 @@ pub enum ContextRead {
     SourceLki,
     /// Batch objects bound onto the trigger's `remembered` set ("those creatures").
     Remembered,
+}
+
+impl ContextRead {
+    pub fn in_effects<'a>(self, effects: impl IntoIterator<Item = &'a Effect>) -> bool {
+        effects.into_iter().any(|effect| effect.reads(self))
+    }
 }
 
 impl Condition {

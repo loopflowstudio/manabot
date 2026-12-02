@@ -1420,7 +1420,9 @@ impl Game {
         rebinding: &Rebinding<'_>,
     ) {
         match completion {
-            FrameCompletion::Frame(parent) | FrameCompletion::Event { frame: parent, .. } => {
+            FrameCompletion::Frame(parent)
+            | FrameCompletion::ResolutionPayment(parent)
+            | FrameCompletion::Event { frame: parent, .. } => {
                 self.rebind_frame_selection(parent, rebinding)
             }
             FrameCompletion::Decision(parent)

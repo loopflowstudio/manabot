@@ -142,3 +142,5 @@
 - Decision code: obligation 26 is renamed `EACH_PLAYER_CHOOSES` and covers every walk turn. Code 20 (keep) is retired. The heuristic treats 26 as `SelectForLoss`, so on Destined Confrontation the heuristic keeps its *least* valuable creatures. Accepted; this is a heuristic-only weakness.
 - After a pick, if no remaining candidate fits the power budget, the turn is not closed early: Decline is the only action left, and `skip_trivial` takes it.
 - The CR 608.2h lock on dynamic quantities and costs is deferred to a follow-up. The steer of 2026-12-02 said: no new scope, finish 12c-ii and 12d only.
+
+- The main sync records public resolution payments after any retained sacrifice batch and its followups. A surveil with a subsequent library order carries the graveyard results through that choice and publishes the counts at completion.
