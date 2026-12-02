@@ -954,7 +954,7 @@ def test_plan_preview_shows_commands_and_rust_requirements(
         {
             "commands": [{"cwd": "managym", "argv": list(rules_check.command().argv)}],
             "features": [],
-            "required_tests": [],
+            "required_tests": {},
         },
         {
             "commands": [{"cwd": "managym", "argv": list(card.command().argv)}],
