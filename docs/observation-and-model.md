@@ -1069,6 +1069,32 @@ Equivalent units and permutations of a single forced payment need no choice.
 Submitting a spending Command commits that unit; replay, forks and stale
 rejection use the same authority as other decisions.
 
+Each continuation frame that reads a departed permanent or spell writes its
+own `pre-event object` reference (relation kind 10) and last-known
+characteristics. A frame records a given object once, even if several
+instructions read it. A current object with the same characteristics uses
+`snapshot: current characteristics`. Decision context and capture render the
+same frame-local information in text. A receipt keeps each `paid by` reference
+and its contribution. The payer's last-known characteristics accompany the
+receipt when the frame's program reads the objects that paid, as Ayli does
+when it reads a sacrificed creature's toughness. A resolution frame checks
+its remaining queue, iteration and pending choice for these reads. A payment
+made during resolution has its own receipt for the choice. Its branches
+read paid objects from the resolving spell or ability's receipt.
+
+A departed or pending copy can reference the shown catalog row, the copied
+source's row, or its back face when that row and the inherited exceptions
+reproduce its printed characteristics and face relationship. The program
+writes `copy definition` unless `pre-event object` already references that
+row, and `copy front face` when the back face is up. A meld-result row can
+match. Face-down forms, single-faced copies of double-faced cards and other
+forms without a match write the full definition.
+
+`copy exceptions` lists the remaining modifications in application order.
+A catalog row takes inherited exceptions followed by pending creation
+exceptions. A full definition already includes the inherited modifications
+and takes only pending ones. An empty list is omitted.
+
 Fact rows carry source, duration and timestamp rank. Every timestamp and
 order rank (permanent, fact, effect) is a `rank` column, which a fresh model
 divides by 128, independent of fact and effect capacity

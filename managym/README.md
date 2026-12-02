@@ -1044,9 +1044,12 @@ pre-move subjects after replacement choices and before any batch member leaves;
 trigger placement still waits for resolution. The policy input projects the
 retained program, results, completion and proposals through fact-kind 14 as bare
 name/value facts, with viewer-safe reference slots in relation kind 10; a frame
-that retains nothing emits no occurrence. Academy's pending-resolution summary
-and LLM text are rendered by the same walk only through `describe_effect_execution`
-(decision context and capture), never by a policy observation.
+that retains nothing emits no occurrence. Each frame that reads a departed
+object carries its last-known snapshot. Catalog-matched copies use a
+definition reference and ordered exceptions. Decision context and capture
+render text with the same projection.
+See [relations and facts](../docs/observation-and-model.md#relations-and-facts)
+for the token and text encodings.
 
 A permanent's `damaged_permanents` lists the live permanents it dealt damage
 to this turn. Multiple hits on one recipient give one entry. Either permanent

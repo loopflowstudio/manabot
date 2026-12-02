@@ -5,6 +5,7 @@ use crate::support::{
     play::{activate, offers_ability, select_card, settle},
 };
 use managym::agent::observation::Observation;
+use managym::cards::tokens::{name_value, TokenKind};
 use managym::state::{
     effect::Modification, game_object::PlayerId, player::ManaPayment, zone::ZoneType,
 };
@@ -37,6 +38,7 @@ fn ayli_gains_the_last_known_toughness_of_the_sacrificed_creature() {
             );
         }
         let card = card_of(&s, ogre);
+        let definition = s.game().state[card].definition_id.0;
         let ayli_card = card_of(&s, ayli);
         activate(&mut s, ayli, 0);
         assert!(!offered_cards(&s).contains(&ayli_card), "another creature");
@@ -48,7 +50,31 @@ fn ayli_gains_the_last_known_toughness_of_the_sacrificed_creature() {
             assert_eq!(ability.paid_amount, Some(2 + buff));
             let description = ability.description.as_deref().unwrap();
             assert!(description.contains(&format!("paid its cost: {}", 2 + buff)));
+
+            let frame = &view.continuation[0];
+            let tokens = &frame.effect_execution;
+            let reference = |name| {
+                let label = (TokenKind::Text as u16, name_value(name));
+                let index = tokens.iter().position(|&token| token == label).unwrap();
+                tokens[index + 1].1 as usize - 1
+            };
+            let payer = reference("paid by");
+            assert_eq!(payer, reference("pre-event object"));
+            assert_eq!(
+                frame.effect_execution_references[payer].definition,
+                Some(definition)
+            );
+            assert!(tokens.contains(&(
+                TokenKind::Text as u16,
+                name_value("last known characteristics")
+            )));
         }
+        let actor = s.action_space().player.unwrap();
+        let pending = s.game().decision_context(actor).unwrap().pending;
+        assert!(pending.iter().any(|line| {
+            line.starts_with("Last known Gray Ogre:")
+                && line.contains(&format!("toughness {}", 2 + buff))
+        }));
         if countered {
             s.game_mut().state.stack_objects.pop();
         }
