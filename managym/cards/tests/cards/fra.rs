@@ -911,7 +911,12 @@ fn emblems_buff_only_their_controllers_creatures_after_the_walker_dies() {
                 .iter()
                 .find(|p| p.characteristics.name == "Gray Ogre")
                 .unwrap();
-            assert_eq!(view.characteristics.keywords.indestructible, index > 0);
+            assert_eq!(
+                view.characteristics
+                    .keywords
+                    .has(managym::state::card::Keyword::Indestructible),
+                index > 0
+            );
             let config = ObservationEncoderConfig::default();
             let rows = InputRows::read(&obs, &config).unwrap();
             let card_table = if seat == 0 {

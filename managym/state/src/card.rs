@@ -202,55 +202,73 @@ impl TriggeredManaOutput {
     }
 }
 
-// One declaration owns the enum, iteration order and storage capacity. Append
-// variants to preserve serde variant indices and present-keyword ordering.
-macro_rules! keywords {
-    ($( $(#[$meta:meta])* $variant:ident => $name:literal ),+ $(,)?) => {
+/// The keyword vocabulary, `Variant => serialized_name` in serialization
+/// order: calls `$callback! { .. }` with the list. The enum, its storage
+/// capacity and every per-keyword mirror (observation data, the Python
+/// `Keywords` class) expand from this one declaration. Append variants to
+/// preserve serde variant indices and present-keyword ordering; the first
+/// fourteen have fixed policy columns.
+#[macro_export]
+macro_rules! for_each_keyword {
+    ($callback:ident) => {
+        $callback! {
+            Flying => flying,
+            Reach => reach,
+            Haste => haste,
+            /// CR 702.8 — May be cast any time the controller could cast an
+            /// instant.
+            Flash => flash,
+            Vigilance => vigilance,
+            Trample => trample,
+            FirstStrike => first_strike,
+            DoubleStrike => double_strike,
+            Deathtouch => deathtouch,
+            Lifelink => lifelink,
+            Defender => defender,
+            Menace => menace,
+            /// CR 702.11 — Can't be the target of spells or abilities
+            /// opponents control.
+            Hexproof => hexproof,
+            Indestructible => indestructible,
+            Changeling => changeling,
+            /// CR 702.145b — Enters transformed at night, transforms as it
+            /// becomes night, and transforms no other way.
+            Daybound => daybound,
+            /// CR 702.145e — Transforms as it becomes day, and transforms no
+            /// other way.
+            Nightbound => nightbound,
+        }
+    };
+}
+
+macro_rules! keyword_enum {
+    ($( $(#[$meta:meta])* $variant:ident => $name:ident ),+ $(,)?) => {
         /// A parameterless keyword ability (CR 702), held in a [`Keywords`] set.
         /// Parameterized keywords (ward, firebending) have their own rules types.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+        #[serde(rename_all = "snake_case")]
         pub enum Keyword {
-            $( $(#[$meta])* #[serde(rename = $name)] $variant, )+
+            $( $(#[$meta])* $variant, )+
         }
 
         impl Keyword {
             /// Every keyword, in serialization order.
-            pub const ALL: [Keyword; [$($name),+].len()] = [$(Self::$variant),+];
+            pub const ALL: [Keyword; [$(stringify!($name)),+].len()] = [$(Self::$variant),+];
 
             /// The serialized name, as learning tokens and effect facts name it.
-            pub fn name(self) -> &'static str {
-                match self { $(Self::$variant => $name),+ }
+            pub const fn name(self) -> &'static str {
+                match self { $(Self::$variant => stringify!($name)),+ }
+            }
+
+            /// The keyword serialized as `name`.
+            pub fn named(name: &str) -> Option<Keyword> {
+                Self::ALL.into_iter().find(|keyword| keyword.name() == name)
             }
         }
     };
 }
 
-keywords! {
-    Flying => "flying",
-    Reach => "reach",
-    Haste => "haste",
-    /// CR 702.8 — May be cast any time the controller could cast an instant.
-    Flash => "flash",
-    Vigilance => "vigilance",
-    Trample => "trample",
-    FirstStrike => "first_strike",
-    DoubleStrike => "double_strike",
-    Deathtouch => "deathtouch",
-    Lifelink => "lifelink",
-    Defender => "defender",
-    Menace => "menace",
-    /// CR 702.11 — Can't be the target of spells or abilities opponents
-    /// control.
-    Hexproof => "hexproof",
-    Indestructible => "indestructible",
-    Changeling => "changeling",
-    /// CR 702.145b — Enters transformed at night, transforms as it becomes
-    /// night, and transforms no other way.
-    Daybound => "daybound",
-    /// CR 702.145e — Transforms as it becomes day, and transforms no other
-    /// way.
-    Nightbound => "nightbound",
-}
+for_each_keyword!(keyword_enum);
 
 impl Keyword {
     /// The keyword as printed on a card (`first strike`).
@@ -317,6 +335,10 @@ impl Keywords {
 
     pub fn insert(&mut self, keyword: Keyword) {
         self.0.insert(keyword as usize);
+    }
+
+    pub fn remove(&mut self, keyword: Keyword) {
+        *self = self.without(Keywords::of(&[keyword]));
     }
 
     /// The keywords present, in [`Keyword::ALL`] order.
@@ -2413,6 +2435,12 @@ mod keyword_tests {
         );
         let all = Keywords::of(&Keyword::ALL);
         for keyword in Keyword::ALL {
+            assert_eq!(
+                serde_json::to_value(keyword).unwrap(),
+                keyword.name(),
+                "serde and the declared name agree"
+            );
+            assert_eq!(Keyword::named(keyword.name()), Some(keyword));
             assert!(all.has(keyword));
             assert!(!Keywords::default().has(keyword));
         }

@@ -16,10 +16,12 @@ from pydantic import (
     Field,
     SkipValidation,
     ValidationInfo,
+    create_model,
     field_validator,
 )
 
 import managym
+from managym._managym import _keyword_names
 from managym.decision import Observation
 
 
@@ -36,24 +38,18 @@ class ManaCost(CaptureModel):
     x: int = 0
 
 
-class Keywords(CaptureModel):
-    flying: bool
-    reach: bool
-    haste: bool
-    flash: bool
-    vigilance: bool
-    trample: bool
-    first_strike: bool
-    double_strike: bool
-    deathtouch: bool
-    lifelink: bool
-    defender: bool
-    menace: bool
-    hexproof: bool
-    indestructible: bool
-    changeling: bool = False
-    daybound: bool = False
-    nightbound: bool = False
+KEYWORD_NAMES, KEYWORD_COLUMNS = _keyword_names()
+
+# One flag per native keyword, in declaration order. Keywords with fixed policy
+# columns are always written; the rest appear only when held.
+Keywords = create_model(
+    "Keywords",
+    __base__=CaptureModel,
+    **{
+        name: (bool, ...) if index < KEYWORD_COLUMNS else (bool, False)
+        for index, name in enumerate(KEYWORD_NAMES)
+    },
+)
 
 
 class DefinitionTypes(CaptureModel):

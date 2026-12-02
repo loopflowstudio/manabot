@@ -7,6 +7,7 @@ use super::observation_layout::{
     ObservationLayoutConfig,
 };
 use super::observation_rows::{Cell, RowWriter, Table};
+use crate::state::card::Keyword;
 use Cell::{Integer, Scalar, Word};
 
 use std::{
@@ -723,18 +724,18 @@ fn encode_card_features(card: &CardData, is_mine: Cell, context: &CardContext, o
     out[card::IS_ENCHANTMENT] = flag(card.card_types.is_enchantment);
     out[card::IS_PLANESWALKER] = flag(card.card_types.is_planeswalker);
     out[card::IS_BATTLE] = flag(card.card_types.is_battle);
-    out[card::FLYING] = flag(card.keywords.flying);
-    out[card::REACH] = flag(card.keywords.reach);
-    out[card::HASTE] = flag(card.keywords.haste);
-    out[card::VIGILANCE] = flag(card.keywords.vigilance);
-    out[card::TRAMPLE] = flag(card.keywords.trample);
-    out[card::FIRST_STRIKE] = flag(card.keywords.first_strike);
-    out[card::DOUBLE_STRIKE] = flag(card.keywords.double_strike);
-    out[card::DEATHTOUCH] = flag(card.keywords.deathtouch);
-    out[card::LIFELINK] = flag(card.keywords.lifelink);
-    out[card::DEFENDER] = flag(card.keywords.defender);
-    out[card::MENACE] = flag(card.keywords.menace);
-    out[card::FLASH] = flag(card.keywords.flash);
+    out[card::FLYING] = flag(card.keywords.has(Keyword::Flying));
+    out[card::REACH] = flag(card.keywords.has(Keyword::Reach));
+    out[card::HASTE] = flag(card.keywords.has(Keyword::Haste));
+    out[card::VIGILANCE] = flag(card.keywords.has(Keyword::Vigilance));
+    out[card::TRAMPLE] = flag(card.keywords.has(Keyword::Trample));
+    out[card::FIRST_STRIKE] = flag(card.keywords.has(Keyword::FirstStrike));
+    out[card::DOUBLE_STRIKE] = flag(card.keywords.has(Keyword::DoubleStrike));
+    out[card::DEATHTOUCH] = flag(card.keywords.has(Keyword::Deathtouch));
+    out[card::LIFELINK] = flag(card.keywords.has(Keyword::Lifelink));
+    out[card::DEFENDER] = flag(card.keywords.has(Keyword::Defender));
+    out[card::MENACE] = flag(card.keywords.has(Keyword::Menace));
+    out[card::FLASH] = flag(card.keywords.has(Keyword::Flash));
     out[card::IS_TOKEN] = flag(card.is_token);
     out[card::IS_ALLY] = flag(card.is_ally);
     out[card::IS_LESSON] = flag(card.is_lesson);
@@ -743,8 +744,8 @@ fn encode_card_features(card: &CardData, is_mine: Cell, context: &CardContext, o
     out[card::WARD_COST] = Scalar(card.ward_cost as f32 / 10.0);
     out[card::HAS_KICKER] = flag(card.kicker_cost > 0);
     out[card::KICKER_COST] = Scalar(card.kicker_cost as f32 / 10.0);
-    out[card::HEXPROOF] = flag(card.keywords.hexproof);
-    out[card::INDESTRUCTIBLE] = flag(card.keywords.indestructible);
+    out[card::HEXPROOF] = flag(card.keywords.has(Keyword::Hexproof));
+    out[card::INDESTRUCTIBLE] = flag(card.keywords.has(Keyword::Indestructible));
     out[card::IS_LEGENDARY] = flag(card.is_legendary);
     if let Some(permission) = card.cast_permissions.first() {
         out[card::PERMISSION] = Integer(1);
@@ -791,21 +792,21 @@ fn encode_permanent_features(permanent: &PermanentData, is_mine: Cell, out: &mut
     out[permanent::HAS_EXILE_LINK] = flag(permanent.has_exile_link);
     // Effective keywords (printed + until-EOT grants) — agents see what the
     // permanent can do right now, not just what's printed on the card.
-    out[permanent::FLYING] = flag(permanent.keywords.flying);
-    out[permanent::REACH] = flag(permanent.keywords.reach);
-    out[permanent::HASTE] = flag(permanent.keywords.haste);
-    out[permanent::FLASH] = flag(permanent.keywords.flash);
-    out[permanent::VIGILANCE] = flag(permanent.keywords.vigilance);
-    out[permanent::TRAMPLE] = flag(permanent.keywords.trample);
-    out[permanent::FIRST_STRIKE] = flag(permanent.keywords.first_strike);
-    out[permanent::DOUBLE_STRIKE] = flag(permanent.keywords.double_strike);
-    out[permanent::DEATHTOUCH] = flag(permanent.keywords.deathtouch);
-    out[permanent::LIFELINK] = flag(permanent.keywords.lifelink);
-    out[permanent::DEFENDER] = flag(permanent.keywords.defender);
-    out[permanent::MENACE] = flag(permanent.keywords.menace);
-    out[permanent::HEXPROOF] = flag(permanent.keywords.hexproof);
+    out[permanent::FLYING] = flag(permanent.keywords.has(Keyword::Flying));
+    out[permanent::REACH] = flag(permanent.keywords.has(Keyword::Reach));
+    out[permanent::HASTE] = flag(permanent.keywords.has(Keyword::Haste));
+    out[permanent::FLASH] = flag(permanent.keywords.has(Keyword::Flash));
+    out[permanent::VIGILANCE] = flag(permanent.keywords.has(Keyword::Vigilance));
+    out[permanent::TRAMPLE] = flag(permanent.keywords.has(Keyword::Trample));
+    out[permanent::FIRST_STRIKE] = flag(permanent.keywords.has(Keyword::FirstStrike));
+    out[permanent::DOUBLE_STRIKE] = flag(permanent.keywords.has(Keyword::DoubleStrike));
+    out[permanent::DEATHTOUCH] = flag(permanent.keywords.has(Keyword::Deathtouch));
+    out[permanent::LIFELINK] = flag(permanent.keywords.has(Keyword::Lifelink));
+    out[permanent::DEFENDER] = flag(permanent.keywords.has(Keyword::Defender));
+    out[permanent::MENACE] = flag(permanent.keywords.has(Keyword::Menace));
+    out[permanent::HEXPROOF] = flag(permanent.keywords.has(Keyword::Hexproof));
     out[permanent::EXILE_IF_DIES_THIS_TURN] = flag(permanent.exile_if_dies_this_turn);
-    out[permanent::INDESTRUCTIBLE] = flag(permanent.keywords.indestructible);
+    out[permanent::INDESTRUCTIBLE] = flag(permanent.keywords.has(Keyword::Indestructible));
     out[permanent::ADDED_AVATAR] = flag(permanent.temp_subtypes.iter().any(|s| s == "Avatar"));
     out[permanent::ATTACKING] = flag(permanent.attacking);
     out[permanent::DEFINITION] = Integer(i64::from(permanent.registry_key) + 1);

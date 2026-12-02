@@ -18,6 +18,7 @@ import json
 from typing import Any
 
 import managym
+from managym.decision_capture import KEYWORD_NAMES
 from managym.enums import (
     ActionEnum,
     ActionSpaceEnum,
@@ -29,27 +30,6 @@ from managym.experience import LegacyHeroObservation
 
 # The protocol-v1 projection labels seat 0 "Hero" and seat 1 "Villain".
 HERO_PLAYER_INDEX = 0
-# Native `Keywords` attributes in `KeywordData` declaration order.
-KEYWORD_NAMES = (
-    "flying",
-    "reach",
-    "haste",
-    "flash",
-    "vigilance",
-    "trample",
-    "first_strike",
-    "double_strike",
-    "deathtouch",
-    "lifelink",
-    "defender",
-    "menace",
-    "hexproof",
-    "indestructible",
-    "changeling",
-    "daybound",
-    "nightbound",
-)
-
 ACTION_LABELS = {
     "PRIORITY_PLAY_LAND": "Play land",
     "PRIORITY_CAST_SPELL": "Cast spell",

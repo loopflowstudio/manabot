@@ -6,6 +6,8 @@
 #[cfg(feature = "python")]
 use crate::state::ability::DayNight;
 #[cfg(feature = "python")]
+use crate::state::card::{Keyword, Keywords};
+#[cfg(feature = "python")]
 use crate::state::player::{ManaFloats, ManaPayment};
 #[cfg(feature = "python")]
 use std::{
@@ -1595,69 +1597,44 @@ impl From<CardTypeData> for PyCardTypes {
     }
 }
 
-#[cfg(feature = "python")]
-#[pyclass(name = "Keywords")]
-#[derive(Clone)]
-pub struct PyKeywords {
-    #[pyo3(get, set)]
-    pub flying: bool,
-    #[pyo3(get, set)]
-    pub reach: bool,
-    #[pyo3(get, set)]
-    pub haste: bool,
-    #[pyo3(get, set)]
-    pub flash: bool,
-    #[pyo3(get, set)]
-    pub vigilance: bool,
-    #[pyo3(get, set)]
-    pub trample: bool,
-    #[pyo3(get, set)]
-    pub first_strike: bool,
-    #[pyo3(get, set)]
-    pub double_strike: bool,
-    #[pyo3(get, set)]
-    pub deathtouch: bool,
-    #[pyo3(get, set)]
-    pub lifelink: bool,
-    #[pyo3(get, set)]
-    pub defender: bool,
-    #[pyo3(get, set)]
-    pub menace: bool,
-    #[pyo3(get, set)]
-    pub hexproof: bool,
-    #[pyo3(get, set)]
-    pub indestructible: bool,
-    #[pyo3(get, set)]
-    pub changeling: bool,
-    #[pyo3(get, set)]
-    pub daybound: bool,
-    #[pyo3(get, set)]
-    pub nightbound: bool,
-}
-
-#[cfg(feature = "python")]
-impl From<KeywordData> for PyKeywords {
-    fn from(value: KeywordData) -> Self {
-        Self {
-            flying: value.flying,
-            reach: value.reach,
-            haste: value.haste,
-            flash: value.flash,
-            vigilance: value.vigilance,
-            trample: value.trample,
-            first_strike: value.first_strike,
-            double_strike: value.double_strike,
-            deathtouch: value.deathtouch,
-            lifelink: value.lifelink,
-            defender: value.defender,
-            menace: value.menace,
-            hexproof: value.hexproof,
-            indestructible: value.indestructible,
-            changeling: value.changeling,
-            daybound: value.daybound,
-            nightbound: value.nightbound,
+// One getter/setter per keyword, expanded from the keyword declaration.
+macro_rules! py_keywords {
+    ($( $(#[$meta:meta])* $variant:ident => $name:ident ),+ $(,)?) => {
+        #[cfg(feature = "python")]
+        #[pyclass(name = "Keywords")]
+        #[derive(Clone)]
+        pub struct PyKeywords {
+            $( $(#[$meta])* #[pyo3(get, set)] pub $name: bool, )+
         }
-    }
+
+        #[cfg(feature = "python")]
+        impl From<KeywordData> for PyKeywords {
+            fn from(value: KeywordData) -> Self {
+                Self { $( $name: value.has(Keyword::$variant), )+ }
+            }
+        }
+
+        #[cfg(feature = "python")]
+        impl From<PyKeywords> for KeywordData {
+            fn from(value: PyKeywords) -> Self {
+                let mut keywords = Keywords::default();
+                $( if value.$name { keywords.insert(Keyword::$variant); } )+
+                KeywordData(keywords)
+            }
+        }
+    };
+}
+managym_state::for_each_keyword!(py_keywords);
+
+/// Every keyword's serialized name in declaration order, and how many lead
+/// with fixed policy columns; the rest are open keyword facts.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn _keyword_names() -> (Vec<&'static str>, usize) {
+    (
+        Keyword::ALL.iter().map(|keyword| keyword.name()).collect(),
+        crate::agent::observation::KEYWORD_COUNT,
+    )
 }
 
 #[cfg(feature = "python")]
@@ -1950,31 +1927,6 @@ impl From<CardData> for PyCard {
 impl From<PyCard> for CardData {
     fn from(value: PyCard) -> Self {
         value.data
-    }
-}
-
-#[cfg(feature = "python")]
-impl From<PyKeywords> for KeywordData {
-    fn from(value: PyKeywords) -> Self {
-        Self {
-            flying: value.flying,
-            reach: value.reach,
-            haste: value.haste,
-            flash: value.flash,
-            vigilance: value.vigilance,
-            trample: value.trample,
-            first_strike: value.first_strike,
-            double_strike: value.double_strike,
-            deathtouch: value.deathtouch,
-            lifelink: value.lifelink,
-            defender: value.defender,
-            menace: value.menace,
-            hexproof: value.hexproof,
-            indestructible: value.indestructible,
-            changeling: value.changeling,
-            daybound: value.daybound,
-            nightbound: value.nightbound,
-        }
     }
 }
 
@@ -5486,6 +5438,8 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ObservationRead>()?;
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
     super::policy_input_bindings::register(m)?;
+    // add_function also appends to __all__, which managym re-exports.
+    m.setattr("_keyword_names", wrap_pyfunction!(_keyword_names, m)?)?;
     Ok(())
 }
 

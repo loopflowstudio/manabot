@@ -42,7 +42,7 @@ from manabot.verify.text_observation import (
 import managym
 from managym.academy.server import GameSession
 from managym.decision import SemanticContractError
-from managym.decision_capture import DecisionInput
+from managym.decision_capture import KEYWORD_COLUMNS, KEYWORD_NAMES, DecisionInput
 from managym.decision_memory import DecisionRecord, read_records
 from managym.experience_projection import (
     decision_surface_view,
@@ -546,8 +546,7 @@ def test_stack_text_states_granted_spell_keywords_only_when_present() -> None:
     payload = json.loads(decision.capture_json)
     keywords = {
         name: name == "lifelink"
-        for name in _KEYWORDS
-        if name not in ("changeling", "daybound", "nightbound")
+        for name in KEYWORD_NAMES[:KEYWORD_COLUMNS]
     }
     payload["observation"]["viewer_state"]["stack_objects"][0]["granted_keywords"] = (
         keywords
@@ -1043,26 +1042,6 @@ def test_an_ally_is_cast_from_the_visible_top_of_the_library() -> None:
         "source S1 (Hakoda,"
     )
 
-
-_KEYWORDS = (
-    "flying",
-    "reach",
-    "haste",
-    "flash",
-    "vigilance",
-    "trample",
-    "first_strike",
-    "double_strike",
-    "deathtouch",
-    "lifelink",
-    "defender",
-    "menace",
-    "hexproof",
-    "indestructible",
-    "changeling",
-    "daybound",
-    "nightbound",
-)
 
 # Every observed field and the LLM text that states it, or why none is needed.
 # A field added to the native observation fails here until it is listed.

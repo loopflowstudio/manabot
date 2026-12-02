@@ -6237,7 +6237,7 @@ fn a_later_record_has_a_later_order_than_an_earlier_one() {
         managym::agent::observation::Observation::for_player(s.game(), PlayerId(0))
             .opponent_permanents[0]
             .keywords
-            .flying
+            .has(Keyword::Flying)
     );
 }
 

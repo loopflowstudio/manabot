@@ -101,7 +101,7 @@ fn drogskol_reaver_draws_once_in_each_damage_step() {
             assert_eq!(second.turn.step, StepKind::CombatDamage);
             let participant = second.agent_permanents.iter().find(|p| p.id == id).unwrap();
             assert!(participant.first_strike_participant);
-            assert!(!participant.keywords.double_strike);
+            assert!(!participant.keywords.has(Keyword::DoubleStrike));
             assert_eq!(changed.life(1), 17);
             let object = card_of(&removed, reaver);
             move_card(&mut removed, object, ZoneType::Graveyard);

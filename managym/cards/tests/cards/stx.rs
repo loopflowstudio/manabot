@@ -7,6 +7,7 @@ use crate::support::{
     inspect::{hand, library, library_card, permanent, stack_spell_card},
     play::{cast, cast_and_resolve, cast_only, pass_until, settle, spend_colorless},
 };
+use managym::state::card::Keyword;
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind, ActionType},
@@ -96,10 +97,10 @@ fn targeted_combat_tricks_apply_through_play() {
             .find(|p| p.id == s.game().state.permanents[target].as_ref().unwrap().id.0 as i32)
             .unwrap();
         if name == "Octopus Form" {
-            assert!(p.keywords.hexproof);
+            assert!(p.keywords.has(Keyword::Hexproof));
             assert_eq!(s.game().characteristics(target).power, 6);
         } else {
-            assert!(p.keywords.trample);
+            assert!(p.keywords.has(Keyword::Trample));
             assert!(s.game().characteristics(target).power > 5);
         }
         if name == "Enthusiastic Study" {

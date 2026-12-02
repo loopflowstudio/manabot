@@ -288,7 +288,7 @@ fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers()
     assert_eq!(permanent(&s, equipment).attached_to, Some(source));
     assert_eq!(back.plus1_counters, 1);
     assert!(!back.tapped);
-    assert!(back.characteristics.keywords.lifelink);
+    assert!(back.characteristics.keywords.has(Keyword::Lifelink));
     resolve_top(&mut s);
     assert_eq!(permanent(&s, cecil).damage, 3);
     for id in [cecil, ally] {
@@ -305,7 +305,7 @@ fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers()
             .find(|p| p.characteristics.name == name)
             .unwrap();
         assert_eq!(
-            row.characteristics.keywords.indestructible,
+            row.characteristics.keywords.has(Keyword::Indestructible),
             name == "Gray Ogre"
         );
     }
@@ -338,7 +338,7 @@ fn cecil_uses_combat_damage_already_dealt_and_stays_a_knight_above_half_life() {
         .iter()
         .find(|p| p.characteristics.name == "Cecil, Dark Knight")
         .unwrap();
-    assert!(knight.tapped && knight.characteristics.keywords.deathtouch);
+    assert!(knight.tapped && knight.characteristics.keywords.has(Keyword::Deathtouch));
 }
 
 #[test]

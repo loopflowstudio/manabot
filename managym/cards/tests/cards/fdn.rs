@@ -7762,7 +7762,7 @@ fn check_coil_sacrifices(
                 .filter(|row| {
                     row.is_token
                         && row.characteristics.name == "Koma's Coil"
-                        && row.characteristics.keywords.haste
+                        && row.characteristics.keywords.has(Keyword::Haste)
                 })
                 .map(|row| row.id)
                 .collect();
