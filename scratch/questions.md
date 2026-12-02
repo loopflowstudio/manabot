@@ -54,3 +54,12 @@ Opt. Only the lower trigger’s program changes. Both branches offer Counterspel
 and pass. The private pile pair starts from the same priority decision before
 Curator inspects the library. Both worlds reveal one Curator and conceal four
 different cards. These fixtures use the private scalar Scene entry point.
+
+## Pass 2 learning probe
+
+The supervised priority label asks whether the first chosen mode targeted the
+tapped attacker. The target label asks which creature received that mode,
+through a live Unsummon response. Either creature attacks on each board. These
+are labels for reading the binding, independent of whether either move would
+win the game. The 600-step local CPU cap and prediction were committed before
+scoring in `6e513fa8b`.

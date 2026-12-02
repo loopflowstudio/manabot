@@ -1,7 +1,13 @@
-at: 2172fa75470c7ae7450e88972fcc848992ae6496
+at: d3cfcff9508272e33c1c6eb367a1dcfc18237da4
 first:
   - path: scratch/plan.md
     why: Review targets, measured outcomes and remaining passes
+  - path: experiments/reports/scene_mode_binding.md
+    why: Held-out accuracy for each spell and decision
+  - path: experiments/scene_mode_binding.py
+    why: Balanced labels, storage permutations, training and blanked readout
+  - path: manabot/verify/scene_modes.py
+    why: Native casts shared by probe and structural tests
   - path: managym/README.md
     why: How players announce modes before targets
   - path: managym/cards/src/m21.rs
