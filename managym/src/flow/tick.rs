@@ -260,6 +260,12 @@ impl Game {
         self.state.priority_mut().start_round(active);
     }
 
+    pub(super) fn pass_priority(&mut self, player: PlayerId) {
+        self.record_public_pass(player);
+        let next = self.next_player(player);
+        self.state.priority_mut().on_pass(next);
+    }
+
     fn on_step_start(&mut self, step: StepKind) {
         self.restart_priority_round();
         self.state.priority_mut().clear_loop_watch();
@@ -414,6 +420,7 @@ impl Game {
                     // attackers has been declared.
                     let first = std::mem::take(&mut combat.already_attacking);
                     if first == combat.attack_targets.len() {
+                        self.record_public_attackers(active, first);
                         return None;
                     }
                     let declared = combat.attack_targets[first..].to_vec();
@@ -441,6 +448,7 @@ impl Game {
                         .iter()
                         .filter_map(|&permanent| self.permanent_event_ref(permanent))
                         .collect();
+                    self.record_public_attackers(active, first);
                     self.emit(GameEvent::AttackersDeclared {
                         permanent_defenders: (!permanent_defenders.is_empty())
                             .then(|| Box::new(permanent_defenders)),
@@ -483,6 +491,7 @@ impl Game {
                             (!blockers.is_empty()).then_some((attacker, blockers))
                         })
                         .collect::<Vec<_>>();
+                    self.record_public_blockers(defending, &visible_assignments);
                     if !assignments.is_empty() {
                         self.emit_trigger_event(GameEvent::BlocksAssigned { assignments });
                     }
@@ -632,8 +641,7 @@ impl Game {
             let space = self.priority_action_space(player);
             if self.skip_trivial && space.actions.len() == 1 {
                 self.skipped_priority_passes += 1;
-                let next = self.next_player(player);
-                self.state.priority_mut().on_pass(next);
+                self.pass_priority(player);
                 continue;
             }
 

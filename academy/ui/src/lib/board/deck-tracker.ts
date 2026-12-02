@@ -6,16 +6,8 @@
  * `hand_hidden_count`) and printed card metadata from `GET /api/card-faces`.
  */
 
+import { fetchCardFaces, type CardFace } from '$lib/card-faces.svelte';
 import type { PlayerState } from '$lib/types';
-
-export interface TrackerCardFace {
-  cost: string;
-  colors: string[];
-  type_line: string;
-  keywords: string[];
-  power: number | null;
-  toughness: number | null;
-}
 
 export interface TrackerRow {
   name: string;
@@ -75,15 +67,15 @@ export function compactCost(cost: string): string {
   return cost.replaceAll('{', '').replaceAll('}', '');
 }
 
-function accentFor(name: string, face: TrackerCardFace | undefined): string {
-  if (face && face.colors.length > 0) {
+function accentFor(name: string, face: CardFace | undefined): string {
+  if (face?.colors?.length) {
     return COLOR_VAR[face.colors[0]] ?? 'var(--border-strong)';
   }
   return BASIC_LAND_COLORS[name] ?? 'var(--border-strong)';
 }
 
-function isLandCard(name: string, face: TrackerCardFace | undefined): boolean {
-  if (face) return /\bLand\b/i.test(face.type_line);
+function isLandCard(name: string, face: CardFace | undefined): boolean {
+  if (face?.type_line) return /\bLand\b/i.test(face.type_line);
   return name in BASIC_LAND_COLORS;
 }
 
@@ -122,7 +114,7 @@ function resolveCounts(
 function buildSideboardRows(
   sideboard: Record<string, number> | undefined,
   remaining: Record<string, number> | undefined,
-  faces: Readonly<Record<string, TrackerCardFace>>,
+  faces: Readonly<Record<string, CardFace>>,
   definitionNames: Readonly<Record<string, string>>,
 ): TrackerRow[] {
   if (!sideboard) return [];
@@ -153,7 +145,7 @@ function buildSideboardRows(
 
 export function buildSelfTracker(
   player: PlayerState,
-  faces: Readonly<Record<string, TrackerCardFace>>,
+  faces: Readonly<Record<string, CardFace>>,
   definitionNames: Readonly<Record<string, string>> = {},
 ): DeckTrackerView | null {
   if (!player.main_counts) return null;
@@ -202,7 +194,7 @@ export function buildSelfTracker(
 
 export function buildOpponentTracker(
   opponent: PlayerState,
-  faces: Readonly<Record<string, TrackerCardFace>>,
+  faces: Readonly<Record<string, CardFace>>,
   definitionNames: Readonly<Record<string, string>> = {},
 ): DeckTrackerView {
   const handHidden = opponent.hand_hidden_count ?? opponent.zone_counts.HAND ?? 0;
@@ -296,22 +288,12 @@ export function buildOpponentTracker(
   };
 }
 
-const faceCache: Record<string, TrackerCardFace> = {};
+const faceCache: Record<string, CardFace> = {};
 
-export async function loadTrackerCardFaces(names: readonly string[]): Promise<Record<string, TrackerCardFace>> {
+export async function loadTrackerCardFaces(names: readonly string[]): Promise<Record<string, CardFace>> {
   const missing = [...new Set(names)].filter(name => name && !(name in faceCache));
   if (missing.length > 0 && typeof fetch === 'function') {
-    try {
-      const params = new URLSearchParams();
-      for (const name of missing.slice(0, 256)) params.append('names', name);
-      const response = await fetch(`/api/card-faces?${params.toString()}`);
-      if (response.ok) {
-        const fetched = (await response.json()) as Record<string, TrackerCardFace>;
-        Object.assign(faceCache, fetched);
-      }
-    } catch {
-      /* Offline or test mock: render gracefully with name-only rows. */
-    }
+    Object.assign(faceCache, await fetchCardFaces(missing.slice(0, 256), 'card'));
   }
   return { ...faceCache };
 }

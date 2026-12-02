@@ -5,12 +5,12 @@ use super::observation_layout::{
 
 /// Columns that hold object coordinates.
 #[derive(Clone, Copy)]
-pub(crate) enum Join {
+pub enum Join {
     Objects,              // every element in action_focus
     Object(usize, usize), // column, coordinate base
 }
 
-pub(crate) fn joins(key: &str, policy_history: bool) -> &'static [Join] {
+pub fn joins(key: &str, policy_history: bool) -> &'static [Join] {
     use Join::*;
     match key {
         "action_focus" => &[Objects],
@@ -33,7 +33,7 @@ pub(crate) fn joins(key: &str, policy_history: bool) -> &'static [Join] {
 }
 
 /// Extent key and row dimension, including the leading batch dimension.
-pub(crate) fn row_axis(key: &str, array: &ArrayLayout) -> Option<(&'static str, usize)> {
+pub fn row_axis(key: &str, array: &ArrayLayout) -> Option<(&'static str, usize)> {
     let seat = usize::from(array.axes[0] == "viewer_relative_seat");
     let axis = match *array.axes.get(seat)? {
         "fact" => "facts",

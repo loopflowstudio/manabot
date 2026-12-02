@@ -622,4 +622,6 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   uvicorn managym.academy.server:app --port <unused>`, then
   `curl /api/card-art/full/<slug>.jpg` (slug = lowercased name, non-alphanumerics
   to `-`) and `/api/card-art/credits?names=<name>`. A name shared by a card and a
-  token (Ajani's Pridemate) must return the card's printing id; fixtures return 204.
+  token (Ajani's Pridemate) returns the card's printing only to a deck entry
+  (`?of=card` on the image, `cards=<name>` on credits); as an object on the table
+  it returns 204 and no credit. Fixtures return 204.

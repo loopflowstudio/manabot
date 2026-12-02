@@ -5,29 +5,31 @@ extends: implement
 
 **Build one planned slice per session.** Complete the next 30–50 minute
 cohort slice or the batched review fixes. Return `iterate` if slices remain.
-Treat engine clarity, simplicity, elegance and performance as goals alongside
-faithful card behavior.
+Build faithful cards and leave each touched rules owner clearer and simpler.
+Engine elegance and performance are goals of every slice. Claim a speedup
+only after measuring it.
 
 **Compose orthogonal, CR-faithful primitives.** Reshape cramped types before
 adding multi-axis variants, and model rules state directly. When a new card
 reuses an effect helper, check that its verb describes the action for every
 caller. If it only fits the original use, rename it across callers in this slice.
 When the slice adds to a split vocabulary or edits a cramped owner, unify it
-in this slice or add a unification slice to the plan. For a shared mechanism
-first identified during implementation, inspect the prior art from
-[`card-batch`](card-batch.md) and record what you adopt or diverge from in
-`scratch/plan.md` before finishing the slice.
+in this slice or plan a unification slice.
 Keep offers complete under `skip_trivial`, preserve replay/forks and viewer
 privacy, append (never reorder) v11 observation columns, leave frozen v9/v10
 inputs untouched, and retire removed enum/record tokens in
 `managym/src/cards/token_renames.rs` so `tests/model/test_pinned_pilot.py`
 stays at zero drift.
 
-**Write directed regression tests.** Read the relevant regression and edge-case
-tests in [Phase](https://github.com/phase-rs/phase),
-[Forge](https://github.com/Card-Forge/forge) and [XMage](https://github.com/magefree/mage),
-starting with the cases referenced in the plan. Recreate applicable interactions
-with managym's Rust fixtures and assert the rules outcome that exposes the bug.
+**Test each changed shared mechanism.** Recreate the design note's cited
+interaction with managym's Rust fixtures and assert the expected rules outcome.
+
+**Finish the slice in `scratch/plan.md`.** Follow [card-batch](card-batch.md)
+for mechanisms or workloads discovered during implementation. Add each new
+design note under `## Shared mechanisms` and each new board that grows
+expensive under `## Stress shapes`. Link an affected mechanism to its shape.
+Collapse the finished slice to one line with its commit. Keep both sections
+intact through review and `card-perf`.
 
 **Update ledgers and defer branch-wide refreshes.** Update the set ledger
 (`fdn.jsonl`, `fra.jsonl`, etc.) for the cards built in this slice; mark cards

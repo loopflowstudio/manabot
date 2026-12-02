@@ -239,6 +239,29 @@ describe('tell', () => {
       .toBe('Heuristic gained 3 life (now 23)');
   });
 
+  it('links each created token to its own object, so two Beast Tokens never share an inspection', () => {
+    const beast = (seq: number, entity: number): PresentationEvent => event(
+      seq,
+      { kind: 'token_created', player: 0, objects: [{ entity, incarnation: 0 }] },
+      { labels: { objects: { [`${entity}:0`]: 'Beast Token' } } },
+    );
+    const trample = tell(beast(1, 83), EMPTY, PLAYERS).find(segment => segment.card === 'Beast Token');
+    const plain = tell(beast(2, 85), EMPTY, PLAYERS).find(segment => segment.card === 'Beast Token');
+    expect(trample?.subjects).toEqual([{ entity: 83, incarnation: 0 }]);
+    expect(plain?.subjects).toEqual([{ entity: 85, incarnation: 0 }]);
+
+    // One coalesced line of unlike equal-named tokens stands for both.
+    const both = tell(
+      event(3, { kind: 'token_created', player: 0, objects: [{ entity: 83, incarnation: 0 }, { entity: 85, incarnation: 0 }] }, {
+        labels: { objects: { '83:0': 'Beast Token', '85:0': 'Beast Token' } },
+      }),
+      EMPTY,
+      PLAYERS,
+    );
+    expect(segmentText(both)).toBe('You created 2 Beast Tokens');
+    expect(both.find(segment => segment.card)?.subjects).toHaveLength(2);
+  });
+
   it('words exiled, token_created, pt_changed and control_changed with inspectable card segments', () => {
     const exiled = tell(
       event(1, { kind: 'exiled', objects: [{ entity: 12, incarnation: 0 }] }, {
@@ -286,6 +309,44 @@ describe('tell', () => {
       PLAYERS,
     );
     expect(segmentText(twoAllies)).toBe('You created 2 Ally tokens');
+
+    const treasure = tell(
+      event(7, { kind: 'token_created', player: 0, objects: [{ entity: 44, incarnation: 0 }] }, {
+        labels: { objects: { '44:0': 'Treasure Token' } },
+      }),
+      EMPTY,
+      PLAYERS,
+    );
+    expect(segmentText(treasure)).toBe('You created a Treasure Token');
+    expect(treasure.find(s => s.card === 'Treasure Token')).toBeDefined();
+
+    const berserkers = tell(
+      event(8, { kind: 'token_created', player: 1, objects: [{ entity: 45, incarnation: 0 }, { entity: 46, incarnation: 0 }] }, {
+        labels: { objects: { '45:0': 'Dwarf Berserker Token', '46:0': 'Dwarf Berserker Token' } },
+      }),
+      EMPTY,
+      PLAYERS,
+    );
+    expect(segmentText(berserkers)).toBe('Heuristic created 2 Dwarf Berserker Tokens');
+    expect(berserkers.find(s => s.card === 'Dwarf Berserker Token')?.text).toBe('Dwarf Berserker Tokens');
+
+    const boo = tell(
+      event(9, { kind: 'token_created', player: 0, objects: [{ entity: 47, incarnation: 0 }] }, {
+        labels: { objects: { '47:0': 'Boo' } },
+      }),
+      EMPTY,
+      PLAYERS,
+    );
+    expect(segmentText(boo)).toBe('You created a Boo token');
+
+    const mixed = tell(
+      event(10, { kind: 'token_created', player: 0, objects: [{ entity: 48, incarnation: 0 }, { entity: 49, incarnation: 0 }] }, {
+        labels: { objects: { '48:0': 'Ally Token', '49:0': 'Boo' } },
+      }),
+      EMPTY,
+      PLAYERS,
+    );
+    expect(segmentText(mixed)).toBe('You created an Ally Token and a Boo token');
 
     const pump = tell(
       event(6, { kind: 'pt_changed', objects: [{ entity: 50, incarnation: 0 }, { entity: 51, incarnation: 0 }], power: 1, toughness: 0 }, {

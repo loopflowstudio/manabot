@@ -274,3 +274,12 @@ in the plan.
 - The two `DamagedThisWay` tests collapsed into the Wolf Strike-shaped bite
   with its victim gone; the player-only and nothing-damaged second
   instructions are no longer tested separately.
+
+## Main sync · 2026-12-02
+
+- Used main's frame-owned effect projection and shared turn builder for VOW's
+  remaining exile picks, optional discard and day/night. Kept the native
+  keyword mirror in the reorganized Python extension.
+- Used main's default naming for the three VOW tokens. Both sides had the
+  same commands for all five conflicted Academy fixtures, so they can be
+  replayed with the merged catalog.

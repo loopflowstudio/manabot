@@ -28,11 +28,8 @@ Keep shared Python source compatible with 3.12. Free-threaded builds and newer
 interpreters are outside the supported contract.
 
 Every Python command runs through uv (`uv run ...`). `uv sync` builds the local
-engine extension; CI and existing scripts
-also use `uv run --extra play maturin develop --manifest-path managym/Cargo.toml`
-(add `--features python`, and `--release` for timing-sensitive use). After
-changing Rust, rebuild as described in AGENTS.md and replace the `.so`
-atomically.
+engine extension. After changing Rust, rebuild the wheel from `managym/` and
+replace the `.so` atomically. [Extension rebuild instructions](../AGENTS.md#commands)
 
 - `./scripts/play` installs the locked play runtime and starts backend and
   frontend; it is the only clean-machine-certified play command.
@@ -67,13 +64,152 @@ Retained experiments keep their original source and lock, including the v7
 representation study's historical Git source pin. Never downgrade the current
 launcher to reproduce a historical experiment; use its isolated frozen source.
 
+### Rust worktrees and build cache
+
+When working across multiple Git worktrees on one machine, manabot uses
+Loopflow's shared build cache. Install or refresh the hook from any manabot
+checkout using a Loopflow revision that includes nested Cargo target discovery.
+Older revisions look for `target/` at the repository root. Manabot's Cargo
+workspace and target are under `managym/`.
+[LOO-1142](https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees)
+
+```bash
+uv run --no-project --with tomlkit python /path/to/loopflow/scripts/build_cache.py install
+```
+
+`install` configures the pinned `sccache` wrapper in `~/.cargo/config.toml`,
+records this repository's worktrees in `~/.cache/loopflow/sccache.json`, and
+installs the shared Git `post-checkout` hook. Create a worktree and check its
+cache status from inside the new checkout:
+
+```bash
+git worktree add --detach ../manabot.try-seed HEAD
+cd ../manabot.try-seed
+uv run --no-project python "$(git rev-parse --git-path hooks/loopflow-build-cache.py)" status
+```
+
+```text
+wrapper  ~/.local/share/loopflow/sccache/<rev>/bin/sccache (pinned)
+daemon   pid 7397, ~/.local/share/loopflow/sccache/<rev>/bin/sccache, up 18:09; configured idle timeout sccache default (600s) (next start)
+roots    87 of 87 loaded; this checkout loaded
+seed     managym/target from ../manabot at cbcfcdc923
+Rust     55 hits, 107 misses
+cache    10.0 GiB of 10.0 GiB
+```
+
+The hook registers the checkout root for `sccache`. If registration stopped
+the shared daemon, the next build starts its successor with the root loaded.
+Separately, the hook finds `managym/Cargo.lock` and attempts to copy-on-write
+clone an idle sibling's `managym/target/debug/{.fingerprint,build,deps}`.
+Each checkout builds its own executables and owns its incremental state.
+
+The `seed` line reports the clone receipt in `managym/target/.loopflow-seed`.
+Cargo decides which units it can reuse. Checkout gives every source file a new
+modification time, so the first build in a fresh checkout recompiles every
+workspace crate even after a one-card edit; the seed supplies the third-party
+units. Later edits in that checkout rebuild only what depends on them. Run a
+directed test with verbose output and look for `Fresh` units:
+
+```bash
+cd managym
+CARGO_BUILD_JOBS=2 cargo test --locked -v -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
+```
+
+On a fresh checkout, an absent seed receipt or a seed reported for root
+`target/` means Cargo starts with a cold `managym/target`. A registered
+checkout can still get `sccache` hits on that build. Cloning requires APFS
+(macOS) or a reflink-capable Linux filesystem and an idle, built sibling.
+For an existing worktree created before the hook was installed, or after
+clearing `managym/target`, run the hook directly from the checkout root:
+
+```bash
+HOOK="$(git rev-parse --git-path hooks/loopflow-build-cache.py)"
+uv run --no-project python "$HOOK" seed           # no-op if managym/target already exists
+uv run --no-project python "$HOOK" register       # refreshes ~/.cache/loopflow/sccache.json
+uv run --no-project python "$HOOK" status --json  # machine-readable status and seed target
+```
+
+[Paired worktree measurements](benchmarks/worktree-seeding.md)
+
 ## Validation by change area
+
+### Verify a diff locally
+
+From the repository root, preview or run the focused checks for the current
+diff. Install `cargo-nextest`, then prepare the checkout once. Python checks
+build and install their own dev extension, so this sync leaves the release
+engine build out:
+
+```bash
+uv sync --locked --python 3.13 --extra dev --extra artifacts --extra play --no-install-package managym
+uv run --no-sync python scripts/verify_plan.py plan
+uv run --no-sync python scripts/verify_plan.py run
+```
+
+The default base is the merge base of `HEAD` and `origin/main`. To verify one
+implementation pass, use `uv run --no-sync python scripts/verify_plan.py run
+--base <pass-start-commit>`, with the commit from before the pass began. Use
+`--base HEAD` while the whole pass is uncommitted. Both forms include staged,
+unstaged and non-ignored untracked files.
+
+The preview lists runnable commands, required test names and the CI jobs selected
+for each changed path (`gate_jobs`). Use it to see the exact scope of a mixed
+diff. The common Rust routes appear below.
+
+| Change | Focused checks |
+| --- | --- |
+| Card source or behavior test | Its module in the owning Cargo test binary |
+| Card test root, set registration or bucket manifest | The owning binary |
+| Printing data (`reprints.tsv`, `boosters.tsv`) | Catalog tests |
+| Rules, game state, shared card or token code, test support | All card targets, plus representative Rust or Python checks where CI selects them |
+| Observation rows, encoding, history, effects or vocabulary | Native observation and card observability tests, named-layout and capacity checks. Effect projection and vocabulary also select Python effect-token and admission tests. |
+| Vector or snapshot handling | Vector slot-load or replay-divergence tests and the corresponding Python checks |
+| A Cargo-tested example | The example with its required features. Curated inputs select `bench_search` and `bench_layers`. Engine `benchmark_*.rs` modules select every tested example requiring `benchmark`. |
+| Clone allocation test or its shared engine inputs | The named allocation test, alongside ordinary checks for shared inputs |
+| Shared Cargo or nextest configuration | All card targets, the allocation test and all Cargo-tested examples |
+
+Paths without a focused route follow the CI selector. Rust Tests adds
+representative rules, conformance and vector checks. Python Unit Tests or
+Integration adds four representative Python files. If the diff selects only
+CI jobs, the runner prints them and leaves the receipt absent.
+
+**Rust checks** run serially from `managym/` with two Cargo build jobs and two
+nextest test threads. Card targets share one invocation. The verifier and CI
+use the checked-in `ci` timeouts and pass `--ignore-default-filter` so every
+explicit selection runs. Each invocation gets a fresh nextest store and reads
+the JUnit path from `[profile.ci.junit]`. Every selected card module needs a
+pass in its owning binary. Observability also requires the exact exhaustive
+effect test. See [card test roots](../managym/cards/tests/cards/README.md#test-roots).
+
+CI checks ordinary examples and card tests in the same suite report. A second
+run covers the allocation test and feature-gated examples. Each selected
+example must report a pass. The footprint example and allocation binary must
+pass their named tests. Cargo metadata identifies tested examples and their
+features for both CI and local checks.
+
+**Python checks** follow Rust checks. Even for a Python-only diff, Maturin
+builds a dev wheel from `managym/` with the root uv project so Cargo sees the
+workspace configuration and embedded data. The runner atomically installs the
+extension before starting pytest from the repository root.
+
+**The receipt** at `.cache/verify-plan.json` records the resolved base and head,
+Git-visible checkout digest, plan, executed commands, result and elapsed time.
+Each selected Python file gets `passed`, `skipped` or `no-tests`. One passing
+test makes a file count as passed. Failed or interrupted checks, an empty plan
+or a Git-visible edit during the run leave no passing receipt.
+
+For debugging, run a command from the preview in its listed directory. After
+the fix, rerun the original `run --base` scope. Each retry executes the checks
+and reuses warm build artifacts because the Git digest covers only source.
+[Warm verifier timings](benchmarks/engine-rebuild.md#warm-card-verification-with-junit-proof)
+
+### Targeted checks
 
 Polish and validate only the current branch scope. **NEVER intentionally induce
 load for testing**; follow [TESTING.md](../TESTING.md) for resources and
 subprocesses, including benchmarks, debugging and demos.
 
-**Rust managym workspace** (`managym/Cargo.toml`, `managym/extension.rs`,
+**Rust managym workspace** (`managym/Cargo.toml`,
 `managym/src/**`, `managym/state/**`, `managym/cards/**`, `managym/tests/**`):
 
 ```bash
@@ -92,11 +228,12 @@ CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_
 
 Pass every affected `--test <root>` in one invocation. Add directed rules,
 conformance or scenario tests when `state/` or `src/` changes. CI runs the
-full debug suite. Only `managym-cards` and its test binaries build
-incrementally in the test profile. Other crates can reuse `sccache` entries
-across worktrees.
+full debug suite. The `dev` and `test` profiles use `incremental = false` so
+ordinary builds reuse `sccache` entries across worktrees. The
+`managym-cards` catalog crate enables incremental compilation for tests.
 [Card test workflow and test roots](../managym/cards/tests/cards/README.md) ·
-[Rebuild measurements](benchmarks/card-rebuild.md)
+[Card rebuild measurements](benchmarks/card-rebuild.md) ·
+[Test-profile and Python binding rebuild measurements](benchmarks/engine-rebuild.md)
 
 The dev profile builds at opt-level 1, keeping debug assertions and overflow
 checks while running the suite about 3x faster; release-only passes are not
@@ -301,19 +438,24 @@ engine and a warm launch cannot expose serialized startup.
 
 ### Card-batch handoff checks
 
-Run these checks from the repository root on the final card slice. Together
-they cover registered cards against the Scryfall fixture, printings and set
-tables, native state edits, decision and field labels in LLM text, and policy
-input readings. Add new checks here when they enumerate a whole vocabulary.
+Run these checks on the final card slice. Together they cover registered cards
+against the Scryfall fixture, printings and set tables, native state edits,
+decision and field labels in LLM text, and policy input readings. Add new checks
+here when they enumerate a whole vocabulary.
 
-Before the Python checks, [rebuild the native extension and atomically install
-the matching library](../AGENTS.md#commands). A stale extension can pass the
-checks against an earlier catalog.
+Run the Rust commands in `managym/` so Cargo picks up the workspace configuration.
 
 ```bash
-cargo test --manifest-path managym/Cargo.toml --test conformance_tests
-cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog scryfall::
-cargo test --manifest-path managym/Cargo.toml --lib state_edit
+(cd managym && cargo test --test conformance_tests)
+(cd managym && cargo test -p managym-cards --test catalog scryfall::)
+(cd managym && cargo test -p managym-engine --lib state_edit)
+```
+
+Rebuild and atomically install the native extension to check the current
+catalog, then run the Python commands from the repository root.
+[Extension rebuild instructions](../AGENTS.md#commands)
+
+```bash
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
 uv run --extra dev pytest tests/model/test_input_scales.py -q
 ```
@@ -338,7 +480,7 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 
 | Job | Runs |
 |---|---|
-| Rust Tests | debug `cargo nextest run --profile ci` in `managym/`, including `semantic_conformance_tests`; JUnit timings uploaded |
+| Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The ordinary suite and feature-gated targets bypass the `ci` profile's default filter and keep its timeouts. |
 | Python Unit Tests | `tests/infra/`, clean-machine verifier, website |
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
 | Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay/study contracts, play, recovery, game records and card art) |
@@ -347,6 +489,11 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 | Academy UI | `npm test`, `npm run check`, `npm run test:e2e:release` |
 | Clean-machine Play | `./scripts/verify-clean-machine` |
 | Engine Budget | `engine-budget.yml` (release `bench_search` and `bench_steps`, candidate against the reference commit of `managym/perf/baseline.json` on one runner) |
+
+The card test ownership check reads the full suite's JUnit report. Rust Tests
+uploads that report as `rust-test-junit` and the feature-gated report as
+`rust-benchmark-junit`. Each report is uploaded when nextest writes it,
+including when a test fails.
 
 Semantic-kernel conformance is recorded as manifest seeds plus a per-case
 `trace_sha256` in `evidence.json` ([conformance](../conformance/README.md)). A
@@ -410,6 +557,8 @@ neither skipped nor succeeded.
 | Native engine, `content/`, `conformance/`, shared Python/Cargo dependencies, CI selector or `ci.yml` | All |
 | `managym/tests/` | Rust, semantic conformance |
 | `managym/.config/nextest.toml` | Rust |
+| `managym/examples/bench_footprint.rs` | Rust |
+| Other `managym/examples/bench_*.rs`, `managym/examples/curated/` | Rust, engine budget |
 | `protocol/` | Rust, protocol, UI, semantic conformance |
 | Curated packs and UI fixtures | All but Python unit |
 | UI dependency, build config, scripts, static assets, card art | UI, clean-machine |
@@ -420,9 +569,11 @@ neither skipped nor succeeded.
 | `scripts/play`, `scripts/play.py`, `tests/academy/test_play_launcher.py`, `scripts/verify-clean-machine` | Python unit, protocol, clean-machine |
 | `tests/academy/test_clean_machine_verifier.py` | Python unit, clean-machine |
 | `manabot/env/`, world and flat-search/structured-action modules | Integration, Academy integration, protocol, UI |
-| `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
+| `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
 | `manabot/infra/`, `tests/infra/test_external_consumer.py` | Python unit, integration |
-| `engine-budget.yml`, `managym/examples/bench_*.rs`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `bench_search.rs` also Rust digest tests; `scripts/engine_budget.py` also Python unit) |
+| `scripts/verify_plan.py`, `scripts/card_tests.py` | Rust, Python unit |
+| `scripts/bench_card_rebuild.py` | Python unit |
+| `engine-budget.yml`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
 | `website/`, `tests/infra/`, rules audit | Python unit |
 | Docs, Markdown, `.lf/`, `paper/`, `scratch/`, other workflows | Detection and aggregate only |
 
@@ -565,6 +716,11 @@ same PR like any other move. For a commit that has no PR, the `measure`
 dispatch input on `ci.yml` selects only Engine Budget, benchmarks that commit
 with the dispatched ref's benchmarks and uploads the same artifact without
 comparing (`gh workflow run ci.yml --ref <branch> -f measure=<commit>`).
+
+After syncing a sibling Task, compare the candidate commit in
+`measurement.json` with `git rev-parse HEAD`. If they differ, publish the
+integrated head to the PR and wait for its Engine Budget comparison before
+acting on a regression or moving the reference.
 
 **Current reference: smart automatic payments with manual source choices.**
 Commit `657deddd8f` is adopted from

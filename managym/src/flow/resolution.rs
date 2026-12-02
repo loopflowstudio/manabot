@@ -2437,7 +2437,7 @@ impl Game {
                 let count = self.effect_value(count, frame);
                 let exceptions: Vec<_> = exceptions
                     .iter()
-                    .map(|exception| exception.resolve(|value| self.effect_value(value, frame)))
+                    .map(|exception| exception.map(|value| self.effect_value(value, frame)))
                     .collect();
                 let copied: Vec<ObjectId> = match of {
                     ObjectSelector::This => vec![frame.source()?],
@@ -2836,6 +2836,14 @@ impl Game {
                 }
                 let remaining = self.library_top_objects(frame.controller, *count);
                 if remaining.is_empty() {
+                    if *count > 0 {
+                        self.record_public_choice(
+                            frame.controller,
+                            crate::agent::public_facts::PublicChoice::Scried,
+                            0,
+                            0,
+                        );
+                    }
                     return None;
                 }
                 self.remember_library_objects(frame.controller, &remaining);

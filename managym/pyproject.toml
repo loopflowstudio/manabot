@@ -39,7 +39,6 @@ exclude = [
     { path = "**/Cargo.toml", format = "wheel" },
     { path = "**/uv.lock", format = "wheel" },
     { path = "**/pyproject.toml", format = "wheel" },
-    { path = "{extension.rs,managym/extension.rs}", format = "wheel" },
     { path = "**/state/src/**", format = "wheel" },
     { path = "**/cards/src/**", format = "wheel" },
     { path = "**/cards/sets/**", format = "wheel" },

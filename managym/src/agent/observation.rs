@@ -1159,6 +1159,103 @@ impl Observation {
         Self::for_player_with_events(game, viewer, std::iter::empty(), expose_actions)
     }
 
+    /// Common knowledge in native seat order. The public group read supplies
+    /// the outcome separately from the board rows.
+    pub(crate) fn public(game: &Game) -> Self {
+        let [first, second] = [PlayerId(0), PlayerId(1)];
+        let mut observation = Self {
+            decklists_closed: !game.state.disclosure.is_open(),
+            shared_effects: Some(super::shared_effects::project(game)),
+            continuation: Vec::new(),
+            game_over: false,
+            won: false,
+            turn: Self::turn_data(game, first),
+            action_space: ActionSpaceData {
+                action_space_type: ActionSpaceKind::GameOver,
+                actions: Vec::new(),
+                focus: Vec::new(),
+            },
+            agent: Self::player_data(game, first, first, None),
+            agent_cards: Vec::new(),
+            agent_sideboard: Vec::new(),
+            agent_permanents: Vec::new(),
+            opponent: Self::player_data(game, second, first, None),
+            opponent_cards: Vec::new(),
+            opponent_permanents: Vec::new(),
+            stack_objects: Vec::new(),
+            recent_events: Vec::new(),
+            decision_memory: Default::default(),
+            policy_history: Default::default(),
+        };
+        for (owner, object) in game.emblems() {
+            observation.push_card(Self::card_data(game, object, ZoneType::Command), owner);
+        }
+        for owner in [first, second] {
+            for zone in [ZoneType::Graveyard, ZoneType::Exile] {
+                for &object in game.state.zones.zone_objects(zone, owner).iter() {
+                    if Self::public_card_zone(game, object) == Some(zone) {
+                        observation.push_card(Self::card_data(game, object, zone), owner);
+                    }
+                }
+            }
+        }
+        observation.populate_permanents(game, first, None);
+        observation.populate_stack_objects(game, None);
+        observation
+    }
+
+    /// Rebase an absolute-seat public board for the shared policy encoder.
+    #[cfg(any(feature = "python", test))]
+    pub(super) fn public_for_viewer(mut self, viewer: PlayerId) -> Self {
+        if viewer == PlayerId(1) {
+            std::mem::swap(&mut self.agent, &mut self.opponent);
+            std::mem::swap(&mut self.agent_cards, &mut self.opponent_cards);
+            std::mem::swap(&mut self.agent_permanents, &mut self.opponent_permanents);
+            self.agent.is_agent = true;
+            self.opponent.is_agent = false;
+            self.turn.agent_player_id = self.agent.id;
+        }
+        self
+    }
+
+    pub(super) fn public_card_zone(game: &Game, object: ObjectId) -> Option<ZoneType> {
+        let zone = game.state.zones.zone_of(object)?;
+        match zone {
+            ZoneType::Exile if !game.is_face_down_in_exile(object) => Some(zone),
+            ZoneType::Battlefield | ZoneType::Stack | ZoneType::Graveyard | ZoneType::Command => {
+                Some(zone)
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn step(game: &Game) -> StepKind {
+        let step = game.state.turn.current_step_kind();
+        if step == StepKind::CombatDamage
+            && game
+                .state
+                .combat
+                .as_ref()
+                .is_some_and(|c| c.in_first_strike_damage_step())
+        {
+            StepKind::FirstStrikeCombatDamage
+        } else {
+            step
+        }
+    }
+
+    fn turn_data(game: &Game, agent_player: PlayerId) -> TurnData {
+        TurnData {
+            creature_died_this_turn: game.state.turn.creature_died_this_turn(),
+            day_night: game.state.turn.day_night,
+            turn_number: game.state.turn.turn_number,
+            phase: game.state.turn.current_phase_kind(),
+            step: Self::step(game),
+            active_player_id: game.state.players[game.active_player().0].id.0 as i32,
+            agent_player_id: game.state.players[agent_player.0].id.0 as i32,
+        }
+    }
+
     fn for_player_with_events<'a, I>(
         game: &Game,
         agent_player: PlayerId,
@@ -1175,26 +1272,7 @@ impl Observation {
             .winner_index()
             .is_some_and(|winner| winner == agent_player.0);
 
-        let step = if game.state.turn.current_step_kind() == StepKind::CombatDamage
-            && game
-                .state
-                .combat
-                .as_ref()
-                .is_some_and(|c| c.in_first_strike_damage_step())
-        {
-            StepKind::FirstStrikeCombatDamage
-        } else {
-            game.state.turn.current_step_kind()
-        };
-        let turn = TurnData {
-            creature_died_this_turn: game.state.turn.creature_died_this_turn(),
-            day_night: game.state.turn.day_night,
-            turn_number: game.state.turn.turn_number,
-            phase: game.state.turn.current_phase_kind(),
-            step,
-            active_player_id: game.state.players[game.active_player().0].id.0 as i32,
-            agent_player_id: game.state.players[agent_player.0].id.0 as i32,
-        };
+        let turn = Self::turn_data(game, agent_player);
 
         // Action descriptions ask payment questions of one board.
         let _payments = game.payment_scan();
@@ -1320,8 +1398,8 @@ impl Observation {
                 focus: Vec::new(),
             });
 
-        let agent = Self::player_data(game, agent_player, agent_player);
-        let opponent = Self::player_data(game, opponent_player, agent_player);
+        let agent = Self::player_data(game, agent_player, agent_player, Some(agent_player));
+        let opponent = Self::player_data(game, opponent_player, agent_player, Some(agent_player));
 
         let mut obs = Self {
             shared_effects: Some(super::shared_effects::project(game)),
@@ -1348,8 +1426,8 @@ impl Observation {
         };
 
         obs.populate_cards(game, agent_player);
-        obs.populate_permanents(game, agent_player);
-        obs.populate_stack_objects(game, agent_player);
+        obs.populate_permanents(game, agent_player, Some(agent_player));
+        obs.populate_stack_objects(game, Some(agent_player));
         obs
     }
 
@@ -1422,9 +1500,13 @@ impl Observation {
         counts
     }
 
-    fn player_data(game: &Game, player: PlayerId, viewer: PlayerId) -> PlayerData {
+    fn player_data(
+        game: &Game,
+        player: PlayerId,
+        agent: PlayerId,
+        viewer: Option<PlayerId>,
+    ) -> PlayerData {
         let p = &game.state.players[player.0];
-        let is_agent = player == viewer;
         let mut zone_counts = [0_i32; 7];
         for (zone_index, count) in zone_counts.iter_mut().enumerate() {
             *count = game
@@ -1436,7 +1518,7 @@ impl Observation {
         // V16 roster counts used the current row's face for in-game cards.
         // Preserve that viewer projection separately from immutable Card identity.
         let (main_counts, unseen_counts, sideboard_counts, remaining_sideboard_counts) =
-            if game.decklist_known(player, viewer) {
+            if let Some(viewer) = viewer.filter(|viewer| game.decklist_known(player, *viewer)) {
                 let roster_definition = |card| {
                     let (face, _) = game.state.source_base(game.state.object_of(card));
                     face.catalog_id()
@@ -1458,6 +1540,18 @@ impl Observation {
                         p.sideboard.iter().copied().map(roster_definition),
                     )),
                     Some(Self::definition_counts(outside.map(roster_definition))),
+                )
+            } else if viewer.is_none() && game.state.disclosure.is_open() {
+                let printing = |card| game.state.cards[card].definition.0;
+                (
+                    Some(Self::definition_counts(
+                        p.deck.iter().copied().map(printing),
+                    )),
+                    None,
+                    Some(Self::definition_counts(
+                        p.sideboard.iter().copied().map(printing),
+                    )),
+                    None,
                 )
             } else {
                 (None, None, None, None)
@@ -1485,7 +1579,7 @@ impl Observation {
             remaining_sideboard_counts,
             player_index: p.index as i32,
             id: p.id.0 as i32,
-            is_agent,
+            is_agent: player == agent,
             is_active: game.active_player() == player,
             life: p.life,
             counters: p
@@ -1563,14 +1657,14 @@ impl Observation {
                 .map(|until| game.state.players[until.0].id.0 as i32),
             hexproof: game.player_has(player, &Modification::Hexproof),
             no_maximum_hand_size: game.has_no_maximum_hand_size_effect(player),
-            known_library: game
-                .library_facts(player, viewer)
+            known_library: viewer
                 .into_iter()
+                .flat_map(|viewer| game.library_facts(player, viewer))
                 .map(|(position, definition)| (position as u32, definition.0))
                 .collect(),
-            known_hand: p
-                .known_hand
-                .iter()
+            known_hand: viewer
+                .into_iter()
+                .flat_map(|_| p.known_hand.iter())
                 .map(|(definition, count)| (definition.0, *count))
                 .collect(),
             keeps_red_mana: game.keeps_unspent_mana(player, crate::state::mana::Color::Red),
@@ -1784,7 +1878,12 @@ impl Observation {
         }
     }
 
-    fn populate_permanents(&mut self, game: &Game, agent_player: PlayerId) {
+    fn populate_permanents(
+        &mut self,
+        game: &Game,
+        agent_player: PlayerId,
+        viewer: Option<PlayerId>,
+    ) {
         let sides = [agent_player, PlayerId((agent_player.0 + 1) % 2)];
         // Rows are large; size each side's list once for its battlefield.
         let [agent_rows, opponent_rows] =
@@ -1796,11 +1895,11 @@ impl Observation {
             .flat_map(|player| game.iter_battlefield_including_phased_out(player));
         for (perm_id, characteristics) in game.characteristics_many(ids) {
             let permanent = game.state.permanents[perm_id].as_ref().unwrap();
-            self.add_permanent(game, perm_id, permanent, &characteristics);
+            self.add_permanent(game, perm_id, permanent, &characteristics, viewer);
         }
     }
 
-    fn populate_stack_objects(&mut self, game: &Game, viewer: PlayerId) {
+    fn populate_stack_objects(&mut self, game: &Game, viewer: Option<PlayerId>) {
         for object in game.state.stack_objects.iter().rev() {
             self.stack_objects
                 .push(Self::stack_object_data(game, object, viewer));
@@ -1822,6 +1921,7 @@ impl Observation {
         perm_id: crate::state::game_object::PermanentId,
         permanent: &Permanent,
         characteristics: &Characteristics,
+        viewer: Option<PlayerId>,
     ) {
         let object = &game.state[permanent.object];
         let face = object.definition_id;
@@ -1847,12 +1947,11 @@ impl Observation {
                 .collect(),
             transforms: permanent.transforms,
             id: permanent.id.0 as i32,
-            registry_key: game
-                .observed_permanent_definition(
-                    PlayerId(self.agent.player_index as usize),
-                    permanent,
-                )
-                .map_or(-1, |id| id.0 as i32),
+            registry_key: match viewer {
+                Some(viewer) => game.observed_permanent_definition(viewer, permanent),
+                None => game.observed_source_definition(permanent.object),
+            }
+            .map_or(-1, |id| id.0 as i32),
             controller_id: game.state.players[permanent.controller.0].id.0 as i32,
             tapped: permanent.tapped,
             damage: permanent.damage,
@@ -2018,8 +2117,9 @@ impl Observation {
             effects: ContinuousEffectData::list(game, game.affected_permanent(perm_id)),
             timestamp: (permanent.timestamp != permanent.id)
                 .then_some(permanent.timestamp.0 as i32),
-            copy: object
-                .copy()
+            copy: (viewer.is_some() || !object.is_face_down())
+                .then(|| object.copy())
+                .flatten()
                 .map(|copy| CopyData::new(copy, permanent.timestamp.0 as i32)),
             object_id: Some(game.observed_object_id(permanent.object).0 as i32),
             owner_id: game.state.players[game.state[permanent.object].owner.0]
@@ -2163,12 +2263,16 @@ impl Observation {
     fn stack_object_data(
         game: &Game,
         stack_object: &StackObject,
-        viewer: PlayerId,
+        viewer: Option<PlayerId>,
     ) -> StackObjectData {
-        let source_power =
-            super::effect_execution::stack_object_reads(stack_object, ContextRead::SourcePower)
-                .then_some(stack_object.source_object())
-                .and_then(|object| game.permanent_power_or_lki(object));
+        let source = stack_object.source_object();
+        let shown_source = viewer.is_some()
+            || Self::public_card_zone(game, source).is_some()
+            || game.object_lki(source).is_some();
+        let source_power = game
+            .stack_object_reads(stack_object, ContextRead::SourcePower)
+            .then_some(source)
+            .and_then(|object| game.permanent_power_or_lki(object));
         let paid_amount = match stack_object {
             StackObject::ActivatedAbility(a) => a
                 .effects
@@ -2204,40 +2308,42 @@ impl Observation {
                     .unwrap_or(0),
                 _ => 0,
             },
-            description: match stack_object {
-                StackObject::Spell(spell) if !spell.target_shares.is_empty() => Some(format!(
-                    "{} — {}",
-                    game.state[spell.object].name,
-                    super::effect_execution::division_description(
-                        game,
-                        &spell.targets,
-                        &spell.target_shares,
-                        viewer
-                    )
-                )),
-                StackObject::ActivatedAbility(a) => {
-                    Some(super::ability_description::effects_description(&a.effects))
-                }
-                StackObject::TriggeredAbility(a) => {
-                    let mut text = super::ability_description::stacked_trigger_description(game, a);
-                    if let Some(event) = a
-                        .context
-                        .and_then(|target| game.trigger_event_label(target, viewer))
-                    {
-                        text.push_str(&event);
+            description: viewer
+                .and_then(|viewer| match stack_object {
+                    StackObject::Spell(spell) if !spell.target_shares.is_empty() => Some(format!(
+                        "{} — {}",
+                        game.state[spell.object].name,
+                        super::effect_execution::division_description(
+                            game,
+                            &spell.targets,
+                            &spell.target_shares,
+                            viewer
+                        )
+                    )),
+                    StackObject::ActivatedAbility(a) => {
+                        Some(super::ability_description::effects_description(&a.effects))
                     }
-                    Some(text)
-                }
-                _ => None,
-            }
-            .map(|description| match source_power {
-                Some(power) => format!("{description} (source power {power})"),
-                None => description,
-            })
-            .map(|description| match paid_amount {
-                Some(amount) => format!("{description} (from what paid its cost: {amount})"),
-                None => description,
-            }),
+                    StackObject::TriggeredAbility(a) => {
+                        let mut text =
+                            super::ability_description::stacked_trigger_description(game, a);
+                        if let Some(event) = a
+                            .context
+                            .and_then(|target| game.trigger_event_label(target, viewer))
+                        {
+                            text.push_str(&event);
+                        }
+                        Some(text)
+                    }
+                    _ => None,
+                })
+                .map(|description| match source_power {
+                    Some(power) => format!("{description} (source power {power})"),
+                    None => description,
+                })
+                .map(|description| match paid_amount {
+                    Some(amount) => format!("{description} (from what paid its cost: {amount})"),
+                    None => description,
+                }),
             stack_object_id: stack_object.id().0 as i32,
             kind: match stack_object {
                 StackObject::Spell(_) => StackObjectKindData::Spell,
@@ -2245,8 +2351,13 @@ impl Observation {
                 StackObject::TriggeredAbility(_) => StackObjectKindData::TriggeredAbility,
             },
             controller_id: game.state.players[stack_object.controller().0].id.0 as i32,
-            source_card_registry_key: stack_object.source_card_registry_key().0 as i32,
+            source_card_registry_key: if shown_source {
+                stack_object.source_card_registry_key().0 as i32
+            } else {
+                -1
+            },
             source_permanent_id: match stack_object {
+                StackObject::ActivatedAbility(_) if !shown_source => None,
                 StackObject::ActivatedAbility(ability) => game
                     .object_event_ref(ability.source_object())
                     .map(|object| object.entity.0 as i32),
@@ -2263,7 +2374,10 @@ impl Observation {
                 }
                 StackObject::ActivatedAbility(_) => None,
             },
-            ability_index: stack_object.ability_index().map(|index| index as i32),
+            ability_index: shown_source
+                .then(|| stack_object.ability_index())
+                .flatten()
+                .map(|index| index as i32),
             x: stack_object.x(),
             granted_keywords: match stack_object {
                 StackObject::Spell(spell) => {

@@ -103,7 +103,7 @@ fn child_of_the_pack_makes_wolves_and_savage_packmate_pumps_them() {
     let child = s.force_permanent_on_battlefield(0, "Child of the Pack");
     activate(&mut s, child, 0);
     settle(&mut s);
-    let wolf = only(&s, 0, "Wolf");
+    let wolf = only(&s, 0, "Wolf Token");
     assert_eq!(s.game().characteristics(wolf).pt(), (2, 2));
     s.game_mut().scenario_set_day_night(DayNight::Night);
     assert_eq!(name(&s, child), "Savage Packmate");
@@ -122,7 +122,10 @@ fn infestation_expert_enters_transformed_at_night_and_makes_two_insects() {
         }
         cast(&mut s, "Infestation Expert");
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Insect").len(), insects);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Insect Token").len(),
+            insects
+        );
         let expected = if night {
             "Infested Werewolf"
         } else {
@@ -550,7 +553,7 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
     s.assert_zone_size(0, ZoneType::Graveyard, 0);
     s.assert_zone_size(0, ZoneType::Exile, 3);
     settle(&mut s);
-    let wolf = only(&s, 0, "Wolf");
+    let wolf = only(&s, 0, "Wolf Token");
     let wolf = s.game().characteristics(wolf);
     assert_eq!((wolf.power, wolf.toughness), (3, 2));
     assert!(
@@ -594,7 +597,7 @@ fn kessig_wolfrider_exiles_its_three_cards_at_once() {
     spend_colorless(&mut s);
     settle(&mut s);
     s.assert_life(0, 21);
-    assert_eq!(s.battlefield_permanents_named(0, "Wolf").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Wolf Token").len(), 1);
 }
 
 /// Resolve Voltaic Visionary's ability with `top` on top of the library and
@@ -904,7 +907,7 @@ fn howling_moon_pumps_a_wolf_and_answers_a_second_spell() {
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, ogre);
         settle(&mut s);
-        let tokens = s.battlefield_permanents_named(0, "Wolf").len();
+        let tokens = s.battlefield_permanents_named(0, "Wolf Token").len();
         assert_eq!(tokens, usize::from(spells == 2));
     }
 }
@@ -1372,14 +1375,14 @@ fn werewolves_turn_over_through_a_day_night_day_cycle() {
     // One spell on a night turn keeps it night.
     s.advance_to_active_step(1, StepKind::Main);
     assert_eq!(day_night(&s), Some(DayNight::Night));
-    let wolves = s.battlefield_permanents_named(0, "Wolf").len();
+    let wolves = s.battlefield_permanents_named(0, "Wolf Token").len();
     for spells in 1..=2 {
         s.set_player_mana_pool(1, "RRR");
         let spell = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, spell);
         settle(&mut s);
-        let made = s.battlefield_permanents_named(0, "Wolf").len() - wolves;
+        let made = s.battlefield_permanents_named(0, "Wolf Token").len() - wolves;
         assert_eq!(made, usize::from(spells == 2));
     }
 

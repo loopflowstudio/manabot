@@ -388,7 +388,7 @@ mod tests {
     #[test]
     fn rejects_bad_pools_caps_and_decks_and_allows_an_empty_pool() {
         let limited = Limited::default();
-        for name in ["Not a Card", "Ally"] {
+        for name in ["Not a Card", "Ally Token"] {
             assert!(CardPool::new(BTreeMap::from([(name.into(), 1)])).is_err());
         }
         assert!(CardPool::new(BTreeMap::from([("Forest".into(), 0)])).is_err());

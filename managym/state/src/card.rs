@@ -1850,6 +1850,18 @@ pub struct TokenDefinition {
     pub printed: PrintedCharacteristics,
 }
 
+/// The name of a token whose creating effect gives it none: its subtypes
+/// followed by "Token" (CR 111.4), such as "Dwarf Berserker Token", or just
+/// "Token" when it has no subtypes. A token the effect names, or one copying
+/// an object (CR 707.2), keeps that name instead.
+pub fn default_token_name(subtypes: &[String]) -> String {
+    if subtypes.is_empty() {
+        "Token".into()
+    } else {
+        format!("{} Token", subtypes.join(" "))
+    }
+}
+
 /// An emblem's catalog identity and its abilities (CR 114).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EmblemDefinition {
@@ -2160,16 +2172,19 @@ impl PrintedCharacteristics {
     }
 
     pub fn spell_effects_for_mode(&self, mode: Option<usize>) -> Vec<Effect> {
+        self.spell_effects_in_mode(mode).cloned().collect()
+    }
+
+    /// The announced spell's program, borrowing its effects for inspection.
+    pub fn spell_effects_in_mode(&self, mode: Option<usize>) -> impl Iterator<Item = &Effect> {
         self.spell_effects
             .iter()
-            .flat_map(|effect| match (effect, mode) {
+            .flat_map(move |effect| match (effect, mode) {
                 (Effect::Modal { modes }, Some(index)) => {
                     modes.get(index).map(Vec::as_slice).unwrap_or_default()
                 }
                 _ => std::slice::from_ref(effect),
             })
-            .cloned()
-            .collect()
     }
 
     pub fn target_requirements_for_mode(&self, mode: Option<usize>) -> Vec<TargetRequirement> {

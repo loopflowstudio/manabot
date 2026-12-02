@@ -535,12 +535,15 @@ impl ContentPack {
             .get(id.0 as usize)
     }
 
-    /// The printed name of the token keyed `key`, for descriptions; the key
-    /// itself when it names no token.
-    pub fn token_name<'a>(&'a self, key: &'a str) -> &'a str {
-        self.token_id(key)
+    /// The token keyed `key` as a prose noun ("Create a Clue token"): its
+    /// name with the CR 111.4 "Token" suffix lowered, so the word appears
+    /// once. A key naming no token reads as itself.
+    pub fn token_noun(&self, key: &str) -> String {
+        let name = self
+            .token_id(key)
             .and_then(|id| self.definition(id))
-            .map_or(key, |token| token.name.as_str())
+            .map_or(key, |token| token.name.as_str());
+        token_noun(name)
     }
 
     /// The raw faces `object` transforms between (CR 712.9, 712.10): a
@@ -596,6 +599,35 @@ impl ContentPack {
             faces: self.transforming_faces(object),
             copy: object.copy().cloned(),
         }
+    }
+
+    /// The catalog face that reconstructs this appearance with its inherited
+    /// copy exceptions. A pending creation's exceptions apply after this match.
+    pub(crate) fn catalog_copiable_row(&self, values: &CopiableValues) -> Option<CardDefId> {
+        let root = values.copy.as_ref().map(|copy| copy.of);
+        let back = root.and_then(|id| self.back_face_row(id).map(|(back, _)| back));
+        [values.definition_id, root, back]
+            .into_iter()
+            .flatten()
+            .find(|&id| {
+                let Some(row) = self.row(id) else {
+                    return false;
+                };
+                // A catalog back face and a single-faced copy of it both
+                // lack a back_face field, but only the former has another face.
+                if row.definition.back_face != values.definition.back_face
+                    || (values.faces.is_none() && row.kind == DefinitionKind::BackFace)
+                {
+                    return false;
+                }
+                let mut printed = Arc::clone(&row.definition.printed);
+                if let Some(copy) = &values.copy {
+                    for exception in &copy.exceptions {
+                        exception.apply(Arc::make_mut(&mut printed));
+                    }
+                }
+                printed == values.definition.printed
+            })
     }
 
     /// A departed ordinary card needs only its catalog id. Retain a snapshot
@@ -668,5 +700,28 @@ impl ContentPack {
             Arc::clone(&row.printed),
             row.kind,
         ))
+    }
+}
+
+/// A token's name as a singular prose noun: "Clue Token" and "Boo" read
+/// "Clue token" and "Boo token"; a token named only "Token" reads "token".
+pub fn token_noun(name: &str) -> String {
+    match name.strip_suffix("Token") {
+        Some(stem) if stem.is_empty() || stem.ends_with(' ') => format!("{stem}token"),
+        _ => format!("{name} token"),
+    }
+}
+
+#[cfg(test)]
+mod token_noun_tests {
+    use super::token_noun;
+
+    #[test]
+    fn each_token_name_says_token_once() {
+        assert_eq!(token_noun("Clue Token"), "Clue token");
+        assert_eq!(token_noun("Dwarf Berserker Token"), "Dwarf Berserker token");
+        assert_eq!(token_noun("Token"), "token");
+        assert_eq!(token_noun("Boo"), "Boo token");
+        assert_eq!(token_noun("Marit Lage"), "Marit Lage token");
     }
 }

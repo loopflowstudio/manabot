@@ -1,6 +1,9 @@
 /** Power/toughness provenance and rules text shared by Academy’s inspection surfaces. */
 import type { CardFace } from '$lib/card-faces.svelte';
-import type { CardState, ContinuousEffect, PermanentState } from '$lib/types';
+import type { CardState, ContinuousEffect, ObjectRenderId, PermanentState } from '$lib/types';
+import type { HistoryLine, HistoryTurn } from './history';
+import type { DecisionCard } from '$lib/decision-group';
+import { stackKind, type StackItem, type TrayItem } from './view';
 
 export interface PtPart {
   label: string;
@@ -120,4 +123,163 @@ export function permissionTerms(card: Pick<CardState, 'cast_permission' | 'cast_
     }
     return terms;
   });
+}
+
+/** What an inspection shows: a name, its rules text, and the object it reads, if one. */
+export interface InspectSubject {
+  name: string;
+  text: string | null;
+  permanent?: PermanentState;
+  card?: CardState;
+  /** `name` titles a stack ability with no visible source rather than naming a card. */
+  ability?: boolean;
+}
+
+function objectInspection(object: PermanentState | CardState): InspectSubject {
+  const text = object.text_box ?? null;
+  return 'tapped' in object
+    ? { name: object.name ?? 'Permanent', text, permanent: object }
+    : { name: object.name, text, card: object };
+}
+
+/**
+ * What a name in a line inspects: the objects it stands for, where they are
+ * at the shown stop. Text shows only when every subject is still there under
+ * that name and they agree; a name-only line, a departed object or unlike
+ * objects of one name ("2 Beast Tokens", a 3/3 and a 4/4 trample) show the
+ * name alone, never another object's text. Only incarnation zero is indexed
+ * by the board (see `presentation.ts`).
+ */
+export function subjectInspection(
+  name: string,
+  subjects: readonly ObjectRenderId[],
+  permanents: ReadonlyMap<number, PermanentState>,
+  cards: ReadonlyMap<number, CardState>,
+): InspectSubject {
+  const found = subjects.map(subject => {
+    if (subject.incarnation !== 0) return null;
+    const object = permanents.get(subject.entity) ?? cards.get(subject.entity);
+    return object?.name === name ? object : null;
+  });
+  const [first] = found;
+  if (first && found.length === 1) return objectInspection(first);
+  const text = first?.text_box;
+  return { name, text: found.every(object => object?.text_box === text) ? text ?? null : null };
+}
+
+/**
+ * What a person chose to inspect, kept rather than what it showed: the
+ * preview is read again from what is shown now, so a pinned subject never
+ * shows a departed object's text, another stop's values, another viewer's
+ * private cards or a history line the shown history no longer has. `scope`
+ * names where it was chosen: the game and drawn viewer for the board and a
+ * decision, the history track and line of play for a history line. Outside
+ * that scope it shows nothing, and it shows again when the scope returns.
+ */
+export type InspectSelection = InspectChoice & { scope: string };
+
+export type InspectChoice =
+  /** A stack row, by entry id: its spell or live source, then its own instructions. */
+  | { kind: 'stack'; entry: number }
+  /** A drawn object by id. */
+  | { kind: 'permanent' | 'card'; id: number }
+  /** A card name in a shown history line, by line id and segment index: the line names its objects. */
+  | { kind: 'line'; line: string; segment: number }
+  /**
+   * A card a shown decision offers but the board does not draw (a Lesson
+   * outside the game, an arranged library card), by its tray anchor or group
+   * item id, while a shown panel offers it.
+   */
+  | { kind: 'offered'; id: number };
+
+/** A card a shown tray or grouped panel offers that the board does not draw. */
+export interface OfferedCard {
+  /** The tray anchor (sideboard candidate) or group item id the panel binds. */
+  id: number;
+  name: string;
+  text: string | null;
+}
+
+/** What an inspection reads: the shown stop's stack rows and drawn objects, its history and its decision. */
+export interface InspectBoard {
+  /** The game and drawn viewer. */
+  scope: string;
+  stack: readonly StackItem[];
+  permanents: ReadonlyMap<number, PermanentState>;
+  cards: ReadonlyMap<number, CardState>;
+  /** The history track and line of play `history` belongs to. */
+  historyScope: string;
+  /** The history as the rail shows it now. */
+  history: readonly HistoryTurn[];
+  /** The cards the shown tray or grouped panel offers that the board does not draw; none on a board with no panel. */
+  offered: readonly OfferedCard[];
+}
+
+/**
+ * What the panels on screen offer beyond the drawn board: the tray's
+ * sideboard candidates (with their rules text) and a grouped decision's
+ * items, each by the id the panel binds. Pass only what is shown.
+ */
+export function offeredCards(tray: readonly TrayItem[], items: readonly DecisionCard[]): OfferedCard[] {
+  return [
+    ...tray.flatMap(item => item.candidate ? [{ id: item.candidate.candidate_id, name: item.candidate.name, text: item.candidate.text_box ?? null }] : []),
+    ...items.map(card => ({ id: card.item.entity, name: card.label, text: null })),
+  ];
+}
+
+/** The shown history line with this id, a move or one of its consequences. */
+function historyLine(history: readonly HistoryTurn[], id: string): HistoryLine | null {
+  for (const turn of history) {
+    for (const line of turn.lines) {
+      if (line.id === id) return line;
+      const child = line.children.find(item => item.id === id);
+      if (child) return child;
+    }
+  }
+  return null;
+}
+
+/**
+ * A stack row's preview: its spell's card (else the spell's recorded name
+ * alone), or its ability's source while that exact appearance is visible,
+ * else the ability's kind and recorded text.
+ */
+export function stackInspection(item: StackItem): InspectSubject {
+  const object = item.card ?? item.source;
+  if (object) return objectInspection(object);
+  // A spell whose card an older recording cannot single out keeps its recorded name, never another object's text or ids.
+  if (item.announcing || item.entry.kind === 'spell') return { name: item.entry.label, text: null };
+  return { name: stackKind(item), text: item.entry.label, ability: true };
+}
+
+/**
+ * The selection as the shown board has it, or null when it is out of scope or
+ * its stack entry or object is not drawn there: a card seen only through a
+ * closed optional reveal (Open hands) or before it left must not keep its
+ * name in the dock, nor a history name once the shown history lacks its line.
+ */
+export function inspected(selection: InspectSelection | null, board: InspectBoard): InspectSubject | null {
+  if (!selection) return null;
+  if (selection.kind === 'line') {
+    if (selection.scope !== board.historyScope) return null;
+    const segment = historyLine(board.history, selection.line)?.segments[selection.segment];
+    return segment?.card ? subjectInspection(segment.card, segment.subjects ?? [], board.permanents, board.cards) : null;
+  }
+  if (selection.scope !== board.scope) return null;
+  switch (selection.kind) {
+    case 'stack': {
+      const item = board.stack.find(row => row.entry.id === selection.entry);
+      return item ? stackInspection(item) : null;
+    }
+    case 'permanent':
+    case 'card': {
+      const objects = selection.kind === 'permanent' ? board.permanents : board.cards;
+      const object = objects.get(selection.id);
+      return object ? objectInspection(object) : null;
+    }
+    case 'offered': {
+      const card = board.offered.find(item => item.id === selection.id);
+      return card ? { name: card.name, text: card.text } : null;
+    }
+  }
 }

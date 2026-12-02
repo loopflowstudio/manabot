@@ -4,7 +4,6 @@ use crate::{
     agent::{
         action::ActionSpaceKind as Space,
         continuation::{kind, obligation, opening, ContinuationFrame},
-        effect_execution::project_decision,
         env::Env,
         observation::CharacteristicsData,
     },
@@ -12,7 +11,6 @@ use crate::{
     flow::decision::Decision,
     state::{
         ability::{Effect, ObjectSelector},
-        game_object::PlayerId,
         player::PlayerConfig,
         predicate::CardPredicate,
     },
@@ -921,7 +919,9 @@ fn heuristic_untaps_the_best_tapped_creature_and_sacrifices_the_cheapest() {
     let players = ["a", "b"].map(|name| PlayerConfig::new(name, [("Forest".into(), 20)].into()));
     let mut env = Env::new(42, true, false);
     env.reset(players.to_vec()).unwrap();
-    let player = PlayerId(0);
+    let game = env.fixture_game_mut();
+    game.keep_opening_hands();
+    let player = game.agent_player();
     let mut obs = board(Space::LookAndSelect);
     for (id, size, tapped) in [(101, 1, true), (102, 4, true), (103, 6, false)] {
         let mut p = creature(id, 10, size, size);
@@ -945,25 +945,14 @@ fn heuristic_untaps_the_best_tapped_creature_and_sacrifices_the_cheapest() {
             0,
         ),
     ] {
-        let mut frame = ContinuationFrame {
-            kind: kind::OBLIGATION,
-            decision: obligation::CHOOSE_OBJECT,
-            ..Default::default()
-        };
-        project_decision(
-            env.fixture_game_mut(),
-            &Decision::ChooseObject {
-                player,
-                predicate: predicate.clone(),
-                excluded: Vec::new(),
-                optional: false,
-                effect: Box::new(effect),
-            },
+        game.suspend_rule_decision(Decision::ChooseObject {
             player,
-            &mut frame,
-            false,
-        );
-        obs.continuation = vec![frame];
+            predicate: predicate.clone(),
+            excluded: Vec::new(),
+            optional: false,
+            effect: Box::new(effect),
+        });
+        obs.continuation = game.continuation_frames(player);
         assert_eq!(choose(&obs), expected);
     }
 }

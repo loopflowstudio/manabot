@@ -9,8 +9,8 @@ outward; earlier passes already simplified the rest. Read the whole branch
 only on its first compress. Start your own commit subjects with
 `lf compress:` so the next pass finds where you stopped.
 
-**Check with the slice's filter.** While editing cards, use `cargo check
---manifest-path managym/Cargo.toml -p managym-cards`. Run the plan's
+**Check with the slice's filter.** While editing cards, run `cargo check
+-p managym-cards` from `managym/`. Run the plan's
 focused tests in one `CARGO_BUILD_JOBS=2` build. Add directed engine or
 state tests when their code changes. CI runs the full suite.
 [Card test roots](../../managym/cards/tests/cards/README.md)

@@ -31,10 +31,10 @@ from managym.decision import (
 ROOT = Path(__file__).parents[1]
 RECEIPT_PATH = (
     ROOT
-    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-examples-announcement.json"
+    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-examples-token-names.json"
 )
-AUTHORITY_SHA256 = "6bc335d32e0cbb124532d33776651bfa5b267b48ba8d96259f3d679d1ce9c26b"
-TERMINAL_STATE = "9f75a97a1b8b7e9d16079c2be29d80eb450dad087aa87e0fdb633b95363f9108"
+AUTHORITY_SHA256 = "4f6bcf3431c23513000024ac130a1f2eb1161e6e4192b5512d99bb4b5f43d281"
+TERMINAL_STATE = "d2a6db98d1575dfe80d383eaa27ccaa5caad3b1355e476b97e3f610e5bb2fd8a"
 
 COMMAND_COUNT = 174
 
@@ -659,7 +659,6 @@ def _source_manifest() -> dict[str, Any]:
         "manabot/semantic/decision_contract.py",
         "managym/Cargo.lock",
         "managym/Cargo.toml",
-        "managym/extension.rs",
         "managym/state/Cargo.toml",
         "managym/cards/Cargo.toml",
         "managym/decision.py",
