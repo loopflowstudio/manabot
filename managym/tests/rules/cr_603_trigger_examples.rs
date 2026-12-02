@@ -1006,3 +1006,185 @@ fn cr_603_8_cards_put_into_hand_by_one_instruction_arrive_as_one_action() {
     s.assert_zone_size(0, ZoneType::Hand, 3);
     s.assert_life(0, 20);
 }
+
+#[test]
+fn cr_603_8_distributed_counters_are_put_on_together() {
+    use managym::state::{ability::Condition, permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Gray Ogre", "Day of Judgment"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let exactly_one = Condition::AllOf(vec![
+        Condition::SourceCountersAtLeast {
+            kind: CounterKind::PlusOnePlusOne,
+            count: 1,
+        },
+        Condition::Not(Box::new(Condition::SourceCountersAtLeast {
+            kind: CounterKind::PlusOnePlusOne,
+            count: 2,
+        })),
+    ]);
+    watch(&mut s, ogre, TriggerCondition::State(exactly_one));
+    cast_effect(
+        &mut s,
+        Effect::DistributeCountersToTappedOpponentCreatures {
+            kind: CounterKind::PlusOnePlusOne,
+            count: 2,
+        },
+        Vec::new(),
+    );
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let ogre_object = card_of(&s, ogre);
+    let place = |s: &mut Scenario| {
+        choose(
+            s,
+            |action| matches!(action, Action::SelectCard { object, .. } if *object == ogre_object),
+        )
+    };
+    place(&mut s);
+    // The first placement waits for the second.
+    let counters = |s: &Scenario| {
+        s.game().state.permanents[ogre]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne)
+    };
+    assert_eq!(counters(&s), 0);
+    place(&mut s);
+    settle(&mut s);
+    // Both counters arrived at once: the Ogre never had exactly one.
+    assert_eq!(counters(&s), 2);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn cr_603_8_the_rest_stay_on_top_until_the_entry_choices_finish() {
+    use crate::support::{game::pin_top, inspect::library};
+
+    let mut s = five_color_setup(&["Clone", "Wind Drake", "Gray Ogre", "Day of Judgment"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let [clone, drake] = pin_top(&mut s, &["Clone", "Wind Drake"])[..] else {
+        unreachable!()
+    };
+    cast_effect(
+        &mut s,
+        Effect::LookAndSelect {
+            random_order: true,
+            reveal: false,
+            to_battlefield: true,
+            look: 2.into(),
+            min_select: 0,
+            max_select: 1,
+            predicate: CardPredicate::default(),
+            max_mana_value: None,
+        },
+        Vec::new(),
+    );
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == clone),
+    );
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    }
+    // At Clone's copy choice the unchosen Wind Drake is still on top.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(library(&s, 0).last(), Some(&drake));
+    let mut fork = s.clone();
+    for s in [&mut s, &mut fork] {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(s);
+        assert_eq!(library(s, 0).first(), Some(&drake), "then on the bottom");
+        assert!(permanent_of(s, clone).is_some());
+    }
+    assert_eq!(library(&s, 0), library(&fork, 0));
+}
+
+#[test]
+fn cr_603_8_two_grants_from_one_effect_are_two_abilities() {
+    use managym::state::ability::{CompareOp, Condition, EffectValue};
+
+    let mut s = five_color_setup(&["Sol Ring"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let forest = move_to_hand(&mut s, "Forest");
+    let source = card_of(&s, artifact);
+    let grant = |cards: i32| {
+        Modification::GrantTriggered(Box::new(Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::State(Condition::compare(
+                EffectValue::CardsInHand,
+                CompareOp::Eq,
+                cards,
+            )),
+            effects: vec![
+                Effect::DrawCards { count: 1.into() },
+                Effect::Scry { count: 1 },
+            ],
+        }))
+    };
+    s.game_mut().state[source]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::This,
+            None,
+            vec![grant(0), grant(1)],
+        ));
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
+    );
+    assert_eq!(stacked_triggers(&s).len(), 1, "the empty-hand grant");
+    resolve_top(&mut s);
+    // The first grant's draw leaves one card in hand: the second grant is
+    // its own ability and triggers while the first waits at Scry.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
+    assert_eq!(stacked_triggers(&s).len(), 1);
+    let waiting = &s.game().state.pending_triggers;
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].source_ref(), Some(source));
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+}
+
+#[test]
+fn cr_113_6k_a_graveyard_state_trigger_triggers_once() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::state::ability::{CompareOp, Condition, EffectValue};
+
+    let mut s = five_color_setup(&["Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    inject_ability(
+        &mut s,
+        ogre,
+        Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::InGraveyard {
+                condition: Box::new(TriggerCondition::State(Condition::compare(
+                    EffectValue::CardsInHand,
+                    CompareOp::Eq,
+                    1,
+                ))),
+            },
+            effects: vec![Effect::gain_life(1), Effect::DrawCards { count: 1.into() }],
+        },
+    );
+    move_to_hand(&mut s, "Forest");
+    let state = &s.game().state;
+    let sources: Vec<_> = state
+        .pending_triggers
+        .iter()
+        .map(|trigger| trigger.source_ref())
+        .chain(stacked_triggers(&s).into_iter().map(|(_, from)| from))
+        .collect();
+    assert_eq!(
+        sources,
+        [Some(ogre)],
+        "one occurrence from the graveyard Ogre"
+    );
+    settle(&mut s);
+    s.assert_life(0, 21);
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+}

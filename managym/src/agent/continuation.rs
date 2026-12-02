@@ -1674,6 +1674,7 @@ mod tests {
                 player,
                 kind: CounterKind::PlusOnePlusOne,
                 remaining: 1,
+                placed: Vec::new(),
             },
             Decision::SelectCards {
                 origin: crate::flow::decision::SelectionOrigin::Other,

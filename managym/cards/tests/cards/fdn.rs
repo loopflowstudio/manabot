@@ -9809,10 +9809,8 @@ fn abyssal_harvester_exiles_this_turns_graveyard_creature_copies_as_nightmare_an
     };
     use managym::{
         agent::{
-            action::ActionSpaceKind,
-            observation::Observation,
-            observation_encoder::ObservationEncoderConfig,
-            observation_layout::card as card_col,
+            action::ActionSpaceKind, observation::Observation,
+            observation_encoder::ObservationEncoderConfig, observation_layout::card as card_col,
             observation_rows::InputRows,
         },
         state::{game_object::Target, player::ManaPayment},

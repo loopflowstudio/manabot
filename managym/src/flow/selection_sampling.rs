@@ -1425,6 +1425,10 @@ impl Game {
             FrameCompletion::Frame(parent) | FrameCompletion::Event { frame: parent, .. } => {
                 self.rebind_frame_selection(parent, rebinding)
             }
+            FrameCompletion::LibraryBottom { objects, frame, .. } => {
+                rebind(objects.iter_mut(), &rebinding.objects);
+                self.rebind_frame_selection(frame, rebinding);
+            }
             FrameCompletion::Decision(parent)
             | FrameCompletion::DiscardDuringResolution(parent) => {
                 self.rebind_suspended_selection(parent, rebinding)

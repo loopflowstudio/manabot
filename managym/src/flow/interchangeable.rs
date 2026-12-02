@@ -1279,6 +1279,12 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_opt_object(*source_after_cost);
             }
             FrameCompletion::Frame(frame) => self.walk_effect_frame(frame),
+            FrameCompletion::LibraryBottom { objects, frame, .. } => {
+                for &object in objects {
+                    self.mark_object(object);
+                }
+                self.walk_effect_frame(frame);
+            }
             FrameCompletion::Event { event, frame } => {
                 self.walk_game_event(event);
                 self.walk_effect_frame(frame);

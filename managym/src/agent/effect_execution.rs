@@ -563,6 +563,15 @@ impl<'a> Projection<'a> {
                 self.completion(next);
             }
             FrameCompletion::Frame(_) => self.field("return", &"caller frame"),
+            FrameCompletion::LibraryBottom {
+                objects,
+                random_order,
+                ..
+            } => {
+                self.field("return", &"put the rest on the bottom");
+                self.object_ids("library bottom", objects);
+                self.field("random order", random_order);
+            }
             FrameCompletion::Decision(_) => self.field("return", &"saved decision"),
             FrameCompletion::ManaOutput(output) => {
                 self.summary(|| "Produce the mana after the remaining costs.".into());
@@ -1799,8 +1808,14 @@ pub(crate) fn project_decision(
             }
         }
         Decision::DistributeCounters {
-            kind, remaining, ..
-        } => out.field("counters remaining", &(kind, remaining)),
+            kind,
+            remaining,
+            placed,
+            ..
+        } => {
+            out.object_ids("selected", placed);
+            out.field("counters remaining", &(kind, remaining));
+        }
         Decision::SearchNamed {
             owner,
             name,

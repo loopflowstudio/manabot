@@ -267,15 +267,27 @@ fn turn_step(step: StepKind) -> Option<TurnStep> {
     }
 }
 
+/// Whether a trigger's leaf is a state (CR 603.8) rather than an event.
+fn is_state_leaf(leaf: &TriggerCondition) -> bool {
+    matches!(
+        leaf,
+        TriggerCondition::NoCounters { .. } | TriggerCondition::State(_)
+    )
+}
+
 /// An exact source and the event kinds its active abilities can see.
 #[derive(Debug, PartialEq, Eq)]
 struct TriggerSourceEntry {
     object: ObjectId,
     kinds: EventKinds,
-    command_controller: Option<PlayerId>,
+    /// Who controls a source with no permanent record: a command-zone object,
+    /// or a graveyard card's owner (CR 113.6k).
+    zone_controller: Option<PlayerId>,
 }
 
-/// Battlefield and command-zone sources in exact object order. Layered grants
+/// Battlefield and command-zone sources in exact object order, plus graveyard
+/// cards with a state trigger that functions there (indexed for state checks
+/// only; their event triggers are matched by `graveyard_triggers`). Layered grants
 /// and losses determine each permanent’s active abilities at this revision.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct TriggerIndex {
@@ -1285,14 +1297,18 @@ impl Game {
     ) -> Vec<FiredTrigger<'a>> {
         let mut fired = Vec::new();
         for source in sources {
+            let in_graveyard = self.state.zones.zone_of(source.object) == Some(ZoneType::Graveyard);
             for (origin, ability) in self.source_triggers(source) {
                 let Ability::Triggered { condition, .. } = ability;
-                if !matches!(
-                    condition.leaf(),
-                    TriggerCondition::NoCounters { .. } | TriggerCondition::State(_)
-                ) {
+                if !is_state_leaf(condition.leaf()) {
                     continue;
                 }
+                // A graveyard card's abilities that function there (CR 113.6k).
+                let condition = match condition {
+                    TriggerCondition::InGraveyard { condition } if in_graveyard => condition,
+                    _ if in_graveyard => continue,
+                    condition => condition,
+                };
                 let Some((leaf, once)) =
                     self.match_trigger_wrappers(condition, None, source.object, source.controller)
                 else {
@@ -1391,7 +1407,7 @@ impl Game {
                         intervening_if: rule.intervening_if.cloned().map(Box::new),
                         acquired: grant.acquired,
                         program: grant.program,
-                        ..PendingTrigger::new(id, controller, identity, 0)
+                        ..PendingTrigger::new(id, controller, identity, grant.ability_index)
                     }
                 }
             };
@@ -1973,7 +1989,7 @@ impl Game {
             .iter()
             .filter(|entry| {
                 entry.kinds.intersects(EventKinds::STATE_TRIGGER)
-                    && (entry.command_controller.is_some()
+                    && (entry.zone_controller.is_some()
                         || self.state_trigger_may_hold(entry.object))
             })
             .map(|entry| self.source_snapshot(entry))
@@ -2056,8 +2072,8 @@ impl Game {
     /// CR 603.8: a state trigger doesn't trigger again while its occurrence
     /// from that exact source waits to be put on the stack or is on it. The
     /// ability is the printed one of that face (another face's ability at
-    /// the same index is a different ability) or the one acquired through
-    /// that grant; a copy of the occurrence (CR 707.10) is not it.
+    /// the same index is a different ability) or the one in that slot of its
+    /// acquiring effect; a copy of the occurrence (CR 707.10) is not it.
     fn state_trigger_waiting(
         &self,
         source: &TriggerSourceSnapshot,
@@ -2066,18 +2082,15 @@ impl Game {
         let same = |object: Option<ObjectId>,
                     definition: CardDefId,
                     index: usize,
-                    inline: Option<&Vec<Effect>>,
+                    inline: bool,
                     acquired: Option<crate::state::ability::GrantKey>| {
             object == Some(source.object)
                 && match origin {
                     TriggerAbility::Printed(printed) => {
-                        inline.is_none() && index == printed && definition == source.definition
+                        !inline && index == printed && definition == source.definition
                     }
                     TriggerAbility::Granted(grant) => {
-                        acquired == grant.acquired
-                            && inline.is_some_and(|effects| {
-                                effects.as_slice() == grant.ability.trigger_rule().effects
-                            })
+                        inline && acquired == grant.acquired && index == grant.ability_index
                     }
                 }
         };
@@ -2086,7 +2099,7 @@ impl Game {
                 trigger.source_ref(),
                 self.pending_trigger_definition(trigger),
                 trigger.ability_index,
-                trigger.inline_effects.as_ref(),
+                trigger.inline_effects.is_some(),
                 trigger.acquired,
             )
         }) || self.state.stack_objects.iter().any(|item| {
@@ -2096,7 +2109,7 @@ impl Game {
                     trigger.source_ref(),
                     trigger.source_definition_id,
                     trigger.ability_index,
-                    trigger.inline_effects.as_ref(),
+                    trigger.inline_effects.is_some(),
                     trigger.acquired,
                 ))
         })
@@ -2293,7 +2306,7 @@ impl Game {
     }
 
     fn source_snapshot(&self, entry: &TriggerSourceEntry) -> TriggerSourceSnapshot {
-        match entry.command_controller {
+        match entry.zone_controller {
             Some(controller) => TriggerSourceSnapshot {
                 object: entry.object,
                 controller,
@@ -2340,7 +2353,7 @@ impl Game {
                     let object = permanent.object;
                     Some(TriggerSourceEntry {
                         object,
-                        command_controller: None,
+                        zone_controller: None,
                         kinds: view.triggered_abilities.iter().fold(
                             EventKinds::NONE,
                             |kinds, grant| {
@@ -2373,10 +2386,31 @@ impl Game {
                     TriggerSourceEntry {
                         object,
                         kinds,
-                        command_controller: Some(controller),
+                        zone_controller: Some(controller),
                     }
                 }),
         );
+        for owner in [PlayerId(0), PlayerId(1)] {
+            sources.extend(
+                self.state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, owner)
+                    .iter()
+                    .filter(|&&object| {
+                        self.state[object].abilities.iter().any(|ability| {
+                            let Ability::Triggered { condition, .. } = ability;
+                            matches!(condition, TriggerCondition::InGraveyard { .. })
+                                && is_state_leaf(condition.leaf())
+                                && self.trigger_condition_functions(object, condition)
+                        })
+                    })
+                    .map(|&object| TriggerSourceEntry {
+                        object,
+                        kinds: EventKinds::STATE_TRIGGER,
+                        zone_controller: Some(owner),
+                    }),
+            );
+        }
         // Object order (a battlefield card has one current object, so its
         // entity orders it): the order the fired triggers are numbered in.
         sources.sort_by_key(|entry| entry.object);

@@ -7920,3 +7920,38 @@ fn a_bulk_move_returns_each_arrival_at_its_proposal_position() {
     assert_ne!(moved[1], in_library);
     assert_eq!(game.state.zones.zone_of(moved[1]), Some(ZoneType::Hand));
 }
+
+/// Two revealed copies of one printing raise the known hand by two, and a
+/// world sampled for either player keeps that minimum.
+#[test]
+fn revealing_two_copies_to_hand_counts_each_once_in_a_sampled_fork() {
+    for owner in [PlayerId(0), PlayerId(1)] {
+        let (mut game, _, _) = fixture(owner);
+        let ogres: Vec<ObjectId> = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, owner)
+            .iter()
+            .copied()
+            .filter(|object| game.state[*object].name == "Gray Ogre")
+            .take(2)
+            .collect();
+        let definition = game.state[ogres[0]].definition_id;
+        let known = |game: &Game| {
+            game.state.players[owner.0]
+                .known_hand
+                .get(&definition)
+                .copied()
+                .unwrap_or(0)
+        };
+        let before = known(&game);
+        game.reveal_objects_to_hand(&ogres, owner, crate::flow::proposed_event::ZoneEntry::default());
+        assert_eq!(known(&game), before + 2);
+        for perspective in [PlayerId(0), PlayerId(1)] {
+            let mut fork = game.clone();
+            fork.determinize(perspective, 611).unwrap();
+            fork.assert_library_knowledge();
+            assert_eq!(known(&fork), before + 2);
+        }
+    }
+}

@@ -111,7 +111,38 @@ impl Game {
                 player,
                 kind,
                 remaining,
+                placed: Vec::new(),
             },
+        )
+    }
+
+    /// The distributed counters, put on together (one event per recipient).
+    pub(crate) fn distributed_counters_batch(
+        &mut self,
+        player: PlayerId,
+        kind: CounterKind,
+        placed: &[ObjectId],
+    ) -> crate::flow::proposed_event::EventBatch {
+        let mut recipients: Vec<(ObjectId, i32)> = Vec::new();
+        for object in placed {
+            match recipients.iter_mut().find(|(seen, _)| seen == object) {
+                Some((_, count)) => *count += 1,
+                None => recipients.push((*object, 1)),
+            }
+        }
+        self.event_batch(
+            crate::flow::proposed_event::EventBinding::None,
+            recipients.into_iter().map(|(target, delta)| {
+                crate::flow::proposed_event::ProposedEvent::CounterChange {
+                    provenance: crate::flow::proposed_event::CounterProvenance::new(
+                        crate::flow::proposed_event::EventCause::Effect,
+                    ),
+                    target,
+                    kind,
+                    delta,
+                    by: Some(player),
+                }
+            }),
         )
     }
 

@@ -2549,16 +2549,12 @@ impl Eval<'_, '_, '_> {
                 }
             }
             Operation::CatalogTrigger(ability) => {
-                self.view_mut(id)
-                    .details_mut()
-                    .triggered_abilities
-                    .push(EffectiveTrigger {
-                        origin,
-                        acquired,
-                        ability_index: 0,
-                        ability: (**ability).clone(),
-                        program: false,
-                    });
+                self.view_mut(id).details_mut().push_granted_trigger(
+                    origin,
+                    acquired,
+                    (**ability).clone(),
+                    false,
+                );
             }
             Operation::ExemptStateBasedAction(action) => {
                 if !self.view(id).exempt_sbas.contains(*action) {
@@ -2749,15 +2745,12 @@ impl Eval<'_, '_, '_> {
                 Modification::Firebending(n) => {
                     let view = self.view_mut(id);
                     view.firebending = view.firebending.saturating_add(*n);
-                    view.details_mut()
-                        .triggered_abilities
-                        .push(EffectiveTrigger {
-                            origin,
-                            acquired,
-                            ability_index: 0,
-                            ability: Ability::firebending(*n),
-                            program: true,
-                        });
+                    view.details_mut().push_granted_trigger(
+                        origin,
+                        acquired,
+                        Ability::firebending(*n),
+                        true,
+                    );
                 }
                 Modification::GrantActivated(ability) => {
                     let mut granted = (**ability).clone();
@@ -2769,29 +2762,24 @@ impl Eval<'_, '_, '_> {
                     self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
                 }
                 Modification::GrantTriggered(ability) => {
-                    self.view_mut(id)
-                        .details_mut()
-                        .triggered_abilities
-                        .push(EffectiveTrigger {
-                            origin,
-                            acquired,
-                            ability_index: 0,
-                            ability: (**ability).clone(),
-                            program: true,
-                        });
+                    self.view_mut(id).details_mut().push_granted_trigger(
+                        origin,
+                        acquired,
+                        (**ability).clone(),
+                        true,
+                    );
                 }
                 Modification::GrantStatic(ability) => {
                     self.object_mut(id).dirty |= DIRTY_STATICS;
                     if let StaticAbility::Ward(cost) = ability.as_ref() {
                         let details = self.view_mut(id).details_mut();
                         details.ward = Some(cost.clone());
-                        details.triggered_abilities.push(EffectiveTrigger {
+                        details.push_granted_trigger(
                             origin,
                             acquired,
-                            ability_index: 0,
-                            ability: Ability::ward(cost.clone()),
-                            program: true,
-                        });
+                            Ability::ward(cost.clone()),
+                            true,
+                        );
                     }
                     let key = ctx.key.extended(id.0, ordinal);
                     let entry = StaticEntry {

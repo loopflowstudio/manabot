@@ -82,6 +82,36 @@ pub struct CharacteristicDetails {
     pub activated_abilities: Vec<ActivatedAbilityDefinition>,
 }
 
+impl CharacteristicDetails {
+    /// Add one triggered ability from a single granting modification. Each
+    /// gets its own slot within its acquiring effect, so two grants from one
+    /// effect are distinct abilities (CR 603.8 waiting, once-per-turn clocks).
+    pub(crate) fn push_granted_trigger(
+        &mut self,
+        origin: crate::state::ability::AbilityOrigin,
+        acquired: Option<crate::state::ability::GrantKey>,
+        ability: crate::state::ability::Ability,
+        program: bool,
+    ) {
+        let ability_index = match acquired {
+            Some(_) => self
+                .triggered_abilities
+                .iter()
+                .filter(|trigger| trigger.acquired == acquired)
+                .count(),
+            None => 0,
+        };
+        self.triggered_abilities
+            .push(crate::state::ability::EffectiveTrigger {
+                origin,
+                acquired,
+                ability_index,
+                ability,
+                program,
+            });
+    }
+}
+
 fn empty_details() -> Arc<CharacteristicDetails> {
     static EMPTY: OnceLock<Arc<CharacteristicDetails>> = OnceLock::new();
     Arc::clone(EMPTY.get_or_init(|| Arc::new(CharacteristicDetails::default())))

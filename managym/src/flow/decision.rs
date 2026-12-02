@@ -137,6 +137,16 @@ pub enum FrameCompletion {
     /// Cost effects finish before the saved caller decision becomes available.
     /// Its frame, output and parent payment remain owned here across choices.
     Decision(Box<SuspendedResolution>),
+    /// After a look-and-select's entry batch and its choices, put the rest on
+    /// the bottom of the library (randomly or in the owner's order), then
+    /// resume `frame`.
+    LibraryBottom {
+        player: PlayerId,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        objects: Vec<ObjectId>,
+        random_order: bool,
+        frame: Box<EffectFrame>,
+    },
     /// Spells: remove the stack object, then put the card into the
     /// battlefield (permanents) or graveyard, through the ordinary entry
     /// batch and its replacement choices, then announce the resolution. A
@@ -750,10 +760,14 @@ pub enum Decision {
     },
     /// Place one of `remaining` `kind` counters on a tapped creature an
     /// opponent of `player` controls; candidates are read at each placement.
+    /// Placements so far (`placed`, one entry per counter) are put on
+    /// together once the last is chosen.
     DistributeCounters {
         player: PlayerId,
         kind: CounterKind,
         remaining: usize,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        placed: Vec<ObjectId>,
     },
     /// Select exact objects without moving them until the subset is complete.
     SelectCards {
@@ -1145,9 +1159,9 @@ impl SuspendedResolution {
     pub(crate) fn continuation(&self) -> Vec<ResolutionRef<'_>> {
         fn completion_chain<'a>(completion: &'a FrameCompletion, out: &mut Vec<ResolutionRef<'a>>) {
             match completion {
-                FrameCompletion::Frame(parent) | FrameCompletion::Event { frame: parent, .. } => {
-                    frame_chain(parent, out)
-                }
+                FrameCompletion::Frame(parent)
+                | FrameCompletion::Event { frame: parent, .. }
+                | FrameCompletion::LibraryBottom { frame: parent, .. } => frame_chain(parent, out),
                 FrameCompletion::Decision(caller)
                 | FrameCompletion::DiscardDuringResolution(caller) => {
                     frame_chain(&caller.frame, out);
@@ -1558,6 +1572,28 @@ impl Game {
                         continue;
                     }
                     FrameCompletion::Frame(parent) => {
+                        frame = *parent;
+                        continue;
+                    }
+                    FrameCompletion::LibraryBottom {
+                        player,
+                        objects,
+                        random_order,
+                        frame: parent,
+                    } => {
+                        let next = self.library_order_decision(
+                            player,
+                            objects,
+                            LibraryEnd::Bottom,
+                            random_order,
+                        );
+                        if let Some(decision) = next {
+                            *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+                                frame: *parent,
+                                decision,
+                            });
+                            return Ok(());
+                        }
                         frame = *parent;
                         continue;
                     }
@@ -3177,34 +3213,38 @@ impl Game {
                     player,
                     kind,
                     remaining,
+                    placed,
                 },
                 Action::SelectCard {
                     object: object_id, ..
                 },
             ) => {
-                let selected = self
+                let chosen = self
                     .state
                     .permanent_of(*object_id)
-                    .filter(|id| self.tapped_opponent_creatures(*player).contains(id));
-                let Some(selected) = selected else {
+                    .is_some_and(|id| self.tapped_opponent_creatures(*player).contains(&id));
+                if !chosen {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("illegal counter recipient".into()));
-                };
-                let batch = self.event_batch(
-                    EventBinding::None,
-                    [crate::flow::proposed_event::ProposedEvent::CounterChange {
-                        provenance: crate::flow::proposed_event::CounterProvenance::new(
-                            crate::flow::proposed_event::EventCause::Effect,
-                        ),
-                        target: self.permanent_object(selected).expect("chosen permanent"),
-                        kind: *kind,
-                        delta: 1,
-                        by: Some(*player),
-                    }],
-                );
-                let next = self.distribute_counters(*player, *kind, *remaining - 1);
-                suspended.frame.batch = Some(batch);
-                self.continue_resolution(suspended.frame, next);
+                }
+                let (player, kind, remaining) = (*player, *kind, *remaining - 1);
+                let mut placed = std::mem::take(placed);
+                placed.push(*object_id);
+                if remaining > 0 && !self.tapped_opponent_creatures(player).is_empty() {
+                    self.continue_resolution(
+                        suspended.frame,
+                        Some(Decision::DistributeCounters {
+                            player,
+                            kind,
+                            remaining,
+                            placed,
+                        }),
+                    );
+                    return Ok(());
+                }
+                suspended.frame.batch =
+                    Some(self.distributed_counters_batch(player, kind, &placed));
+                self.run_frame(suspended.frame);
                 Ok(())
             }
             (
@@ -4216,17 +4256,29 @@ impl Game {
             .into_iter()
             .filter(|object| !selected.contains(object))
             .collect();
-        if to_battlefield {
+        if to_battlefield && !selected.is_empty() {
+            // The rest stay on top of the library until the entry batch and
+            // its replacement choices (a Clone's copy) are finished.
             let moves: Vec<_> = selected
                 .iter()
                 .map(|&object| {
                     self.zone_move_proposal(object, ZoneType::Battlefield, Default::default())
                 })
                 .collect();
-            if !moves.is_empty() {
-                suspended.frame.batch = Some(self.event_batch(EventBinding::None, moves));
-            }
-        } else {
+            let child = EffectFrame {
+                batch: Some(self.event_batch(EventBinding::None, moves)),
+                completion: FrameCompletion::LibraryBottom {
+                    player,
+                    objects: rest,
+                    random_order,
+                    frame: Box::new(suspended.frame),
+                },
+                ..EffectFrame::new(player, Vec::new())
+            };
+            self.run_frame(child);
+            return;
+        }
+        if !to_battlefield {
             if reveal {
                 self.reveal_objects_to_hand(&selected, player, ZoneEntry::default());
             } else {
