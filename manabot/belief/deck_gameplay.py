@@ -386,6 +386,7 @@ def replay_closed_game(
     skip_trivial: bool,
     decision_memory: bool = False,
     decision_memory_include_own: bool = False,
+    public_facts: bool = False,
 ) -> Iterator[tuple[int, managym.Env, managym.Observation, int]]:
     """Yield each pre-action position. The borrowed Env advances on iteration."""
     if (
@@ -410,6 +411,8 @@ def replay_closed_game(
         obs, _ = env.reset(game.setup())
     except managym.AgentError as error:
         raise InvalidClosedGame("could not reset recorded game") from error
+    if public_facts:
+        managym._managym._enable_public_facts(env)
     for decision_index, action in enumerate(game.actions):
         assert isinstance(action, int)
         yield decision_index, env, obs, action

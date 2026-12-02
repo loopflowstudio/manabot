@@ -9,6 +9,7 @@ from manabot.belief.hand_prediction import (
     HandConditions,
     hand_conditions,
 )
+from manabot.belief.public_history import PublicGroups, read_public_groups
 from manabot.env.memory_store import (
     MEMORY_FIELDS,
     MemoryStore,
@@ -29,6 +30,15 @@ class HandTrajectoryRoot:
     observation: ObservationSelection
     conditions: HandConditions
     target: np.ndarray  # Unknown copies only, on the root card axis
+    viewer: int = -1
+    step: int = -1
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryStep:
+    observation: ObservationSelection
+    delta: PublicGroups
+    turn: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +46,7 @@ class HandTrajectory:
     game_key: str
     roots: tuple[HandTrajectoryRoot, ...]
     capacity_overflows: int
+    history: tuple[tuple[HistoryStep, ...], tuple[HistoryStep, ...]] = ((), ())
 
 
 def extract_hand_trajectory(
@@ -46,6 +57,7 @@ def extract_hand_trajectory(
     rng: np.random.Generator,
     roots_per_seat: int = 8,
     skip_trivial: bool = True,
+    capture_history: bool = False,
 ) -> HandTrajectory | None:
     """Sample roots across a complete game and retain viewer rows before labels."""
     if roots_per_seat < 1:
@@ -54,6 +66,8 @@ def extract_hand_trajectory(
     stride = max(1, len(game.actions) // (4 * roots_per_seat))
     offsets = rng.integers(stride, size=2)
     seen = [0, 0]
+    history: tuple[list[HistoryStep], list[HistoryStep]] = ([], [])
+    cursors = [0, 0]
     capacity_overflows = 0
     store = (
         MemoryStore(tuple(space.shapes[key][0] for key in MEMORY_FIELDS))
@@ -69,16 +83,16 @@ def extract_hand_trajectory(
                 or space.config.decision_memory_include_own
             ),
             decision_memory_include_own=space.config.decision_memory_include_own,
+            public_facts=capture_history,
         ):
+            viewer = int(obs.agent.player_index)
             opponent = obs.opponent
-            if opponent.zone_counts[int(ZoneEnum.HAND)] <= sum(
+            eligible = opponent.zone_counts[int(ZoneEnum.HAND)] > sum(
                 opponent.known_hand.values()
-            ):
-                continue
-            viewer = 0 if obs.agent.player_index == 0 else 1
-            pick = seen[viewer] % stride == offsets[viewer]
-            seen[viewer] += 1
-            if not pick:
+            )
+            pick = eligible and seen[viewer] % stride == offsets[viewer]
+            seen[viewer] += int(eligible)
+            if not pick and not capture_history:
                 continue
             try:
                 batch = encode_policy_batch(space, [obs])
@@ -86,6 +100,8 @@ def extract_hand_trajectory(
                 # The journal used a playing policy that could visit this
                 # position. Exclude the inadmissible row without truncating it.
                 capacity_overflows += 1
+                if capture_history:
+                    return HandTrajectory(game_key, (), capacity_overflows)
                 continue
             observation = ObservationSelection(space, ((batch, 0),))
             if store is not None:
@@ -97,6 +113,19 @@ def extract_hand_trajectory(
                     ((batch.blank_decision_memory(), 0),),
                     RetainedMemory((prefix,), store.capacities),
                 )
+            if capture_history:
+                try:
+                    delta = read_public_groups(
+                        env, space.layout, viewer, cursors[viewer]
+                    )
+                except managym.ObservationCapacity:
+                    return HandTrajectory(game_key, (), capacity_overflows + 1)
+                history[viewer].append(
+                    HistoryStep(observation, delta, int(obs.turn.turn_number))
+                )
+                cursors[viewer] = delta.cursor
+            if not pick:
+                continue
             label = game.players[1 - viewer]
             try:
                 branch = env.hypothesize_decklist(
@@ -115,7 +144,13 @@ def extract_hand_trajectory(
             target = conditions.target(dict(snapshot.cards))
             candidates[viewer].append(
                 HandTrajectoryRoot(
-                    index, int(obs.turn.turn_number), observation, conditions, target
+                    index,
+                    int(obs.turn.turn_number),
+                    observation,
+                    conditions,
+                    target,
+                    viewer if capture_history else -1,
+                    len(history[viewer]) - 1,
                 )
             )
     except InvalidClosedGame:
@@ -125,4 +160,9 @@ def extract_hand_trajectory(
     for seat in candidates:
         keep = rng.permutation(len(seat))[:roots_per_seat]
         roots.extend(seat[index] for index in sorted(keep))
-    return HandTrajectory(game_key, tuple(roots), capacity_overflows)
+    return HandTrajectory(
+        game_key,
+        tuple(roots),
+        capacity_overflows,
+        (tuple(history[0]), tuple(history[1])),
+    )

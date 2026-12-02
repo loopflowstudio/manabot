@@ -245,13 +245,8 @@ def score_table(
         for row in chosen:
             block = blocks.setdefault(row.game_key, np.zeros(4))
             block += (row.hidden_cards, *row.nll)
-        totals = np.stack(list(blocks.values()))
-        n_games = len(totals)
-        indices = rng.integers(n_games, size=(1_000, n_games))
-        replicates = totals[indices].sum(axis=1)
-        overall = totals.sum(axis=0)
-        density = overall[1:] / overall[0]
-        nll = replicates[:, 1:] / replicates[:, :1]
+        n_games = len(blocks)
+        overall, density, nll = paired_game_nll(blocks, rng)
         deltas = nll[:, [1, 2, 1]] - nll[:, [0, 0, 2]]
         intervals = np.quantile(deltas, [0.025, 0.975], axis=0)
         physical, predictor, shuffled = density.tolist()
@@ -274,6 +269,18 @@ def score_table(
             }
         )
     return table
+
+
+def paired_game_nll(
+    blocks: dict[str, np.ndarray], rng: np.random.Generator
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Bootstrap paired arms by whole game, weighting by hidden cards."""
+    totals = np.stack(list(blocks.values()))
+    n_games = len(totals)
+    indices = rng.integers(n_games, size=(1_000, n_games))
+    replicates = totals[indices].sum(axis=1)
+    overall = totals.sum(axis=0)
+    return overall, overall[1:] / overall[0], replicates[:, 1:] / replicates[:, :1]
 
 
 def live(

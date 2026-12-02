@@ -240,13 +240,57 @@ def play_and_record_closed_games(
     seed: int = 0,
     batch_size: int = 32,
     max_steps: int = DEFAULT_MAX_PLAYOUT_STEPS,
-    on_batch: object | None = None,
+    on_batch: Callable[[int, int], None] | None = None,
 ) -> dict[str, int | float]:
     """Play closed-decklist games and write `GameRecord` JSONL lines in `self_play` format.
 
     Pairs train-split pools without replacement across epochs so distinct decks
     are covered before repeats.
     """
+    if policy_kind == "w64":
+        with w64_snapshot_policy() as policy:
+            return record_closed_games(
+                pools,
+                games_path,
+                policy,
+                policy_kind,
+                num_games=num_games,
+                seed=seed,
+                batch_size=batch_size,
+                max_steps=max_steps,
+                on_batch=on_batch,
+            )
+    heuristic = HeuristicSnapshotPolicy()
+    return record_closed_games(
+        pools,
+        games_path,
+        heuristic,
+        policy_kind,
+        num_games=num_games,
+        seed=seed,
+        batch_size=1,
+        max_steps=max_steps,
+        reset_policy=heuristic.reset,
+        on_batch=on_batch,
+    )
+
+
+def record_closed_games(
+    pools: Sequence[Pool],
+    games_path: Path,
+    policy: BatchPolicy,
+    policy_name: str,
+    *,
+    num_games: int,
+    seed: int,
+    batch_size: int = 32,
+    max_steps: int = DEFAULT_MAX_PLAYOUT_STEPS,
+    reset_policy: Callable[[], None] | None = None,
+    on_batch: Callable[[int, int], None] | None = None,
+) -> dict[str, int | float]:
+    """Record complete matches between batches of closed-decklist policies."""
+    if len(pools) < 2:
+        raise ValueError("closed self-play needs at least two pools")
     games_path.parent.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(seed)
 
@@ -263,111 +307,95 @@ def play_and_record_closed_games(
     started = perf_counter()
     completed = errors = capped = 0
 
-    def _run_with_policy(
-        policy: BatchPolicy,
-        *,
-        effective_batch: int,
-        reset_cb: object | None = None,
-    ) -> None:
-        nonlocal completed, errors, capped
-        with games_path.open("w", encoding="utf-8") as handle:
-            for group_start in range(0, len(pair_indices), effective_batch):
-                group = pair_indices[group_start : group_start + effective_batch]
-                active: list[
-                    tuple[
-                        int,
-                        managym.Env,
-                        managym.Observation,
-                        list[PlayerSetup],
-                        list[int],
-                    ]
-                ] = []
-                for offset, (a_idx, b_idx) in enumerate(group):
-                    if callable(reset_cb):
-                        reset_cb()
-                    game_seed = seed + group_start + offset
-                    p0 = deck(pools[a_idx]).player()
-                    p1 = deck(pools[b_idx]).player()
-                    setup = managym.GameSetup(
-                        [p0, p1], decklists="closed", mana_payment=("auto", "auto")
+    with games_path.open("w", encoding="utf-8") as handle:
+        for group_start in range(0, len(pair_indices), batch_size):
+            group = pair_indices[group_start : group_start + batch_size]
+            active: list[
+                tuple[
+                    int,
+                    managym.Env,
+                    managym.Observation,
+                    list[PlayerSetup],
+                    list[int],
+                ]
+            ] = []
+            for offset, (a_idx, b_idx) in enumerate(group):
+                if reset_policy is not None:
+                    reset_policy()
+                game_seed = seed + group_start + offset
+                p0 = deck(pools[a_idx]).player()
+                p1 = deck(pools[b_idx]).player()
+                setup = managym.GameSetup(
+                    [p0, p1], decklists="closed", mana_payment=("auto", "auto")
+                )
+                try:
+                    env = managym.Env(seed=game_seed, skip_trivial=True)
+                    obs, _ = env.reset(setup)
+                except managym.AgentError:
+                    errors += 1
+                    continue
+                active.append(
+                    (
+                        game_seed,
+                        env,
+                        obs,
+                        [
+                            PlayerSetup.retain(p0, "closed", mana_payment="auto"),
+                            PlayerSetup.retain(p1, "closed", mana_payment="auto"),
+                        ],
+                        [],
                     )
-                    try:
-                        env = managym.Env(seed=game_seed, skip_trivial=True)
-                        obs, _ = env.reset(setup)
-                    except managym.AgentError:
+                )
+            finished_inputs: list[GameInputs] = []
+            for _ in range(max_steps):
+                if not active:
+                    break
+                chosen = _select_actions_resilient(policy, [item[2] for item in active])
+                next_active = []
+                for (g_seed, env, _obs, setups, actions), action in zip(
+                    active, chosen, strict=True
+                ):
+                    if action is None:
                         errors += 1
                         continue
-                    active.append(
-                        (
-                            game_seed,
-                            env,
-                            obs,
-                            [
-                                PlayerSetup.retain(p0, "closed", mana_payment="auto"),
-                                PlayerSetup.retain(p1, "closed", mana_payment="auto"),
-                            ],
-                            [],
-                        )
-                    )
-                finished_inputs: list[GameInputs] = []
-                for _ in range(max_steps):
-                    if not active:
-                        break
-                    chosen = _select_actions_resilient(
-                        policy, [item[2] for item in active]
-                    )
-                    next_active = []
-                    for (g_seed, env, _obs, setups, actions), action in zip(
-                        active, chosen, strict=True
-                    ):
-                        if action is None:
-                            errors += 1
-                            continue
-                        actions.append(action)
-                        try:
-                            new_obs, _, done, truncated, _ = env.step(action)
-                        except _ENGINE_ERRORS:
-                            errors += 1
-                            continue
-                        if done:
-                            finished_inputs.append(
-                                GameInputs(
-                                    seed=g_seed,
-                                    players=setups,
-                                    actions=actions,
-                                    end=GameEnd(
-                                        status="complete", winner=env.winner_index()
-                                    ),
-                                )
+                    actions.append(action)
+                    try:
+                        new_obs, _, done, truncated, _ = env.step(action)
+                    except _ENGINE_ERRORS:
+                        errors += 1
+                        continue
+                    if done:
+                        finished_inputs.append(
+                            GameInputs(
+                                seed=g_seed,
+                                players=setups,
+                                actions=actions,
+                                end=GameEnd(
+                                    status="complete", winner=env.winner_index()
+                                ),
                             )
-                            completed += 1
-                        elif truncated:
-                            capped += 1
-                        else:
-                            next_active.append((g_seed, env, new_obs, setups, actions))
-                    active = next_active
-                capped += len(active)
-                for gi in finished_inputs:
-                    rec = GameRecord(
-                        mode="vector",
-                        operation="step",
-                        games=[gi],
-                        skip_trivial=True,
-                        identities={},
-                        context={"policy": policy_kind},
-                        seconds=0.0,
-                    )
-                    handle.write(rec.model_dump_json(by_alias=True) + "\n")
-                handle.flush()
-                if callable(on_batch):
-                    on_batch(group_start + len(group), completed)
-
-    if policy_kind == "w64":
-        with w64_snapshot_policy() as w64_policy:
-            _run_with_policy(w64_policy, effective_batch=batch_size)
-    else:
-        heur = HeuristicSnapshotPolicy()
-        _run_with_policy(heur, effective_batch=1, reset_cb=heur.reset)
+                        )
+                        completed += 1
+                    elif truncated:
+                        capped += 1
+                    else:
+                        next_active.append((g_seed, env, new_obs, setups, actions))
+                active = next_active
+            capped += len(active)
+            for gi in finished_inputs:
+                rec = GameRecord(
+                    mode="vector",
+                    operation="step",
+                    games=[gi],
+                    skip_trivial=True,
+                    identities={},
+                    context={"policy": policy_name},
+                    seconds=0.0,
+                )
+                handle.write(rec.model_dump_json(by_alias=True) + "\n")
+            handle.flush()
+            if on_batch is not None:
+                on_batch(group_start + len(group), completed)
 
     return {
         "requested": num_games,

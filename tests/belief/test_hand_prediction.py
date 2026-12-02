@@ -72,6 +72,16 @@ def test_multiset_likelihood_equals_physical_deal(fallback: bool) -> None:
     result = hand_likelihood(available, target, next_logp, rng=np.random.default_rng(7))
     assert result.exact is not fallback
     assert result.nll == pytest.approx(physical_hand_nll(available, target), abs=1e-12)
+    if fallback:
+        exact = hand_likelihood(
+            available,
+            target,
+            next_logp,
+            rng=np.random.default_rng(7),
+            require_exact=True,
+        )
+        assert exact.exact
+        assert exact.nll == pytest.approx(result.nll, abs=1e-12)
 
 
 def test_multiset_likelihood_sums_two_different_orders() -> None:

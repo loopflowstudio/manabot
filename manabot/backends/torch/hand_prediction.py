@@ -47,7 +47,6 @@ class HandHead(nn.Module):
         """Return log probabilities for a draw from each row's remaining copies."""
         counts = counts.expand(len(partial), -1, -1)
         deck = counts[..., 0]
-        remaining = counts[..., 3] - partial
         pooled_deck = (deck[:, None] @ definitions).squeeze(1) / deck.sum(
             1, keepdim=True
         ).clamp_min(1)
@@ -62,10 +61,14 @@ class HandHead(nn.Module):
         score = self.score(torch.tanh(context[:, None] + per_card + features)).squeeze(
             -1
         )
-        # The available count is a base measure. Starting with zero learned
-        # scores makes the whole distribution the physical, uniform-copy deal.
-        logits = score + remaining.clamp_min(1).log()
-        return logits.masked_fill(remaining <= 0, -torch.inf).log_softmax(dim=-1)
+        return conditional_hand_logp(score, counts, partial)
+
+
+def conditional_hand_logp(score: Tensor, counts: Tensor, partial: Tensor) -> Tensor:
+    """Use the remaining physical copies as the score's base measure."""
+    remaining = counts[..., 3] - partial
+    logits = score + remaining.clamp_min(1).log()
+    return logits.masked_fill(remaining <= 0, -torch.inf).log_softmax(dim=-1)
 
 
 class OpponentHandPredictor(nn.Module):

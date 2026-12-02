@@ -4,8 +4,8 @@ Does the public record between a viewer's decisions help predict the opponent's
 hand beyond the viewer's own observations in closed `w160l8` self-play? I
 predict that adding the log to own-decision keyframes lowers held-out exact
 multiset NLL by at least **0.010 nats per unknown card** overall and beats
-shuffled history. A paired 95% game-bootstrap interval entirely above a
-0.010-nat improvement refutes the predicted magnitude. An interval spanning
+shuffled history. A paired 95% game-bootstrap interval for log minus keyframes
+entirely above −0.010 nats per card refutes the predicted magnitude. An interval spanning
 zero against the shuffled control leaves evidence for game-specific history
 inconclusive. The rental cap is **USD 10**, including startup.
 
