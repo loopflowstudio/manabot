@@ -29,7 +29,7 @@ use managym::state::{
     subtype::subtype_category,
     zone::ZoneType,
 };
-use managym_cards::{catalog, emblem_catalog, token_catalog};
+use managym_cards::{catalog, emblem_catalog, managym_card_sets, token_catalog};
 use serde_json::Value;
 
 fn entries(dir: PathBuf) -> impl Iterator<Item = PathBuf> {
@@ -243,7 +243,19 @@ fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bo
             | "SearchDistinctNames",
             "predicate",
         ) => true,
-        ("AdditionalCombatPhase", "attackers") | ("CostsLess", "condition") => true,
+        ("AdditionalCombatPhase", "attackers") => true,
+        // These quantities and conditions are evaluated for the controller alone.
+        ("CostsLess", "amount" | "condition")
+        | ("SpellsCostLess", "generic" | "condition")
+        | ("AlternativeMana" | "GrantPlay", "condition")
+        | ("Restriction", "unless")
+        | (
+            _,
+            "CostsLessByGreatestPower" | "FlashIf" | "CantBeBlockedIf" | "AttacksDespiteDefender",
+        ) => true,
+        ("KeywordGrant", "condition") => parent
+            .get("scope")
+            .is_some_and(|scope| scope.get("SpellsYouControl").is_some()),
         ("SpellGainsKeyword" | "CopySpell", "spell") => true,
         // Only zone selectors store their predicate for selection sampling.
         ("SelectCards", "predicate") => parent.get("from").is_some_and(|from| {
@@ -309,9 +321,13 @@ fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String
 
 #[test]
 fn authored_predicates_only_read_source_where_available() {
-    for definition in authored_definitions() {
+    let check = |definition: &PrintedCharacteristics| {
         let misplaced = misplaced_source_relations(definition);
         assert!(misplaced.is_empty(), "{}: {misplaced:?}", definition.name);
+    };
+    authored_definitions().for_each(check);
+    for meld in (managym_card_sets().meld_results)() {
+        check(&meld.printed);
     }
 }
 
@@ -359,7 +375,9 @@ fn rejects_source_relation_in_frameless_cost_condition() {
     });
     let definition = PrintedCharacteristics {
         statics: vec![StaticAbility::CostsLess {
-            amount: EffectValue::Fixed(1),
+            amount: EffectValue::GreatestPowerYouControl {
+                predicate: CardPredicate::namesake(),
+            },
             condition: Some(condition.clone()),
         }],
         spell_effects: vec![Effect::If {
@@ -371,7 +389,10 @@ fn rejects_source_relation_in_frameless_cost_condition() {
     };
     assert_eq!(
         misplaced_source_relations(&definition),
-        ["/statics/0/CostsLess/condition/Not/GraveyardAtLeast/predicate/source_relation"]
+        [
+            "/statics/0/CostsLess/amount/GreatestPowerYouControl/predicate/source_relation",
+            "/statics/0/CostsLess/condition/Not/GraveyardAtLeast/predicate/source_relation",
+        ]
     );
 }
 
