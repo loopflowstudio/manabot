@@ -199,6 +199,9 @@ The next concept review passes when:
    Score `none`, `keyframes`, and `keyframes_plus_log` for 2,000 updates
    per arm, then add the result to `experiments/reports/offline_hand_belief.md`.
    Keep the returned journals for the board comparison.
+   The 2026-12-02 attempt was blocked on L4 admission. RunPod hit its daily
+   rate limit, and Colab refused launch `d8eb6461ea94`. Resume this pass when
+   capacity returns. Etude recorded no run and USD 0.00 committed.
 3. **Boards.** `BoardSource` + `ObjectEncoder` hook; scored run of the fourth
    arm on the same roots (and the 4-query writer only if boards beat the
    log). Finalize the report with the PR 3 recommendation; run

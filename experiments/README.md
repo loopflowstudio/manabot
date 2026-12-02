@@ -168,8 +168,10 @@ games, 128 held-out games, 2,000 steps per arm):
 
 ```sh
 uv run etude limit set offline_hand_belief --max-usd 10
-uv run etude launch experiments/offline_hand_belief.py --revision COMMIT --rent l4 --quote
-uv run etude launch experiments/offline_hand_belief.py --revision COMMIT --rent l4
+uv run etude launch experiments/offline_hand_belief.py --revision COMMIT \
+  --source r2://manabot/jobs --rent l4 --quote
+uv run etude launch experiments/offline_hand_belief.py --revision COMMIT \
+  --source r2://manabot/jobs --rent l4
 ```
 
 - **Nested arms** (all run through `HandHistoryPredictor` with equal update

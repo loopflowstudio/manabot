@@ -46,3 +46,12 @@ rather than inferring what portion was unknown to a seat. Lands are a proxy
 for available mana, and land shortfall can reflect removal. Late turns can
 dominate a card-weighted score. Broad slices may overlap, and intervals
 resample games within each slice without a multiple-comparison correction.
+
+## Scored run status
+
+2026-12-02. The L4 gate was requested at `3dabd3f66e760d7f6646e77cb5b4953420e99818`
+under the USD 10 experiment limit. RunPod returned HTTP 429 for its daily
+rate limit. Etude quoted a Colab L4 under the same USD 8 job limit. Colab
+refused allocation for launch `d8eb6461ea94` because of active sessions or
+capacity. Etude recorded no admitted run and USD 0.00 committed. The scored
+`w160l8` result and the board comparison await L4 capacity.

@@ -166,3 +166,24 @@ Testing membership on the board keeps both checks aligned as costs evolve.
   boundary, suffix invariance, likelihood and hand loss checks passed
   with 56 tests and two skips in 141.64 seconds. Ruff and the public API
   check passed. The public API snapshot was unchanged.
+
+## MTG-659 pass 2 admission
+
+- Started from `3dabd3f66e760d7f6646e77cb5b4953420e99818`. The heuristic
+  smoke receipt still showed 122 exact held-out roots and zero capacity
+  overflows. `etude check` accepted the pinned job with 600 training games,
+  128 held-out games, 2,000 updates per arm and a four-hour limit.
+- The selected SSH scheduler needed R2 and RunPod credentials in its own
+  environment. Injected them from Doppler for the individual scheduler
+  requests, with no persistent scheduler configuration changes. RunPod
+  then returned HTTP 429 for its daily rate limit.
+- Chose the existing `colab-l4` on-demand because it keeps the L4 and the
+  frozen run config. Its quote left the rate pending assignment. The
+  allocation was refused for launch `d8eb6461ea94`, with the two shared
+  Colab L4 machines already at their full slot counts. Etude recorded no run
+  and USD 0.00 committed. The next pass can retry admission on available L4
+  capacity, then fetch `scores.json`, `train/games.jsonl` and
+  `held_out/games.jsonl` for `offline_hand_belief/offline_hand_belief@0`.
+- The scoped verifier selected a native rebuild for the report edit. Stopped
+  that build and deferred the selected checks to CI for this prose-only pass.
+  `git diff --check` passed.
