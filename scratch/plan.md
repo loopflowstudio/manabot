@@ -50,7 +50,7 @@ Settled by Pass 3 (`d1ff3452a`): comparison is explicit (`COMPARISON = "tla-v2"`
 
 Review `b5d7cdf38` (of `2552a02da`):
 
-1. **Recipe and comparison versions still coupled in checks** (Fix here → Pass 4). `tests/training/test_tla_trophy_cohort.py` requires every `COHORTS` key to be a recipe ledger row and every control roster's seeds to equal `preset.seeds`. A new comparison (e.g. three verified `w384l8` seeds) while `tla-v3` stays the recipe fails both; reproduced offline with synthetic entries.
+1. **Recipe and comparison versions coupled in checks** (fixed in Pass 4). The old checks required every comparison to have a recipe row and every control roster to use the candidate preset's seeds. The new offline test registers a three-seed comparison and schedules it under `tla-v3`.
 2. **Overlay scope** (docs fixed in this realign) — `Report.include` selects whole jobs (`run.split("@")[0]`); guide now says so and reads guards from pinned runs.
 3. **LARGE equal-time claim** (docs fixed) — preset table calls the solo-vs-packed equal-time reading diagnostic.
 4. **Recovery instructions** (docs fixed) — LARGE follow-up branches from the launch revision and launches that commit; scored trials evaluate from their recorded checkout. `etude report --serve` (rejected by installed CLI) → `--open` in `docs/experiments.md`, `README.md`, `experiments/README.md`.
@@ -61,16 +61,9 @@ Review `b5d7cdf38` (of `2552a02da`):
 
 Trial helpers require a comparison; template uses `tla-v2`; duplicate `tla-v3` registration removed. Editing `tla_control.py` rolls the evaluator digest; scored trials extend from their recorded revision.
 
-## Pass 4 — next: give each version one owner
+## Pass 4 — complete (`c1b384bbd`)
 
-Deliver, in one pass:
-
-- `manabot/recipes/tla_trophy.md`: recipe rows keep a "comparison" cell naming a registered comparison; add a separate comparison list/table (one row per `COHORTS` entry: version, pinned MEDIUM/LARGE runs with revisions, anchors, ceilings, heuristic version) so a comparison can exist without a same-named recipe row. Move the control-run columns there rather than duplicating them.
-- `tests/training/test_tla_trophy_cohort.py`: check (a) every recipe row's comparison is in `COHORTS`, (b) `RECIPE_VERSION` has a recipe row, (c) every `COHORTS` entry has exactly one comparison row whose runs equal its pins, (d) each control's checkpoint grid matches its preset and seeds are distinct — not equal to `preset.seeds`. Verify nothing in `tla_control.py` scheduling relies on control seeds equalling candidate seeds (if it pairs by seed, keep that and say so in the test name instead).
-- Add one offline test registering a synthetic three-seed comparison (monkeypatched `COHORTS`) that passes the checks and schedules via `control_evaluations` while `RECIPE_VERSION` stays `tla-v3`.
-- Teaches: whether the ledger/test split is clean enough that pinning harvested `w384l8` controls later is a pins-only PR.
-
-Acceptance: the block below plus the new test.
+Split the recipe and comparison ledger tables, validated distinct control seeds on each checkpoint grid, and scheduled two candidate seeds against three synthetic controls in both scoring families under `tla-v3`.
 
 ## Source of truth
 
@@ -131,6 +124,11 @@ Results at `d1ff3452a`:
 
 - 154 tests passed and one skipped. Public API, Ruff lint and format, and Etude declaration checks passed.
 - The default settings probe returned `tla-v3 384 8 6 1536 True 0.0001 1 bf16 tla-v2 2`. Etude accepted both candidate seeds.
+
+Results at `c1b384bbd`:
+
+- 155 tests passed and one skipped. Public API, Ruff lint and format, and Etude declaration checks passed. The settings probe returned `tla-v3 384 8 6 1536 True 0.0001 1 bf16 tla-v2 2`.
+- The offline fixture scheduled 160 deals for each of six candidate-control pairs in both scoring families. The evaluator pairs by update or active training time, and its source digest is unchanged.
 
 ## Done when
 
