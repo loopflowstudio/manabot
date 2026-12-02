@@ -134,3 +134,6 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     map); the Rust CI job allocates one JUnit path shared by nextest, the guard
     and the upload (2a, not resolving it after the run). Both are Pass 17.
     LOO-1142 stays deferred.
+35. **Pass 17 checks**: nextest rejected a separate config that inherited
+    `ci` from the workspace file. The job appends its profile to a temporary
+    copy of that file. The support-only sample times the added card batch.

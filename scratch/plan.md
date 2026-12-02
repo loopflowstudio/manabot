@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01. Passes 1–16 are built; Pass 17 is next. Release acceptance and PR CI follow.
+Status 2026-12-01. Passes 1–17 are built. Release acceptance and PR CI follow.
 Choices are marked **[review]**.
 
 ## Done when
@@ -167,31 +167,23 @@ Choices are marked **[review]**.
   Cargo's inventory build took 9.11 s and nextest execution took 25.52 s. The
   JUnit guard passed against the resulting report. The source edit was restored.
 
-### Pass 17 — Next (thirteenth review, `c9bcf6325`)
-Both findings are `Fix here`; take the recommended answers.
-- **Test-support edits reach the card batch (1a).** In `scripts/verify_plan.py`
-  `build_plan`, any path under `managym/tests/support/` (sources and its
-  `Cargo.toml`) adds the existing shared card batch (all Cargo-active card
-  targets, catalog and observability witnesses required) on top of the
-  representative rules checks it already gets. Set-only edits stay narrow.
-  *Passed over:* 1b, a helper→caller-set map (would have to follow indirect
-  `Scenario` calls). Review evidence: planning `tests/support/{cards,game}.rs` or
-  its manifest selected 0 card targets today vs. 16 for `cards/shared/src/lib.rs`;
-  a disposable workspace failed at `lea::behavior` when only a helper's return
-  value changed. Test: a support-only diff's plan contains the card batch; with
-  real nextest when installed, a broken helper leaves no receipt, the repaired
-  helper with the same `--base` passes and writes one.
-- **One JUnit path for the Rust job (2a).** `.github/workflows/ci.yml:100,107`
-  and the guard hard-code `managym/target/nextest/ci/junit.xml` while nextest
-  derives it from `managym/.config/nextest.toml` `[profile.ci.junit]` and the
-  target dir. Have the job allocate one fresh path (e.g. under `$RUNNER_TEMP`),
-  pass it to nextest (`--junit`-equivalent override or config) and use the same
-  value for `card_tests.py --junit` and the upload step. *Passed over:* 2b,
-  resolving the path from Cargo + nextest config after the run. Test: CI
-  selection/workflow test asserts the three uses share one variable; the review's
-  relocated-target fixture shows the guard reads the produced report.
-- Teaches: whether the support batch's cost (warm shared-helper batch 40.37 s,
-  one sample) is acceptable for support-only edits; time one sample.
+### Pass 17 — Done
+- `bbbbd6941` adds the shared card batch to test-support changes, including its
+  manifest, alongside the existing rules, conformance, vector and Python checks.
+  Set-only changes select their existing focused tests. The real-nextest
+  fixture failed at `lea::shared_value` with a broken helper and left no receipt.
+  The repaired helper passed and wrote a receipt with the same base.
+- The Rust job stages a nextest config that inherits `ci` and gives nextest, the
+  guard and the upload one fresh JUnit path. The workflow's nextest and guard
+  steps passed against five fixture tests with a relocated Cargo target and a
+  renamed repository JUnit file. The focused verifier and CI selection files
+  passed 145 tests. Actionlint passed.
+- One M4 Max sample with a temporary comment in `managym/tests/support/cards.rs`
+  and an existing warm target. The card batch passed 1,602 tests across 16
+  targets in 36.77 wall s (54.48 CPU-s, one-minute load 30.75 to 32.93).
+  The inventory build took 5.47 s and nextest execution took 25.79 s.
+  The timing covers the two card commands, excluding the rest of the plan.
+  The source edit was restored.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

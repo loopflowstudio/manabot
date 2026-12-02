@@ -1,4 +1,4 @@
-at: b6ef222201f8318f240e57a3a1d44ca74026f77e
+at: bbbbd6941977b46e217a2ec89ac41feddb3be2f0
 first:
   - path: docs/development.md
     why: Worktree setup, local verification and integrated budget checks
@@ -15,11 +15,13 @@ first:
   - path: scripts/card_tests.py
     why: Required witnesses and active Cargo target ownership
   - path: scripts/verify_plan.py
-    why: Shared and focused card selection in one nextest batch
+    why: Support edits join shared and focused card routing
   - path: .github/workflows/ci.yml
-    why: Catalog guard consumes the existing CI test report
+    why: Nextest, the guard and upload share one report path
   - path: tests/infra/test_verify_plan.py
-    why: Shared-code failure, witness deletion and valid target moves
+    why: Helper regressions, witness deletion and valid target moves
+  - path: tests/infra/test_ci_selection.py
+    why: The Rust job routes one report to each consumer
   - path: .lf/skills/implement.md
     why: Focused verification during each implementation pass
   - path: managym/src/extension.rs
