@@ -1,8 +1,10 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–39 are built. The Rust gate comparison and the
-receipt's CI job reporting are ready for review. The released hook check
-stays with LOO-1142.
+Status 2026-12-02. Passes 1–39 are built; every review-35 `Fix here` item
+landed in Pass 39 and no newer concept review exists, so no implementation
+pass remains (decision 36: advance). Done-when 1's released-hook check stays
+with LOO-1142. CI on PR #696 head `2d7db8383` was still pending at decision
+36; the ship steps read it there.
 Choices are marked **[review]**.
 
 ## Done when
