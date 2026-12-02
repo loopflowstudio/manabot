@@ -1,26 +1,55 @@
 """Viewer-safe protocol frames and prompt-bound Commands for native games.
 
 Arena games, replay and checkpoint scenarios record the acting player's
-redacted protocol-v1 frame and the Command chosen from its offers, so a trace
-replays without exposing the opponent's private hand. The frame shape,
-including its historical "Teacher decision" prompt title, is hashed into
-retained evidence and must not change. Torch-free: game children import it.
+redacted protocol-v1 frame and the Command chosen from its offers. Current
+records bind the observer's native continuation. Retained evidence keeps the
+original frame projection. Torch-free: game children import it.
 """
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from manabot.env.env import Env
 from manabot.env.observation import ActionSpaceEnum
 from manabot.infra.identity import canonical_sha256
-from managym.experience import PROTOCOL_VERSION, Command, ExperienceFrame
+from manabot.infra.provenance import RECORDED_ASSET_MANIFEST_HASH
+import managym
+from managym.experience import (
+    PROTOCOL_VERSION,
+    UNVERSIONED_CONTENT_HASH,
+    Command,
+    ExperienceFrame,
+)
 from managym.experience_projection import (
     describe_actions,
     offer_verb,
     redact_observation,
     serialize_observation,
 )
+
+VIEWER_FRAME_VERSION = "native-decision-context-v1"
+
+
+def recorded_viewer_frame(
+    game: dict[str, Any],
+    raw: managym.Observation,
+    engine: managym.Env,
+    revision: int,
+) -> dict[str, Any]:
+    """Rebuild the frame under the projection bound by the game record."""
+    version = game.get("viewer_frame_version")
+    if version not in (None, VIEWER_FRAME_VERSION):
+        raise ValueError(f"unsupported viewer frame version: {version!r}")
+    return build_viewer_frame(
+        raw,
+        match_id=game["match_id"],
+        revision=revision,
+        content_hash=UNVERSIONED_CONTENT_HASH,
+        asset_manifest_hash=RECORDED_ASSET_MANIFEST_HASH,
+        engine=engine if version == VIEWER_FRAME_VERSION else None,
+    )
 
 
 def _action_space_name(raw: Any) -> str:
@@ -34,12 +63,17 @@ def build_viewer_frame(
     revision: int,
     content_hash: str,
     asset_manifest_hash: str,
+    engine: managym.Env | None = None,
 ) -> dict[str, Any]:
     """Build the protocol frame for exactly the acting player's observation."""
 
     projection = serialize_observation(raw)
-    redact_observation(projection)
     actor = int(raw.agent.player_index)
+    if engine is not None:
+        context = json.loads(engine.decision_context_json(actor))
+        if context is not None:
+            projection["decision_context"] = context
+    redact_observation(projection)
     actions = describe_actions(raw)
     action_space = _action_space_name(raw)
     offers = [

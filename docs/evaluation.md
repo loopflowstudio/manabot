@@ -1027,8 +1027,11 @@ that context at setup and refresh it when the game closes.
 Player ordinals, policy seeds, latencies, inference ids and local-update
 receipts stay in decision annotations (scalar records also retain viewer-frame
 hashes, chosen offers and action-space kinds, while vector records write compact
-annotations without per-decision viewer frames). Card eligibility and Etude
-admission still require the separate successful replay audit. Its `trace_sha256`
+annotations without per-decision viewer frames). Scalar records with
+`viewer_frame_version: native-decision-context-v1` bind the acting viewer's
+native decision context, including the exact references of ordered copy
+recipients. An omitted frame version selects the original projection for
+retained hashes. Card eligibility and Etude admission still require the separate successful replay audit. Its `trace_sha256`
 identifies the canonical record, including that metadata. Existing rollup names
 and `gih-copies-v1` counting rules are unchanged.
 

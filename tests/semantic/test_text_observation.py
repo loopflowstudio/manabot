@@ -33,6 +33,7 @@ from manabot.semantic.text_observation import (
     resolve_action,
     submit_response,
 )
+from manabot.sim.frames import VIEWER_FRAME_VERSION, recorded_viewer_frame
 from manabot.verify.text_observation import (
     collision_branches,
     keep_opening_hands,
@@ -121,6 +122,8 @@ def test_copy_order_reaches_text_and_packed_policy_input() -> None:
 
     stack = env.observation_for_player(actor).stack_objects
     results: list[tuple[str, str]] = []
+    frame_hashes: list[str] = []
+    legacy_hashes: list[str] = []
     for order in (ogres, ogres[::-1]):
         branch = env.snapshot().restore()
         for recipient in order:
@@ -144,6 +147,25 @@ def test_copy_order_reaches_text_and_packed_policy_input() -> None:
         assert [item.stack_object_id for item in obs.stack_objects] == [
             item.stack_object_id for item in stack
         ]
+        current = recorded_viewer_frame(
+            {"match_id": "mirrorwing", "viewer_frame_version": VIEWER_FRAME_VERSION},
+            obs,
+            branch,
+            revision=2,
+        )
+        assert [
+            recipient["subject"]
+            for recipient in current["projection"]["decision_context"]["copy_order"]
+        ] == [recipient["subject"] for recipient in view["copy_order"]]
+        assert current["projection"]["opponent"]["hand"] == []
+        frame_hashes.append(current["frame_hash"])
+        legacy = recorded_viewer_frame(
+            {"match_id": "mirrorwing"}, obs, branch, revision=2
+        )
+        assert "decision_context" not in legacy["projection"]
+        legacy_hashes.append(legacy["frame_hash"])
+    assert frame_hashes[0] != frame_hashes[1]
+    assert legacy_hashes[0] == legacy_hashes[1]
     assert results[0][0] != results[1][0]
     assert results[0][1] == results[1][1]
     batch = managym.encode_observation_batch([obs], managym.ObservationLayout())
@@ -3254,9 +3276,7 @@ def test_discard_payment_refuses_opponent_sampling_and_keeps_caster_sampling() -
     assert spell.characteristics is not None
     assert spell.characteristics.name == "Seize the Spoils"
     [exiled] = [
-        card
-        for card in observation.agent_cards
-        if card.zone == managym.ZoneEnum.EXILE
+        card for card in observation.agent_cards if card.zone == managym.ZoneEnum.EXILE
     ]
     assert exiled.characteristics.name == "Lightning Bolt"
 
