@@ -1,11 +1,15 @@
-at: d3cfcff9508272e33c1c6eb367a1dcfc18237da4
+at: b17452e6b977541fcdc24142fec4f2b0080a9530
 first:
-  - path: scratch/plan.md
-    why: Review targets, measured outcomes and remaining passes
   - path: experiments/reports/scene_mode_binding.md
-    why: Held-out accuracy for each spell and decision
+    why: Five seeds separate training failures from held-out misses
+  - path: managym/src/scene/offers.rs
+    why: Priority names the item that would resolve
   - path: experiments/scene_mode_binding.py
     why: Balanced labels, storage permutations, training and blanked readout
+  - path: tests/model/test_scene_modes.py
+    why: Stack order, target swaps and viewer-safe piles
+  - path: scratch/plan.md
+    why: Remaining decision coverage and learning criteria
   - path: manabot/verify/scene_modes.py
     why: Native casts shared by probe and structural tests
   - path: managym/README.md
@@ -16,14 +20,10 @@ first:
     why: Viewer rows and arrows for visible targets
   - path: managym/src/scene/instructions.rs
     why: Maps chosen requirements back to printed bullets
-  - path: managym/src/scene/offers.rs
-    why: Resolves prompts and offers from live decisions
   - path: manabot/scene/input.py
     why: Shares program and definition rows across uses
   - path: manabot/backends/torch/scene_policy.py
     why: Carries instructions between spells and targets before attention
-  - path: tests/model/test_scene_modes.py
-    why: Target swaps, pending triggers and private piles
   - path: tests/model/test_scene_spending.py
     why: Payment restrictions and native action alignment
   - path: managym/src/flow/modes.rs
