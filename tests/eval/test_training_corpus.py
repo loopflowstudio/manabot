@@ -370,11 +370,15 @@ def test_pretrained_corpus_follows_the_published_parent_checkpoint(
             updates=1,
         )
     out = tmp_path / "child"
-    config = json.loads((out / "runs/second/child/config.json").read_bytes())
+    config = json.loads((out / "runs/second/child/_training/config.json").read_bytes())
     reference = config["inputs"]["pretrained"]
     assert reference["run"] == "parent" and reference["experiment"] is None
     assert reference["update"] == 1
-    assert file_sha256(out / reference["path"]) == reference["sha256"] == file_sha256(parent)
+    assert (
+        file_sha256(out / reference["path"])
+        == reference["sha256"]
+        == file_sha256(parent)
+    )
     with pytest.raises(ValueError, match="records experiment 'second', not 'first'"):
         training_corpus(child, source=track, experiment="first")
     # A file written under Etude selects its whole corpus, parent included.

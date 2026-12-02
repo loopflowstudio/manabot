@@ -233,7 +233,7 @@ def exercise_continuation(root: Path) -> None:
     )
     raw = milestone.with_name("00000001-raw.safetensors")
     pending = raw.rename(raw.with_suffix(".pending"))
-    records = out / "runs/test/mlx"
+    records = out / "runs/test/mlx/_training"
     config = (records / "config.json").read_bytes()
     original_attempt = (records / "attempts/0.json").read_bytes()
     with pytest.raises(ValueError, match="collector root mismatch"):

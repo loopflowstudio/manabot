@@ -304,7 +304,7 @@ def test_run_record_preserves_settings_and_records_effective_targets(
         checkpoint = self_play(settings, run, updates=800, kind="smoke", recipe="test")
         address = run.address
     assert checkpoint.name == "00000001-ema.safetensors"
-    records = out / "runs/test/policy"
+    records = out / "runs/test/policy/_training"
     config_path = records / "config.json"
     first = config_path.read_bytes()
     config = json.loads(first)
@@ -411,7 +411,7 @@ def test_run_record_recovers_after_each_admission_write(
                 self_play(settings, run, updates=1)
 
     (decks,) = (out / "inputs").glob("decks-*.json")
-    records = out / "runs/test/policy"
+    records = out / "runs/test/policy/_training"
     attempt_path = records / "attempts/0.json"
     config_path = records / "config.json"
     assert attempt_path.exists() == (boundary != "decks")
@@ -451,23 +451,29 @@ def test_run_record_recovers_initial_config_or_retains_inherited_save(
     )
     track = tmp_path / "track"
     storage = DirectoryStorage(tmp_path / "storage")
+    parent_address = "probe"
+    child_address = "probe/probe"
+    parent_path = Path("runs/probe/_training")
+    child_path = Path("runs/probe/probe/_training")
 
     def membership(address: str) -> OutFiles:
         return OutFiles.model_validate_json(
             storage.get(run_prefix(address) + MEMBERSHIP)
         )
 
-    def fetch_record(address: str, name: str) -> bytes:
+    def fetch_record(address: str, path: Path) -> bytes:
         prefix = run_prefix(address)
-        member = select_output(address, name, (), lambda: membership(address))
+        member = select_output(
+            address, path.as_posix(), (), lambda: membership(address)
+        )
         payload = storage.get(prefix + member.key)
         assert hashlib.sha256(payload).hexdigest() == member.sha256
         return payload
 
     monkeypatch.delenv("ETUDE_OUT", raising=False)
     with recording(
-        experiment="test",
-        run="parent",
+        experiment="probe",
+        run=parent_address,
         clocks=CLOCKS,
         directory=track,
         seed=SEED,
@@ -475,20 +481,19 @@ def test_run_record_recovers_initial_config_or_retains_inherited_save(
     ) as run:
         self_play(settings, run, updates=1)
         parent = run.files.run_file()
-        assert parent is not None
+        assert parent is not None and parent.id == parent_address
         parent_out = run.out
-    parent_records = parent_out / "runs/test/parent"
+    parent_records = parent_out / parent_path
     initial = (parent_records / "config.json").read_bytes()
     first = (parent_records / "attempts/0.json").read_bytes()
     save_name = json.loads((parent_out / "state/current.json").read_bytes())["save"]
     parent_save = parent_out / "state" / save_name
     original_save = run_record.state_manifest(parent_save)
     continuation = None
-    name = "parent"
     if continued:
         with recording(
-            experiment="test",
-            run="parent",
+            experiment="probe",
+            run=parent_address,
             clocks=CLOCKS,
             directory=track,
             seed=SEED,
@@ -497,42 +502,41 @@ def test_run_record_recovers_initial_config_or_retains_inherited_save(
         ) as run:
             self_play(settings, run, updates=1)
         parent_attempt = (parent_records / "attempts/1.json").read_bytes()
-        # Etude's output handoff gives the child the parent's files, including saves.
-        child_out = parent_out.parent.parent / "child/out"
+        # Etude gives the child a copy of the parent's output, including its save.
+        child_out = track / child_address / "out"
         copytree(parent_out, child_out)
         continuation = Continuation(parent=parent.source_key, clock="updates", value=1)
-        name = "child"
         root_refusal = Mock(side_effect=ValueError("collector root mismatch"))
         with monkeypatch.context() as patch:
             patch.setattr(collection, "reconstruct_roots", root_refusal)
             with pytest.raises(ValueError, match="collector root mismatch"):
                 with recording(
-                    experiment="test",
-                    run=name,
+                    experiment="probe",
+                    run=child_address,
                     clocks=CLOCKS,
                     directory=track,
                     seed=SEED,
                     continues=continuation,
                     storages=(storage,),
                 ) as run:
+                    assert run.address == child_address
                     self_play(settings, run, updates=2)
         root_refusal.assert_called_once()
+        assert not (child_out / child_path).exists()
         assert not list(child_out.glob(".state-*"))
         assert not list((child_out / "inputs").glob("state-*"))
-        assert not storage.keys(run_prefix("test/child") + "out/inputs/state-")
+        assert not storage.keys(run_prefix(child_address) + "out/inputs/state-")
         for record in ("config.json", "attempts/0.json", "attempts/1.json"):
             with pytest.raises(LauncherError, match="has no output"):
-                fetch_record("test/child", f"runs/test/child/{record}")
-        assert fetch_record("test/parent", "runs/test/parent/config.json") == initial
-        assert fetch_record("test/parent", "runs/test/parent/attempts/0.json") == first
+                fetch_record(child_address, child_path / record)
     else:
         (parent_records / "config.json").unlink()
     changed = settings.model_copy(
         update={"run_settings": RunSettings(combat_probe_every=0)}
     )
     with recording(
-        experiment="test",
-        run=name,
+        experiment="probe",
+        run=child_address if continued else parent_address,
         clocks=CLOCKS,
         directory=track,
         seed=SEED,
@@ -542,7 +546,8 @@ def test_run_record_recovers_initial_config_or_retains_inherited_save(
         self_play(changed, run, updates=2)
         address = run.address
         out = run.out
-    records = out / "runs/test" / name
+    assert address == (child_address if continued else parent_address)
+    records = out / (child_path if continued else parent_path)
     config_bytes = (records / "config.json").read_bytes()
     config = json.loads(config_bytes)
     assert config["etude_run"] == address
@@ -562,23 +567,26 @@ def test_run_record_recovers_initial_config_or_retains_inherited_save(
             == config["continuation"]
             == {
                 **continuation.model_dump(mode="json"),
-                "run": parent.id,
                 "save": retained,
             }
         )
         assert "prior_attempts" not in attempt
-        assert (parent_records / "config.json").read_bytes() == initial
-        assert (parent_records / "attempts/1.json").read_bytes() == parent_attempt
-        assert (out / "runs/test/parent/config.json").read_bytes() == initial
-        assert (out / "runs/test/parent/attempts/0.json").read_bytes() == first
-        assert (out / "runs/test/parent/attempts/1.json").read_bytes() == parent_attempt
-        assert fetch_record(address, "runs/test/child/config.json") == config_bytes
-        assert fetch_record(address, "runs/test/child/attempts/1.json") == attempt_bytes
+        for record, payload in (
+            ("config.json", initial),
+            ("attempts/0.json", first),
+            ("attempts/1.json", parent_attempt),
+        ):
+            path = parent_path / record
+            assert (parent_out / path).read_bytes() == payload
+            assert (out / path).read_bytes() == payload
+            assert fetch_record(parent_address, path) == payload
+        assert fetch_record(address, child_path / "config.json") == config_bytes
+        assert fetch_record(address, child_path / "attempts/1.json") == attempt_bytes
         with pytest.raises(LauncherError, match="has no output"):
-            fetch_record(address, "runs/test/child/attempts/0.json")
+            fetch_record(address, child_path / "attempts/0.json")
         with recording(
-            experiment="test",
-            run="parent",
+            experiment="probe",
+            run=parent_address,
             clocks=CLOCKS,
             directory=track,
             seed=SEED,
@@ -597,10 +605,12 @@ def test_run_record_recovers_initial_config_or_retains_inherited_save(
         assert key + "manifest.json" in published
         for path, checksum in manifest.items():
             assert published[key + path] == checksum
-            assert hashlib.sha256(storage.get(prefix + key + path)).hexdigest() == checksum
+            assert (
+                hashlib.sha256(storage.get(prefix + key + path)).hexdigest() == checksum
+            )
         with recording(
-            experiment="test",
-            run="child",
+            experiment="probe",
+            run=child_address,
             clocks=CLOCKS,
             directory=track,
             seed=SEED,
@@ -665,7 +675,7 @@ def test_run_record_identifies_caller_snapshot_requirements(
         "capture_predicate": {"producer": f"{__name__}.{capture.__qualname__}"},
     }
     reward_config.assert_called_once_with()
-    records = out / "runs/test/snapshot"
+    records = out / "runs/test/snapshot/_training"
     for path in (records / "config.json", records / "attempts/0.json"):
         record = json.loads(path.read_bytes())
         assert record["inputs"]["snapshot"] == expected
@@ -708,7 +718,7 @@ def test_sampled_run_records_rehydrate_exact_populations(
             ) as run:
                 self_play(settings, run, updates=1)
                 address = run.address
-            records = out / "runs/test/sampled"
+            records = out / "runs/test/sampled/_training"
         else:
             loop.fresh_iteration(settings, backend=resolve("torch"), seed=SEED, out=out)
             address = None
@@ -836,7 +846,7 @@ def test_run_record_retains_the_exact_raw_and_ema_inputs(
         self_play(warm, run, updates=1)
         out = run.out
 
-    records = out / "runs/test/consumer"
+    records = out / "runs/test/consumer/_training"
     config = json.loads((records / "config.json").read_bytes())
     attempt = json.loads((records / "attempts/0.json").read_bytes())
     assert attempt["inputs"] == config["inputs"]
@@ -976,7 +986,7 @@ def test_resume_requires_the_saved_learning_settings(
         experiment="test", run="policy", clocks=CLOCKS, directory=track
     ) as run:
         self_play(settings, run, updates=1)
-    records = out / "runs/test/policy"
+    records = out / "runs/test/policy/_training"
     config_path = records / "config.json"
     config = config_path.read_bytes()
     attempt_path = records / "attempts/0.json"

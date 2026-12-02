@@ -248,8 +248,10 @@ choice inspection, and writes `learning.json` for aggregation across training
 seeds. Training time and evaluation time remain separate.
 
 Every `self_play` run writes its complete resolved configuration to
-`out/runs/<experiment>/<run>/config.json` and each admitted attempt's
-settings to `out/runs/<experiment>/<run>/attempts/<start_update>.json`.
+`out/runs/<etude-address>/_training/config.json` and each admitted attempt's
+settings to `out/runs/<etude-address>/_training/attempts/<start_update>.json`.
+Use the full address as supplied to `etude fetch`, including compact addresses
+such as `local`.
 Standalone `fresh_iteration` writes them directly under `out/`. Both retain
 content-addressed companions for sampled rosters and input policies under
 `out/inputs/`.
@@ -258,13 +260,14 @@ See the [run record](training.md#run-record). Recipe declaration configs
 runs continue to match Etude's resume checks. The run record includes every
 active model, observation, learning and loop field, including defaults.
 A continued run gets its own config and retains its starting save when it
-first admits the restored game roots. Fetch the
-config and the inputs it references to reconstruct the setup. If you supplied
+first admits the restored game roots. Fetch the config and its referenced
+inputs to reconstruct the setup. Remote fetch is eventually consistent.
+Inputs can arrive in a later shipment, so verify them before use. If you supplied
 a snapshot vector, bank, scorer, or capture predicate, supply it again. The
 receipt keeps their producer names and the digest of a bank's initial state.
 
 ```sh
-uv run etude fetch EXPERIMENT/JOB@SEED runs/EXPERIMENT/JOB@SEED/config.json .
+uv run etude fetch EXPERIMENT/JOB@SEED runs/EXPERIMENT/JOB@SEED/_training/config.json .
 ```
 
 ### Retained comparisons

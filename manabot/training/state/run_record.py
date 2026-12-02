@@ -378,9 +378,10 @@ def config_from_attempt(attempt: dict[str, object]) -> dict[str, object]:
 
 
 def record_directory(out: Path, declaration: RunRecord | None) -> Path:
+    """Use the stored address and a leaf reserved outside Etude's run names."""
     if declaration is None:
         return out
-    return out / "runs" / declaration.experiment / declaration.name
+    return out / "runs" / declaration.id / "_training"
 
 
 def first_attempt(records: Path) -> dict[str, object] | None:
@@ -476,7 +477,6 @@ def write_run_record(
         attempt["restored_state_sha256"] = digest
         attempt["continuation"] = {
             **continues.model_dump(mode="json"),
-            "run": run_address(continues.parent.source_id, continued.experiment),
             "save": save,
         }
         retain_state(restored_folder, run.out / save, manifest)

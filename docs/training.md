@@ -196,9 +196,9 @@ and verify baseline runs through the selected backend in explicit CPU float32.
 ### Run record
 
 After validating game roots and before its first checkpoint or update,
-`self_play` writes records under `out/runs/<experiment>/<run>/`. The path uses
-both names even when Etude displays a compact address. For example,
-`local` uses `out/runs/local/local/`. A continued run inherits the parent's
+`self_play` writes records under `out/runs/<etude-address>/_training/`. Use the
+stored Etude address verbatim. For example, `local` uses
+`out/runs/local/_training/`. A continued run inherits the parent's
 files under the parent's path and writes its own records under the child's
 path. Standalone `fresh_iteration` writes its records directly under `out/`.
 
@@ -214,7 +214,7 @@ jq '{seed, backend, started_at_update,
      qk_norm: .settings.model.attention_qk_norm,
      z_loss: .settings.learning.logit_z_loss,
      stack: .settings.observation.max_stack_objects}' \
-  ~/.etude/track/local/out/runs/local/local/config.json
+  ~/.etude/track/local/out/runs/local/_training/config.json
 ```
 
 ```json
@@ -233,6 +233,10 @@ the attempt with an atomic write. It then writes `config.json` from the first
 committed attempt for this run address. A refused resume or root-replay failure
 leaves previous records intact. A child whose first admission is refused has
 no records under its address.
+
+Remote fetch is eventually consistent. A fetched attempt's referenced inputs
+may arrive in a later shipment. Verify each input against its recorded checksum
+or digest before using it.
 
 - **`config.json`** holds the initial admitted `settings` (`SelfPlay` with
   `run_settings` expanded), the collector's `reward` settings, `backend`,
@@ -263,7 +267,7 @@ no records under its address.
     from manabot.training.decks import UniformDecks
 
     out = Path("~/.etude/track/experiment/job@0/out").expanduser()
-    config = json.loads((out / "runs/experiment/job@0/config.json").read_text())
+    config = json.loads((out / "runs/experiment/job@0/_training/config.json").read_text())
     deck_ref = config["inputs"]["decks"]
     decks = UniformDecks.model_validate(
         json.loads((out / deck_ref["path"]).read_text())
@@ -285,7 +289,7 @@ no records under its address.
     the same inputs under different filenames preserves learner identity.
   - **Inherited state** is retained once by a continued child after game-root
     validation. The child's initial attempt and config record `continuation`
-    with the Etude parent identity, clock and value, parent run address, and
+    with Etude's parent source key, clock and value, and the
     `save` directory under the child's `out/inputs/state-<sha256>/`.
     Use `etude fetch CHILD NAME` with
     `NAME` set to `<save>/manifest.json` and then each path in the manifest
