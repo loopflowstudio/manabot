@@ -150,3 +150,29 @@ impl NameVocabulary {
         }
     }
 }
+
+#[cfg(feature = "python")]
+#[pyo3::pymethods]
+impl NameCandidate {
+    #[new]
+    #[pyo3(signature = (name, definition=None))]
+    fn py_new(name: String, definition: Option<u32>) -> pyo3::PyResult<Self> {
+        if name.is_empty() {
+            return Err(pyo3::exceptions::PyValueError::new_err("empty card name"));
+        }
+        Ok(Self {
+            name,
+            definition: definition.map(crate::state::card::CardDefId),
+        })
+    }
+
+    #[getter]
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    #[getter]
+    fn definition(&self) -> Option<u32> {
+        self.definition.map(|id| id.0)
+    }
+}

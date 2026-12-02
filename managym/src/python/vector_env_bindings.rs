@@ -32,12 +32,14 @@ use crate::{
         rollout_pool::RolloutPool,
         vector_env::{
             ObservationRead, ObservationWriteError, SlotLoad, SlotLoadError, SlotLoadResult,
-            SlotRanges, SlotReplacement, VectorEnv,
+            SlotRanges, VectorEnv,
         },
     },
     infra::profiler::InfoDict,
     python::{
-        bindings::{map_agent_err, map_determinize_err, map_encode_err, PyObservation, PyPlayerConfig},
+        bindings::{
+            map_agent_err, map_determinize_err, map_encode_err, PyObservation, PyPlayerConfig,
+        },
         convert::{info_dict_to_pydict, require_numpy_array},
         layout_bindings::ObservationLayout,
         snapshot_bindings::{PyGameSnapshot, PyRestoreOptions, PySnapshotMetadata},
@@ -86,7 +88,7 @@ impl PackedWriters {
     fn new(layout: &ObservationLayout, ranges: SlotRanges) -> Self {
         Self {
             ranges,
-            chunks: (0..ranges.len())
+            chunks: (0..ranges.partitions())
                 .map(|_| Mutex::new(PackedWrites::new(layout)))
                 .collect(),
         }
@@ -209,16 +211,6 @@ impl PySlotLoad {
             snapshot.0.clone(),
             options.map(|o| o.0.clone()).unwrap_or_default(),
         ))
-    }
-}
-
-#[pymethods]
-impl SlotLoadResult {
-    fn with_slot(&self, slot: usize) -> Self {
-        Self {
-            slot,
-            ..self.clone()
-        }
     }
 }
 
@@ -381,7 +373,7 @@ impl PyVectorEnv {
             return Err(PyValueError::new_err("expected three step outcome buffers"));
         }
         let outcomes = read_step_state(&state, &[self.num_envs])?;
-        if self.inner.slot_ranges().len() > 1 {
+        if self.inner.slot_ranges().partitions() > 1 {
             validate_disjoint_buffers(&state)?;
         }
         self.packed = Some(PackedVector {
@@ -537,8 +529,38 @@ impl PyVectorEnv {
         requests: Vec<PySlotLoad>,
         isolated: bool,
     ) -> PyResult<Vec<SlotLoadResult>> {
-        let prepared = self.prepare_slot_buffers(py, requests, isolated)?;
-        self.publish_slot_buffers(py, prepared)
+        let requests: Vec<_> = requests.into_iter().map(|request| request.0).collect();
+        let loaded = self.with_buffers(py, 1, move |inner, buffers, config, layout| {
+            // Admit all rows with the same layout before publishing the load.
+            let mut admission = PackedRows::new(&layout.arrays);
+            inner
+                .load_slots_checked_into(
+                    &requests,
+                    isolated,
+                    |slot, obs| {
+                        buffers.rewards.element_ptr(slot)?;
+                        buffers.terminated.element_ptr(slot)?;
+                        buffers.truncated.element_ptr(slot)?;
+                        if let Some(obs) = obs {
+                            admission.append(obs, &config)?;
+                        }
+                        Ok(())
+                    },
+                    |slot, obs, terminal| buffers.write_opening(slot, obs, terminal, &config),
+                )
+                .map_err(|error| match error {
+                    SlotLoadError::Write(error) => map_write_error(error),
+                    SlotLoadError::Restore(error) => map_determinize_err(error),
+                })
+        })?;
+        self.last_info.resize_with(self.num_envs, InfoDict::new);
+        Ok(loaded
+            .into_iter()
+            .map(|(result, info)| {
+                self.last_info[result.slot] = info;
+                result
+            })
+            .collect())
     }
 
     #[pyo3(signature = (actions, active=None))]
@@ -818,62 +840,6 @@ fn map_write_error(error: ObservationWriteError) -> PyErr {
 
 #[cfg(feature = "python")]
 impl PyVectorEnv {
-    fn prepare_slot_buffers(
-        &mut self,
-        py: Python<'_>,
-        requests: Vec<PySlotLoad>,
-        isolated: bool,
-    ) -> PyResult<Vec<SlotReplacement>> {
-        let requests: Vec<_> = requests.into_iter().map(|request| request.0).collect();
-        self.with_buffers(py, 1, move |inner, buffers, config, layout| {
-            // Admit every replacement into scratch rows before publishing any of
-            // them, so a rejected load (including a sibling shard's) leaves no
-            // frozen batch. Owners may have resized step outcome arrays between calls.
-            let mut admission = PackedRows::new(&layout.arrays);
-            inner
-                .prepare_slots(&requests, isolated, |slot, obs| {
-                    buffers.rewards.element_ptr(slot)?;
-                    buffers.terminated.element_ptr(slot)?;
-                    buffers.truncated.element_ptr(slot)?;
-                    if let Some(obs) = obs {
-                        admission.append(obs, &config)?;
-                    }
-                    Ok(())
-                })
-                .map_err(|error| match error {
-                    SlotLoadError::Write(error) => map_write_error(error),
-                    SlotLoadError::Restore(error) => map_determinize_err(error),
-                })
-        })
-    }
-
-    fn publish_slot_buffers(
-        &mut self,
-        py: Python<'_>,
-        replacements: Vec<SlotReplacement>,
-    ) -> PyResult<Vec<SlotLoadResult>> {
-        let mut by_slot: Vec<_> = replacements.into_iter().enumerate().collect();
-        by_slot.sort_unstable_by_key(|(_, replacement)| replacement.slot());
-        let (order, replacements): (Vec<_>, Vec<_>) = by_slot.into_iter().unzip();
-        let loaded = self.with_buffers(py, 1, move |inner, buffers, config, _| {
-            inner
-                .publish_slots(replacements, |slot, obs, terminal| {
-                    buffers.write_opening(slot, obs, terminal, &config)
-                })
-                .map_err(map_write_error)
-        })?;
-        let mut loaded: Vec<_> = order.into_iter().zip(loaded).collect();
-        loaded.sort_unstable_by_key(|(index, _)| *index);
-        self.last_info.resize_with(self.num_envs, InfoDict::new);
-        Ok(loaded
-            .into_iter()
-            .map(|(_, (result, info))| {
-                self.last_info[result.slot] = info;
-                result
-            })
-            .collect())
-    }
-
     fn run_into_buffers(
         &mut self,
         py: Python<'_>,
@@ -891,7 +857,7 @@ impl PyVectorEnv {
             )));
         }
         let ranges = self.inner.slot_ranges();
-        let writers = active.map_or_else(|| ranges.len(), |mask| ranges.active_count(mask));
+        let writers = active.map_or_else(|| ranges.partitions(), |mask| ranges.active_count(mask));
         self.last_info = self.with_buffers(py, writers, |inner, buffers, config, _| {
             run(inner, buffers, config).map_err(map_write_error)
         })?;
@@ -1104,9 +1070,7 @@ pub fn register_vector_env_bindings(m: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 
 #[cfg(feature = "python")]
-pub(crate) fn parse_player_policies(
-    values: Option<Vec<String>>,
-) -> PyResult<[PlayerPolicy; 2]> {
+pub(crate) fn parse_player_policies(values: Option<Vec<String>>) -> PyResult<[PlayerPolicy; 2]> {
     let Some(values) = values else {
         return Ok([PlayerPolicy::Agent; 2]);
     };

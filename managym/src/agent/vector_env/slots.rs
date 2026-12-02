@@ -28,7 +28,7 @@ pub enum SlotLoad {
 }
 
 #[derive(Debug)]
-pub(crate) enum SlotLoadError {
+pub enum SlotLoadError {
     Write(ObservationWriteError),
     Restore(DeterminizeError),
 }
@@ -72,7 +72,7 @@ pub struct SlotLoadResult {
     pub source_digest: Option<String>,
 }
 
-pub(crate) struct SlotReplacement {
+pub(super) struct SlotReplacement {
     setup: Option<GameSetup>,
     result: SlotLoadResult,
     env: Env,
@@ -81,13 +81,6 @@ pub(crate) struct SlotReplacement {
     state: SlotState,
     next_seed: u64,
     recording: GameRecording,
-}
-
-#[cfg(feature = "python")]
-impl SlotReplacement {
-    pub(crate) fn slot(&self) -> usize {
-        self.result.slot
-    }
 }
 
 struct SlotLoadContext<'a> {
@@ -121,7 +114,7 @@ impl VectorEnv {
     }
 
     #[cfg(feature = "python")]
-    pub(crate) fn read_slots_parallel<T: Send>(
+    pub fn read_slots_parallel<T: Send>(
         &mut self,
         mask: &[bool],
         read: impl Fn(&Env) -> Result<T, AgentError> + Sync,
@@ -167,7 +160,29 @@ impl VectorEnv {
         })
     }
 
-    pub(crate) fn prepare_slots(
+    /// Admit an entire load before writing its rows in slot order.
+    /// The returned results follow the callers' request order.
+    #[cfg(feature = "python")]
+    pub fn load_slots_checked_into(
+        &mut self,
+        requests: &[SlotLoad],
+        isolated: bool,
+        validate: impl FnMut(usize, Option<&Observation>) -> Result<(), ObservationWriteError>,
+        write: impl FnMut(usize, Option<&Observation>, bool) -> Result<(), ObservationWriteError>,
+    ) -> Result<Vec<(SlotLoadResult, InfoDict)>, SlotLoadError> {
+        let prepared = self.prepare_slots(requests, isolated, validate)?;
+        let mut by_slot: Vec<_> = prepared.into_iter().enumerate().collect();
+        by_slot.sort_unstable_by_key(|(_, replacement)| replacement.result.slot);
+        let (order, replacements): (Vec<_>, Vec<_>) = by_slot.into_iter().unzip();
+        let loaded = self
+            .publish_slots(replacements, write)
+            .map_err(SlotLoadError::Write)?;
+        let mut loaded: Vec<_> = order.into_iter().zip(loaded).collect();
+        loaded.sort_unstable_by_key(|(index, _)| *index);
+        Ok(loaded.into_iter().map(|(_, result)| result).collect())
+    }
+
+    pub(super) fn prepare_slots(
         &mut self,
         requests: &[SlotLoad],
         isolated: bool,
@@ -254,7 +269,7 @@ impl VectorEnv {
             .collect()
     }
 
-    pub(crate) fn publish_slots(
+    pub(super) fn publish_slots(
         &mut self,
         prepared: Vec<SlotReplacement>,
         mut write: impl FnMut(usize, Option<&Observation>, bool) -> Result<(), ObservationWriteError>,
@@ -395,5 +410,16 @@ impl SlotLoadContext<'_> {
             next_seed,
             recording,
         })
+    }
+}
+
+#[cfg(feature = "python")]
+#[pyo3::pymethods]
+impl SlotLoadResult {
+    fn with_slot(&self, slot: usize) -> Self {
+        Self {
+            slot,
+            ..self.clone()
+        }
     }
 }

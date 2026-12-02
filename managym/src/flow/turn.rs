@@ -691,3 +691,12 @@ mod schedule_tests {
         assert!(turn.public_schedule().current_combat.is_none());
     }
 }
+
+#[cfg(feature = "python")]
+#[pyo3::pymethods]
+impl PlayerTurnHistory {
+    #[new]
+    fn py_new() -> Self {
+        Self::default()
+    }
+}

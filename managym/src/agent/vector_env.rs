@@ -5,9 +5,7 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 mod slots;
 #[cfg(feature = "python")]
-pub(crate) use slots::SlotLoadError;
-#[cfg(feature = "python")]
-pub(crate) use slots::SlotReplacement;
+pub use slots::SlotLoadError;
 pub use slots::{SlotLoad, SlotLoadResult};
 
 use crate::{
@@ -152,7 +150,7 @@ impl SlotState {
 
 /// The same partition owns gameplay and the corresponding packed output rows.
 #[derive(Clone, Copy)]
-pub(crate) struct SlotRanges {
+pub struct SlotRanges {
     threads: usize,
     width: usize,
     wider: usize,
@@ -160,7 +158,7 @@ pub(crate) struct SlotRanges {
 
 impl SlotRanges {
     #[cfg(feature = "python")]
-    pub(crate) fn len(self) -> usize {
+    pub fn partitions(self) -> usize {
         self.threads
     }
 
@@ -177,14 +175,14 @@ impl SlotRanges {
     }
 
     #[cfg(feature = "python")]
-    pub(crate) fn active_count(self, mask: &[bool]) -> usize {
+    pub fn active_count(self, mask: &[bool]) -> usize {
         (0..self.threads)
             .filter(|&chunk| self.any_active(chunk, mask))
             .count()
     }
 
     #[cfg(feature = "python")]
-    pub(crate) fn owner(self, slot: usize) -> usize {
+    pub fn owner(self, slot: usize) -> usize {
         let wide_slots = self.start(self.wider);
         if slot < wide_slots {
             slot / (self.width + 1)
@@ -423,7 +421,7 @@ impl VectorEnv {
         self.selected_exposure(None)
     }
 
-    pub(crate) fn selected_exposure(
+    pub fn selected_exposure(
         &self,
         active: Option<&[bool]>,
     ) -> Result<Vec<String>, AgentError> {
@@ -572,7 +570,7 @@ impl VectorEnv {
         Ok(self)
     }
 
-    pub(crate) fn slot_ranges(&self) -> SlotRanges {
+    pub fn slot_ranges(&self) -> SlotRanges {
         SlotRanges {
             threads: self.threads,
             width: self.len() / self.threads,
@@ -604,7 +602,7 @@ impl VectorEnv {
     }
 
     #[cfg(any(feature = "python", test))]
-    pub(crate) fn current_player_policies(&self) -> Vec<[PlayerPolicy; 2]> {
+    pub fn current_player_policies(&self) -> Vec<[PlayerPolicy; 2]> {
         self.envs.iter().map(Env::player_policies).collect()
     }
 
@@ -707,7 +705,7 @@ impl VectorEnv {
     }
 
     #[cfg(feature = "python")]
-    pub(crate) fn read_observations_for_players(
+    pub fn read_observations_for_players(
         &mut self,
         players: &[Option<usize>],
         write: impl Fn(usize, &Observation) -> Result<(), ObservationWriteError> + Sync,
@@ -803,7 +801,7 @@ impl VectorEnv {
         .map_err(Into::into)
     }
 
-    pub(crate) fn reset_seeds_with_writer(
+    pub fn reset_seeds_with_writer(
         &mut self,
         seeds: Vec<u64>,
         write: impl Fn(usize, &Observation, f64, bool, bool) -> Result<(), ObservationWriteError> + Sync,
@@ -905,7 +903,7 @@ impl VectorEnv {
         .map_err(Into::into)
     }
 
-    pub(crate) fn reset_with_writer<F, S: Into<GameSetup>>(
+    pub fn reset_with_writer<F, S: Into<GameSetup>>(
         &mut self,
         player_configs: Vec<S>,
         seeds: Option<Vec<u64>>,
@@ -1050,7 +1048,7 @@ impl VectorEnv {
             .map(|(infos, _)| infos)
     }
 
-    pub(crate) fn step_with_writer<T: Default + Send, E: From<AgentError> + Send>(
+    pub fn step_with_writer<T: Default + Send, E: From<AgentError> + Send>(
         &mut self,
         actions: &[i64],
         active: Option<&[bool]>,
@@ -1089,7 +1087,7 @@ impl VectorEnv {
             .map_err(Into::into)
     }
 
-    pub(crate) fn step_isolated_with_writer<F>(
+    pub fn step_isolated_with_writer<F>(
         &mut self,
         actions: &[i64],
         active: &[bool],

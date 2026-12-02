@@ -186,6 +186,7 @@ dependencies = [
  "managym-cards",
  "managym-engine",
  "managym-test-support",
+ "pyo3",
  "rand",
  "rand_chacha",
  "schemars",

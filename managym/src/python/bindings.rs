@@ -5,6 +5,9 @@
 
 #[cfg(feature = "python")]
 use crate::state::player::{ManaFloats, ManaPayment};
+
+#[cfg(feature = "python")]
+pub(super) use super::deck_bindings::PyPlayerConfig;
 #[cfg(feature = "python")]
 use std::{
     collections::BTreeMap,
@@ -252,17 +255,6 @@ impl PyGameStateEdit {
             player: Self::seat(player, "player")?,
             life,
         }))
-    }
-}
-
-#[cfg(feature = "python")]
-#[pymethods]
-impl HandSnapshot {
-    fn __repr__(&self) -> String {
-        format!(
-            "HandSnapshot(player={}, game_id={}, seed={}, revision={}, cards={:?})",
-            self.player, self.game_id, self.seed, self.revision, self.cards
-        )
     }
 }
 
@@ -984,96 +976,6 @@ impl From<StackTargetKindEnum> for StackTargetKindData {
     }
 }
 
-/// A seat's setup: player name and [`Deck`], and whether the deck is submitted
-/// to the world (`world == WORLD_SETUP`), so game creation admits it.
-/// `decklist`/`sideboard` read the deck's sections under their receipt names.
-#[cfg(feature = "python")]
-#[pyclass(name = "PlayerConfig")]
-#[derive(Clone)]
-pub struct PyPlayerConfig {
-    #[pyo3(get, set)]
-    pub name: String,
-    #[pyo3(get)]
-    pub deck: Deck,
-    pub submitted: bool,
-}
-
-/// `PlayerConfig.world` names only the world; authored content packs are retired.
-#[cfg(feature = "python")]
-fn submission(world: Option<&str>) -> PyResult<bool> {
-    match world {
-        None => Ok(false),
-        Some(crate::world::WORLD_POOL) => Ok(true),
-        Some(other) => Err(PyValueError::new_err(format!(
-            "PlayerConfig.world must be None or {:?}; content pack {other:?} is retired \
-             (every match runs on the world's one catalog)",
-            crate::world::WORLD_POOL
-        ))),
-    }
-}
-
-#[cfg(feature = "python")]
-#[pymethods]
-impl PyPlayerConfig {
-    #[new]
-    #[pyo3(signature = (name, decklist, sideboard=None, world=None))]
-    fn new(
-        name: String,
-        decklist: BTreeMap<String, usize>,
-        sideboard: Option<BTreeMap<String, usize>>,
-        world: Option<&str>,
-    ) -> PyResult<Self> {
-        Ok(Self {
-            name,
-            deck: Deck::new(decklist, sideboard.unwrap_or_default()),
-            submitted: submission(world)?,
-        })
-    }
-
-    #[getter]
-    fn world(&self) -> Option<&'static str> {
-        self.submitted.then_some(crate::world::WORLD_POOL)
-    }
-
-    #[setter]
-    fn set_world(&mut self, world: Option<&str>) -> PyResult<()> {
-        self.submitted = submission(world)?;
-        Ok(())
-    }
-
-    #[getter]
-    fn decklist(&self) -> BTreeMap<String, usize> {
-        self.deck.main.clone()
-    }
-
-    #[getter]
-    fn sideboard(&self) -> BTreeMap<String, usize> {
-        self.deck.sideboard.clone()
-    }
-}
-
-#[cfg(feature = "python")]
-impl From<PyPlayerConfig> for PlayerConfig {
-    fn from(value: PyPlayerConfig) -> Self {
-        PlayerConfig {
-            name: value.name,
-            deck: value.deck,
-            submitted: value.submitted,
-        }
-    }
-}
-
-#[cfg(feature = "python")]
-impl From<PlayerConfig> for PyPlayerConfig {
-    fn from(value: PlayerConfig) -> Self {
-        PyPlayerConfig {
-            name: value.name,
-            deck: value.deck,
-            submitted: value.submitted,
-        }
-    }
-}
-
 #[cfg(feature = "python")]
 #[pyclass(name = "Player")]
 #[derive(Clone)]
@@ -1237,15 +1139,6 @@ impl From<PyContinuousEffect> for ContinuousEffectData {
             source_name: value.source_name,
             timestamp: value.timestamp,
         }
-    }
-}
-
-#[cfg(feature = "python")]
-#[pymethods]
-impl PlayerTurnHistory {
-    #[new]
-    fn py_new() -> Self {
-        Self::default()
     }
 }
 
@@ -4304,7 +4197,7 @@ impl PyEnv {
             .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
         Ok(PyDecisionCapture {
             source: Arc::clone(&self.inner),
-            generation: env.capture_generation,
+            generation: env.capture_generation(),
             capture: env
                 .capture_decision(viewer, history_capacity)
                 .map_err(map_agent_err)?,
@@ -4330,7 +4223,7 @@ impl PyEnv {
             .inner
             .lock()
             .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-        if env.capture_generation != capture.generation {
+        if env.capture_generation() != capture.generation {
             return Err(PyAgentError::new_err(
                 "stale_capture: environment was reset",
             ));
@@ -4946,32 +4839,6 @@ fn authored_setup(name: &str) -> PyResult<&'static crate::cards::setups::Authore
 #[pyfunction]
 fn unsupported_cards(names: Vec<String>) -> Vec<String> {
     crate::world::unsupported_cards(names.iter().map(String::as_str))
-}
-
-#[cfg(feature = "python")]
-#[pymethods]
-impl crate::cards::names::NameCandidate {
-    #[new]
-    #[pyo3(signature = (name, definition=None))]
-    fn py_new(name: String, definition: Option<u32>) -> PyResult<Self> {
-        if name.is_empty() {
-            return Err(PyValueError::new_err("empty card name"));
-        }
-        Ok(Self {
-            name,
-            definition: definition.map(crate::state::card::CardDefId),
-        })
-    }
-
-    #[getter]
-    fn name(&self) -> &str {
-        &self.name
-    }
-
-    #[getter]
-    fn definition(&self) -> Option<u32> {
-        self.definition.map(|id| id.0)
-    }
 }
 
 /// Public naming vocabulary in Command order, with learning definition joins.
