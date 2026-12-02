@@ -140,106 +140,106 @@ Python checks pass (pinned pilot, record vocabulary/coverage, named layout, publ
 Sync at stabilization, night entry face, wire values, Arsonist batch, reserved
 graveyard exiles, linked pair by firing set, `DecisionContext.day_night`.
 
-## Concept review of 513807bd3 (`scratch/concept-review.html`, commit 2915ccbb4)
+### Slices 11–13 — second concept review (2915ccbb4) fixes and synergies: built
+Rules timing `c5861a5fe`; shared graveyard reservations and memory-row
+day/night flags `5d2aa410d`, `03a539b43`; keyword catalog `c28615fd0`;
+fixtures `2ef43a672`; §4 scenarios 1–4 `92955420e` (vow root 56 pass, debug).
+§4 scenario 5 is covered by the review's closed-deck Curtains/Visionary controls.
 
-All seven findings are "Fix here" and each came from a directed probe. The
-review's repository checks passed except F7a (`tests/model/test_input_scales.py:182`,
-103 == 101). Controls the fixes must keep: restricted-red Wolfrider payment
-(manual and auto, snapshot restore, stale Command rejected), closed-deck
-Revealing Eye choose/decline from one captured decision, closed-deck Visionary
-land play reproduced on both forks. Those controls also settle the earlier
-"reserved-Command reconnect" and "restricted-red receipt" plan items.
+## Concept review of 92955420e (`scratch/concept-review.html`, commit 3075a2ebf)
 
-- **F1 Day/night too late.** `sync_day_night` runs only in
-  `stabilization.rs:24-31`, so a Villager entering inside an ability leaves the
-  designation at neither for the rest of that instruction and any choice it
-  suspends on (probe: "gain 1 life if day" gained nothing; restored Modal saw
-  `day None`). Piper flipped night→day inside one ability lost its Howler
-  trigger. Fix: one event boundary after each event batch
-  (`proposed_event.rs::advance_event_batch` after `process_event_batch`) and
-  before suspending an instruction (`decision.rs::run_payment_frame`) that
-  reconciles the designation, turns over the eligible set from one layer view,
-  and matches the resulting transform occurrences; repeat only while needed.
-  One owner for the checked transform rule taking a borrowed layer view and
-  collecting eligible ids (`day_night_turns` currently called twice); skip the
-  battlefield scan with no bound permanent (revision-based, not printed-card).
-- **F2 Entry face from printed keywords.** `night_entry_face` reads
-  `card.keywords`; with "other creatures lose all abilities" a Villager enters
-  as Fearsome Werewolf. Choose through the entry-replacement authority
-  (`statics.rs::entry_matches_predicate`, `zone_move_proposal`,
-  `choose_entry_copy`) with controller and copy choice. Controls: face-down
-  entry, single-faced Clone, physical DFC, DFC token (enters front, then
-  transforms).
-- **F3a "Transforms into" ignores the result.** Piper renamed Gray Ogre still
-  stacked a Howler trigger. Add an optional resulting-characteristic
-  `CardPredicate` to `TriggerCondition::Transforms` (CR 701.27f); use it for
-  Wildsong Howler and Revealing Eye; unrestricted event and Howler's entry
-  trigger stay.
-- **F3b First untap is not a zero-spell turn.** Day before turn 1 reached the
-  first upkeep at night. Record whether a turn actually ended
-  (`TurnState::new`, `advance_step`, `check_day_night_at_untap`); keep the
-  phase-in-during-untap case and old states readable.
-- **F4 Bite publishes no recipients.** `TargetCreaturesDealPowerDamageToLastTarget`
-  binds `EventBinding::None` and returns early on an illegal last target before
-  clearing `frame.damaged`. Route it (and audit sibling damage verbs, fight's
-  measured side) through the shared committed-damage result
-  (`resolution.rs::execute_frame_effect`, `decision.rs::bind_event_results`).
-  Move `arsonist_attack`'s damage instruction to the top level after its three
-  clauses.
-- **F5 Reservations not shared across the payment.** Forage-reserved cards
-  re-offered for delve (Feed the Cycle + delve fixture paid {B} only, left {C}
-  floating); a source exiled for its own cost plus one graveyard card paid both
-  with one move; `GraveyardExileCost { count: 0 }` hid the activation then
-  exiled a card. One available-object set for admission, offers, mana
-  feasibility and commit (`payment.rs::activation_cards_available`,
-  `reserved_graveyard_exiles`, `reserved_exile_proposals`,
-  `mana/help.rs::delve_payment_objects`); reject count 0 at definition or
-  treat as zero; a stale reservation invalidates the payment instead of being
-  filtered. Receipt says "chosen for exile" until the move, in Academy, LLM and
-  continuation facts (`effect_execution.rs::project_pending_payment`,
-  `contribution_phrase`, `decision_context.rs`).
-- **F6 Memory rows drop past day/night.** Overturns the Slice 10 choice in
-  questions.md. Append named `decision_record` columns + host features for the
-  historical designation for fresh memory-enabled models; old widths and
-  absent fields in old logs read unchanged
-  (`agent/decision_memory.rs::write`, `observation_layout.rs::decision_record`,
-  `manabot/env/memory_store.py`, `manabot/policy/decision_memory.py`). Test two
-  records differing only in day/night, including replayed/retained prefixes.
-- **F7a Fresh widths.** Update `test_input_scales.py` to 103 (`agent_player`)
-  and 25 (`player_turn_state`), asserting readings by column name (flags
-  `as_is`, discard count `log`).
-- **F7b Keyword catalog owns spelling.** Derive `KeywordData` open-fact list,
-  PyO3 mirrors, Python capture fields and Academy's keyword tuple from the
-  `keywords!` declaration, keeping published accessors, the 14 fixed columns,
-  JSON keys and token ids. Fix stale CR references (transform restrictions,
-  result characteristics, turn history) in touched comments.
+All eight findings are "Fix here", each from a directed probe. Passing
+controls to keep: Villager entering mid-ability establishes day before the
+next instruction (and in a restored Modal); memory flags separate day/night
+records while the old saved prefix and old-width archives read unchanged;
+Wolfrider reservation survives snapshot restore with stale Command rejected,
+manual payment offers ordinary and Human-restricted red, auto spends the
+restricted red (receipt: three mana, three exiles); Arsonist/Loner/Avenger/
+Wielder/Wolf Strike recipients, prevented hit gives Loner nothing; closed-deck
+Revealing Eye choose/decline and Visionary land play reproduce on forks;
+pinned pilot, LLM field coverage, schemas, public API pass.
 
-### Slice 11 — rules timing (F1, F2, F3, F4, F7a): built (`c5861a5fe`)
-Board-owned `day_night_bound`/`daybound_losses`, `settle_day_night` at batch
-and instruction boundaries, `Transforms { into }`, turn-1 skip, bite binds
-`EventBinding::Damage`, input-scale widths. Seven directed tests in vow.rs.
-Not yet done: Python extension rebuild (Slice 12 does it once); throughput on
-bound-free boards unmeasured (card-perf).
+- **R1 Forage admission skips delve.** `play.rs::can_pay_cast_with_targets`
+  returns on `forage_or` before `spell_help`; `payment.rs::can_forage` and
+  `forage_objects` ask about mana alone. Repro: Teval + one Swamp + four Hill
+  Giants in graveyard + Feed the Cycle → castable false (two Swamps passes).
+  For each forage option reserve its Food/graveyard cards, then ask the
+  existing payer (with delve permission) about the rest; use the same answer
+  for the offer and the next choice. Controls: one-Swamp/four-cards casts,
+  three cards/one Swamp/no Food fails; fix `blb.rs:84-91`'s extra Swamp.
+- **R2 Graveyard exile cost makes a mana ability non-mana.**
+  `state/src/card.rs::mana_parts` bails on `exile_from_graveyard.is_some()`,
+  which also drives `is_mana_ability`. Repro: "{T}, exile a card from your
+  graveyard: Add {R}" goes on the stack, pool 0 (also with `count: 0`).
+  Classify by output (CR 605.1a); let the cost use the same reservation and
+  payment path when activated inside another payment, without reusing the
+  parent's reservation. `count: 0` must behave as no cost. Keep Wolfrider's
+  Wolf on the stack and Weaver's mana immediate.
+- **R3 Entry face ignores granted daybound.** `day_night.rs:165` requires
+  printed daybound then subtracts `LayerBoard.daybound_losses`. Repro: at
+  night, a static granting daybound to other creatures + Concealing Curtains
+  cast → enters front and transforms (ChooseTarget) instead of entering as
+  Revealing Eye with no trigger. Replace `layers.rs::EntryCoverage` and
+  `daybound_losses` with an entry-characteristics query that applies the
+  layer operations in order to the prospective face under its controller.
+  Keep loss-only, source-relative, copy, token (front, then transforms) and
+  face-down controls.
+- **R4 Transform trigger lost when abilities go away in the same
+  resolution.** Repro: Curtains activation with "this loses all abilities
+  until end of turn" right after its transform → Priority, stack 0; the Eye
+  should trigger. `resolution.rs::execute_frame_effect` drains only after
+  `SetDayNight`; `TransformSource` relies on `settle_day_night`. Match
+  occurrences right after the complete transform operation (look-ahead,
+  CR 603.10 / 701.27f–g), place triggers at the priority boundary, one
+  eligibility check against the borrowed layer view for both causes, batch
+  day/night turns before matching. Targets `zones.rs::can_transform`,
+  `commit_transform`, `day_night.rs::sync_day_night`,
+  `triggers.rs::process_game_events`.
+- **R5 Previous-turn cast count lost.** `game.rs:874-887` saves the count only
+  if day/night is set or something is phased out at turn end. Repro: neither,
+  Gray Ogre removes abilities on your turn, cast Villager, pass → day
+  established at opponent's turn start, next upkeep sees previous 0 → night.
+  Capture where `TurnState::advance_step_position` clears `spells_cast`,
+  always; keep the first-turn exception, hash and restore; check pinned replay
+  fixtures. Fix stale comments (monarch references in `event.rs`,
+  `decision_memory.py`, public stub → CR 732; transform-count guard in
+  `resolution.rs` → 701.27g).
+- **R6 LLM history misses day/night changes between decisions.** Repro: Ogre
+  activation makes night then day; `capture_decision(viewer, 32)` history
+  `[]`. Project committed `DayNightChanged` into bounded viewer-safe capture
+  history and render it in order (`agent/policy_history.rs::record`,
+  `decision_capture.rs::capture_decision`,
+  `manabot/semantic/text_observation.py`). No new learning column or old
+  policy-input meaning change; history-off captures unchanged.
+- **R7 Engine lib tests don't compile.** `flow/target_authority_tests.rs:1782`
+  calls `trigger_condition_fires` with the old five arguments. Pass source,
+  controller, presence, ability-set context; keep the namesake/second-cast
+  assertion. Run `cargo test -p managym-engine --features fixtures --lib`
+  filters `state_edit` and the target authority test.
+- **R8 Memory chunk copied three times.** `MemoryStore._intern` miss: freeze
+  blocks, `chunk_key(rows)` re-serializes, `Chunk.__post_init__` copies again.
+  Hash and intern from the same immutable blocks; validate old archives
+  against original bytes before padding. Keep collision checks, read-only
+  payloads, weak interning, stream-local ownership
+  (`manabot/env/memory_store.py`).
 
-### Slice 12 — reservations and memory rows (F5, F6): built (`5d2aa410d`, `03a539b43`)
-One graveyard-payment set (`graveyard_payers`, `graveyard_exile_matches`),
-stale reservation fails the payment, "chosen for exile" receipts; appended
-`decision_records` `day`/`night` flags read only by policies whose saved prefix
-reaches them (`Dimensions.memory_record`), old archives restore at neither.
-Extension rebuilt once; public API check, pinned pilot, record vocabulary and
-memory model tests pass. A stored memory checkpoint keeps its 38-number record
-map (tested via truncated readings).
+### Slice 14 — transform and day/night rules (R3, R4, R5, R7): next
+One pass in the engine: entry-characteristics query replaces
+`daybound_losses`; transform occurrences matched after each complete
+transform with one eligibility check; previous-turn count captured where
+`spells_cast` clears; target-authority test compiles. Directed tests in
+`vow.rs` for both Curtains probes and the Villager/Gray Ogre probe; rebuild
+the extension and refresh fixtures if digests move. Teaches whether the layer
+evaluator can answer a prospective-face query without a second list.
 
-### Slice 12b — keyword catalog (F7b) and branch refreshes: built (`c28615fd0`, fixtures in the next commit)
-`for_each_keyword!` owns the vocabulary; Keyword, KeywordData, PyKeywords and
-`_keyword_names` expand from it. Extension rebuilt; Academy fixtures
-refreshed (digests only, labels verified); four protocol schema tests and
-`test_text_observation.py` pass.
-
-### Slice 13 — synergy scenarios and release check: built
-§4 scenarios 1–4 as the last four tests in vow.rs; the vow root passes in
-debug (56). Public API check and workflow validation pass; no engine change,
-so no extension rebuild or fixture refresh. §5 stress states stay deferred.
+### Slice 15 — payment and history (R1, R2, R6, R8)
+Forage reserves then asks the delve-aware payer; graveyard-exile mana
+abilities classify by output and pay inside other payments; capture history
+carries day/night changes; memory chunks hashed from frozen blocks. Directed
+tests: one-Swamp Feed the Cycle (and three-card failure), exile-cost mana
+ability resolving immediately (and `count: 0`), history with night-then-day,
+`_intern` copy count. Then the release check: public API, pinned pilot,
+schemas, vow root and touched suites in debug.
 
 ## Deferred findings
 - §5 stress states (card-perf, `managym/examples/bench_states.rs`), including
