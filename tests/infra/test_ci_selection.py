@@ -8,7 +8,7 @@ import subprocess
 
 import pytest
 
-from scripts import card_tests
+from scripts import card_tests, verify_plan
 
 ROOT = Path(__file__).resolve().parents[2]
 SELECTOR = ROOT / ".github/ci/select-tests.sh"
@@ -225,27 +225,18 @@ def test_workflow_test_files_exist() -> None:
     assert not missing, "\n".join(missing)
 
 
-def selected_by_path(paths: list[str]) -> dict[str, set[str]]:
-    """Run select-tests.sh once per path in a single bash invocation."""
-    script = (
-        'while IFS= read -r -d "" path; do '
-        'printf "\\0%s\\n" "$path"; '
-        'printf "%s\\0" "$path" | bash "$1"; '
-        "done"
+def test_per_path_selection_matches_single_path_gate() -> None:
+    paths = (
+        "README.md",
+        "academy/ui/src/lib/components/a\ncard.svelte",
+        "unknown-new-package/code.py",
+        "scratch/notes.md",
+        "managym/perf/baseline.json",
+        "docs/development.md",
     )
-    result = subprocess.run(
-        ["bash", "-euo", "pipefail", "-c", script, "_", str(SELECTOR)],
-        input="".join(path + "\0" for path in paths),
-        text=True,
-        capture_output=True,
-        check=True,
-    )
-    by_path: dict[str, set[str]] = {}
-    for block in result.stdout.split("\0")[1:]:
-        path, *lines = block.splitlines()
-        by_path[path] = parse_selected(lines)
-    assert set(by_path) == set(paths)
-    return by_path
+    assert {
+        path: set(jobs) for path, jobs in verify_plan.gate_jobs(ROOT, paths).items()
+    } == {path: selected([path]) for path in paths}
 
 
 def pytest_covered_files(workflow_text: str, all_tests: set[str]) -> set[str]:
@@ -388,7 +379,7 @@ def test_all_test_files_are_covered_by_ci_workflows() -> None:
     assert "tests/academy/test_server.py" not in job_coverage["protocol_v1"]
 
     pr_tests = sorted(all_tests - nightly_only)
-    selected_jobs = selected_by_path(pr_tests)
+    selected_jobs = verify_plan.gate_jobs(ROOT, tuple(pr_tests))
     uncovered: list[str] = []
     unselected: list[str] = []
     for path in pr_tests:
@@ -396,7 +387,7 @@ def test_all_test_files_are_covered_by_ci_workflows() -> None:
         if not owners:
             uncovered.append(path)
             continue
-        chosen = selected_jobs[path]
+        chosen = set(selected_jobs[path])
         if not (chosen & owners):
             unselected.append(
                 f"{path}: selected={sorted(chosen)}, owners={sorted(owners)}"

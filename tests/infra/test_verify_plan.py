@@ -16,6 +16,20 @@ import pytest
 
 from scripts import bench_card_rebuild, card_tests, verify_plan
 
+ROOT = Path(__file__).resolve().parents[2]
+SELECTOR = ".github/ci/select-tests.sh"
+ALL_GATE_JOBS = (
+    "rust",
+    "python_unit",
+    "integration",
+    "academy_integration",
+    "protocol_v1",
+    "semantic_conformance",
+    "frontend",
+    "clean_machine_play",
+    "engine_budget",
+)
+
 
 @pytest.fixture
 def checkout(tmp_path: Path) -> Path:
@@ -25,6 +39,7 @@ def checkout(tmp_path: Path) -> Path:
     )
     (tmp_path / "managym").mkdir()
     (tmp_path / "managym/__init__.py").touch()
+    write_source(tmp_path, SELECTOR, (ROOT / SELECTOR).read_text())
     write_source(tmp_path, NEXTEST_CONFIG, '[profile.ci.junit]\npath = "junit.xml"\n')
     (tmp_path / "tracked.txt").write_text("committed\n")
     verify_plan.git(tmp_path, "add", ".")
@@ -85,24 +100,77 @@ def test_slot_admission_selects_rust_slot_and_python_snapshot_checks(
             verify_plan.NATIVE_CAPACITIES,
         )
         assert plan.extension_command() is not None
-        assert plan.wider == ()
+        assert plan.gate_jobs == {}
 
 
 @pytest.mark.parametrize(
     "path",
     (
         "uv.lock",
-        "unmapped.rs",
-        "tests/env/test_removed.py",
+        "managym/src/python/deck_bindings.rs",
+        "content/semantic/current/setups.json",
+        "unknown-new-package/code.py",
     ),
 )
-def test_shared_or_unmapped_changes_widen_the_plan(tmp_path: Path, path: str) -> None:
-    plan = verify_plan.build_plan(tmp_path, (path,))
+def test_unmapped_shared_inputs_select_both_fallbacks(
+    checkout: Path, path: str
+) -> None:
+    plan = verify_plan.build_plan(checkout, (path,))
 
-    assert plan.wider == (path,)
-    assert any(check.filterset == "binary(=rules_tests)" for check in plan.rust)
-    assert any(check.filterset == "binary(=conformance_tests)" for check in plan.rust)
-    assert "tests/env/test_observation.py" in plan.python
+    assert plan.gate_jobs == {path: ALL_GATE_JOBS}
+    assert set(plan.rust) == set(verify_plan.BROAD_RUST)
+    assert set(plan.python) == set(verify_plan.BROAD_PYTHON)
+
+
+@pytest.mark.parametrize(
+    ("path", "jobs"),
+    (
+        ("README.md", ()),
+        ("AGENTS.md", ()),
+        (".lf/skills/implement.md", ()),
+        ("docs/development.md", ()),
+        ("scratch/plan.md", ()),
+        ("academy/ui/src/app.css", ("frontend",)),
+        ("managym/perf/baseline.json", ("engine_budget",)),
+    ),
+)
+def test_unmapped_paths_with_no_local_checks(
+    checkout: Path, path: str, jobs: tuple[str, ...]
+) -> None:
+    plan = verify_plan.build_plan(checkout, (path,))
+
+    assert plan.gate_jobs == {path: jobs}
+    assert plan.rust == plan.python == ()
+    assert plan.cargo_metadata is plan.extension_command() is None
+
+
+@pytest.mark.parametrize(
+    ("path", "jobs"),
+    (
+        ("manabot/training/loops/self_play.py", ("integration",)),
+        ("scripts/audit_rules.py", ("python_unit",)),
+        ("tests/env/test_removed.py", ("integration",)),
+    ),
+)
+def test_unmapped_python_inputs_select_only_the_python_fallback(
+    checkout: Path, path: str, jobs: tuple[str, ...]
+) -> None:
+    plan = verify_plan.build_plan(checkout, (path,))
+
+    assert plan.gate_jobs == {path: jobs}
+    assert plan.rust == ()
+    assert set(plan.python) == set(verify_plan.BROAD_PYTHON)
+    assert plan.extension_command() is not None
+
+
+def test_measurement_example_selects_only_the_rust_fallback() -> None:
+    path = "managym/examples/bench_steps.rs"
+    plan = verify_plan.build_plan(ROOT, (path,))
+
+    assert plan.gate_jobs == {path: ("rust", "engine_budget")}
+    assert set(plan.rust) == set(verify_plan.BROAD_RUST)
+    assert plan.python == ()
+    assert plan.extension_command() is None
 
 
 @pytest.mark.parametrize(
@@ -115,9 +183,9 @@ def test_shared_or_unmapped_changes_widen_the_plan(tmp_path: Path, path: str) ->
     ),
 )
 def test_extension_build_follows_python_selection(
-    tmp_path: Path, path: str, builds_extension: bool
+    checkout: Path, path: str, builds_extension: bool
 ) -> None:
-    plan = verify_plan.build_plan(tmp_path, (path,))
+    plan = verify_plan.build_plan(checkout, (path,))
     assert (plan.extension_command() is not None) == builds_extension
 
 
@@ -603,7 +671,8 @@ def test_cargo_examples_run_locally_and_in_their_ci_suite(
     write_source(root, states, broken)
     plan = verify_plan.build_plan(root, (states,))
     assert verify_plan.changed_paths(root, "HEAD") == plan.changed == (states,)
-    assert plan.wider == plan.python == ()
+    assert plan.gate_jobs == {}
+    assert plan.python == ()
     (check,) = plan.rust
     assert check.target == ("--example", "bench_states")
     assert check.features == ("benchmark",)
@@ -639,13 +708,16 @@ def test_cargo_examples_run_locally_and_in_their_ci_suite(
 
     ordinary = verify_plan.build_plan(root, (search,))
     (check,) = ordinary.rust
-    assert ordinary.wider == ordinary.python == check.features == ()
+    assert ordinary.gate_jobs == {}
+    assert ordinary.python == check.features == ()
     assert check.target == ("--example", "bench_search")
     assert check.required_tests == {search_binary: ()}
     measurement = verify_plan.build_plan(root, (measure,))
     assert measurement.rust == tuple(
         sorted(verify_plan.BROAD_RUST, key=lambda check: check.command().argv)
     )
+    assert measurement.python == ()
+    assert measurement.gate_jobs == {measure: ("rust", "engine_budget")}
     output.unlink()
     monkeypatch.setattr(sys, "argv", ["verify_plan.py", "rust-suite"])
     write_source(root, search, "#[ignore]\n" + search_witness)
@@ -699,7 +771,8 @@ def test_curated_edits_run_both_example_checks(
     write_source(root, shared, "pub fn value() -> u32 { 2 }\n")
     plan = verify_plan.build_plan(root, verify_plan.changed_paths(root, "HEAD"))
     assert plan.changed == (shared,)
-    assert plan.wider == plan.python == ()
+    assert plan.gate_jobs == {}
+    assert plan.python == ()
     ordinary, feature = sorted(plan.rust, key=lambda check: check.features)
     assert ordinary.target == ("--example", "bench_search")
     assert ordinary.features == ()
@@ -935,7 +1008,8 @@ def test_card_edits_run_the_mounted_target(
     assert plan.rust == (
         verify_plan.CardCheck((card_tests.CardTestSelection("h_l", modules),)),
     )
-    assert plan.wider == plan.python == ()
+    assert plan.gate_jobs == {}
+    assert plan.python == ()
     assert plan.extension_command() is None
 
 
@@ -957,7 +1031,8 @@ def test_card_root_and_registration_edits_check_the_whole_owning_binary(
     assert selected_cards(plan).selections == (
         card_tests.CardTestSelection("h_l", ("ice", "lea"), whole=True),
     )
-    assert plan.wider == plan.python == ()
+    assert plan.gate_jobs == {}
+    assert plan.python == ()
 
 
 @pytest.mark.parametrize(
@@ -984,7 +1059,10 @@ def test_shared_card_changes_require_all_active_roots(
     assert selected_cards(plan).selections == ALL_CARD_SELECTIONS
     if path.startswith("managym/tests/support/"):
         assert set(plan.rust) == {selected_cards(plan), *verify_plan.BROAD_RUST}
-        assert set(plan.python) == set(verify_plan.BROAD_PYTHON)
+        if path.endswith("/Cargo.toml"):
+            assert set(plan.python) == set(verify_plan.BROAD_PYTHON)
+        else:
+            assert plan.python == ()
 
 
 @pytest.mark.usefixtures("require_nextest")
@@ -1400,14 +1478,15 @@ def test_shared_observation_edits_select_the_card_witness(
     if effect_projection:
         expected_python.update(EFFECT_PYTHON_CHECKS)
     assert set(plan.python) == expected_python
-    assert plan.wider == ()
+    assert plan.gate_jobs == {}
 
 
 def test_card_test_helper_selects_its_verifier_and_benchmark_consumers(
     tmp_path: Path,
 ) -> None:
     plan = verify_plan.build_plan(tmp_path, ("scripts/card_tests.py",))
-    assert plan.rust == plan.wider == ()
+    assert plan.gate_jobs == {}
+    assert plan.rust == ()
     assert plan.python == (
         "tests/infra/test_bench_card_rebuild.py",
         "tests/infra/test_verify_plan.py",
@@ -1435,7 +1514,7 @@ def test_rules_inputs_include_all_card_targets_and_shared_checks(
 ) -> None:
     plan = verify_plan.build_plan(card_checkout, paths)
 
-    assert plan.wider == (paths[-1],)
+    assert plan.gate_jobs == {paths[-1]: ALL_GATE_JOBS}
     assert selected_cards(plan).selections == ALL_CARD_SELECTIONS
     assert set(plan.rust) == {selected_cards(plan), *verify_plan.BROAD_RUST}
     assert set(plan.python) == set(verify_plan.BROAD_PYTHON)
@@ -1462,7 +1541,8 @@ def test_clone_inputs_and_shared_config_add_the_named_benchmark_checks(
 ) -> None:
     plan = verify_plan.build_plan(benchmark_checkout, (path,))
 
-    assert plan.wider == (path,)
+    jobs = ("rust",) if path == NEXTEST_CONFIG else ALL_GATE_JOBS
+    assert plan.gate_jobs == {path: jobs}
     assert selected_cards(plan).selections == ALL_CARD_SELECTIONS
     (benchmark,) = set(plan.rust) - {selected_cards(plan), *verify_plan.BROAD_RUST}
     assert isinstance(benchmark, verify_plan.RustCheck)
@@ -1475,7 +1555,9 @@ def test_clone_inputs_and_shared_config_add_the_named_benchmark_checks(
     assert benchmark.required_tests == {
         binary: tuple(tests) for binary, tests in expected.items()
     }
-    assert set(plan.python) == set(verify_plan.BROAD_PYTHON)
+    assert set(plan.python) == set(
+        verify_plan.BROAD_PYTHON if "integration" in jobs else ()
+    )
 
 
 @pytest.mark.parametrize(
@@ -1490,7 +1572,8 @@ def test_benchmark_edits_select_only_the_affected_check(
 ) -> None:
     plan = verify_plan.build_plan(benchmark_checkout, (path,))
 
-    assert plan.wider == plan.python == ()
+    assert plan.gate_jobs == {}
+    assert plan.python == ()
     (benchmark,) = plan.rust
     assert isinstance(benchmark, verify_plan.RustCheck)
     assert benchmark.features == ("benchmark",)
@@ -1515,7 +1598,8 @@ def test_benchmark_modules_select_all_feature_examples_alongside_card_checks(
     paths = (CARD_SOURCE, helper_path) if with_card_edit else (helper_path,)
     plan = verify_plan.build_plan(root, paths)
 
-    assert plan.wider == plan.python == ()
+    assert plan.gate_jobs == {}
+    assert plan.python == ()
     card_checks = (
         verify_plan.build_plan(root, (CARD_SOURCE,)).rust if with_card_edit else ()
     )
@@ -1552,14 +1636,16 @@ def test_benchmark_only_inputs_need_no_ordinary_route(
     plan = verify_plan.build_plan(card_checkout, (harness, implementation))
 
     assert plan.rust == (verify_plan.target_check((target,)),)
-    assert plan.wider == plan.python == ()
+    assert plan.gate_jobs == {}
+    assert plan.python == ()
     assert plan.cargo_metadata is None
 
 
 def test_binding_edit_selects_only_snapshot_checks(card_checkout: Path) -> None:
     plan = verify_plan.build_plan(card_checkout, ("managym/src/python/bindings.rs",))
 
-    assert plan.wider == plan.rust == ()
+    assert plan.gate_jobs == {}
+    assert plan.rust == ()
     assert set(plan.python) == {
         verify_plan.VECTOR_SNAPSHOTS,
         "tests/env/test_game_snapshot.py",
@@ -1573,7 +1659,8 @@ def test_layout_binding_edit_selects_only_named_layout_and_capacity_checks(
         card_checkout, ("managym/src/python/layout_bindings.rs",)
     )
 
-    assert plan.wider == plan.rust == ()
+    assert plan.gate_jobs == {}
+    assert plan.rust == ()
     assert plan.python == (
         "tests/env/test_named_observation_layout.py",
         "tests/verify/test_native_buffer_capacities.py",
@@ -1593,7 +1680,7 @@ def test_snapshot_edits_select_native_divergence_and_python_snapshot_checks(
     card_checkout: Path, path: str
 ) -> None:
     plan = verify_plan.build_plan(card_checkout, (path,))
-    assert not plan.wider
+    assert plan.gate_jobs == {}
     (native,) = plan.rust
     assert isinstance(native, verify_plan.RustCheck)
     witness = "agent::env::snapshot::replay::tests::checked_replay_reports_the_first_divergent_boundary"
@@ -1676,9 +1763,99 @@ def test_mixed_plan_checks_rust_before_building_the_extension(
     assert [command.cwd for command in commands] == ["managym"] * (
         len(rust_commands) + 1
     ) + ["."]
-    assert json.loads(receipt.read_text())["commands"] == [
+    result = json.loads(receipt.read_text())
+    assert result["plan"]["gate_jobs"] == {path: list(ALL_GATE_JOBS)}
+    assert result["commands"] == [
         {"cwd": command.cwd, "argv": list(command.argv)} for command in commands
     ]
+
+
+@pytest.mark.usefixtures("require_nextest")
+def test_rust_only_fallback_fails_and_retries(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(checkout / "managym/target"))
+    path = "managym/tests/fixtures/rules_value.rs"
+    write_source(
+        checkout,
+        "managym/Cargo.toml",
+        '[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
+        '[workspace]\nmembers = ["engine"]\n',
+    )
+    write_source(checkout, "managym/src/lib.rs", "")
+    write_source(
+        checkout,
+        "managym/engine/Cargo.toml",
+        '[package]\nname = "managym-engine"\nversion = "0.1.0"\nedition = "2021"\n',
+    )
+    names = (test.rsplit("::", 1)[1] for test in verify_plan.VECTOR_SLOT_TESTS)
+    write_source(
+        checkout,
+        "managym/engine/src/lib.rs",
+        "#[cfg(test)]\nmod agent { mod vector_env { mod tests {\n"
+        + "".join(f"#[test]\nfn {name}() {{}}\n" for name in names)
+        + "} } }\n",
+    )
+    write_source(
+        checkout,
+        "managym/tests/rules_tests.rs",
+        'include!("fixtures/rules_value.rs");\n'
+        "#[test]\nfn rules() { assert_eq!(VALUE, 1); }\n",
+    )
+    write_source(
+        checkout, "managym/tests/conformance_tests.rs", "#[test]\nfn conformance() {}\n"
+    )
+    write_source(checkout, path, "const VALUE: i32 = 1;\n")
+    subprocess.run(
+        ("cargo", "generate-lockfile", "--offline"),
+        cwd=checkout / "managym",
+        check=True,
+    )
+    verify_plan.git(checkout, "add", ".")
+    commit(checkout)
+
+    write_source(checkout, path, "const VALUE: i32 = 2;\n")
+    receipt = checkout / ".cache/verify-plan.json"
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        verify_plan.run(checkout, "HEAD")
+    assert failure.value.returncode == 100
+    assert not receipt.exists()
+
+    write_source(checkout, path, "const VALUE: i32 = 1; // repaired\n")
+    verify_plan.run(checkout, "HEAD")
+    result = json.loads(receipt.read_text())
+    assert result["plan"]["gate_jobs"] == {path: ["rust", "semantic_conformance"]}
+    assert result["plan"]["python"] == []
+    assert {entry["argv"][0] for entry in result["commands"]} == {"cargo"}
+
+
+@pytest.mark.usefixtures("current_extension")
+def test_python_only_fallback_fails_and_retries(checkout: Path) -> None:
+    path = "manabot/training/loops/self_play.py"
+    write_source(checkout, path, "VALUE = 1\n")
+    for test_file in verify_plan.BROAD_PYTHON:
+        write_source(
+            checkout,
+            test_file,
+            "from runpy import run_path\n\n"
+            f"def test_value() -> None:\n    assert run_path({path!r})['VALUE'] == 1\n",
+        )
+    verify_plan.git(checkout, "add", ".")
+    commit(checkout)
+
+    write_source(checkout, path, "VALUE = 2\n")
+    receipt = checkout / ".cache/verify-plan.json"
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        verify_plan.run(checkout, "HEAD")
+    assert failure.value.returncode == 1
+    assert not receipt.exists()
+
+    write_source(checkout, path, "VALUE = 1  # repaired\n")
+    verify_plan.run(checkout, "HEAD")
+    result = json.loads(receipt.read_text())
+    assert result["plan"]["gate_jobs"] == {path: ["integration"]}
+    assert result["plan"]["rust"] == []
+    assert result["python_files"] == dict.fromkeys(verify_plan.BROAD_PYTHON, "passed")
 
 
 @pytest.mark.parametrize(
@@ -1706,7 +1883,7 @@ def test_required_rust_tests_must_pass_in_the_selected_run(
         if isinstance(check, verify_plan.RustCheck)
         and check.package == "managym-engine"
     )
-    plan = verify_plan.VerificationPlan(paths, (), (slots,), ())
+    plan = verify_plan.VerificationPlan(paths, {}, (slots,), ())
     selected = dict.fromkeys(verify_plan.VECTOR_SLOT_TESTS, False)
     required = verify_plan.VECTOR_SLOT_TESTS[-1]
     if witness == "missing":
@@ -2094,6 +2271,33 @@ def test_ignored_fixture_change_reruns_checks_and_clears_pass(checkout: Path) ->
 
 def test_empty_plan_leaves_no_receipt(checkout: Path) -> None:
     verify_plan.run(checkout, "HEAD")
+    assert not (checkout / ".cache/verify-plan.json").exists()
+
+
+@pytest.mark.parametrize("path", ("README.md", "academy/ui/src/app.css"))
+def test_no_local_checks_prints_gate_jobs_and_clears_receipt(
+    checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    path: str,
+) -> None:
+    write_source(checkout, path, "edited\n")
+    write_source(checkout, ".cache/verify-plan.json", '{"result": "passed"}')
+    monkeypatch.setattr(
+        verify_plan, "__file__", str(checkout / "scripts/verify_plan.py")
+    )
+    monkeypatch.setattr(sys, "argv", ["verify_plan.py", "plan", "--base", "HEAD"])
+    assert verify_plan.main() == 0
+    jobs = ["frontend"] if path.endswith(".css") else []
+    preview = json.loads(capsys.readouterr().out)
+    assert preview["gate_jobs"] == {path: jobs}
+    assert preview["rust"] == [] and preview["python"] is None
+
+    verify_plan.run(checkout, "HEAD")
+    assert capsys.readouterr().out.splitlines() == [
+        "No local checks selected.",
+        f'"{path}" — CI jobs: {", ".join(jobs) or "none"}',
+    ]
     assert not (checkout / ".cache/verify-plan.json").exists()
 
 

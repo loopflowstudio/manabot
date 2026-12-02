@@ -151,15 +151,16 @@ Card set files and their behavior tests select the module in the owning card
 test target. A test-root, set registration or bucket manifest edit selects the
 owning binary. Engine rules, game state, shared card code, token code, the
 `managym/tests/support/` crate and shared Cargo or nextest configuration
-select all card test targets. Rules, state and test-support edits also select
-the representative rules and cross-layer checks. Shared observation
-construction, encoding, effect projection and runtime vocabulary edits
-select the observability card target and the focused observation Rust and
-Python checks. This includes native decision-memory and policy-history row
-producers. Continuation, shared-effect, effect-execution and runtime vocabulary
-edits also select the Python effect-token and admission checks. The Python
-layout binding selects the named-layout and capacity checks after rebuilding the
-extension. Other binding, policy input and agent edits follow their own routes.
+select all card test targets. Rules and state edits also select representative
+rules and cross-layer checks. Test-support source edits add representative Rust
+checks. Shared observation construction, encoding, effect projection and
+runtime vocabulary edits select the observability card target and the focused
+observation Rust and Python checks. This includes native decision-memory and
+policy-history row producers. Continuation, shared-effect, effect-execution and
+runtime vocabulary edits also select the Python effect-token and admission
+checks. The Python layout binding selects the named-layout and capacity checks
+after rebuilding the extension. Other binding, policy input and agent edits
+follow their own routes.
 Edits to printing data
 (`reprints.tsv` and `boosters.tsv`) select the catalog target. The catalog guard
 and verifier resolve each target through Cargo and require it to mount the
@@ -199,9 +200,14 @@ way. CI and the local verifier require a passing test per example in their
 respective fresh JUnit reports. The allocation and footprint targets
 must report their named witnesses. The preview and passing receipt show the
 features and required passes by binary.
-Lockfiles, shared types and paths outside the focused mappings add
-representative rules, conformance and Python checks.
-The full suites run at the CI gate.
+
+For paths without a focused mapping, the CI selector determines which local
+checks to add. A selection of Rust Tests adds representative rules, conformance
+and vector checks. A selection of Python Unit Tests or Integration adds the dev
+extension build and four representative Python files. The preview and receipt
+list the jobs left to CI for each such path under `gate_jobs`, using the
+workflow's job IDs. When the plan selects no local checks, the run prints those
+paths and jobs and leaves no receipt. The full suites run at the CI gate.
 
 Cargo metadata, nextest and Maturin start in `managym/`, so workspace Cargo
 configuration applies to both Rust checks and native wheel builds. Rust checks

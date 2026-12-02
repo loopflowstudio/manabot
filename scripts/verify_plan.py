@@ -85,7 +85,7 @@ class CardCheck:
 @dataclass(frozen=True)
 class VerificationPlan:
     changed: tuple[str, ...]
-    wider: tuple[str, ...]
+    gate_jobs: dict[str, tuple[str, ...]]
     rust: tuple[RustCheck | CardCheck, ...]
     python: tuple[str, ...]
     cargo_metadata: Command | None = None
@@ -351,12 +351,27 @@ def is_rules_input(path: str) -> bool:
     )
 
 
+def gate_jobs(root: Path, paths: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
+    """Return the full CI jobs selected for each path."""
+    if not paths:
+        return {}
+    output = subprocess.check_output(
+        ("bash", ".github/ci/select-tests.sh", "--by-path"),
+        cwd=root,
+        input=b"".join(os.fsencode(path) + b"\0" for path in paths),
+    )
+    return {
+        path: tuple(line.split())
+        for path, line in zip(paths, output.decode().splitlines(), strict=True)
+    }
+
+
 def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     rust: set[RustCheck | CardCheck] = set()
     python: set[str] = set()
     cards: list[Path] = []
     card_binaries: set[str] = set()
-    wider = []
+    unmapped: list[str] = []
     card_sources: dict[str, Path] = {}
     cargo_metadata = None
     shared_test_config = not SHARED_TEST_CONFIG.isdisjoint(changed)
@@ -401,8 +416,6 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     active_roots = set(card_sources.values())
     for path in ordinary_paths:
         file = Path(path)
-        if path.startswith("scratch/") or path == "docs/development.md":
-            continue
         if file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
         elif path in {
@@ -469,9 +482,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         ):
             python.add(path)
         else:
-            # Lockfiles, shared types, deleted test roots and anything without
-            # a focused mapping get cross-layer checks.
-            wider.append(path)
+            unmapped.append(path)
 
     selected_targets = tuple(
         target
@@ -497,8 +508,11 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         if shared_test_config:
             require_footprint(feature_targets)
         rust.add(target_check(feature_targets))
-    if wider:
+    jobs_by_path = gate_jobs(root, tuple(unmapped))
+    selected_jobs = {job for jobs in jobs_by_path.values() for job in jobs}
+    if "rust" in selected_jobs:
         rust.update(BROAD_RUST)
+    if selected_jobs & {"python_unit", "integration"}:
         python.update(BROAD_PYTHON)
     if cards or card_binaries or all_card_targets:
         if check := card_check(
@@ -507,7 +521,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             rust.add(check)
     return VerificationPlan(
         changed,
-        tuple(wider),
+        jobs_by_path,
         tuple(sorted(rust, key=lambda check: check.command().argv)),
         tuple(sorted(python)),
         cargo_metadata,
@@ -712,6 +726,8 @@ def run(root: Path, base: str | None) -> None:
         plan = build_plan(root, changed_paths(root, base_commit))
         if not (plan.rust or plan.python):
             print("No local checks selected.")
+            for path, jobs in plan.gate_jobs.items():
+                print(f"{json.dumps(path)} — CI jobs: {', '.join(jobs) or 'none'}")
             return
 
         env = {**os.environ, "CARGO_BUILD_JOBS": "2"}
@@ -768,7 +784,7 @@ def main() -> int:
                 json.dumps(
                     {
                         "changed": plan.changed,
-                        "wider": plan.wider,
+                        "gate_jobs": plan.gate_jobs,
                         "cargo_build_jobs": 2,
                         "cargo_metadata": asdict(metadata) if metadata else None,
                         "build_extension": asdict(extension) if extension else None,
