@@ -1911,10 +1911,13 @@ mod tests {
     fn group_balanced_pairs_draw_each_seat_then_each_entry_independently() {
         // One entry in the first group, three in the second. Every group
         // pairing has mass 1/4; each second-group entry has seat mass 1/6.
-        let roster = super::RootRoster {
-            groups: vec![0..1, 1..4],
-            ..Default::default()
-        };
+        let mut deck = PlayerConfig::new("trophy", BTreeMap::from([("Plains".into(), 12)]));
+        deck.submitted = true;
+        let mut vector = VectorEnv::new(1, 21301, true, [PlayerPolicy::Agent; 2]);
+        vector
+            .set_training_decks_with_groups(vec![deck; 4], false, &[1, 3])
+            .unwrap();
+        let roster = &vector.uniform_roster;
         let mut pairs = [[0; 2]; 2];
         let mut entries = [[0; 4]; 2];
         for seed in 0..4096 {
