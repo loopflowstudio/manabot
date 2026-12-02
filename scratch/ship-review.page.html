@@ -1,55 +1,73 @@
-<h1>MTG-542 Ship Review: Close FRA Part 1 (103 cards)</h1>
+<h1>MTG-542 Ship Review: Close FRA Part 1 (103 cards + Turn-History Unification)</h1>
 
-<p><strong>PR:</strong> <a href="https://github.com/loopflowstudio/manabot/pull/673">#673 — Add the 103 FRA existing-composition and event-history cards</a> · <strong>HEAD:</strong> <code>eaf79edb6</code></p>
+<p><strong>PR:</strong> <a href="https://github.com/loopflowstudio/manabot/pull/673">#673 — Add the 103 FRA existing-composition and event-history cards</a> · <strong>HEAD:</strong> <code>39b7af8f6</code></p>
 
 <h2>1. What was built</h2>
 
-<p>This PR closes both MTG-542 batches in Reality Fracture (FRA): 68 missing cards in <code>01_existing_composition</code> and 35 missing cards in <code>03_event_history</code>, plus directed ledger evidence for 6 already-implemented <code>lea.rs</code> cards (<code>Unsummon</code> and the five basic lands). Together with sibling Task MTG-543 (the remaining 70 cards across the other six batches), this brings FRA to 285/285.</p>
+<p>This PR closes both MTG-542 batches in Reality Fracture (FRA): 68 missing cards in <code>01_existing_composition</code> and 35 missing cards in <code>03_event_history</code>, plus directed ledger evidence for 6 already-implemented <code>lea.rs</code> cards (<code>Unsummon</code> and the five basic lands). Together with sibling Task MTG-543 (the remaining 70 cards across the other six batches), this closes FRA at 285/285.</p>
 
-<p>All 103 cards compose from shared rules primitives in <code>managym/state</code> and <code>managym/src/flow</code> with zero card-specific handlers: 5 new FRA tokens (<code>thopter_1_1_c_flying</code>, <code>mowu</code>, <code>sculpture_treasure</code>, <code>lotus</code>, <code>angel_3_3_u_flying</code>) and 3 reprints placed in their first-printing modules (<code>rav.last_gasp</code>, <code>one.blazing_crescendo</code>, <code>dom.yargle_glutton_of_urborg</code>) with <code>reprints.tsv</code> rows.</p>
+<p>All 103 cards compose from shared rules primitives in <code>managym/state</code> and <code>managym/src/flow</code> with zero card-specific handlers: 5 new FRA tokens (<code>thopter_1_1_c_flying</code>, <code>mowu</code>, <code>sculpture_treasure</code>, <code>lotus</code>, <code>angel_3_3_u_flying</code>) and 3 reprints in their first-printing modules (<code>rav.last_gasp</code>, <code>one.blazing_crescendo</code>, <code>dom.yargle_glutton_of_urborg</code>) with <code>reprints.tsv</code> rows.</p>
+
+<p>After your prior ship-review direction, Slices 11–13 also completed:</p>
+<ul>
+  <li><strong>Turn-history unification (F3, F9, F10, F12, F13):</strong> Collapsed all per-field turn-history counters and threshold conditions onto one <code>EffectValue::TurnHistory { who, count: TurnCount }</code> + <code>Condition::this_turn_at_least</code>, routed every <code>PlayerTurnHistory</code> write through <code>TrackedState::turn_history_mut</code> with <code>Revisions::history</code> tracking on every reader, and unified singular/plural threshold phrasing (13 retired tokens in <code>token_renames.rs</code>).</li>
+  <li><strong>Linux x86_64 <code>Game</code> size ceiling fixed:</strong> Boxed cold <code>TurnState::combat_attackers</code> (256 B inline) — Linux x86_64 <code>Game</code> dropped 5280 → 5024 B (macOS 5256 → 5008 B), passing the 5248-byte ceiling with zero wire or Python API changes.</li>
+  <li><strong>Prior-art audit &amp; skill updates:</strong> Deduplicated multi-blocking creatures per CR 509.3a (caught via XMage/Phase) and updated <code>.lf/skills/card-{batch,implement,review}.md</code> (already cleanly merged into <code>main</code> via MTG-623).</li>
+</ul>
 
 <pre><code>FRA ledger (.lf/wave/coverage/research/standard-2026-11/sets/fra.jsonl)
-  01_existing_composition          19/93  ->  93/93  (+68 new, +6 lea.rs backfilled)
-  03_event_history                  5/40  ->  40/40  (+35 new)
-  Total FRA implemented           106/285 -> 215/285 (70 remaining in MTG-543)
+  01_existing_composition          19/93  -&gt;  93/93  (+68 new, +6 lea.rs backfilled)
+  03_event_history                  5/40  -&gt;  40/40  (+35 new)
+  Total FRA implemented           106/285 -&gt; 215/285 (70 remaining in MTG-543)
 
-card-perf release retired instructions (base b97334650 -> branch, M-series):
-  bench_steps   37,022,882,338 -> 35,938,843,172  (-2.9%)
-  bench_search 634,036,834,351 -> 627,970,708,838 (-1.0%)</code></pre>
+Engine Budget CI (run 46954062657, ubuntu-24.04 AMD EPYC, candidate vs ref b612847b7):
+  steps throughput    32,748.4/s -&gt; 31,876.7/s  (-2.7%, ok)
+  search total           63.418 s -&gt;   64.194 s  (+1.2%, ok)
+  search worst reply      1.698 s -&gt;    1.561 s  (-8.1%, ok)
+  steps count             119,453 -&gt;    117,146  (differs: v37 hash + new defs)
+  digests                 all 4 differ (expected; adopt via engine_budget.py record)
+
+card-perf local retired instructions (M-series, merge base 037af29bc -&gt; 8ba41ed0d):
+  bench_steps   37,118,766,348 -&gt; 36,142,114,683  (-2.6%)
+  bench_search 646,485,503,898 -&gt; 615,529,009,547 (-4.8%)</code></pre>
 
 <p><strong>How to try it:</strong> <code>cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards fra::</code></p>
 
 <h2>2. How it works</h2>
 
-<p><strong>Unified discard triggers, disjunctive triggers, and history conditions.</strong> Concept review (<code>c354d6dc2</code>) folded self-discard and battlefield discard watchers into one <code>TriggerCondition::Discards</code> over <code>CardMoved</code> / <code>CardsDiscarded</code>, added <code>TriggerCondition::AnyOf</code> and <code>Blocks</code>, and exposed current/prior-turn and permanent-lifetime history conditions:</p>
+<p><strong>Unified discard triggers, disjunctive triggers, and unified <code>TurnHistory</code> / <code>TurnCount</code>.</strong> One <code>TriggerCondition::Discards</code> handles per-card, simultaneous batch, and visible hand self-discard (CR 603.2f), while <code>EffectValue::TurnHistory { who, count: TurnCount }</code> + <code>Condition::this_turn_at_least</code> replace all eight legacy per-field turn-history variants:</p>
 
-<lf-diff path="managym/state/src/ability.rs" lines="129-145">
-  <lf-note line="137">One discard trigger handles per-card, simultaneous batch, and visible hand self-discard (CR 603.2f).</lf-note>
+<lf-diff path="managym/state/src/ability.rs" lines="179-196">
+  <lf-note line="187">One discard trigger handles per-card, simultaneous batch, and visible hand self-discard (CR 603.2f).</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/state/src/ability.rs" lines="500-516">
-  <lf-note line="509">HistoryTurn lets noncombat damage check either ThisTurn or LastTurn.</lf-note>
+<lf-diff path="managym/state/src/ability.rs" lines="926-960">
+  <lf-note line="935">Single TurnCount enum drives EffectValue::TurnHistory, Condition::this_turn_at_least, and generated threshold text.</lf-note>
 </lf-diff>
 
-<p><strong>Filtered batch discard and blocker emits.</strong> Slice 10 moved batch discard filtering into the per-event emit beside <code>Attacks</code>, binding only matching cards in <code>TriggerMember::Cards(Vec&lt;ObjectId&gt;)</code> so <code>TriggeringAmount</code> and <code>Remembered</code> never overcount non-matching discards:</p>
+<lf-diff path="managym/state/src/ability.rs" lines="757-773"></lf-diff>
 
-<lf-diff path="managym/src/flow/triggers.rs" lines="1487-1532">
-  <lf-note line="1530">Only cards matching the batch subject travel with the trigger.</lf-note>
+<p><strong>Single turn-history write accessor &amp; filtered batch discard emit.</strong> Every <code>PlayerTurnHistory</code> write goes through <code>TrackedState::turn_history_mut</code> (advancing <code>Revisions::history</code>), and <code>Discards { per: Batch }</code> filters cards in the per-event emit into <code>TriggerMember::Cards(Vec&lt;ObjectId&gt;)</code> so <code>TriggeringAmount</code> and <code>Remembered</code> bind only matching cards:</p>
+
+<lf-diff path="managym/src/flow/game.rs" lines="985-1007">
+  <lf-note line="988">Single write accessor ensures every PlayerTurnHistory mutation invalidates history-dependent layers.</lf-note>
 </lf-diff>
 
-<p><strong>Turn history and single-predicate discard costs.</strong> <code>PlayerTurnHistory</code> records committed discards, library-to-graveyard moves, scry/surveil/search actions, and noncombat damage, rolling into a fork-shared <code>Option&lt;Arc&lt;[PlayerTurnHistory; 2]&gt;&gt;</code> at turn start. Activation costs fold plain and filtered discard into one <code>discard_card: Option&lt;Box&lt;CardPredicate&gt;&gt;</code> evaluated lazily in <code>payment.rs</code>:</p>
-
-<lf-diff path="managym/src/flow/turn.rs" lines="177-211"></lf-diff>
-
-<lf-diff path="managym/src/flow/payment.rs" lines="690-740">
-  <lf-note line="709">Checks legality up front in priority action generation and restricts payment offers to matching hand cards.</lf-note>
+<lf-diff path="managym/src/flow/triggers.rs" lines="1516-1556">
+  <lf-note line="1552">Only cards matching the batch subject travel with the trigger.</lf-note>
 </lf-diff>
+
+<p><strong>Turn history rollover &amp; single-predicate discard costs.</strong> <code>PlayerTurnHistory</code> rolls into a fork-shared <code>Option&lt;Arc&lt;[PlayerTurnHistory; 2]&gt;&gt;</code> at turn start, and activation discard costs fold plain and filtered discard into one <code>discard_card: Option&lt;Box&lt;CardPredicate&gt;&gt;</code>:</p>
+
+<lf-diff path="managym/src/flow/turn.rs" lines="178-224"></lf-diff>
+
+<lf-diff path="managym/src/flow/payment.rs" lines="692-745"></lf-diff>
 
 <p><strong>Representative card compositions.</strong> <code>Danitha, Sword of Hope</code> composes <code>OnceEachTurn(AnyOf([...]))</code> with <code>SpellTargetFilter::TargetsMatching</code>; <code>Solitary Cell</code> pairs linked exile with a legendary-filtered discard activation cost:</p>
 
-<lf-diff path="managym/cards/src/fra.rs" lines="3768-3805"></lf-diff>
+<lf-diff path="managym/cards/src/fra.rs" lines="3763-3800"></lf-diff>
 
-<lf-diff path="managym/cards/src/fra.rs" lines="4072-4098"></lf-diff>
+<lf-diff path="managym/cards/src/fra.rs" lines="4067-4093"></lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
 
@@ -57,49 +75,56 @@ card-perf release retired instructions (base b97334650 -> branch, M-series):
   <li><strong>v11 observation layout (strictly additive):</strong> Appends <code>player_turn_state</code> columns 16–22 and <code>agent_permanents</code> column 62, with matching fields in <code>managym/__init__.pyi</code>, <code>managym/experience.py</code>, <code>manabot/semantic/text_observation.py</code>, <code>academy/ui/src/lib/types.ts</code>, <code>protocol/*-v1.schema.json</code>, and <code>tests/public_api.json</code>:</li>
 </ul>
 
-<lf-diff path="managym/src/agent/observation_layout.rs" lines="281-292"></lf-diff>
+<lf-diff path="managym/src/agent/observation_layout.rs" lines="282-293"></lf-diff>
 
-<lf-diff path="managym/src/agent/observation_layout.rs" lines="414-419"></lf-diff>
+<lf-diff path="managym/src/agent/observation_layout.rs" lines="415-420"></lf-diff>
 
 <ul>
-  <li><strong><code>TurnState::previous_history</code>:</strong> <code>Option&lt;Arc&lt;[PlayerTurnHistory; 2]&gt;&gt;</code> — zero-copy across search forks, <code>None</code> when the preceding turn recorded no events.</li>
-  <li><strong><code>PermanentDamageHistory</code>:</strong> 1-byte bitfield on <code>Permanent</code> packing <code>dealt_damage_this_turn</code> (reset in cleanup) and <code>dealt_combat_damage</code> (incarnation-lifetime, tracked in <code>Revisions::history</code>).</li>
-  <li><strong><code>GameEvent</code> trigger-only variants &amp; visibility:</strong> <code>CardsDiscarded { player, cards }</code> and <code>BlockersCommitted { player, blockers }</code> (trigger-only; <code>BlockersDeclared</code> wire shape unchanged), plus <code>#[serde(skip)] visible: bool</code> on <code>CardMoved</code> for CR 603.2f self-discard gating.</li>
-  <li><strong><code>CardPredicate</code> additions:</strong> <code>entered_this_turn: bool</code> (checked against exact incarnation <code>entry_turn</code> and preserved in LKI) and <code>max_toughness: Option&lt;i32&gt;</code>; <code>supertype</code> boxed as <code>Option&lt;Box&lt;str&gt;&gt;</code> to stay inside inline size limits.</li>
+  <li><strong><code>EffectValue::TurnHistory { who, count: TurnCount }</code> + <code>Condition::this_turn_at_least</code>:</strong> Unified reader for all 8 turn-scoped counts (<code>LifeGained</code>, <code>LifeLost</code>, <code>LoyaltyActivations</code>, <code>CardsDiscarded</code>, <code>CardsFromLibraryToGraveyard</code>, <code>CreaturesDied</code>, <code>CardsDrawn</code>, <code>PermanentsSacrificed</code>), with 13 retired tokens mapped in <code>managym/src/cards/token_renames.rs</code>.</li>
+  <li><strong><code>TurnState::previous_history</code> &amp; boxed <code>combat_attackers</code>:</strong> Zero-copy <code>Option&lt;Arc&lt;[PlayerTurnHistory; 2]&gt;&gt;</code> across search forks; boxing cold <code>combat_attackers</code> keeps <code>size_of::&lt;Game&gt;()</code> at 5024 B on Linux x86_64 (ceiling 5248 B).</li>
+  <li><strong><code>PermanentDamageHistory</code>:</strong> 1-byte bitfield on <code>Permanent</code> packing <code>dealt_damage_this_turn</code> and incarnation-lifetime <code>dealt_combat_damage</code>.</li>
+  <li><strong><code>GameEvent::CardsDiscarded</code> &amp; <code>CardMoved.visible</code>:</strong> Trigger-only batch discard event and <code>#[serde(skip)]</code> visibility bit for CR 603.2f self-discard gating; blocker triggers ride on <code>main</code>'s shared <code>BlocksAssigned</code> event (deduplicated per CR 509.3a).</li>
   <li><strong>Match-state hash v37:</strong> Bumped to include <code>cards_discarded</code> and LKI <code>entry_turn</code>.</li>
 </ul>
 
 <h2>4. Trade-offs and invariants going forward</h2>
 
 <ul>
-  <li><strong>Pinned pilot re-recorded (<code>tests/fixtures/pinned_pilot/v11/game.json</code>):</strong> Lifetime <code>damage_history</code> keeps otherwise-identical copies with different combat-damage histories from collapsing into one interchangeable combat offer (decision 44 of Gray Ogre / Badgermole Cub). No learning tokens were renamed or retired.</li>
-  <li><strong>Engine Budget digests shifted:</strong> Match-state hash v37 and 103 new definitions shift name-ordered IDs in <code>bench_steps</code> / <code>bench_search</code>. Delivery will need <code>scripts/engine_budget.py record --reason</code> (instruction counts improved by 2.9% / 1.0%).</li>
-  <li><strong>Linux x86_64 compile assertion (<code>managym/src/flow/game.rs:1244</code>):</strong> CI failed on <code>assert!(size_of::&lt;Game&gt;() &lt;= 5248)</code> on <code>x86_64-unknown-linux-gnu</code> (while <code>macos-15 aarch64</code> packaged cleanly). <code>game.rs:1230</code> notes to remeasure with <code>bench_footprint</code> before raising a ceiling, or shrink inline fields in <code>TurnState</code> / <code>PlayerTurnHistory</code>.</li>
-  <li><strong>Choices made on your behalf:</strong>
+  <li><strong>Engine Budget &amp; routine CI fixture refreshes for <code>deliver</code>:</strong> Every performance metric is well within budget (steps -2.7% throughput on CI / -2.6% instructions locally, search +1.2% wall / -4.8% instructions locally, worst reply -8.1% faster). The 7 failing CI jobs on PR #673 are expected fixture/receipt updates from v37 hash, +7 <code>player_turn_state</code> columns, and <code>PermanentDamageHistory</code>:
     <ul>
-      <li><code>PerformedThisTurn</code> accepts every existing <code>KeywordAction</code> (including <code>Search</code> alongside <code>Scry</code> and <code>Surveil</code>).</li>
-      <li>When several <code>AnyOf</code> trigger branches match one event, the first matching branch supplies context bindings and the ability triggers once.</li>
-      <li><code>Hapatra, the Desert Frost</code> encodes "for each opponent" as one optional target (two-player engine).</li>
-      <li><code>Discards { card: This }</code> keeps <code>who</code>/<code>per</code> fields rather than reviving a second trigger variant (F7 dropped), and <code>CostComponent::Discard</code> stays beside <code>DiscardMatching</code> to preserve the <code>main</code> learning token without a rename (F8 dropped).</li>
-      <li><code>card-perf</code> measured the 10 existing <code>bench_states</code> shapes (linear scaling; discard trigger scanning adds <code>2N+1</code> per batch on <code>myojin-discard</code>) without adding FRA-specific recipes.</li>
+      <li><code>Engine Budget</code>: adopt run <code>46954062657</code> digests via <code>scripts/engine_budget.py record --reason</code>.</li>
+      <li><code>Rust Tests</code>: re-record semantic-kernel frozen evidence (<code>semantic_conformance_tests</code>).</li>
+      <li><code>Integration (model)</code>: update hardcoded column count in <code>tests/model/test_input_scales.py</code> (31 vs 24 after +7 turn-history columns) and refresh <code>tests/model/test_fdn_capacity.py</code> fixture added on <code>main</code>.</li>
+      <li><code>Academy Integration (contracts)</code>: refresh authored-match parity receipt for v37 state hashes.</li>
     </ul>
   </li>
-  <li><strong>Security surface:</strong> None — rules engine, card catalog, observation schema, and fixtures only.</li>
+  <li><strong>Coordination with open PR #703 (MTG-589, <em>Classify every Comprehensive Rules example and verify 92 more</em>):</strong> Currently open. If PR #703 merges before PR #673, rebasing/syncing must (a) keep MTG-589's extended <code>EffectValue::TurnHistory</code> (adds <code>turn: HistoryTurn</code>, <code>Sum</code>/<code>Max</code> aggregate, <code>TurnCount::SpellsCast</code>), (b) renumber our <code>player_turn_state</code> columns (16–22 → 18–24) and <code>permanent</code> column (62 → 63) after MTG-589's, and (c) adapt our <code>SpellTargetFilter::TargetsMatching</code> to MTG-589's unified filter variant rather than keeping both. If PR #673 lands first, MTG-589 rebases onto ours.</li>
+  <li><strong>Pinned pilot re-recorded (<code>tests/fixtures/pinned_pilot/v11/game.json</code>):</strong> Lifetime <code>damage_history</code> keeps copies with different combat-damage histories distinct in interchangeable-action collapsing (decision 44 of Gray Ogre / Badgermole Cub). All 13 retired turn-history tokens are compatible entries in <code>token_renames.rs</code>; Slices 11–13 caused zero further pilot drift.</li>
+  <li><strong>Headless choices made on your behalf (from <code>scratch/questions.md</code>):</strong>
+    <ul>
+      <li><code>CardsDrawnMinus { subtract }</code> stayed its own variant rather than adding a generic offset value.</li>
+      <li><code>OpponentLostLifeThisTurnAtLeast</code> folded into <code>TurnHistory { EachOpponent, LifeLost }</code> (exact in 2-player; would mean summed opponents in multiplayer).</li>
+      <li>Generated threshold text uses digits and simple past (<code>"you gained 3 or more life this turn"</code>) rather than Oracle prose (<code>"you've gained"</code>).</li>
+      <li><code>TurnHistory</code> reads current turn only for now; adding a <code>turn: HistoryTurn</code> axis waits until a second card reads last turn (open design choice then: expose full previous history vs only read fields).</li>
+      <li><code>PerformedThisTurn</code> covers all <code>KeywordAction</code>s; <code>AnyOf</code> binds the first matching alternative; <code>Hapatra</code> models "for each opponent" as one optional target; <code>Discards { card: This }</code> keeps <code>who</code>/<code>per</code> (F7 dropped); <code>CostComponent::Discard</code> stays beside <code>DiscardMatching</code> to preserve the <code>main</code> token (F8 dropped).</li>
+    </ul>
+  </li>
+  <li><strong>Security surface:</strong> None — rules engine, card catalog, observation schema, skills, and fixtures only.</li>
 </ul>
 
 <h2>5. Findings</h2>
 
-<lf-component name="decision" id="f3" title="F3. Unify player turn-history readers behind one EffectValue and comparison Condition" recommendation="File Task">
-  <p>Carried from concept review (<code>c354d6dc2</code>), predating this branch. <code>EffectValue::{LifeGained,LifeLost,LoyaltyActivations,CardsDiscarded,CardsFromLibraryToGraveyard}ThisTurn</code>, <code>CreaturesDiedThisTurn</code>, and the <code>Condition::*ThisTurn</code>/<code>*AtLeast</code> family each read one <code>PlayerTurnHistory</code> field, while only <code>DealtNoncombatDamage</code> takes <code>turn: HistoryTurn</code>. Unifying to <code>EffectValue::TurnHistory { who, count: TurnCount, turn }</code> plus a comparison condition (and one <code>record(event)</code> write entry point) touches token renames, pinned-pilot recording, and description templates — too scope-expanding for this PR. Open design choice if filed: expose the entire previous <code>PlayerTurnHistory</code> as a <code>last_turn_</code> column block, or only fields read by cards.</p>
-  <button data-lf='{"kind":"task.create","title":"Read player turn history through one EffectValue and a comparison Condition"}'>File Task</button>
+<lf-component name="decision" id="f-static-index" title="Engine-wide StaticSourceIndex for layer evaluation (from phase-rs prior art)" recommendation="File Task">
+  <p><code>phase-rs/phase</code> maintains a <code>StaticSourceIndex</code> rebuilt at the top of <code>evaluate_layers</code> so continuous-effect gathering scales with generators instead of <code>|battlefield|</code>. Unrelated to FRA Part 1 card coverage; belongs in its own <code>engine-performance</code> Task.</p>
+  <button data-lf='{"kind":"task.create","title":"Index continuous-effect generators with StaticSourceIndex in evaluate_layers"}'>File Task</button>
 </lf-component>
 
-<lf-component name="decision" id="f-game-size" title="Linux x86_64 size_of::&lt;Game&gt;() exceeds 5248-byte ceiling" recommendation="Fix here">
-  <p><code>managym/src/flow/game.rs:1244</code> failed compile-time assertion <code>assert!(size_of::&lt;Game&gt;() &lt;= 5248)</code> on Linux x86_64 CI (blocking Rust Tests and every Linux CI job). Can either shrink inline layout in <code>TurnState</code> / <code>PlayerTurnHistory</code> (e.g., pack turn flags or box cold fields) before delivery, or let <code>deliver</code>'s <code>land --wait-and-fix</code> resolve it alongside the expected Engine Budget digest re-record.</p>
+<lf-component name="decision" id="f11" title="F11. Discards replaced into a library are still marked CardMoved.visible (CR 701.9c)" recommendation="Drop">
+  <p>In <code>zones.rs</code>, a discard shuffled into a library sets <code>CardMoved.visible = true</code>, though CR 701.9c leaves its characteristics undefined unless revealed. No card currently both discards into a library and checks the discarded card's characteristics; fix if one arrives.</p>
 </lf-component>
 
 <lf-component name="decision" id="f-fra-bench" title="FRA-specific bench_states recipes from plan §3 not added" recommendation="Drop">
-  <p><code>card-perf</code> measured <code>bench_steps</code> (-2.9%), <code>bench_search</code> (-1.0%), and all 10 existing <code>bench_states</code> stress shapes (including <code>duplicate-tokens</code>, <code>diverse-mana</code>, <code>triggers</code>, <code>blast-discard</code>, <code>myojin-discard</code>, <code>profile-hand</code>), finding linear scaling matching base. It skipped adding dedicated FRA stress recipes (Lotus / Sculpture Treasure flood, Tetsuko / Danitha fanout, Roiling Canopy).</p>
+  <p><code>card-perf</code> measured <code>bench_steps</code> (-2.6%), <code>bench_search</code> (-4.8%), and 5 stress shapes at sizes 4/8/16 (all ≤5× across 4× size), plus the earlier 10-shape run, without adding dedicated FRA recipes.</p>
 </lf-component>
 
 <lf-component name="decision" id="f-cause" title="Discard cause vs discarder ('when an opponent causes you to discard')" recommendation="Drop">
@@ -109,39 +134,37 @@ card-perf release retired instructions (base b97334650 -> branch, M-series):
 <h2>6. Questions</h2>
 
 <ol>
-  <li><strong>F3 (turn-history unification):</strong>
+  <li><strong>Engine-wide <code>StaticSourceIndex</code> (from <code>phase-rs</code> comparison):</strong>
     <ul>
-      <li><strong>1a</strong> — File the follow-up Task, projecting the full previous <code>PlayerTurnHistory</code> as a <code>last_turn_</code> block.</li>
-      <li><strong>1b</strong> — File the follow-up Task, projecting <code>LastTurn</code> only for fields read by cards.</li>
-      <li><strong>1c</strong> — Drop F3 for now.</li>
+      <li><strong>1a</strong> — File as a separate <code>engine-performance</code> Task.</li>
+      <li><strong>1b</strong> — Drop for now.</li>
     </ul>
   </li>
-  <li><strong>Linux <code>size_of::&lt;Game&gt;() &lt;= 5248</code> and delivery:</strong>
+  <li><strong>Other left-outside items (<code>F11</code> library-discard visibility, <code>f-fra-bench</code>, <code>f-cause</code>):</strong>
     <ul>
-      <li><strong>2a</strong> — Go straight to <code>deliver</code> (let <code>land --wait-and-fix</code> fix the <code>Game</code> size ceiling and record Engine Budget digests).</li>
-      <li><strong>2b</strong> — Fix <code>size_of::&lt;Game&gt;()</code> here first (shrink inline fields, don't raise the ceiling), then run <code>deliver</code>.</li>
+      <li><strong>2a</strong> — Drop all three as recommended.</li>
+      <li><strong>2b</strong> — Fix <code>F11</code> here before delivering.</li>
     </ul>
   </li>
-  <li><strong>Other findings (<code>f-fra-bench</code>, <code>f-cause</code>):</strong>
+  <li><strong>Delivery (PR #673):</strong>
     <ul>
-      <li><strong>3a</strong> — Drop both as recommended.</li>
-      <li><strong>3b</strong> — Add FRA-specific <code>bench_states</code> recipes before delivering.</li>
+      <li><strong>3a</strong> — Go on to <code>deliver</code> (<code>lf task run MTG-542</code> — lets <code>land --wait-and-fix</code> adopt Engine Budget digests, refresh the semantic-conformance / parity / <code>test_input_scales</code> / <code>test_fdn_capacity</code> fixtures, and land PR #673).</li>
+      <li><strong>3b</strong> — Hold and address something else here first.</li>
     </ul>
   </li>
 </ol>
 
-<div data-choice="f3" data-label="1. Turn-history unification (F3)">
-  <button data-value="1a">1a · File Task (full last_turn_ block)</button>
-  <button data-value="1b">1b · File Task (read fields only)</button>
-  <button data-value="1c">1c · Drop</button>
+<div data-choice="static-index" data-label="1. StaticSourceIndex follow-up">
+  <button data-value="1a">1a · File Task</button>
+  <button data-value="1b">1b · Drop</button>
 </div>
 
-<div data-choice="delivery" data-label="2. Game size ceiling &amp; delivery">
-  <button data-value="2a">2a · Straight to deliver</button>
-  <button data-value="2b">2b · Shrink Game here first, then deliver</button>
+<div data-choice="leftovers" data-label="2. F11, FRA bench recipes &amp; discard cause">
+  <button data-value="2a">2a · Drop all three</button>
+  <button data-value="2b">2b · Fix F11 here</button>
 </div>
 
-<div data-choice="other" data-label="3. FRA bench recipes &amp; discard cause">
-  <button data-value="3a">3a · Drop both</button>
-  <button data-value="3b">3b · Add FRA bench_states recipes</button>
+<div data-choice="deliver" data-label="3. Delivery">
+  <button data-value="3a">3a · Deliver PR #673</button>
+  <button data-value="3b">3b · Hold</button>
 </div>
