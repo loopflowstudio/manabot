@@ -21,10 +21,7 @@ fn maelstrom_pulse() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::destroy(ObjectSelector::TargetAndSameName(
                 TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        not_card_types: vec![CardType::Land],
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::nonland(),
                 },
             ))],
             text_box: text_box.into(),
