@@ -4,7 +4,8 @@
 
 use std::{collections::BTreeSet, sync::Arc};
 
-pub(crate) mod groups;
+#[cfg(any(feature = "python", test))]
+pub(super) mod groups;
 #[cfg(test)]
 mod tests;
 
@@ -218,6 +219,7 @@ fn paid_roles(game: &Game, receipt: &PaymentReceipt, board: &PublicBoard) -> Vec
 }
 
 impl Game {
+    #[cfg(any(feature = "python", test))]
     pub(crate) fn enable_public_facts(&mut self) {
         self.public_facts.get_or_insert_default();
     }
