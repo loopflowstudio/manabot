@@ -250,3 +250,10 @@ performance review. Only the review notes changed after that build. The
 shortcut recognizes P/T modifiers and grants or losses of unrelated keywords.
 Other statics, command-zone objects, effect records, nonempty entry counters
 and nonstandard card forms keep the prospective layer calculation.
+
+## Final performance comparison
+
+Reused the synced-main timing and CPU profiles and the final engine's
+uninstrumented timing. Only scratch files changed after that engine build.
+Sampled the final candidate separately so profiling could not affect the
+retired-instruction comparison.

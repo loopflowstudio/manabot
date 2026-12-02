@@ -715,6 +715,37 @@ steps retired 37,333,780,341 → 37,475,205,509 instructions (+0.38%) and
 Search-64 retired 651,661,187,074 → 652,007,126,557 (+0.05%). The measured
 gain is specific to night entry.
 
+#### Performance review, pass 2 · 2026-12-02
+
+**Advance to compress.** Pass 1 identified a second layer-board build when
+Fearful Villager entered at night. The same entrant now takes 830,336
+instructions at 32 permanents, down from 1,437,027. The ordinary Gray Ogre
+control took 824,346 on the same pack. Both entries grow 2.36× from 16 to
+32 permanents. This rules out the extra board build as a remaining cause
+and leaves the superlinear cost of evaluating board-wide grants with
+`engine-performance`, alongside same-color payment search.
+
+The retained uninstrumented release measurements on the M4 Max compare
+synced main `b593967e8` with final engine `0cd305f91`. The curated harness
+sources match. Steps retired 36,871,187,344 → 37,475,205,509 instructions
+(+1.64%) and Search-64 retired 641,765,540,279 → 652,007,126,557 (+1.60%).
+Relative to VOW before optimization (`ea3efa796`), the final engine saved
+2.22% and 5.04% respectively. Host contention precludes a wall-time claim.
+
+Fresh 2 ms candidate CPU profiles reproduced the base step digest, all
+three score digests, every action and simulation count, and zero cap hits.
+Neither profile sampled the prospective entry probe. Layer evaluation
+accounted for 19.76% of base and 20.33% of candidate search samples.
+Of 2,594 candidate search samples in day/night reconciliation, 2,531
+included a layer-board lookup. The earlier reconciliation bypass saved
+at most 0.20%. These profiles leave the small residual difference versus
+main unattributed and identify no further card-specific optimization.
+
+All 246 stress rows reproduced the pre-optimization VOW digest, outputs,
+trigger counts and first payment witnesses. The 147-decision replay matched
+byte for byte. All 63 VOW debug tests, four benchmark self-tests, both
+payment-cache witnesses and the stale-layer-board invariant passed.
+
 ---
 
 ## 6. Invariants & Guardrails
