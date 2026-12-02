@@ -132,36 +132,69 @@ effect), CR 603.4 (intervening if), CR 704.4.
   text + learn contract 137/137, public API check; Academy fixture digests
   refreshed.
 
-## Concept review 5 (`scratch/concept-review.html`, reviewed `a2cc8f041`, range 4433cd324..0a20ddb3a)
+- Pass 14 (51a5a1cfd, 75dba2aa2): review 5's six findings. Visions and
+  Zimone act over `Targets` in one batch; `ForEachTarget` deleted (tokens
+  and "iteration" labels retired); `produce_tap` checks after the tap cost;
+  `flush_triggers`/`placement_removes` remove certainly unplaceable
+  (incl. modal) triggers before ordering; `InspectedGroup` records known
+  ranks and `rebind_commitments` samples the rest; `capture_bindings`
+  resolves source relations. Debug: rules_tests 301/301, engine lib
+  600/600, tla 496/496, fdn 203/203, observability 97/97; pinned pilot zero
+  drift, public API clean, Academy digests refreshed.
 
-Keeps: completed-action checks, source + printed ability/grant identity,
-`FrameCompletion::Ability` lifetime, kind-7 pending projection, v11 `is_copy`,
-Teachings/Crashing Wave group commits, Sozin recovery. Review 5 rejects two
-pass-13 choices: keeping `ForEachTarget` for Visions/Zimone (questions.md #8)
-and repinning Clone's rank on top (leaks a private rank into search).
-Questions 1–2 unanswered; headless, recommended "yes" taken for both
-(questions.md #9). Reproductions for each finding are in the review.
+## Concept review 6 (`scratch/concept-review.html`, reviewed 4433cd324..75dba2aa2)
 
-- Pass 14 (51a5a1cfd, then renames + fixtures): review 5's six findings.
-  Visions exiles `Targets` in one batch, copies `Moved`, one delayed
-  sacrifice of every copy; Zimone `double_counters(Targets)` reads each
-  recipient's own counters (`PutCountersFrom` with `from == on`);
-  `ForEachTarget` had no program left and is deleted (tokens retired in
-  `token_renames.rs`, effect-execution "iteration" labels and evidence case
-  removed). `produce_tap` checks state triggers after the tap cost.
-  `flush_triggers` skips empty groups first, then removes certainly
-  unplaceable triggers of the group about to be ordered;
-  `placement_removes` covers modal triggers (no legal mode, no
-  ability-targeting mode). `InspectedGroup` is computed once and records
-  which ranks the viewer knows; `rebind_commitments` samples the rest.
-  `capture_bindings` stores `CardPredicate::resolve_source` (source
-  relations become concrete comparisons). Witnesses fail on the old code
-  (placement, modal, Zimone verified by revert). Debug: rules_tests
-  301/301, engine lib 600/600, tla 496/496, fdn 203/203, observability
-  97/97, catalog 20/20. After the extension rebuild: the removed
-  "iteration" execution labels needed Text retirements; pinned pilot
-  passes (zero drift), effect-execution input + public API contract 18/18,
-  public API check clean, Academy fixture digests refreshed.
+Keeps: completed-action detection, source + ability/grant identity,
+`FrameCompletion::Ability`, Visions/Zimone batches, kind-7 continuation,
+`is_copy`. Questions 1–2 unanswered; headless, recommended "yes" taken for
+both (questions.md #11). Reproductions are in the review.
+
+### Pass 15 (next): review 6's four findings plus one cleanup
+
+1. **Printing knowledge, not object identity, at an inspected rank.** Two
+   Clones on top, select one, opponent knows the top printing: today
+   `unseen_counts` (`agent/observation.rs`) differs by which copy was taken
+   and 16/16 sampled forks reproduce the true rank. A known printing at a
+   rank constrains which objects may occupy it; exact identity only for
+   evidence singling out the copy. Fix `selection_sampling.rs::{inspection_slots,
+   inspected_groups, rebind_commitments}`, `unseen_counts` and the library
+   reservation in `possible_worlds.rs` from one evidence source (one Clone
+   copy can satisfy both rank and entrant facts). Test: equal public rows
+   and feasible rank assignments from both roots through entry and bottom
+   placement; keep the known-Wind-Drake-on-top and exact-restore controls;
+   replace the assertion in
+   `cr_603_8_a_sampled_inspection_does_not_reveal_the_entrants_rank` that a
+   known top Clone must be the selected object.
+2. **Multi-permanent tap cost commits whole.** Supportive Parents + Gray
+   Ogre + Sol Ring with a "exactly one creature tapped" state ability ends
+   at 21 life; must stay 20. `mana.rs::apply_mana_cost_tap` taps and checks
+   CR 603.8 per pick (also used by the coupled planner); keep selected
+   identities on the cost, exclude them from later picks, tap all at
+   completion, check before producing mana. Same boundary in
+   `payment.rs::pay_with_object` multi-permanent tap; trace The Cabbage
+   Merchant's two Foods. A single-tap Forest keeps its check before
+   production. CR 118.3, 601.2h, 605.3b.
+3. **Dragon Mage discards both hands as one event.** `scg.rs::dragon_mage`
+   loops per seat; replace with `DiscardHand { who: EachPlayer }` then
+   draws in APNAP order one card at a time. Witness: active player's empty
+   hand + opponent-has-more watcher must not gain life. CR 101.4, 121.2c,
+   701.9a. Card-program change: check pinned pilot, refresh fixtures.
+4. **Placement offers only completable choices.** Two repeatable triggers
+   each needing a target ability, or one needing two distinct creatures
+   with one creature: `OrderTriggers`/`ChooseTarget` repeat forever.
+   `triggers.rs::placement_removes` accepts any ability-targeting clause and
+   stops at the first candidate; `flush_triggers` can publish a partial
+   target choice below its minimum. Share completion-aware target and mode
+   viability between offers and forced removal; keep the order choice when
+   another placeable ability can supply a target (including ordering the
+   unplaceable one first); keep optional clauses and once-per-turn
+   exhaustion. No Command limit. CR 104.4b, 115.5, 603.3b–d, 700.2a.
+5. Restore the two formatting-only hunks in `flow/mana/autotapper.rs`
+   (follow-up payment check, suffix sum) to upstream.
+
+Teaches: whether the trigger/selection boundary is complete across costs,
+card programs and placement; if review 7 finds only measurement or polish,
+advance.
 
 ## Deferred findings
 

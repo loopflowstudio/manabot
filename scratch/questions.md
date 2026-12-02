@@ -156,3 +156,13 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     changed its serialized form and interchangeability walk; a missing
     source or entry choice names nothing (CR 201.2a). `ForEachTarget` was
     deleted rather than kept unused. Reversible.
+
+11. **Concept review 6 questions 1–2 (2026-12-02, through `75dba2aa2`)**
+    unanswered; recommended "yes" taken for both: a known printing at an
+    inspected rank constrains which objects may occupy it (exact identity
+    only for evidence that singles out the copy), keeping both duplicate-
+    Clone worlds open and exact replay intact; a multi-permanent tap cost
+    retains its chosen contributors in the continuation and taps them all
+    when the component is complete. Alternatives passed over: hiding the
+    unseen count only in Academy (policy and search would still see it);
+    publishing the half-paid board, which records false triggers in games.
