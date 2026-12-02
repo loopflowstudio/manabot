@@ -1,7 +1,7 @@
-at: 18802f9aa6e8ea60c361e631852da3a8ab64f005
+at: 085a4adc61a85e6477791962d7b3c442ce6ed1a1
 first:
   - path: docs/training.md
-    why: Recorded inputs, retry behavior, and continuation limits
+    why: Run records, missing selections, and child recovery
   - path: manabot/infra/config.py
     why: Explicit model fields and legacy checkpoint defaults
   - path: manabot/model/architecture.py
@@ -9,23 +9,23 @@ first:
   - path: manabot/training/learning.py
     why: Default z-loss and serialized learning settings
   - path: manabot/training/state/run_record.py
-    why: Shared setup, admission comparison, and verified input companions
+    why: Shared setup, inherited identity, and selection checks
   - path: manabot/training/loops/self_play.py
-    why: Startup comparison and recovery boundary enforcement
+    why: Collector settings and recovery admission
   - path: manabot/training/state/continuation.py
-    why: Digest-bound setup and portable restore checks
+    why: Single policy input contract and legacy save reads
   - path: manabot/training/state/backend.py
-    why: Lookup-buffer reads for standalone and resumable training
+    why: Lookup-buffer reads across backends
   - path: manabot/training/rollout/collection.py
     why: Collector and run record share a deck digest
   - path: tests/training/test_self_play_loop.py
-    why: Interrupted retries, child admission, and missing-pointer recovery
-  - path: tests/training/test_kickstart.py
-    why: Retained teacher reproduces uninterrupted training
+    why: Missing pointer, inherited replacement, and collection admission
   - path: tests/training/test_cross_backend_continuation.py
     why: Saved Adam survives both backend transitions
   - path: tests/training/test_mlx_continuation.py
-    why: Failed root replay preserves previous records
+    why: Damaged saves preserve policies and prior records
+  - path: tests/training/test_kickstart.py
+    why: Retained teacher reproduces uninterrupted training
   - path: tests/model/test_attention_stabilization.py
     why: New default and historical identity checks
 hide: []

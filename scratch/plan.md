@@ -9,10 +9,9 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–10 are committed. The eighth review (`c000d737b`,
-`scratch/concept-review.html`, reviewing `1c573db81`) reproduced three
-recovery/collection gaps and one duplicated save encoding. Pass 11 is next.
-The full acceptance command remains for CI.
+Passes 1–11 are committed. Pass 11 (`085a4adc6`) addresses the eighth
+review (`c000d737b`, `scratch/concept-review.page.html`). The ninth review
+is next. The full acceptance command remains for CI.
 
 ## User-visible outcome
 
@@ -194,57 +193,22 @@ New saves bind the shared setup with `Counts.inputs_sha256`. Saves predating
 it retain their original admission checks. A missing child pointer now names
 the required update and the archived inherited save.
 
-### Eighth review → pass 11 (queued, one 30–50 minute pass)
+### Eighth review (pass 11, settled)
 
-All four are `Fix here`; each was reproduced on a bounded Gray Ogre run.
+Pass 11 `085a4adc6` refuses a missing Etude selection when saved progress
+survives, verifies a child's inherited manifest until it writes its own
+save, binds collection settings, and writes the policy input contract once.
 
-1. **Missing selection after saved progress.** Removing only
-   `out/state/current.json` after update 1 appended a second update-zero
-   attempt and trained to update 2 (32 learner transitions vs 24 in the
-   control); `require_recovery` (`run_record.py:143-157`) returns whenever
-   `latest_start == 0`, and an attempt starting at zero can save positive
-   updates. Fix: with no Etude selection, allow a fresh restart only when no
-   save folder and no positive published milestone survive; otherwise fail
-   before writing an attempt or policy, naming the recoverable save. Keep the
-   existing first-attempt interruption cases (update-zero policies may exist).
-   Test: delete the pointer → refusal; restore it → retry resumes at update 1.
-   Etude's pointer stays the selection authority; no auto-pick of the newest
-   folder (review Q1, recommended).
-2. **Child retry verifies its inherited bytes.** A child interrupted after
-   admission at update 1 accepted a different valid update-1 save (same seed,
-   2× transition quota) and recorded the replacement's digest while config and
-   archive named the original. Fix: while the child still needs its inherited
-   start, compare the selected save's manifest digest with the first attempt's
-   `restored_state_sha256`; refuse naming the archive, preserving the prior
-   attempt. Newly written saves record their producing run so a child-owned
-   save at the same update (planned stop before the first child update) still
-   resumes (review Q2, recommended; alternative passed over: require the
-   inherited digest for every save at that update, which discards that
-   recovery). Cover: original, same-update replacement, later child-owned save,
-   planned stop.
-3. **Collection procedure in the admitted setup.** A pre-save retry changed
-   `learning_seats` both→one and trained; a post-save resume changed
-   `matchup_curriculum` fixed→cross-balanced, reporting the new value while
-   replaying the old assignments (hero Mountain counts `[8,8,8,8]` vs fresh
-   `[8,8,7,7]`). Fix: add a collection part to `AdmittedSetup` from the same
-   settings `open_collector` reads — learning seats, batch closure, games per
-   stream, matchup curriculum and deck source beside `behavior` — compared on
-   retry, restore and child admission. Transition quota, target and tested
-   execution choices stay per attempt. Old saves keep collector-geometry and
-   root checks (review Q3, recommended; durable once released).
-4. **Policy input written once per save.** New saves write readings in
-   `Counts.readings` and lookup digests in the header `buffers` beside the
-   digest-bound `inputs` setup, and restore checks each. Fix: new saves carry
-   the contract only in the setup; decode `Counts.readings`/`buffers` only for
-   saves predating it. Test round trip, damaged payload and a legacy-layout
-   fixture. This removes the pass-10 note "portable saves retain the existing
-   counts readings and buffer header". Check `counts_sha256` stability for old
-   saves (`Counts.readings` must stay optional/excluded when absent).
+Twenty focused self-play cases and six portability cases passed across Torch,
+MLX and legacy layouts. Ruff and the public API check passed. The local Etude
+CLI trained to update 1, refused the missing pointer, and resumed to update 2
+when the pointer was restored. The resumed attempt and save carried the same
+digest-bound setup. The replaced-pointer fixture confirmed that Etude may
+prune the original save even when self-play refuses the replacement. The
+archived child input provided the exact bytes to restore.
 
-Pass 11 teaches whether recovery identity has converged: the review's
-remaining findings were these four; the next review should find none in
-recovery or admission. If it does, stop and file the rest as a Task rather
-than a pass 12.
+If the ninth review finds further recovery or admission gaps, file them as
+a Task and stop this loop.
 
 ### Unchanged
 

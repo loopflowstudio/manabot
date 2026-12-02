@@ -30,3 +30,4 @@
 - (realign 8) Child verifies inherited digest until it writes its own save; saves record their producing run. Alternative: require inherited digest for every save at that update (discards planned-stop recovery).
 - (realign 8) Collection settings join `AdmittedSetup`; quota/target per attempt. Irreversible once saves carry it.
 - (realign 8) New saves carry the policy input contract only in the setup; old Counts.readings/buffers decoded for legacy saves only.
+- (implement 11) Keep the deck source in `inputs.decks`, with the four collector settings in `inputs.collection`. The presence of collection admission identifies saves with one policy input contract.
