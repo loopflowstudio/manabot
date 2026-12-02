@@ -230,12 +230,11 @@ Extension rebuilt once; public API check, pinned pilot, record vocabulary and
 memory model tests pass. A stored memory checkpoint keeps its 38-number record
 map (tested via truncated readings).
 
-### Slice 12b — keyword catalog (F7b) and branch refreshes
-F7b: derive `KeywordData` open-fact list, PyO3 mirrors, Python capture fields
-and Academy's keyword tuple from the `keywords!` declaration (no behavior
-change; one more extension rebuild). Then Academy fixture refresh
-(`scripts/refresh_academy_fixtures.py`; receipt phrases changed to "chosen for
-exile") and protocol schema tests.
+### Slice 12b — keyword catalog (F7b) and branch refreshes: built (`c28615fd0`, fixtures in the next commit)
+`for_each_keyword!` owns the vocabulary; Keyword, KeywordData, PyKeywords and
+`_keyword_names` expand from it. Extension rebuilt; Academy fixtures
+refreshed (digests only, labels verified); four protocol schema tests and
+`test_text_observation.py` pass.
 
 ### Slice 13 — synergy scenarios and release check
 §4 scenarios 1–4 in vow.rs (5 is covered by the review controls); final
