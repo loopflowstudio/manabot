@@ -117,3 +117,9 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 ## Pass 13 (2026-12-02)
 
 32. **History scope is the presentation track's own scope plus the Board branch** (`live:<match>`, `replay:<id>:viewer:<seat>`). A non-Watch recording whose rail reads `index.history` still keys by the acting viewer's presentation scope, so stepping to a position of the other acting seat blanks the pin until that seat's positions return. Alternative: give Board an explicit history-scope prop from each page.
+
+## Realign after concept review 11 (2026-12-02)
+
+33. **A Lesson pin returns with its original decision** (review 11 Q1, recommended): pin the candidate reference, resolve against the displayed decision; empty panel → empty dock. Alternative: clear permanently at first rewind, which loses the round trip.
+34. **Keyboard reach for names in jump rows deferred to its own Task** though review 11 filed it as this work: jump rows were non-focusable on main. Recommended direction (Q2): keep the jump, make each name reachable. Marked for ship-review.
+35. **History pin follows the history source the rail selected** (review 11 Q3, recommended), replacing #32's presentation-scope assumption. Alternative: clear on every viewer change.

@@ -31,6 +31,15 @@ Stacked on MTG-588. Outcome: an unnamed token's name is its subtypes plus "Token
 
 - Pass 13 (`1600e9a85`, review 10 / questions.md #30, #32): `InspectChoice` `line` (line id + segment, scope `presentation.scope|branch`) and `offered` (label + decision revision; a past board shows none) replace `name`; `inspect.ts::inspected` reads `historyLine` from the rail's history; Rail passes the line, not the label. Passing: vitest view/inspect/recent (rewind, forward, rotate, other-track, other-branch, offered lifetime), svelte-check. Not run: mounted Watch rewind (no component-mount harness). Last planned Academy pass.
 
+## Next: pass 14 (review 11, questions.md #33–#35)
+
+Both findings are residue of pass 13 on this branch; no engine, wire or policy change.
+
+1. **Offered pin resolves against the decision on screen.** `Board.svelte::previewTray`/`previewDecisionCard` keep a candidate reference (offer or group-item identity already bound to the frame) instead of a copied label + revision; `inspect.ts::inspected` looks it up in the shown tray/grouped panel (`view.ts::trayItem` gives the sideboard row with `text_box`). No shown decision → empty dock; returning to the same decision restores it with its text; private arrangement labels stay usable while their group supplies them. Regression: Learn recording, both Lessons pinned at revision 60, Previous to `after:59` (same revision, no prompt, zero offers) → empty; Next → restored with rules text. Replace the `view.test.ts` witness that injects `decision: null` with one through the production calculation.
+2. **History scope comes with the history the rail displays.** `replay/+page.svelte` already chooses whole-recording history vs a viewer prefix; pass the scope identity with that history instead of `Board.svelte::historyScope` deriving it from the presentation viewer. Watch stays scoped to its viewer, branches stay isolated. Regression: non-Watch replay, change recorded viewer with `index.history` retained → "Play Island" pin stays.
+
+Checks: vitest view/inspect/recent, svelte-check. Mounted Replay check if a harness is reachable; otherwise note it.
+
 ## Remaining (review/CI)
 
 Card-perf `bench_states` (`duplicate-tokens`, `collector-food`) before/after in release; expected no change since names derive once at catalog load. Known: 4 smoke tests (`elemental_world_tests`, `random_smoke_*`) and `test_learn_evidence` brush the 300 s limit under machine load.
@@ -45,4 +54,5 @@ Card-perf `bench_states` (`duplicate-tokens`, `collector-food`) before/after in 
 - **Face lookup never retries after a transport failure** (reviews 5 and 6) (`card-faces.svelte.ts::load` caches failures as misses; also ordinary cards on main). Retain definitive misses, retry failed batches with bounded delay. Own Task.
 
 - **Exact face for a shared name.** Resolve the viewer-authorized native definition in its own catalog and retain a stable optional reference for the shown face in future recordings, accounting for copies, exceptions and face-down objects; persisting a hidden backing identity in an exported viewer track would disclose it permanently. Older name-only tracks keep the conservative fallback. Own Task.
+- **History jump rows hide their card names from the keyboard** (review 11, pre-existing on main: `Rail.svelte::lineSegments(…, false)` was non-focusable on jump rows before this branch). Fix: each name in a jump row gets its own keyboard-reachable inspect action beside Enter-to-jump; cover a cast row with spell and target. Own Task (questions.md #34).
 - Dedicated `cr_111` rules tests for type-changing and `CardPredicate::named` beyond the finding 6 probes; add if review asks.
