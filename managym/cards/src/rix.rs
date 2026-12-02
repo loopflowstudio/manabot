@@ -3,6 +3,7 @@ use managym_state::ability::{
     Ability, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, PaymentCost, TargetSpec,
     TriggerCondition, TriggerSubject,
 };
+use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
     PrintedCharacteristics, StaticAbility, StaticScope,
@@ -302,7 +303,10 @@ fn etali_primal_storm() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::ExileEachLibraryTopCastFree],
+                effects: vec![Effect::MayCast(CastWindow {
+                    any_number: true,
+                    ..CastWindow::new(CastFrom::EachLibraryTop).free()
+                })],
             }],
             text_box: "Whenever Etali attacks, exile the top card of each player's library, then you may cast any number of spells from among those cards without paying their mana costs.".into(),
             ..Default::default()

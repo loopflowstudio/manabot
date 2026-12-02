@@ -1,5 +1,6 @@
 //! Reality Fracture.
 use super::enters_prepared;
+use managym_state::ability::{CastFrom, CastManaValue, CastWindow};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, BeholdCost, CompareOp, Condition,
@@ -4040,7 +4041,11 @@ fn uldaros_theorix() -> CardDefinition {
                     },
                     effects: vec![
                         Effect::exile(ObjectSelector::Targets(nonland)),
-                        Effect::CopyAndCast { what: ObjectSelector::Moved, max_total_mana_value: 6 },
+                        Effect::MayCast(CastWindow {
+                            mana_value: Some(CastManaValue::TotalAtMost(6.into())),
+                            any_number: true,
+                            ..CastWindow::new(CastFrom::CopiesOf(ObjectSelector::Moved)).free()
+                        }),
                     ],
                 }],
             }],

@@ -510,8 +510,8 @@ mod tests {
         },
         state::{
             ability::{
-                Ability, AbilitySet, Actor, Effect, EffectValue, GrantKey, LinkedExile,
-                ObjectSelector, TriggerSubject,
+                Ability, AbilitySet, Actor, CastFrom, CastWindow, Effect, EffectValue, GrantKey,
+                LinkedExile, ObjectSelector, TriggerSubject,
             },
             card::{
                 ActivatedAbilityDefinition, DamageRecipient, DamageSource, DamageTransform,
@@ -918,9 +918,10 @@ mod tests {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::CastExiledWithSource {
+                effects: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate::creature(),
-                }],
+                    ..CastWindow::new(CastFrom::ExiledWithSource)
+                })],
             })),
             EffectDuration::Indefinite,
         );

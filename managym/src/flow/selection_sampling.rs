@@ -14,7 +14,7 @@ use rand_chacha::ChaCha8Rng;
 use crate::{
     flow::{
         decision::{
-            Decision, EffectFrame, FrameCompletion, ResolutionCastOffer, ResolutionRef,
+            CastOffer, Decision, EffectFrame, FrameCompletion, OfferedCards, ResolutionRef,
             SpendCompletion, SuspendedResolution,
         },
         game::{Game, GameState},
@@ -1513,7 +1513,11 @@ impl Game {
                 rebind(looked.iter_mut(), &rebinding.objects)
             }
             Decision::CastDuringResolution {
-                offer: ResolutionCastOffer::LibraryTop { object },
+                offer:
+                    CastOffer {
+                        cards: OfferedCards::LibraryTop(object),
+                        ..
+                    },
                 ..
             } => rebind(std::iter::once(object), &rebinding.objects),
             Decision::OrderLibrary { object_ids, .. } => {

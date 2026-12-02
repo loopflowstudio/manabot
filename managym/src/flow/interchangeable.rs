@@ -21,9 +21,9 @@ use crate::{
         cast_permission::{CastPermissions, PlayGrant, PlayRoute},
         combat::{AttackTarget, CombatState},
         decision::{
-            AfterNaming, Decision, EffectFrame, FrameCompletion, ManaProduction, PendingManaBonus,
-            ResolutionCastOffer, ResolutionTarget, SpendCompletion, SuspendedResolution,
-            TargetIteration,
+            AfterNaming, CastOffer, Decision, EffectFrame, FrameCompletion, Leftover,
+            ManaProduction, OfferedCards, PendingManaBonus, ResolutionTarget, SpendCompletion,
+            SuspendedResolution, TargetIteration,
         },
         event::{CombatPlayerHit, DamageTarget, GameEvent},
         game::{
@@ -1766,38 +1766,36 @@ impl<'a> ReferenceCensus<'a> {
             }
             Decision::CastDuringResolution {
                 player: _,
-                offer,
-                paid: _,
+                offer:
+                    CastOffer {
+                        cards,
+                        predicate: _,
+                        below: _,
+                        budget: _,
+                        remaining: _,
+                        free: _,
+                        exile_instead_of_graveyard: _,
+                        if_none_cast: _,
+                        leftover,
+                    },
                 spends,
             } => {
-                match offer {
-                    ResolutionCastOffer::Graveyard { .. } | ResolutionCastOffer::Hand { .. } => {}
-                    ResolutionCastOffer::Exiled { object, below: _ }
-                    | ResolutionCastOffer::LibraryTop { object } => self.mark_object(*object),
-                    ResolutionCastOffer::ExiledWith {
-                        source,
-                        predicate: _,
-                    } => self.mark_linked_ability_source(*source),
-                    ResolutionCastOffer::AmongExiled { objects, .. }
-                    | ResolutionCastOffer::ChooseExiled {
-                        objects,
-                        if_declined: _,
-                    } => {
-                        if !is_current {
-                            for &object in objects {
-                                self.mark_object(object);
-                            }
+                match cards {
+                    OfferedCards::Zone(_) => {}
+                    OfferedCards::LibraryTop(object) => self.mark_object(*object),
+                    OfferedCards::ExiledWith(source) => self.mark_linked_ability_source(*source),
+                    // Cards with somewhere to go afterwards stay marked while
+                    // their decision is current; others fold alike copies.
+                    OfferedCards::Exiled(objects) if !is_current || !leftover.is_stay() => {
+                        for &object in objects {
+                            self.mark_object(object);
                         }
                     }
-                    ResolutionCastOffer::Cascade {
-                        object,
-                        exiled,
-                        below: _,
-                    } => {
-                        self.mark_object(*object);
-                        for &item in exiled {
-                            self.mark_object(item);
-                        }
+                    OfferedCards::Exiled(_) => {}
+                }
+                if let Leftover::Bottom(exiled) = leftover {
+                    for &item in exiled {
+                        self.mark_object(item);
                     }
                 }
                 if let Some((object, _, _)) = spends {

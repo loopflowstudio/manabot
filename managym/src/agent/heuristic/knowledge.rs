@@ -6,7 +6,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::{
-            effect_target_requirements, Ability, Actor, Condition, Effect, EffectValue,
+            effect_target_requirements, Ability, Actor, CastFrom, Condition, Effect, EffectValue,
             KeywordAction, ObjectSelector, PlayerSelector, Scope, TargetRequirement, TargetSpec,
             TriggerCondition, TriggerSubject,
         },
@@ -484,8 +484,11 @@ impl Effects {
                     }
                 }
                 Effect::PutTopCardsInHand { count } => self.cards += weight * *count as f32,
-                Effect::ExileUntilNonlandCastFree { .. } => self.cards += 1.35 * weight,
-                Effect::CastLibraryTopFree => self.casts_top_free = true,
+                Effect::MayCast(window) => match window.from {
+                    CastFrom::UntilNonland => self.cards += 1.35 * weight,
+                    CastFrom::LibraryTop if window.free => self.casts_top_free = true,
+                    _ => {}
+                },
                 Effect::LookAndSelect {
                     max_select,
                     to_battlefield,

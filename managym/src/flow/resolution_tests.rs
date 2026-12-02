@@ -5,7 +5,10 @@ use std::collections::BTreeMap;
 
 use sha2::{Digest, Sha256};
 
-use crate::state::{ability::PaymentCost, payment::How};
+use crate::state::{
+    ability::{CastFrom, CastWindow, PaymentCost},
+    payment::How,
+};
 use crate::{
     agent::action::Action,
     cards::content_pack::default_content_pack,
@@ -4880,7 +4883,12 @@ fn determinize_keeps_a_pending_library_top_cast_for_its_chooser() {
     root.state
         .zones
         .reposition(ZoneType::Library, player, castable, usize::MAX);
-    root.run_frame(EffectFrame::new(player, vec![Effect::CastLibraryTopFree]));
+    root.run_frame(EffectFrame::new(
+        player,
+        vec![Effect::MayCast(
+            CastWindow::new(CastFrom::LibraryTop).free(),
+        )],
+    ));
     root.publish_action_space(root.suspended_decision_action_space().unwrap());
     for seed in 0..16 {
         let mut branch = root.clone();
@@ -5969,7 +5977,12 @@ fn snapshot_shuffle_preserves_a_declined_library_cast() {
     game.state
         .zones
         .reposition(ZoneType::Library, owner, object, usize::MAX);
-    game.run_frame(EffectFrame::new(owner, vec![Effect::CastLibraryTopFree]));
+    game.run_frame(EffectFrame::new(
+        owner,
+        vec![Effect::MayCast(
+            CastWindow::new(CastFrom::LibraryTop).free(),
+        )],
+    ));
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     checked_command(&mut game, Action::Decline { player: owner });
     game.shuffle_unseen_libraries(12);

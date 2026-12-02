@@ -21,7 +21,7 @@ use crate::{
     agent::action::{Action, AgentError},
     flow::{
         cast_permission::PlayRoute,
-        decision::{Decision, EffectFrame, FrameCompletion, ResolutionCastOffer},
+        decision::{CastOffer, Decision, EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game,
@@ -151,10 +151,7 @@ impl CastChoices {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum CastAuthority<'a> {
     Priority(PlayRoute),
-    Resolution {
-        offer: &'a ResolutionCastOffer,
-        paid: bool,
-    },
+    Resolution(&'a CastOffer),
 }
 
 impl Decision {
@@ -162,9 +159,7 @@ impl Decision {
     /// None for every other decision.
     pub(crate) fn cast_authority(&self) -> Option<CastAuthority<'_>> {
         match self {
-            Decision::CastDuringResolution { offer, paid, .. } => {
-                Some(CastAuthority::Resolution { offer, paid: *paid })
-            }
+            Decision::CastDuringResolution { offer, .. } => Some(CastAuthority::Resolution(offer)),
             _ => None,
         }
     }
@@ -182,21 +177,16 @@ impl Game {
     ) -> Option<CastChoices> {
         let spell = crate::cards::content_pack::spell_face(&self.state[object], profile)?;
         let route = match authority {
-            CastAuthority::Resolution { offer, paid } => {
+            CastAuthority::Resolution(offer) => {
                 // The instruction supplies timing and zone permission for
                 // every resolution cast, paid or free, so no permission
                 // surcharge (flash) is ever bought here.
                 return Some(CastChoices {
                     profile,
-                    free: !paid,
+                    free: offer.free,
                     resolving: true,
-                    exile_instead_of_graveyard: matches!(
-                        offer,
-                        ResolutionCastOffer::Graveyard {
-                            exile_instants_and_sorceries: true,
-                            ..
-                        }
-                    ) && spell.types.is_instant_or_sorcery(),
+                    exile_instead_of_graveyard: offer.exile_instead_of_graveyard
+                        && spell.types.is_instant_or_sorcery(),
                     ..Default::default()
                 });
             }

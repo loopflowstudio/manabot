@@ -2081,7 +2081,7 @@ mod identity_tests {
     fn a_resolution_cast_never_inherits_a_priority_route() {
         use crate::{
             agent::observation::Observation,
-            flow::decision::{Decision, EffectFrame, ResolutionCastOffer, SuspendedResolution},
+            flow::decision::{CastOffer, Decision, EffectFrame, OfferedCards, SuspendedResolution},
             state::card::SpellProfile,
         };
         let deck = BTreeMap::from([
@@ -2122,11 +2122,11 @@ mod identity_tests {
             frame: EffectFrame::new(player, vec![]),
             decision: Decision::CastDuringResolution {
                 player,
-                paid: false,
                 spends: None,
-                offer: ResolutionCastOffer::AmongExiled {
-                    budget: None,
-                    objects: vec![exiled],
+                offer: CastOffer {
+                    free: true,
+                    remaining: None,
+                    ..CastOffer::new(OfferedCards::Exiled(vec![exiled]))
                 },
             },
         });

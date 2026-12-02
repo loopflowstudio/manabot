@@ -1630,7 +1630,10 @@ mod tests {
     #[test]
     fn every_decision_code_is_within_the_validated_bound() {
         use crate::{
-            flow::{decision::ResolutionCastOffer, payment::PaymentProgress},
+            flow::{
+                decision::{CastOffer, OfferedCards},
+                payment::PaymentProgress,
+            },
             state::{
                 ability::LinkedGrant, game_object::PermanentId, permanent::CounterKind,
                 predicate::CardPredicate,
@@ -1845,10 +1848,11 @@ mod tests {
             },
             Decision::CastDuringResolution {
                 player,
-                offer: ResolutionCastOffer::Hand {
+                offer: CastOffer {
                     predicate: predicate.clone(),
+                    free: true,
+                    ..CastOffer::new(OfferedCards::Zone(ZoneType::Hand))
                 },
-                paid: false,
                 spends: None,
             },
             Decision::ExileLinked {

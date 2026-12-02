@@ -1869,7 +1869,7 @@ impl ObjectSelector {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum LinkedExile {
     /// "Exiled with this creature": the link outlives the source, so a
-    /// later `CastExiledWithSource` still finds the card.
+    /// later `CastFrom::ExiledWithSource` window still finds the card.
     WithSource,
     /// "Until this creature leaves the battlefield": the card returns at
     /// once (no stack) when the source leaves. The implicit targeting clause
@@ -1903,6 +1903,87 @@ pub enum LinkedGrant {
 pub enum PlayerControlDuration {
     NextCombat,
     NextTurn,
+}
+
+/// A permission to cast spells while an instruction resolves (CR 608.2g).
+/// Its mana value bounds are read once as the instruction begins (CR
+/// 608.2h) and every later offer and continuation reads that frozen record.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct CastWindow {
+    /// Where the offered cards are.
+    pub from: CastFrom,
+    /// Which spells qualify, read as each is offered.
+    pub predicate: CardPredicate,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mana_value: Option<CastManaValue>,
+    /// "Any number of spells"; otherwise one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub any_number: bool,
+    /// "Without paying its mana cost" (CR 118.9); otherwise the caster pays.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub free: bool,
+    /// "If an instant or sorcery spell cast this way would be put into your
+    /// graveyard, exile it instead."
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exile_instead_of_graveyard: bool,
+    /// Instructions that run when the window closes with nothing cast
+    /// ("If you don't [cast it], ...").
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub if_none_cast: Vec<Effect>,
+}
+
+impl CastWindow {
+    /// One spell from `from`, paying its costs.
+    pub fn new(from: CastFrom) -> Self {
+        Self {
+            from,
+            predicate: CardPredicate::default(),
+            mana_value: None,
+            any_number: false,
+            free: false,
+            exile_instead_of_graveyard: false,
+            if_none_cast: Vec::new(),
+        }
+    }
+
+    /// The same window without paying mana costs.
+    pub fn free(self) -> Self {
+        Self { free: true, ..self }
+    }
+}
+
+/// Where a [`CastWindow`] finds its cards.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum CastFrom {
+    Hand,
+    Graveyard,
+    /// The exact exiled objects `what` names.
+    Exiled(ObjectSelector),
+    /// Copies of the exiled cards `what` names, made in exile as the
+    /// instruction begins (CR 707.12).
+    CopiesOf(ObjectSelector),
+    /// Cards the caster owns exiled with this source's linked ability (CR 607).
+    ExiledWithSource,
+    /// The top card of your library, which you look at; it stays if not cast.
+    LibraryTop,
+    /// The top card of each player's library, exiled.
+    EachLibraryTop,
+    /// Cards exiled from the top of your library until a nonland card is
+    /// exiled; that card goes to your hand unless cast.
+    UntilNonland,
+    /// Cascade (CR 702.85a): cards exiled from the top of your library until
+    /// a nonland card with lesser mana value than the source spell; every
+    /// card exiled this way and not cast goes on the bottom in a random order.
+    Cascade,
+}
+
+/// A mana value bound on a [`CastWindow`]'s spells.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum CastManaValue {
+    /// Each spell's mana value is less than this.
+    Below(EffectValue),
+    /// The spells' total mana value is at most this.
+    TotalAtMost(EffectValue),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -2220,41 +2301,10 @@ pub enum Effect {
         grant: LinkedGrant,
         target: TargetSpec,
     },
-    /// Exile cards from the top of your library until you exile a nonland
-    /// card; you may cast it without paying its mana cost if its mana value
-    /// is less than `below`, otherwise put it into your hand.
-    ExileUntilNonlandCastFree {
-        below: EffectValue,
-    },
-    /// Cascade (CR 702.85a): exile cards from the top of your library until
-    /// you exile a nonland card with lesser mana value than the source spell;
-    /// you may cast it without paying its mana cost. Every other card exiled
-    /// this way, and that one if not cast, goes on the bottom in a random
-    /// order.
-    Cascade,
-    ExileEachLibraryTopCastFree,
-    /// Copy the selected cards in exile, then offer those copies under one mana-value budget.
-    CopyAndCast {
-        what: ObjectSelector,
-        max_total_mana_value: u8,
-    },
-    /// "Look at the top card of your library. You may cast that card without
-    /// paying its mana cost." Inside `MayOnceEachTurn`, casting spends the
-    /// option.
-    CastLibraryTopFree,
-    /// Offer the exact exiled card for its normal costs during resolution.
-    MayCastExiled {
-        what: ObjectSelector,
-        if_declined: Vec<Effect>,
-    },
-    /// You may cast a matching spell from your hand without paying its mana cost.
-    CastFromHandFree {
-        predicate: CardPredicate,
-    },
-    CastFromGraveyard {
-        predicate: CardPredicate,
-        exile_instants_and_sorceries: bool,
-    },
+    /// "You may cast ..." while this instruction resolves (CR 608.2g): the
+    /// instruction itself permits casting from `window.from` now, ignoring
+    /// timing permissions (CR 601.2), under one frozen window.
+    MayCast(CastWindow),
     /// Shuffle your graveyard into your library.
     ShuffleGraveyardIntoLibrary,
     /// The target's owner chooses where in their library it goes: second
@@ -2579,11 +2629,6 @@ pub enum Effect {
     Earthbend {
         count: EffectValue,
         what: ObjectSelector,
-    },
-    /// "You may cast a [predicate] spell from among cards you own exiled
-    /// with this creature", paying its costs, as the effect resolves.
-    CastExiledWithSource {
-        predicate: CardPredicate,
     },
     /// Add `mana` to the resolving player's pool `amount` times, `amount`
     /// read at resolution (firebending X). `until_end_of_combat` routes it
@@ -3075,7 +3120,6 @@ impl Effect {
             | Self::AddMana { amount, .. }
             | Self::CreateToken { count: amount, .. }
             | Self::AddOneColorManaValue { amount, .. }
-            | Self::ExileUntilNonlandCastFree { below: amount }
             | Self::LookAndSelect { look: amount, .. } => Some(amount),
             _ => None,
         }
@@ -3137,10 +3181,10 @@ impl Effect {
                 ..
             } => then.iter().chain(otherwise).any(test),
             Self::OptionalManaPaymentX { if_paid: effects }
-            | Self::MayCastExiled {
-                if_declined: effects,
+            | Self::MayCast(CastWindow {
+                if_none_cast: effects,
                 ..
-            }
+            })
             | Self::ForEachTarget { effects }
             | Self::RepeatWhile { effects, .. }
             | Self::Simultaneously { effects }
@@ -3183,9 +3227,11 @@ impl Effect {
             }
             | Effect::Sacrifice { what: selector, .. }
             | Effect::Move { what: selector, .. }
-            | Effect::MayCastExiled { what: selector, .. }
             | Effect::GrantPlay { what: selector, .. }
-            | Effect::CopyAndCast { what: selector, .. }
+            | Effect::MayCast(CastWindow {
+                from: CastFrom::Exiled(selector) | CastFrom::CopiesOf(selector),
+                ..
+            })
             | Effect::Prepare { what: selector }
             | Effect::Unprepare { what: selector }
             | Effect::Tap { what: selector }
@@ -3365,15 +3411,8 @@ impl Effect {
             | Effect::OpponentsCastOnlyFromHand
             | Effect::GrantPlay { .. }
             | Effect::Remember { .. }
-            | Effect::ExileUntilNonlandCastFree { .. }
-            | Effect::ExileEachLibraryTopCastFree
-            | Effect::CopyAndCast { .. }
-            | Effect::Cascade
+            | Effect::MayCast(_)
             | Effect::CumulativeUpkeep { .. }
-            | Effect::CastFromHandFree { .. }
-            | Effect::CastFromGraveyard { .. }
-            | Effect::CastLibraryTopFree
-            | Effect::MayCastExiled { .. }
             | Effect::WhenYouDo { .. }
             | Effect::TriggerModes { .. }
             | Effect::ShuffleGraveyardIntoLibrary
@@ -3401,7 +3440,6 @@ impl Effect {
             | Effect::CreateDelayedTrigger { .. }
             | Effect::CopyTriggeringObject
             | Effect::CopyTriggeringSpellForEach { .. }
-            | Effect::CastExiledWithSource { .. }
             | Effect::RestoreController(_)
             | Effect::EachPlayerKeepsCreatures { .. }
             | Effect::EachPlayerSacrifices { .. }

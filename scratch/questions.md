@@ -107,3 +107,15 @@
   resolution); a shared reader trait was not attempted. Alternative: one
   generic evaluator over a read-context trait. Only same-meaning leaves rename
   (`Fixed`, `Scaled`, `CardsInHand`); restructured counts retire with no successor.
+- Pass 12b: the verb is `Effect::MayCast(CastWindow)`, not `CastWithoutPaying`:
+  Chandra (`MayCastExiled`), Bilbo (`CastFromGraveyard`) and Boiling Rock
+  Rioter (`CastExiledWithSource`) pay their costs, so `free` is a field and
+  all nine resolution-cast verbs fold (plan named seven). `CastFrom` keeps
+  the acquisition steps (`UntilNonland`, `Cascade`, `EachLibraryTop`,
+  `CopiesOf`) and their leftovers (hand, random bottom) as sources rather
+  than composing `ExileUntil` + `MayCast { Exiled(Moved) }`. Alternative:
+  a separate exile-until verb and `if_none_cast: [Move Moved → hand]` for
+  Solstice Revelations. The runtime record is `CastOffer` (frozen `below`,
+  `budget`, `remaining`, `free`, graveyard replacement, `if_none_cast`,
+  `Leftover`); `ResolutionCastOffer` is gone. A cascade's bound now projects
+  as "spell mana value limit" (old text token renamed to it).

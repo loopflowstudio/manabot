@@ -115,7 +115,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "caller frame",
     "captured activation",
     "cascade exiled",
-    "cascade mana value limit",
     "spell mana value limit",
     "cast choices",
     "quota type",
@@ -2050,64 +2049,42 @@ pub(crate) fn project_decision(
                 out.object("linked source", *source);
             }
         }
-        Decision::CastDuringResolution {
-            offer,
-            paid,
-            spends,
-            ..
-        } => {
-            use crate::flow::decision::ResolutionCastOffer;
-            out.field("pay casting costs", paid);
-            match offer {
-                ResolutionCastOffer::Graveyard {
-                    predicate,
-                    exile_instants_and_sorceries,
-                } => {
-                    out.field("cast from graveyard", predicate);
-                    out.field("exile instants and sorceries", exile_instants_and_sorceries);
+        Decision::CastDuringResolution { offer, spends, .. } => {
+            use crate::{
+                flow::decision::{Leftover, OfferedCards},
+                state::zone::ZoneType,
+            };
+            out.field("pay casting costs", &!offer.free);
+            match &offer.cards {
+                OfferedCards::Zone(ZoneType::Graveyard) => {
+                    out.field("cast from graveyard", &offer.predicate)
                 }
-                ResolutionCastOffer::Hand { predicate } => out.field("cast from hand", predicate),
-                ResolutionCastOffer::Exiled {
-                    object: object_id,
-                    below,
-                } => {
-                    out.field("spell mana value limit", below);
-                    out.object_id("cast from exile", *object_id)
-                }
-                ResolutionCastOffer::ChooseExiled {
-                    objects,
-                    if_declined,
-                } => {
-                    for object in objects {
-                        out.object_id("cast from exile", *object);
-                    }
-                    out.effects("if declined", if_declined);
-                }
-                ResolutionCastOffer::AmongExiled { objects, budget } => {
-                    if let Some(remaining) = budget {
-                        out.field("spell mana value limit", remaining);
-                    }
+                OfferedCards::Zone(_) => out.field("cast from hand", &offer.predicate),
+                OfferedCards::Exiled(objects) => {
                     for object in objects {
                         out.object_id("cast from exile", *object);
                     }
                 }
-                ResolutionCastOffer::Cascade {
-                    object: object_id,
-                    exiled,
-                    below,
-                } => {
-                    out.field("cascade mana value limit", below);
-                    out.object_id("cast from exile", *object_id);
-                    for exiled in exiled {
-                        out.object_id("cascade exiled", *exiled);
-                    }
-                }
-                ResolutionCastOffer::LibraryTop { object: object_id } => {
+                OfferedCards::LibraryTop(object_id) => {
                     out.object_id("cast from library", *object_id)
                 }
-                ResolutionCastOffer::ExiledWith { source, predicate } => {
+                OfferedCards::ExiledWith(source) => {
                     out.object("exiled with", source.creator);
-                    out.field("cast predicate", predicate);
+                    out.field("cast predicate", &offer.predicate);
+                }
+            }
+            if offer.exile_instead_of_graveyard {
+                out.field("exile instants and sorceries", &true);
+            }
+            for limit in [offer.below, offer.budget].into_iter().flatten() {
+                out.field("spell mana value limit", &limit);
+            }
+            if !offer.if_none_cast.is_empty() {
+                out.effects("if declined", &offer.if_none_cast);
+            }
+            if let Leftover::Bottom(exiled) = &offer.leftover {
+                for exiled in exiled {
+                    out.object_id("cascade exiled", *exiled);
                 }
             }
             if let Some(key) = spends {

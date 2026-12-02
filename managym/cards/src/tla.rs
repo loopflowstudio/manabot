@@ -1,5 +1,6 @@
 //! Current TLA cards.
 //! Each card is one function returning its engine `CardDefinition`.
+use managym_state::ability::{CastFrom, CastManaValue, CastWindow};
 use managym_state::subtype::SubtypeCategory;
 use managym_state::{
     ability::{
@@ -1886,9 +1887,10 @@ fn boiling_rock_rioter() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: vec![Effect::CastExiledWithSource {
+                    effects: vec![Effect::MayCast(CastWindow {
                         predicate: CardPredicate::subtype("Ally"),
-                    }],
+                        ..CastWindow::new(CastFrom::ExiledWithSource)
+                    })],
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -7306,7 +7308,9 @@ fn planetarium_of_wan_shi_tong() -> CardDefinition {
                 },
                 intervening_if: None,
                 effects: vec![Effect::MayOnceEachTurn {
-                    effects: vec![Effect::CastLibraryTopFree],
+                    effects: vec![Effect::MayCast(
+                        CastWindow::new(CastFrom::LibraryTop).free(),
+                    )],
                 }],
             }],
             text_box: text_box.into(),
@@ -8562,14 +8566,15 @@ fn solstice_revelations() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Lesson".into()],
-            spell_effects: vec![Effect::ExileUntilNonlandCastFree {
-                below: EffectValue::BattlefieldMatching {
+            spell_effects: vec![Effect::MayCast(CastWindow {
+                mana_value: Some(CastManaValue::Below(EffectValue::BattlefieldMatching {
                     predicate: CardPredicate {
                         subtype: Some("Mountain".into()),
                         ..Default::default()
                     },
-                },
-            }],
+                })),
+                ..CastWindow::new(CastFrom::UntilNonland).free()
+            })],
             statics: vec![StaticAbility::Flashback {
                 mana: ManaCost::parse("{6}{R}"),
                 extra: Vec::new(),
@@ -11230,7 +11235,7 @@ fn yue_the_moon_spirit() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{5}"),
                 waterbend: true,
-                effects: vec![Effect::CastFromHandFree {
+                effects: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate {
                         none_of: vec![
                             CardPredicate::card_type(CardType::Creature),
@@ -11238,7 +11243,8 @@ fn yue_the_moon_spirit() -> CardDefinition {
                         ],
                         ..Default::default()
                     },
-                }],
+                    ..CastWindow::new(CastFrom::Hand).free()
+                })],
                 ..Default::default()
             }],
             text_box: text_box.into(),

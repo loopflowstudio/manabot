@@ -140,9 +140,7 @@ fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bo
         (
             "EachPlayerChoosesToExile"
             | "EachPlayerSacrifices"
-            | "CastFromHandFree"
-            | "CastFromGraveyard"
-            | "CastExiledWithSource"
+            | "MayCast"
             | "RevealHandDiscardChosen"
             | "SearchDistinctNames",
             "predicate",

@@ -8,6 +8,35 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // Resolution casts are one `MayCast` window; a cascade's bound is an
+    // ordinary spell mana value limit.
+    (Variant, "Effect::CopyAndCast", None),
+    (Structure, "/Effect::CopyAndCast", None),
+    (Variant, "Effect::Cascade", None),
+    (Variant, "Effect::CastFromHandFree", None),
+    (Structure, "/Effect::CastFromHandFree", None),
+    (Variant, "Effect::ExileUntilNonlandCastFree", None),
+    (Structure, "/Effect::ExileUntilNonlandCastFree", None),
+    (Variant, "Effect::ExileEachLibraryTopCastFree", None),
+    (Variant, "Effect::CastLibraryTopFree", None),
+    (Variant, "Effect::MayCastExiled", None),
+    (Structure, "/Effect::MayCastExiled", None),
+    (Variant, "Effect::CastFromGraveyard", None),
+    (Structure, "/Effect::CastFromGraveyard", None),
+    (Variant, "Effect::CastExiledWithSource", None),
+    (Structure, "/Effect::CastExiledWithSource", None),
+    (Field, "max_total_mana_value", None),
+    (Field, "below", None),
+    (
+        Field,
+        "exile_instants_and_sorceries",
+        Some("exile_instead_of_graveyard"),
+    ),
+    (
+        Text,
+        "cascade mana value limit",
+        Some("spell mana value limit"),
+    ),
     (Variant, "LayerCount::ColorsAmong", None),
     (Structure, "/LayerCount::ColorsAmong", None),
     // Static amounts are `EffectValue`s read in their layer. Their leaves

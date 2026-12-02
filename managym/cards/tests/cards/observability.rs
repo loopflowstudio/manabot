@@ -72,12 +72,12 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Actor, Aggregate, AttackSize, Condition, DamageKind, DamageRecipientFilter,
-            DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue,
-            Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectProperty,
-            ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope, SpellTargetFilter,
-            TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-            TurnStep,
+            Ability, Actor, Aggregate, AttackSize, CastFrom, CastManaValue, CastWindow, Condition,
+            DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency,
+            DistinctSearchEnd, Effect, EffectValue, Except, KeywordAction, LinkedChooser,
+            LinkedExile, LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow,
+            PlayerSelector, Scope, SpellTargetFilter, TargetRelation, TargetRequirement,
+            TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
@@ -876,7 +876,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::OpponentChoosesRevealed { .. } => "Effect::OpponentChoosesRevealed",
         Effect::LoseLife { .. } => "Effect::LoseLife",
         Effect::CreateEmblem { .. } => "Effect::CreateEmblem",
-        Effect::MayCastExiled { .. } => "Effect::MayCastExiled",
+        Effect::MayCast(_) => "Effect::MayCast",
         Effect::CreateToken { .. } => "Effect::CreateToken",
         Effect::PutCounters { .. } => "Effect::PutCounters",
         Effect::PutCountersFrom { .. } => "Effect::PutCountersFrom",
@@ -913,13 +913,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::GrantPlay { .. } => "Effect::GrantPlay",
         Effect::OpponentsCastOnlyFromHand => "Effect::OpponentsCastOnlyFromHand",
         Effect::ExileLinked { .. } => "Effect::ExileLinked",
-        Effect::ExileUntilNonlandCastFree { .. } => "Effect::ExileUntilNonlandCastFree",
-        Effect::CopyAndCast { .. } => "Effect::CopyAndCast",
-        Effect::ExileEachLibraryTopCastFree => "Effect::ExileEachLibraryTopCastFree",
-        Effect::Cascade => "Effect::Cascade",
         Effect::CumulativeUpkeep { .. } => "Effect::CumulativeUpkeep",
-        Effect::CastFromHandFree { .. } => "Effect::CastFromHandFree",
-        Effect::CastFromGraveyard { .. } => "Effect::CastFromGraveyard",
         Effect::ShuffleLibrary => "Effect::ShuffleLibrary",
         Effect::ShuffleGraveyardIntoLibrary => "Effect::ShuffleGraveyardIntoLibrary",
         Effect::OwnerPutsIntoLibrary { .. } => "Effect::OwnerPutsIntoLibrary",
@@ -927,7 +921,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::SearchDistinctNames { .. } => "Effect::SearchDistinctNames",
         Effect::PlaceTargetInLibrary { .. } => "Effect::PlaceTargetInLibrary",
         Effect::MayOnceEachTurn { .. } => "Effect::MayOnceEachTurn",
-        Effect::CastLibraryTopFree => "Effect::CastLibraryTopFree",
         Effect::WhenYouDo { .. } => "Effect::WhenYouDo",
         Effect::TriggerModes { .. } => "Effect::TriggerModes",
         Effect::AttachSourceTo { .. } => "Effect::AttachSourceTo",
@@ -944,7 +937,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CopyTriggeringSpellForEach { .. } => "Effect::CopyTriggeringSpellForEach",
         Effect::ChangeTarget { .. } => "Effect::ChangeTarget",
         Effect::CounterAbility { .. } => "Effect::CounterAbility",
-        Effect::CastExiledWithSource { .. } => "Effect::CastExiledWithSource",
         Effect::AddOneColorManaValue { .. } => "Effect::AddOneColorManaValue",
         Effect::AddManaPerColor { .. } => "Effect::AddManaPerColor",
         Effect::Fight { .. } => "Effect::Fight",
@@ -954,7 +946,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 113;
+const EFFECT_VARIANTS: usize = 105;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1087,10 +1079,42 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::CreateEmblem {
             key: "emblem.vivien_reid".into(),
         },
-        Effect::MayCastExiled {
-            what: ObjectSelector::Moved,
-            if_declined: vec![Effect::gain_life(1)],
-        },
+        Effect::MayCast(CastWindow {
+            if_none_cast: vec![Effect::gain_life(1)],
+            ..CastWindow::new(CastFrom::Exiled(ObjectSelector::Moved))
+        }),
+        Effect::MayCast(
+            CastWindow {
+                mana_value: Some(CastManaValue::Below(EffectValue::BattlefieldMatching {
+                    predicate: CardPredicate::subtype("Mountain"),
+                })),
+                ..CastWindow::new(CastFrom::UntilNonland)
+            }
+            .free(),
+        ),
+        Effect::MayCast(CastWindow {
+            any_number: true,
+            ..CastWindow::new(CastFrom::EachLibraryTop).free()
+        }),
+        Effect::MayCast(CastWindow {
+            mana_value: Some(CastManaValue::TotalAtMost(6.into())),
+            any_number: true,
+            ..CastWindow::new(CastFrom::CopiesOf(ObjectSelector::Moved)).free()
+        }),
+        Effect::MayCast(CastWindow::new(CastFrom::Cascade).free()),
+        Effect::MayCast(CastWindow {
+            exile_instead_of_graveyard: true,
+            ..CastWindow::new(CastFrom::Graveyard)
+        }),
+        Effect::MayCast(CastWindow {
+            predicate: CardPredicate::card_type(CardType::Instant),
+            ..CastWindow::new(CastFrom::Hand).free()
+        }),
+        Effect::MayCast(CastWindow::new(CastFrom::LibraryTop).free()),
+        Effect::MayCast(CastWindow {
+            predicate: CardPredicate::subtype("Ally"),
+            ..CastWindow::new(CastFrom::ExiledWithSource)
+        }),
         Effect::create_tokens("token.clue", value()),
         Effect::gain_life(value()),
         Effect::Repeat {
@@ -1178,35 +1202,8 @@ fn effect_witnesses() -> Vec<Effect> {
             grant: LinkedGrant::FlashAnyMana,
             target: TargetSpec::Opponent,
         },
-        Effect::ExileUntilNonlandCastFree {
-            below: EffectValue::BattlefieldMatching {
-                predicate: CardPredicate {
-                    subtype: Some("Mountain".into()),
-                    ..Default::default()
-                },
-            },
-        },
-        Effect::ExileEachLibraryTopCastFree,
-        Effect::CopyAndCast {
-            what: ObjectSelector::Moved,
-            max_total_mana_value: 6,
-        },
-        Effect::Cascade,
         Effect::CumulativeUpkeep {
             each: ManaCost::parse("{1}"),
-        },
-        Effect::CastFromGraveyard {
-            predicate: CardPredicate::default(),
-            exile_instants_and_sorceries: true,
-        },
-        Effect::CastFromHandFree {
-            predicate: CardPredicate {
-                none_of: vec![
-                    CardPredicate::card_type(CardType::Creature),
-                    CardPredicate::card_type(CardType::Land),
-                ],
-                ..Default::default()
-            },
         },
         Effect::ShuffleLibrary,
         Effect::ShuffleGraveyardIntoLibrary,
@@ -1240,7 +1237,6 @@ fn effect_witnesses() -> Vec<Effect> {
             second_from_top: true,
         },
         Effect::MayOnceEachTurn { effects: draw() },
-        Effect::CastLibraryTopFree,
         Effect::WhenYouDo {
             x: None,
             effects: draw(),
@@ -1327,9 +1323,6 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::CopyTriggeringObject,
         Effect::CopyTriggeringSpellForEach {
             each: ObjectSelector::each_other_you_control(CardPredicate::creature()),
-        },
-        Effect::CastExiledWithSource {
-            predicate: CardPredicate::subtype("Ally"),
         },
         Effect::ChangeTarget {
             may_keep: false,
@@ -2463,8 +2456,8 @@ fn spell(effects: Vec<Effect>) -> ObjectDefinition {
 
 #[test]
 fn every_effect_variant_reaches_the_learning_tokens() {
+    // `MayCast` has one witness for each place its window finds cards.
     let witnesses = effect_witnesses();
-    assert_eq!(witnesses.len(), EFFECT_VARIANTS);
     let mut names = witnesses.iter().map(effect_token).collect::<Vec<_>>();
     names.sort_unstable();
     names.dedup();

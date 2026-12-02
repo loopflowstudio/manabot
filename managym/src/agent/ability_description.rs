@@ -5,11 +5,11 @@
 use crate::cards::content_pack::default_content_pack;
 use crate::state::{
     ability::{
-        Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
-        DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, EntryCounters,
-        Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector,
-        PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec, TriggerCondition,
-        TriggerRule, TriggerSubject, TurnStep,
+        Ability, Actor, AttackSize, CastFrom, CastManaValue, CastWindow, Condition, DamageKind,
+        DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd,
+        Effect, EffectValue, EntryCounters, Except, KeywordAction, LinkedChooser, LinkedExile,
+        LinkedGrant, ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter,
+        TargetSpec, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -1750,6 +1750,80 @@ pub(crate) fn token_creation_description(
 
 /// Exhaustive matching makes new effect vocabulary require a human description.
 /// The internal target-clause cursor is not itself an effect a person chooses.
+/// "You may cast ..." as one sentence group: how the cards are found, which
+/// spells may be cast and on what terms, then what happens without a cast.
+fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> String {
+    let spell = predicate_description(&window.predicate, "spell");
+    let (found, cards) = match &window.from {
+        CastFrom::Hand => (String::new(), format!("a {spell} from your hand")),
+        CastFrom::Graveyard => (String::new(), format!("a {spell} from your graveyard")),
+        CastFrom::Exiled(what) => (String::new(), selector_description(triggering, what)),
+        CastFrom::CopiesOf(what) => (
+            format!("Copy {} in exile. ", selector_description(triggering, what)),
+            "a copy".into(),
+        ),
+        CastFrom::ExiledWithSource => (
+            String::new(),
+            format!("a {spell} from among cards you own exiled with this"),
+        ),
+        CastFrom::LibraryTop => ("Look at the top card of your library. ".into(), "it".into()),
+        CastFrom::EachLibraryTop => ("Exile the top card of each library. ".into(), "a spell from among those cards".into()),
+        CastFrom::UntilNonland => (
+            "Exile cards from the top of your library until you exile a nonland card. ".into(),
+            "that card".into(),
+        ),
+        CastFrom::Cascade => (
+            "Cascade: exile cards from the top of your library until you exile a nonland card that costs less. ".into(),
+            "it".into(),
+        ),
+    };
+    let cards = if window.any_number {
+        format!(
+            "any number of spells from among {}",
+            match &window.from {
+                CastFrom::CopiesOf(_) => "the copies",
+                _ => "those cards",
+            }
+        )
+    } else {
+        cards
+    };
+    let bound = match &window.mana_value {
+        Some(CastManaValue::Below(value)) => {
+            format!(
+                " with mana value less than {}",
+                value_description(triggering, value)
+            )
+        }
+        Some(CastManaValue::TotalAtMost(value)) => format!(
+            " with total mana value {} or less",
+            value_description(triggering, value)
+        ),
+        None => String::new(),
+    };
+    let free = match (window.free, window.any_number) {
+        (false, _) => "",
+        (true, false) => " without paying its mana cost",
+        (true, true) => " without paying their mana costs",
+    };
+    let mut text = format!("{found}You may cast {cards}{bound}{free}");
+    if window.exile_instead_of_graveyard {
+        text += ". If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead";
+    }
+    if !window.if_none_cast.is_empty() {
+        text += &format!(
+            ". If you don't, {}",
+            effects_description_in(triggering, &window.if_none_cast)
+        );
+    }
+    match window.from {
+        CastFrom::UntilNonland => text += ". If you don't cast it this way, put it into your hand",
+        CastFrom::Cascade => text += ". Put the exiled cards on the bottom in a random order",
+        _ => {}
+    }
+    text
+}
+
 fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String> {
     use Effect::*;
     Some(match effect {
@@ -1838,10 +1912,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         OpponentsCastOnlyFromHand => "Until your next turn, your opponents can't cast spells from anywhere other than their hands".to_string(),
         ExileLinked { chooser, zone, predicate, up_to, grant, target } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::TargetPlayer => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, target_description(target), match grant { LinkedGrant::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", LinkedGrant::FlashAnyMana => "during your turn, you may cast it as though it had flash, spending mana of any type", LinkedGrant::AnyMana { .. } => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
         CumulativeUpkeep { each } => format!("Sacrifice this unless you pay {} for each age counter on it", cost_description(each)),
-        CopyAndCast { what, max_total_mana_value } => format!("Copy {} in exile; you may cast copies with total mana value {max_total_mana_value} or less without paying their mana costs", selector_description(triggering, what)),
-        ExileEachLibraryTopCastFree => "Exile the top card of each library. You may cast any number of spells from among those cards without paying their mana costs".into(),
-        Cascade => "Cascade: exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order".into(),
-        ExileUntilNonlandCastFree { below } => format!("Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if its mana value is less than {}. If you don't cast it this way, put it into your hand", value_description(triggering, below)),
+        MayCast(window) => cast_window_description(triggering, window),
         TriggerModes { modes, min, up_to, unchosen } => format!(
             "Choose {} — {}",
             match (min, up_to, unchosen) {
@@ -1885,8 +1956,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         GainControl { player, what, duration } => format!("{} gains control of {}{}", player_description(player), selector_description(triggering, what), match duration { EffectDuration::EndOfTurn => " until end of turn", _ => "" }),
         CopyTriggeringObject => "Copy it. You may choose new targets for the copy".into(),
         CopyTriggeringSpellForEach { each } => format!("Copy that spell for {} it could target. Each copy targets a different one of them", selector_description(triggering, each)),
-        CastFromGraveyard { predicate, exile_instants_and_sorceries } => format!("You may cast a {} from your graveyard.{}", predicate_description(predicate, "spell"), if *exile_instants_and_sorceries { " Exile an instant or sorcery cast this way if it would go to your graveyard." } else { "" }),
-        CastExiledWithSource { predicate } => format!("You may cast a {} from among cards you own exiled with this", predicate_description(predicate, "spell")),
         ChangeTarget { target, may_keep } => {
             if *may_keep {
                 format!("You may choose new targets for {}", target_description(target))
@@ -1925,8 +1994,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         RestoreController(_) => return None,
         EachPlayerKeepsCreatures { max_total_power } => format!("Each player chooses any number of creatures they control with total power {max_total_power} or less, then sacrifices all other creatures they control"),
         EachPlayerSacrifices { predicate, count } => format!("Each player sacrifices {count} of their choice ({})", predicate_description(predicate, "permanent")),
-        CastLibraryTopFree => "Look at the top card of your library. You may cast it without paying its mana cost".into(),
-        CastFromHandFree { predicate } => format!("You may cast a {} from your hand without paying its mana cost", predicate_description(predicate, "spell")),
         ShuffleGraveyardIntoLibrary => "Shuffle your graveyard into your library".to_string(),
         Reveal { what } => format!("Reveal {}", selector_description(triggering, what)),
         RevealUntil { predicate, to } => format!(
@@ -1967,7 +2034,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         DrawCards { who: PlayerSelector::You, count } => format!("Draw {} cards", value_description(triggering, count)),
         DrawCards { who, count } => format!("{} draws {} cards", player_description(who), value_description(triggering, count)),
         LoseLife { player, amount } => format!("{} loses {} life",player_description(player),value_description(triggering, amount)),
-        MayCastExiled { what, if_declined } => format!("You may cast {}. If you don't, {}", selector_description(triggering, what), effects_description_in(triggering, if_declined)),
         CreateEmblem { key } => {
             let pack = default_content_pack();
             let emblem = pack.emblem_id(key).and_then(|id| pack.definition(id)).expect("registered emblem");

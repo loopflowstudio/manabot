@@ -1,4 +1,5 @@
 //! The Hobbit cards, expressed in the engine's shared rules vocabulary.
+use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, PlayWindow,
@@ -145,10 +146,11 @@ fn bilbo_thief_in_the_night() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: vec![Effect::CastFromGraveyard {
+                effects: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate {card_types_any: vec![CardType::Artifact, CardType::Instant, CardType::Sorcery], ..Default::default()},
-                    exile_instants_and_sorceries: true
-                }]
+                    exile_instead_of_graveyard: true,
+                    ..CastWindow::new(CastFrom::Graveyard)
+                })]
             }],
             text_box: "Spells you cast from anywhere other than your hand cost {1} less to cast.\nWhenever Bilbo attacks, you may cast an artifact, instant, or sorcery spell from your graveyard. If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead.".into(),
             ..Default::default()

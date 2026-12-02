@@ -9,8 +9,8 @@ use crate::{
     flow::{
         cast_permission::PlayGrant,
         decision::{
-            Decision, EffectFrame, FrameCompletion, ResolutionCastOffer, ResolutionTarget,
-            TargetIteration,
+            CastOffer, Decision, EffectFrame, FrameCompletion, Leftover, OfferedCards,
+            ResolutionTarget, TargetIteration,
         },
         event::GameEvent,
         game::Game,
@@ -21,14 +21,13 @@ use crate::{
         },
         statics::Asker,
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
-        turn::OnceEachTurnKey,
     },
     state::{
         ability::{
-            effect_target_requirements, Condition, DelayedEvent, DelayedExpiry, DelayedFrequency,
-            Effect, EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
-            ObjectSelector, PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec,
-            TriggerRule,
+            effect_target_requirements, CastFrom, CastManaValue, CastWindow, Condition,
+            DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, LibraryEnd,
+            LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector, PlayerSelector,
+            PropertyValue, Scope, TargetRequirement, TargetSpec, TriggerRule,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
@@ -2221,64 +2220,7 @@ impl Game {
                     .is_empty())
                 .then_some(decision)
             }
-            Effect::CastFromGraveyard {
-                predicate,
-                exile_instants_and_sorceries,
-            } => {
-                let decision = Decision::CastDuringResolution {
-                    player: frame.controller,
-                    paid: true,
-                    spends: None,
-                    offer: ResolutionCastOffer::Graveyard {
-                        predicate: predicate.clone(),
-                        exile_instants_and_sorceries: *exile_instants_and_sorceries,
-                    },
-                };
-                (!self.resolution_cast_candidates(&decision).is_empty()).then_some(decision)
-            }
-            Effect::CastFromHandFree { predicate } => {
-                let decision = Decision::CastDuringResolution {
-                    player: frame.controller,
-                    paid: false,
-                    offer: ResolutionCastOffer::Hand {
-                        predicate: predicate.clone(),
-                    },
-                    spends: None,
-                };
-                (!self.resolution_cast_candidates(&decision).is_empty()).then_some(decision)
-            }
-            Effect::ExileUntilNonlandCastFree { below } => {
-                let player = frame.controller;
-                let mut nonland = None;
-                while let Some(&top) = self
-                    .state
-                    .zones
-                    .zone_objects(ZoneType::Library, player)
-                    .last()
-                {
-                    let top = self.move_object(top, ZoneType::Exile);
-                    if !self.state[top].types.is_land() {
-                        nonland = Some(top);
-                        break;
-                    }
-                }
-                let object_id = nonland?;
-                let below = self.effect_value(below, frame);
-                let decision = Decision::CastDuringResolution {
-                    player,
-                    paid: false,
-                    offer: ResolutionCastOffer::Exiled {
-                        object: object_id,
-                        below,
-                    },
-                    spends: None,
-                };
-                if !self.resolution_cast_candidates(&decision).is_empty() {
-                    return Some(decision);
-                }
-                self.reveal_object_to_hand(object_id, player, ZoneEntry::default());
-                None
-            }
+            Effect::MayCast(window) => self.open_cast_window(window, frame),
             Effect::CumulativeUpkeep { each } => {
                 let ages = self
                     .source_permanent_id(frame)
@@ -2291,98 +2233,6 @@ impl Game {
                     Vec::new(),
                     vec![Effect::sacrifice_this()],
                 )))
-            }
-            Effect::ExileEachLibraryTopCastFree => {
-                let mut objects = Vec::new();
-                for owner in [PlayerId(0), PlayerId(1)] {
-                    if let Some(card) = self.library_top_card(owner) {
-                        objects.push(self.move_object(self.state.object_of(card), ZoneType::Exile));
-                    }
-                }
-                let decision = Decision::CastDuringResolution {
-                    player: frame.controller,
-                    offer: ResolutionCastOffer::AmongExiled {
-                        objects,
-                        budget: None,
-                    },
-                    paid: false,
-                    spends: None,
-                };
-                (!self.resolution_cast_candidates(&decision).is_empty()).then_some(decision)
-            }
-            Effect::CopyAndCast {
-                what,
-                max_total_mana_value,
-            } => {
-                let mut objects = Vec::new();
-                for object in self.select(what, frame) {
-                    if self.state.zones.zone_of(object) == Some(ZoneType::Exile)
-                        && self.state[object].is_card()
-                    {
-                        let id = self.state.id_gen_mut().next_id();
-                        objects.push(self.create_spell_copy(
-                            self.state[object].clone(),
-                            id,
-                            frame.controller,
-                            ZoneType::Exile,
-                        ));
-                    }
-                }
-                let decision = Decision::CastDuringResolution {
-                    player: frame.controller,
-                    offer: ResolutionCastOffer::AmongExiled {
-                        objects,
-                        budget: Some(*max_total_mana_value),
-                    },
-                    paid: false,
-                    spends: None,
-                };
-                (!self.resolution_cast_candidates(&decision).is_empty()).then_some(decision)
-            }
-            Effect::Cascade => {
-                let player = frame.controller;
-                // CR 702.85a / CR 608.2h: if the spell with cascade left the stack
-                // before the trigger resolves, use its last known mana value there.
-                let below = frame.source().map_or(0, |object_id| {
-                    self.spell_info(object_id)
-                        .map(|spell| spell.mana_value)
-                        .or_else(|| {
-                            self.object_lki(object_id)
-                                .map(|lki| lki.battlefield.mana_value)
-                        })
-                        .unwrap_or_else(|| self.object_mana_value(object_id))
-                });
-                let mut exiled = Vec::new();
-                let mut hit = None;
-                while let Some(&top) = self
-                    .state
-                    .zones
-                    .zone_objects(ZoneType::Library, player)
-                    .last()
-                {
-                    let top = self.move_object(top, ZoneType::Exile);
-                    exiled.push(top);
-                    if !self.state[top].types.is_land() && self.object_mana_value(top) < below {
-                        hit = Some(top);
-                        break;
-                    }
-                }
-                let decision = hit
-                    .map(|object_id| Decision::CastDuringResolution {
-                        player,
-                        paid: false,
-                        offer: ResolutionCastOffer::Cascade {
-                            object: object_id,
-                            exiled: exiled.clone(),
-                            below,
-                        },
-                        spends: None,
-                    })
-                    .filter(|decision| !self.resolution_cast_candidates(decision).is_empty());
-                if decision.is_none() {
-                    self.put_exiled_on_bottom_in_random_order(exiled);
-                }
-                decision
             }
             Effect::Reveal { what } => {
                 let objects = self.select(what, frame);
@@ -2764,24 +2614,6 @@ impl Game {
                 )
                 .decision(),
             ),
-            Effect::MayCastExiled { what, if_declined } => {
-                let decision = Decision::CastDuringResolution {
-                    player: frame.controller,
-                    paid: true,
-                    spends: None,
-                    offer: ResolutionCastOffer::ChooseExiled {
-                        objects: self.select(what, frame),
-                        if_declined: if_declined.clone(),
-                    },
-                };
-                if self.resolution_cast_candidates(&decision).is_empty() {
-                    frame.prepend_effects(if_declined.iter().cloned());
-                    None
-                } else {
-                    Some(decision)
-                }
-            }
-            Effect::CastLibraryTopFree => self.library_top_free_cast(frame.controller, None),
             Effect::WhenYouDo { x, effects } => {
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));
                 // A spell's reflexive trigger has its card as its source.
@@ -2810,8 +2642,12 @@ impl Game {
                     return None;
                 }
                 // An option that is itself a free cast is spent by casting.
-                if let [Effect::CastLibraryTopFree] = effects.as_slice() {
-                    return self.library_top_free_cast(frame.controller, Some(key));
+                if let [Effect::MayCast(window)] = effects.as_slice() {
+                    let mut decision = self.open_cast_window(window, frame)?;
+                    if let Decision::CastDuringResolution { spends, .. } = &mut decision {
+                        *spends = Some(key);
+                    }
+                    return Some(decision);
                 }
                 let mut payment = PaymentProgress::new(
                     frame.controller,
@@ -3430,19 +3266,6 @@ impl Game {
                 frame.batch = Some(self.event_batch(binding, events));
                 None
             }
-            Effect::CastExiledWithSource { predicate } => {
-                let source = self.linked_ability_source(frame)?;
-                let decision = Decision::CastDuringResolution {
-                    player: frame.controller,
-                    paid: true,
-                    offer: ResolutionCastOffer::ExiledWith {
-                        source,
-                        predicate: predicate.clone(),
-                    },
-                    spends: None,
-                };
-                (!self.resolution_cast_candidates(&decision).is_empty()).then_some(decision)
-            }
             Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => {
                 frame.prepend_effects(
                     self.current_mana_output(
@@ -3496,26 +3319,142 @@ impl Game {
         }
     }
 
-    /// `player` looks at their library's top card and may cast it for free.
-    fn library_top_free_cast(
+    /// Begin a resolution cast window: gather its cards, freeze its bounds
+    /// (CR 608.2h) and offer them. With nothing castable the window closes
+    /// at once.
+    fn open_cast_window(
+        &mut self,
+        window: &CastWindow,
+        frame: &mut EffectFrame,
+    ) -> Option<Decision> {
+        let player = frame.controller;
+        let mut leftover = Leftover::Stay;
+        let mut below = None;
+        let cards = match &window.from {
+            CastFrom::Hand => OfferedCards::Zone(ZoneType::Hand),
+            CastFrom::Graveyard => OfferedCards::Zone(ZoneType::Graveyard),
+            CastFrom::Exiled(what) => OfferedCards::Exiled(self.select(what, frame)),
+            CastFrom::CopiesOf(what) => {
+                let mut copies = Vec::new();
+                for object in self.select(what, frame) {
+                    if self.state.zones.zone_of(object) == Some(ZoneType::Exile)
+                        && self.state[object].is_card()
+                    {
+                        let id = self.state.id_gen_mut().next_id();
+                        copies.push(self.create_spell_copy(
+                            self.state[object].clone(),
+                            id,
+                            player,
+                            ZoneType::Exile,
+                        ));
+                    }
+                }
+                OfferedCards::Exiled(copies)
+            }
+            CastFrom::ExiledWithSource => {
+                OfferedCards::ExiledWith(self.linked_ability_source(frame)?)
+            }
+            CastFrom::LibraryTop => {
+                let object = *self
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Library, player)
+                    .last()?;
+                // Even declining this offer leaves evidence about the next draw.
+                self.state.library_order_pins_mut(player).insert(object);
+                OfferedCards::LibraryTop(object)
+            }
+            CastFrom::EachLibraryTop => {
+                let mut objects = Vec::new();
+                for owner in [PlayerId(0), PlayerId(1)] {
+                    if let Some(card) = self.library_top_card(owner) {
+                        objects.push(self.move_object(self.state.object_of(card), ZoneType::Exile));
+                    }
+                }
+                OfferedCards::Exiled(objects)
+            }
+            CastFrom::UntilNonland => {
+                let hit = self
+                    .exile_until(player, |game, top| !game.state[top].types.is_land())
+                    .1?;
+                leftover = Leftover::Hand;
+                OfferedCards::Exiled(vec![hit])
+            }
+            CastFrom::Cascade => {
+                // CR 702.85a / CR 608.2h: if the spell with cascade left the stack
+                // before the trigger resolves, use its last known mana value there.
+                let source_value = i32::from(frame.source().map_or(0, |object_id| {
+                    self.spell_info(object_id)
+                        .map(|spell| spell.mana_value)
+                        .or_else(|| {
+                            self.object_lki(object_id)
+                                .map(|lki| lki.battlefield.mana_value)
+                        })
+                        .unwrap_or_else(|| self.object_mana_value(object_id))
+                }));
+                let (exiled, hit) = self.exile_until(player, |game, top| {
+                    !game.state[top].types.is_land()
+                        && i32::from(game.object_mana_value(top)) < source_value
+                });
+                below = Some(source_value);
+                leftover = Leftover::Bottom(exiled);
+                OfferedCards::Exiled(hit.into_iter().collect())
+            }
+        };
+        let mut budget = None;
+        match &window.mana_value {
+            Some(CastManaValue::Below(value)) => below = Some(self.effect_value(value, frame)),
+            Some(CastManaValue::TotalAtMost(value)) => {
+                budget = Some(self.effect_value(value, frame))
+            }
+            None => {}
+        }
+        let decision = Decision::CastDuringResolution {
+            player,
+            offer: CastOffer {
+                cards,
+                predicate: window.predicate.clone(),
+                below,
+                budget,
+                remaining: (!window.any_number).then_some(1),
+                free: window.free,
+                exile_instead_of_graveyard: window.exile_instead_of_graveyard,
+                if_none_cast: window.if_none_cast.clone(),
+                leftover,
+            },
+            spends: None,
+        };
+        if !self.resolution_cast_candidates(&decision).is_empty() {
+            return Some(decision);
+        }
+        let Decision::CastDuringResolution { offer, .. } = decision else {
+            unreachable!()
+        };
+        self.close_cast_window(offer, frame);
+        None
+    }
+
+    /// Exile cards from the top of `player`'s library until one satisfies
+    /// `hit`. Returns every card exiled, in order, and the hit.
+    fn exile_until(
         &mut self,
         player: PlayerId,
-        spends: Option<OnceEachTurnKey>,
-    ) -> Option<Decision> {
-        let object = *self
+        hit: impl Fn(&Self, ObjectId) -> bool,
+    ) -> (Vec<ObjectId>, Option<ObjectId>) {
+        let mut exiled = Vec::new();
+        while let Some(&top) = self
             .state
             .zones
             .zone_objects(ZoneType::Library, player)
-            .last()?;
-        // Even declining this offer leaves evidence about the next draw.
-        self.state.library_order_pins_mut(player).insert(object);
-        let decision = Decision::CastDuringResolution {
-            player,
-            paid: false,
-            offer: ResolutionCastOffer::LibraryTop { object },
-            spends,
-        };
-        (!self.resolution_cast_candidates(&decision).is_empty()).then_some(decision)
+            .last()
+        {
+            let top = self.move_object(top, ZoneType::Exile);
+            exiled.push(top);
+            if hit(self, top) {
+                return (exiled, Some(top));
+            }
+        }
+        (exiled, None)
     }
 
     // -----------------------------------------------------------------------

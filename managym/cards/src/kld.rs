@@ -3,6 +3,7 @@ use managym_state::ability::{
     Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Scope,
     TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
+use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
     PrintedCharacteristics, StaticAbility,
@@ -229,13 +230,13 @@ fn chandra_torch_of_defiance() -> CardDefinition {
                     1,
                     vec![
                         Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
-                        Effect::MayCastExiled {
-                            what: ObjectSelector::Moved,
-                            if_declined: vec![Effect::DealDamageToPlayer {
+                        Effect::MayCast(CastWindow {
+                            if_none_cast: vec![Effect::DealDamageToPlayer {
                                 player: managym_state::ability::PlayerSelector::EachOpponent,
                                 amount: 2.into(),
                             }],
-                        },
+                            ..CastWindow::new(CastFrom::Exiled(ObjectSelector::Moved))
+                        }),
                     ],
                 ),
                 loyalty(1, vec![Effect::add_mana(Mana::parse("RR"))]),

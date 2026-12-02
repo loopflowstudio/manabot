@@ -514,54 +514,86 @@ impl EffectFrame {
     }
 }
 
-/// Where a `CastDuringResolution` decision's candidates come from.
+/// A `CastDuringResolution` window, frozen when its instruction begins (CR
+/// 608.2h): the offer and every continuation after a cast read this record.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum ResolutionCastOffer {
-    Graveyard {
-        predicate: CardPredicate,
-        exile_instants_and_sorceries: bool,
-    },
-    /// Spells in the deciding player's hand matching `predicate`, read when
-    /// offered (Yue, the Moon Spirit).
-    Hand { predicate: CardPredicate },
-    /// One exiled card, put into its owner's hand if not cast (Solstice
-    /// Revelations).
-    Exiled {
-        #[serde(rename = "card")]
-        object: ObjectId,
-        below: i32,
-    },
-    ChooseExiled {
-        #[serde(serialize_with = "crate::state::game_object::exact")]
-        objects: Vec<ObjectId>,
-        if_declined: Vec<Effect>,
-    },
+pub struct CastOffer {
+    pub cards: OfferedCards,
+    /// Which spells qualify, read as each is offered.
+    pub predicate: CardPredicate,
+    /// Each spell's mana value is less than this.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub below: Option<i32>,
+    /// The total mana value still available to spells cast this way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub budget: Option<i32>,
+    /// Spells still castable this way; absent for any number.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remaining: Option<u8>,
+    /// Cast without paying their mana costs (CR 118.9).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub free: bool,
+    /// An instant or sorcery cast this way is exiled instead of going to
+    /// its owner's graveyard.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exile_instead_of_graveyard: bool,
+    /// Instructions that run if the window closes with nothing cast. A
+    /// cast clears them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub if_none_cast: Vec<Effect>,
+    /// Where offered exiled cards not cast go when the window closes.
+    #[serde(skip_serializing_if = "Leftover::is_stay")]
+    pub leftover: Leftover,
+}
+
+/// Where a [`CastOffer`]'s candidates come from.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum OfferedCards {
+    /// The deciding player's hand or graveyard.
+    Zone(ZoneType),
+    /// Exact appearances in exile.
+    Exiled(#[serde(serialize_with = "crate::state::game_object::exact")] Vec<ObjectId>),
     /// The top card of the deciding player's library, which they have looked
-    /// at and which stays there if not cast (Planetarium of Wan Shi Tong).
-    LibraryTop {
-        #[serde(rename = "card")]
-        object: ObjectId,
-    },
-    /// Cards matching `predicate` the deciding player owns that are exiled
-    /// with the exact linked `source` (Boiling Rock Rioter, CR 607).
-    ExiledWith {
-        source: crate::state::ability::LinkedAbilitySource,
-        predicate: CardPredicate,
-    },
-    /// Exact appearances exiled together, cast in the chooser's order.
-    AmongExiled {
-        objects: Vec<ObjectId>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        budget: Option<u8>,
-    },
-    /// Cascade's hit `card`, among every card the cascade `exiled`; those not
-    /// cast go on the bottom of the library in a random order.
-    Cascade {
-        #[serde(rename = "card")]
-        object: ObjectId,
-        exiled: Vec<ObjectId>,
-        below: u8,
-    },
+    /// at and which stays there if not cast.
+    LibraryTop(ObjectId),
+    /// Cards the deciding player owns exiled with the exact linked `source`
+    /// (CR 607).
+    ExiledWith(crate::state::ability::LinkedAbilitySource),
+}
+
+/// What happens to offered exiled cards that were not cast.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub enum Leftover {
+    #[default]
+    Stay,
+    /// Each offered card still in exile goes to its owner's hand.
+    Hand,
+    /// These cards, those still in exile, go on the bottom of their owner's
+    /// library in a random order (cascade, CR 702.85a).
+    Bottom(Vec<ObjectId>),
+}
+
+impl CastOffer {
+    /// One spell from `cards`, paying its costs, with no further bound.
+    pub fn new(cards: OfferedCards) -> Self {
+        Self {
+            cards,
+            predicate: CardPredicate::default(),
+            below: None,
+            budget: None,
+            remaining: Some(1),
+            free: false,
+            exile_instead_of_graveyard: false,
+            if_none_cast: Vec::new(),
+            leftover: Leftover::Stay,
+        }
+    }
+}
+
+impl Leftover {
+    pub fn is_stay(&self) -> bool {
+        *self == Self::Stay
+    }
 }
 
 /// The operation completed by a mana payment. It owns its saved caller;
@@ -932,11 +964,7 @@ pub enum Decision {
     /// decline. Timing and zone permissions don't apply.
     CastDuringResolution {
         player: PlayerId,
-        offer: ResolutionCastOffer,
-        /// The caster pays the spell's costs ("you may cast"); otherwise it
-        /// is cast without paying its mana cost.
-        #[serde(skip_serializing_if = "std::ops::Not::not", default)]
-        paid: bool,
+        offer: CastOffer,
         /// The once-each-turn option `(exact source, printed face, ability index)` casting
         /// spends ("Do this only once each turn"); declining keeps it.
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -1076,7 +1104,11 @@ impl Decision {
             } => Some((*player, object_ids)),
             Self::CastDuringResolution {
                 player,
-                offer: ResolutionCastOffer::LibraryTop { object },
+                offer:
+                    CastOffer {
+                        cards: OfferedCards::LibraryTop(object),
+                        ..
+                    },
                 ..
             } => Some((*player, std::slice::from_ref(object))),
             Self::ChoosePaymentX { .. }
@@ -1649,25 +1681,15 @@ impl Game {
                     FrameCompletion::Paid { player, payment } => {
                         self.commit_spell_payment(player, payment);
                         if let Some(caller) = self.state.cast_caller_mut().take() {
-                            let caller = *caller;
-                            match &caller.decision {
-                                Decision::CastDuringResolution {
-                                    offer: ResolutionCastOffer::AmongExiled { .. },
-                                    ..
-                                } if !self
-                                    .resolution_cast_candidates(&caller.decision)
-                                    .is_empty() =>
-                                {
-                                    *self.state.suspended_decision_mut() = Some(caller);
-                                    return Ok(());
-                                }
-                                Decision::CastDuringResolution {
-                                    offer: ResolutionCastOffer::Cascade { exiled, .. },
-                                    ..
-                                } => {
-                                    self.put_exiled_on_bottom_in_random_order(exiled.clone());
-                                }
-                                _ => {}
+                            let mut caller = *caller;
+                            // The window stays open while it allows another
+                            // cast and offers a candidate.
+                            if !self.resolution_cast_candidates(&caller.decision).is_empty() {
+                                *self.state.suspended_decision_mut() = Some(caller);
+                                return Ok(());
+                            }
+                            if let Decision::CastDuringResolution { offer, .. } = caller.decision {
+                                self.close_cast_window(offer, &mut caller.frame);
                             }
                             frame = caller.frame;
                             continue;
@@ -3763,19 +3785,22 @@ impl Game {
                     .cast_authority()
                     .and_then(|authority| self.cast_choices(player, object_id, profile, authority))
                     .expect("cast decision");
-                if let Decision::CastDuringResolution {
-                    offer: ResolutionCastOffer::AmongExiled { objects, budget },
-                    ..
-                } = &mut suspended.decision
-                {
-                    objects.retain(|object| *object != object_id);
-                    if let Some(remaining) = budget {
-                        *remaining -= cast
-                            .spell(&self.state[object_id])
-                            .mana_cost
-                            .as_ref()
-                            .map_or(0, |mana| mana.mana_value);
+                if let Decision::CastDuringResolution { offer, .. } = &mut suspended.decision {
+                    if let OfferedCards::Exiled(objects) = &mut offer.cards {
+                        objects.retain(|object| *object != object_id);
                     }
+                    if let Some(budget) = &mut offer.budget {
+                        *budget -= i32::from(
+                            cast.spell(&self.state[object_id])
+                                .mana_cost
+                                .as_ref()
+                                .map_or(0, |mana| mana.mana_value),
+                        );
+                    }
+                    if let Some(remaining) = &mut offer.remaining {
+                        *remaining -= 1;
+                    }
+                    offer.if_none_cast.clear();
                 }
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
                 self.begin_cast(player, object_id, cast)
@@ -3818,22 +3843,16 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (Decision::CastDuringResolution { player, offer, .. }, Action::Decline { .. }) => {
-                match offer {
-                    ResolutionCastOffer::ChooseExiled { if_declined, .. } => {
-                        suspended.frame.prepend_effects(if_declined.iter().cloned())
-                    }
-                    ResolutionCastOffer::Exiled {
-                        object: object_id, ..
-                    } => {
-                        self.reveal_object_to_hand(*object_id, *player, ZoneEntry::default());
-                    }
-                    ResolutionCastOffer::Cascade { exiled, .. } => {
-                        self.put_exiled_on_bottom_in_random_order(exiled.clone());
-                    }
-                    _ => {}
-                }
-                self.run_frame(suspended.frame);
+            (Decision::CastDuringResolution { .. }, Action::Decline { .. }) => {
+                let SuspendedResolution {
+                    decision: Decision::CastDuringResolution { offer, .. },
+                    mut frame,
+                } = suspended
+                else {
+                    unreachable!()
+                };
+                self.close_cast_window(offer, &mut frame);
+                self.run_frame(frame);
                 Ok(())
             }
             (
@@ -4333,54 +4352,35 @@ impl Game {
         &self,
         decision: &Decision,
     ) -> Vec<(ObjectId, SpellProfile)> {
-        let Decision::CastDuringResolution {
-            player,
-            offer,
-            paid,
-            ..
-        } = decision
-        else {
+        let Decision::CastDuringResolution { player, offer, .. } = decision else {
             return Vec::new();
         };
         // Casting from exile or a library is casting from outside the hand
         // (Drannith Magistrate).
-        if self.nonmana_priority_locked(*player)
-            || (!matches!(offer, ResolutionCastOffer::Hand { .. })
+        if offer.remaining == Some(0)
+            || self.nonmana_priority_locked(*player)
+            || (offer.cards != OfferedCards::Zone(ZoneType::Hand)
                 && self.casts_only_from_hand(*player))
         {
             return Vec::new();
         }
-        let mut objects: Vec<ObjectId> = match offer {
-            ResolutionCastOffer::Graveyard { .. } => self
+        let mut objects: Vec<ObjectId> = match &offer.cards {
+            OfferedCards::Zone(zone) => self
                 .state
-                .zone_cards(ZoneType::Graveyard, *player)
+                .zone_cards(*zone, *player)
                 .map(|card| self.state.object_of(card))
                 .collect(),
-            ResolutionCastOffer::Hand { .. } => self
-                .state
-                .zone_cards(ZoneType::Hand, *player)
-                .map(|card| self.state.object_of(card))
-                .collect(),
-            ResolutionCastOffer::ChooseExiled { objects, .. }
-            | ResolutionCastOffer::AmongExiled { objects, .. } => objects
+            OfferedCards::Exiled(objects) => objects
                 .iter()
                 .copied()
                 .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile))
                 .collect(),
-            ResolutionCastOffer::Exiled { object, .. }
-            | ResolutionCastOffer::Cascade { object, .. } => self
-                .state
-                .zones
-                .contains(*object, ZoneType::Exile, *player)
-                .then_some(*object)
-                .into_iter()
-                .collect(),
-            ResolutionCastOffer::ExiledWith { source, .. } => self
+            OfferedCards::ExiledWith(source) => self
                 .state
                 .exiled_with(*source)
                 .filter(|object| self.state.zones.contains(*object, ZoneType::Exile, *player))
                 .collect(),
-            ResolutionCastOffer::LibraryTop { object } => self
+            OfferedCards::LibraryTop(object) => self
                 .library_top_card(*player)
                 .map(|card| self.state.object_of(card))
                 .filter(|top| top == object)
@@ -4402,34 +4402,17 @@ impl Game {
             let definition = &self.state[object];
             for profile in definition.spell_profiles() {
                 let cast = self
-                    .cast_choices(
-                        *player,
-                        object,
-                        profile,
-                        CastAuthority::Resolution { offer, paid: *paid },
-                    )
+                    .cast_choices(*player, object, profile, CastAuthority::Resolution(offer))
                     .expect("an offered card's own profile");
                 let spell = cast.spell(definition);
                 if !spell.types.is_castable() {
                     continue;
                 }
-                let mana_value = spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
-                let eligible = match offer {
-                    ResolutionCastOffer::Graveyard { predicate, .. }
-                    | ResolutionCastOffer::Hand { predicate }
-                    | ResolutionCastOffer::ExiledWith { predicate, .. } => {
-                        cast.matches_spell(self, object, predicate, Asker::SourceNotKept)
-                    }
-                    ResolutionCastOffer::Exiled { below, .. } => i32::from(mana_value) < *below,
-                    ResolutionCastOffer::Cascade { below, .. } => mana_value < *below,
-                    ResolutionCastOffer::AmongExiled {
-                        budget: Some(remaining),
-                        ..
-                    } => mana_value <= *remaining,
-                    ResolutionCastOffer::AmongExiled { budget: None, .. }
-                    | ResolutionCastOffer::ChooseExiled { .. }
-                    | ResolutionCastOffer::LibraryTop { .. } => true,
-                };
+                let mana_value =
+                    i32::from(spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value));
+                let eligible = offer.below.is_none_or(|below| mana_value < below)
+                    && offer.budget.is_none_or(|budget| mana_value <= budget)
+                    && cast.matches_spell(self, object, &offer.predicate, Asker::SourceNotKept);
                 if eligible
                     && self
                         .castable_mana_value(*player, object, cast, prohibitions)
@@ -4725,6 +4708,27 @@ impl Game {
 
     /// Put each of `cards` still in exile on the bottom of its owner's
     /// library, in a random order (cascade, CR 702.85a).
+    /// Close a resolution cast window: with nothing cast, its "if you don't"
+    /// instructions run next in `frame`; offered exiled cards not cast go
+    /// where the window says.
+    pub(crate) fn close_cast_window(&mut self, offer: CastOffer, frame: &mut EffectFrame) {
+        frame.prepend_effects(offer.if_none_cast.into_iter());
+        match offer.leftover {
+            Leftover::Stay => {}
+            Leftover::Hand => {
+                if let OfferedCards::Exiled(objects) = offer.cards {
+                    for object in objects {
+                        if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
+                            let owner = self.state[object].owner;
+                            self.reveal_object_to_hand(object, owner, ZoneEntry::default());
+                        }
+                    }
+                }
+            }
+            Leftover::Bottom(objects) => self.put_exiled_on_bottom_in_random_order(objects),
+        }
+    }
+
     pub(crate) fn put_exiled_on_bottom_in_random_order(&mut self, mut objects: Vec<ObjectId>) {
         objects.retain(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile));
         objects.shuffle(self.state.rng_mut());
