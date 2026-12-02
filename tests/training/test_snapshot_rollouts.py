@@ -978,6 +978,7 @@ def test_weighted_steps_match_hand_weighted_actor_and_critic(rule: str) -> None:
             collection_kl=learning.collection_kl,
             tau=tau,
             reference_forward_kl=learning.reference_forward_kl,
+            logit_z_loss=learning.logit_z_loss,
         )
     # The root has triple actor weight. The critic still sees the original 2:3 ratio.
     expected_loss = (2 * policy_loss[0] + policy_loss[1]) / 3 + (
@@ -1073,6 +1074,7 @@ def test_damped_minibatches_preserve_source_and_root_weights(framework: str) -> 
             collection_kl=learning.collection_kl,
             tau=tau,
             reference_forward_kl=learning.reference_forward_kl,
+            logit_z_loss=learning.logit_z_loss,
         )
         critic_loss = (values - targets.value_targets[ids, 0]).square()
         expected = (
