@@ -1,14 +1,14 @@
 <h1>MTG-587 checkout-to-verification review</h1>
 
-<p>This review follows a Manabot card or rules edit from a fresh worktree through local verification, recovery and the PR gate. It reviews <code>8c286b4f8</code> against <code>origin/main</code> at <code>8a44f87b9</code>. Pass 21 closes the observation-layout and receipt gaps from the previous review. The remaining mismatch is that a planned Rust check identifies the test binary but can omit the build feature that makes its test runnable.</p>
+<p>A card author wants one check that takes the edited checkout from a usable build cache to a passing result they can reproduce. This review follows that workflow and its measurements across <code>bfe0e8570</code> against <code>origin/main</code> at <code>8a44f87b9</code>. Pass 22 repaired the allocation test's feature selection and aligned the directed benchmark with Cargo's workspace. The verifier still starts its two kinds of native builds in different directories.</p>
 
-<h2>Follow a card and a shared rule into verification</h2>
+<h2>Follow one state and card edit</h2>
 
 <ol>
-  <li><strong>Open the worktree.</strong> The measured Loopflow hook registers it with sccache and can clone artifacts from an idle sibling into <code>managym/target</code>. Cargo checks the fingerprints. A missing seed still permits the same test command to build from scratch.</li>
-  <li><strong>Check the edit.</strong> Change a LEA card and the continuation frame that exposes mana spent, then run <code>uv run --no-sync python scripts/verify_plan.py run --base HEAD</code> before committing. The plan includes LEA's owning target, the observability target, native observation tests, and Python layout, capacity and effect checks against a freshly built dev extension.</li>
-  <li><strong>Repair a failure.</strong> A broken projection fails its witness. If the exhaustive effect witness is ignored or filtered out, the verifier also fails, even when a neighboring observability test passes. Restore the projection or witness and rerun with the same base. The passing receipt names the exact witness and the CI gate checks the same card obligation from its own report. If the bug was confined to the Python layout export, the binding-only route can catch it without the native card batch.</li>
-  <li><strong>Check an adjacent regression.</strong> If the pass changes the content-pack allocation regression, the preview names its binary. The default build ignores its only test, and the runner stops with no tests to run. The author must leave the scoped command and copy the feature flag from CI. Repeating the original command after a source fix still produces zero tests.</li>
+  <li>Open a worktree, edit <code>CardType</code> and a TLA card, then run <code>uv run --no-sync python scripts/verify_plan.py run --base HEAD</code> from the repository root. The Loopflow hook can seed the workspace target from an idle sibling. Cargo checks freshness, and an unseeded checkout can build the same checks.</li>
+  <li>The verifier batches all active card targets and runs rules, conformance and vector checks. It checks required passes in fresh nextest reports, builds the dev extension and runs Python tests against it.</li>
+  <li>On a machine with workspace-local Cargo settings, nextest can pass using those settings and Maturin can fail because Cargo starts at the repository root. Choosing a Cargo workspace setting should govern both stages of the same verification. A failure should identify which stage ran and from where.</li>
+  <li>After a fix, rerun the same scope. Reuse the warm target, keep the last usable extension until a replacement is ready, and write a receipt only after the required checks pass. Copying a planned command for diagnosis should use the same working directory and build options as the run.</li>
 </ol>
 
 <h2>Do the concepts line up?</h2>
@@ -16,81 +16,109 @@
 <table>
   <thead><tr><th>What the developer wants</th><th>Code and records</th><th>Match</th><th>What happens</th></tr></thead>
   <tbody>
-    <tr><td>Open a warm worktree</td><td>Loopflow checkout hook, sccache registration, <code>.loopflow-seed</code>, Cargo fingerprints</td><td>Yes on the measured machine</td><td>The patched hook seeds the workspace target. Cargo owns freshness. Distribution of nested target discovery belongs to LOO-1142.</td></tr>
-    <tr><td>Measure the same warm build they can run locally</td><td><code>WorktreeCheckout.target</code>, Cargo metadata, measured commands and verifier subprocesses</td><td>No</td><td>Card ownership and local checks start in <code>managym/</code>. The measured direct commands start at the repository root. Cargo can choose different targets for those commands when the workspace has local configuration.</td></tr>
-    <tr><td>Rebuild what the edit touches</td><td>Card-set crates, <code>managym-engine</code>, the <code>managym</code> extension crate and Cargo profiles</td><td>Yes</td><td>The crate split isolates a warm binding edit. State edits still rebuild dependents. The Python extension still enables the engine's Python feature.</td></tr>
-    <tr><td>Exercise one card set, or all sets affected by a shared rule</td><td><code>CardTestOwnership</code>, <code>CardCheck</code>, active Cargo targets and mounted behavior modules</td><td>Yes</td><td>The verifier, catalog guard and current benchmark use Cargo's target sources to resolve ownership. Set edits select a module. Shared rules, state, card code and test support select the active card batch.</td></tr>
-    <tr><td>Check a named Rust regression</td><td><code>RustCheck</code>, the integration test root and Cargo features</td><td>No</td><td>The generic named-binary route omits <code>benchmark</code> for the allocation regression. CI already pairs that test with the feature it needs.</td></tr>
-    <tr><td>Check the observations a policy receives</td><td><code>OBSERVATION_MODULES</code>, <code>OBSERVATION_PYTHON</code>, <code>layout_bindings.rs</code> and the dev extension</td><td>Yes for the named contract</td><td>Native decision-memory and policy-history producers join observation verification. The Python layout binding runs the same named-layout and capacity checks after rebuilding. Shared effect producers also select the policy admission checks.</td></tr>
-    <tr><td>Know that a required witness passed</td><td><code>CardTestSelection.required_tests</code>, <code>require_card_tests</code>, per-run JUnit and <code>.cache/verify-plan.json</code></td><td>Yes</td><td>The same field survives preview, report validation and receipt serialization. CI requires the same exhaustive effect test when checking its full report.</td></tr>
-    <tr><td>Retry a failed verification</td><td><code>VerificationPlan</code>, <code>--base</code>, checkout digest and receipt</td><td>Yes for executable checks</td><td>A run clears the previous receipt and writes a new one after the checks pass and the Git-visible inputs match. Python records file outcomes including skips. An unchanged tree can reuse warm artifacts and runs its checks again. The docs record the departure from MTG-264's passing-result reuse request.</td></tr>
-    <tr><td>Exercise changes to the verifier itself</td><td>Local script routes, CI change selection and the real-nextest fixtures</td><td>Yes</td><td>Python Unit provisions nextest. Changes to the shared card guard also select the Rust gate.</td></tr>
-    <tr><td>Retry a rejected vector slot load</td><td><code>load_slots_into</code>, <code>load_slots_staged</code>, game state, packed rows and step outcomes</td><td>Yes</td><td>Native installation waits for all writes or successful staging. Python publishes its staged rows and outcomes after success. Native callers own their writer side effects.</td></tr>
-    <tr><td>Install the extension and identify the sources used for an evaluation</td><td><code>src/extension.rs</code>, staged sdist, installed wheel and evaluation fingerprint</td><td>Yes in the packaging probe</td><td>The entry point lives under the retained source tree. Pass 5 exercised the macOS development package and evaluation fingerprint. The plan still calls for release acceptance and PR CI.</td></tr>
-    <tr><td>Choose the next build machine</td><td>Paired timings, a full-verifier sample, CPU time, RSS and target size</td><td>Yes for the local scheduling choice</td><td>The evidence supports keeping the M4 Max and staggering heavy builds. The mini and rental comparisons are capacity estimates.</td></tr>
+    <tr><td>Open a warm worktree</td><td>Loopflow checkout hook, sccache registration, <code>.loopflow-seed</code>, Cargo fingerprints</td><td>Yes on the measured machine</td><td>The patched hook seeds <code>managym/target</code>. Cargo owns freshness. LOO-1142 owns the upstream hook change.</td></tr>
+    <tr><td>Use one Cargo configuration throughout a verification</td><td><code>VerificationPlan</code>, Cargo metadata, nextest, Maturin, command preview and receipt</td><td>No</td><td>Metadata, timed Rust commands and nextest start in <code>managym/</code>. Maturin starts at the repo root. Preview and receipt store argument vectors without working directories.</td></tr>
+    <tr><td>Rebuild what the edit touches</td><td>Card-set crates, <code>managym-engine</code>, <code>managym</code> extension crate and Cargo profiles</td><td>Yes</td><td>A warm binding edit reuses the engine. Edits to shared state still rebuild its dependents. The extension still enables the engine's Python feature.</td></tr>
+    <tr><td>Check one card set or all sets affected by a shared rule</td><td><code>CardTestOwnership</code>, <code>CardCheck</code>, Cargo targets and mounted behavior modules</td><td>Yes</td><td>Set changes target their owning module. Shared rules, state, card code and test support select the active card batch. The guard and the current benchmark share ownership discovery.</td></tr>
+    <tr><td>Run the allocation regression locally and at the gate</td><td><code>RustCheck.features</code>, the allocator test and the gate's Cargo invocation</td><td>No</td><td>Both commands now enable <code>benchmark</code>. The verifier and CI each choose that feature independently for the same regression.</td></tr>
+    <tr><td>Verify an observation a policy receives</td><td>Native observation and effect modules, layout bindings, observability tests and Python admission</td><td>Yes for the named routes</td><td>Native producers and Python layout exports select their relevant checks. The exact exhaustive effect witness must pass when observability is selected.</td></tr>
+    <tr><td>Verify snapshot replay through its Python caller</td><td><code>GameSnapshot</code>, <code>SnapshotReplay</code>, the PyO3 binding and the verifier's fallback</td><td>No</td><td>The binding entry-point route selects the game snapshot tests. The replay implementation changed by the crate split falls through to representative checks that omit both its native divergence witness and Python record-reader cases.</td></tr>
+    <tr><td>Know what passed and retry a failed verification</td><td>Required test names, per-run JUnit, checkout digest and <code>.cache/verify-plan.json</code></td><td>Yes for selected witnesses</td><td>The runner invalidates the old receipt before executing checks. It requires exact Rust passes where specified and records per-file Python outcomes. Retries reuse build artifacts and run the checks again.</td></tr>
+    <tr><td>Retry a rejected vector slot load</td><td>Native slot preparation and installation, staged Python rows and outcomes</td><td>Yes</td><td>Native state is installed after all writes or successful staging. Python publishes the staged outputs after success. Native writer callbacks own their own external side effects.</td></tr>
+    <tr><td>Install the extension and identify evaluation sources</td><td><code>src/extension.rs</code>, staged sdists, wheels and evaluation source fingerprints</td><td>Yes for verified packages</td><td>The entry point is in the retained source tree. Release checks covered Ubuntu and macOS installs on Python 3.12 and 3.13.</td></tr>
+    <tr><td>Measure the effect of seeding on a card and mechanics edit</td><td>Paired checkout benchmark, separate profile and split trials, one seeded full-verifier sample</td><td>No</td><td>The seed comparison times an unedited LEA checkout. The state-and-card comparisons change profiles or revisions. The full-verifier sample has only a seeded arm.</td></tr>
+    <tr><td>Choose where to build now</td><td>Local wall time, CPU time, RSS and disk receipts, plus capacity estimates</td><td>Yes for local scheduling</td><td>The evidence supports keeping the M4 Max and staggering heavy builds. The mini and rental hosts have no measured build times in this task.</td></tr>
   </tbody>
 </table>
 
-<h2>Put the build features on the planned check</h2>
+<h2>Make the working directory part of each runnable command</h2>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p>A <code>RustCheck</code> records its package, target, test filter and exact names. Editing <code>content_pack_clone_allocations.rs</code> selects the default build of that binary. Its sole test is ignored with default mimalloc. The gate enables <code>benchmark</code> in a separate Cargo invocation.</p>
-    <lf-diff path="scripts/verify_plan.py" lines="32-42"></lf-diff>
-    <lf-diff path="scripts/verify_plan.py" lines="293-296"></lf-diff>
-    <lf-file path="managym/tests/content_pack_clone_allocations.rs" lines="118-125"></lf-file>
+    <p>The nextest subprocess gets the Cargo workspace as its working directory. The Maturin subprocess gets the repository root and a relative manifest path. The preview can show both commands but leaves their different starting directories implicit.</p>
+    <lf-diff path="scripts/verify_plan.py" lines="411-420"></lf-diff>
+    <lf-diff path="scripts/verify_plan.py" lines="472-480"></lf-diff>
+    <lf-diff path="scripts/verify_plan.py" lines="569-575"></lf-diff>
   </slot>
   <slot name="after">
-    <p><strong>Proposed.</strong> Let a named Rust check carry the Cargo features it needs, so its preview, execution and receipt describe the same runnable check. Use the gate's feature for this binary. Keep the gate's separate footprint example and the default build for ordinary test binaries.</p>
-    <lf-diff path=".github/workflows/ci.yml" lines="93-110"></lf-diff>
-    <lf-diff path="managym/Cargo.toml" lines="41-46"></lf-diff>
+    <p><strong>Proposed.</strong> Represent a command by its arguments and repo-relative working directory. Run Cargo metadata, nextest and Maturin from the same workspace. Keep the prepared uv project and interpreter explicit for Maturin. Run pytest and stage the extension in the repository checkout. Use the planned directory in the preview, execution and receipt.</p>
+    <p>The benchmark and metadata discovery already use the workspace boundary. The seed comparison still requires Cargo's effective target to match the seed. An ordinary local check can build in the developer's chosen target.</p>
+    <lf-diff path="scripts/card_tests.py" lines="92-104"></lf-diff>
+    <lf-diff path="scripts/bench_card_rebuild.py" lines="896-915"></lf-diff>
   </slot>
 </lf-component>
 
-<p>A disposable Cargo fixture reproduced the repository test's feature condition. The planner's binary command exited 4 after nextest skipped the only test. The same command with <code>--features benchmark</code> ran the test and exited 0. This was a routing probe. The repository's allocation workload and release acceptance still need their own runs.</p>
+<p>A disposable Rust package had <code>managym/.cargo/config.toml</code> set <code>target-dir = "fixture-target"</code> and a required compiler flag. Cargo test from <code>managym/</code> passed. Maturin 1.14.1 launched from the repo root with the workspace manifest failed with the fixture's compile error. Invoking Maturin from <code>managym/</code> built the wheel with the same source and manifest. A second probe traced Cargo metadata and rustc to their caller's directory and observed artifacts in both targets. These probes used a binary wheel and exercised Cargo configuration discovery.</p>
 
-<p>Keep the no-tests failure. A positive check should pass with the counting allocator available, fail when the allocation assertion regresses, and pass again on the original scope after repair. Enabling the feature for every Rust check would change the allocator and build inputs for tests that do not need it. Deferring this binary to CI would leave an advertised local selection with no passing path. The feature can be carried internally without a published API or saved policy change.</p>
+<pre><code>cargo test    cwd=managym  exit=0
+maturin build cwd=.        exit=1  workspace Cargo config was not applied
+maturin build cwd=managym  exit=0</code></pre>
 
-<h2>What the timings support</h2>
+<p>A fixed target override could make the artifacts land together while still ignoring workspace compiler settings. Prefer the workspace directory and exercise both a plain checkout and an override with compiler flags. If the dev build fails there, keep the existing extension available and require a fresh run with the same base after repair. A fresh nextest JUnit path is execution detail. The preview can retain its ordinary <code>ci</code> invocation for diagnosis while sharing the run's working directory and build inputs.</p>
 
-<p>With the patched hook, checkout to one directed test fell from 11.87 s to 5.10 s at the median. That pairing started from unedited checkouts. In the profile experiment, engine incremental compilation cut the repeat state-and-card edit from 38.42 s to 17.39 s and raised the first unedited Cargo test from 4.28 s to 39.42 s. The shipped profile favors short-lived worktrees. The crate split cut a warm binding edit's <code>maturin develop</code> from 34.90 s to 8.54 s. The state-and-card split comparison rebuilt and reused the same number of Cargo units in both arms.</p>
-<lf-diff path="docs/benchmarks/worktree-seeding.md" lines="10-29"></lf-diff>
-<lf-diff path="docs/benchmarks/engine-rebuild.md" lines="96-112"></lf-diff>
+<h2>What the measurements support</h2>
 
-<p>The single seeded state-and-card verification took 234.18 wall s, 944.24 CPU-s and 5.03 GiB peak RSS on the prepared M4 Max. The narrower paired warm LEA samples measured 0.297 s for listing and running Rust checks and 0.187 s for proof from the run's JUnit. Those samples support staggering heavy builds on the M4 Max. The mini's speed and the effect of seeding on the full verifier still need paired measurements.</p>
-<lf-diff path="docs/benchmarks/engine-rebuild.md" lines="153-189"></lf-diff>
+<p>With the patched hook, median checkout to one directed pass fell from 11.87 s to 5.10 s on unedited checkouts. Engine incremental compilation sped up the repeated state-and-card test from 38.42 s to 17.39 s and raised the first unedited test from 4.28 s to 39.42 s. The shipped profile favors short-lived worktrees. The crate split cut warm binding rebuilds from 34.90 s to 8.54 s. The directed state-and-card split comparison rebuilt and reused the same number of Cargo units in both arms.</p>
+<lf-diff path="docs/benchmarks/worktree-seeding.md" lines="8-29"></lf-diff>
+<lf-diff path="docs/benchmarks/engine-rebuild.md" lines="97-113"></lf-diff>
+
+<p>One seeded state-and-card run took 234.18 wall s, 944.24 CPU-s and 5.03 GiB peak RSS through a passing verifier receipt. That supports staggering heavy builds on the M4 Max. It leaves the size of the seeding benefit after this edit and the mini's wall time unmeasured. Keep the prepared uv environment explicit when comparing this path.</p>
+<lf-diff path="docs/benchmarks/engine-rebuild.md" lines="154-171"></lf-diff>
+
+<p>The latest verified code head, <code>27f7d276c</code>, passed CI and Release packages. Ubuntu Rust Tests took 601 s, exceeding the 480 s budget by 121 s. The branch's effect on job duration remains unmeasured. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46831485159/job/143289629050">Rust Tests job</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46831485052">Release packages</a></p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Carry the allocator test's required Cargo feature in its plan" recommendation="Fix here">
-  <p>The branch introduces the generic Rust-test route. A diff containing only the allocation test root previews a command that cannot execute the test in the default build. Give the check its feature selection and exercise the real nextest ignore condition in a small fixture. Confirm an ordinary card or rule check keeps its default features.</p>
-  <lf-diff path="scripts/verify_plan.py" lines="105-110"></lf-diff>
+<lf-component name="decision" id="f1" title="1. Use the same Cargo workspace for nextest and Maturin" recommendation="Fix here">
+  <p>The branch adds the verifier and aligns the benchmark with its Rust stage. Bring the dev wheel build, preview and receipt into the same execution model. Keep pytest in the repo root and preserve the uv environment in both the plain and workspace-override cases. Reproduce the failure, then verify that the same override reaches both builds and that a corrected run writes a receipt.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Measure Cargo in the verifier's workspace context" recommendation="Fix here">
-  <p>The branch shares ownership discovery across the benchmark, guard and verifier. Ownership discovery and the local runner use <code>managym/</code>, while the benchmark measures and lists from the repository root. In a disposable workspace with <code>managym/.cargo/config.toml</code> setting <code>target-dir</code>, Cargo metadata resolved <code>managym/target</code> from the root and <code>managym/fixture-target</code> from inside the workspace. The benchmark can report reuse of a seed the verifier would bypass.</p>
-  <p>Resolve and use the Cargo workspace context for inventory and timed commands. Bind the claimed seeded target to Cargo's resolved metadata before a cohort starts. If an override points elsewhere, run the ordinary local check there and treat the seed cohort as unavailable until the hook can seed that location. Injecting a fixed target into the normal verifier would defeat the developer's Cargo configuration. The recorded cohorts remain tied to their original setup.</p>
-  <lf-diff path="scripts/card_tests.py" lines="79-93"></lf-diff>
-  <lf-diff path="scripts/bench_card_rebuild.py" lines="900-915"></lf-diff>
-  <lf-diff path="scripts/bench_card_rebuild.py" lines="941-951"></lf-diff>
-  <lf-diff path="scripts/verify_plan.py" lines="461-470"></lf-diff>
+<lf-component name="decision" id="f2" title="2. Give the allocation check one feature selection" recommendation="Fix here">
+  <p>Pass 22 fixed the ignored-test failure by adding a second owner for the same feature choice. Let one named allocation check supply the local and gate build inputs while each caller keeps its own test runner and report needs. Keep the separate CI footprint example. Making <code>benchmark</code> a mandatory Cargo target feature would remove the existing <code>--no-default-features</code> mode, where the test installs its own allocator. A shared named selection preserves that mode and ordinary default-feature checks.</p>
+  <lf-diff path="scripts/verify_plan.py" lines="299-307"></lf-diff>
+  <lf-diff path=".github/workflows/ci.yml" lines="93-110"></lf-diff>
+  <lf-file path="managym/tests/content_pack_clone_allocations.rs" lines="6-36"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Release nested target discovery in Loopflow" recommendation="File Task">
-  <p>LOO-1142 owns the hook mechanism. Manabot records results from the patched machine copy. The upstream handoff needs the released hook installed, a new checkout whose status identifies the actual Cargo target, and a directed Cargo run showing reuse. Support for seeding a configured alternate target belongs with that hook.</p>
-  <lf-diff path="docs/benchmarks/worktree-seeding.md" lines="31-41"></lf-diff>
+<lf-component name="decision" id="f3" title="3. Route replay validation through the snapshot boundary" recommendation="Fix here">
+  <p>The split makes <code>GameSnapshot::check_replay</code> callable from the extension crate. A replay-only plan I generated chose conformance, rules, vector tests and four representative Python files. It omitted the native replay divergence test and the Python test that rejects malformed signed replay structure through the record reader. Give snapshot verification one route across the native implementation and its binding. A valid record should reopen. A regression that accepts a malformed record should fail its witness and leave no receipt. The same scoped run should pass after repair.</p>
+  <lf-diff path="managym/src/agent/env/snapshot/replay.rs" lines="82-85"></lf-diff>
+  <lf-file path="managym/src/python/snapshot_bindings.rs" lines="48-58"></lf-file>
+  <lf-file path="tests/env/test_game_snapshot.py" lines="623-630"></lf-file>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Pair seeded and cold arms on the requested edit" recommendation="Fix here">
+  <p>The branch's new seed comparison hardcodes an unedited LEA test even though the same benchmark represents the state-and-TLA-card edit. Use that edit in both arms at the same revision, with the shipped profile and the same directed test. Keep registration, the daemon, and the other controls comparable. The directed test answers the Task's checkout-to-first-pass question at lower cost. A full-verifier pair would answer a distinct scheduling question and can keep its own timing series.</p>
+  <lf-diff path="scripts/bench_card_rebuild.py" lines="1018-1032"></lf-diff>
+  <lf-diff path="scripts/bench_card_rebuild.py" lines="1057-1071"></lf-diff>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Release nested Cargo target seeding in Loopflow" recommendation="File Task">
+  <p>LOO-1142 owns the hook and configured alternate targets. After it merges, install its release, confirm a fresh checkout's status names Cargo's effective target, and observe reuse on a directed test. This branch measures a patched machine copy. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a></p>
 </lf-component>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Rust check features">
-  <p>Where should the feature required for the allocation regression live?</p>
-  <button data-value="a">1a. Carry it on the planned check (recommended)</button>
-  <button data-value="b">1b. Make it a separate manual check and remove the local selection</button>
+<div data-choice="q1" data-label="1. Cargo working directory">
+  <p>Where should the two native builds resolve Cargo configuration?</p>
+  <button data-value="a">1a. Run both from the workspace (recommended)</button>
+  <button data-value="b">1b. Pass Cargo configuration separately for the wheel build</button>
 </div>
 
-<div data-choice="q2" data-label="2. Benchmark workspace">
-  <p>Which target should seed cohorts measure?</p>
-  <button data-value="a">2a. Resolve the verifier's target and require the cohort's seed to match it (recommended)</button>
-  <button data-value="b">2b. Keep a benchmark-only target and label that limitation in future receipts</button>
+<div data-choice="q2" data-label="2. Allocation regression">
+  <p>Where should the supported allocation-check invocation be defined?</p>
+  <button data-value="a">2a. Share one named check between local and CI callers (recommended)</button>
+  <button data-value="b">2b. Keep two invocations and test that they agree</button>
+</div>
+
+<div data-choice="q3" data-label="3. Snapshot verification">
+  <p>Which checks should a replay implementation edit select?</p>
+  <button data-value="a">3a. Run the native and Python snapshot witnesses (recommended)</button>
+  <button data-value="b">3b. Run the representative fallback and leave replay witnesses to CI</button>
+</div>
+
+<div data-choice="q4" data-label="4. Paired seeding workload">
+  <p>Which passing result should end each edited-checkout sample?</p>
+  <button data-value="a">4a. The same directed card test in both arms (recommended)</button>
+  <button data-value="b">4b. The full scoped verifier in both arms</button>
 </div>
