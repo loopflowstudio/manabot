@@ -5717,7 +5717,6 @@ mod payment_tests {
             count: 3,
             predicate: CardPredicate::default(),
             another: false,
-            or_mana: None,
         });
         let names = ["Island", "Plains", "Swamp"];
         for board in [2, 3] {
@@ -5792,7 +5791,7 @@ mod payment_tests {
     fn either_method_runs_exactly_one_selected_continuation_before_the_suffix() {
         for cost in [
             PaymentCost::Mana(ManaCost::parse("{0}")),
-            PaymentCost::Waterbend { generic: 0 },
+            PaymentCost::waterbend(0),
         ] {
             for paid in [false, true] {
                 let mut game = payment_game(cost.clone());
@@ -5821,7 +5820,7 @@ mod payment_tests {
     fn failed_payment_keeps_the_pending_obligation_and_continuations() {
         for cost in [
             PaymentCost::Mana(ManaCost::parse("{2}")),
-            PaymentCost::Waterbend { generic: 2 },
+            PaymentCost::waterbend(2),
         ] {
             let mut game = payment_game(cost);
             let before = witness(&game);
@@ -5845,7 +5844,7 @@ mod payment_tests {
     fn shared_payment_and_both_continuations_restore_across_nested_command_forks() {
         for cost in [
             PaymentCost::Mana(ManaCost::parse("{0}")),
-            PaymentCost::Waterbend { generic: 0 },
+            PaymentCost::waterbend(0),
         ] {
             let game = payment_game(cost);
             let root = witness(&game);
@@ -5975,7 +5974,7 @@ mod payment_tests {
     fn partial_waterbend_and_paid_mana_choice_restore_across_nested_command_forks() {
         let player = PlayerId(0);
         let mut game = payment_game_with_deck(
-            PaymentCost::Waterbend { generic: 2 },
+            PaymentCost::waterbend(2),
             BTreeMap::from([
                 ("Island".into(), 40),
                 ("Hermitic Herbalist".into(), 1),

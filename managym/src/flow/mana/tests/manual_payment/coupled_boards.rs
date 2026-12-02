@@ -918,7 +918,7 @@ fn coupled_help_tap_enables_the_mana_for_a_colored_pip() {
     for (help, helper_name, printed) in [
         (AdditionalCost::Improvise, "White Lotus Tile", "1G"),
         (
-            AdditionalCost::RequiredWaterbend(ManaCost::parse("1")),
+            AdditionalCost::Pay(PaymentCost::waterbend(1)),
             "White Lotus Tile",
             "G",
         ),

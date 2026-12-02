@@ -25,7 +25,10 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
         PaymentCost::Mana(cost) => cost_description(cost),
         PaymentCost::Life(n) => format!("Pay {n} life"),
         PaymentCost::Discard => "Discard a card".into(),
-        PaymentCost::Waterbend { generic } => format!("Waterbend {{{generic}}}"),
+        PaymentCost::Waterbend { .. } => {
+            format!("Waterbend {}", cost.waterbend_symbols().unwrap_or_default())
+        }
+        PaymentCost::Forage => "Forage".into(),
         PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
             .map(payment_cost_part)

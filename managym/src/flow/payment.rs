@@ -152,14 +152,13 @@ pub enum CostComponent {
     /// Exile a matching card from hand rather than pay the mana cost
     /// (`AdditionalCost::ExileFromHandAlternative`).
     ExileFromHand,
-    /// Sacrifice a matching permanent, or pay its `or_mana` instead; the
-    /// second value is the part of the cost the sacrifice pays.
+    /// Sacrifice matching permanents; the second value is the part of the
+    /// cost the sacrifice pays.
     Sacrifice(SacrificeCost, Toward),
-    /// Forage (CR 701.61a) or pay `or_mana`: sacrifice a Food, or exile
-    /// three cards from the payer's graveyard, `exiled` of them so far. The
-    /// first card exiled commits to that branch.
+    /// Forage (CR 701.61a): sacrifice a Food, or exile three cards from the
+    /// payer's graveyard, `exiled` of them so far. The first card exiled
+    /// commits to that branch.
     Forage {
-        or_mana: ManaCost,
         exiled: u8,
     },
     /// The mana still owed, and how its payer may pay part of it without
@@ -223,7 +222,12 @@ impl CostComponent {
             ),
             Self::Discard => "Discard a card".into(),
             Self::Life(life) => format!("Pay {life} life"),
+            Self::Sacrifice(cost, _) if cost.count == 1 => format!(
+                "Sacrifice {}",
+                predicate_description(&cost.predicate, "a permanent")
+            ),
             Self::Sacrifice(cost, _) => format!("Sacrifice {} permanents", cost.count),
+            Self::Forage { .. } => "Forage".into(),
             Self::Remove { .. } => "Remove counters".into(),
             Self::Exile { .. } => "Exile a card".into(),
             _ => "Pay cost".into(),
@@ -274,14 +278,20 @@ impl CostComponent {
     pub fn resolving(cost: &PaymentCost) -> Vec<Self> {
         match cost {
             PaymentCost::Mana(cost) => vec![Self::mana(cost.clone())],
-            PaymentCost::Waterbend { generic } => vec![Self::Mana {
-                cost: ManaCost::default().with_generic(*generic),
+            // A spell's {X} is fixed and its help computed with the cast
+            // (`Game::cast_waterbend_generic`).
+            PaymentCost::Waterbend { generic, x } => vec![Self::Mana {
+                cost: ManaCost {
+                    x: *x,
+                    ..ManaCost::default().with_generic(*generic)
+                },
                 help: Help {
                     waterbend: *generic,
                     ..Help::default()
                 },
             }],
             PaymentCost::Discard => vec![Self::Discard],
+            PaymentCost::Forage => vec![Self::Forage { exiled: 0 }],
             PaymentCost::AnyOf(parts) => {
                 vec![Self::AnyOf(parts.iter().map(Self::resolving).collect())]
             }
@@ -1248,20 +1258,8 @@ impl Game {
                     owed.push(CostComponent::ExileFromHand);
                 }
                 let card = cast.spell(&self.state[*object]);
-                if let Some(cost) = card.sacrifice_cost() {
-                    owed.push(CostComponent::Sacrifice(cost.clone(), Toward::Printed));
-                }
                 if cast.kicked && card.bargain() {
                     owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
-                }
-                if let Some(or_mana) = card.forage_or() {
-                    owed.push(CostComponent::Forage {
-                        or_mana: or_mana.clone(),
-                        exiled: 0,
-                    });
-                }
-                if card.discard_cost() {
-                    owed.push(CostComponent::Discard);
                 }
                 if cast.route == Some(PlayRoute::PrintedGraveyard) {
                     if let Some(remaining) = card.graveyard_counter_cast() {
@@ -1271,19 +1269,20 @@ impl Game {
                         });
                     }
                 }
-                owed.extend(
-                    self.spell_extra_costs(*object, *cast)
-                        .into_iter()
-                        .filter(|component| !matches!(component, CostComponent::Mana { .. })),
-                );
+                // The selected branch's mana is priced with the spell's;
+                // its life is paid as the payment completes.
+                let (life, chosen): (Vec<_>, Vec<_>) = self
+                    .spell_extra_costs(*object, *cast)
+                    .into_iter()
+                    .filter(|component| !matches!(component, CostComponent::Mana { .. }))
+                    .partition(|component| matches!(component, CostComponent::Life(_)));
+                owed.extend(chosen);
                 let cost = self
                     .effective_spell_cost(player, *object, *cast, Some(targets))
                     .unwrap_or_default();
                 let help = self.spell_help(player, *object, *cast, &cost);
                 owed.push(CostComponent::Mana { cost, help });
-                if let (false, Some(life)) = (cast.kicked, card.life_alternative()) {
-                    owed.push(CostComponent::Life(life));
-                }
+                owed.extend(life);
             }
             Operation::Activation {
                 source,
@@ -1670,7 +1669,7 @@ impl Game {
                     .contribute(exiled, How::Exiled, Toward::Alternative);
                 payment.owed.remove(0);
             }
-            CostComponent::Forage { or_mana, exiled } => {
+            CostComponent::Forage { exiled } => {
                 if !self.forage_objects(player, &payment).contains(&object) {
                     return Err(AgentError(
                         "not a Food or graveyard card to forage with".into(),
@@ -1688,10 +1687,7 @@ impl Game {
                         .receipt
                         .contribute(card, How::Exiled, Toward::Forage);
                     if exiled + 1 < FORAGE_CARDS {
-                        payment.owed[0] = CostComponent::Forage {
-                            or_mana,
-                            exiled: exiled + 1,
-                        };
+                        payment.owed[0] = CostComponent::Forage { exiled: exiled + 1 };
                     } else {
                         payment.owed.remove(0);
                     }
@@ -1856,23 +1852,12 @@ impl Game {
         self.advance_payment(player, payment)
     }
 
-    /// `PayCost` while a cost is being paid: take a sacrifice cost's mana
-    /// branch, or pay the mana still owed.
+    /// `PayCost` while a cost is being paid: pay the mana still owed.
     pub(crate) fn pay_cost_action(&mut self, player: PlayerId) -> Result<(), AgentError> {
-        let payment = self.pending_payment(player)?;
-        let extra = match &payment.owed[0] {
-            CostComponent::Sacrifice(cost, _) => cost
-                .or_mana
-                .as_ref()
-                .ok_or_else(|| AgentError("sacrifice required".into()))?,
-            CostComponent::Forage { or_mana, exiled: 0 } => or_mana,
-            CostComponent::Mana { .. } => return self.finish_mana_payment(player),
-            _ => return Err(AgentError("this cost is not paid with mana".into())),
-        };
-        let mut payment = payment.clone();
-        payment.owed.remove(0);
-        payment.owe_mana(extra);
-        self.advance_payment(player, payment)
+        match &self.pending_payment(player)?.owed[0] {
+            CostComponent::Mana { .. } => self.finish_mana_payment(player),
+            _ => Err(AgentError("this cost is not paid with mana".into())),
+        }
     }
 
     /// Pay the mana the pending payment still owes, then cast the spell or
@@ -2340,6 +2325,5 @@ pub(super) fn bargain_cost() -> SacrificeCost {
             ..Default::default()
         },
         another: false,
-        or_mana: None,
     }
 }

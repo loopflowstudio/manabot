@@ -279,7 +279,7 @@ fn thrill_of_possibility() -> CardDefinition {
             name: "Thrill of Possibility".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Discard],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Discard)],
             spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
             text_box: text_box.into(),
             ..Default::default()

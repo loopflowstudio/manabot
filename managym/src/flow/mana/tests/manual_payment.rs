@@ -19,8 +19,8 @@ use crate::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, CardType, DamageRecipient,
-            DamageSource, DamageTransform, Keyword, ManaAbility, ReplacementEffect, SacrificeCost,
-            StaticAbility, StaticScope,
+            DamageSource, DamageTransform, Keyword, ManaAbility, ReplacementEffect, StaticAbility,
+            StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{PermanentId, PlayerId, Target},
@@ -114,121 +114,6 @@ fn cast_only_card(game: &mut Game, player: PlayerId, name: &str) {
         .position(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
         .unwrap_or_else(|| panic!("missing cast for {name}"));
     game.step(cast).unwrap();
-}
-
-#[test]
-fn activation_x_can_pay_the_mana_alternative_to_sacrifice() {
-    let player = PlayerId(0);
-    let mut game = payment_game(343, [("Gray Ogre", 4), ("Forest", 36)]);
-    game.keep_opening_hands();
-    let source = game
-        .scenario_force_battlefield(player, "Gray Ogre", true)
-        .unwrap();
-    let ability = ActivatedAbilityDefinition {
-        costs: vec![PaymentCost::Sacrifice(SacrificeCost {
-            count: 1,
-            predicate: CardPredicate::creature(),
-            another: true,
-            or_mana: Some(ManaCost::parse("{R}")),
-        })],
-        mana_cost: ManaCost::parse("{X}{B}"),
-        ..Default::default()
-    };
-    game.state
-        .mana_pool_mut(player)
-        .add(&Mana::parse("1B"), None);
-    assert!(game
-        .legal_activation_x_values(player, source, 0, &ability)
-        .is_empty());
-    game.state
-        .mana_pool_mut(player)
-        .add(&Mana::parse("R"), None);
-    assert_eq!(
-        game.legal_activation_x_values(player, source, 0, &ability),
-        [0, 1]
-    );
-}
-
-#[test]
-fn non_x_activation_can_waterbend_with_either_sacrifice_branch() {
-    let player = PlayerId(0);
-    for sacrifice in [true, false] {
-        let mut game = payment_game(343, [("Gray Ogre", 4), ("Forest", 36)]);
-        game.keep_opening_hands();
-        game.mana_payment[player.0] = ManaPayment::Manual;
-        let source = game
-            .scenario_force_battlefield(player, "Gray Ogre", true)
-            .unwrap();
-        let object = game.permanent_object(source).unwrap();
-        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-            costs: vec![PaymentCost::Sacrifice(SacrificeCost {
-                count: 1,
-                predicate: CardPredicate::creature(),
-                another: true,
-                or_mana: Some(ManaCost::parse("{R}")),
-            })],
-            mana_cost: ManaCost::parse("{1}{B}"),
-            waterbend: true,
-            effects: vec![Effect::gain_life(1)],
-            ..Default::default()
-        }];
-        game.state
-            .mana_pool_mut(player)
-            .add(&Mana::parse("B"), None);
-        game.tick().unwrap();
-        let activate = Action::ActivateAbility {
-            player,
-            permanent: source,
-            ability_index: 0,
-        };
-        assert!(!game.action_space().unwrap().actions.contains(&activate));
-
-        let (choice, helper) = if sacrifice {
-            let other = game
-                .scenario_force_battlefield(player, "Gray Ogre", true)
-                .unwrap();
-            let object = game.permanent_object(other).unwrap();
-            (Action::SelectCard { player, object }, other)
-        } else {
-            game.state
-                .mana_pool_mut(player)
-                .add(&Mana::parse("R"), None);
-            (Action::PayCost { player }, source)
-        };
-        game.scenario_refresh_priority().unwrap();
-        let helper_card = game
-            .state
-            .card_of(game.permanent_object(helper).unwrap())
-            .unwrap();
-        step_action(&mut game, activate).unwrap();
-        assert_eq!(game.action_space().unwrap().actions, [choice.clone()]);
-        step_action(&mut game, choice).unwrap();
-        step_action(
-            &mut game,
-            Action::WaterbendTap {
-                player,
-                permanent: helper,
-            },
-        )
-        .unwrap();
-        while game.pending_choice.is_some() || game.state.suspended_decision.is_some() {
-            assert_eq!(game.action_space().unwrap().actions.len(), 1);
-            game.step(0).unwrap();
-        }
-        assert!(matches!(
-            game.state.stack_objects.last(),
-            Some(StackObject::ActivatedAbility(_))
-        ));
-        assert_eq!(game.pooled_mana(player), Mana::default());
-        assert_eq!(
-            game.state.zones.zone_of(game.state.object_of(helper_card)),
-            Some(if sacrifice {
-                ZoneType::Graveyard
-            } else {
-                ZoneType::Battlefield
-            })
-        );
-    }
 }
 
 #[test]

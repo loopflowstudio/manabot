@@ -701,14 +701,13 @@ fn my_precious() -> CardDefinition {
         subtypes: vec!["Adventure".into()],
         spell_effects: vec![Effect::draw_cards(2.into())],
         text_box: adventure_text.into(),
-        additional_costs: vec![managym_state::card::AdditionalCost::Sacrifice(Box::new(
-            managym_state::card::SacrificeCost {
+        additional_costs: vec![managym_state::card::AdditionalCost::Pay(
+            managym_state::ability::PaymentCost::Sacrifice(managym_state::card::SacrificeCost {
                 count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
-                or_mana: None,
-            },
-        ))],
+            }),
+        )],
         ..Default::default()
     };
     CardDefinition {

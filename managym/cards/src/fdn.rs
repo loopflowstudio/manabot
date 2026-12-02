@@ -431,7 +431,6 @@ fn hungry_ghoul() -> CardDefinition {
                         ..Default::default()
                     },
                     another: true,
-                    or_mana: None,
                 })],
                 mana_cost: ManaCost::parse("{1}"),
                 effects: vec![Effect::put_counters(
@@ -740,7 +739,6 @@ fn ravenous_amulet() -> CardDefinition {
                                 ..Default::default()
                             },
                             another: false,
-                            or_mana: None,
                         }),
                     ],
                     mana_cost: ManaCost::parse("{1}"),
@@ -4704,11 +4702,10 @@ fn arbiter_of_woe() -> CardDefinition {
             power: Some(5),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
-            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
                 count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
-                or_mana: None,
             }))],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,

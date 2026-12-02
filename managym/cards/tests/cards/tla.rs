@@ -3411,11 +3411,12 @@ fn precision_has_a_real_four_mana_alternative() {
     // Generic payment must leave black available for the base spell cost.
     s.set_player_mana_pool(0, "BGGGG");
     cast(&mut s, "Deadly Precision");
+    // Pay {4} rather than sacrifice, announced before targets (CR 601.2b).
+    choose_mode(&mut s, 1);
     choose(
         &mut s,
         |a| matches!(a,Action::ChooseTarget {target:Target::Permanent(p),..} if *p==id),
     );
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert_eq!(zone_of(&s, victim), Some(ZoneType::Battlefield));
     assert_eq!(s.game().state.players[0].mana_pool.mana, [0; 6]);
     settle(&mut s);
@@ -14351,12 +14352,8 @@ fn redirect_lightning_moves_a_spell_to_another_target() {
         spend_colorless(&mut s);
         let life = s.life(0);
         cast(&mut s, "Redirect Lightning");
-        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-        if pay_mana {
-            assert!(s.take_action_by_type(ActionType::PayCost));
-        } else {
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        }
+        // Pay 5 life or pay {2}, announced before targets (CR 601.2b).
+        choose_mode(&mut s, usize::from(pay_mana));
         assert!(s.choose_target(Target::StackSpell(now(&s, strike))));
         assert_eq!(s.life(0), if pay_mana { life } else { life - 5 });
         spend_colorless(&mut s);
@@ -15169,7 +15166,7 @@ fn aang_swift_savior_entry_trigger_can_be_redirected_after_transforming() {
 
     s.set_player_mana_pool(0, "3R");
     cast(&mut s, "Redirect Lightning");
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose_mode(&mut s, 1);
     assert!(s.choose_target(trigger));
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);

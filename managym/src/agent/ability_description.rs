@@ -1568,7 +1568,11 @@ fn describe_mana_classes(mana: &Mana, text: &mut String) {
 fn payment_description(cost: &PaymentCost) -> String {
     match cost {
         PaymentCost::Mana(cost) => cost_description(cost),
-        PaymentCost::Waterbend { generic } => format!("waterbend {generic}"),
+        PaymentCost::Waterbend { generic, x: 0 } => format!("waterbend {generic}"),
+        PaymentCost::Waterbend { .. } => {
+            format!("waterbend {}", cost.waterbend_symbols().unwrap_or_default())
+        }
+        PaymentCost::Forage => "foraging".into(),
         // Read after "pays" and "You may pay": the amount only.
         PaymentCost::Discard => "a discarded card".into(),
         PaymentCost::Life(life) => format!("{life} life"),

@@ -2463,14 +2463,12 @@ fn silence_the_echo_sacrifice_or_mana() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
         inspect::card_of,
-        play::{cast_card, choose, select_card, settle},
+        play::{cast_card, choose_mode, select_card, settle},
     };
-    use managym::{
-        agent::action::Action,
-        state::{player::ManaPayment, target::Target},
-    };
+    use managym::state::{player::ManaPayment, target::Target};
 
-    // Path 1: sacrifice a planeswalker + pay {1}{B}.
+    // Path 1: sacrifice a planeswalker + pay {1}{B}; {4}{B} is unaffordable,
+    // so the sacrifice is the only way announced.
     let mut s = five_color_unfunded_setup(&["Silence the Echo", "Ajani Resolute", "Vivien Reid"]);
     s.game_mut().mana_payment = [ManaPayment::Auto; 2];
     let own_pw = place_pw(&mut s, 0, "Ajani Resolute");
@@ -2485,14 +2483,14 @@ fn silence_the_echo_sacrifice_or_mana() {
     assert!(s.game().state.permanents[own_pw].is_none());
     assert!(s.game().state.permanents[opp_pw].is_none());
 
-    // Path 2: pay {4}{B} instead of sacrificing.
+    // Path 2: announce paying {3} instead of sacrificing (CR 601.2b).
     let opp_pw2 = place_pw(&mut s, 1, "Vivien Reid");
     let own_pw2 = place_pw(&mut s, 0, "Ajani Resolute");
     s.set_player_mana_pool(0, "4B");
     let spell2 = force_new_card_in_hand(&mut s, 0, "Silence the Echo");
     cast_card(&mut s, spell2);
+    choose_mode(&mut s, 1);
     assert!(s.choose_target(Target::Permanent(opp_pw2)));
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     settle(&mut s);
     assert!(s.game().state.permanents[own_pw2].is_some());
     assert!(s.game().state.permanents[opp_pw2].is_none());
@@ -5388,7 +5386,9 @@ fn draconic_visitor_replaces_treasures_in_either_order_with_doubling_season() {
         choose_mode(&mut s, first);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Dragon Token").len(), 4);
-        assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Treasure Token")
+            .is_empty());
     }
 }
 

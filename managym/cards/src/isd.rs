@@ -217,11 +217,10 @@ fn altar_s_reap() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
 
-            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
                 count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
-                or_mana: None,
             }))],
             spell_effects: vec![Effect::draw_cards(2.into())],
             text_box:

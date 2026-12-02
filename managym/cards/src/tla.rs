@@ -1750,7 +1750,7 @@ fn benevolent_river_spirit() -> CardDefinition {
             statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse(
                 "{2}",
             )))],
-            additional_costs: vec![AdditionalCost::RequiredWaterbend(ManaCost::parse("{5}"))],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::waterbend(5))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -2417,7 +2417,10 @@ fn crashing_wave() -> CardDefinition {
                 max_x: true,
                 ..TargetRequirement::one(TargetSpec::Creature)
             }],
-            additional_costs: vec![AdditionalCost::RequiredWaterbend(ManaCost::parse("{X}"))],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Waterbend {
+                generic: 0,
+                x: 1,
+            })],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -2737,15 +2740,17 @@ fn deadly_precision() -> CardDefinition {
             name: "Deadly Precision".into(),
             mana_cost: Some(ManaCost::parse("{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
-                count: 1,
-                predicate: CardPredicate {
-                    card_types_any: vec![CardType::Artifact, CardType::Creature],
-                    ..Default::default()
-                },
-                another: false,
-                or_mana: Some(ManaCost::parse("{4}")),
-            }))],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Creature],
+                        ..Default::default()
+                    },
+                    another: false,
+                }),
+                PaymentCost::Mana(ManaCost::parse("{4}")),
+            ]))],
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
                 TargetSpec::Creature,
             ))],
@@ -4350,7 +4355,10 @@ fn foggy_swamp_visions() -> CardDefinition {
             name: "Foggy Swamp Visions".into(),
             mana_cost: Some(ManaCost::parse("{1}{B}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::RequiredWaterbend(ManaCost::parse("{X}"))],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Waterbend {
+                generic: 0,
+                x: 1,
+            })],
             targeting: vec![TargetRequirement {
                 max_x: true,
                 ..TargetRequirement::one(creature_card())
@@ -5673,7 +5681,6 @@ fn june_bounty_hunter() -> CardDefinition {
                         ..Default::default()
                     },
                     another: true,
-                    or_mana: None,
                 })],
                 restrictions: ActivationRestrictions {
                     own_turn_only: true,
@@ -7797,10 +7804,10 @@ fn redirect_lightning() -> CardDefinition {
                 may_keep: false,
                 target: TargetSpec::SpellOrAbilityWithSingleTarget,
             }],
-            additional_costs: vec![AdditionalCost::PayLifeOrMana {
-                life: 5,
-                mana: ManaCost::parse("{2}"),
-            }],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::Life(5),
+                PaymentCost::Mana(ManaCost::parse("{2}")),
+            ]))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -9806,7 +9813,7 @@ fn the_unagi_of_kyoshi_island() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             keywords: Keywords::of(&[Keyword::Flash]),
-            statics: vec![StaticAbility::Ward(PaymentCost::Waterbend { generic: 4 })],
+            statics: vec![StaticAbility::Ward(PaymentCost::waterbend(4))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Draws {
                     who: Actor::Opponent,
@@ -10956,7 +10963,7 @@ fn waterbending_lesson() -> CardDefinition {
             spell_effects: vec![
                 Effect::draw_cards(EffectValue::Fixed(3)),
                 Effect::OptionalPayment {
-                    cost: PaymentCost::Waterbend { generic: 2 },
+                    cost: PaymentCost::waterbend(2),
                     if_paid: vec![],
                     if_declined: vec![Effect::discard()],
                 },

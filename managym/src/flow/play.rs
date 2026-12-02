@@ -703,9 +703,6 @@ impl Game {
                 cost = cost.plus(&extra.with_x(cast.x));
             }
         }
-        if let Some(additional) = card_ref.required_waterbend() {
-            cost = cost.plus(&additional.with_x(cast.x));
-        }
         if let Some(replicate) = card_ref.replicate() {
             for _ in 0..cast.x {
                 cost = cost.plus(replicate);
@@ -1102,14 +1099,13 @@ impl Game {
             return None;
         }
         let card = cast.spell(&self.state[object]);
-        let life = if cast.kicked {
-            0
-        } else {
-            card.life_alternative().unwrap_or(0)
-        };
-        if card.discard_cost() && self.discard_candidates(player, Some(object)).is_empty() {
-            return None;
-        }
+        let life = extra
+            .iter()
+            .map(|part| match part {
+                CostComponent::Life(life) => *life,
+                _ => 0,
+            })
+            .sum();
         if cast.route == Some(PlayRoute::PrintedGraveyard)
             && card
                 .graveyard_counter_cast()
@@ -1120,7 +1116,7 @@ impl Game {
         let cost = self.unpriced_spell_cost_with(object, cast, extra)?;
         let payable = |announced| {
             let priced = self.price_spell_cost(player, object, cast, targets, announced);
-            self.can_pay_priced_spell(player, object, cast, &priced, life)
+            self.can_pay_priced_spell(player, object, cast, &priced, life, extra)
                 .then_some(priced)
         };
         let hybrid = cast.hybrid.unwrap_or_default();
@@ -1138,9 +1134,16 @@ impl Game {
         cast: CastChoices,
         cost: &ManaCost,
         life: u32,
+        extra: &[CostComponent],
     ) -> bool {
         let card = cast.spell(&self.state[object]);
-        if let Some(additional) = card.sacrifice_cost() {
+        // A sacrificed or foraged permanent can still tap for mana first,
+        // but can't also be sacrificed for it.
+        let sacrifice = extra.iter().find_map(|part| match part {
+            CostComponent::Sacrifice(cost, _) => Some(cost),
+            _ => None,
+        });
+        if let Some(additional) = sacrifice {
             let operation: Operation = Operation::Spell(AnnouncedSpell {
                 object,
                 cast,
@@ -1153,10 +1156,7 @@ impl Game {
             return self
                 .payment_candidates(player, &operation, additional)
                 .into_iter()
-                .any(|id| self.can_pay_with_mana_abilities(player, cost, Some(id)))
-                || additional.or_mana.as_ref().is_some_and(|extra| {
-                    self.can_pay_with_mana_abilities(player, &cost.plus(extra), None)
-                });
+                .any(|id| self.can_pay_with_mana_abilities(player, cost, Some(id)));
         }
         if cast.kicked && card.bargain() {
             return self
@@ -1164,9 +1164,11 @@ impl Game {
                 .into_iter()
                 .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life));
         }
-        if let Some(or_mana) = card.forage_or() {
-            return self.can_forage(player, object, cost, life)
-                || self.can_pay_mana_and_life(player, &cost.plus(or_mana), None, life);
+        if extra
+            .iter()
+            .any(|part| matches!(part, CostComponent::Forage { .. }))
+        {
+            return self.can_forage(player, object, cost, life);
         }
         let help = self.spell_help(player, object, cast, cost);
         if help != Help::default() {
@@ -1416,15 +1418,17 @@ impl Game {
     /// "waterbending {X}" (Hama).
     pub(crate) fn cast_waterbend_generic(&self, object: ObjectId, cast: CastChoices) -> u8 {
         let card_ref = cast.spell(&self.state[object]);
-        let waterbend = card_ref
+        let optional = card_ref
             .additional_costs
             .iter()
-            .map(|cost| match cost {
-                AdditionalCost::Waterbend(waterbend) if cast.kicked => waterbend.generic(),
-                AdditionalCost::RequiredWaterbend(cost) => cost.with_x(cast.x).generic(),
-                _ => 0,
-            })
-            .fold(0u8, u8::saturating_add);
+            .filter_map(|cost| match cost {
+                AdditionalCost::Waterbend(waterbend) if cast.kicked => Some(waterbend.generic()),
+                _ => None,
+            });
+        let required = card_ref
+            .required_waterbend()
+            .map(|cost| cost.with_x(cast.x).generic());
+        let waterbend = optional.chain(required).fold(0u8, u8::saturating_add);
         let granted = !cast.free
             && cast
                 .grant(self, object)

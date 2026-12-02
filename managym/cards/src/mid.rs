@@ -210,12 +210,14 @@ fn eaten_alive() -> CardDefinition {
             name: "Eaten Alive".into(),
             mana_cost: Some(ManaCost::parse("{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
-                count: 1,
-                predicate: CardPredicate::creature(),
-                another: false,
-                or_mana: Some(ManaCost::parse("{3}{B}")),
-            }))],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate::creature(),
+                    another: false,
+                }),
+                PaymentCost::Mana(ManaCost::parse("{3}{B}")),
+            ]))],
             spell_effects: vec![Effect::exile(ObjectSelector::Target(
                 TargetSpec::Permanent {
                     predicate: CardPredicate {

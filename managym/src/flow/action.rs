@@ -20,7 +20,7 @@ use crate::{
     },
     state::{
         ability::{Effect, EffectValue},
-        card::{ActivatedAbilityDefinition, ActivationZone, CastOption},
+        card::{ActivationZone, CastOption},
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::{Color, Mana, ManaCost},
         payment::Toward,
@@ -298,16 +298,6 @@ impl Game {
                         )),
                         CastOption::Kicker => None,
                     }
-                }
-                Some(PendingChoice::Pay { payment, .. }) => {
-                    let (or_mana, instead) = match &payment.owed[0] {
-                        CostComponent::Sacrifice(cost, _) => {
-                            (cost.or_mana.as_ref()?, "sacrificing")
-                        }
-                        CostComponent::Forage { or_mana, .. } => (or_mana, "foraging"),
-                        _ => return None,
-                    };
-                    Some(format!("Pay {} instead of {instead}", cost_label(or_mana)))
                 }
                 _ => None,
             },
@@ -779,9 +769,8 @@ impl Game {
                             .optional_cost()
                             .is_some_and(|cost| cost.mana_value > 0)
                         || spell
-                            .sacrifice_cost()
-                            .and_then(|sac| sac.or_mana.as_ref())
-                            .is_some_and(|cost| cost.mana_value > 0);
+                            .payment_costs()
+                            .any(crate::state::ability::PaymentCost::may_spend_mana);
                 }
             }
             actions.push(action);
@@ -817,14 +806,7 @@ impl Game {
 
     /// Inspect costs only for actions already admitted in this priority window.
     fn activation_spends_mana(&self, action: &Action) -> bool {
-        let spends = |ability: &ActivatedAbilityDefinition, cost: &ManaCost| {
-            cost.mana_value > 0
-                || cost.x > 0
-                || ability
-                    .sacrifice()
-                    .and_then(|sac| sac.or_mana.as_ref())
-                    .is_some_and(|cost| cost.mana_value > 0)
-        };
+        let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match *action {
             Action::ActivateAbility {
                 permanent,
@@ -834,7 +816,7 @@ impl Game {
                 .characteristics(permanent)
                 .activated_abilities
                 .get(ability_index)
-                .is_some_and(|ability| spends(ability, &ability.mana_cost)),
+                .is_some_and(|ability| spends(&ability.mana_cost)),
             Action::ActivateCardAbility {
                 object,
                 ability_index,
@@ -842,7 +824,7 @@ impl Game {
             } => self.state.card_id(object).is_some_and(|card| {
                 self.card_ability_in_zone(player, card, ability_index)
                     .is_some_and(|ability| {
-                        spends(ability, &self.card_activation_cost(player, card, ability))
+                        spends(&self.card_activation_cost(player, card, ability))
                     })
             }),
             Action::TurnFaceUp { object, .. } => self
@@ -1431,28 +1413,16 @@ impl Game {
                 select(self.exile_payment_objects(player, payment)),
                 Vec::new(),
             ),
-            CostComponent::Forage { or_mana, exiled } => {
-                let mut actions = select(self.forage_objects(player, payment));
-                if *exiled == 0
-                    && self.can_pay_with_mana_abilities(
-                        player,
-                        &payment.mana().0.plus(or_mana),
-                        None,
-                    )
-                {
-                    actions.push(Action::PayCost { player });
-                }
-                (ActionSpaceKind::LookAndSelect, actions, Vec::new())
-            }
+            CostComponent::Forage { .. } => (
+                ActionSpaceKind::LookAndSelect,
+                select(self.forage_objects(player, payment)),
+                Vec::new(),
+            ),
             CostComponent::Sacrifice(cost, _) => {
                 let actions = self
                     .sacrifice_payment_choices(player, payment, cost, None)
-                    .filter_map(|choice| match choice {
-                        Some(permanent) => self
-                            .permanent_object(permanent)
-                            .map(|object| Action::SelectCard { player, object }),
-                        None => Some(Action::PayCost { player }),
-                    })
+                    .filter_map(|permanent| self.permanent_object(permanent))
+                    .map(|object| Action::SelectCard { player, object })
                     .collect();
                 (ActionSpaceKind::LookAndSelect, actions, Vec::new())
             }

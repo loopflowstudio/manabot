@@ -1166,7 +1166,6 @@ pub struct SacrificeCost {
     pub count: usize,
     pub predicate: CardPredicate,
     pub another: bool,
-    pub or_mana: Option<ManaCost>,
 }
 
 fn sacrifices_one(count: &usize) -> bool {
@@ -1800,10 +1799,11 @@ pub enum BlockRestriction {
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum AdditionalCost {
+    /// A mandatory additional cost ("As an additional cost to cast this
+    /// spell, sacrifice a creature", "pay 5 life or pay {2}", "forage or
+    /// pay {B}", "waterbend {X}"). An `AnyOf` is one alternative per way
+    /// to pay, announced with the spell (CR 601.2b).
     Pay(PaymentCost),
-    /// "As an additional cost, sacrifice [predicate]", or pay `or_mana`
-    /// (boxed: clippy's enum-size bound).
-    Sacrifice(Box<SacrificeCost>),
     /// Kicker (CR 702.33): an optional cost chosen while casting.
     Kicker(ManaCost),
     /// Optional additional cost to cast as though the spell had flash.
@@ -1812,14 +1812,6 @@ pub enum AdditionalCost {
     /// chosen like kicker whose generic mana may be paid by tapping artifacts
     /// and creatures.
     Waterbend(ManaCost),
-    /// "As an additional cost to cast this spell, pay [life] life or pay
-    /// [mana]": chosen like kicker, the mana marks the spell kicked;
-    /// otherwise the life is paid as it is cast (CR 119.4: only from a life
-    /// total of at least that much).
-    PayLifeOrMana {
-        life: u32,
-        mana: ManaCost,
-    },
     /// "[If it's not your turn,] you may exile a [predicate] card from your
     /// hand rather than pay this spell's mana cost" (CR 118.9): chosen like
     /// kicker, which marks the spell kicked; it then costs no mana, and its
@@ -1828,10 +1820,6 @@ pub enum AdditionalCost {
         predicate: crate::predicate::CardPredicate,
         not_your_turn: bool,
     },
-    /// "As an additional cost to cast this spell, waterbend [cost]": required,
-    /// and its {X} is announced with the spell's. It adds to the total cost,
-    /// not the mana value (CR 202.3).
-    RequiredWaterbend(ManaCost),
     /// Replicate (CR 702.56): an optional cost paid any number of times,
     /// announced like X (the spell's announced X holds the count). When the
     /// spell is cast, a trigger copies it once per payment; each copy may
@@ -1850,10 +1838,6 @@ pub enum AdditionalCost {
     /// token as you cast this spell." Chosen like kicker, which marks the
     /// spell kicked ("if this spell was bargained").
     Bargain,
-    /// "As an additional cost to cast this spell, forage or pay [mana]." To
-    /// forage (CR 701.61) is to exile three cards from your graveyard or
-    /// sacrifice a Food; the caster chooses as the cost is paid.
-    ForageOr(ManaCost),
     /// "You may pay [cost] rather than pay this spell's mana cost if
     /// [condition]" (CR 118.9): chosen like kicker, which marks the spell
     /// kicked. Its mana value is unchanged (CR 118.9c).
@@ -1861,9 +1845,6 @@ pub enum AdditionalCost {
         cost: ManaCost,
         condition: Condition,
     },
-    /// "As an additional cost to cast this spell, discard a card": another
-    /// card from its caster's hand, chosen as the cost is paid.
-    Discard,
 }
 
 /// The printed spell chosen at announcement and retained through resolution.
@@ -2349,20 +2330,14 @@ impl PrintedCharacteristics {
     /// optional waterbend, which both mark the spell kicked.
     pub fn optional_cost(&self) -> Option<&ManaCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Kicker(kicker)
-            | AdditionalCost::Waterbend(kicker)
-            | AdditionalCost::PayLifeOrMana { mana: kicker, .. } => Some(kicker),
-            AdditionalCost::Sacrifice(_)
-            | AdditionalCost::FlashSurcharge(_)
-            | AdditionalCost::RequiredWaterbend(_)
+            AdditionalCost::Kicker(kicker) | AdditionalCost::Waterbend(kicker) => Some(kicker),
+            AdditionalCost::FlashSurcharge(_)
             | AdditionalCost::Replicate(_)
             | AdditionalCost::Convoke
             | AdditionalCost::Improvise
             | AdditionalCost::Delve
             | AdditionalCost::Bargain
-            | AdditionalCost::ForageOr(_)
             | AdditionalCost::AlternativeMana { .. }
-            | AdditionalCost::Discard
             | AdditionalCost::ExileFromHandAlternative { .. }
             | AdditionalCost::Pay(_) => None,
         })
@@ -2392,22 +2367,9 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// Whether casting this spell discards a card as an additional cost.
-    pub fn discard_cost(&self) -> bool {
-        self.additional_costs.contains(&AdditionalCost::Discard)
-    }
-
     /// Whether the spell has bargain.
     pub fn bargain(&self) -> bool {
         self.additional_costs.contains(&AdditionalCost::Bargain)
-    }
-
-    /// The mana that may be paid rather than foraging.
-    pub fn forage_or(&self) -> Option<&ManaCost> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::ForageOr(mana) => Some(mana),
-            _ => None,
-        })
     }
 
     /// The mana that may be paid rather than the mana cost, and when.
@@ -2430,27 +2392,12 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// The life an unkicked cast pays ("pay 5 life or pay {2}").
-    pub fn life_alternative(&self) -> Option<u32> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::PayLifeOrMana { life, .. } => Some(*life),
-            _ => None,
-        })
-    }
-
-    pub fn sacrifice_cost(&self) -> Option<&SacrificeCost> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Sacrifice(sacrifice) => Some(sacrifice.as_ref()),
-            _ => None,
-        })
-    }
-
-    /// The required "waterbend [cost]" additional cost, if printed.
-    pub fn required_waterbend(&self) -> Option<&ManaCost> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::RequiredWaterbend(cost) => Some(cost),
-            _ => None,
-        })
+    /// The required "waterbend [cost]" additional cost, if printed, with
+    /// its {X} symbols.
+    pub fn required_waterbend(&self) -> Option<ManaCost> {
+        self.payment_costs()
+            .find(|cost| matches!(cost, PaymentCost::Waterbend { .. }))
+            .and_then(PaymentCost::mana)
     }
 
     /// The replicate cost, paid once per announced copy.

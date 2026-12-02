@@ -94,7 +94,6 @@ fn vampiric_rites() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: false,
-                    or_mana: None,
                 })],
                 mana_cost: ManaCost::parse("{1}{B}"),
                 effects: vec![

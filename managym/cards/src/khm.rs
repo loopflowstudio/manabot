@@ -39,7 +39,6 @@ fn koma_cosmos_serpent() -> CardDefinition {
             count: 1,
             predicate: CardPredicate::subtype("Serpent"),
             another: true,
-            or_mana: None,
         })],
         effects,
         ..Default::default()
@@ -121,7 +120,6 @@ fn immersturm_predator() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: true,
-                    or_mana: None,
                 })],
                 effects: vec![
                     Effect::ApplyContinuous {
@@ -153,7 +151,7 @@ fn seize_the_spoils() -> CardDefinition {
             name: "Seize the Spoils".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::Discard],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Discard)],
             spell_effects: vec![
                 Effect::draw_cards(EffectValue::Fixed(2)),
                 Effect::create_tokens("token.treasure", 1),

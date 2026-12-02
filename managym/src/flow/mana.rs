@@ -4760,16 +4760,15 @@ impl Game {
         }
     }
 
-    /// The sacrifices that leave a payable cost, followed by `None` if the
-    /// mana alternative is payable. Priority and the payment decision use the
-    /// same reservations and mana permissions.
+    /// The sacrifices that leave a payable cost. Priority and the payment
+    /// decision use the same reservations and mana permissions.
     pub(super) fn sacrifice_payment_choices<'a>(
         &'a self,
         player: PlayerId,
         payment: &'a Payment<impl Borrow<ActivatedAbilityDefinition> + Clone + 'a>,
         cost: &'a SacrificeCost,
         selected_tap: Option<PermanentId>,
-    ) -> impl Iterator<Item = Option<PermanentId>> + 'a {
+    ) -> impl Iterator<Item = PermanentId> + 'a {
         let model = self.announced_model(player, &payment.operation, payment.help());
         self.payment_candidates(player, &payment.operation, cost)
             .into_iter()
@@ -4781,21 +4780,12 @@ impl Game {
                         .any(|paid| paid == object)
                 })
             })
-            .map(Some)
-            .chain(cost.or_mana.iter().map(|_| None))
-            .filter(move |choice| {
-                model.as_ref().is_some_and(|(model, _)| match choice {
-                    Some(permanent) => {
-                        let mut model = model.clone();
-                        // It can still tap before leaving as the payment completes.
-                        model.reserve(SourceReservation::owed(*permanent, false, true));
-                        self.announced_cost_payable(player, payment, &model, selected_tap)
-                    }
-                    None => {
-                        let mut payment = payment.clone();
-                        payment.owe_mana(cost.or_mana.as_ref().expect("mana alternative"));
-                        self.announced_cost_payable(player, &payment, model, selected_tap)
-                    }
+            .filter(move |&permanent| {
+                model.as_ref().is_some_and(|(model, _)| {
+                    let mut model = model.clone();
+                    // It can still tap before leaving as the payment completes.
+                    model.reserve(SourceReservation::owed(permanent, false, true));
+                    self.announced_cost_payable(player, payment, &model, selected_tap)
                 })
             })
     }

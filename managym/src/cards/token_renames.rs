@@ -265,6 +265,19 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     // activation's loyalty symbol is `PaymentCost::Loyalty` (the printed
     // `loyalty` field stays live).
     (Field, "tap_source", None),
+    // Mandatory spell costs became `AdditionalCost::Pay` with a `PaymentCost`
+    // (an `AnyOf` for "or"); the mana alternative left `SacrificeCost`.
+    (Variant, "AdditionalCost::Sacrifice", None),
+    (Structure, "/AdditionalCost::Sacrifice", None),
+    (Variant, "AdditionalCost::PayLifeOrMana", None),
+    (Structure, "/AdditionalCost::PayLifeOrMana", None),
+    (Field, "life", None),
+    (Variant, "AdditionalCost::ForageOr", None),
+    (Structure, "/AdditionalCost::ForageOr", None),
+    (Variant, "AdditionalCost::RequiredWaterbend", None),
+    (Structure, "/AdditionalCost::RequiredWaterbend", None),
+    (Variant, "AdditionalCost::Discard", None),
+    (Field, "or_mana", None),
     // Source relations and composed exclusions replace these predicate fields.
     (Field, "namesake", None),
     (Field, "chosen_subtype", None),

@@ -1311,11 +1311,19 @@ pub enum EffectValue {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum PaymentCost {
     Mana(ManaCost),
+    /// "Waterbend {N}", or {X} for each of `x`: generic mana that taps of
+    /// untapped artifacts and creatures may pay, {1} each. A spell's {X}
+    /// is announced with its own (CR 107.3a).
     Waterbend {
         generic: u8,
+        #[serde(skip_serializing_if = "crate::is_zero")]
+        x: u8,
     },
     Life(u32),
     Discard,
+    /// Forage (CR 701.61a): exile three cards from your graveyard or
+    /// sacrifice a Food, chosen as the cost is paid.
+    Forage,
     /// Multiple costs that must all be paid (e.g. "Ward—{3}, Pay 3 life").
     All(Vec<PaymentCost>),
     /// Choose one complete way to pay the stated cost.
@@ -1404,6 +1412,11 @@ impl PaymentCost {
         }
     }
 
+    /// "Waterbend {N}".
+    pub const fn waterbend(generic: u8) -> Self {
+        Self::Waterbend { generic, x: 0 }
+    }
+
     /// "Crew N" (CR 702.122a).
     pub const fn crew(power: i32) -> Self {
         Self::TapPower {
@@ -1451,9 +1464,13 @@ impl PaymentCost {
     pub fn mana(&self) -> Option<ManaCost> {
         match self {
             Self::Mana(cost) => Some(cost.clone()),
-            Self::Waterbend { generic } => Some(ManaCost::default().with_generic(*generic)),
+            Self::Waterbend { generic, x } => Some(ManaCost {
+                x: *x,
+                ..ManaCost::default().with_generic(*generic)
+            }),
             Self::Life(_)
             | Self::Discard
+            | Self::Forage
             | Self::AnyOf(_)
             | Self::Sacrifice(_)
             | Self::RemoveCounters { .. }
@@ -1468,6 +1485,28 @@ impl PaymentCost {
                 .iter()
                 .filter_map(Self::mana)
                 .reduce(|a, b| a.plus(&b)),
+        }
+    }
+
+    /// A waterbend cost's printed symbols, "{X}{5}"; `None` for another cost.
+    pub fn waterbend_symbols(&self) -> Option<String> {
+        let Self::Waterbend { generic, x } = self else {
+            return None;
+        };
+        let mut symbols = "{X}".repeat(usize::from(*x));
+        if *generic > 0 || *x == 0 {
+            symbols.push_str(&format!("{{{generic}}}"));
+        }
+        Some(symbols)
+    }
+
+    /// Whether some way of paying this cost spends mana.
+    pub fn may_spend_mana(&self) -> bool {
+        match self {
+            Self::AnyOf(parts) | Self::All(parts) => parts.iter().any(Self::may_spend_mana),
+            cost => cost
+                .mana()
+                .is_some_and(|mana| mana.mana_value > 0 || mana.x > 0),
         }
     }
 

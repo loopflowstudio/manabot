@@ -1612,9 +1612,7 @@ mod tests {
             },
             resume: Some(Box::new(Decision::Payment(PaymentProgress::new(
                 actor,
-                CostComponent::resolving(&crate::state::ability::PaymentCost::Waterbend {
-                    generic: 2,
-                }),
+                CostComponent::resolving(&crate::state::ability::PaymentCost::waterbend(2)),
                 vec![],
                 vec![],
             )))),
@@ -1716,9 +1714,7 @@ mod tests {
             },
             Decision::Payment(PaymentProgress::new(
                 player,
-                CostComponent::resolving(&crate::state::ability::PaymentCost::Waterbend {
-                    generic: 1,
-                }),
+                CostComponent::resolving(&crate::state::ability::PaymentCost::waterbend(1)),
                 vec![],
                 vec![],
             )),

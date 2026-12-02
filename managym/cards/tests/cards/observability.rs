@@ -1003,7 +1003,7 @@ fn effect_witnesses() -> Vec<Effect> {
             chosen: None,
         },
         Effect::OptionalPayment {
-            cost: PaymentCost::Waterbend { generic: 2 },
+            cost: PaymentCost::waterbend(2),
             if_paid: draw(),
             if_declined: vec![Effect::discard()],
         },
@@ -2116,17 +2116,10 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
     match cost {
         AdditionalCost::Pay(_) => witnessed(
             "AdditionalCost::Pay",
-            Seen::Actions("the spell offers payable branches followed by eligible behold choices"),
+            Seen::Actions("the spell offers each payable way to pay (sacrifice, discard, life, forage, waterbend, mana, behold), then that cost's choices; what paid is a receipt reference"),
             "Countersculpt",
             "fra",
             "countersculpt_announces_payable_additional_costs",
-        ),
-        AdditionalCost::Sacrifice(_) => witnessed(
-            "AdditionalCost::Sacrifice",
-            Seen::Actions("the cast is offered only with a sacrifice available"),
-            "Deadly Precision",
-            "tla",
-            "deadly_precision_sacrifices_artifact_before_destroying_a_different_creature",
         ),
         AdditionalCost::FlashSurcharge(_) => witnessed("AdditionalCost::FlashSurcharge", Seen::Actions("timing-dependent total casting cost"), "Harbinger of the Tides","fdn","harbinger_requires_its_surcharge_only_for_its_own_flash_permission"),
         AdditionalCost::Kicker(_) => witnessed(
@@ -2142,13 +2135,6 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "Spirit Water Revival",
             "tla",
             "spirit_water_revival_waterbends_its_additional_cost",
-        ),
-        AdditionalCost::PayLifeOrMana { .. } => witnessed(
-            "AdditionalCost::PayLifeOrMana",
-            Seen::Card(card::KICKER_COST),
-            "Redirect Lightning",
-            "tla",
-            "redirect_lightning_moves_a_spell_to_another_target",
         ),
         AdditionalCost::ExileFromHandAlternative { .. } => witnessed(
             "AdditionalCost::ExileFromHandAlternative",
@@ -2192,33 +2178,12 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "woe",
             "archons_glory_gains_flying_and_lifelink_only_when_bargained",
         ),
-        AdditionalCost::ForageOr(_) => witnessed(
-            "AdditionalCost::ForageOr",
-            Seen::Actions("the Food, each graveyard card and the mana are actions of one cost step; what foraged is a receipt reference"),
-            "Feed the Cycle",
-            "blb",
-            "feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black",
-        ),
-        AdditionalCost::Discard => witnessed(
-            "AdditionalCost::Discard",
-            Seen::Actions("the cast is offered only with another card in hand; the discard is an action and a receipt reference"),
-            "Thrill of Possibility",
-            "eld",
-            "thrill_of_possibility_discards_a_chosen_card_as_it_is_cast",
-        ),
         AdditionalCost::AlternativeMana { .. } => witnessed(
             "AdditionalCost::AlternativeMana",
             Seen::Actions("the alternative is a cast choice only while its condition holds; the receipt holds the mana paid"),
             "Blasphemous Edict",
             "fdn",
             "blasphemous_edict_costs_one_black_at_thirteen_creatures",
-        ),
-        AdditionalCost::RequiredWaterbend(_) => witnessed(
-            "AdditionalCost::RequiredWaterbend",
-            Seen::Actions("the cast is offered only while the waterbend total is payable"),
-            "Crashing Wave",
-            "tla",
-            "crashing_wave_waterbends_x_taps_up_to_x_and_distributes_three_stun_counters",
         ),
     }
 }
@@ -2287,7 +2252,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             generic: 2,
         },
         StaticAbility::OpponentsCastOnlyFromHand,
-        StaticAbility::Ward(PaymentCost::Waterbend { generic: 4 }),
+        StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::LookAtLibraryTop,
         StaticAbility::RevealLibraryTop,
         StaticAbility::LoyaltyAbilitiesCostAdditional(1),
@@ -2388,35 +2353,36 @@ fn static_witnesses() -> Vec<StaticAbility> {
 fn cost_witnesses() -> Vec<AdditionalCost> {
     vec![
         AdditionalCost::Pay(PaymentCost::Discard),
-        AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+        AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
             count: 1,
             predicate: CardPredicate::creature(),
             another: false,
-            or_mana: None,
         })),
         AdditionalCost::Kicker(ManaCost::parse("{4}")),
         AdditionalCost::FlashSurcharge(ManaCost::parse("{2}")),
         AdditionalCost::Waterbend(ManaCost::parse("{6}")),
-        AdditionalCost::RequiredWaterbend(ManaCost::parse("{X}")),
+        AdditionalCost::Pay(PaymentCost::Waterbend { generic: 0, x: 1 }),
         AdditionalCost::Replicate(ManaCost::parse("{R}")),
         AdditionalCost::Convoke,
         AdditionalCost::Improvise,
         AdditionalCost::Delve,
-        AdditionalCost::PayLifeOrMana {
-            life: 5,
-            mana: ManaCost::parse("{2}"),
-        },
+        AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+            PaymentCost::Life(5),
+            PaymentCost::Mana(ManaCost::parse("{2}")),
+        ])),
         AdditionalCost::ExileFromHandAlternative {
             predicate: CardPredicate::default(),
             not_your_turn: true,
         },
         AdditionalCost::Bargain,
-        AdditionalCost::ForageOr(ManaCost::parse("{B}")),
+        AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+            PaymentCost::Forage,
+            PaymentCost::Mana(ManaCost::parse("{B}")),
+        ])),
         AdditionalCost::AlternativeMana {
             cost: ManaCost::parse("{B}"),
             condition: Condition::Always,
         },
-        AdditionalCost::Discard,
     ]
 }
 
@@ -3463,7 +3429,7 @@ fn tensor_visible_statics_and_costs_move_their_named_columns() {
         assert!(moved, "{} did not move its column", row.token);
         checked += 1;
     }
-    assert_eq!(checked, 5);
+    assert_eq!(checked, 4);
 }
 
 /// With no maximum hand size, the hand-count column keeps its size through

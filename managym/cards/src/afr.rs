@@ -1,6 +1,8 @@
 //! Adventures in the Forgotten Realms.
 use managym_state::{
-    ability::{Ability, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerSubject},
+    ability::{
+        Ability, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec, TriggerSubject,
+    },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
         CardType, CardTypes, PrintedCharacteristics, SacrificeCost,
@@ -29,14 +31,13 @@ fn deadly_dispute() -> CardDefinition {
             name: "Deadly Dispute".into(),
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
                 count: 1,
                 predicate: CardPredicate {
                     card_types_any: vec![CardType::Artifact, CardType::Creature],
                     ..Default::default()
                 },
                 another: false,
-                or_mana: None,
             }))],
             spell_effects: vec![
                 Effect::draw_cards(EffectValue::Fixed(2)),

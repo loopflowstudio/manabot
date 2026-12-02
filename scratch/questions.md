@@ -92,3 +92,9 @@
   accessors (~1,500 references) and an X-capable waterbend variant.
   `tap_source` → `PaymentCost::source(How::Tapped)`, `loyalty` →
   `PaymentCost::Loyalty` (accessors `taps_source()`, `loyalty_cost()`).
+- Pass 11d announces "sacrifice X or pay {N}", "pay 5 life or pay {2}" and
+  "forage or pay {B}" as the spell's additional-cost branch before targets
+  (CR 601.2b), not as a pay-time "Pay {N} instead" offer, and Redirect
+  Lightning no longer marks the spell kicked for its mana branch. Activations
+  have no "sacrifice or pay" form (no card printed one). Waterbend {X} is a
+  field on `PaymentCost::Waterbend`; forage is its own `PaymentCost::Forage`.

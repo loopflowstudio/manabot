@@ -2677,12 +2677,14 @@ fn silence_the_echo() -> CardDefinition {
             name: "Silence the Echo".into(),
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
-                count: 1,
-                predicate: CardPredicate::creature_or_planeswalker(),
-                another: false,
-                or_mana: Some(ManaCost::parse("{3}")),
-            }))],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate::creature_or_planeswalker(),
+                    another: false,
+                }),
+                PaymentCost::Mana(ManaCost::parse("{3}")),
+            ]))],
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
                 TargetSpec::Permanent {
                     predicate: CardPredicate::creature_or_planeswalker(),
@@ -2900,7 +2902,6 @@ fn edgar_ancient_bloodlord() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::creature_or_planeswalker(),
                     another: true,
-                    or_mana: None,
                 })],
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![
@@ -3904,7 +3905,6 @@ fn emrakul_the_exigent_doom() -> CardDefinition {
                 predicate: CardPredicate::default(),
                 count: 3,
                 another: false,
-                or_mana: None,
             }))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::YouCastThis,
@@ -4659,7 +4659,7 @@ fn loot_the_anomaly() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
  costs: vec![PaymentCost::Sacrifice(SacrificeCost {
-                    count: 1, another: true, or_mana: None,
+                    count: 1, another: true,
                     predicate: CardPredicate::creature_or_planeswalker(),
                 })],
  restrictions: ActivationRestrictions { condition: Some(Condition::GraveyardAtLeast {
@@ -5217,7 +5217,6 @@ fn marwyn_the_clearcutter() -> CardDefinition {
                         },
                         count: 1,
                         another: false,
-                        or_mana: None,
                     }),
                 ],
                 mana_cost: ManaCost::parse("{2}"),
@@ -5340,7 +5339,6 @@ fn hungering_puppetbeast() -> CardDefinition {
                     predicate: CardPredicate::card_type(CardType::Artifact),
                     count: 1,
                     another: true,
-                    or_mana: None,
                 })],
                 mana_cost: ManaCost::parse("{1}"),
                 effects: vec![

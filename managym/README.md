@@ -629,12 +629,16 @@ marks the spell kicked, and a conditional alternative
 (`AdditionalCost::AlternativeMana`) replaces the mana cost while its condition
 holds. `PrintedCharacteristics::cast_option` says which of these a card's
 choice is, so the instruction, the offer label and the text observation say
-"bargained" or "cast for its alternative cost" where the flag says `kicked`. "Forage or pay" (`AdditionalCost::ForageOr`) is one `Forage` component
-whose step offers a Food to sacrifice, the graveyard cards to exile (the first
-commits to three) and the mana instead. "Discard a card" as a spell's
-additional cost (`AdditionalCost::Discard`) is the `Discard` component an
-ability's discard cost uses, offering every card in hand but the spell being
-cast. An activated ability lists its costs in `costs` as `PaymentCost`
+"bargained" or "cast for its alternative cost" where the flag says `kicked`.
+A mandatory additional cost is `AdditionalCost::Pay` with the `PaymentCost`
+an activation uses: "sacrifice a creature" is `Sacrifice`, "discard a card"
+is `Discard` (every card in hand but the spell being cast), "waterbend {X}"
+is `Waterbend { x: 1, .. }` with its {X} announced with the spell's, and an
+"or" ("sacrifice a creature or pay {3}", "pay 5 life or pay {2}", "forage or
+pay {B}") is an `AnyOf` whose way of paying is announced before targets
+(CR 601.2b). The forage branch is one `Forage` component whose step offers
+a Food to sacrifice or the graveyard cards to exile (the first commits to
+three). An activated ability lists its costs in `costs` as `PaymentCost`
 entries, which become these components in a fixed order: {T} is
 `PaymentCost::source(How::Tapped)` and a loyalty symbol is
 `PaymentCost::Loyalty`. Its mana cost stays the separate `mana_cost`, as a

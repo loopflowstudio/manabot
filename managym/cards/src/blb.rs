@@ -150,7 +150,10 @@ fn feed_the_cycle() -> CardDefinition {
             name: "Feed the Cycle".into(),
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::ForageOr(ManaCost::parse("{B}"))],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::Forage,
+                PaymentCost::Mana(ManaCost::parse("{B}")),
+            ]))],
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
                 TargetSpec::Permanent {
                     predicate: CardPredicate {
