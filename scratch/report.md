@@ -128,6 +128,73 @@ Workspace Clippy reports existing diagnostics, including the empty range in
 hunks were present at the branch base. The remaining Rust suites and the
 paired Engine Budget stay with CI.
 
+## Pass 5 as-built review
+
+The completed blocker declaration supplies one occurrence for plain
+`becomes blocked` and one per blocker for `becomes blocked by a creature`.
+The directed regression checks the occurrence count and its bound permanents.
+Wall of Tears and the recoloring example keep their per-object form and
+serialized trigger conditions.
+
+Observation, known-library facts and hidden-world sampling now share the
+same library-top visibility predicate. Ability absence exhaustively accounts
+for the layered, printed and retained battlefield fields. The ledger guard
+directs contributors to mark a row `tested` when they remove its test's ignore.
+Cycling still fires the card's own `YouCycleThis` ability. The unused generic
+cycle action is retired from live learning vocabulary.
+
+All 118 selected debug tests passed, including the ledger, combat and cycling
+scenarios, Stronghold, Future Sight, and the observability witnesses. The
+private library-top casting regression also passed. The semantic-kernel
+recorder reproduced all 14 cases, 3,161 commands and 15 Phase rows byte for byte.
+
+The rebuilt CPython 3.13 wheel passed 18 checks covering the pinned pilot,
+record vocabulary and private library facts. The public API matched its
+snapshot. A direct smoke check confirmed that both public reveals and
+private looks agree across viewer rows, stored knowledge and sampled worlds.
+
+The authored-match authority matched its receipt. Parity reproduced 174
+commands and 1,050 viewer projections and refreshed the receipt's source
+hashes. The wheel and parity receipt use the source from `95a7841ba`, which
+precedes the equivalent one-line Clippy cleanup in `129d638a9`.
+
+Scoped Clippy reported no diagnostics on edited lines after the cleanup.
+The check suppressed the existing reversed-empty-range lint in
+`Game::activation_x_bounds`. Full Rust suites and the paired Engine Budget
+stay with CI.
+
+## Pass 6 as-built review
+
+`Blocks.attacker` and `BecomesBlocked.by` describe the other creature in
+the assignment. A plain trigger binds its subject once per declaration.
+A creature-qualified trigger binds each matching counterpart. Wall of Tears
+remembers the attacker it blocked. The mirror regression checks both
+`Blocks` bindings and rejects an attacker that fails the predicate. The
+observability witnesses check when the counterpart fields reach learning
+tokens, and the description tests check the four trigger forms.
+
+The departed ability check reads the saved `has_no_abilities` flag directly.
+`KeywordAction::Cycle` appeared only on this branch, so the historical
+token list omits it.
+
+The 119 focused rules, card, description and vocabulary tests passed. The
+frozen replay smoke check initially detected the catalog digest change from
+Wall of Tears' serialized predicate. The semantic recorder reproduced all
+14 cases, 3,161 commands and 15 Phase rows with the same command counts and
+outcomes. The catalog digest also enters the state hashes. After recording
+the new hashes, the replay smoke check passed.
+
+The rebuilt CPython 3.13 extension passed all 14 pinned pilot and record
+vocabulary checks. The public API matched its snapshot. The authored authority
+reproduced the same 174 commands, offers, events and terminal projection.
+Live, headless and replay parity matched all 1,050 viewer projections.
+The checked parity receipt test passed. The receipts in `8904eb0ae` record
+the catalog-bound state hashes and the updated source and authority digests.
+
+Formatting passed on the edited Rust files. Workspace formatting still flags
+existing differences in the FDN, FRA, RNA and USG card tests. Full suites and
+the paired Engine Budget stay with CI.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under
@@ -137,7 +204,7 @@ These are proposals for the Task conversation.
 | Proposed Task | Ledger mechanic | Example rows |
 | --- | --- | --- |
 | Lands and upkeep | `land-prohibitions` | 101.2 #1, 608.3e #1 |
-| | `ordered-optional-multiplayer-payment` | 101.2 #1, 608.3e #1 |
+| | `any-player-may-pay` | 101.2 #1, 608.3e #1 |
 | | `additional-upkeep-steps` | 500.10 #1 |
 | Mana production and payment | `dynamic-mana-abilities` | 106.5 #1, 106.6 #1, 106.7 #1 |
 | | `phyrexian-mana` | 107.4f #1 |

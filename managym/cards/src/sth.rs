@@ -79,17 +79,23 @@ fn wall_of_tears() -> CardDefinition {
             power: Some(0),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Defender]),
-    abilities: vec![Ability::Triggered {
-        condition: TriggerCondition::Blocks { subject: TriggerSubject::This },
-        intervening_if: None,
-        effects: vec![Effect::CreateDelayedTrigger {
-            event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(TurnStep::EndOfCombat, Actor::AnyPlayer))),
-            frequency: DelayedFrequency::Once,
-            expiry: DelayedExpiry::Never,
-            remember: Some(ObjectSelector::Triggering),
-            effects: vec![Effect::return_to_hand(ObjectSelector::Remembered)],
-        }],
-    }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Blocks {
+                    subject: TriggerSubject::This,
+                    attacker: Some(CardPredicate::default()),
+                },
+                intervening_if: None,
+                effects: vec![Effect::CreateDelayedTrigger {
+                    event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                        TurnStep::EndOfCombat,
+                        Actor::AnyPlayer,
+                    ))),
+                    frequency: DelayedFrequency::Once,
+                    expiry: DelayedExpiry::Never,
+                    remember: Some(ObjectSelector::Triggering),
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Remembered)],
+                }],
+            }],
             text_box: "Defender (This creature can't attack.)\nWhenever this creature blocks a creature, return that creature to its owner's hand at end of combat.".into(),
             ..Default::default()
         },

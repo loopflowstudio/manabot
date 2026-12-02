@@ -36,3 +36,10 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 
 9. **Seed both spellings on checkpoint load.** A writer's `Text("Ally")` row initializes the new `Text("Ally Token")` row and stays on the bare subtype. Alternative: leave the new row unseen. Marked for ship-review.
 10. **Historical "Ally" resolves to today's "Ally Token" printing in Academy**, label unchanged. Alternative: no alias. Marked for ship-review.
+
+## MTG-588 card crate sync (2026-12-01)
+
+11. Keep the split card test roots and the shared prepared-inset helper from
+    MTG-588. Apply the CR 111.4 expectations in that helper and refresh the
+    three `cr-examples` artifacts and the live Academy opening fixtures
+    against the combined catalog.

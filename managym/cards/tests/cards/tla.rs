@@ -13146,6 +13146,18 @@ fn suki_courageous_rescuer_makes_an_ally_once_when_another_permanent_leaves_on_y
     );
 }
 
+fn offered_modes(s: &Scenario) -> Vec<usize> {
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Momo's mode is chosen as its leave trigger is put on the stack; the
 /// counter mode is offered only with a creature to target, and its target
 /// is chosen right after.
@@ -13157,17 +13169,7 @@ fn momo_chooses_its_mode_when_the_leave_trigger_is_put_on_the_stack() {
     move_card(&mut s, momo, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
     pass_until(&mut s, ActionSpaceKind::Modal);
-    let modes = |s: &Scenario| -> Vec<usize> {
-        s.action_space()
-            .actions
-            .iter()
-            .filter_map(|a| match a {
-                Action::ChooseMode { mode, .. } => Some(*mode),
-                _ => None,
-            })
-            .collect()
-    };
-    assert_eq!(modes(&s), vec![0, 2], "no creature for the counter");
+    assert_eq!(offered_modes(&s), vec![0, 2], "no creature for the counter");
     assert!(
         s.game().state.stack_objects.is_empty(),
         "not yet on the stack"
@@ -13183,7 +13185,7 @@ fn momo_chooses_its_mode_when_the_leave_trigger_is_put_on_the_stack() {
     move_card(&mut s, momo, ZoneType::Hand);
     s.game_mut().scenario_refresh_priority().unwrap();
     pass_until(&mut s, ActionSpaceKind::Modal);
-    assert_eq!(modes(&s), vec![0, 1, 2]);
+    assert_eq!(offered_modes(&s), vec![0, 1, 2]);
     choose_mode(&mut s, 1);
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(ogre)));
@@ -14088,17 +14090,7 @@ fn zuko_conflicted_takes_each_mode_once_then_switches_sides() {
         |s| s.action_space().kind == ActionSpaceKind::Modal,
         "Zuko's modes".into(),
     );
-    let modes = |s: &Scenario| {
-        s.action_space()
-            .actions
-            .iter()
-            .filter_map(|a| match a {
-                Action::ChooseMode { mode, .. } => Some(*mode),
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(modes(&s), vec![0, 1, 2, 3]);
+    assert_eq!(offered_modes(&s), vec![0, 1, 2, 3]);
     choose_mode(&mut s, 1);
     resolve_until_priority(&mut s);
     assert_eq!(counters(&s, zuko), 1);
@@ -14110,7 +14102,11 @@ fn zuko_conflicted_takes_each_mode_once_then_switches_sides() {
         |s| s.action_space().kind == ActionSpaceKind::Modal,
         "Zuko's modes".into(),
     );
-    assert_eq!(modes(&s), vec![0, 2, 3], "the counter mode was chosen");
+    assert_eq!(
+        offered_modes(&s),
+        vec![0, 2, 3],
+        "the counter mode was chosen"
+    );
     choose_mode(&mut s, 3);
     resolve_until_priority(&mut s);
     let moved = permanent_of(&s, zuko_card).expect("returned");
@@ -15669,17 +15665,7 @@ fn koh_the_face_stealer_takes_the_abilities_of_the_last_chosen_card() {
 #[test]
 fn koh_the_face_stealer_has_the_chosen_cards_triggered_abilities() {
     let mut s = five_color_setup(&["Koh, the Face Stealer", "Fire Lord Azula"]);
-    let azula = s.force_permanent_on_battlefield(1, "Fire Lord Azula");
-    let koh_card = cast(&mut s, "Koh, the Face Stealer");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    assert!(s.choose_target(Target::Permanent(azula)));
-    settle(&mut s);
-    let koh = permanent_of(&s, koh_card).unwrap();
-    activate(&mut s, koh, 0);
-    pass_until(&mut s, ActionSpaceKind::Modal);
-    choose_mode(&mut s, 0);
-    settle(&mut s);
+    let koh = koh_inherits(&mut s, "Fire Lord Azula");
     clear_summoning_sickness(&mut s, koh);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, koh);
@@ -15693,6 +15679,165 @@ fn koh_the_face_stealer_has_the_chosen_cards_triggered_abilities() {
         2,
         "Azula's firebending 2, from Koh"
     );
+}
+
+fn assert_koh_stacked_mode(s: &Scenario, mode: usize) {
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let obs = Observation::for_player(s.game(), viewer);
+        let row = obs.stack_objects.last().expect("Koh's trigger");
+        assert_eq!(row.chosen_mode, Some(mode));
+        let text = row.description.as_deref().unwrap();
+        assert!(text.contains("Koh, the Face Stealer"), "{text}");
+        assert!(
+            text.contains(&format!("chosen mode {}", mode + 1)),
+            "{text}"
+        );
+        assert_eq!(
+            obs.continuation.iter().find(|f| f.kind == 3).unwrap().mode,
+            Some(mode)
+        );
+    }
+}
+
+#[test]
+fn koh_the_face_stealer_resolves_inherited_modal_triggers() {
+    let mut s = five_color_setup(&[
+        "Koh, the Face Stealer",
+        "Appa, Loyal Sky Bison",
+        "Gray Ogre",
+    ]);
+    let koh = koh_inherits(&mut s, "Appa, Loyal Sky Bison");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    attack_until_decision(&mut s, &[koh]);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(s.game().state.stack_objects.is_empty());
+
+    let mut flying = s.clone();
+    choose_mode(&mut flying, 0);
+    assert_eq!(flying.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(flying.choose_target(Target::Permanent(ogre)));
+    assert_koh_stacked_mode(&flying, 0);
+    settle(&mut flying);
+    assert!(flying
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::Flying));
+    assert_eq!(zone_of(&flying, ogre_card), Some(ZoneType::Battlefield));
+
+    choose_mode(&mut s, 1);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(ogre)]);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_koh_stacked_mode(&s, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn koh_the_face_stealer_chooses_momos_mode_after_leaving() {
+    let mut s = five_color_setup(&["Koh, the Face Stealer", "Momo, Playful Pet", "Gray Ogre"]);
+    let koh = koh_inherits(&mut s, "Momo, Playful Pet");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let koh_card = card_of(&s, koh);
+    move_card(&mut s, koh_card, ZoneType::Hand);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(ogre)]);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_koh_stacked_mode(&s, 1);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+}
+
+#[test]
+fn koh_the_face_stealer_remembers_zukos_chosen_modes_across_turns() {
+    let mut s = five_color_setup(&["Koh, the Face Stealer", "Zuko, Conflicted"]);
+    let koh = koh_inherits(&mut s, "Zuko, Conflicted");
+    let starting_life = s.life(0);
+    for (expected, mode) in [(&[0, 1, 2, 3][..], 1), (&[0, 2, 3][..], 0)] {
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        assert_eq!(offered_modes(&s), expected);
+        choose_mode(&mut s, mode);
+        assert_koh_stacked_mode(&s, mode);
+        settle(&mut s);
+        assert_eq!(counters(&s, koh), 1);
+    }
+    s.assert_life(0, starting_life - 4);
+}
+
+#[test]
+fn koh_the_face_stealer_places_fire_nation_engineers_raid_target() {
+    let mut s = five_color_setup(&[
+        "Koh, the Face Stealer",
+        "Fire Nation Engineer",
+        "Gray Ogre",
+        "War Balloon",
+    ]);
+    let koh = koh_inherits(&mut s, "Fire Nation Engineer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let balloon = s.force_permanent_on_battlefield(0, "War Balloon");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mut quiet = s.clone();
+    quiet.advance_to_active_step(0, StepKind::End);
+    assert_eq!(quiet.action_space().kind, ActionSpaceKind::Priority);
+    assert!(quiet.game().state.stack_objects.is_empty());
+
+    attack_and_settle(&mut s, &[ogre], None);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    let targets = offered_targets(&s);
+    assert_eq!(targets.len(), 2);
+    assert!(targets.contains(&Target::Permanent(ogre)));
+    assert!(targets.contains(&Target::Permanent(balloon)));
+    assert!(!targets.contains(&Target::Permanent(koh)), "another");
+    assert!(!targets.contains(&Target::Permanent(theirs)), "you control");
+    assert!(s.choose_target(Target::Permanent(balloon)));
+    settle(&mut s);
+    assert_eq!(counters(&s, balloon), 1);
+    assert_eq!(counters(&s, ogre), 0);
+}
+
+#[test]
+fn koh_the_face_stealer_keeps_wardens_intervening_if_with_its_modes() {
+    let mut s = five_color_setup(&["Koh, the Face Stealer", "Wardens of the Cycle", "Gray Ogre"]);
+    koh_inherits(&mut s, "Wardens of the Cycle");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mut quiet = s.clone();
+    quiet.advance_to_active_step(0, StepKind::End);
+    assert_eq!(quiet.action_space().kind, ActionSpaceKind::Priority);
+    assert!(quiet.game().state.stack_objects.is_empty());
+
+    let ogre_card = card_of(&s, ogre);
+    move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    assert_koh_stacked_mode(&s, 0);
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let text = obs.stack_objects[0].description.as_deref().unwrap();
+    assert!(text.contains("if a creature died this turn"), "{text}");
+
+    // Morbid cannot stop holding during a real turn. Clear the fixture's
+    // death history on one fork to exercise the inherited resolution check.
+    let mut condition_fails = s.clone();
+    for seat in &mut condition_fails.game_mut().state.turn.history {
+        seat.creatures_died = 0;
+    }
+    let life = s.life(0);
+    settle(&mut s);
+    settle(&mut condition_fails);
+    s.assert_life(0, life + 2);
+    condition_fails.assert_life(0, life);
 }
 
 // ---------------------------------------------------------------------------

@@ -188,10 +188,10 @@ pub enum GameEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         permanent_defenders: Option<Box<Vec<(ObjectEventRef, ObjectEventRef)>>>,
     },
-    /// One pair from the completed declaration, for rules triggers (CR 509.3).
-    BlockAssigned {
-        blocker: PermanentId,
-        attacker: PermanentId,
+    /// Each blocked attacker and its nonempty list of blockers from one
+    /// completed declaration, for rules triggers (CR 509.3).
+    BlocksAssigned {
+        assignments: Vec<(PermanentId, Vec<PermanentId>)>,
     },
     /// Viewer-safe assignments after the complete blocker declaration loop.
     BlockersDeclared {
@@ -308,7 +308,7 @@ pub enum EventKind {
     SourceDealtDamage,
     PermanentUntapped,
     LoyaltyAbilityActivated,
-    BlockAssigned,
+    BlocksAssigned,
     CardCycled,
 }
 
@@ -344,7 +344,7 @@ impl GameEvent {
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
             GameEvent::CardCycled { .. } => EventKind::CardCycled,
-            GameEvent::BlockAssigned { .. } => EventKind::BlockAssigned,
+            GameEvent::BlocksAssigned { .. } => EventKind::BlocksAssigned,
             GameEvent::BlockersDeclared { .. } => EventKind::BlockersDeclared,
             GameEvent::CombatDamageDealt { .. } => EventKind::CombatDamageDealt,
             GameEvent::CountersPut { .. } => EventKind::CountersPut,

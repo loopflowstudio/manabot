@@ -3,6 +3,7 @@
 //! the same type a card prints, so copy effects treat tokens and cards alike. Effects
 //! create a token by its key, and each carries the Scryfall id of its first
 //! token printing, or `None` when it has none.
+use managym_cards_shared::tarmogoyf_printed;
 use managym_state::{
     ability::{
         Ability, Effect, EffectValue, ObjectSelector, Per, TriggerCondition, TriggerSubject,
@@ -123,7 +124,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         token(
             "token.tarmogoyf",
             "f26e1f55-284c-4540-bf5c-ebc7ab9687ab",
-            super::fut::tarmogoyf_printed(),
+            tarmogoyf_printed(),
         ),
     ]
 }

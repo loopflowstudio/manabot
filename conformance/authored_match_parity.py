@@ -33,8 +33,8 @@ RECEIPT_PATH = (
     ROOT
     / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-examples.json"
 )
-AUTHORITY_SHA256 = "051ca9dd2b35a6dc7dceaa178452f0b3bc71f8f2c512363dfbcd97c4f79f304e"
-TERMINAL_STATE = "d11483757c20f3d56af19191a6bb4b6570d42e574ceb33df45eb01a71a1adbec"
+AUTHORITY_SHA256 = "fddda2068f1265f07178af5255e2b77f03a1d79bb794a91bc01b497592b44335"
+TERMINAL_STATE = "ee1d8a63cf136317945664b339761072139ab3441d47a1cb82759ba1a958ff63"
 
 COMMAND_COUNT = 174
 
@@ -660,7 +660,6 @@ def _source_manifest() -> dict[str, Any]:
         "managym/Cargo.lock",
         "managym/Cargo.toml",
         "managym/extension.rs",
-        "managym/src/Cargo.toml",
         "managym/state/Cargo.toml",
         "managym/cards/Cargo.toml",
         "managym/decision.py",
@@ -670,8 +669,16 @@ def _source_manifest() -> dict[str, Any]:
     }
     paths.update(
         path.relative_to(ROOT).as_posix()
-        for directory in ("managym/src", "managym/state/src", "managym/cards/src")
-        for path in (ROOT / directory).rglob("*.rs")
+        for directory in (
+            "managym/src",
+            "managym/state/src",
+            "managym/cards/src",
+            "managym/cards/sets",
+            "managym/cards/shared",
+            "managym/cards/tokens",
+        )
+        for path in (ROOT / directory).rglob("*")
+        if path.suffix == ".rs" or path.name == "Cargo.toml"
     )
     files = [
         {"path": path, "sha256": _sha256((ROOT / path).read_bytes())}

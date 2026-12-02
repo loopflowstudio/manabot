@@ -99,30 +99,79 @@ impl Ability {
         }
     }
 
-    pub fn reads_source_power(&self) -> bool {
-        self.reads(ContextRead::SourcePower)
-    }
-
-    pub fn reads_source_lki(&self) -> bool {
-        self.reads(ContextRead::SourceLki)
-    }
-
-    pub fn reads_triggering_object(&self) -> bool {
-        self.reads(ContextRead::TriggeringObject)
-    }
-
-    pub fn reads_remembered(&self) -> bool {
-        self.reads(ContextRead::Remembered)
-    }
-
-    fn reads(&self, read: ContextRead) -> bool {
+    pub fn trigger_rule(&self) -> TriggerRule<'_> {
         let Self::Triggered {
             effects,
             intervening_if,
-            ..
+            condition,
         } = self;
-        effects.iter().any(|effect| effect.reads(read))
-            || intervening_if.as_ref().is_some_and(|c| c.reads(read))
+        TriggerRule {
+            event: Some(condition),
+            effects,
+            intervening_if: intervening_if.as_ref(),
+        }
+    }
+}
+
+/// The rules a trigger occurrence follows, whichever way it is carried.
+#[derive(Clone, Copy)]
+pub struct TriggerRule<'a> {
+    /// The event condition, when the occurrence refers to a printed ability.
+    pub event: Option<&'a TriggerCondition>,
+    pub effects: &'a [Effect],
+    pub intervening_if: Option<&'a Condition>,
+}
+
+impl<'a> TriggerRule<'a> {
+    pub fn modes(self) -> Option<&'a Effect> {
+        match self.effects {
+            [rule @ Effect::TriggerModes { .. }] => Some(rule),
+            _ => None,
+        }
+    }
+
+    /// Keep the whole rule until modes are final, then run them in rules order (CR 700.2b).
+    pub fn effects_for_modes(
+        self,
+        chosen_modes: Option<&[usize]>,
+    ) -> std::borrow::Cow<'a, [Effect]> {
+        match (self.effects, chosen_modes) {
+            ([Effect::TriggerModes { modes, .. }], Some(chosen_modes)) => modes
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| chosen_modes.contains(index))
+                .flat_map(|(_, effects)| effects.iter().cloned())
+                .collect::<Vec<_>>()
+                .into(),
+            _ => self.effects.into(),
+        }
+    }
+
+    /// Target clauses belong to the program selected at placement.
+    pub fn target_requirements(self, chosen_modes: Option<&[usize]>) -> Vec<TargetRequirement> {
+        effect_target_requirements(&self.effects_for_modes(chosen_modes))
+    }
+
+    /// Show the intervening condition with the program in observation frames.
+    /// Until modes are chosen, show the whole rule.
+    pub fn shown(self, chosen_modes: Option<&[usize]>) -> std::borrow::Cow<'a, [Effect]> {
+        let effects = self.effects_for_modes(chosen_modes);
+        match self.intervening_if {
+            Some(condition) => vec![Effect::If {
+                condition: condition.clone(),
+                then: effects.into_owned(),
+                otherwise: Vec::new(),
+            }]
+            .into(),
+            None => effects,
+        }
+    }
+
+    pub fn reads(self, read: ContextRead) -> bool {
+        self.effects.iter().any(|effect| effect.reads(read))
+            || self
+                .intervening_if
+                .is_some_and(|condition| condition.reads(read))
     }
 }
 
@@ -203,14 +252,19 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         nth: Option<u32>,
     },
-    /// When subject blocks an attacker, once for each such attacker.
+    /// "Whenever [subject] blocks" binds the blocker once. With an `attacker`
+    /// predicate, "blocks a creature" binds each matching attacker (CR 509.3a–b).
     Blocks {
         subject: TriggerSubject,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        attacker: Option<CardPredicate>,
     },
-    /// When subject is blocked by a matching creature, once for each match.
+    /// "Whenever [subject] becomes blocked" binds the attacker once. With a
+    /// `by` predicate, "becomes blocked by a creature" binds each matching blocker (CR 509.3c–d).
     BecomesBlocked {
         subject: TriggerSubject,
-        by: CardPredicate,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        by: Option<CardPredicate>,
     },
     /// The inner cast or entry trigger only for an object that came from
     /// `zone` ("whenever you cast a spell from exile", "whenever a permanent
@@ -653,7 +707,7 @@ impl CompareOp {
     }
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ContextRead {
+pub enum ContextRead {
     SourcePower,
     /// The permanent or spell whose event triggered the ability, which may
     /// have left its zone by the time the ability resolves.
@@ -855,7 +909,6 @@ pub enum KeywordAction {
     /// Discarding a card (CR 701.9): once for each card put into its
     /// owner's graveyard from their hand.
     Discard,
-    Cycle,
 }
 
 impl KeywordAction {
@@ -1698,8 +1751,9 @@ pub enum Effect {
         effects: Vec<Effect>,
         if_declined: Vec<Effect>,
     },
-    /// A distinct targeting clause. Effects within it refer to the same
-    /// chosen objects; different clauses may choose the same object.
+    /// A distinct targeting clause at the top level of the placed program,
+    /// after mode selection. Its effects refer to the same chosen objects.
+    /// Different clauses may choose the same object.
     TargetClause {
         requirement: TargetRequirement,
         effects: Vec<Effect>,
@@ -2584,23 +2638,7 @@ impl Default for Effect {
 }
 
 impl Effect {
-    pub fn reads_source_power(&self) -> bool {
-        self.reads(ContextRead::SourcePower)
-    }
-    /// Reads a source characteristic other than power, which a stacked
-    /// ability keeps as last known information once its source has left.
-    pub fn reads_source_lki(&self) -> bool {
-        self.reads(ContextRead::SourceLki)
-    }
-    pub fn reads_triggering_object(&self) -> bool {
-        self.reads(ContextRead::TriggeringObject)
-    }
-
-    pub fn reads_remembered(&self) -> bool {
-        self.reads(ContextRead::Remembered)
-    }
-
-    fn reads(&self, read: ContextRead) -> bool {
+    pub fn reads(&self, read: ContextRead) -> bool {
         let target_reads_power = match self {
             Self::TargetClause { requirement, .. } => requirement.reads_source_power(),
             _ => self
@@ -2697,6 +2735,12 @@ impl Effect {
     pub fn reads_resolution_count(&self) -> bool {
         matches!(self, Self::OnNthResolutionThisTurn { .. })
             || self.any_child_effect(Self::reads_resolution_count)
+    }
+
+    /// Modal trigger rules must be bound before executing this program.
+    pub fn contains_trigger_modes(&self) -> bool {
+        matches!(self, Self::TriggerModes { .. })
+            || self.any_child_effect(Self::contains_trigger_modes)
     }
 
     /// Whether this program can make a permanent a creature.
@@ -3525,26 +3569,6 @@ impl From<i32> for EffectValue {
     }
 }
 
-/// The effects a printed triggered ability runs once its modes are chosen
-/// (CR 700.2b): a modal rule (`[Effect::TriggerModes]`) runs the chosen
-/// modes in printed order, possibly none under "up to"; any other program
-/// runs as printed.
-pub fn chosen_trigger_effects<'a>(
-    printed: &'a [Effect],
-    chosen_modes: &[usize],
-) -> std::borrow::Cow<'a, [Effect]> {
-    match printed {
-        [Effect::TriggerModes { modes, .. }] => modes
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| chosen_modes.contains(index))
-            .flat_map(|(_, effects)| effects.iter().cloned())
-            .collect::<Vec<_>>()
-            .into(),
-        _ => printed.into(),
-    }
-}
-
 /// Explicit clauses preserve independent targets, including repeated specs.
 /// Unwrapped effects retain the shared "that target" convention.
 pub fn effect_target_requirements(effects: &[Effect]) -> Vec<TargetRequirement> {
@@ -3564,22 +3588,6 @@ pub fn effect_target_requirements(effects: &[Effect]) -> Vec<TargetRequirement> 
     } else {
         clauses
     }
-}
-
-pub fn bind_effect_clauses(effects: Vec<Effect>) -> Vec<Effect> {
-    let mut bound = Vec::new();
-    let mut index = 0;
-    for effect in effects {
-        match effect {
-            Effect::TargetClause { effects, .. } => {
-                bound.push(Effect::SelectTargetRequirement { index });
-                index += 1;
-                bound.extend(effects);
-            }
-            effect => bound.push(effect),
-        }
-    }
-    bound
 }
 
 /// Origin of a layer-six ability on its current recipient.

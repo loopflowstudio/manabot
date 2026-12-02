@@ -1,7 +1,7 @@
 // triggers.rs
 // Triggered ability processing: event handling, trigger matching, and target selection.
 
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
@@ -16,9 +16,10 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, Actor, AttackedKind, DamageRecipientFilter, DelayedFrequency, Effect,
-            EffectiveTrigger, KeywordAction, Per, SpellTargetFilter, TargetRelation,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+            effect_target_requirements, Ability, Actor, AttackedKind, ContextRead,
+            DamageRecipientFilter, DelayedFrequency, Effect, EffectiveTrigger, KeywordAction, Per,
+            SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
+            TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, PrintedCharacteristics},
@@ -159,7 +160,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::YouCycleThis => EventKinds::of(EventKind::CardCycled),
         TriggerCondition::Attacks { .. } => EventKinds::of(EventKind::AttackersDeclared),
         TriggerCondition::Blocks { .. } | TriggerCondition::BecomesBlocked { .. } => {
-            EventKinds::of(EventKind::BlockAssigned)
+            EventKinds::of(EventKind::BlocksAssigned)
         }
         TriggerCondition::Performs { any_of, .. } => {
             any_of.iter().fold(EventKinds::NONE, |kinds, action| {
@@ -227,7 +228,6 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         | KeywordAction::Firebend
         | KeywordAction::Airbend => EventKind::Bent,
         KeywordAction::Discard => EventKind::CardMoved,
-        KeywordAction::Cycle => EventKind::CardCycled,
     }
 }
 
@@ -251,7 +251,6 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
             controller,
             ..
         } => Some((*controller, KeywordAction::Discard)),
-        GameEvent::CardCycled { player, .. } => Some((*player, KeywordAction::Cycle)),
         _ => None,
     }
 }
@@ -307,25 +306,21 @@ impl Game {
         .map(Arc::as_ref)
     }
 
-    /// The effects a pending trigger will run: its inline program, or its
-    /// printed ability narrowed to the chosen modes once they are chosen.
-    pub(crate) fn pending_trigger_effects<'a>(
+    pub(crate) fn pending_trigger_rule<'a>(
         &'a self,
         trigger: &'a PendingTrigger,
-    ) -> Option<std::borrow::Cow<'a, [Effect]>> {
+    ) -> Option<TriggerRule<'a>> {
         if let Some(effects) = &trigger.inline_effects {
-            return Some(effects.as_slice().into());
+            return Some(TriggerRule {
+                event: None,
+                effects,
+                intervening_if: trigger.intervening_if.as_deref(),
+            });
         }
-        let printed = self
-            .pending_trigger_face(trigger)?
+        self.pending_trigger_face(trigger)?
             .abilities
-            .get(trigger.ability_index)?
-            .effects();
-        Some(if trigger.modes_chosen {
-            crate::state::ability::chosen_trigger_effects(printed, &trigger.chosen_modes)
-        } else {
-            printed.into()
-        })
+            .get(trigger.ability_index)
+            .map(Ability::trigger_rule)
     }
 
     /// The program a pending frame projects, by the stacked rule
@@ -334,19 +329,22 @@ impl Game {
         &'a self,
         trigger: &'a PendingTrigger,
     ) -> Option<std::borrow::Cow<'a, [Effect]>> {
-        if let Some(effects) = &trigger.inline_effects {
-            return trigger.program.then(|| effects.as_slice().into());
+        let chosen_modes = trigger.final_modes();
+        let show_program = if trigger.inline_effects.is_some() {
+            trigger.program
+        } else {
+            crate::flow::resolution::catalog_join_misses(
+                self.pending_trigger_face(trigger)?,
+                self.pending_trigger_definition(trigger),
+                trigger.ability_index,
+                chosen_modes,
+            )
+        };
+        if show_program {
+            Some(self.pending_trigger_rule(trigger)?.shown(chosen_modes))
+        } else {
+            None
         }
-        crate::flow::resolution::catalog_join_misses(
-            self.pending_trigger_face(trigger)?,
-            self.pending_trigger_definition(trigger),
-            trigger.ability_index,
-            trigger
-                .modes_chosen
-                .then_some(trigger.chosen_modes.as_slice()),
-        )
-        .then(|| self.pending_trigger_effects(trigger))
-        .flatten()
     }
 
     fn placing_trigger(&self) -> Option<&PendingTrigger> {
@@ -362,9 +360,8 @@ impl Game {
     }
 
     fn trigger_requirements(&self, trigger: &PendingTrigger) -> Option<Vec<TargetRequirement>> {
-        Some(crate::state::ability::effect_target_requirements(
-            &self.pending_trigger_effects(trigger)?,
-        ))
+        let rule = self.pending_trigger_rule(trigger)?;
+        Some(rule.target_requirements(trigger.final_modes()))
     }
 
     /// Distinctness, the announced X budget and "that share a creature
@@ -700,20 +697,15 @@ impl Game {
         }
     }
 
-    /// The printed modal rule applies until the chosen effects have been bound.
-    pub(crate) fn pending_mode_rule(&self, trigger: &PendingTrigger) -> Option<&Effect> {
-        if trigger.modes_chosen || trigger.inline_effects.is_some() {
+    /// The modal rule applies until the mode choice is complete.
+    pub(crate) fn pending_mode_rule<'a>(
+        &'a self,
+        trigger: &'a PendingTrigger,
+    ) -> Option<&'a Effect> {
+        if trigger.modes_chosen {
             return None;
         }
-        match self
-            .pending_trigger_face(trigger)?
-            .abilities
-            .get(trigger.ability_index)?
-            .effects()
-        {
-            [rule @ Effect::TriggerModes { .. }] => Some(rule),
-            _ => None,
-        }
+        self.pending_trigger_rule(trigger)?.modes()
     }
 
     /// Modes the placing trigger may choose next: every required target has
@@ -735,7 +727,7 @@ impl Game {
         (0..modes.len())
             .filter(|mode| !trigger.chosen_modes.contains(mode) && !chosen_before.contains(mode))
             .filter(|mode| {
-                crate::state::ability::effect_target_requirements(&modes[*mode])
+                effect_target_requirements(&modes[*mode])
                     .iter()
                     .filter(|requirement| requirement.min > 0)
                     .all(|requirement| {
@@ -779,12 +771,7 @@ impl Game {
         }
         let single = up_to.is_none();
         let source = trigger.source_ref().filter(|_| *unchosen);
-        let placing = self
-            .state
-            .trigger_placement
-            .as_mut()
-            .and_then(|p| p.placing.as_mut())
-            .expect("validated trigger");
+        let placing = self.placing_trigger_mut().expect("validated trigger");
         placing.chosen_modes.push(mode);
         if single {
             placing.modes_chosen = true;
@@ -818,10 +805,7 @@ impl Game {
             if trigger.controller != player || trigger.chosen_modes.len() < *min {
                 return Err(AgentError("trigger cannot decline mode".into()));
             }
-            self.state
-                .trigger_placement
-                .as_mut()
-                .and_then(|p| p.placing.as_mut())
+            self.placing_trigger_mut()
                 .expect("validated trigger")
                 .modes_chosen = true;
             return Ok(());
@@ -868,6 +852,13 @@ impl Game {
     }
 
     fn place_triggered_ability_on_stack(&mut self, trigger: PendingTrigger) {
+        debug_assert!(
+            self.pending_trigger_rule(&trigger).is_some_and(|rule| !rule
+                .effects_for_modes(trigger.final_modes())
+                .iter()
+                .any(Effect::contains_trigger_modes)),
+            "trigger modes must be bound before placement"
+        );
         let source_definition_id = self.pending_trigger_definition(&trigger);
         let source_face = self
             .source_face(trigger.source_object(), source_definition_id)
@@ -900,6 +891,7 @@ impl Game {
             spent: trigger.spent,
             chosen_modes: trigger.chosen_modes,
             inline_effects: trigger.inline_effects,
+            intervening_if: trigger.intervening_if,
             acquired: trigger.acquired,
         }));
         self.presentation_placing(trigger.id);
@@ -1178,11 +1170,7 @@ impl Game {
                 .flat_map(|lki| &lki.granted_abilities)
                 .map(|grant| (TriggerAbility::Granted(grant), &grant.ability));
             for (origin, ability) in printed.chain(granted) {
-                let Ability::Triggered {
-                    condition,
-                    intervening_if,
-                    ..
-                } = ability;
+                let Ability::Triggered { condition, .. } = ability;
                 let Some((leaf, once)) =
                     self.match_trigger_wrappers(condition, event, source.object, source.controller)
                 else {
@@ -1205,6 +1193,7 @@ impl Game {
                         continue;
                     }
                 }
+                let rule = ability.trigger_rule();
                 let mut copies = once.then_some(1);
                 let mut emitted = false;
                 self.collect_occurrences(
@@ -1217,9 +1206,12 @@ impl Game {
                         if once && emitted {
                             return;
                         }
-                        let context =
-                            self.trigger_context(ability.reads_triggering_object(), &member, event);
-                        if intervening_if.as_ref().is_some_and(|condition| {
+                        let context = self.trigger_context(
+                            rule.reads(ContextRead::TriggeringObject),
+                            &member,
+                            event,
+                        );
+                        if rule.intervening_if.is_some_and(|condition| {
                             !self.check_intervening_if(
                                 condition,
                                 source.controller,
@@ -1230,7 +1222,7 @@ impl Game {
                             return;
                         }
                         let remembered =
-                            self.member_remembered(&member, ability.reads_remembered());
+                            self.member_remembered(&member, rule.reads(ContextRead::Remembered));
                         // CR 603.2d doubles each occurrence; a once-per-turn limit caps it at one.
                         let count = *copies
                             .get_or_insert_with(|| 1 + self.additional_trigger_times(source));
@@ -1277,26 +1269,6 @@ impl Game {
         {
             let controller = source.controller;
             let source_object = source.object;
-            let (ability_index, granted, program, acquired) = match ability {
-                TriggerAbility::Printed(index) => (index, None, false, None),
-                TriggerAbility::Granted(grant) => {
-                    let Ability::Triggered {
-                        intervening_if,
-                        effects,
-                        ..
-                    } = &grant.ability;
-                    // A granted trigger retains its CR 603.4 resolution check with its program.
-                    let inline = match intervening_if {
-                        Some(condition) => vec![Effect::If {
-                            condition: condition.clone(),
-                            then: effects.clone(),
-                            otherwise: Vec::new(),
-                        }],
-                        None => effects.clone(),
-                    };
-                    (0, Some(inline), grant.program, grant.acquired)
-                }
-            };
             let attacker = match event {
                 GameEvent::AttackersDeclared { attackers, .. } => attackers
                     .iter()
@@ -1304,19 +1276,32 @@ impl Game {
                     .find(|id| self.permanent_object(*id) == Some(source.object)),
                 _ => None,
             };
-            if once {
-                match ability {
-                    TriggerAbility::Printed(_) => {
-                        self.spend_once_each_turn((source_object, source.definition, ability_index))
-                    }
-                    TriggerAbility::Granted(grant) => self
-                        .state
-                        .turn
-                        .used_trigger_grants
-                        .record(source_object, grant.clock().expect("limited grant clock")),
-                }
-            }
             let id = self.next_trigger_id();
+            let identity = AbilitySource::new(source_object, Some(source_object));
+            let pending = match ability {
+                TriggerAbility::Printed(index) => {
+                    if once {
+                        self.spend_once_each_turn((source_object, source.definition, index));
+                    }
+                    PendingTrigger::new(id, controller, identity, index)
+                }
+                TriggerAbility::Granted(grant) => {
+                    if once {
+                        self.state
+                            .turn
+                            .used_trigger_grants
+                            .record(source_object, grant.clock().expect("limited grant clock"));
+                    }
+                    let rule = grant.ability.trigger_rule();
+                    PendingTrigger {
+                        inline_effects: Some(rule.effects.to_vec()),
+                        intervening_if: rule.intervening_if.cloned().map(Box::new),
+                        acquired: grant.acquired,
+                        program: grant.program,
+                        ..PendingTrigger::new(id, controller, identity, 0)
+                    }
+                }
+            };
             let mut trigger = PendingTrigger {
                 triggering_amount: amount,
                 source_lki: source.lki.clone(),
@@ -1324,15 +1309,7 @@ impl Game {
                 remembered,
                 player,
                 attacker,
-                inline_effects: granted,
-                acquired,
-                program,
-                ..PendingTrigger::new(
-                    id,
-                    controller,
-                    AbilitySource::new(source_object, Some(source_object)),
-                    ability_index,
-                )
+                ..pending
             };
             match event {
                 // A counters trigger's "that much" is the number just put.
@@ -1424,30 +1401,59 @@ impl Game {
                 }
             }
             (
-                TriggerCondition::Blocks { subject },
-                GameEvent::BlockAssigned { blocker, attacker },
+                TriggerCondition::Blocks { subject, attacker },
+                GameEvent::BlocksAssigned { assignments },
             ) => {
-                if self.subject_matches_permanent(
-                    subject,
-                    source_object,
-                    source_controller,
-                    *blocker,
-                ) {
-                    emit(TriggerMember::Blocking(*attacker));
+                let source = self.state.permanent_of(source_object);
+                let mut seen = BTreeSet::new();
+                for &(attacking, ref blockers) in assignments {
+                    if attacker.as_ref().is_some_and(|predicate| {
+                        !self.permanent_matches_with_source(attacking, predicate, source)
+                    }) {
+                        continue;
+                    }
+                    for &blocker in blockers {
+                        if self.subject_matches_permanent(
+                            subject,
+                            source_object,
+                            source_controller,
+                            blocker,
+                        ) {
+                            match attacker {
+                                Some(_) => emit(TriggerMember::Blocking(attacking)),
+                                None if seen.insert(blocker) => {
+                                    emit(TriggerMember::Blocking(blocker))
+                                }
+                                None => {}
+                            }
+                        }
+                    }
                 }
             }
             (
                 TriggerCondition::BecomesBlocked { subject, by },
-                GameEvent::BlockAssigned { blocker, attacker },
+                GameEvent::BlocksAssigned { assignments },
             ) => {
-                if self.subject_matches_permanent(
-                    subject,
-                    source_object,
-                    source_controller,
-                    *attacker,
-                ) && self.permanent_matches_predicate(*blocker, by)
-                {
-                    emit(TriggerMember::Blocking(*blocker));
+                let source = self.state.permanent_of(source_object);
+                for (attacker, blockers) in assignments {
+                    if !self.subject_matches_permanent(
+                        subject,
+                        source_object,
+                        source_controller,
+                        *attacker,
+                    ) {
+                        continue;
+                    }
+                    match by {
+                        Some(predicate) => {
+                            for &blocker in blockers {
+                                if self.permanent_matches_with_source(blocker, predicate, source) {
+                                    emit(TriggerMember::Blocking(blocker));
+                                }
+                            }
+                        }
+                        None => emit(TriggerMember::Blocking(*attacker)),
+                    }
                 }
             }
             (
@@ -1750,8 +1756,12 @@ impl Game {
                         continue;
                     };
                     let effects = trigger.effects.effects();
-                    let reads_triggering = effects.iter().any(Effect::reads_triggering_object);
-                    let reads_remembered = effects.iter().any(Effect::reads_remembered);
+                    let reads_triggering = effects
+                        .iter()
+                        .any(|effect| effect.reads(ContextRead::TriggeringObject));
+                    let reads_remembered = effects
+                        .iter()
+                        .any(|effect| effect.reads(ContextRead::Remembered));
                     self.collect_occurrences(
                         leaf,
                         event,

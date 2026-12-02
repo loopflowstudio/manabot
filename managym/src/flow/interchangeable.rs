@@ -687,6 +687,7 @@ impl<'a> ReferenceCensus<'a> {
                     spent,
                     chosen_modes: _,
                     inline_effects: _,
+                    intervening_if: _,
                     acquired,
                 } = trigger;
                 for binding in remembered {
@@ -762,6 +763,7 @@ impl<'a> ReferenceCensus<'a> {
             chosen_modes: _,
             modes_chosen: _,
             inline_effects: _,
+            intervening_if: _,
             acquired,
         } = trigger;
         for binding in remembered {
@@ -828,9 +830,13 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::CombatDamageDealt { .. }
             | GameEvent::PermanentsDied { .. } => {}
             GameEvent::CardCycled { object, .. } => self.mark_object(*object),
-            GameEvent::BlockAssigned { blocker, attacker } => {
-                self.mark_permanent(*blocker);
-                self.mark_permanent(*attacker);
+            GameEvent::BlocksAssigned { assignments } => {
+                for (attacker, blockers) in assignments {
+                    self.mark_permanent(*attacker);
+                    for &blocker in blockers {
+                        self.mark_permanent(blocker);
+                    }
+                }
             }
             GameEvent::CardMoved {
                 object_id,

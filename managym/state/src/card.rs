@@ -2350,21 +2350,39 @@ impl PrintedCharacteristics {
     }
 
     pub fn has_abilities(&self) -> bool {
-        self.keywords != Keywords::default()
-            || !self.abilities.is_empty()
-            || !self.statics.is_empty()
-            || !self.mana_abilities.is_empty()
-            || !self.triggered_mana_abilities.is_empty()
-            || !self.activated_abilities.is_empty()
-            || !self.spell_effects.is_empty()
-            || !self.replacement_effects.is_empty()
-            || self.types.is_land()
-                && self.subtypes.iter().any(|subtype| {
-                    matches!(
-                        subtype.as_str(),
-                        "Plains" | "Island" | "Swamp" | "Mountain" | "Forest"
-                    )
-                })
+        let Self {
+            loyalty: _,
+            modal_back: _,
+            inset: _,
+            name: _,
+            mana_cost: _,
+            types: _,
+            supertypes: _,
+            subtypes: _,
+            abilities,
+            statics,
+            mana_abilities,
+            triggered_mana_abilities,
+            activated_abilities,
+            spell_effects,
+            division: _,
+            targeting: _,
+            additional_costs: _,
+            keywords,
+            color_override: _,
+            replacement_effects,
+            text_box: _,
+            power: _,
+            toughness: _,
+        } = self;
+        *keywords != Keywords::default()
+            || !abilities.is_empty()
+            || !statics.is_empty()
+            || !mana_abilities.is_empty()
+            || !triggered_mana_abilities.is_empty()
+            || !activated_abilities.is_empty()
+            || !spell_effects.is_empty()
+            || !replacement_effects.is_empty()
     }
 }
 
