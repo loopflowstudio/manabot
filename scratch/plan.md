@@ -70,6 +70,17 @@ effect), CR 603.4 (intervening if), CR 704.4.
   interleaved pairs, loaded Machine: `6020296e2` 2.40–3.01 s, now
   3.49–3.83 s (~1.45×; CI gate 10%). `sample`: `propose_cast` 21% of steps
   (clone 11%, move 9%); no field of the clone is cheap to drop.
+- Pass 20 (`8f42220d3`): `castable_mana_value` prices a hand cast in
+  place when `prices_in_place` holds (board reads no hand, no hand-reading
+  cost reductions, discard or exile-from-hand cost), debug-asserted equal
+  to `propose_cast`; layer reads now count hand-size conditions; preview
+  installs the owned proposal; delve counts without copying (R8 `Help.delve`
+  id kept as serialized identity, questions.md #23). Release `bench_steps`,
+  5 interleaved pairs vs `/tmp/mtg611-bench-base` (`6020296e2`): base
+  2.33–2.54 s (first run 4.73 s cold), branch 2.28–2.35 s — within budget.
+  Debug `bench_steps` (all 512 games, assertion live) passes, digest
+  573919418363629315 in both builds. Card roots 1655/1655 debug; managym
+  roots fail only the 14 known frozen digests.
 
 ## Concept review 10 (`scratch/concept-review.html`, reviewed a9d0d9a46..32eef0046)
 
@@ -150,14 +161,9 @@ at announcement and activation admission over complete target sets
 
 ## Next
 
-- **Pass 20 — proposal cost (R6, R8).** Owned proposal in `payment_preview`;
-  the debug-asserted shortcut class; paired release measurement against
-  `6020296e2`. Teaches whether the exact reference fits the 10% budget. If
-  the shortcut cannot get there, stop: the next step needs a decision
-  (shared storage as its own Task, or a reasoned budget record) — return
-  blocked rather than widen the budget.
 - **Pass 21 — proposal correctness (R1, R2, R7).** Grouped target binding,
-  payable X, isolation witness. Any shortcut from pass 20 must still agree.
+  payable X, isolation witness. `prices_in_place` must still agree; grouped target enumeration
+  (R1) reads the proposal, not the in-place shortcut.
 - **Pass 22 — public announcement (R3, R4).**
 - **Pass 23 — payment order and release check (R5, R9).** Extension
   rebuild, pilot first divergence, public API, Academy fixtures/digests,
