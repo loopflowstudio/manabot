@@ -22,6 +22,10 @@ plays beside v11:
 - v11 checkpoints keep loading unchanged through a deletable path; either
   family can be deleted whole.
 
+## Goal (Jack Heart, 2026-12-02)
+
+"The high-level goal is what's going to work well, learn quickly (timed, wall time), and also more importantly, learn reliably and not get stuck on the hero recipes on CUDA." Every pass is judged by that: CUDA training on the hero (TLA trophy) recipes first; other devices follow.
+
 ## Direction and fixed points (brief.md)
 
 - Rebuild from scratch around the Arena view; keep what works on `main`.
@@ -43,6 +47,8 @@ event's cause, combat damage already assigned, and a delayed trigger's
 condition. They are back in (finding 4).
 
 ## Confirm before build (choices made here; a person should check)
+
+Jack Heart, 2026-12-02: "Okay I think I've given enough direction. Keep it moving forward. Let's go". Items 1, 2, 4, 5 and 6 below are taken as recommended; badges-as-programs and stacked rows are taken as written (stacking built in Pass 2 if its measurement pays). MLX for Scene is deferred out of this Task: the goal is CUDA learning, and Scene evaluates on Apple machines through Torch until a separate Task ports it (MLX itself stays; on the M4 Max MLX bf16 evaluation beat MPS by 61–73% in `eval_throughput.md`). Pass 3 drops its MLX model and Torch–MLX parity.
 
 1. **Name: `scene`, not `arena`.** *Mine, not Astra's.* `arena` already names
    the evaluation arena (`manabot/eval/models.py` `arena_key`/`arena_version`,
@@ -197,7 +203,7 @@ Per layer, attention costs about 2·n²·d and the projections plus feed-forward
 1. Stacked rows (above).
 2. Rows only for things a player can see or act on; hidden library and unseen deck contents stay counts and `decklists` knowledge, not rows.
 3. Arrows and badges add no tokens (pre-attention messages and host sums); offers are scored after attention.
-4. Do not rely on live-token jagged attention. Measured so far: on an L4 learner step it was 1.45× (w160l8) and 1.91× (w384l8) faster than bucketed shapes (`experiments/reports/live_token_attention.md`), but a served evaluation forward of about nine rows was 15% slower (`eval_forward_layout.md`), CPU collection was 1.7–1.9× slower, it has no BF16 training run (`bf16_behavior_logs.md`) and MLX does not use it. Scene starts on bucketed shapes; Pass 4 measures live tokens on Scene's own sequences (collection and learner, BF16, L4) before any default depends on it.
+4. Live-token jagged attention is the CUDA training layout. Measured: on an L4 learner step it was 1.45× (w160l8) and 1.91× (w384l8) faster than bucketed shapes (`experiments/reports/live_token_attention.md`); it was slower for ~9-row served evaluation (15%, `eval_forward_layout.md`) and CPU collection (1.7–1.9×), and has no BF16 training run (`bf16_behavior_logs.md`). Jack Heart: "large CUDA batches, to be fair, are the biggest thing so that makes me actually pretty positive on it." Scene supports it from the start on CUDA training; Pass 4 verifies it on Scene's own sequences in BF16, and small-batch evaluation keeps the padded/bucketed forward.
 5. If Pass 2 shows large peripheral zones (graveyards, exile), give them a cheaper path: they read the main stream through cross-attention in fewer layers and are summarised back, instead of full self-attention in every layer. Decided from measurements, not now.
 6. Content-interned program encodings cached across a batch and across inference steps.
 Pass 2 reports p50/p95/max rows per row kind on TLA and Foundations, with and without stacking; Pass 4 times both families on L4.

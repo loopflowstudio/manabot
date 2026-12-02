@@ -58,3 +58,10 @@ Also Mana Payment needs to do something similar, where it needs to tell, "Oh are
 
 But are there other things that we might want to consider as part of the plan to really try to mitigate the potential downside of a larger attention stream?"
 Jack Heart (on "Jagged live-token attention ... so cost follows live rows"): "I think the initial tests on this failed to produce positive results, which certainly doesn't mean that it never will, but worth figuring that out before we rely on it, at the very least"
+
+Jack Heart (2026-12-02, verbatim): "well large CUDA batches, to be fair, are the biggest thing so that makes me actually pretty positive on it. I think maybe we abandoned it a little too quickly and that was more of a previous regime.
+
+I will say this could be enough of a reason to sort of abandon MLX support. I think we should check: what are the latest figures on MLX versus MPS support on both my M4 and my Mac Mini? I'm really only concerned about evaluation on those machines. I basically never do any substantial training runs on those machines. If MLX isn't giving at least a 25% speedup over MPS on those machines, then I think we should just kill MLX, not worry about it for this, and just simplify things.
+
+Anyways I should say I'm willing to do that. If MLX is a 25% more win, I'd rather not if we can avoid it and it is an independent decision from this. I want to focus this on this task. The high-level goal is what's going to work well, learn quickly (timed, wall time), and also more importantly, learn reliably and not get stuck on the hero recipes on CUDA."
+Jack Heart: "Okay I think I've given enough direction. Keep it moving forward. Let's go"
