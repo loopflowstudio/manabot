@@ -44,5 +44,95 @@ policy annotations, unchosen legal options, hidden cards from the other seat,
 precise phase/step and active-player changes between captured movements,
 non-card effects and resolutions, and the identities of unmapped cards.
 A transformed face without its own printing identity uses the placeholder.
-The export remains text-readable without executing an engine; Academy does not
-import it. Keep the engine record when exact replay or custom statistics matter.
+The export remains text-readable without executing an engine, and Academy opens
+it read-only ([Watching Arena logs in Academy](#watching-arena-logs-in-academy)).
+Keep the engine record when exact replay, choices, Study or custom statistics
+matter.
+
+## Watching Arena logs in Academy
+
+Academy opens MTG Arena logs directly from the command line or **History**
+without executing the engine, even when the engine defines none of the cards in
+the game:
+
+```bash
+uv run --no-project managym replay Player.log --game 0
+uv run --no-project managym replay duke-steuer-g5.log --cards cards.json
+```
+
+```text
+ACADEMY_PLAY_READY {"open": "http://127.0.0.1:8000/replay?trace=<id>", "traces_dir": "/home/you/academy/traces", "url": "http://127.0.0.1:8000"}
+  Academy: http://127.0.0.1:8000/replay?trace=<id>
+  Ctrl-C stops the server
+```
+
+In the browser, open **History** (`/games`), expand **Open a recorded game
+file**, and select a `.log` or `.log.gz` file. When a log needs a card table,
+select its `cards.json` alongside the log in the same picker.
+
+### What Academy reads
+
+Academy reads plain or gzipped `Player.log` text: `[UnityCrossThreadLogger]`
+lines carrying GRE JSON (`GameStateMessage` full states and diffs, match and
+game boundaries, and native log-line timestamps). That single format covers a
+personal MTG Arena `Player.log`, 17Lands logs, pro-game logs compiled into
+Arena format, and logs written by `managym.export_arena.export_log`.
+
+- **Multi-game files.** Games split at match and game boundaries. Omit
+  `--game` on a multi-game log to list the games and pick one by zero-based
+  index (`--game 0`), or pick it in the History picker.
+- **Timeline and views.** The recording is labelled **MTG Arena log**. Because
+  logs record game states rather than legal action spaces, stepping advances
+  from `start` through each state change with turn-by-turn history derived from
+  board differences, with no choice positions, no **Try another line** (Study),
+  and no policy panels. No `manabot` or Torch installation is needed.
+- **Orientation and hidden cards.** A client log keeps the viewer who recorded
+  it (`systemSeatIds`) at the bottom, with the opponent's hidden hand drawn as
+  card backs and no **Show both hands** toggle. A broadcast log with both hands
+  defaults to Seat 1 at the bottom and offers **Show both hands**.
+- **Incomplete or empty logs.** A log cut off mid-game imports as interrupted
+  with no winner. A file with no game states is refused (`no MTG Arena game
+  states found`).
+
+### Card table (`cards.json`)
+
+Logs identify cards by positive Arena id (`grpId`) or by a corpus-local
+negative id for known cards without an Arena printing; an absent object is the
+only representation of an unknown card.
+
+Academy looks for `cards.json` beside the log or in a parent directory (for
+example, a corpus `cards.json` above an `arena_logs/` directory), or uses the
+file passed to `--cards` (or co-selected in the History picker). Each entry
+maps a stringified id to its card name, printed face fields, optional rules
+text, and optional Scryfall printing UUID:
+
+```json
+{
+  "-1": {
+    "name": "Murktide Regent",
+    "cost": "{5}{U}{U}",
+    "colors": ["U"],
+    "type_line": "Creature — Dragon",
+    "keywords": ["Delve", "Flying"],
+    "power": 3,
+    "toughness": 3,
+    "oracle_text": "Delve\nFlying\nMurktide Regent enters with a +1/+1 counter on it for each instant and sorcery card exiled with it.\nWhenever an instant or sorcery card leaves your graveyard, put a +1/+1 counter on Murktide Regent.",
+    "scryfall_id": "20c4aae1-7665-4df7-bd51-a1d95bf8a17d"
+  }
+}
+```
+
+- **Resolution order.** Import resolves each id through `cards.json` first and
+  the bundled `managym/arena_ids.json` second.
+- **Faces and art.** For cards the engine defines, engine definitions win. For
+  cards outside the engine, imported faces are kept in a local card table
+  beside Academy's recordings (a later import wins on a shared non-engine
+  name). When `scryfall_id` is a valid UUID, art loads through Academy's
+  [Card art](academy.md#card-art) cache; offline or without art, cards keep
+  Academy's layout-stable fallback. Nothing named in a log triggers a metadata
+  fetch.
+- **Missing ids.** When a `cards.json` table is supplied, an id missing from
+  both `cards.json` and `managym/arena_ids.json` fails import as a broken
+  table. When a bare personal `Player.log` is opened with no `cards.json`,
+  unmapped ids render as `Card #<id>` using the types and power/toughness
+  present in the GRE object.
