@@ -6014,6 +6014,17 @@ fn great_divide_guide_grants_lands_and_allies_any_color() {
     let forest = s.force_permanent_on_battlefield(0, "Forest");
     assert!(!offers_ability(&mut s, guide, 0), "summoning sick");
 
+    let offer = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|action| {
+            matches!(action, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == forest)
+        })
+        .expect("granted land ability");
+    let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert!(obs.action_space.actions[offer].reads_own_program);
+
     activate(&mut s, forest, 0);
     choose_mode(&mut s, 0);
     assert_eq!(*pool(&s), Mana::parse("W"));
@@ -8540,6 +8551,10 @@ fn momo_still_discounts_the_first_flier_after_a_resolved_omen() {
     s.set_player_mana_pool(0, "1R");
     cast_profile(&mut s, twinmaw, SpellProfile::Omen);
     assert!(s.choose_target(Target::Permanent(ogre)));
+    let frames = s.game().continuation_frames(PlayerId(0));
+    assert!(frames[0].reads_own_program);
+    assert!(!frames[0].program.is_empty());
+    assert_eq!(frames[0].program_clause_positions.len(), 1);
     settle(&mut s);
     let hawk = library_card(&s, 0, "Messenger Hawk");
     let hawk = move_card(&mut s, hawk, ZoneType::Hand);

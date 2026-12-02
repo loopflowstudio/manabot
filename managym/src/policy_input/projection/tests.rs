@@ -37,6 +37,7 @@ fn prepare_reserves_the_aligned_float_slab() {
         &layout,
         ProjectionConfig {
             explicit_joins: false,
+            slices: Default::default(),
             readings,
             vocabulary: Arc::new(RecordVocabulary {
                 names: vec![],

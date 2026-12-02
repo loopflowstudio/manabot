@@ -1,5 +1,5 @@
 use super::{Batch, Prepared, OBJECTS};
-use crate::agent::continuation::EXECUTION_REFERENCE;
+use crate::agent::continuation::{kind as frame_kind, EXECUTION_REFERENCE};
 use crate::policy_input::read_i32;
 
 #[derive(Default)]
@@ -96,6 +96,8 @@ impl Batch<'_> {
             let definition = schema.fields.get("definition").copied();
             let stack_fields =
                 (segment == 6).then(|| (schema.field("is_mine"), schema.field("source")));
+            let stack_selectors = (segment == 6 && self.plan.explicit_joins())
+                .then(|| ["ability", "mode"].map(|name| schema.field(name).offset));
             let seat = segment % 2;
             let width = numeric.width
                 + match segment {
@@ -127,7 +129,7 @@ impl Batch<'_> {
                         &mut out.floats[at..at + width],
                         &self.plan.scales,
                         None,
-                        |_| false,
+                        |offset| stack_selectors.is_some_and(|fields| fields.contains(&offset)),
                     );
                     match segment {
                         4 | 5 => {
@@ -284,6 +286,8 @@ impl Batch<'_> {
             .plan
             .explicit_joins()
             .then(|| (schema.field("parent"), schema.field("asks")));
+        let [ability, mode, active_clause, clause] =
+            ["ability", "mode", "active_clause", "clause"].map(|name| schema.field(name));
         let mut levels = Vec::new();
         let mut parents = Vec::new();
         let mut decisions = Vec::new();
@@ -326,7 +330,18 @@ impl Batch<'_> {
                 } else {
                     false
                 };
-                let pending = matches!(frame_kind.integer(record), 7 | 8 | 10);
+                let frame_type = frame_kind.integer(record) as u8;
+                let pending = matches!(frame_type, 7 | 8 | 10);
+                let rules = frame_links.is_some()
+                    && matches!(
+                        frame_type,
+                        frame_kind::SPELL
+                            | frame_kind::ACTIVATED_ABILITY
+                            | frame_kind::TRIGGERED_ABILITY
+                            | frame_kind::ANNOUNCEMENT
+                            | frame_kind::WAITING_TRIGGER
+                            | frame_kind::PLACING_TRIGGER
+                    );
                 let at = feature + i * numeric.width;
                 numeric.read(
                     record,
@@ -336,6 +351,14 @@ impl Batch<'_> {
                     |offset| {
                         (pending && (frame.offset..frame_kind.offset).contains(&offset))
                             || (joined && offset == ordinal.offset)
+                            || (frame_links.is_some()
+                                && [active_clause.offset, clause.offset].contains(&offset))
+                            || (rules && offset == ability.offset)
+                            || (rules
+                                && offset == mode.offset
+                                && !matches!(kind.integer(record), 6)
+                                && !(frame_type == frame_kind::ANNOUNCEMENT
+                                    && ability.integer(record) > 0))
                     },
                 );
                 out.floats[valid + i] = validity.number(record);
@@ -393,10 +416,24 @@ impl Batch<'_> {
         let names =
             ["name", "group_first", "group_last", "definition"].map(|name| candidate.field(name));
         let relation_count = self.capacity("relations");
+        let action_selectors = self.plan.explicit_joins().then(|| {
+            let r = &self.plan.schema["relations"];
+            (
+                schema.field("ability"),
+                schema.field("mode"),
+                r.field("kind"),
+                r.field("asks"),
+            )
+        });
 
         let mut i = 0;
         for row in 0..self.rows {
             let count = actions.count(row);
+            let printed_mode = action_selectors.is_some_and(|(_, _, kind, asks)| {
+                self.tables["relations"]
+                    .group(row)
+                    .any(|record| kind.integer(record) == 1 && asks.integer(record) == 2)
+            });
             if count != candidates.count(row) || count != focus.count(row) {
                 return Err("packed action, focus and name rows do not align".into());
             }
@@ -417,7 +454,11 @@ impl Batch<'_> {
                     &mut out.floats[at..at + numeric.width],
                     &self.plan.scales,
                     None,
-                    |_| false,
+                    |offset| {
+                        action_selectors.is_some_and(|(ability, mode, _, _)| {
+                            offset == ability.offset || (printed_mode && offset == mode.offset)
+                        })
+                    },
                 );
                 let frame = continuation.integer(action);
                 out.indexes[frames + i] =

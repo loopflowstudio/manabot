@@ -1,0 +1,214 @@
+//! Bind printed coordinates and retained clause markers while all IDs are on the host.
+
+use super::{Batch, Prepared, OBJECTS};
+use crate::agent::continuation::kind;
+use crate::cards::tokens::printed_programs::{
+    CatalogSliceKey, ACTIVATION_SLICE, SPELL_SLICE, TRIGGER_SLICE,
+};
+use crate::policy_input::read_i32;
+
+#[derive(Default)]
+struct FrameProgram {
+    key: Option<CatalogSliceKey>,
+    clause: i32,
+    asks: i32,
+}
+
+impl Batch<'_> {
+    fn printed_slice(&self, key: CatalogSliceKey) -> i64 {
+        self.plan.config.slices.get(&key).copied().unwrap_or(0)
+    }
+
+    fn focus_definition(&self, row: usize, mut slot: i32) -> Result<i32, String> {
+        if slot < 0 {
+            return Ok(0);
+        }
+        for (segment, key) in OBJECTS.into_iter().enumerate() {
+            let table = self.tables[key];
+            if slot as usize >= table.capacity {
+                slot -= table.capacity as i32;
+                continue;
+            }
+            let id = match segment {
+                2 | 3 => self.tables["semantic_cards"]
+                    .group(row * 2 + segment % 2)
+                    .nth(slot as usize)
+                    .map_or(0, |record| read_i32(record, 0)),
+                4 | 5 => table.group(row).nth(slot as usize).map_or(0, |record| {
+                    self.plan.schema[key].field("definition").integer(record)
+                }),
+                _ => 0,
+            };
+            return Ok(self.admission.definition_row(i64::from(id))? as i32);
+        }
+        Err("invalid action focus for printed program".into())
+    }
+
+    pub(super) fn slices(&self, out: &mut Prepared) -> Result<(), String> {
+        let relations = self.tables["relations"];
+        let actions = self.tables["actions"];
+        let focus = self.tables["action_focus"];
+        let stacks = self.tables["stack"];
+        let relation_cap = self.capacity("relations");
+        let stack_cap = self.capacity("stack");
+        let stack_rows = out.index("stack_slices", &[self.rows, stack_cap], 0);
+        let relation_rows = out.index("relation_slices", &[self.rows, relation_cap, 2], 0);
+        let clause_rows = out.index("relation_clause_tokens", &[self.rows, relation_cap], 0);
+        let action_rows = out.index("action_slices", &[actions.len()], 0);
+        let r = &self.plan.schema["relations"];
+        let a = &self.plan.schema["actions"];
+        let [relation_kind, frame_kind, frame, definition, ability, mode, profile, reads_own_program, asks, active_clause, target_clause] =
+            [
+                "kind",
+                "frame_kind",
+                "frame",
+                "source_definition",
+                "ability",
+                "mode",
+                "spell_profile",
+                "reads_own_program",
+                "asks",
+                "active_clause",
+                "clause",
+            ]
+            .map(|name| r.field(name));
+        let [cast, activate, choose_mode, choose_target, continuation, action_ability, action_mode, action_profile, offer_misses] =
+            [
+                "cast_spell",
+                "activate_ability",
+                "choose_mode",
+                "choose_target",
+                "continuation",
+                "ability",
+                "mode",
+                "spell_profile",
+                "reads_own_program",
+            ]
+            .map(|name| a.field(name));
+
+        for row in 0..self.rows {
+            let mut frames = Vec::<FrameProgram>::new();
+            let mut asking = None;
+            let mut stack_slot = 0;
+            for (slot, relation) in relations.group(row).enumerate() {
+                let relation_kind = relation_kind.integer(relation);
+                let id = frame.integer(relation);
+                let frame_kind = frame_kind.integer(relation) as u8;
+                let clauses = self.program_clauses.get(&(row, id));
+                if matches!(relation_kind, 1 | 11) {
+                    let ability = ability.integer(relation);
+                    let profile = profile.integer(relation);
+                    let mode = mode.integer(relation);
+                    let definition = self
+                        .admission
+                        .definition_row(i64::from(definition.integer(relation)))?
+                        as i32;
+                    let coordinates = match frame_kind {
+                        kind::ACTIVATED_ABILITY | kind::ANNOUNCEMENT if ability > 0 => {
+                            Some((ACTIVATION_SLICE, ability - 1, 0))
+                        }
+                        kind::TRIGGERED_ABILITY | kind::WAITING_TRIGGER | kind::PLACING_TRIGGER
+                            if ability > 0 =>
+                        {
+                            Some((TRIGGER_SLICE, ability - 1, mode))
+                        }
+                        kind::SPELL | kind::ANNOUNCEMENT => Some((SPELL_SLICE, profile, mode)),
+                        _ => None,
+                    };
+                    let key = coordinates
+                        .filter(|_| {
+                            definition > 0
+                                && reads_own_program.integer(relation) == 0
+                                && clauses.is_none()
+                        })
+                        .map(|(kind, selector, mode)| [definition, kind, selector, mode, 0]);
+                    let asks = asks.integer(relation);
+                    if asks != 0 {
+                        asking = Some(frames.len());
+                    }
+                    frames.push(FrameProgram {
+                        key,
+                        clause: active_clause.integer(relation),
+                        asks,
+                    });
+                    if matches!(
+                        frame_kind,
+                        kind::SPELL | kind::ACTIVATED_ABILITY | kind::TRIGGERED_ABILITY
+                    ) && stack_slot < stacks.count(row)
+                    {
+                        out.indexes[stack_rows + row * stack_cap + stack_slot] =
+                            key.map_or(0, |key| self.printed_slice(key));
+                        stack_slot += 1;
+                    }
+                }
+                let Some(program) = frames.get((id - 1) as usize) else {
+                    continue;
+                };
+                let clause = match relation_kind {
+                    1 => program.clause,
+                    2 => target_clause.integer(relation),
+                    _ => 0,
+                };
+                let index = row * relation_cap + slot;
+                if let Some(mut key) = program.key {
+                    if relation_kind == 1 {
+                        out.indexes[relation_rows + index * 2] = self.printed_slice(key);
+                    }
+                    if clause > 0 {
+                        key[4] = clause;
+                        out.indexes[relation_rows + index * 2 + 1] = self.printed_slice(key);
+                    }
+                } else if clause > 0 {
+                    out.indexes[clause_rows + index] = clauses
+                        .and_then(|positions| positions.values().nth(clause as usize - 1))
+                        .copied()
+                        .unwrap_or(0);
+                }
+            }
+
+            for (slot, (action, focus)) in actions.group(row).zip(focus.group(row)).enumerate() {
+                let key = if offer_misses.integer(action) != 0 {
+                    None
+                } else if activate.integer(action) != 0 && action_ability.integer(action) > 0 {
+                    let definition = self.focus_definition(row, read_i32(focus, 0))?;
+                    Some([
+                        definition,
+                        ACTIVATION_SLICE,
+                        action_ability.integer(action) - 1,
+                        0,
+                        0,
+                    ])
+                } else if cast.integer(action) != 0 {
+                    let definition = self.focus_definition(row, read_i32(focus, 0))?;
+                    Some([
+                        definition,
+                        SPELL_SLICE,
+                        action_profile.integer(action),
+                        0,
+                        0,
+                    ])
+                } else if let Some(frame) = frames.get((continuation.integer(action) - 1) as usize)
+                {
+                    frame.key
+                } else if let Some(frame) = asking.and_then(|at| frames.get(at)) {
+                    match frame.key {
+                        Some(mut key) if frame.asks == 2 && choose_mode.integer(action) != 0 => {
+                            key[3] = action_mode.integer(action);
+                            Some(key)
+                        }
+                        Some(mut key) if frame.clause > 0 && choose_target.integer(action) != 0 => {
+                            key[4] = frame.clause;
+                            Some(key)
+                        }
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                out.indexes[action_rows + actions.end(row) as usize + slot] =
+                    key.map_or(0, |key| self.printed_slice(key));
+            }
+        }
+        Ok(())
+    }
+}

@@ -52,7 +52,7 @@ struct Readings {
 }
 
 #[pyfunction]
-#[pyo3(signature = (layout, *, definition_rows, definition_count, name_definitions, records, readings, include_own, read_memory, read_events, explicit_joins))]
+#[pyo3(signature = (layout, *, definition_rows, definition_count, name_definitions, records, readings, include_own, read_memory, read_events, explicit_joins, slices=None))]
 #[allow(clippy::too_many_arguments)]
 fn _policy_input(
     py: Python<'_>,
@@ -66,6 +66,7 @@ fn _policy_input(
     read_memory: bool,
     read_events: bool,
     explicit_joins: bool,
+    slices: Option<Vec<(crate::cards::tokens::printed_programs::CatalogSliceKey, i64)>>,
 ) -> PyResult<PolicyInput> {
     let vocabulary = Arc::new(RecordVocabulary {
         names: records.names,
@@ -97,6 +98,7 @@ fn _policy_input(
             &schema.arrays,
             ProjectionConfig {
                 explicit_joins,
+                slices: slices.unwrap_or_default().into_iter().collect(),
                 readings: readings.columns,
                 vocabulary,
                 name_rows: readings.name_rows,
@@ -287,6 +289,7 @@ impl PolicyInput {
             let layout = layout.borrow(py);
             for (table, column) in [
                 ("facts", "program_role"),
+                ("actions", "reads_own_program"),
                 ("relations", "asks"),
                 ("relations", "reads_own_program"),
             ] {

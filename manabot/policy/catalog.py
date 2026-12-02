@@ -16,6 +16,7 @@ from manabot.policy.prepare import (
     object_ownership,
     record_key,
 )
+from manabot.semantic.learning import TOKEN_KINDS
 from manabot.semantic.policy_catalog import bind_policy_catalog
 import managym
 
@@ -83,7 +84,7 @@ class CatalogTables:
 
 
 def catalog_tables(
-    pack_key: str, *, records: bool, decision_memory: bool
+    pack_key: str, *, records: bool, decision_memory: bool, explicit_joins: bool = False
 ) -> CatalogTables:
     pack = bind_policy_catalog(pack_key)
     catalog = pack.catalog
@@ -122,11 +123,46 @@ def catalog_tables(
     rows = [definition_tokens(row) for row in range(pack.definition_count)]
     width = max(map(len, rows))
 
+    if explicit_joins:
+        from managym._managym import _catalog_slices
+
+        slices = sorted(_catalog_slices())
+        slice_pairs = sorted({pair for _, tokens in slices for pair in tokens})
+        for pair in slice_pairs:
+            if pair not in vocabulary:
+                vocabulary[pair] = len(vocabulary) + 1
+        definition_ref = TOKEN_KINDS["definition_ref"]
+        keys: list[list[int]] = []
+        slice_rows: list[int] = []
+        by_tokens: dict[tuple[int, ...], int] = {}
+        for (definition, *coordinates), tokens in slices:
+            row = pack.definition_row_by_card_def_id[definition]
+            program: list[int] = []
+            for kind, value in tokens:
+                program.append(vocabulary[kind, value])
+                if kind == definition_ref and value != row:
+                    program.extend(rows[value])
+            keys.append([row + 1, *coordinates])
+            slice_rows.append(by_tokens.setdefault(tuple(program), len(by_tokens) + 1))
+        slice_width = max(map(len, by_tokens), default=0)
+        slice_buffers = {
+            "slice_keys": np.asarray(keys, dtype=np.int64).reshape(-1, 5),
+            "slice_rows": np.asarray(slice_rows, dtype=np.int64),
+            "slice_tokens": np.asarray(
+                [list(row) + [0] * (slice_width - len(row)) for row in by_tokens],
+                dtype=np.int64,
+            ).reshape(len(by_tokens), slice_width),
+            "slice_lengths": np.asarray(list(map(len, by_tokens)), dtype=np.int64),
+        }
+    else:
+        slice_buffers = {}
+
     tables = (
         _record_tables(vocabulary, decision_memory=decision_memory) if records else None
     )
     # Appended record rows follow the card tokens, whose rows are unchanged.
     buffers = {
+        **slice_buffers,
         "tokens": np.asarray(
             [row + [0] * (width - len(row)) for row in rows], dtype=np.int64
         ),
@@ -213,6 +249,7 @@ def fresh_policy_tables(space: ObservationSpace, model: ModelConfig) -> PolicyBu
         catalog_tables(
             model.world,
             records=model.catalog_records(),
+            explicit_joins=model.explicit_joins,
             decision_memory=bool(space.config.max_decision_records),
         )
         if model.world is not None

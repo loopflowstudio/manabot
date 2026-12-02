@@ -270,6 +270,12 @@ impl Batch<'_> {
                         return Err("continuation program has no frame header".into());
                     }
                     let token = program_tokens.len();
+                    if occurrence == Some((word, fact_program_role::SOURCE)) {
+                        let clauses = self.program_clauses.entry((row, word)).or_default();
+                        if role == fact_program_role::CLAUSE_START {
+                            clauses.insert(ordinal.integer(record), frame_tokens.len() as i64 + 1);
+                        }
+                    }
                     frame_tokens.push((i, (row * frame_cap) as i64 + i64::from(word) - 1));
                     if reference {
                         if token_kind != TokenKind::Integer as i32 {

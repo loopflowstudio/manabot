@@ -1038,6 +1038,9 @@ pub struct ActionOption {
     #[serde(rename = "type")]
     pub action_type: ActionType,
     pub focus: Vec<i32>,
+    /// The offer's effective rules differ from the printed row at its focus.
+    #[serde(skip)]
+    pub reads_own_program: bool,
     /// Native yes/no declaration, shared by learning and experience consumers.
     pub declared: Option<bool>,
     pub mode_index: Option<usize>,
@@ -1271,6 +1274,7 @@ impl Observation {
                                     ) => i32::try_from(amount).ok(),
                                     _ => None,
                                 },
+                                reads_own_program: Self::action_reads_own_program(game, action),
                                 focus: Self::action_focus(game, action)
                                     .into_iter()
                                     .map(|id| id.0 as i32)
@@ -2600,6 +2604,41 @@ impl Observation {
         }
     }
 
+    fn action_reads_own_program(game: &Game, action: &Action) -> bool {
+        match *action {
+            Action::CastSpell {
+                object, profile, ..
+            } => !game.spell_catalog_program(object, profile),
+            Action::ActivateAbility {
+                permanent,
+                ability_index,
+                ..
+            } => {
+                let Some(object) = game.permanent_object(permanent) else {
+                    return false;
+                };
+                game.characteristics(permanent)
+                    .activated_abilities
+                    .get(ability_index)
+                    .is_some_and(|ability| {
+                        !game.activation_catalog_program(object, ability_index, ability)
+                    })
+            }
+            Action::ActivateCardAbility {
+                player,
+                object,
+                ability_index,
+            } => game.state.card_id(object).is_some_and(|card| {
+                game.card_ability_in_zone(player, card, ability_index)
+                    .is_some_and(|ability| {
+                        let ability = game.priced_card_ability(player, card, ability);
+                        !game.activation_catalog_program(object, ability_index, &ability)
+                    })
+            }),
+            _ => false,
+        }
+    }
+
     pub(crate) fn action_focus(game: &Game, action: &Action) -> Vec<PublicId> {
         match action {
             Action::ChooseTrigger { trigger_id, player } => game
@@ -3146,6 +3185,7 @@ mod characteristics_tests {
         );
         let identity = first_row.object_id.unwrap();
         let action = ActionOption {
+            reads_own_program: false,
             action_type: ActionType::SelectCard,
             focus: vec![identity],
             declared: None,

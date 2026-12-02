@@ -40,6 +40,7 @@ fn board(kind: Space) -> Observation {
 }
 fn offer(kind: Action, focus: &[i32], declared: Option<bool>) -> ActionOption {
     ActionOption {
+        reads_own_program: false,
         action_type: kind,
         focus: focus.to_vec(),
         declared,

@@ -1553,6 +1553,7 @@ fn encode_actions(
             Scalar(f32::from(action.route_mana_value.unwrap_or_default()) / 10.0);
         row[action::QUOTA_TYPE] = Integer(i64::from(action.quota_type.unwrap_or_default()));
         row[action::SPELL_PROFILE] = Integer(i64::from(action.spell_profile));
+        row[action::READS_OWN_PROGRAM] = flag(action.reads_own_program);
         row[action::PLAY_ROUTE] = Integer(i64::from(action.play_route.unwrap_or_default()));
         if let Some(amount) = action.division_amount {
             row[action::DIVISION] = Integer(i64::from(amount));
@@ -1763,6 +1764,7 @@ mod tests {
                 action_space_type: ActionSpaceKind::Priority,
                 actions: vec![
                     ActionOption {
+                        reads_own_program: false,
                         action_type: ActionType::PriorityCastSpell,
                         focus: vec![111, 333],
                         declared: None,
@@ -1783,6 +1785,7 @@ mod tests {
                         play_route: None,
                     },
                     ActionOption {
+                        reads_own_program: false,
                         action_type: ActionType::ChooseTarget,
                         focus: vec![444],
                         declared: None,
@@ -1803,6 +1806,7 @@ mod tests {
                         play_route: None,
                     },
                     ActionOption {
+                        reads_own_program: false,
                         action_type: ActionType::DeclareBlocker,
                         focus: vec![999],
                         declared: Some(true),
@@ -1958,6 +1962,7 @@ mod tests {
         observation.action_space.actions = [true, false]
             .into_iter()
             .map(|declared| ActionOption {
+                reads_own_program: false,
                 action_type: ActionType::DeclareAttacker,
                 focus: vec![333],
                 declared: Some(declared),
@@ -2236,6 +2241,7 @@ mod tests {
             .agent_sideboard
             .iter()
             .map(|card| ActionOption {
+                reads_own_program: false,
                 action_type: ActionType::LearnTakeLesson,
                 focus: vec![card.candidate_id],
                 declared: None,

@@ -306,10 +306,22 @@ this decision.**
   across relation rows plus the propagated context of the frame asking for
   the decision (`relations.asks`). Priority, combat declarations, opening
   choices and captures predating `asks` use the mean alone.
-- **Ability and mode selectors.** Action, stack and relation rows still pass
-  `ability`, `mode` and `active_clause` as integer selectors into the
-  whole-card `SemanticCardEncoder` vector; `explicit_joins` does not yet
-  gather per-ability, per-mode or per-clause slices.
+- **Printed ability, mode and clause joins.** Preparation follows the public
+  source's definition and its ability index or spell profile to a program in
+  the installed catalog. An asking frame supplies the program for its printed
+  mode offers. Target offers and target relations use the program's
+  corresponding targeting clause. The card encoder shares its token embedding
+  and GRU across whole cards and these smaller programs. Inference can cache
+  both tables for the lifetime of an unchanged policy.
+- **Retained programs.** A stack frame whose rules differ from the front spell,
+  a trigger with inline or composed effects, and an activation whose printed
+  row differs carry the effects they run. `reads_own_program` makes all their
+  printed slice reads zero. Their target relations join to the clause starts
+  recorded in those effects. Activation and cast offers report the same miss
+  in `actions.reads_own_program`. Packed captures retain this field.
+  Standalone viewer JSON lacks that offer metadata, so restored activation
+  and cast offers read slice zero. A numeric choice such as X or a damage
+  amount has no printed mode slice.
 
 Torch and MLX support `explicit_joins=True` across float32 and bfloat16,
 `bucketed_shapes`, `live_tokens`, `PolicyInference.cache_programs()` and
@@ -317,8 +329,9 @@ Torch and MLX support `explicit_joins=True` across float32 and bfloat16,
 save `explicit_joins=True`. Saved v11 configurations with an omitted or false
 field load the legacy architecture and its saved column readings through the
 0.3.x line. The architectures have distinct parameters and checkpoint identities.
-The join path requires its structural columns in packed archives and reference
-positions in captures with execution references. Playing strength with
+The join path requires its structural columns in packed archives, including
+`actions.reads_own_program`, and reference positions in captures with execution
+references. Saved v11 legacy policies read the original column prefixes. Playing strength with
 `explicit_joins=True` remains unmeasured.
 
 ### Bucketed padding

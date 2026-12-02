@@ -23,6 +23,9 @@
 
 use serde::ser::{self, Serialize};
 
+#[cfg(feature = "python")]
+pub(crate) mod printed_programs;
+
 use super::ContentError;
 use crate::cards::content_pack::ContentPack;
 use crate::state::{
@@ -230,12 +233,22 @@ fn append(out: &mut CatalogTokens, span: Span) {
 }
 
 /// The spell's resolution and its explicit targeting clauses form one program.
-#[derive(serde::Serialize)]
-struct SpellProgram<'a> {
+#[derive(PartialEq, Eq, serde::Serialize)]
+pub(crate) struct SpellProgram<'a> {
     effects: &'a [Effect],
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     division: u8,
     targeting: &'a [TargetRequirement],
+}
+
+impl<'a> SpellProgram<'a> {
+    pub(crate) fn of(printing: &'a PrintedCharacteristics) -> Self {
+        Self {
+            effects: &printing.spell_effects,
+            division: printing.division,
+            targeting: &printing.targeting,
+        }
+    }
 }
 
 fn definition_programs_of(
@@ -261,11 +274,7 @@ fn definition_programs_of(
         out.push((ProgramKind::Activated, tokens(ability, pack)?));
     }
     if !definition.spell_effects.is_empty() || !definition.targeting.is_empty() {
-        let spell = SpellProgram {
-            effects: &definition.spell_effects,
-            division: definition.division,
-            targeting: &definition.targeting,
-        };
+        let spell = SpellProgram::of(definition);
         out.push((ProgramKind::Spell, tokens(&spell, pack)?));
     }
     Ok(out)

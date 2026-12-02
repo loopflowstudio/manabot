@@ -95,6 +95,16 @@ fn heartwood_mana_pays_its_prepared_spell_but_no_hand_spell() {
             .collect();
         // Top first: Codie's copy above the prepared original.
         assert_eq!(prepared, [(false, false), (true, false)]);
+        let [copy, original, ..] = obs.continuation.as_slice() else {
+            panic!("both spell frames must be present");
+        };
+        assert!(copy.reads_own_program && original.reads_own_program);
+        assert!(!original.program.is_empty());
+        assert_eq!(copy.program, original.program);
+        assert_eq!(
+            copy.program_clause_positions,
+            original.program_clause_positions
+        );
         let input = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
         let rows: Vec<_> = input
             .rows("stack")
@@ -168,6 +178,9 @@ fn codie_copies_prepared_spells_and_prepares_each_creature() {
     pay_rest(&mut s);
     assert_eq!(prepared_spells(&s), [false]);
     assert_eq!(s.game().state.stack_objects.len(), 1);
+    let frames = s.game().continuation_frames(PlayerId(0));
+    assert!(!frames[0].reads_own_program);
+    assert!(frames[0].program.is_empty());
     settle(&mut s);
 
     enter_battlefield(&mut s, "Konstrari Improviser");
@@ -2833,6 +2846,11 @@ fn winter_tormented_loner_sacrifice_reflexive_and_graveyard_power() {
         &mut s,
         |a| matches!(a, Action::SelectCard { object, .. } if *object == own_pw_obj),
     );
+    let frames = s.game().continuation_frames(managym::state::game_object::PlayerId(0));
+    let trigger = frames.iter().find(|frame| frame.kind == 3).expect("stacked reflexive trigger");
+    assert!(trigger.reads_own_program);
+    assert!(!trigger.program.is_empty());
+    assert!(trigger.program_clause_positions.is_empty());
     settle(&mut s);
     assert!(s.game().state.permanents[own_pw].is_none());
     assert!(

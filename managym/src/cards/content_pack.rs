@@ -369,6 +369,23 @@ impl ContentPack {
         object.front_or_inset(profile)
     }
 
+    pub(crate) fn catalog_spell(
+        &self,
+        definition: CardDefId,
+        profile: SpellProfile,
+    ) -> Option<&PrintedCharacteristics> {
+        let row = self.definition(definition)?;
+        match profile {
+            SpellProfile::Front => Some(&row.printed),
+            SpellProfile::Adventure | SpellProfile::Omen => {
+                row.inset_definition(profile).map(AsRef::as_ref)
+            }
+            SpellProfile::BackFace => self
+                .back_face_row(definition)
+                .map(|(_, back)| &*back.printed),
+        }
+    }
+
     /// The printed spell a departed card was cast as, from the base it
     /// retains (`definition`, `printing`): its inset Adventure or Omen, or
     /// its back face. The base already is that spell when it is the back

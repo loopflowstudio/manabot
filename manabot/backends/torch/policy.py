@@ -90,6 +90,7 @@ class EmbeddedObservation:
     # Raw executable programs; object inputs separately add public name identity.
     programs: torch.Tensor | None
     definitions: torch.Tensor | None
+    slices: torch.Tensor | None
 
 
 def sample_rows(
@@ -433,6 +434,17 @@ class ActorCritic(nn.Module):
                 nn.Linear(embed_dim, embed_dim),
             )
 
+        self.slice_projections = (
+            nn.ModuleDict(
+                {
+                    name: nn.Linear(embed_dim, embed_dim, bias=False)
+                    for name in ("actions", "stack", "relations")
+                }
+            )
+            if config.explicit_joins
+            else None
+        )
+
         # When True, forward() stashes legal logits at original coordinates on
         # self.last_raw_logits for offline diagnosis. Off by default: the
         # detach/cpu copy is measurable in the inference hot path.
@@ -441,6 +453,7 @@ class ActorCritic(nn.Module):
         self._binding_cache = admission.BindingCache()
         self._spec_cache: tuple[object, admission.Spec] | None = None
         self._program_cache: torch.Tensor | None = None
+        self._slice_cache: torch.Tensor | None = None
         self._cache_versions: tuple[tuple[int, int], ...] = ()
 
     def admit_belief(self, belief_schema: "BeliefEncodingSchema") -> None:
@@ -729,10 +742,19 @@ class ActorCritic(nn.Module):
             if self.semantic_cards is not None
             else None
         )
+        if self.slice_projections is not None:
+            assert self.semantic_cards is not None
+            slices = spec.tables.full_slices
+            self._slice_cache = self._definition_table(
+                self.semantic_cards.program_table(
+                    on_device(slices, device_of(self)), len(slices.rows)
+                )
+            )
         self._cache_versions = self._parameter_versions()
 
     def clear_cache(self) -> None:
         self._program_cache = None
+        self._slice_cache = None
         self._cache_versions = ()
 
     def forward(self, obs: Prepared[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
@@ -1040,6 +1062,11 @@ class ActorCritic(nn.Module):
         actions = actions + self.name_candidates(obs)
         if self.semantic_cards is not None and state.programs is not None:
             actions = actions + state.programs[obs.candidate_rows]
+        if state.slices is not None:
+            assert self.slice_projections is not None and obs.action_slices is not None
+            actions = actions + self.slice_projections["actions"](
+                SemanticCardEncoder.lookup(state.slices, obs.action_slices)
+            )
         actions = actions + state.shared_context[obs.legal_batches]
         focused = post_attention_objects.flatten(0, 1)[obs.focus]
         focused = (focused * obs.focus_mask.unsqueeze(-1)).flatten(1)
@@ -1083,7 +1110,17 @@ class ActorCritic(nn.Module):
         enc_agent_cards = self._stream("card", self.card_embedding(obs.agent_cards))
         enc_opp_cards = self._stream("card", self.card_embedding(obs.opponent_cards))
         definitions = None
+        slices = None
         if self.semantic_cards is not None:
+            if self.slice_projections is not None and obs.stack_slices is not None:
+                slices = self._slice_cache if programs is not None else None
+                if slices is None:
+                    assert obs.slice_programs is not None
+                    slices = self._definition_table(
+                        self.semantic_cards.program_table(
+                            obs.slice_programs, len(self.semantic_cards.slice_lengths)
+                        )
+                    )
             if programs is None:
                 assert obs.programs is not None
                 programs = self.semantic_cards.definitions(obs.programs)
@@ -1123,6 +1160,14 @@ class ActorCritic(nn.Module):
             )
             + permanent_definitions[:, 1]
         )
+        stack = self._stream("stack", self.stack_embedding(obs.stack)) + lookup(
+            obs.stack_rows
+        )
+        if slices is not None:
+            assert self.slice_projections is not None and obs.stack_slices is not None
+            stack = stack + self.slice_projections["stack"](
+                SemanticCardEncoder.lookup(slices, obs.stack_slices)
+            )
         parts = [
             enc_agent_player,
             enc_opp_player,
@@ -1130,8 +1175,7 @@ class ActorCritic(nn.Module):
             enc_opp_cards,
             enc_agent_perms,
             enc_opp_perms,
-            self._stream("stack", self.stack_embedding(obs.stack))
-            + lookup(obs.stack_rows),
+            stack,
         ]
         if obs.belief is not None:
             rows, global_row = self._belief_rows(obs.belief)
@@ -1152,6 +1196,28 @@ class ActorCritic(nn.Module):
         encoded_relations = self.continuation.encode_rows(
             obs, objects, lookup(obs.relation_rows)
         )
+        if slices is not None:
+            assert (
+                self.slice_projections is not None and obs.relation_slices is not None
+            )
+            relation_programs = SemanticCardEncoder.lookup(
+                slices, obs.relation_slices
+            ).sum(-2)
+            if frame_programs is not None:
+                assert obs.relation_clause_tokens is not None
+                # The zero row is reserved for relations with no retained clause.
+                clauses = torch.cat(
+                    (
+                        frame_programs.new_zeros(1, frame_programs.shape[-1]),
+                        frame_programs,
+                    )
+                )
+                relation_programs = (
+                    relation_programs + clauses[obs.relation_clause_tokens]
+                )
+            encoded_relations = encoded_relations + self.slice_projections["relations"](
+                relation_programs
+            )
         relation_count = obs.relation_valid.sum(1, keepdim=True)
         shared_context = encoded_relations.sum(1) / relation_count.clamp_min(1)
         frame_context = self.continuation.frame_context(
@@ -1186,6 +1252,7 @@ class ActorCritic(nn.Module):
             frame_context,
             programs,
             definitions,
+            slices,
         )
 
     def _join_stack_sources(

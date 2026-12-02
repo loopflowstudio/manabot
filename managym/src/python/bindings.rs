@@ -2310,6 +2310,7 @@ impl From<PyPermanent> for PermanentData {
 #[pyclass(name = "Action")]
 #[derive(Clone)]
 pub struct PyAction {
+    reads_own_program: bool,
     #[pyo3(get, set)]
     pub description: Option<String>,
     #[pyo3(get, set)]
@@ -2458,6 +2459,7 @@ impl From<ActionOption> for PyAction {
         Self {
             action_type: value.action_type.into(),
             focus: value.focus,
+            reads_own_program: value.reads_own_program,
             declared: value.declared,
             description: value.description,
             mode_index: value.mode_index,
@@ -2484,6 +2486,7 @@ impl From<PyAction> for ActionOption {
         Self {
             action_type: value.action_type.into(),
             focus: value.focus,
+            reads_own_program: value.reads_own_program,
             declared: value.declared,
             description: value.description,
             mode_index: value.mode_index,
@@ -5033,6 +5036,15 @@ fn catalog_tokens(py: Python<'_>) -> PyResult<PyObject> {
     Ok(out.into())
 }
 
+#[cfg(feature = "python")]
+#[pyfunction]
+fn _catalog_slices() -> PyResult<Vec<crate::cards::tokens::printed_programs::CatalogSlice>> {
+    crate::cards::tokens::printed_programs::catalog_slices(
+        crate::cards::content_pack::default_content_pack(),
+    )
+    .map_err(|error| PyValueError::new_err(error.to_string()))
+}
+
 /// Every catalog definition as the JSON its learning tokens serialize, in
 /// `CardDefId` order. A read-only view of the engine's card definitions for
 /// Python consumers such as the heuristic player.
@@ -5388,6 +5400,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(world_identity, m)?)?;
     m.add_function(wrap_pyfunction!(set_cards, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_tokens, m)?)?;
+    m.setattr("_catalog_slices", wrap_pyfunction!(_catalog_slices, m)?)?;
     m.add_function(wrap_pyfunction!(naming_catalog, m)?)?;
     m.add_class::<crate::cards::names::NameCandidate>()?;
     m.add_function(wrap_pyfunction!(card_definitions_json, m)?)?;

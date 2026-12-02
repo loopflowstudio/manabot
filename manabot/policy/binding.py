@@ -90,6 +90,7 @@ def bind_catalog(
     catalog = catalog_tables(
         managym.WORLD_SETUP,
         records=True,
+        explicit_joins=checkpoint.model.explicit_joins,
         decision_memory=bool(checkpoint.space.config.max_decision_records),
     )
     definitions = writer["definition_keys"]
@@ -141,6 +142,7 @@ def bind_records(
     catalog = catalog_tables(
         checkpoint.model.world,
         records=True,
+        explicit_joins=checkpoint.model.explicit_joins,
         decision_memory=bool(checkpoint.space.config.max_decision_records),
     )
     for name in ("tokens", "lengths", "definition_rows"):

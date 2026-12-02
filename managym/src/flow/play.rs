@@ -1915,9 +1915,7 @@ impl Game {
             .card_ability_in_zone(player, card, ability_index)
             .ok_or_else(|| AgentError("no ability of this card functions here".into()))?;
         self.check_activation_terms(player, ability)?;
-        let mana_cost = self.card_activation_cost(player, card, ability);
-        let mut ability = Box::new(ability.clone());
-        ability.mana_cost = mana_cost;
+        let ability = Box::new(self.priced_card_ability(player, card, ability));
         self.begin_activation_targets(
             player,
             ActivationSource::Card(card),
@@ -2009,6 +2007,17 @@ impl Game {
             return None;
         }
         Some(ability)
+    }
+
+    pub(crate) fn priced_card_ability(
+        &self,
+        player: PlayerId,
+        card: CardId,
+        ability: &ActivatedAbilityDefinition,
+    ) -> ActivatedAbilityDefinition {
+        let mut priced = ability.clone();
+        priced.mana_cost = self.card_activation_cost(player, card, ability);
+        priced
     }
 
     pub(crate) fn card_activation_cost(
@@ -2342,14 +2351,7 @@ impl Game {
         let source_transforms = permanent.transforms;
         let source_definition_id = self.state[source_object].definition_id;
         let inherited_from = self.inherited_definition_id(permanent_id);
-        let program = !self.activation_catalog_program(
-            source_object,
-            source_definition_id,
-            inherited_from,
-            ability_index,
-            ability.granted_by,
-            &ability.effects,
-        );
+        let program = !self.activation_catalog_program(source_object, ability_index, &ability);
         if tap {
             if !self.permanent_can_tap(permanent_id) {
                 return Err(AgentError("source cannot pay tap cost".into()));
@@ -2411,12 +2413,13 @@ impl Game {
             .live(self.state.object_of(card))
             .ok_or_else(|| AgentError("missing activation source identity".into()))?;
         let source_definition_id = self.state[self.state.object_of(card)].definition_id;
+        let program = !self.activation_catalog_program(source_object, ability_index, &ability);
         let id = self.state.id_gen_mut().next_id();
         Ok(ActivatedAbilityOnStack {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
             effects: ability.effects,
-            program: false,
+            program,
             source_transforms: 0,
             inherited_from: None,
             id,

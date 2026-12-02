@@ -564,7 +564,7 @@ pub fn parse_with_history(text: &str) -> Result<Observation, String> {
 
 fn parse_observation(text: &str, include_history: bool) -> Result<Observation, String> {
     let mut value: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    let observation: Observation =
+    let mut observation: Observation =
         serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
     let canonical = if include_history {
         if observation.policy_history.len() > super::policy_history::HISTORY_LIMIT {
@@ -587,6 +587,13 @@ fn parse_observation(text: &str, include_history: bool) -> Result<Observation, S
     }
     if value != roundtrip || !observation.validate() {
         return Err("noncanonical viewer observation".into());
+    }
+    // Loose viewer JSON does not carry an offer's native catalog witness.
+    // Its frame metadata can still join printed modes when supplied separately.
+    for offer in &mut observation.action_space.actions {
+        offer.reads_own_program = matches!(offer.action_type, ActionType::PriorityCastSpell)
+            || (offer.action_type == ActionType::PriorityActivateAbility
+                && offer.ability_index.is_some());
     }
     upgrade_historical(observation)
 }

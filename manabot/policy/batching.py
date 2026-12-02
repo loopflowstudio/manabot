@@ -13,6 +13,7 @@ import numpy as np
 
 from manabot.policy.decision_memory import MemoryRows
 from manabot.policy.prepare import (
+    CatalogPrograms,
     EffectRoutes,
     FactPrograms,
     FactRoutes,
@@ -23,6 +24,30 @@ from manabot.policy.prepare import (
 )
 
 
+def _join_catalog_programs(
+    programs: list[CatalogPrograms[np.ndarray] | None],
+) -> CatalogPrograms[np.ndarray] | None:
+    first = programs[0]
+    if all(program is first for program in programs):
+        return first
+    if any(program is None for program in programs):
+        raise ValueError("prepared catalog coverage differs")
+    tokens: dict[int, np.ndarray] = {}
+    for program in programs:
+        assert program is not None
+        start = 0
+        for row, length in zip(program.rows, program.schedule.lengths, strict=True):
+            end = start + length
+            if int(row) not in tokens:
+                tokens[int(row)] = program.tokens[program.schedule.unpack[start:end]]
+            start = end
+    rows = np.asarray(sorted(tokens), dtype=np.int64)
+    sequences = [tokens[int(row)] for row in rows]
+    schedule = pack([len(sequence) for sequence in sequences])
+    flat = np.concatenate(sequences) if sequences else np.empty(0, dtype=np.int64)
+    return CatalogPrograms(rows, flat[schedule.gather], schedule)
+
+
 def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
     if not rows:
         raise ValueError("a prepared batch needs rows")
@@ -31,7 +56,7 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
     frames = first.relation_features.shape[1]
     facts = first.facts.kinds.shape[1]
     shifted: list[Prepared[np.ndarray]] = []
-    batch_offset = action_offset = 0
+    batch_offset = action_offset = frame_token_offset = 0
     for row in rows:
         if (
             row.batch < 1
@@ -59,6 +84,13 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
                     a + batch_offset * objects for a in row.relation_objects
                 ),
                 frame_indexes=row.frame_indexes + batch_offset * frames,
+                relation_clause_tokens=None
+                if row.relation_clause_tokens is None
+                else np.where(
+                    row.relation_clause_tokens > 0,
+                    row.relation_clause_tokens + frame_token_offset,
+                    0,
+                ),
                 frame_parents=tuple(
                     FrameParents(
                         level.parents + batch_offset * frames,
@@ -94,6 +126,8 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
         )
         batch_offset += row.batch
         action_offset += len(row.legal_batches)
+        if row.facts.programs is not None and row.facts.programs.joins is not None:
+            frame_token_offset += len(row.facts.programs.joins.frame_facts)
 
     def join(values: list[Any]) -> Any:
         # All array leaves are NumPy; this local structural traversal preserves
@@ -274,7 +308,8 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
             legal_support=all(row.legal_support for row in rows),
             frame_parents=frame_parents,
             decision_frames=decision_frames,
-            programs=first.programs,
+            programs=_join_catalog_programs([row.programs for row in rows]),
+            slice_programs=_join_catalog_programs([row.slice_programs for row in rows]),
             facts=facts_joined,
             effects=effects,
             memory=memory,

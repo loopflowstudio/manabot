@@ -498,6 +498,7 @@ columns! { action {
     28: SPELL_PROFILE => ("spell_profile", ValueLayout::new(ValueKind::Category {size:4}, "Printed spell this offer casts (spell_profile_code): 1 Adventure, 2 Omen, 3 back face", "0 front face or no spell; 1..3")),
     29: PLAY_ROUTE => ("play_route", ValueLayout::new(ValueKind::Category {size:10}, "Permission this play uses (play_route_code): 1 hand, 2 free from hand, 3 library top, 4 printed flashback, 5 granted flashback, 6 grant, 7 graveyard type, 8 exile counter, 9 printed graveyard", "0 ordinary hand play or not a play; 1..9")),
     30: DIVISION => ("division", ValueLayout::COUNT),
+    31: READS_OWN_PROGRAM => ("reads_own_program", ValueLayout::FLAG),
 } }
 
 columns! { name {
@@ -1188,7 +1189,7 @@ mod tests {
                 ("agent_player", player::WIDTH, 76),
                 ("agent_cards", card::WIDTH, 58),
                 ("agent_permanents", permanent::WIDTH, 62),
-                ("actions", action::WIDTH, 31),
+                ("actions", action::WIDTH, 32),
                 (
                     "events",
                     if policy_history {

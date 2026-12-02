@@ -144,23 +144,19 @@ pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> Trigger
     }
 }
 
-/// The program a catalog join and the projected mode cannot recover for a
-/// viewer or a suspended frame: an unrecoverable inline program, or a printed
-/// ability `catalog_join_misses`.
+/// Show the retained program when the trigger is inline or its printed
+/// ability and selected mode cannot recover the rules it runs.
 pub(crate) fn stacked_trigger_program(
     trigger: &TriggeredAbilityOnStack,
 ) -> Option<std::borrow::Cow<'_, [Effect]>> {
     let chosen_modes = Some(trigger.chosen_modes.as_slice());
-    let show_program = if trigger.inline_effects.is_some() {
-        trigger.program
-    } else {
-        catalog_join_misses(
+    let show_program = trigger.inline_effects.is_some()
+        || catalog_join_misses(
             stacked_trigger_face(trigger),
             trigger.source_definition_id,
             trigger.ability_index,
             chosen_modes,
-        )
-    };
+        );
     show_program.then(|| stacked_trigger_rule(trigger).shown(chosen_modes))
 }
 
@@ -826,7 +822,9 @@ impl Game {
         triggered: TriggeredAbilityOnStack,
         targets: Vec<ResolutionTarget>,
     ) {
-        let program = stacked_trigger_program(&triggered)
+        let program = (triggered.inline_effects.is_none() || triggered.program)
+            .then(|| stacked_trigger_program(&triggered))
+            .flatten()
             .map(std::borrow::Cow::into_owned)
             .unwrap_or_default();
         let source_controller = triggered

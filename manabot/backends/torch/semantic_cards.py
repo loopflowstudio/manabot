@@ -131,7 +131,11 @@ class SemanticCardEncoder(nn.Module):
         grows with the world while a batch references a small subset. Inference
         caches the full table once per policy scope instead.
         """
-        count = len(self.tokens)
+        return self.program_table(programs, len(self.tokens))
+
+    def program_table(
+        self, programs: CatalogPrograms[torch.Tensor], count: int
+    ) -> torch.Tensor:
         rows = programs.rows
         table = self.token_embedding.weight.new_zeros(
             (count + 1, self.token_embedding.embedding_dim)

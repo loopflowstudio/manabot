@@ -145,6 +145,7 @@ FACT_COUNT_KINDS = (
 
 # Fresh readings determined by a column's role in its row.
 PLACED_READINGS: Mapping[tuple[str, str], Reading] = {
+    ("actions", "reads_own_program"): Reading.GATHER,
     ("actions", "valid"): Reading.MASK,
     # These selectors identify relation rows used by frame pooling.
     ("relations", "frame"): Reading.GATHER,

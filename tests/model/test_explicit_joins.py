@@ -10,7 +10,7 @@ import torch
 from manabot.backends import resolve
 from manabot.backends.parity import TOLERANCES
 from manabot.backends.torch.checkpoint import load_checkpoint, save_checkpoint
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import ActorCritic, PolicyInference
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.model.architecture import architecture_identity
@@ -147,12 +147,129 @@ def test_saved_policy_reads_archived_inline_trigger(tmp_path: Path) -> None:
         assert (joins.frames == index).sum() == (
             len(trigger.program) + len(trigger.effect_execution)
         )
+        assert prepared.relation_clause_tokens is not None
+        assert prepared.relation_slices is not None
+        relation = (prepared.frame_indexes == index).nonzero()[0].item()
+        assert prepared.relation_clause_tokens.flatten()[relation] > 0
+        assert not prepared.relation_slices.flatten(0, 1)[relation].any()
         context = loaded._gather_object_embeddings(prepared).frame_context
         assert context[0, index].count_nonzero() > 0
         for saved, live in zip(
             loaded(prepared), model(device_input(model, batch)), strict=True
         ):
             torch.testing.assert_close(saved, live)
+
+
+def test_printed_spell_joins_offers_stack_and_target_clause(tmp_path: Path) -> None:
+    env = priority_root(
+        ("Abrade",),
+        ("Mountain", "Mountain", "Fabled Passage"),
+        opponent=("Gray Ogre", "Codie, Ravenous Codex"),
+    )
+    model = _model()
+    space = model.observation_space
+    obs = env.scenario_refresh()
+    cast = next(
+        index
+        for index, action in enumerate(obs.action_space.actions)
+        if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+    )
+    batch = model.prepare(encode_policy_batch(space, [obs]))
+    assert batch.action_slices is not None
+    whole = batch.action_slices[cast]
+    assert whole > 0
+    assert len(set(batch.action_slices[batch.action_slices > 0])) > 1
+    restored = managym.Observation.from_json(obs.toJSON())
+    loose = model.prepare(encode_policy_batch(space, [restored]))
+    assert loose.action_slices is not None and not loose.action_slices.any()
+
+    obs = env.step(cast)[0]
+    choices = encode_policy_batch(space, [obs])
+    prepared = model.prepare(choices)
+    assert prepared.action_slices is not None and prepared.slice_programs is not None
+    assert len(prepared.action_slices) == 2
+    first, second = prepared.action_slices
+    assert 0 < first != second > 0
+    assert whole not in (first, second)
+    assert set(prepared.slice_programs.rows) == {whole, first, second}
+
+    with torch.no_grad():
+        uncached = model(device_input(model, choices))
+        with PolicyInference(model) as scope:
+            cached = model(scope.prepare(choices))
+        for expected, actual in zip(uncached, cached, strict=True):
+            torch.testing.assert_close(actual, expected)
+
+    path = tmp_path / "printed-modes.safetensors"
+    save_checkpoint(model, space, path, player_configs=None)
+    loaded, _ = load_checkpoint(str(path))
+    rebound = loaded.prepare(choices)
+    np.testing.assert_array_equal(rebound.action_slices, prepared.action_slices)
+    assert rebound.slice_programs is not None
+    np.testing.assert_array_equal(
+        rebound.slice_programs.tokens, prepared.slice_programs.tokens
+    )
+
+    obs = env.step(0)[0]
+    targets = model.prepare(encode_policy_batch(space, [obs]))
+    assert targets.relation_slices is not None and targets.action_slices is not None
+    selected, clause = targets.relation_slices[0, 0]
+    assert selected == first and clause > 0
+    assert all(targets.action_slices == clause)
+    joined = concatenate([prepared, targets])
+    assert joined.slice_programs is not None
+    assert set(joined.slice_programs.rows) == {whole, first, second, clause}
+    with torch.no_grad():
+        logits, _ = model(device_input(model, joined))
+        target_logits, _ = model(device_input(model, targets))
+        torch.testing.assert_close(logits[1:], target_logits)
+
+    obs = env.step(0)[0]
+    stack = model.prepare(encode_policy_batch(space, [obs]))
+    assert stack.stack_slices is not None and stack.relation_slices is not None
+    assert stack.stack_slices[0, 0] == first
+    assert stack.relation_slices[0, 1, 1] == clause
+
+
+def test_printed_trigger_mode_joins_after_source_departs() -> None:
+    name = "Momo, Playful Pet"
+    env = priority_root(("Lightning Bolt",), ("Mountain", name, "Gray Ogre"))
+    obs = env.scenario_refresh()
+    definition = list(managym.catalog_tokens()["registry_names"]).index(name)
+    source = next(p.id for p in obs.agent_permanents if p.registry_key == definition)
+    actions = managym.ActionEnum
+    for kind in (
+        actions.PRIORITY_CAST_SPELL,
+        actions.CHOOSE_TARGET,
+        actions.PRIORITY_PASS_PRIORITY,
+        actions.PRIORITY_PASS_PRIORITY,
+    ):
+        index = next(
+            i
+            for i, offer in enumerate(obs.action_space.actions)
+            if offer.action_type == kind
+            and (kind != actions.CHOOSE_TARGET or offer.focus == [source])
+        )
+        obs = env.step(index)[0]
+    assert all(p.id != source for p in obs.agent_permanents)
+    [asking] = [frame for frame in obs.continuation if frame.asks == 2]
+    assert asking.source.definition == definition
+    model = _model()
+    space = model.observation_space
+    batch = model.prepare(encode_policy_batch(space, [obs]))
+    assert batch.action_slices is not None
+    assert batch.action_slices.min() > 0 and len(set(batch.action_slices)) == 3
+    target_mode = next(
+        i for i, offer in enumerate(obs.action_space.actions) if offer.mode_index == 1
+    )
+    selected = batch.action_slices[target_mode]
+
+    obs = env.step(target_mode)[0]
+    batch = model.prepare(encode_policy_batch(space, [obs]))
+    assert batch.action_slices is not None and batch.relation_slices is not None
+    [clause] = batch.relation_slices[0, batch.relation_slices[0, :, 0] == selected, 1]
+    assert clause > 0
+    assert all(batch.action_slices == clause)
 
 
 def test_frame_programs_join_live_objects_and_departed_definitions(

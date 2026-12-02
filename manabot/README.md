@@ -870,8 +870,10 @@ both default off and omit their fields when off.
 `ModelConfig()` routes continuation programs
 to their own frame, joins `effect_execution` reference tokens to live objects or
 departed definitions, and adds the propagated asking-frame context to the
-mean across relation rows. Fresh models use this architecture on Torch and
-MLX. Saved configurations with an omitted or false `explicit_joins` field
+mean across relation rows. It also joins the printed ability, selected mode
+and targeting clause to their exact catalog programs. Frames with their own
+program use its recorded clause positions. Fresh models use these joins on
+Torch and MLX. Saved configurations with an omitted or false `explicit_joins` field
 load the legacy architecture through
 the 0.3.x line. [Explicit joins and ability slices](../docs/observation-and-model.md#explicit-joins-and-ability-slices)
 

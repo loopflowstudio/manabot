@@ -172,6 +172,12 @@ class Tables:
     layout: Layout
     fact_kinds: int = FACT_KINDS
     record_buckets: int = 4096
+    slice_keys: Array = field(default_factory=lambda: np.empty((0, 5), dtype=np.int64))
+    slice_rows: Array = field(default_factory=lambda: np.empty(0, dtype=np.int64))
+    slice_tokens: Array = field(
+        default_factory=lambda: np.empty((0, 0), dtype=np.int64)
+    )
+    slice_lengths: Array = field(default_factory=lambda: np.empty(0, dtype=np.int64))
     # Preserve a backend's existing tie order while sorting only host lengths.
     order_lengths: Callable[[Array], Array] | None = None
 
@@ -227,11 +233,27 @@ class Tables:
             order_lengths=self.order_lengths,
         )
 
+    @cached_property
+    def full_slices(self) -> "CatalogPrograms[Array]":
+        return self.slices()
+
+    def slices(self, rows: Array | None = None) -> "CatalogPrograms[Array]":
+        return catalog_programs(
+            self.slice_tokens,
+            self.slice_lengths,
+            rows,
+            order_lengths=self.order_lengths,
+        )
+
     # Torch buffer name of each field.
     BUFFERS = {
         "definition_rows": "semantic_cards.definition_rows",
         "catalog_tokens": "semantic_cards.tokens",
         "catalog_lengths": "semantic_cards.lengths",
+        "slice_keys": "semantic_cards.slice_keys",
+        "slice_rows": "semantic_cards.slice_rows",
+        "slice_tokens": "semantic_cards.slice_tokens",
+        "slice_lengths": "semantic_cards.slice_lengths",
         "record_name_keys": "semantic_cards.record_name_keys",
         "record_name_rows": "semantic_cards.record_name_rows",
         "record_token_keys": "semantic_cards.record_token_keys",
@@ -264,7 +286,8 @@ class Tables:
             "record_token_rows",
             "record_number_rows",
         }
-        for group in (catalog, records):
+        slices = {name for name in cls.BUFFERS if name.startswith("slice_")}
+        for group in (catalog, records, slices):
             if any(cls.BUFFERS[name] in buffers for name in group):
                 required.update(group)
         missing = sorted(
@@ -589,6 +612,11 @@ class Prepared[A]:
     focus: A  # [K,F] flat object index
     focus_mask: A  # [K,F] float
     is_agent: A  # [B,N] includes explicit belief ownership
+    action_slices: A | None = None  # [K] printed program or offered mode/clause
+    stack_slices: A | None = None  # [B,S] printed program
+    relation_slices: A | None = None  # [B,R,2] printed program and clause
+    relation_clause_tokens: A | None = None  # [B,R] one-based own-program states
+    slice_programs: CatalogPrograms[A] | None = None
     frame_parents: tuple[FrameParents[A], ...] = ()
     decision_frames: A | None = None  # [B], flat frame slots or -1
     # Dense attention can skip columns empty in every observation.
@@ -717,6 +745,11 @@ def bind_packed_input(
         },
         include_own=include_own,
         explicit_joins=explicit_joins,
+        slices=list(
+            zip(tables.slice_keys.tolist(), tables.slice_rows.tolist(), strict=True)
+        )
+        if explicit_joins
+        else None,
         read_memory=read_memory,
         read_events=read_events,
     )
@@ -845,8 +878,23 @@ def prepare(
             np.frombuffer(slots, np.int64),
             np.frombuffer(mask, np.float32).reshape(obs.batch.batch_size, 1, 1, width),
         )
+    slices = None
+    if include_programs and tables.slice_lengths.size:
+        if select_programs:
+            indexes = np.unique(
+                np.concatenate(
+                    [
+                        arrays[key].reshape(-1)
+                        for key in ("action_slices", "stack_slices", "relation_slices")
+                    ]
+                )
+            )
+            slices = tables.slices(indexes[indexes > 0])
+        else:
+            slices = tables.full_slices
     return Prepared(
         **arrays,
+        slice_programs=slices,
         batch=obs.batch.batch_size,
         legal_support=legal_support,
         binding=binding,

@@ -308,6 +308,7 @@ type ParameterLeaves = tuple[mx.array, ...]
 @dataclass(frozen=True)
 class _ProgramCache:
     programs: mx.array
+    slices: mx.array | None
     weights: ParameterLeaves
 
 
@@ -334,6 +335,7 @@ class _EncodedObjects:
     definitions: mx.array | None
     shared: mx.array
     frame_context: mx.array
+    slices: mx.array | None
 
 
 def parameter_leaves(parameters: dict[str, object]) -> ParameterLeaves:
@@ -490,6 +492,10 @@ class MLXActorCritic(nn.Module):
                 nn.Tanh(),
                 nn.Linear(hidden, hidden),
             )
+            self.slice_projections = {
+                name: nn.Linear(hidden, hidden, bias=False)
+                for name in ("actions", "stack", "relations")
+            }
         named = (
             np.flatnonzero(tables.name_definitions)
             if self.has_programs and self.name_candidates is not None
@@ -805,6 +811,11 @@ class MLXActorCritic(nn.Module):
             belief=belief,
             facts=facts,
             select_programs=not inference or program_definitions is not None,
+            include_programs=not (
+                inference
+                and not self.training
+                and self._static.program_cache is not None
+            ),
             program_definitions=program_definitions,
             binding=self._binding(),
             memory_summaries=self.config.decision_memory_summaries
@@ -854,17 +865,22 @@ class MLXActorCritic(nn.Module):
             full = self._static.tables.full_programs
             if programs is None:
                 programs = full
-            weights = cards.token_embedding.weight
-            table = mx.zeros(
-                (len(full.rows) + 1, self.dims.hidden), dtype=weights.dtype
-            )
-            if not len(programs.rows):
-                return table
-            _, finished = cards.encoder.run(
-                weights, mx.array(programs.tokens), programs.schedule.sizes
-            )
-            encoded = _take(finished, mx.array(programs.schedule.restore))
-            return table.at[mx.array(programs.rows)].add(encoded)
+            return self._program_table(programs, len(full.rows))
+
+    def _program_table(
+        self, programs: CatalogPrograms[np.ndarray], count: int
+    ) -> mx.array:
+        cards = self.semantic_cards
+        assert cards is not None
+        weights = cards.token_embedding.weight
+        table = mx.zeros((count + 1, self.dims.hidden), dtype=weights.dtype)
+        if not len(programs.rows):
+            return table
+        _, finished = cards.encoder.run(
+            weights, mx.array(programs.tokens), programs.schedule.sizes
+        )
+        encoded = _take(finished, mx.array(programs.schedule.restore))
+        return table.at[mx.array(programs.rows)].add(encoded)
 
     def cache_programs(self) -> None:
         """Encode the catalog once on the inference device in evaluation mode."""
@@ -873,9 +889,17 @@ class MLXActorCritic(nn.Module):
         with mx.stream(self.inference_device):
             programs = self.programs()
             if programs is not None:
+                slices = None
+                if self.config.explicit_joins:
+                    full_slices = self._static.tables.full_slices
+                    with self.forward_precision():
+                        slices = self._definition_table(
+                            self._program_table(full_slices, len(full_slices.rows))
+                        )
+                    mx.eval(slices)
                 mx.eval(programs)
                 self._static.program_cache = _ProgramCache(
-                    programs, self._master_parameters()
+                    programs, slices, self._master_parameters()
                 )
 
     def clear_cache(self) -> None:
@@ -979,14 +1003,22 @@ class MLXActorCritic(nn.Module):
         hidden = self.dims.hidden
         b = batch.batch
         cached = None if self.training else static.program_cache
+        slices = None
         if cached is None:
             programs = self.programs(batch.programs)
+            if batch.slice_programs is not None:
+                slices = self._definition_table(
+                    self._program_table(
+                        batch.slice_programs, len(static.tables.slice_lengths)
+                    )
+                )
         else:
             if not same_parameters(cached.weights, self._master_parameters()):
                 raise RuntimeError(
                     "cached inference policy changed; clear_cache before reuse"
                 )
             programs = cached.programs
+            slices = cached.slices
         # Every object reader sees the normalized table; raw `programs` keep
         # scoring naming candidates.
         cards = self.semantic_cards
@@ -1057,6 +1089,14 @@ class MLXActorCritic(nn.Module):
         permanents = self._stream(
             "permanent", self.perm_embedding(self._floating(batch.permanents))
         ) + defs(batch.permanent_rows)
+        stack = self._stream(
+            "stack", self.stack_embedding(self._floating(batch.stack))
+        ) + defs(batch.stack_rows)
+        if slices is not None:
+            assert batch.stack_slices is not None
+            stack = stack + self.slice_projections["stack"](
+                _take(slices, mx.array(batch.stack_slices))
+            )
         parts = [
             agent_player,
             opponent_player,
@@ -1064,8 +1104,7 @@ class MLXActorCritic(nn.Module):
             opponent_cards,
             permanents[:, 0],
             permanents[:, 1],
-            self._stream("stack", self.stack_embedding(self._floating(batch.stack)))
-            + defs(batch.stack_rows),
+            stack,
         ]
         if (belief := batch.belief) is not None:
             rows = (
@@ -1110,6 +1149,18 @@ class MLXActorCritic(nn.Module):
             )
             * valid[..., None]
         )
+        if slices is not None:
+            assert batch.relation_slices is not None
+            relation_programs = _take(slices, mx.array(batch.relation_slices)).sum(-2)
+            if frame_programs is not None:
+                assert batch.relation_clause_tokens is not None
+                clauses = mx.concatenate(
+                    [mx.zeros((1, hidden), frame_programs.dtype), frame_programs]
+                )
+                relation_programs = relation_programs + _take(
+                    clauses, mx.array(batch.relation_clause_tokens)
+                )
+            encoded = encoded + self.slice_projections["relations"](relation_programs)
         rows = encoded.shape[1]
         relation_count = valid.sum(1, keepdims=True)
         shared = encoded.sum(1) / mx.maximum(relation_count, 1)
@@ -1179,6 +1230,7 @@ class MLXActorCritic(nn.Module):
             definitions if cards is not None else None,
             shared,
             frame_context,
+            slices,
         )
 
     def forward_heads(self, batch: Prepared[np.ndarray]) -> tuple[mx.array, mx.array]:
@@ -1222,6 +1274,11 @@ class MLXActorCritic(nn.Module):
         )
         if state.programs is not None:
             actions = actions + _take(state.programs, mx.array(batch.candidate_rows))
+        if state.slices is not None:
+            assert batch.action_slices is not None
+            actions = actions + self.slice_projections["actions"](
+                _take(state.slices, mx.array(batch.action_slices))
+            )
         actions = actions + _take(state.shared, legal_batches)
         post = encoded_objects.reshape(b * count, hidden)
         focus = batch.focus

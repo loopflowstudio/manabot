@@ -3,6 +3,7 @@
 mod attention;
 mod objects;
 mod records;
+mod slices;
 #[cfg(test)]
 mod tests;
 
@@ -12,7 +13,9 @@ use super::{
     slabs::{FloatSlab, Prepared},
     Field, Table,
 };
-use crate::agent::observation_layout::ArrayLayout;
+use crate::{
+    agent::observation_layout::ArrayLayout, cards::tokens::printed_programs::CatalogSliceKey,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -20,6 +23,7 @@ type Tables<'a> = BTreeMap<&'a str, Table<'a>>;
 
 pub(crate) struct ProjectionConfig {
     pub explicit_joins: bool,
+    pub slices: BTreeMap<CatalogSliceKey, i64>,
     pub readings: BTreeMap<String, Vec<String>>,
     pub vocabulary: Arc<RecordVocabulary>,
     pub name_rows: Vec<i64>,
@@ -183,6 +187,7 @@ struct Batch<'a> {
     objects: usize,
     original_objects: usize,
     definitions: BTreeSet<i64>,
+    program_clauses: BTreeMap<(usize, i32), BTreeMap<i32, i64>>,
 }
 
 impl Projection {
@@ -232,6 +237,7 @@ impl Projection {
             objects: OBJECTS.iter().map(|&key| capacity(key)).sum::<usize>() + belief_width,
             original_objects,
             definitions: BTreeSet::new(),
+            program_clauses: BTreeMap::new(),
         };
         let mut out = Prepared {
             legal_support: true,
@@ -243,6 +249,9 @@ impl Projection {
         batch.relations(&mut out)?;
         batch.actions(&mut out)?;
         batch.facts(&mut out)?;
+        if self.explicit_joins() {
+            batch.slices(&mut out)?;
+        }
         batch.effects(&mut out)?;
         if self.history {
             batch.events(&mut out)?;

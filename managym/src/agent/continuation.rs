@@ -315,22 +315,29 @@ impl ContinuationFrame {
         self.set_program(ProgramProjection::of(effects));
     }
 
-    fn trigger_program(
+    fn own_spell_program(
         &mut self,
-        program: Option<&[crate::state::ability::Effect]>,
-        inline: Option<&[crate::state::ability::Effect]>,
+        printing: &crate::state::card::PrintedCharacteristics,
+        mode: Option<usize>,
     ) {
-        self.reads_own_program = inline.is_some();
-        // A targeted inline occurrence needs its own clause coordinates even
-        // when the originating spell already advertised the nested program.
-        let targeted_inline = inline.filter(|effects| {
-            crate::state::ability::effect_target_clause_indexes(effects)
-                .next()
-                .is_some()
-        });
-        if let Some(effects) = program.or(targeted_inline) {
-            self.own_program(effects);
+        let effects = printing.spell_effects_for_mode(mode);
+        let mut program = ProgramProjection::of(&effects);
+        if !printing.targeting.is_empty() {
+            // Explicit spell clauses are separate from its instruction list.
+            let pack = crate::cards::content_pack::default_content_pack();
+            let mut clauses = Vec::new();
+            program.clause_positions.clear();
+            for requirement in &printing.targeting {
+                program.clause_positions.push(clauses.len());
+                clauses.extend(
+                    crate::cards::tokens::rules_tokens(requirement, pack)
+                        .expect("target requirement tokens"),
+                );
+            }
+            clauses.append(&mut program.tokens);
+            program.tokens = clauses;
         }
+        self.set_program(program);
     }
 
     fn set_program(&mut self, program: ProgramProjection) {
@@ -391,34 +398,77 @@ pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
 }
 
 impl Game {
-    /// Whether retained inputs can recover an activation from catalog joins.
-    /// Execution always consumes the captured effects, regardless of this answer.
+    /// A retained activation reads the printed ability at its source's public
+    /// definition and index only when that row describes the entire ability.
     pub(crate) fn activation_catalog_program(
         &self,
-        object: ObjectId,
-        face: crate::state::card::CardDefId,
-        inherited: Option<crate::state::card::CardDefId>,
+        source: ObjectId,
         index: usize,
-        grant: Option<crate::state::card::AbilityGrant>,
-        effects: &[crate::state::ability::Effect],
+        ability: &crate::state::card::ActivatedAbilityDefinition,
     ) -> bool {
-        let definition = if let Some(grant) = grant {
-            self.state
-                .object(grant.grantor)
-                .ok()
-                .and_then(|source| source.attached_grants().nth(grant.index))
-        } else {
-            self.source_face(object, face).and_then(|source| {
-                source.activated_abilities.get(index).or_else(|| {
-                    crate::cards::content_pack::default_content_pack()
-                        .definition(inherited?)?
-                        .activated_abilities
-                        .get(index.checked_sub(source.activated_abilities.len())?)
-                })
-            })
+        let Some(printed) = crate::cards::content_pack::default_content_pack()
+            .definition(self.state[source].definition_id)
+            .and_then(|row| row.activated_abilities.get(index))
+        else {
+            return false;
         };
-        definition.is_some_and(|definition| definition.effects == effects)
+        if printed.mana_cost.purpose == ability.mana_cost.purpose {
+            return printed == ability;
+        }
+        // The layers attach this source's spending context to every ability.
+        // It guides payment and never changes which rules the catalog holds.
+        let mut printed = printed.clone();
+        printed
+            .mana_cost
+            .purpose
+            .clone_from(&ability.mana_cost.purpose);
+        &printed == ability
     }
+
+    fn activation_program(
+        &self,
+        source: ActivationSource,
+        index: usize,
+        ability: &crate::state::card::ActivatedAbilityDefinition,
+        frame: &mut ContinuationFrame,
+    ) {
+        let object = match source {
+            ActivationSource::Permanent(id) => self.permanent_object(id),
+            ActivationSource::Card(id) => Some(self.state.object_of(id)),
+        };
+        if object.is_none_or(|object| !self.activation_catalog_program(object, index, ability)) {
+            frame.own_program(&ability.effects);
+        }
+    }
+
+    pub(crate) fn spell_catalog_program(
+        &self,
+        object: ObjectId,
+        profile: crate::state::card::SpellProfile,
+    ) -> bool {
+        let card = &self.state[object];
+        let pack = crate::cards::content_pack::default_content_pack();
+        pack.catalog_spell(card.definition_id, profile)
+            .zip(crate::cards::content_pack::spell_face(card, profile))
+            .is_some_and(|(printed, actual)| {
+                use crate::cards::tokens::SpellProgram;
+                SpellProgram::of(printed) == SpellProgram::of(actual)
+            })
+    }
+
+    fn announce_spell_program(
+        &self,
+        frame: &mut ContinuationFrame,
+        object: ObjectId,
+        cast: crate::flow::game::CastChoices,
+        mode: Option<usize>,
+    ) {
+        if frame.source.definition.is_some() && !self.spell_catalog_program(object, cast.profile) {
+            let printing = cast.spell(&self.state[object]);
+            frame.own_spell_program(printing, mode);
+        }
+    }
+
     pub(crate) fn visible_reference(&self, object: ObjectId, viewer: PlayerId) -> VisibleReference {
         if self.state.live(object).is_none() {
             return VisibleReference {
@@ -728,7 +778,10 @@ impl Game {
             let mut announcement = self.announcement_frame(pending, viewer);
             if can_ask && suspended.is_none() {
                 announcement.asks = match pending {
-                    PendingChoice::SpellMode { .. } if announcement.source.definition.is_some() => {
+                    PendingChoice::SpellMode { .. }
+                        if announcement.source.definition.is_some()
+                            && !announcement.reads_own_program =>
+                    {
                         asks::PRINTED_MODE
                     }
                     _ => asks::DECISION,
@@ -811,10 +864,9 @@ impl Game {
                     context: trigger.context.map(|t| self.target_reference(t, viewer)),
                     ..ContinuationFrame::default()
                 };
-                frame.trigger_program(
-                    self.pending_trigger_program(trigger).as_deref(),
-                    trigger.inline_effects.as_deref(),
-                );
+                if let Some(program) = self.pending_trigger_program(trigger) {
+                    frame.own_program(&program);
+                }
                 if can_ask && placing {
                     if self.pending_mode_rule(trigger).is_some() {
                         frame.asks = if frame.reads_own_program || frame.source.definition.is_none()
@@ -869,6 +921,16 @@ impl Game {
                 frame.kind = kind::SPELL;
                 frame.source = self.object_reference(spell.object, viewer);
                 frame.mode = spell.mode;
+                let printing = &*self.state[spell.object];
+                if !crate::cards::content_pack::default_content_pack()
+                    .definition(spell.source_definition_id)
+                    .is_some_and(|front| {
+                        use crate::cards::tokens::SpellProgram;
+                        SpellProgram::of(front) == SpellProgram::of(printing)
+                    })
+                {
+                    frame.own_spell_program(printing, spell.mode);
+                }
                 frame.granted_keywords = KeywordData::from_keywords(
                     &self.spell_keywords(spell.object, spell.controller),
                 )
@@ -888,10 +950,9 @@ impl Game {
             }
             StackObject::TriggeredAbility(ability) => {
                 frame.kind = kind::TRIGGERED_ABILITY;
-                frame.trigger_program(
-                    crate::flow::resolution::stacked_trigger_program(ability).as_deref(),
-                    ability.inline_effects.as_deref(),
-                );
+                if let Some(program) = crate::flow::resolution::stacked_trigger_program(ability) {
+                    frame.own_program(&program);
+                }
                 frame.mode = crate::flow::resolution::stacked_trigger_mode(ability);
                 frame.triggering_amount = ability.triggering_amount;
                 frame.trigger_damage = trigger_damage(
@@ -945,6 +1006,7 @@ impl Game {
         frame.spell_profile = spell_profile_code(targeting.cast.profile);
         frame.x = i32::from(targeting.cast.x);
         frame.mode = targeting.mode;
+        self.announce_spell_program(frame, targeting.object, targeting.cast, targeting.mode);
         frame.active_clause = Some(targeting.requirement_index);
         frame.targets = self.clause_targets(
             &targeting.chosen,
@@ -963,6 +1025,12 @@ impl Game {
         frame.source = self.activation_reference(targeting.source, viewer);
         frame.x = targeting.x;
         frame.ability = Some(targeting.ability_index);
+        self.activation_program(
+            targeting.source,
+            targeting.ability_index,
+            &targeting.ability,
+            frame,
+        );
         frame.active_clause = Some(targeting.requirement);
         frame.targets = self.clause_targets(
             &targeting.chosen,
@@ -1046,6 +1114,7 @@ impl Game {
                 frame.spell_profile = spell_profile_code(spell.cast.profile);
                 frame.x = i32::from(spell.cast.x);
                 frame.mode = spell.mode;
+                self.announce_spell_program(&mut frame, spell.object, spell.cast, spell.mode);
                 frame.targets = self.clause_targets(
                     &spell.targets,
                     &spell.target_req_indices,
@@ -1059,11 +1128,13 @@ impl Game {
                 frame.kicked = cast.kicked;
                 frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
+                self.announce_spell_program(&mut frame, *object, *cast, None);
             }
             PendingChoice::KickerChoice { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
                 frame.source = self.object_reference(*object, viewer);
                 frame.spell_profile = spell_profile_code(cast.profile);
+                self.announce_spell_program(&mut frame, *object, *cast, None);
             }
             PendingChoice::ActivatedTarget(targeting) => {
                 self.fill_activated_targeting(targeting, viewer, &mut frame);
@@ -1071,10 +1142,17 @@ impl Game {
             PendingChoice::ActivationX {
                 permanent,
                 ability_index,
+                ability,
                 ..
             } => {
                 frame.source = self.target_reference(Target::Permanent(*permanent), viewer);
                 frame.ability = Some(*ability_index);
+                self.activation_program(
+                    ActivationSource::Permanent(*permanent),
+                    *ability_index,
+                    ability,
+                    &mut frame,
+                );
             }
         }
         frame
@@ -1318,6 +1396,7 @@ impl Game {
                 frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
                 frame.mode = *mode;
+                self.announce_spell_program(frame, *object, *cast, *mode);
                 frame.targets =
                     self.clause_targets(targets, target_req_indices, target_divisions, viewer);
             }
@@ -1328,9 +1407,10 @@ impl Game {
                 target_req_indices,
                 target_divisions,
                 x,
-                ..
+                ability,
             } => {
                 frame.source = self.activation_reference(*source, viewer);
+                self.activation_program(*source, *ability_index, ability, frame);
                 frame.ability = Some(*ability_index);
                 frame.x = *x;
                 frame.targets =
