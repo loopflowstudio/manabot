@@ -176,3 +176,7 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     check); the benchmark resolves Cargo's workspace target from `managym/` and marks
     the seed cohort unavailable when it differs from the seeded target (2a, not a
     benchmark-only target). Both are Pass 22; alternate-target seeding stays with LOO-1142.
+
+43. **Pass 22 target validation.** Preserve Cargo target-directory environment
+    overrides for both registered comparison arms. Check the resolved target
+    before either arm can write to a target outside its measurement directory.

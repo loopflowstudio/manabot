@@ -1,7 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01. Passes 1–21 are built. Pass 22 (eighteenth review) is next,
-then release acceptance and PR CI.
+Status 2026-12-01. Passes 1–22 are built. Local release acceptance is recorded
+below. PR #696 runs the release and CI jobs.
 Choices are marked **[review]**.
 
 ## Done when
@@ -233,29 +233,19 @@ Choices are marked **[review]**.
   scoped pass against `2d939137d` rebuilt the extension and passed 119 Python
   tests in 53.41 wall s (72.89 CPU-s, load 18.91 to 24.88).
 
-### Pass 22 — Next (eighteenth concept review, `86f41d641`)
-Both findings are `Fix here`; one 30–50 minute pass.
-1. **Rust checks carry their Cargo features** (review Q1 → 1a **[review]**;
-   *passed over* 1b, a manual-only check that drops the advertised local route).
-   `RustCheck` (`scripts/verify_plan.py:33`) gains `features: tuple[str, ...] = ()`
-   used by preview, `command()` (via `card_tests.nextest_command`) and the receipt.
-   Editing `managym/tests/content_pack_clone_allocations.rs` selects that binary with
-   `benchmark`, matching CI (`.github/workflows/ci.yml:110`); the footprint example
-   stays CI-only. Ordinary card/rule/vector checks keep default features. Keep the
-   no-tests failure. Test: a small real-nextest fixture with an ignored-unless-feature
-   test exits 4 without the feature and passes with it; a broken assertion fails and
-   leaves no receipt, the repair passes on the same base; an ordinary check's command
-   has no `--features`.
-2. **Benchmark measures in the verifier's Cargo workspace** (review Q2 → 2a
-   **[review]**; *passed over* 2b, labelling a benchmark-only target). Inventory and
-   timed commands in `scripts/bench_card_rebuild.py` run from `managym/` like the
-   verifier and card guard, and the seed cohort binds its claimed target to
-   `cargo metadata`'s `target_directory` before starting; a mismatch (e.g.
-   `managym/.cargo/config.toml` `target-dir`) marks the seed cohort unavailable
-   rather than injecting a target. Test: disposable workspace with that override.
-   Recorded cohorts stay tied to their setup; no re-measurement.
-- Teaches: whether every planned Rust check is runnable as previewed. After this,
-  run the Release check (Deferred) and advance.
+### Pass 22 — Done
+- `b6bb89b4b` carries `benchmark` in the allocation check's preview, command
+  and receipt. The real nextest fixture exited 4 with default features, failed
+  with a broken assertion and left no receipt, then passed with the repaired
+  assertion on the same base. A disposable checkout with a workspace-local
+  Cargo target override was rejected before timing. The matching checkout
+  entered the comparison. Both temporary checkouts were removed.
+- The verifier, benchmark and CI selection tests passed 199 checks in 43.09 s.
+  The preceding PR run (46830541012) omitted passing test names from nextest's
+  output, failing two observation fixtures. `5982ba50f` asserts the engine
+  test pass from nextest's JUnit. The five focused fixtures passed with
+  `NEXTEST_STATUS_LEVEL=fail` in 9.30 wall s (8.61 CPU-s, one-minute load 32.81
+  to 28.62). Ruff lint and format checks passed.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
@@ -268,11 +258,20 @@ Both findings are `Fix here`; one 30–50 minute pass.
 
 ## Acceptance check
 ```bash
-~/src/manabot/.git/hooks/loopflow-build-cache.py status --json   # root listed+loaded, seed under managym/target
+uv run --no-sync python ~/src/manabot/.git/hooks/loopflow-build-cache.py status --json
 uv run --extra dev pytest tests/infra/test_ci_selection.py tests/infra/test_release.py -q
-(cd managym && cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings)
+(cd managym && cargo fmt --all -- --check)
+(cd managym && CARGO_BUILD_JOBS=2 cargo clippy --all-targets --all-features -- -D warnings)
 (cd managym && CARGO_BUILD_JOBS=2 cargo test --locked -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact)
 ```
+
+The hook lists this checkout, the daemon loaded it, and the seed record names
+`managym/target`. Python release and CI selection passed all 119 tests in
+76.85 wall s including the uv build (323.08 CPU-s, one-minute load 7.96 to
+40.02). The directed Ancestral Recall test passed in 1.40 wall s
+(1.35 CPU-s, load 37.38). Workspace formatting still reports diffs in existing
+Rust sources. Strict Clippy exits 101 on four existing `managym-state` lints.
+Pass 22 changes no Rust source.
 
 ## Operational boundary
 No synthetic load; record 1-min load at command boundaries and report CPU-s
@@ -281,7 +280,6 @@ reserve, remove disposable worktrees at once. Don't change the sccache cap, rent
 machines, or modify `mini-heart`.
 
 ## Deferred findings
-- **Release check** after Pass 22: acceptance commands above, then CI on PR #696.
 - **Split 2 `managym-agent`** (own stacked Task after Pass 3 is measured): extract
   upper `agent/` (`env`, `vector_env`, `rollout_pool`, `heuristic`,
   `observation_{encoder,layout,json,rows,limits,extents}`, `effect_execution`, ~21k
@@ -297,8 +295,8 @@ machines, or modify `mini-heart`.
 - **LOO-1142** (reviews 3–18, File Task) owns nested target discovery, a multi-workspace `status` schema and
   target overrides, including seeding a configured alternate `target-dir` (review 18). After it merges, reinstall the hook and check `status --json`
   for `seed.target == "managym/target"` and Cargo reuse on a fresh checkout.
-- **Ubuntu `Rust Tests` 480 s budget**: CI on PR #696 (preflight pending at
-  `be60551d2`, 2026-12-01).
+- **Ubuntu `Rust Tests` 480 s budget**: measure from job start to job end on
+  PR #696. The budget is independent of the test result.
 - **Router coverage beyond Pass 22**: observation-adjacent paths the planner
   still sends to the fallback; CI's full suites catch them. File a Task if a
   review shows the fallback missing a promised check.

@@ -1,4 +1,4 @@
-at: c821a3cd10614275e017ef7a8ea7d38a8a048c03
+at: 5982ba50f989a2bc69fa8c9fca1dede2ddddf224
 first:
   - path: docs/development.md
     why: Worktree setup, scoped verification and warm retry behavior
@@ -13,11 +13,15 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Native observation and Python layout routing
+    why: Diff routing, Cargo features, and passing receipts
   - path: scripts/card_tests.py
-    why: Active Cargo targets and serializable card witness requirements
+    why: Shared Cargo metadata, nextest commands and card witnesses
+  - path: scripts/bench_card_rebuild.py
+    why: Time builds in the Cargo workspace and validate seeds
   - path: tests/infra/test_verify_plan.py
-    why: Focused observation routes and exact witness receipts
+    why: Feature-gated regressions, focused routes and exact witness receipts
+  - path: tests/infra/test_bench_card_rebuild.py
+    why: Reject incompatible targets before timing any seeded build
   - path: .github/ci/select-tests.sh
     why: Developer tools select their Python Unit tests
   - path: .github/workflows/ci.yml
@@ -40,14 +44,10 @@ first:
     why: Rejected slot output preserves the recording cursor
   - path: managym/src/python/deck_bindings.rs
     why: Deck and format classes keep native method implementations
-  - path: scripts/bench_card_rebuild.py
-    why: Timed Cargo evidence and active card inventory checks
   - path: manabot/eval/evaluate.py
     why: Runtime fingerprint reads the installed source inventory
   - path: tests/infra/test_release.py
     why: Wheel validation requires the extension source
-  - path: tests/infra/test_bench_card_rebuild.py
-    why: Both build commands exercise the same lifecycle
 hide:
   - path: docs/benchmarks/engine-rebuild.json
     why: Generated Cargo profile samples
