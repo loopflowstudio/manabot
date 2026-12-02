@@ -6,10 +6,11 @@ update. The initial configuration is a view of the first attempt of the run.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
+from itertools import zip_longest
 import json
 from pathlib import Path
 import re
@@ -22,9 +23,11 @@ from etude.identity import run_address
 from etude.run import RunFiles
 from etude.spec import Input
 from etude.storage import run_directory
+import numpy as np
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic_core import to_jsonable_python
 
+from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.infra.config import MatchConfig
 from manabot.infra.files import atomic_json, atomic_output
 from manabot.infra.identity import (
@@ -33,7 +36,8 @@ from manabot.infra.identity import (
     canonical_sha256,
     file_sha256,
 )
-from manabot.model.world import checkpoint_source
+from manabot.model.world import checkpoint_source, input_columns
+from manabot.policy.readings import Readings, legacy_readings
 from manabot.training.corpus import ParentCheckpoint
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import Learning
@@ -42,6 +46,8 @@ from managym.disclosure import DecklistSampling
 if TYPE_CHECKING:
     from etude.records import RunRecord
 
+    from manabot.env.observation import ObservationSpace
+    from manabot.policy.protocol import BackendPolicy
     from manabot.training.loops.self_play import RunLocation, SelfPlay
     from manabot.training.rollout.collection import Collector
     from manabot.training.rollout.snapshot_vector import (
@@ -53,7 +59,10 @@ if TYPE_CHECKING:
         SnapshotBank,
         SnapshotScorer,
     )
-    from manabot.training.state.backend import SelfPlayBackend
+    from manabot.training.state.backend import PolicyBuffers, SelfPlayBackend
+
+
+Behavior = Literal["current-self", "ema-self", "random"]
 
 
 class DeckReference(TypedDict):
@@ -83,26 +92,69 @@ class SnapshotRequirements(TypedDict, total=False):
     capture_predicate: SnapshotRequirement
 
 
-class TrainingInputs(TypedDict):
-    """Content-addressed inputs carried across attempts and continuations."""
-
-    decks: DeckReference | None
+class PolicyReferences(TypedDict):
     pretrained: PolicyReference | None
     teacher: PolicyReference | None
+
+
+class TrainingInputs(PolicyReferences):
+    """The references in saves written before the full setup was recorded."""
+
+    decks: DeckReference | None
+
+
+class PolicyInput(TypedDict):
+    readings: dict[str, list[str]]
+    buffers: dict[str, list[object]]
+
+
+class AdmittedSetup(PolicyReferences):
+    """The inputs and rollout behavior shared by attempts and portable saves."""
+
+    decks: MatchConfig | DeckReference
+    behavior: Behavior
+    policy_input: PolicyInput
 
 
 class AdmittedSettings(TypedDict):
     model: dict[str, object]
     observation: dict[str, object]
     learning: dict[str, object]
-    match: MatchConfig | None
+    match: NotRequired[MatchConfig | None]
 
 
-class TrainingAdmission(TypedDict):
-    """The part of the first attempt that subsequent attempts must match."""
+class InheritedSave(TypedDict):
+    save: str
 
+
+class AttemptAdmission(TypedDict):
     settings: AdmittedSettings
-    inputs: TrainingInputs
+    inputs: dict[str, object]
+    continuation: NotRequired[InheritedSave]
+
+
+@dataclass(frozen=True)
+class TrainingAdmission:
+    settings: AdmittedSettings
+    inputs: AdmittedSetup | TrainingInputs
+    latest_start: int
+    inherited: InheritedSave | None
+
+    def require_recovery(self, out: Path, update: float | None) -> None:
+        """A committed attempt must never be retried from an earlier update."""
+        if self.latest_start == 0 or (
+            update is not None and update >= self.latest_start
+        ):
+            return
+        archive = (
+            f". The inherited save is archived at {out / self.inherited['save']}"
+            if self.inherited is not None
+            else ""
+        )
+        raise ValueError(
+            f"self-play requires a selected save at update {self.latest_start} or later"
+            f"{archive}"
+        )
 
 
 class PolicyChecksums(TypedDict):
@@ -129,6 +181,12 @@ class AdmittedPolicies:
         return PolicyChecksums(
             pretrained=self.pretrained.sha256 if self.pretrained else None,
             teacher=self.teacher.sha256 if self.teacher else None,
+        )
+
+    def references(self) -> PolicyReferences:
+        return PolicyReferences(
+            pretrained=self.pretrained.reference if self.pretrained else None,
+            teacher=self.teacher.reference if self.teacher else None,
         )
 
 
@@ -173,18 +231,10 @@ def explicit_fields(config: BaseModel) -> dict[str, object]:
     return values
 
 
-def retain_decks(out: Path, source: UniformDecks, digest: str) -> DeckReference:
-    relative = f"inputs/decks-{digest}.json"
-    path = out / relative
-    try:
-        valid = UniformDecks.model_validate_json(path.read_bytes()).digest == digest
-    except (FileNotFoundError, ValidationError):
-        valid = False
-    if not valid:
-        with atomic_output(path) as output:
-            output.write(canonical_json(explicit_fields(source)))
+def deck_reference(source: UniformDecks) -> DeckReference:
+    digest = source.digest
     return DeckReference(
-        path=relative,
+        path=f"inputs/decks-{digest}.json",
         digest=digest,
         deck_count=len(source.decks),
         decklists=source.decklists,
@@ -192,11 +242,161 @@ def retain_decks(out: Path, source: UniformDecks, digest: str) -> DeckReference:
     )
 
 
-def resume_decks(saved: DeckReference | None, source: UniformDecks | None) -> None:
-    previous = saved["digest"] if saved is not None else None
-    current = source.digest if source is not None else None
-    if previous != current:
+def retain_decks(out: Path, source: UniformDecks, reference: DeckReference) -> None:
+    path = out / reference["path"]
+    try:
+        valid = (
+            UniformDecks.model_validate_json(path.read_bytes()).digest
+            == reference["digest"]
+        )
+    except (FileNotFoundError, ValidationError):
+        valid = False
+    if not valid:
+        with atomic_output(path) as output:
+            output.write(canonical_json(explicit_fields(source)))
+
+
+def buffer_digests(buffers: Mapping[str, np.ndarray]) -> dict[str, list[object]]:
+    return {
+        name: [str(value.dtype), list(value.shape), sha256(value.tobytes()).hexdigest()]
+        for name, value in buffers.items()
+    }
+
+
+def named_readings(readings: Readings) -> dict[str, list[str]]:
+    return {key: [str(value) for value in values] for key, values in readings.items()}
+
+
+def admitted_setup(
+    settings: SelfPlay,
+    agent: BackendPolicy,
+    state: PolicyBuffers,
+    references: PolicyReferences | None,
+) -> AdmittedSetup:
+    decks = (
+        deck_reference(settings.deck_source)
+        if settings.deck_source is not None
+        else settings.match
+    )
+    assert decks is not None
+    return AdmittedSetup(
+        decks=decks,
+        behavior=settings.behavior,
+        policy_input=PolicyInput(
+            readings=named_readings(agent.readings),
+            buffers=buffer_digests(state.policy_buffers(agent)),
+        ),
+        pretrained=references["pretrained"] if references is not None else None,
+        teacher=references["teacher"] if references is not None else None,
+    )
+
+
+def setup_payload(setup: AdmittedSetup | TrainingInputs) -> dict[str, object]:
+    decks = setup["decks"]
+    return {
+        **setup,
+        "decks": explicit_fields(decks) if isinstance(decks, MatchConfig) else decks,
+    }
+
+
+def decode_inputs(value: dict[str, object]) -> AdmittedSetup | TrainingInputs:
+    if "policy_input" in value or "behavior" in value:
+        return TypeAdapter(AdmittedSetup).validate_python(value)
+    return TypeAdapter(TrainingInputs).validate_python(value)
+
+
+def resume_buffers(saved: Mapping[str, object], built: Mapping[str, object]) -> None:
+    for key in sorted(saved.keys() | built.keys()):
+        if key not in built or saved.get(key) != built[key]:
+            raise ValueError(f"learner.safetensors: incompatible buffer {key}")
+
+
+def resume_setup(
+    saved: AdmittedSetup | TrainingInputs,
+    current: AdmittedSetup,
+    space: ObservationSpace,
+    *,
+    legacy_match: MatchConfig | None = None,
+) -> None:
+    decks = current["decks"]
+    if isinstance(decks, MatchConfig):
+        previous = saved["decks"] if saved["decks"] is not None else legacy_match
+        if previous is not None and previous != decks:
+            raise ValueError("resumed match differs from the saved run")
+    elif saved["decks"] != decks:
         raise ValueError("resumed deck population differs from the saved run")
+    if (
+        saved["pretrained"] != current["pretrained"]
+        or saved["teacher"] != current["teacher"]
+    ):
+        raise ValueError(
+            "learner.safetensors: saved policies differ from the admitted run"
+        )
+    if "behavior" in saved and saved["behavior"] != current["behavior"]:
+        raise ValueError(
+            f"resumed behavior differs from the saved run "
+            f"({saved['behavior']} -> {current['behavior']})"
+        )
+    if "policy_input" in saved:
+        previous_input = saved["policy_input"]
+        current_input = current["policy_input"]
+        resume_readings(previous_input["readings"], current_input["readings"], space)
+        resume_buffers(previous_input["buffers"], current_input["buffers"])
+
+
+def resume_readings(
+    saved: dict[str, list[str]] | None,
+    built: dict[str, list[str]],
+    space: ObservationSpace,
+    *,
+    updates: int = 0,
+) -> None:
+    """Check named readings, including omissions in historical run states."""
+    missing = saved is None
+    if saved is None:
+        if updates == 0:
+            return
+        legacy = legacy_readings(space)
+        saved = {
+            key: [str(value) for value in legacy[key][: len(values)]]
+            for key, values in built.items()
+        }
+    if space.config.max_decision_records and saved.keys() == built.keys() - set(
+        MEMORY_FIELDS
+    ):
+        saved = {
+            **saved,
+            **{key: ["own"] * space.shapes[key][-1] for key in MEMORY_FIELDS},
+        }
+    if saved == built:
+        return
+
+    columns = input_columns(space)
+
+    def name(key: str, index: int) -> str:
+        names = columns.get(key, ())
+        return f"{key}.{names[index]}" if index < len(names) else f"{key}[{index}]"
+
+    differ = sorted(
+        f"{name(key, index)}: {was} -> {now}"
+        for key in saved.keys() | built.keys()
+        for index, (was, now) in enumerate(
+            zip_longest(saved.get(key, ()), built.get(key, ()))
+        )
+        if was != now
+    )
+    shown = 8
+    listed = ", ".join(differ[:shown]) + (
+        f", and {len(differ) - shown} more" if len(differ) > shown else ""
+    )
+    written = "the saved run"
+    if missing:
+        written += ", which was written before input readings were recorded"
+    raise ValueError(
+        f"resumed model reads its inputs differently from {written} "
+        f"({listed}); resume from the revision that started the "
+        "run, or warm start from its last published policy"
+    )
 
 
 def policy_path(update: int, weights: Literal["raw", "ema"]) -> str:
@@ -322,7 +522,7 @@ def admit_policies(
     backend: SelfPlayBackend,
     *,
     out: Path,
-    inputs: TrainingInputs | None = None,
+    inputs: PolicyReferences | None = None,
 ) -> Iterator[AdmittedPolicies]:
     """Stage fresh policy inputs or recover those bound to an existing run."""
     if (
@@ -355,16 +555,15 @@ def admit_policies(
         yield AdmittedPolicies(pretrained=pretrained, teacher=teacher)
 
 
-def retain_policy(out: Path, policy: AdmittedPolicy | None) -> PolicyReference | None:
+def retain_policy(out: Path, policy: AdmittedPolicy | None) -> None:
     if policy is None:
-        return None
+        return
     target = out / policy.reference["path"]
     if not target.exists() or file_sha256(target) != policy.sha256:
         target.parent.mkdir(parents=True, exist_ok=True)
         link = policy.path.with_suffix(".retain")
         link.hardlink_to(policy.path)
         link.replace(target)
-    return policy.reference
 
 
 def state_manifest(folder: Path) -> dict[str, str]:
@@ -448,9 +647,8 @@ def resolved_settings(settings: SelfPlay) -> dict[str, object]:
             "teacher",
         },
     )
-    values["match"] = (
-        explicit_fields(settings.match) if settings.match is not None else None
-    )
+    if settings.match is None:
+        values["match"] = None
     values["run_settings"] = explicit_fields(settings.run_settings)
     values["game_errors"] = (
         explicit_fields(settings.game_errors)
@@ -479,27 +677,34 @@ def record_directory(out: Path, declaration: RunRecord | None) -> Path:
     return out / "runs" / declaration.id / "_training"
 
 
-def first_attempt_record(records: Path) -> dict[str, object] | None:
-    """Read the earliest committed attempt, preserving its receipt fields."""
-    paths = (records / "attempts").glob("*.json")
-    path = min(
-        (path for path in paths if path.stem.isdecimal()),
+def attempt_paths(records: Path) -> list[Path]:
+    return sorted(
+        (
+            path
+            for path in (records / "attempts").glob("*.json")
+            if path.stem.isdecimal()
+        ),
         key=lambda path: int(path.stem),
-        default=None,
     )
-    if path is None:
-        return None
+
+
+def earliest_attempt(path: Path) -> dict[str, object]:
+    """Keep the original receipt when multiple attempts start at one update."""
     attempt = json.loads(path.read_bytes())
     history = attempt.pop("prior_attempts", [])
     return history[0] if history else attempt
 
 
-def first_attempt(records: Path) -> TrainingAdmission | None:
-    record = first_attempt_record(records)
-    return (
-        TypeAdapter(TrainingAdmission).validate_python(record)
-        if record is not None
-        else None
+def training_admission(records: Path) -> TrainingAdmission | None:
+    paths = attempt_paths(records)
+    if not paths:
+        return None
+    first = TypeAdapter(AttemptAdmission).validate_python(earliest_attempt(paths[0]))
+    return TrainingAdmission(
+        settings=first["settings"],
+        inputs=decode_inputs(first["inputs"]),
+        latest_start=int(paths[-1].stem),
+        inherited=first.get("continuation"),
     )
 
 
@@ -510,6 +715,7 @@ def write_run_record(
     collector: Collector,
     *,
     policies: AdmittedPolicies,
+    setup: AdmittedSetup,
     settings_digest: str,
     start_update: int,
     target_updates: int,
@@ -519,22 +725,16 @@ def write_run_record(
     restored_folder: Path | None = None,
     continued: RunRecord | None = None,
     snapshot: SnapshotRequirements | None = None,
-) -> TrainingInputs:
-    """Record an admitted attempt and return the inputs it references."""
-    decks = None
+) -> None:
+    """Commit an attempt after its inputs and game roots have been admitted."""
     if settings.deck_source is not None:
-        assert collector.decks_digest is not None
-        decks = retain_decks(run.out, settings.deck_source, collector.decks_digest)
-    pretrained = retain_policy(run.out, policies.pretrained)
-    inputs = TrainingInputs(
-        decks=decks,
-        pretrained=pretrained,
-        teacher=(
-            pretrained
-            if policies.teacher is policies.pretrained
-            else retain_policy(run.out, policies.teacher)
-        ),
-    )
+        decks = setup["decks"]
+        assert not isinstance(decks, MatchConfig)
+        assert collector.decks_digest == decks["digest"]
+        retain_decks(run.out, settings.deck_source, decks)
+    retain_policy(run.out, policies.pretrained)
+    if policies.teacher is not policies.pretrained:
+        retain_policy(run.out, policies.teacher)
     learning = settings.learning
     horizon = None
     if isinstance(learning, Learning):
@@ -552,7 +752,7 @@ def write_run_record(
         "etude_run": declaration.id if declaration is not None else None,
         "learner_digest": settings_digest,
         "horizon": horizon,
-        "inputs": {**inputs, "snapshot": snapshot or {}},
+        "inputs": {**setup_payload(setup), "snapshot": snapshot or {}},
         "start_update": start_update,
         "target_updates": target_updates,
         "source_commit": source["commit"],
@@ -580,7 +780,8 @@ def write_run_record(
 
     initial = None
     if not config_path.exists():
-        initial = config_from_attempt(first_attempt_record(records) or attempt)
+        paths = attempt_paths(records)
+        initial = config_from_attempt(earliest_attempt(paths[0]) if paths else attempt)
     attempt_path = records / "attempts" / f"{start_update}.json"
     if attempt_path.exists():
         previous = json.loads(attempt_path.read_bytes())
@@ -589,4 +790,3 @@ def write_run_record(
     atomic_json(attempt_path, attempt)
     if initial is not None:
         atomic_json(config_path, initial)
-    return inputs

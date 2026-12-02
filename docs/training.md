@@ -56,7 +56,7 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
   run.json                the job, seed, config and clocks
   ...                     logged rows and tables
   out/
-    runs/elemental/elemental/    records for the elemental experiment and run
+    runs/elemental/_training/   records for the elemental run
       config.json               settings and inputs from the first committed attempt
       attempts/                 settings, inputs, target and source revision per attempt
         0.json                  attempt starting at update 0
@@ -233,9 +233,11 @@ the attempt with an atomic write. It then writes `config.json` from the first
 committed attempt for this run address. A refused resume or root-replay failure
 leaves previous records intact. A child whose first admission is refused has
 no records under its address.
-When a retry starts before the first save, the committed attempt still fixes
-the model, observation settings, learning objective and decks. The target and
-compatible execution settings can change.
+The first committed attempt fixes the model, observation settings, learning
+objective, decks, warm-start and teacher policies, policy input contract, and
+rollout behavior even before the first save. The policy input contract records
+the named readings and lookup-buffer digests. The attempt and portable save
+carry the same setup. The target and compatible execution settings can change.
 
 Remote fetch is eventually consistent. A fetched attempt's referenced inputs
 may arrive in a later shipment. Verify each input against its recorded checksum
@@ -257,13 +259,14 @@ or digest before using it.
   starting update keeps earlier attempts of that run in `prior_attempts`, oldest
   first. Same-run retries follow Etude's rolling save retention.
 - **`out/inputs/`** holds content-addressed companions.
-  - **Deck population.** A fixed `match` is inlined in full. A sampled
-    `UniformDecks` roster (17–31 MB for large pools) is stored by digest at
-    `out/inputs/decks-<digest>.json` before `config.json` names it, with
-    `config.json` recording `{"path": "inputs/decks-<digest>.json", "digest",
-    "deck_count", "decklists", "sampling"}`. At admission the loop validates
-    an existing companion and replaces it from the admitted roster if it is
-    missing or invalid. Rehydrate and verify it directly:
+  - **Deck population.** `inputs.decks` holds the full authored match or a
+    reference to a sampled `UniformDecks` roster. To recreate a fixed match,
+    use `config["settings"] | {"match": config["inputs"]["decks"]}`. A sampled
+    roster (17–31 MB for large pools) is stored by digest at
+    `out/inputs/decks-<digest>.json` before `config.json` names its `path`,
+    `digest`, `deck_count`, `decklists` and `sampling`. At admission the loop
+    validates an existing companion and replaces it from the admitted roster
+    if it is missing or invalid. Rehydrate and verify it with the recorded digest.
 
     ```python
     import json
@@ -306,6 +309,10 @@ or digest before using it.
     the manifest encoded as compact JSON with sorted keys. Each manifest value
     is the SHA-256 of a saved file, including the learner and Adam tensors,
     sampling and replayed roots.
+    Once an attempt has started past update zero, retries require a selected
+    save at the latest recorded starting update or later. If a child's
+    `out/state/current.json` is missing, self-play stops and reports the
+    required update and the path to the archived inherited save.
   - **Caller-supplied snapshot components** appear under `inputs.snapshot` by
     role. The receipt keeps producer names and, for a bank that supplies the
     initial state, its `state_sha256`. Supply the vector or factory, bank,
@@ -1494,14 +1501,14 @@ API. Every backend writes the same four files into `out/state/save-NNNNNNNN/`:
 
 - `state.json` — Etude's clocks, seed, commit, file inventory and cumulative `Counts`
   (updates, transitions, optimizer steps, saved model settings, learning
-  settings, input readings, input-reference digest and snapshot-bank state);
+  settings, input readings, admitted-setup digest and snapshot-bank state);
 - `continuation.json` — framework-free host state: global-slot stream roots and
   committed action prefixes, `learned_game_rows`, opponent RNG when
   `behavior="random"`, minibatch RNG and Python/NumPy RNGs;
 - `learner.safetensors` — canonical float32 raw weights, optional EMA weights,
   Adam `step` and moments, and a single integrity manifest (`schema="canonical-v1"`,
   `precision`, `has_ema`, per-parameter `param_steps`, observation
-  config, admitted input references, lookup-buffer digests, and SHA-256
+  config, admitted setup, lookup-buffer digests, and SHA-256
   digests binding `Counts`, `continuation.json` and `sampling.safetensors`);
 - `sampling.safetensors` — backend sampling RNG arrays keyed by `sampling_domain`
   (`mlx`, `torch:cpu`, `torch:cuda`, `torch:mps`).
@@ -1615,9 +1622,10 @@ uv run etude continue --run RUN --until updates=6400 --config '{"backend":"mlx",
 ```
 
 The child runs the parent's job and seed, and keeps the saved model, learning
-settings and inputs. Its inherited save identifies the retained pretrained and
-teacher policies to load and the sampled deck population to verify. Saves
-written before these references were recorded use the recipe's input paths.
+settings, policy input contract and rollout behavior. Its inherited save binds
+the authored match or sampled deck population and identifies retained
+pretrained and teacher policies to load. Saves written before these fields
+were recorded use the recipe settings and verify the fields the save carries.
 Use a fresh run warm-started from a published policy to change the learning
 objective. The child applies compatible `--config JSON`
 overrides and `run.steps` counts to the new target. On its first update in

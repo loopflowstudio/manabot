@@ -36,7 +36,7 @@ from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
-from manabot.infra.identity import canonical_sha256, file_sha256
+from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.infra.run_settings import RunSettings
 from manabot.infra.source import source_commit, source_dirty
 from manabot.model.architecture import architecture_identity
@@ -320,16 +320,17 @@ def test_run_record_preserves_settings_and_records_effective_targets(
     assert config["horizon"] == 800
     assert config["reward"] == RewardConfig().model_dump(mode="json")
     resolved = config["settings"]
-    assert resolved.keys() == SelfPlay.model_fields.keys() - {"world"}
+    assert resolved.keys() == SelfPlay.model_fields.keys() - {"world", "match"}
     assert resolved["run_settings"].keys() == RunSettings.model_fields.keys()
     assert resolved["model"].keys() == ModelConfig.model_fields.keys()
     assert resolved["observation"].keys() == ObservationConfig.model_fields.keys()
     assert resolved["learning"].keys() == DampedPolicyLearning.model_fields.keys()
-    assert resolved["match"]["decklists"] == "open"
+    match = config["inputs"]["decks"]
+    assert match["decklists"] == "open"
     assert resolved["model"]["attention_qk_norm"] is True
     assert resolved["learning"]["logit_z_loss"] == 1e-4
     assert resolved["observation"]["max_stack_objects"] == 32
-    assert SelfPlay.model_validate(resolved) == settings
+    assert SelfPlay.model_validate(resolved | {"match": match}) == settings
     attempt = json.loads((records / "attempts/0.json").read_bytes())
     assert attempt == {
         key: value for key, value in config.items() if key != "started_at_update"
@@ -342,7 +343,19 @@ def test_run_record_preserves_settings_and_records_effective_targets(
     monkeypatch.setenv("ETUDE_RESUME", "1")
     with track(clocks=declared_clocks, strict=True) as run:
         self_play(settings, run, updates=800, kind="smoke", recipe="test")
+    pointer = out / "state/current.json"
+    selected = pointer.read_bytes()
+    at_one = records / "attempts/1.json"
+    committed = at_one.read_bytes()
     monkeypatch.setenv("ETUDE_UNTIL_VALUE", "2")
+    with pytest.raises(ValueError, match="resumed behavior.*current-self -> ema-self"):
+        with track(clocks=declared_clocks, strict=True) as run:
+            self_play(
+                settings.model_copy(update={"behavior": "ema-self"}), run, updates=800
+            )
+    assert at_one.read_bytes() == committed
+    assert pointer.read_bytes() == selected
+    assert not (out / "policies/00000002-raw.safetensors").exists()
     changes = {"threads": 2, "transitions": 8, "checkpoint_weights": "raw"}
     changed = settings.model_copy(update=changes)
     with track(clocks=declared_clocks, strict=True) as run:
@@ -587,6 +600,27 @@ def test_run_record_recovers_initial_config_or_retains_inherited_save(
         for record in ("config.json", "attempts/0.json", "attempts/1.json"):
             with pytest.raises(LauncherError, match="has no output"):
                 fetch_record(child_address, child_path / record)
+        assert settings.match is not None
+        changed_match = settings.match.model_copy(
+            update={"hero_deck": {"Mountain": 7, "Gray Ogre": 9}}
+        )
+        inherited_pointer = (child_out / "state/current.json").read_bytes()
+        with pytest.raises(ValueError, match="resumed match differs"):
+            with recording(
+                experiment="probe",
+                run=child_address,
+                clocks=CLOCKS,
+                directory=track,
+                seed=SEED,
+                resume=True,
+                storages=(storage,),
+            ) as run:
+                self_play(
+                    settings.model_copy(update={"match": changed_match}), run, updates=2
+                )
+        assert not (child_out / child_path).exists()
+        assert not list((child_out / "inputs").glob("state-*"))
+        assert (child_out / "state/current.json").read_bytes() == inherited_pointer
     else:
         (parent_records / "config.json").unlink()
     changed = settings.model_copy(
@@ -1004,9 +1038,9 @@ def test_retry_uses_the_first_committed_warm_start(
     assert resumed["learner_digest"] == initial["learner_digest"]
 
 
-@pytest.mark.parametrize("legacy", [False, True], ids=["saved-inputs", "legacy-save"])
+@pytest.mark.parametrize("save_format", ["setup", "legacy-references", "legacy-save"])
 def test_continued_child_uses_inputs_bound_to_the_inherited_save(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, legacy: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, save_format: str
 ) -> None:
     learning = DampedPolicyLearning(gradient="damped_policy")
     base = _settings(learning).model_copy(
@@ -1046,7 +1080,11 @@ def test_continued_child_uses_inputs_bound_to_the_inherited_save(
     assert saved["extra"]["inputs_sha256"] == canonical_sha256(inputs)
     assert inputs["pretrained"]["sha256"] == file_sha256(start)
     assert inputs["teacher"]["sha256"] == file_sha256(teacher)
-    assert inputs["decks"] is None
+    assert settings.match is not None
+    assert inputs["decks"] == run_record.explicit_fields(settings.match)
+    assert inputs["behavior"] == "current-self"
+    assert inputs["policy_input"]["readings"] == saved["extra"]["readings"]
+    assert inputs["policy_input"]["buffers"] == json.loads(header["buffers"])
 
     child_out = track / "test/child/out"
     copytree(parent_out, child_out)
@@ -1055,10 +1093,19 @@ def test_continued_child_uses_inputs_bound_to_the_inherited_save(
     lineage = Continuation(parent=parent.source_key, clock="updates", value=1)
     child_save = child_out / "state" / save.name
     child_weights = child_save / "learner.safetensors"
-    if legacy:
-        del saved["extra"]["inputs_sha256"]
+    if save_format != "setup":
+        if save_format == "legacy-save":
+            del saved["extra"]["inputs_sha256"]
+            del header["inputs"]
+        else:
+            legacy = {
+                "decks": None,
+                "pretrained": inputs["pretrained"],
+                "teacher": inputs["teacher"],
+            }
+            header["inputs"] = canonical_json(legacy).decode()
+            saved["extra"]["inputs_sha256"] = canonical_sha256(legacy)
         (child_save / "state.json").write_text(json.dumps(saved))
-        del header["inputs"]
         header["counts_sha256"] = canonical_sha256(saved["extra"])
         write_safetensors(child_weights, arrays, header)
         with recording(
@@ -1129,6 +1176,26 @@ def test_continued_child_uses_inputs_bound_to_the_inherited_save(
         == header["inputs"]
     )
     assert (child_out / inputs["pretrained"]["path"]).read_bytes() == supplied
+
+    pointer = child_out / "state/current.json"
+    pointer.unlink()
+    with pytest.raises(ValueError) as error:
+        with recording(
+            experiment="test",
+            run="child",
+            clocks=CLOCKS,
+            directory=track,
+            seed=SEED,
+            resume=True,
+        ) as run:
+            self_play(settings, run, updates=2)
+    assert "requires a selected save at update 1 or later" in str(error.value)
+    assert str(archived) in str(error.value)
+    assert not pointer.exists()
+    assert list((records / "attempts").iterdir()) == [attempt_path]
+    assert json.loads(attempt_path.read_bytes()) == first
+    assert (records / "config.json").read_bytes() == config
+    pointer.write_bytes(inherited)
 
     with recording(
         experiment="test",
@@ -1490,18 +1557,57 @@ def test_resume_accepts_default_omissions_in_saved_declaration_and_observation(
     assert resumed.name == "00000002-raw.safetensors"
 
 
+@pytest.mark.parametrize("boundary", ["attempt", "policy", "save"])
 def test_resume_refuses_a_model_that_reads_its_inputs_differently(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, boundary: str
 ) -> None:
     settings = gray_ogre_self_play(horizon=2).model_copy(
-        update={"learning": Learning(horizon=2, epochs=1, minibatches=1)}
+        update={
+            "learning": Learning(horizon=2, epochs=1, minibatches=1),
+            "batch_closure": "exact-quota",
+            "transitions": 4,
+        }
     )
-    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
-    monkeypatch.setenv("ETUDE_SEED", str(SEED))
-    with recording(
-        experiment="test", run="policy", clocks=CLOCKS, directory=tmp_path / "track"
-    ) as run:
-        self_play(settings, run, updates=1)
+    out = tmp_path / "out"
+    monkeypatch.setenv("ETUDE_OUT", str(out))
+
+    def train(*, resume: bool = False, updates: int = 1) -> Path:
+        with recording(
+            experiment="test",
+            run="policy",
+            clocks=CLOCKS,
+            directory=tmp_path / "track",
+            seed=SEED,
+            resume=resume,
+        ) as run:
+            return self_play(settings, run, updates=updates)
+
+    write_json = run_record.atomic_json
+
+    def interrupt_after_attempt(path: str | Path, value: object) -> None:
+        write_json(path, value)
+        if Path(path).name == "0.json":
+            raise RuntimeError("interrupted")
+
+    if boundary == "save":
+        train()
+    else:
+        with monkeypatch.context() as patch:
+            if boundary == "attempt":
+                patch.setattr(run_record, "atomic_json", interrupt_after_attempt)
+            else:
+                patch.setattr(
+                    loop, "step", Mock(side_effect=RuntimeError("interrupted"))
+                )
+            with pytest.raises(RuntimeError, match="interrupted"):
+                train()
+    records = out / "runs/test/policy/_training"
+    attempt = records / "attempts/0.json"
+    committed = attempt.read_bytes()
+    milestone = out / "policies/00000000-raw.safetensors"
+    baseline = milestone.read_bytes() if boundary != "attempt" else None
+    assert milestone.exists() == (baseline is not None)
+    assert (out / "state/current.json").exists() == (boundary == "save")
 
     # The rule changes between the start and the resume: timestamps read as stored.
     def changed(space: ObservationSpace) -> dict[str, tuple[Reading, ...]]:
@@ -1513,18 +1619,43 @@ def test_resume_refuses_a_model_that_reads_its_inputs_differently(
             for key, values in readings.items()
         }
 
-    monkeypatch.setattr(policy_module, "fresh_readings", changed)
-    with recording(
-        experiment="test",
-        run="policy",
-        clocks=CLOCKS,
-        directory=tmp_path / "track",
-        resume=True,
-    ) as run:
+    with monkeypatch.context() as patch:
+        patch.setattr(policy_module, "fresh_readings", changed)
         with pytest.raises(
             ValueError, match=r"agent_permanents\.timestamp: rank -> as_is"
         ):
-            self_play(settings, run, updates=2)
+            train(resume=True, updates=2)
+    if boundary == "attempt":
+        state = resolve("torch").state
+        policy_buffers = state.policy_buffers
+
+        def changed_lookup(agent: BackendPolicy) -> dict[str, np.ndarray]:
+            buffers = policy_buffers(agent)
+            name, value = next(
+                (name, value) for name, value in buffers.items() if value.size
+            )
+            changed = value.copy()
+            changed.reshape(-1).view(np.uint8)[0] ^= 1
+            return {**buffers, name: changed}
+
+        with monkeypatch.context() as patch:
+            patch.setattr(state, "policy_buffers", changed_lookup)
+            with pytest.raises(ValueError, match="incompatible buffer"):
+                train(resume=True, updates=2)
+    assert attempt.read_bytes() == committed
+    assert not (records / "attempts/1.json").exists()
+    assert not (out / "policies/00000002-raw.safetensors").exists()
+    if baseline is None:
+        assert not milestone.exists()
+    else:
+        assert milestone.read_bytes() == baseline
+
+    assert train(resume=True, updates=2).name == "00000002-raw.safetensors"
+    if baseline is not None:
+        assert milestone.read_bytes() == baseline
+    original_inputs = json.loads(committed)["inputs"]
+    retried = json.loads(attempt.read_bytes())
+    assert retried["inputs"] == original_inputs
 
 
 def test_resume_refuses_a_state_saved_before_readings_were_recorded(
@@ -1560,17 +1691,14 @@ def test_resume_refuses_a_state_saved_before_readings_were_recorded(
             self_play(settings, run, updates=2)
 
 
-def test_resume_readings_records_a_new_run_and_accepts_a_legacy_state() -> None:
+def test_resume_readings_accepts_a_legacy_state() -> None:
     space = ObservationSpace(gray_ogre_self_play(horizon=2).observation)
     fresh, legacy = fresh_readings(space), legacy_readings(space)
-    assert loop.resume_readings(Counts(), fresh, space) == {
-        key: [str(value) for value in values] for key, values in fresh.items()
-    }
+    run_record.resume_readings(None, run_record.named_readings(fresh), space)
     # A run warm-started from a legacy policy was built with legacy readings.
-    resumed = Counts.model_validate({"updates": 3})
-    assert loop.resume_readings(resumed, legacy, space) == {
-        key: [str(value) for value in values] for key, values in legacy.items()
-    }
+    run_record.resume_readings(
+        None, run_record.named_readings(legacy), space, updates=3
+    )
 
 
 def test_resume_accepts_historical_memory_readings() -> None:
@@ -1583,17 +1711,14 @@ def test_resume_accepts_historical_memory_readings() -> None:
         )
     )
     readings = fresh_readings(space)
-    historical = Counts(
-        updates=3,
-        readings={
-            key: [str(value) for value in values]
-            for key, values in readings.items()
-            if key not in MEMORY_FIELDS
-        },
-    )
-    assert loop.resume_readings(historical, readings, space) == {
-        key: [str(value) for value in values] for key, values in readings.items()
+    historical = {
+        key: [str(value) for value in values]
+        for key, values in readings.items()
+        if key not in MEMORY_FIELDS
     }
+    run_record.resume_readings(
+        historical, run_record.named_readings(readings), space, updates=3
+    )
 
 
 def test_stop_keeps_registered_counts_at_the_completed_boundary(

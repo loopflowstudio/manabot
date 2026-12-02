@@ -15,7 +15,7 @@ import random
 from struct import error as StructError
 from typing import TYPE_CHECKING, Any, Literal
 
-from etude.train.state import read_state
+from etude.train.state import RestoredState
 import numpy as np
 from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 
@@ -35,7 +35,15 @@ from manabot.training.rollout.collection import (
 )
 from manabot.training.rollout.snapshots import RandomState
 from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy_arrays
-from manabot.training.state.run_record import TrainingInputs
+from manabot.training.state.run_record import (
+    AdmittedSetup,
+    TrainingInputs,
+    admitted_setup,
+    decode_inputs,
+    resume_buffers,
+    resume_setup,
+    setup_payload,
+)
 
 if TYPE_CHECKING:
     from manabot.policy.protocol import BackendPolicy
@@ -126,17 +134,6 @@ class RestoredContinuation:
     adam_steps_aligned: int = 0
 
 
-def buffer_digests(buffers: Mapping[str, np.ndarray]) -> dict[str, list[object]]:
-    return {
-        name: [
-            str(value.dtype),
-            list(value.shape),
-            hashlib.sha256(value.tobytes()).hexdigest(),
-        ]
-        for name, value in buffers.items()
-    }
-
-
 def continuation_header(
     settings: SelfPlay,
     *,
@@ -144,7 +141,7 @@ def continuation_header(
     has_ema: bool,
     host_digest: str,
     sampling_path: Path,
-    inputs: TrainingInputs | None,
+    inputs: str | None,
 ) -> dict[str, str]:
     header = {
         "schema": "canonical-v1",
@@ -158,7 +155,7 @@ def continuation_header(
         "sampling_sha256": file_sha256(sampling_path),
     }
     if inputs is not None:
-        header["inputs"] = canonical_json(inputs).decode()
+        header["inputs"] = inputs
     if settings.hand_belief is not None:
         digests = {}
         for name in HAND_CONTINUATION_FILES:
@@ -180,7 +177,7 @@ def export_continuation(
     settings: SelfPlay,
     collector: Collector,
     rng: np.random.Generator,
-    inputs: TrainingInputs,
+    setup: AdmittedSetup,
 ) -> None:
     host_digest = write_host(folder, capture_host(collector, rng))
     sampling = folder / SAMPLING_FILE
@@ -203,13 +200,11 @@ def export_continuation(
             has_ema=ema is not None,
             host_digest=host_digest,
             sampling_path=sampling,
-            inputs=inputs,
+            inputs=canonical_json(setup_payload(setup)).decode(),
         )
         | {
             "param_steps": canonical_json(adam.param_steps).decode(),
-            "buffers": canonical_json(
-                buffer_digests(state.policy_buffers(learner.agent))
-            ).decode(),
+            "buffers": canonical_json(setup["policy_input"]["buffers"]).decode(),
             "sampling_domain": state.sampling_domain(collector.numerics.device_name),
         },
     )
@@ -237,8 +232,8 @@ def admit_save_format(folder: Path) -> None:
 
 def continuation_inputs(
     header: Mapping[str, str], digest: object
-) -> TrainingInputs | None:
-    """Decode the saved references after checking the digest recorded by Etude."""
+) -> AdmittedSetup | TrainingInputs | None:
+    """Decode the setup after checking the digest recorded by Etude."""
     payload = header.get("inputs")
     if payload is None and digest is None:
         return None
@@ -247,14 +242,13 @@ def continuation_inputs(
         or hashlib.sha256(payload.encode()).hexdigest() != digest
     ):
         raise ValueError(f"{LEARNER_FILE}: saved inputs differ from inputs_sha256")
-    return TypeAdapter(TrainingInputs).validate_json(payload)
+    return decode_inputs(TypeAdapter(dict[str, object]).validate_json(payload))
 
 
-def saved_training_inputs(out: Path) -> TrainingInputs | None:
+def saved_training_inputs(
+    saved: RestoredState,
+) -> AdmittedSetup | TrainingInputs | None:
     """Read the selected save's input references before constructing the learner."""
-    saved = read_state(out / "state")
-    if saved is None:
-        return None
     admit_save_format(saved.path)
     try:
         header = read_safetensor_metadata(saved.path / LEARNER_FILE)
@@ -276,7 +270,7 @@ def restore_continuation(
     ema: BackendPolicy | None,
     counts: Counts,
     settings: SelfPlay,
-    inputs: TrainingInputs | None = None,
+    setup: AdmittedSetup | None = None,
 ) -> RestoredContinuation:
     """Validate the entire snapshot before copying into the live policies and Adam."""
     admit_save_format(folder)
@@ -299,8 +293,10 @@ def restore_continuation(
         raise ValueError(f"state.json: expected files {expected_files}, got {files}")
     arrays, header = read_tensors(folder / LEARNER_FILE)
     saved_inputs = continuation_inputs(header, counts.inputs_sha256)
-    if saved_inputs is not None and inputs is not None and saved_inputs != inputs:
-        raise ValueError(f"{LEARNER_FILE}: saved inputs differ from the admitted run")
+    if setup is None:
+        setup = admitted_setup(settings, learner.agent, state, saved_inputs)
+    if saved_inputs is not None:
+        resume_setup(saved_inputs, setup, learner.agent.observation_space)
     host_bytes = read_host(folder)
     sampling_path = folder / SAMPLING_FILE
     if not sampling_path.is_file():
@@ -314,7 +310,9 @@ def restore_continuation(
         has_ema=ema is not None,
         host_digest=host_sha256(host_bytes),
         sampling_path=sampling_path,
-        inputs=saved_inputs,
+        inputs=canonical_json(setup_payload(saved_inputs)).decode()
+        if saved_inputs is not None
+        else None,
     )
     if differing := header.keys() ^ (
         expected_header.keys() | {"sampling_domain", "buffers", "param_steps"}
@@ -349,10 +347,6 @@ def restore_continuation(
         steps = json.loads(header["param_steps"])
         if not isinstance(buffers, dict) or not isinstance(steps, dict):
             raise ValueError("buffers and param_steps must be maps")
-        expected_buffers = buffer_digests(state.policy_buffers(learner.agent))
-        for key in sorted(buffers.keys() | expected_buffers.keys()):
-            if key not in expected_buffers or buffers.get(key) != expected_buffers[key]:
-                raise ValueError(f"incompatible buffer {key}")
         step = arrays.pop("adam/step")
         if step.shape != () or step.dtype != np.int64:
             raise ValueError("adam/step: incompatible shape or dtype")
@@ -378,6 +372,7 @@ def restore_continuation(
         admit_adam(adam, shapes, step=counts.optimizer_updates)
     except (KeyError, ValueError) as error:
         raise ValueError(f"{LEARNER_FILE}: {error}") from error
+    resume_buffers(buffers, setup["policy_input"]["buffers"])
     try:
         host = HostContinuation.model_validate_json(host_bytes)
     except (KeyError, TypeError, ValueError) as error:

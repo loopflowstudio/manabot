@@ -214,10 +214,15 @@ it.
   On retry, verify and load the first committed attempt's policy companions.
   A recipe path with different bytes needs a new run address. Repair invalid
   roster companions atomically from the admitted roster.
-  Before the first save, the first committed attempt binds model, observation,
-  learning and deck settings. A continued child's first admission uses the
-  inherited save's input references, bound by `Counts.inputs_sha256`. Older
-  saves without these references use the recipe paths.
+  The first attempt and portable save share one admitted setup with the full
+  authored match or sampled roster reference, policy references, readings,
+  lookup-buffer digests and rollout behavior. The first attempt also binds
+  model, observation and learning settings before the first save. The save's
+  setup is bound by `Counts.inputs_sha256` and governs a child's first
+  admission. Older saves use recipe values for fields they did not record.
+  Require a selected save at or beyond the latest committed starting update
+  once an attempt starts past zero. Name the child's inherited archive in
+  the error if its selected save is missing.
   Resume compares `Counts.learning` and refuses changed learning settings
   or record-less old saves.
 - **Promote proven wins to defaults:** Turn proven training and architecture
