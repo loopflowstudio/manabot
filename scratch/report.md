@@ -353,3 +353,31 @@ token and directed observability guards, and shell conformance using a
 temporary Scryfall printing fixture. Naming and public piles continue in
 Pass 3h. The committed catalog refresh, v37 receipts, Python rebuild, and
 pinned pilot remain in Pass 4.
+
+## Pass 3h artifact names and revealed piles
+
+| Scope | Tested | Needs | Out of scope |
+| --- | ---: | ---: | ---: |
+| All 278 examples | 135 | 87 | 56 |
+| 144 examples for MTG-589 | 89 | 55 | 0 |
+
+- CR 201.4a #1 visits every Dispossess naming group and compares the offered
+  catalog rows to the printed artifact names. Sol Ring is a legal choice.
+  An Island made into an artifact on the battlefield supplies no choice.
+  The search may stop with a Sol Ring still in the graveyard.
+- CR 700.3c #1 checks that Fact or Fiction reveals the same ordered library
+  prefix to both viewers and keeps it there while the opponent splits.
+  Either choice moves the chosen pile into the owner's hand and the other
+  pile into their graveyard, and the opponent remembers the chosen cards.
+
+The first compile caught two exhaustive decision-group patterns missing the
+visibility field. It also caught the inherited naming assertion passing an
+optional name directly to the text matcher. The focused rerun passed both
+scenarios, the private pile handoff, unrestricted naming, the ledger, and
+the learning-token and observation guards.
+
+Nine focused Rust checks passed on the final run, including Scryfall shell
+conformance with the temporary printing fixture. Academy's three pile tests
+and Svelte diagnostics passed. The Python-enabled Rust
+engine type-checked. The artifact-mean and archive runtime checks are queued
+for the Pass 4 rebuild with the full catalog, v37 receipts, and pinned pilot.

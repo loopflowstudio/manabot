@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1, 2, and 3a–3g are complete. The MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. The parent plan at `9b92aadc4:scratch/plan.md` records its completed reviews and the split card test targets. See [the report](report.md) for counts and first runs.
+**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1, 2, and 3a–3h are complete. The MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. The parent plan at `9b92aadc4:scratch/plan.md` records its completed reviews and the split card test targets. See [the report](report.md) for counts and first runs.
 
 ## User-visible outcome
 
@@ -172,16 +172,17 @@ Pass 3f (`dbb61e7fb`) added five debut cards and verified five examples through 
 
 Pass 3g (`a8805eee4`) added Telepathy, Silvergill Adept, and Loaming Shaman and verified CR 701.20c #1 and CR 701.24d #1 through live hand visibility, reveal costs, and owner-bound shuffle targets.
 
-### Pass 3 — Remaining shared primitives and cards
+Pass 3h (`b3e121b17`) added Dispossess and Fact or Fiction and verified CR 201.4a #1 and CR 700.3c #1. Artifact naming groups use global catalog bounds with an explicit artifact scope. Public piles use the same sequential split and choose decisions as private piles.
 
-1. Naming and piles (3h). Add the artifact naming scope (`Dispossess`, `akh`) and public piles with separate chooser and splitter (`Fact or Fiction`, `inv`). Preserve catalog indices in `Observation` and `name_candidates` and keep filtered group membership exact. The installed catalog has more artifact names and contiguous runs than a single prompt can offer. Keep the public library cards in place during the split and expose them to both viewers.
-2. Combat/crew/exhaust/station (3i). Add the `Crews` event (`Veteran Motorist`, `kld`), `ReuseExhaustOnceEachTurn` (`Elvish Refueler` + `Loot, the Pathfinder`, `dft`), and `UseToughnessIfGreater { affected }` (`Tapestry Warden`, `eoe`).
-- Each new variant is printed by its card and has a directed test (observability guard). Rows whose primitive grows stay `needs`.
+### Pass 3i — Combat, crew, exhaust and station
+
+Add the `Crews` event (`Veteran Motorist`, `kld`), `ReuseExhaustOnceEachTurn` (`Elvish Refueler` + `Loot, the Pathfinder`, `dft`), and `UseToughnessIfGreater { affected }` (`Tapestry Warden`, `eoe`). Each new variant is printed by its card and has a directed test (observability guard). Rows whose primitive grows stay `needs`.
 
 ### Pass 4 — Catalog refresh, cross-consumer check, report
 
 - Rebuild the cp313 extension atomically; refresh `scryfall_cards.json`, `reprints.tsv`/`boosters.tsv` (`scripts/cards/refresh_printings.py /tmp/default-cards.jsonl.gz`), Academy fixtures (`scripts/refresh_academy_fixtures.py`), semantic conformance receipts.
 - Refresh receipts using match-state hash v37. Verify the pinned pilot against the appended `player_turn_state.spells_cast_last_turn` and permanent `double_faced_orientation` columns and the existing token aliases for spell copies and library redirects. `tests/model/test_pinned_pilot.py` must pass or record the break with `scripts/pinned_pilot.py record --reason`.
+- Run `tests/model/test_catalog_naming.py` and `tests/env/test_observation_batch_archive.py` against the rebuilt extension. They check exact artifact group scoring and archives from before the flag.
 - Full acceptance check; report: counts, first-run failures, derived needs table (choice 9) with grouping; write the grouping to coverage Wave memory.
 
 ## Deferred findings

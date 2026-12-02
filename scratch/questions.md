@@ -99,3 +99,14 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
     Freeze the difference between the two reduced totals at announcement.
     Loaming Shaman uses the existing shuffle batch binding, including for an
     empty batch.
+30. Artifact names use a balanced slice of eligible names. Group bounds and
+    leaf joins keep their full catalog rows. The appended flag lets both
+    policies use the exact artifact subsequence and lets the archive reader
+    expand prior four-column name rows with a zero.
+31. Fact or Fiction uses the native split and choose actions with the opponent
+    as splitter. The public group labels the existing wire buckets First and
+    Second. Record the five reveals and their library positions before the
+    first split action so observation and sampling share the same evidence.
+32. Dispossess says any number. Its search may stop with a public match left
+    in the graveyard. Splinter's search for all matches still requires the
+    public finds.
