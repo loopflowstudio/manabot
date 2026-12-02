@@ -126,3 +126,6 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     narrower reach from Cargo's dependency graph); `CATALOG_MODULES` stay required
     obligations that survive file and target deletion, while valid target moves pass
     (2a, not optional witnesses). Both are Pass 16.
+33. **Pass 16 checks**: the shared-value regression uses real nextest when
+    installed. The routing and witness regressions run without nextest.
+    The timing sample uses a reversible comment edit after warming the targets.

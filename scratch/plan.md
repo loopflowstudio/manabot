@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–15 are built. Review 12 (`54d5b5d23`) queues Pass 16; release acceptance and PR CI follow.
+Status 2026-12-01. Passes 1–16 are built. Release acceptance and PR CI follow.
 Choices are marked **[review]**.
 
 ## Done when
@@ -152,25 +152,20 @@ Choices are marked **[review]**.
 ### Pass 15 — Done
 - `7f3852e27`, `e3847e3c5`: Cargo active-target card ownership shared by guard, verifier and benchmark; one card-package nextest list and run; CI guard reads existing JUnit; live slot rollback APIs. Warm executor median 0.658 → 0.378 wall s (3 alternating pairs, same 20 tests, load 62.26). Table in `049d7bb4a`. Review 12 confirms ownership lines up, so choice 1b (reject remaps) is not needed.
 
-### Pass 16 — Next: shared card code reaches behavior tests; witnesses are obligations
-Review 12 (`54d5b5d23`) choices 1a and 2a. Both are `Fix here`.
-1. **Shared executable card input selects behavior targets** (`scripts/verify_plan.py:142` `card_check`).
-   Today `managym/cards/shared/**`, `tokens.rs` and other non-set `src/*.rs` fall to
-   `whole.add("catalog")`. Route shared code and tokens to every active card target
-   whole (the existing batched run); keep printings-only data (`reprints.tsv`,
-   `boosters.tsv`, other printing metadata) on catalog alone; set files keep module
-   filtering. Not per-function reach (1b): duplicates Rust dependency info, and a
-   missed mapping yields green receipts. Regression in `tests/infra/test_verify_plan.py`:
-   a shared helper change selects the behavior targets, and with the disposable
-   workspace a broken shared value fails the run naming the LEA test and writes no receipt.
-2. **`CATALOG_MODULES` are required before discovery** (`scripts/card_tests.py:18,145`).
-   Require each named module's file and its owning Cargo target to exist and mount it
-   before merging discovered set behavior files, so deleting `observability.rs` with its
-   root fails the standalone guard, CI's JUnit path and the verifier. A valid target
-   move with the witness mounted still passes. Set behavior files stay optional.
-3. Preview (`plan`) and receipt show the widened selections unchanged in form.
-Teaches: whether conservative shared selection keeps local card verification within
-the warm budget (time the batched run on a `shared/` edit; one sample, record load).
+### Pass 16 — Done
+- `b6ef22220` routes shared card code to every active card target in one batch
+  and requires the catalog and observability witnesses. The old verifier passed
+  the broken shared-value fixture. The new verifier reported `lea::shared_value`
+  and left no receipt. Witness deletion failed in both guard modes and in the
+  verifier. A valid Cargo root move passed. The scoped verifier passed 19 catalog
+  and 67 Python tests in 22.75 wall s (44.33 CPU-s, one-minute load 16.67 to
+  22.28). The focused verifier and benchmark test files passed 85 tests.
+- One M4 Max sample after warming all card targets with the standalone guard.
+  A temporary comment in `managym/cards/shared/src/lib.rs` left the preview and
+  passing receipt with the same 16 targets and two commands. The batch passed
+  1,602 tests in 40.37 wall s (75.97 CPU-s, one-minute load 22.88 to 17.91).
+  Cargo's inventory build took 9.11 s and nextest execution took 25.52 s. The
+  JUnit guard passed against the resulting report. The source edit was restored.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
