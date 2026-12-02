@@ -15,7 +15,7 @@ from pathlib import Path
 from statistics import fmean
 from typing import TYPE_CHECKING, Literal
 
-from etude.checkpoints import CheckpointRecord, CheckpointRef
+from etude.checkpoints import CheckpointRecord, CheckpointRef, in_role
 from etude.eval.query import statsdb
 from etude.eval.records import (
     Benchmark,
@@ -63,6 +63,7 @@ type Family = Literal["heuristic", "equal-updates", "equal-time", "anchors"]
 type EndpointFamily = Literal["equal-time", "equal-updates"]
 type EndpointMissing = Literal[
     "no-training-line",
+    "ambiguous-training-line",
     "no-saved-checkpoint",
     "no-final-update",
     "training-in-progress",
@@ -159,21 +160,46 @@ class CandidateCheckpoints:
     timed: tuple[TimeComparison, ...]
 
 
-def candidate_checkpoints(
+@dataclass(frozen=True)
+class CandidateRoster:
+    candidates: list[CandidateCheckpoints]
+    competing_lines: dict[int, tuple[str, ...]]
+
+
+def candidate_roster[C: BaseModel](
     state: ExperimentState,
     lines: Sequence[Line],
     *,
-    name: str,
+    training: TrainingJob[C],
     preset: Preset,
     controls: Sequence[ControlRun],
     endpoint: EndpointFamily | None,
-) -> list[CandidateCheckpoints]:
-    """Select eligible checkpoints on each learner line, including continuations."""
+) -> CandidateRoster:
+    """Select checkpoints for declared seeds with a single learner root."""
+    by_seed: dict[int, list[Line]] = defaultdict(list)
+    seeds = set(training.seeds)
+    for line in lines:
+        seed = line.seed
+        if seed is not None and seed in seeds and line.launch == training.name:
+            by_seed[seed].append(line)
+
+    competing_lines: dict[int, tuple[str, ...]] = {}
+    admitted: list[Line] = []
+    for seed, seed_lines in by_seed.items():
+        # Etude names each role of a root separately and joins its continuations.
+        roots = tuple(
+            sorted(
+                {line.name.removesuffix(in_role("", line.role)) for line in seed_lines}
+            )
+        )
+        if len(roots) > 1:
+            competing_lines[seed] = roots
+        else:
+            admitted.extend(seed_lines)
+
     records = {c.key: c for run in state.runs for c in run.checkpoints}
     candidates = []
-    for line in lines:
-        if line.launch != name:
-            continue
+    for line in admitted:
         saved = tuple(records[ref.key] for ref in line.checkpoints)
         final = tuple(c for c in saved if c.at.get("updates") == preset.updates)
         timed = (
@@ -182,28 +208,33 @@ def candidate_checkpoints(
             else tuple(time_comparisons(saved, controls, ended=line.ended))
         )
         candidates.append(CandidateCheckpoints(line, saved, final, timed))
-    return candidates
+    return CandidateRoster(candidates, competing_lines)
 
 
-def control_evaluations(
+def control_evaluations[C: BaseModel](
     state: ExperimentState,
     *,
-    name: str,
+    training: TrainingJob[C],
     preset: Preset,
     version: str,
     endpoint: EndpointFamily | None = None,
 ) -> list[EvalJob]:
-    """Seat the comparison cohort, or select one family's endpoint checkpoints."""
+    """Seat the declared training seeds against the comparison cohort."""
     selected = cohort(version)
     controls = selected.controls(preset)
     lines = state.lines
-    candidates = candidate_checkpoints(
-        state, lines, name=name, preset=preset, controls=controls, endpoint=endpoint
+    roster = candidate_roster(
+        state,
+        lines,
+        training=training,
+        preset=preset,
+        controls=controls,
+        endpoint=endpoint,
     )
     return comparison_jobs(
         lines,
-        candidates,
-        name=name,
+        roster.candidates,
+        name=training.name,
         preset=preset,
         selected=selected,
         endpoint=endpoint,
@@ -365,6 +396,7 @@ class EndpointResult:
     environment: Environment
     deals: tuple[EndpointDeal, ...]
     missing: EndpointMissing | None = None
+    competing_lines: tuple[str, ...] = ()
 
     @property
     def scheduled(self) -> int:
@@ -462,33 +494,37 @@ def endpoint_results[C: BaseModel](
 ) -> list[EndpointResult]:
     """Read one row per declared training seed and frozen control run.
 
-    Missing endpoints have no candidate checkpoint or control pin. Every
-    scheduled deal keeps its original match and, if delivered, supplying run.
+    Missing endpoints have no candidate checkpoint or control pin. Ambiguous
+    seeds list their competing learner roots. Every scheduled deal keeps its
+    original match and, if delivered, supplying run.
     A score and its execution receipt require all four valid scored legs. Read
     from the trial's scoring revision and the same source as its state.
     """
-    name = training.name
     selected = cohort(version)
     controls = selected.controls(preset)
     lines = state.lines
-    candidates = candidate_checkpoints(
+    roster = candidate_roster(
         state,
-        [line for line in lines if line.seed in training.seeds],
-        name=name,
+        lines,
+        training=training,
         preset=preset,
         controls=controls,
         endpoint=family,
     )
     jobs = comparison_jobs(
-        lines, candidates, name=name, preset=preset, selected=selected, endpoint=family
+        lines,
+        roster.candidates,
+        name=training.name,
+        preset=preset,
+        selected=selected,
+        endpoint=family,
     )
     environment = (
         jobs[0].tournament.environment
         if jobs
         else trophy_environment(corpus_input().sha256)
     )
-    by_seed = {c.line.seed: c for c in candidates}
-    by_seed.update((c.line.seed, c) for c in candidates if c.saved)
+    by_seed = {c.line.seed: c for c in roster.candidates}
     pairs: dict[tuple[str, str], list[Match]] = defaultdict(list)
     for job in jobs:
         resolved, _ = assemble([job.recorded()]).resolve(
@@ -503,7 +539,12 @@ def endpoint_results[C: BaseModel](
 
     results = []
     for seed in training.seeds:
-        endpoint = seed_endpoint(by_seed.get(seed), family)
+        competing_lines = roster.competing_lines.get(seed, ())
+        endpoint = (
+            "ambiguous-training-line"
+            if competing_lines
+            else seed_endpoint(by_seed.get(seed), family)
+        )
         missing: EndpointMissing | None = None
         updates: tuple[int | None, ...]
         if isinstance(endpoint, str):
@@ -533,6 +574,7 @@ def endpoint_results[C: BaseModel](
                     environment=environment,
                     deals=deals,
                     missing=missing,
+                    competing_lines=competing_lines,
                 )
             )
 

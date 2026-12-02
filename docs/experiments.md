@@ -361,8 +361,8 @@ They raise `ValueError` at declaration time for `SMALL` or an unknown version.
 
 ### Evaluations against the frozen cohort
 
-For a candidate job `name`, `control_evaluations(state, name=name, preset=preset,
-version=version)` schedules four tournament families (names prefixed
+Pass the declared `TrainingJob` to `control_evaluations(state, training=training,
+preset=preset, version=version)`. It schedules four tournament families (names prefixed
 `{version}-{preset}-{name}-`), loading every control and anchor checkpoint from
 its pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
 
@@ -391,8 +391,10 @@ its pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
    The `tla-v1` and `tla-v2` comparisons use the champion
    `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
 
-Each candidate seed plays every deal for its scheduled comparisons. The launch
-preset sets the default candidate seeds. The comparison supplies its own
+Each declared candidate seed with one learner line plays every deal for its
+scheduled comparisons. The launch preset sets the default candidate seeds.
+If independent attempts share a declared seed, evaluation skips that seed and
+keeps its existing match records. The comparison supplies its own
 control roster, and the evaluator pairs checkpoints by updates or active
 training time. Control and anchor checkpoints are unplaced opponents.
 All four families seat candidates through a `CheckpointSlot()`. Equal time
@@ -482,14 +484,16 @@ from one Etude job and policy role.
   differ, mark the equal-time result void in the experiment's written report.
   Etude still plots the scheduled comparisons.
 - **Endpoint results.** Use `endpoint_results()` for the score, deal coverage
-  and execution receipts. Pass the trial's declared training job. Its launch
-  name selects learner lines, and its seeds determine which rows appear.
+  and execution receipts. Pass the same declared training job used for
+  scheduling. Its launch name and seeds select learner lines.
   The preset supplies the checkpoint grid and final update. Each family has
   one row per declared seed and frozen control run. A row with no endpoint
   has empty `candidate`, `control_pin` and `deals` fields and gives the reason
   in `missing`. The reasons cover a missing training line, a line with no
   saved checkpoint, a missing final-update checkpoint, training in progress
   for equal time, and an ended line with no time-comparable checkpoint.
+  An `ambiguous-training-line` row lists the independent learner roots in
+  `competing_lines`.
   Continuing a run can fill its existing rows with eligible candidate and
   control checkpoints. The row keeps the same control run as its identity.
   If a line saved several checkpoints at the final update, the equal-update
@@ -552,6 +556,7 @@ for family in ("equal-time", "equal-updates"):
         print(
             family, pair.seed, f"{pair.control.experiment}/{pair.control.run}",
             pair.candidate.key if pair.candidate else pair.missing,
+            pair.competing_lines,
             pair.control_pin.name if pair.control_pin else None,
             pair.complete, pair.delivered, pair.scheduled, pair.score,
         )

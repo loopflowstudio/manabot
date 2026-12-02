@@ -212,7 +212,16 @@ def test_three_control_seeds_schedule_without_a_recipe_promotion(
         checkpoint.key for run in state.runs for checkpoint in run.checkpoints
     ]
     assert len(checkpoints) == len(MEDIUM.seeds)
-    jobs = control_evaluations(state, name=job, preset=MEDIUM, version=new.version)
+    training_job = tla_trophy.training_job(
+        job,
+        preset=MEDIUM,
+        train=tla_trophy.train,
+        config=tla_trophy.preset_config(MEDIUM),
+        smoke=tla_trophy.smoke_config(),
+    )
+    jobs = control_evaluations(
+        state, training=training_job, preset=MEDIUM, version=new.version
+    )
     for family in ("equal-updates", "equal-time"):
         tag = f"{new.version}-{MEDIUM.name}-{job}-{family}"
         scheduled: Counter[tuple[str, str]] = Counter()

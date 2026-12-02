@@ -4,8 +4,8 @@ The two-epoch candidate follows `tla_trophy.RECIPE_VERSION`. Keep the
 comparison version literal in each copy so later recipe changes leave its
 opponents fixed. Include a matched baseline job to measure an isolated change.
 
-Pass the candidate from `training_jobs()` to `endpoint_results()` so the
-readout includes every declared seed, including verification seeds.
+Pass the candidate from `training_jobs()` to scheduling and endpoint readout
+so both use the declared seed roster, including verification seeds.
 """
 
 from typing import TYPE_CHECKING
@@ -55,7 +55,10 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
-    return control_evaluations(state, name=NAME, preset=PRESET, version=COMPARISON)
+    (training,) = training_jobs()
+    return control_evaluations(
+        state, training=training, preset=PRESET, version=COMPARISON
+    )
 
 
 def report() -> Report:
