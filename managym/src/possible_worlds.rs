@@ -685,6 +685,7 @@ impl HiddenHandConstraints {
             branch.sample_hidden_zones(opponent, commitments, &mut rng);
         }
         branch.sample_hidden_zones(self.viewer, commitments, &mut rng);
+        branch.rebind_announced_library_tops();
         if !branch.rebind_commitments(commitments, &mut rng) {
             return Err(MaterializeError::InconsistentWorld);
         }

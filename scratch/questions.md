@@ -166,3 +166,8 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
 - Revealed hands: one native viewer-scoped hand query feeds observation, text capture and search; evidence is written to `SeenLedger` at the rules boundary while visible (review Q1). Alternative passed over: Python allowlist for Telepathy.
 - Crew/saddle: pending cost holds the chosen contributors; all taps apply at finish on one pre-payment board (review Q2). Alternative passed over: lookahead over live taps.
 - Copy order: committed prefix projected as viewer-safe object references with offer aliases (review Q3).
+
+- The sync through `143d6edb6` keeps MTG-589's plan, report, review and tour.
+  MTG-588's notes remain at that revision. Exhaust tracking runs inside the
+  shared announcement boundary, and the combined conformance receipts use
+  the `cr-effects-announcement` suffix.

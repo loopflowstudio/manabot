@@ -341,6 +341,11 @@ impl Game {
         )
     }
 
+    /// Cards currently in the seat's hand (the layer board's hand dependency).
+    pub(super) fn hand_size(&self, player: PlayerId) -> i32 {
+        self.state.zones.size(ZoneType::Hand, player) as i32
+    }
+
     pub fn draw_cards(&mut self, player: PlayerId, amount: usize) {
         self.draw(player, amount, false);
     }

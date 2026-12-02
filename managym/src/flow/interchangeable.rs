@@ -1123,6 +1123,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Life(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
+            | CostComponent::Loyalty(_)
             | CostComponent::Source(_) => {}
             CostComponent::Mana { cost: _, help } => {
                 let Help {

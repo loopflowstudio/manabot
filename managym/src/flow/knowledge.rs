@@ -7,10 +7,9 @@ use std::collections::BTreeMap;
 use rand::{seq::SliceRandom, Rng};
 
 use crate::{
+    agent::action::AgentError,
     flow::{
-        decision::{Decision, FrameCompletion, ResolutionRef},
-        game::Game,
-        selection_sampling::HiddenCommitments,
+        decision::Decision, game::Game, selection_sampling::HiddenCommitments,
         statics::LibraryTopAccess,
     },
     state::{
@@ -20,6 +19,43 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+/// CR 401.5 covers the whole announcement, including the costs and choices
+/// that run before the announcing operation commits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Announcement {
+    Spell,
+    Ability,
+    Mana,
+    Land,
+    Foretell,
+    TurnFaceUp,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct LibraryTopAnnouncement {
+    kind: Announcement,
+    tops: [Option<ObjectId>; 2],
+    changed: u8,
+    depth: u16,
+}
+
+impl LibraryTopAnnouncement {
+    pub(crate) fn changed(&self) -> Option<u8> {
+        (self.changed != 0).then_some(self.changed)
+    }
+
+    pub(super) fn conceals(&self, owner: PlayerId, top: Option<ObjectId>) -> bool {
+        self.changed & (1 << owner.0) != 0 || self.tops[owner.0] != top
+    }
+
+    pub(super) fn renew_top(&mut self, owner: PlayerId, previous: ObjectId, renewed: ObjectId) {
+        // CR 401.6 changes the appearance without changing the library order.
+        if self.tops[owner.0] == Some(previous) {
+            self.tops[owner.0] = Some(renewed);
+        }
+    }
+}
 
 impl Game {
     pub(crate) fn forget_library_order(&mut self, owner: PlayerId) {
@@ -134,64 +170,95 @@ impl Game {
         LibraryKnowledge::bound(&mut knowledge.public);
     }
 
-    pub(super) fn begin_library_top_announcement(&mut self) -> bool {
-        if self.state.library_top_announcement.is_some() || !self.may_look_at_library_top() {
-            return false;
-        }
-        let tops =
-            [PlayerId(0), PlayerId(1)].map(|owner| self.state.zones.top(ZoneType::Library, owner));
-        *self.state.library_top_announcement_mut() = Some(Box::new(tops));
-        true
+    fn library_tops(&self) -> [Option<ObjectId>; 2] {
+        [PlayerId(0), PlayerId(1)].map(|owner| self.state.zones.top(ZoneType::Library, owner))
     }
 
-    pub(super) fn finish_library_top_announcement(&mut self) {
-        if self.state.library_top_announcement.is_some()
-            && self.pending_choice.is_none()
-            && self.state.cast_caller.is_none()
-            && !self
-                .state
-                .suspended_decision
-                .as_ref()
-                .is_some_and(|pending| {
-                    pending.continuation().into_iter().any(|part| match part {
-                        ResolutionRef::Frame(frame) => matches!(
-                            frame.completion,
-                            FrameCompletion::Paid { .. }
-                                | FrameCompletion::Activated { .. }
-                                | FrameCompletion::TurnFaceUp(_)
-                                | FrameCompletion::ManaOutput(_)
-                                | FrameCompletion::DiscardPayment(_)
-                                | FrameCompletion::PlayLand
-                        ),
-                        ResolutionRef::Decision(decision) => matches!(
-                            decision,
-                            Decision::ManaUpfront { .. } | Decision::ManaChoice { .. }
-                        ),
-                    })
-                })
-        {
-            self.end_library_top_announcement();
+    /// The outer operation owns the boundary. Mana abilities can themselves
+    /// ask for mana; their nested completions leave that boundary open.
+    pub(super) fn begin_announcement(&mut self, kind: Announcement) {
+        if self.state.library_top_announcement.is_none() {
+            let tops = self.library_tops();
+            *self.state.library_top_announcement_mut() = Some(LibraryTopAnnouncement {
+                kind,
+                tops,
+                changed: 0,
+                depth: 1,
+            });
+        } else if let Some(announcement) = self.state.library_top_announcement_mut().as_mut() {
+            if announcement.kind == kind {
+                announcement.depth += 1;
+            }
         }
     }
 
-    pub(super) fn end_library_top_announcement(&mut self) {
-        *self.state.library_top_announcement_mut() = None;
+    pub(super) fn announce(
+        &mut self,
+        kind: Announcement,
+        accept: impl FnOnce(&mut Self) -> Result<(), AgentError>,
+    ) -> Result<(), AgentError> {
+        self.begin_announcement(kind);
+        let result = accept(self);
+        if result.is_err() {
+            self.abort_announcement(kind);
+        } else if matches!(
+            kind,
+            Announcement::Spell
+                | Announcement::Ability
+                | Announcement::Land
+                | Announcement::Foretell
+        ) {
+            // CR 104.4b: a successful priority action breaks a pass loop.
+            self.state.priority_mut().clear_loop_watch();
+        }
+        result
+    }
+
+    fn close_announcement(&mut self, kind: Announcement) -> bool {
+        let active = self.state.library_top_announcement_mut();
+        if let Some(announcement) = active.as_mut().filter(|a| a.kind == kind) {
+            announcement.depth -= 1;
+            if announcement.depth == 0 {
+                *active = None;
+                return true;
+            }
+        }
+        false
+    }
+
+    pub(super) fn abort_announcement(&mut self, kind: Announcement) {
+        self.close_announcement(kind);
+    }
+
+    pub(super) fn complete_announcement(&mut self, kind: Announcement) {
+        if self.close_announcement(kind) {
+            self.refresh_visible_library_tops();
+        }
+    }
+
+    /// Determinization replaces unknown witnesses without performing a
+    /// rules move. An unchanged top stays unchanged in the sampled world.
+    pub(crate) fn rebind_announced_library_tops(&mut self) {
+        if self.state.library_top_announcement.is_some() {
+            let tops = self.library_tops();
+            self.state
+                .library_top_announcement_mut()
+                .as_mut()
+                .unwrap()
+                .tops = tops;
+        }
     }
 
     /// Reconcile access after a complete rules instruction, before the next
     /// instruction or its offers can bind the top's exact appearance.
     pub(crate) fn refresh_visible_library_tops(&mut self) {
-        if let Some(tops) = self.state.library_top_announcement.as_deref() {
-            let remaining = [PlayerId(0), PlayerId(1)].map(|owner| {
-                tops[owner.0]
-                    .filter(|&top| self.state.zones.top(ZoneType::Library, owner) == Some(top))
-            });
-            if remaining != *tops {
-                **self
-                    .state
-                    .library_top_announcement_mut()
-                    .as_mut()
-                    .expect("announced action") = remaining;
+        if self.state.library_top_announcement.is_some() {
+            let tops = self.library_tops();
+            let announcement = self.state.library_top_announcement_mut().as_mut().unwrap();
+            for (seat, top) in tops.into_iter().enumerate() {
+                if announcement.tops[seat] != top {
+                    announcement.changed |= 1 << seat;
+                }
             }
         }
         let access = if self.may_look_at_library_top() {

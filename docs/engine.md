@@ -1415,6 +1415,12 @@ controller’s main phase with an empty stack.
 An effect can grant instant timing for matching permanents. The turn limit
 still applies.
 
+The printed symbol, cost modifiers such as Carth the Lion, and additional
+loyalty counters put on or removed from the source combine into a single
+signed cost (CR 606.5). That cost determines the legal choices, is fixed
+before payment and moves the counters once. A net zero still uses the
+permanent's loyalty activation for the turn.
+
 For a [−X] ability, choose X before choosing targets. The offers run from
 zero through the loyalty available to pay the cost, including 256 when the
 permanent has 256 loyalty. Declining an optional target keeps the announced X.
@@ -1947,8 +1953,12 @@ A continuous library-top reveal keeps one appearance while the same card stays
 public, even when an overlapping grant ends. Revealing it again after it was
 concealed renews its appearance in place (CR 401.6). Both seats retain any
 printing they learned while it was public. A controller-only look provides
-private knowledge. If the top changes during casting, activation, or a special
-action, top access resumes when that action finishes (CR 401.5).
+private knowledge. A cast, activation or special action holds a changed top
+out of view until that operation commits (CR 401.5). A mana ability commits
+when its costs are paid, before any choice of output. When it pays for an
+enclosing spell or activation, that operation keeps the top concealed until
+its own costs are paid and it commits. An unknown replacement top stays
+eligible for sampling until a viewer learns it.
 
 ```rust
 for card in game.state.zone_cards(ZoneType::Hand, player) {

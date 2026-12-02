@@ -844,7 +844,9 @@ impl Game {
             .state
             .library_top_announcement
             .as_ref()
-            .is_some_and(|tops| self.state.zones.top(ZoneType::Library, owner) != tops[owner.0])
+            .is_some_and(|announcement| {
+                announcement.conceals(owner, self.state.zones.top(ZoneType::Library, owner))
+            })
         {
             LibraryTopAccess::Hidden
         } else {
@@ -1726,7 +1728,7 @@ impl Game {
             LayerValue::GraveyardCardTypes { offset } => self.graveyard_card_types() + offset,
             LayerValue::Count(count) => match count.as_ref() {
                 LayerCount::ChosenPlayerControls { base, .. } => *base,
-                LayerCount::CardsInHand => self.state.zones.size(ZoneType::Hand, controller) as i32,
+                LayerCount::CardsInHand => self.hand_size(controller),
                 LayerCount::YouControl(predicate) => {
                     self.count_battlefield_matching(controller, predicate, asker) as i32
                 }

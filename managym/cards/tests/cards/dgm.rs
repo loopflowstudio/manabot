@@ -280,22 +280,16 @@ fn cr_401_5_controller_only_look_keeps_the_library_top_private() {
     assert!(other.opponent.known_library.is_empty());
 }
 
-#[test]
-fn cr_401_5_melek_hides_a_new_top_until_mana_activation_finishes() {
-    use crate::support::{game::pin_top, inspect::library_top, play::choose};
-    use managym::{
-        agent::observation::Observation,
-        state::{
-            ability::{Effect, EffectValue},
-            card::ActivatedAbilityDefinition,
-            game_object::PlayerId,
-        },
+fn sacrifice_colossus_for_mana(
+    s: &mut crate::support::game::Scenario,
+) -> managym::state::game_object::PermanentId {
+    use managym::state::{
+        ability::{Effect, EffectValue},
+        card::ActivatedAbilityDefinition,
     };
 
-    let mut s = five_color_setup(&["Melek, Izzet Paragon", "Darksteel Colossus", "Bear Cub"]);
-    s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
     let colossus = s.force_permanent_on_battlefield(0, "Darksteel Colossus");
-    let object = card_of(&s, colossus);
+    let object = card_of(s, colossus);
     // The printed replacement shuffles the source into the library as the
     // sacrifice cost is paid, before the activating player names a color.
     s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
@@ -307,27 +301,169 @@ fn cr_401_5_melek_hides_a_new_top_until_mana_activation_finishes() {
         }],
         ..Default::default()
     }];
-    let [old_top] = pin_top(&mut s, &["Bear Cub"]).try_into().unwrap();
-    s.allow_priority_floats();
+    colossus
+}
+
+fn assert_library_top_visibility(s: &crate::support::game::Scenario, visible: bool) {
+    use crate::support::inspect::library_top;
+    use managym::{
+        agent::observation::Observation, possible_worlds::PossibleWorldSpace,
+        state::game_object::PlayerId,
+    };
+
+    let owner = PlayerId(0);
+    let top = library_top(s, owner.0);
+    let id = s.game().state[top].id.0 as i32;
+    let definition = s.game().state[top].definition_id.0;
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let view = Observation::for_player(s.game(), viewer);
+        let (cards, known) = if owner == viewer {
+            (&view.agent_cards, &view.agent.known_library)
+        } else {
+            (&view.opponent_cards, &view.opponent.known_library)
+        };
+        assert_eq!(
+            cards
+                .iter()
+                .filter(|card| card.zone == ZoneType::Library)
+                .map(|card| card.id)
+                .collect::<Vec<_>>(),
+            visible.then_some(id).as_slice(),
+        );
+        assert_eq!(known.get(&0).copied(), visible.then_some(definition));
+    }
+
+    // The payer may sample at all these boundaries, including their own
+    // in-flight spell. Both samplers use the same viewer evidence.
+    let space = PossibleWorldSpace::for_viewer(s.game(), owner);
+    let mut sampled_top = false;
+    let mut materialized_top = false;
+    for seed in [19, 41, 69] {
+        let mut sampled = s.game().clone();
+        sampled.determinize(owner, seed).unwrap();
+        let exact = space
+            .materialize(s.game(), &space.worlds()[0], seed)
+            .unwrap();
+        let keeps_top = |game: &managym::flow::game::Game| {
+            game.state.zones.top(ZoneType::Library, owner) == Some(top)
+        };
+        if visible {
+            assert!(keeps_top(&sampled));
+            assert!(keeps_top(&exact));
+        }
+        sampled_top |= !keeps_top(&sampled);
+        materialized_top |= !keeps_top(&exact);
+    }
+    if !visible {
+        assert!(sampled_top);
+        assert!(materialized_top);
+    }
+}
+
+#[test]
+fn cr_401_5_melek_reveals_a_new_top_when_mana_activation_costs_are_paid() {
+    use crate::support::{
+        game::pin_top,
+        inspect::library_top,
+        play::{choose, choose_mode},
+    };
+    use managym::search_state::witness;
+
+    for nested in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Melek, Izzet Paragon",
+            "Darksteel Colossus",
+            "Bear Cub",
+            "Prophetic Prism",
+        ]);
+        s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
+        let colossus = sacrifice_colossus_for_mana(&mut s);
+        let prism = nested.then(|| s.force_permanent_on_battlefield(0, "Prophetic Prism"));
+        let [old_top] = pin_top(&mut s, &["Bear Cub"]).try_into().unwrap();
+        s.allow_priority_floats();
+        if let Some(prism) = prism {
+            activate(&mut s, prism, 0);
+        }
+        choose(
+            &mut s,
+            |action| matches!(action, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == colossus),
+        );
+        let new_top = library_top(&s, 0);
+        assert_ne!(new_top, old_top);
+        assert_library_top_visibility(&s, !nested);
+        let mut fork = s.clone();
+        fork.restore(&s.snapshot());
+        assert_eq!(witness(s.game()), witness(fork.game()));
+        for s in [&mut s, &mut fork] {
+            // Pick the Colossus's output. If the Prism was activated, this
+            // pays its fee and the next prompt is the Prism's own output.
+            choose_mode(s, 2);
+            assert_library_top_visibility(s, true);
+            if nested {
+                choose_mode(s, 2);
+                assert_library_top_visibility(s, true);
+            }
+        }
+        assert_eq!(witness(s.game()), witness(fork.game()));
+    }
+}
+
+#[test]
+fn cr_401_5_mana_activation_during_cast_leaves_its_new_top_hidden() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{has_action, library_top},
+        play::{choose, choose_mode, pay_rest},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Melek, Izzet Paragon",
+        "Darksteel Colossus",
+        "Bear Cub",
+        "Sorin's Thirst",
+    ]);
+    s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
+    let colossus = sacrifice_colossus_for_mana(&mut s);
+    assert!(s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .is_some());
+    let target = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let spell = move_to_hand(&mut s, "Sorin's Thirst");
+    let old_top = pin_top(&mut s, &["Bear Cub"])[0];
+
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(target)));
     choose(
         &mut s,
-        |action| matches!(action, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == colossus),
+        |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == colossus),
     );
     let new_top = library_top(&s, 0);
     assert_ne!(new_top, old_top);
-    for viewer in [PlayerId(0), PlayerId(1)] {
-        let view = Observation::for_player(s.game(), viewer);
-        assert!(view
-            .agent_cards
-            .iter()
-            .chain(&view.opponent_cards)
-            .all(|card| card.zone != ZoneType::Library));
+    assert_library_top_visibility(&s, false);
+
+    let snapshot = s.snapshot();
+    let witness = managym::search_state::witness(s.game());
+    let canonical: serde_json::Value = serde_json::from_slice(&witness.authority.bytes).unwrap();
+    assert_eq!(canonical["match_state"]["library_top_announcement"], 1);
+    let mut fork = s.clone();
+    fork.restore(&snapshot);
+    for s in [&mut s, &mut fork] {
+        choose_mode(s, 2);
+        assert_library_top_visibility(s, false);
+        assert!(has_action(s, |action| matches!(
+            action,
+            Action::ActivateAbility { .. }
+        )));
+        pay_rest(s);
+        assert_eq!(library_top(s, 0).slot(), new_top.slot());
+        assert_library_top_visibility(s, true);
     }
-    choose(&mut s, |action| matches!(action, Action::ChooseMode { .. }));
-    let opponent = Observation::for_player(s.game(), PlayerId(1));
-    assert!(opponent.opponent_cards.iter().any(|card| {
-        card.zone == ZoneType::Library && card.id == s.game().state[new_top].id.0 as i32
-    }));
+    assert_eq!(
+        managym::search_state::witness(s.game()),
+        managym::search_state::witness(fork.game())
+    );
 }
 
 #[test]

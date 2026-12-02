@@ -299,29 +299,23 @@ impl Permanent {
         turn != 0 && self.entry_turn == turn
     }
 
-    /// Loyalty left for a loyalty symbol after other source-counter costs.
-    pub fn available_loyalty(&self, ability: &ActivatedAbilityDefinition) -> i32 {
-        let reserved = ability
-            .remove_counters
-            .filter(|(kind, _)| *kind == CounterKind::Loyalty)
-            .map_or(0, |(_, count)| i32::from(count));
-        self.counter_count(CounterKind::Loyalty) - reserved
-    }
-
+    /// `loyalty_adjustment` includes all additional loyalty costs and modifiers.
     pub fn can_pay_counters(
         &self,
         ability: &ActivatedAbilityDefinition,
         loyalty_adjustment: i32,
     ) -> bool {
         if let Some((kind, count)) = ability.remove_counters {
-            if self.counter_count(kind) < i32::from(count) {
+            if (kind != CounterKind::Loyalty || ability.loyalty.is_none())
+                && self.counter_count(kind) < i32::from(count)
+            {
                 return false;
             }
         }
         ability.loyalty.is_none_or(|loyalty| {
             let removed =
                 -(loyalty.counter_change(i32::from(ability.x_min)) + loyalty_adjustment).min(0);
-            self.available_loyalty(ability) >= removed
+            self.counter_count(CounterKind::Loyalty) >= removed
         })
     }
 

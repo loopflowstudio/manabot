@@ -528,7 +528,7 @@ impl Game {
                     0
                 }
             }
-            EffectValue::CardsInHand => self.state.zones.size(ZoneType::Hand, controller) as i32,
+            EffectValue::CardsInHand => self.hand_size(controller),
             EffectValue::PermanentsSacrificedThisTurn => {
                 self.state.turn.history[controller.0].permanents_sacrificed as i32
             }
