@@ -57,14 +57,15 @@ pub(crate) struct HiddenCommitments {
 /// The top cards a look-and-select inspected while its picks' entry waits
 /// on a replacement choice (a Clone's copy) and the rest wait for the
 /// bottom: the waiting entrants and the rest, top first, as the root holds
-/// them. A dealt world puts the group back on top with each rank the viewer
-/// knows in place and the others sampled: seeing a card enter tells the
+/// them. The viewer knows the printing at some ranks, not which copy lies
+/// there: a dealt world puts the group back on top in a random arrangement
+/// with every known printing at its rank. Seeing a card enter tells the
 /// viewer it was inspected, not where it lay.
 struct InspectedGroup {
     owner: PlayerId,
     objects: Vec<ObjectId>,
-    /// Whether the viewer knows what lies at each rank.
-    known: Vec<bool>,
+    /// The printing the viewer knows at each rank, top first.
+    facts: Vec<Option<CardDefId>>,
 }
 
 /// A selection a retained card must still satisfy, with the exact source
@@ -339,9 +340,62 @@ impl HiddenCommitments {
         unseen_objects(game, owner, self.viewer, &self.pinned)
     }
 
+    /// `owner`'s library as the viewer's evidence places it at the root
+    /// these commitments were read from (`evidence_order`).
+    pub(crate) fn evidence_order(&self, game: &Game, owner: PlayerId) -> Vec<ObjectId> {
+        evidence_order(game, owner, &self.inspected_groups, &self.pinned)
+    }
+
     pub(crate) fn hidden_slots(&self, game: &Game, owner: PlayerId) -> HiddenSlots {
         game.hidden_slots(owner, self.viewer, &self.pinned)
     }
+}
+
+/// `owner`'s library from the top as the viewer's evidence places it, for
+/// every reader of a known rank. Inside an inspected group the viewer knows
+/// the printing at some ranks but not which copy lies there: each public
+/// (`pinned`) member takes a known rank of its printing, hidden members take
+/// the remaining known ranks, and the rest fill the unknown ranks. Roots that
+/// differ only in which copy lay where therefore read alike; a hidden member
+/// at a known rank stands for a hidden card that must have that printing.
+/// `groups` are read at the root the order describes.
+fn evidence_order(
+    game: &Game,
+    owner: PlayerId,
+    groups: &[InspectedGroup],
+    pinned: &[ObjectId],
+) -> Vec<ObjectId> {
+    let mut order: Vec<ObjectId> = game.library_from_top(owner).collect();
+    let printing = |object: &ObjectId| game.state[*object].retained_base().0;
+    for group in groups.iter().filter(|group| group.owner == owner) {
+        let (public, hidden): (Vec<ObjectId>, Vec<ObjectId>) = group
+            .objects
+            .iter()
+            .partition(|object| pinned.binary_search(object).is_ok());
+        let mut arranged: Vec<Option<ObjectId>> = vec![None; group.objects.len()];
+        let mut unfit = Vec::new();
+        for member in public {
+            match (0..arranged.len()).find(|&rank| {
+                arranged[rank].is_none() && group.facts[rank] == Some(printing(&member))
+            }) {
+                Some(rank) => arranged[rank] = Some(member),
+                None => unfit.push(member),
+            }
+        }
+        let mut hidden = hidden.into_iter();
+        for rank in 0..arranged.len() {
+            if arranged[rank].is_none() && group.facts[rank].is_some() {
+                arranged[rank] = hidden.next();
+            }
+        }
+        let mut rest = unfit.into_iter().chain(hidden);
+        for (rank, slot) in arranged.into_iter().enumerate() {
+            if let Some(object) = slot.or_else(|| rest.next()) {
+                order[rank] = object;
+            }
+        }
+    }
+    order
 }
 
 fn unseen_objects(
@@ -691,6 +745,7 @@ impl Game {
         &self,
         viewer: PlayerId,
         groups: &[InspectedGroup],
+        pinned: &[ObjectId],
     ) -> BTreeMap<ObjectId, Vec<InspectionSlot>> {
         let mut slots: BTreeMap<ObjectId, Vec<InspectionSlot>> = BTreeMap::new();
         let Some(suspended) = &self.state.suspended_decision else {
@@ -717,12 +772,12 @@ impl Game {
         // An inspection whose entrants wait on an entry choice keeps the
         // entrants and the rest bound jointly to the inspected positions.
         for group in groups {
-            let facts = self.library_facts(group.owner, viewer);
-            for (position, object) in group.objects.iter().enumerate() {
+            let order = evidence_order(self, group.owner, groups, pinned);
+            for (object, definition) in order.iter().zip(&group.facts) {
                 slots.entry(*object).or_default().push(InspectionSlot {
                     owner: group.owner,
                     positions: 0..group.objects.len(),
-                    definition: facts.get(&position).copied(),
+                    definition: *definition,
                 });
             }
         }
@@ -795,16 +850,30 @@ impl Game {
                     "the inspected cards stay on top until the entry finishes"
                 );
                 let facts = self.library_facts(owner, viewer);
-                let known = (0..objects.len())
-                    .map(|rank| facts.contains_key(&rank))
+                let facts = (0..objects.len())
+                    .map(|rank| facts.get(&rank).copied())
                     .collect();
                 Some(InspectedGroup {
                     owner,
                     objects,
-                    known,
+                    facts,
                 })
             })
             .collect()
+    }
+
+    /// `owner`'s library from the top as `viewer`'s evidence places it
+    /// (`evidence_order`), read at a root.
+    pub(crate) fn library_evidence_order(
+        &self,
+        owner: PlayerId,
+        viewer: PlayerId,
+    ) -> Vec<ObjectId> {
+        let groups = self.inspected_groups(viewer);
+        if groups.is_empty() {
+            return self.library_from_top(owner).collect();
+        }
+        evidence_order(self, owner, &groups, &self.pinned_objects(viewer))
     }
 
     fn inspection_slot_matches(
@@ -1077,12 +1146,13 @@ impl Game {
             }
         }
         let inspected_groups = self.inspected_groups(viewer);
+        let inspections = self.inspection_slots(viewer, &inspected_groups, &pinned);
         HiddenCommitments {
             viewer,
             pinned,
             slots,
             minimums,
-            inspections: self.inspection_slots(viewer, &inspected_groups),
+            inspections,
             inspected_groups,
         }
     }
@@ -1340,7 +1410,7 @@ impl Game {
         let viewer = commitments.viewer;
         let owner = PlayerId(1 - viewer.0);
         let hand = self.state.zones.zone_objects(ZoneType::Hand, owner);
-        let library: Vec<_> = self.library_from_top(owner).collect();
+        let library = commitments.evidence_order(self, owner);
         let mut pool = commitments.unseen_objects(self, owner);
         pool.extend(
             library
@@ -1569,19 +1639,36 @@ impl Game {
         }
         self.repin_library_inspections(commitments.viewer);
         for group in &commitments.inspected_groups {
-            let mut order: Vec<_> = group
+            // A random arrangement with each known printing at its rank: the
+            // shuffled members fill the known ranks first, each with the
+            // first member of its printing, then the other ranks.
+            let mut members: Vec<_> = group
                 .objects
                 .iter()
                 .map(|object| rebinding.objects.get(object).copied().unwrap_or(*object))
                 .collect();
-            let unknown: Vec<_> = (0..order.len())
-                .filter(|rank| !group.known[*rank])
-                .collect();
-            let mut sampled: Vec<_> = unknown.iter().map(|rank| order[*rank]).collect();
-            sampled.shuffle(rng);
-            for (rank, object) in unknown.into_iter().zip(sampled) {
-                order[rank] = object;
+            members.shuffle(rng);
+            let mut order: Vec<Option<ObjectId>> = vec![None; members.len()];
+            for (rank, fact) in group.facts.iter().enumerate() {
+                let Some(definition) = fact else {
+                    continue;
+                };
+                let Some(index) = members
+                    .iter()
+                    .position(|object| self.state[*object].retained_base().0 == *definition)
+                else {
+                    return false;
+                };
+                order[rank] = Some(members.remove(index));
             }
+            let mut members = members.into_iter();
+            let order: Vec<ObjectId> = order
+                .into_iter()
+                .map(|slot| {
+                    slot.or_else(|| members.next())
+                        .expect("one member per rank")
+                })
+                .collect();
             for object in order.iter().rev() {
                 self.state
                     .zones

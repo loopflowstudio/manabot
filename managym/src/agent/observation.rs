@@ -1397,11 +1397,14 @@ impl Observation {
                 }
             }
         }
-        for (position, definition) in game.library_facts(player, viewer) {
-            let object = game
-                .library_from_top(player)
-                .nth(position)
-                .expect("known library position");
+        let facts = game.library_facts(player, viewer);
+        let order = if facts.is_empty() {
+            Vec::new()
+        } else {
+            game.library_evidence_order(player, viewer)
+        };
+        for (position, definition) in facts {
+            let object = order[position];
             // Active inspections already remove their exact objects from the
             // unseen pool; do not subtract a second same-definition copy.
             if !unseen.contains(&object) {

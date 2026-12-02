@@ -349,8 +349,9 @@ impl Game {
             return Some(reserved);
         }
         let mut reserved = Vec::new();
+        let order = commitments.evidence_order(self, owner);
         for (position, definition) in self.library_deal_facts(owner, viewer) {
-            let original = self.library_from_top(owner).nth(position)?;
+            let original = *order.get(position)?;
             if commitments.pins(original) {
                 if let Some(index) = pool.iter().position(|object| *object == original) {
                     pool.remove(index);

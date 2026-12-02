@@ -470,11 +470,9 @@ impl HiddenHandConstraints {
             )
         };
         let mut known_library = BTreeMap::new();
+        let order = commitments.evidence_order(game, opponent);
         for (position, definition) in &game.library_facts(opponent, viewer) {
-            let object = game
-                .library_from_top(opponent)
-                .nth(*position)
-                .expect("known position");
+            let object = order[*position];
             if commitments.pins(object) {
                 continue;
             }

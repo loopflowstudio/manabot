@@ -1299,21 +1299,26 @@ fn cr_603_8_counters_chosen_for_removal_leave_together() {
 fn clone_waits_at_its_entry_choice(
     clone_first: bool,
 ) -> (Scenario, ObjectId, ObjectId, PermanentId) {
+    if clone_first {
+        inspected_pick_waits(["Clone", "Wind Drake"], 0)
+    } else {
+        inspected_pick_waits(["Wind Drake", "Clone"], 1)
+    }
+}
+
+/// A private look at the top two cards, `names` top first, with the card at
+/// rank `pick` (a Clone) selected and stopped at its copy choice: the pick,
+/// the other inspected card and a Gray Ogre to copy.
+fn inspected_pick_waits(
+    names: [&str; 2],
+    pick: usize,
+) -> (Scenario, ObjectId, ObjectId, PermanentId) {
     use crate::support::game::pin_top;
 
     let mut s = five_color_setup(&["Clone", "Wind Drake", "Gray Ogre", "Day of Judgment"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let names = if clone_first {
-        ["Clone", "Wind Drake"]
-    } else {
-        ["Wind Drake", "Clone"]
-    };
     let pinned = pin_top(&mut s, &names);
-    let (clone, drake) = if clone_first {
-        (pinned[0], pinned[1])
-    } else {
-        (pinned[1], pinned[0])
-    };
+    let (clone, drake) = (pinned[pick], pinned[1 - pick]);
     cast_effect(
         &mut s,
         Effect::LookAndSelect {
@@ -1409,7 +1414,8 @@ fn cr_603_8_a_sampled_inspection_does_not_reveal_the_entrants_rank() {
             sampled.game_mut().determinize(PlayerId(1), seed).unwrap();
             let sampled_top = *library(&sampled, 0).last().unwrap();
             if top == *clone {
-                assert_eq!(sampled_top, *clone);
+                // A Clone on top: the entrant, or another Clone beneath it.
+                assert_eq!(sampled.game().state[sampled_top].name, "Clone");
             } else {
                 assert_ne!(sampled_top, *clone);
                 assert_eq!(
@@ -1418,6 +1424,50 @@ fn cr_603_8_a_sampled_inspection_does_not_reveal_the_entrants_rank() {
                 );
             }
         }
+    }
+}
+
+/// Two Clones on top, either one selected, and the opponent knows the top
+/// card is a Clone. That printing does not say which copy entered: both
+/// roots look the same to the opponent, every sampled world keeps a Clone
+/// on top, and the entrant that lay second is sampled on top too.
+#[test]
+fn cr_603_8_a_known_printing_does_not_say_which_copy_entered() {
+    use crate::support::inspect::library;
+    use managym::possible_worlds::viewer_observation;
+
+    let roots = [0, 1].map(|pick| {
+        let (mut s, clone, _, ogre) = inspected_pick_waits(["Clone", "Clone"], pick);
+        let top = *library(&s, 0).last().unwrap();
+        let definition = s.game().state[top].retained_base().0;
+        s.game_mut().state.players[0]
+            .known_library
+            .public
+            .insert(0, definition);
+        (s, clone, ogre)
+    });
+    // The entrant is a different physical card in each root; beyond its
+    // own identity the opponent sees the same thing, unseen counts included.
+    let seen = |s: &Scenario| {
+        let mut observation = viewer_observation(s.game(), PlayerId(1));
+        observation["identity"]["viewer_state_hash"] = serde_json::Value::Null;
+        observation["viewer_state"]["opponent_cards"][0]["id"] = serde_json::Value::Null;
+        observation
+    };
+    assert_eq!(seen(&roots[0].0), seen(&roots[1].0));
+    for (pick, (root, clone, ogre)) in roots.iter().enumerate() {
+        let mut entrant_on_top = 0;
+        for seed in 0..16 {
+            let mut sampled = root.clone();
+            sampled.game_mut().determinize(PlayerId(1), seed).unwrap();
+            let top = *library(&sampled, 0).last().unwrap();
+            assert_eq!(sampled.game().state[top].name, "Clone");
+            entrant_on_top += usize::from(top == *clone);
+            assert!(sampled.choose_target(Target::Permanent(*ogre)));
+            settle(&mut sampled);
+            assert!(permanent_of(&sampled, *clone).is_some());
+        }
+        assert!(entrant_on_top > 0, "pick {pick}");
     }
 }
 
