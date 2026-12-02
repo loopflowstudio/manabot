@@ -23,7 +23,7 @@ import type {
   StackEntryView,
 } from '$lib/types';
 import { badgesOf } from './badges';
-import { targetNames } from './recent';
+import { targetNamer } from './recent';
 
 // ———————————————————————————————————————— Types
 
@@ -351,7 +351,7 @@ function stackItems(frame: ExperienceFrame, names: PlayerNames, offersAt: (ancho
   const { agent, opponent } = frame.projection;
   const players = [agent, opponent];
   // Rows speak to the viewing seat: its own targets read "you".
-  const targets = (entry: StackEntryView): string[] => targetNames(entry, frame, { you: 'You', opponent: names.opponent });
+  const targets = targetNamer(frame, { you: 'You', opponent: names.opponent });
   const cards = [...agent.stack, ...opponent.stack];
   // `projection.stack_objects` is already top-first (managym observation.rs iterates stack_objects.rev()).
   const entries = frame.projection.stack_objects ?? [];

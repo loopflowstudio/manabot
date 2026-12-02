@@ -121,6 +121,12 @@
     return line && step ? { ...line.base, projection: step.projection, offers: [], prompt: null } : null;
   });
   const frame = $derived(studyFrame ?? lineFrame ?? recorded);
+  // Which line the board draws: each Study attempt, plan preview and policy line is its own.
+  let linesRead = $state(0);
+  const branch = $derived(
+    lineFrame !== null ? `line:${linesRead}`
+      : studyFrame !== null ? `study:${studyStore.restored?.address ?? ''}:${studyStore.attemptId ?? ''}:${studyStore.preview?.plan ?? ''}`
+        : 'recorded');
   const studying = $derived(studyFrame !== null);
   const branched = $derived(studying || lineFrame !== null);
   const viewerSeat = $derived<0 | 1>(branched ? (frame!.projection.agent.player_index === 1 ? 1 : 0) : bottom);
@@ -282,7 +288,7 @@
     try {
       const read = await replayStore.api<AgentLine>(`/api/traces/${encodeURIComponent(id)}/analyses/${encodeURIComponent(analysis.id)}/line`, { event: analysedHere.event });
       if (replayStore.index?.id !== id || replayStore.selected !== from) return;
-      line = { line: read, base, from }; lineAt = 0;
+      line = { line: read, base, from }; lineAt = 0; linesRead += 1;
     } catch (reason) { analysisError = reason instanceof Error ? reason.message : String(reason); }
     finally { lineBusy = false; }
   }
@@ -802,6 +808,7 @@
 {#if index && frame}
   <Board
     {frame}
+    {branch}
     interaction={studying && canRetry ? 'study' : 'read-only'}
     yourHand={studying ? 'out' : 'tucked'}
     status={replayStore.busy || atLiveEdge || studying ? status : ''}

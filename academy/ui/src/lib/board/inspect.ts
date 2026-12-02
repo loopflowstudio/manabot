@@ -172,8 +172,8 @@ export type InspectSelection = InspectChoice & { scope: string };
 export type InspectChoice =
   /** A stack row, by entry id: its spell or live source, then its own instructions. */
   | { kind: 'stack'; entry: number }
-  /** A drawn object by id, with the name it had when chosen. */
-  | { kind: 'permanent' | 'card'; id: number; name: string }
+  /** A drawn object by id. */
+  | { kind: 'permanent' | 'card'; id: number }
   /** A name in a line and the objects it stands for. */
   | { kind: 'name'; name: string; subjects: readonly ObjectRenderId[] };
 
@@ -198,7 +198,12 @@ export function stackInspection(item: StackItem): InspectSubject {
   return { name: stackKind(item), text: item.entry.label, permanent: null, card: null, ability: true };
 }
 
-/** The selection as the shown board has it, or null when it is out of scope or its stack entry has left. */
+/**
+ * The selection as the shown board has it, or null when it is out of scope or
+ * its stack entry or object is not drawn there: a card seen only through a
+ * closed optional reveal (Open hands) or before it left must not keep its
+ * name in the dock. A name chosen from a history line keeps that line's label.
+ */
 export function inspected(selection: InspectSelection | null, board: InspectBoard): InspectSubject | null {
   if (!selection || selection.scope !== board.scope) return null;
   switch (selection.kind) {
@@ -208,15 +213,11 @@ export function inspected(selection: InspectSelection | null, board: InspectBoar
     }
     case 'permanent': {
       const permanent = board.permanents.get(selection.id);
-      return permanent
-        ? { name: permanent.name ?? selection.name, text: permanent.text_box ?? null, permanent: permanent.id, card: null }
-        : { name: selection.name, text: null, permanent: null, card: null };
+      return permanent ? { name: permanent.name ?? 'Permanent', text: permanent.text_box ?? null, permanent: permanent.id, card: null } : null;
     }
     case 'card': {
       const card = board.cards.get(selection.id);
-      return card
-        ? { name: card.name, text: card.text_box ?? null, permanent: null, card: card.id }
-        : { name: selection.name, text: null, permanent: null, card: null };
+      return card ? { name: card.name, text: card.text_box ?? null, permanent: null, card: card.id } : null;
     }
     case 'name':
       return subjectInspection(selection.name, selection.subjects, board.permanents, board.cards);

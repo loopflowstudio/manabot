@@ -2,11 +2,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import type { ExperienceFrame, PermanentState } from '$lib/types';
+import type { CardState, ExperienceFrame, PermanentState } from '$lib/types';
 import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, unpilePlanned, type PermanentItem, type PileShape, type BoardView } from './view';
 import { decidesBy, shortName } from '$lib/opponent-name';
 import { counterTerms, inspected, permissionTerms, type InspectBoard, type InspectSelection } from './inspect';
-import { targetNames } from './recent';
+import { targetNamer } from './recent';
 
 const PLAYERS = { you: 'You', opponent: 'Heuristic' };
 
@@ -646,18 +646,23 @@ describe('the spell being cast', () => {
     expect(names(stop)).toEqual(atStop);
     // The live tip has neither target: reading it would say "a spell" and "a card no longer there".
     const [counter, trigger] = boardView(stop, PLAYERS).stack;
-    expect(targetNames(counter.entry, now, { you: 'You', opponent: 'Heuristic' })).toEqual(['a spell']);
-    expect(targetNames(trigger.entry, now, { you: 'You', opponent: 'Heuristic' })).toEqual(['a card no longer there']);
+    const atNow = targetNamer(now, { you: 'You', opponent: 'Heuristic' });
+    expect(atNow(counter.entry)).toEqual(['a spell']);
+    expect(atNow(trigger.entry)).toEqual(['a card no longer there']);
   });
 
-  /** What Board hands inspection: the drawn stop's stack rows and objects, scoped to game and viewer. */
-  function inspectBoard(frame: ExperienceFrame): InspectBoard {
+  /**
+   * What Board hands inspection: the drawn stop's stack rows and objects,
+   * scoped to game and viewer, plus the opponent's hand while Open hands
+   * draws it (Board's `topSide`).
+   */
+  function inspectBoard(frame: ExperienceFrame, openHand: CardState[] = []): InspectBoard {
     const { agent, opponent } = frame.projection;
     return {
       scope: `${frame.match_id}:${agent.player_index}`,
       stack: boardView(frame, PLAYERS).stack,
       permanents: new Map([...agent.battlefield, ...opponent.battlefield].map(item => [item.id, item])),
-      cards: new Map([...inspectableCards([agent, opponent]), ...agent.hand].map(card => [card.id, card])),
+      cards: new Map([...inspectableCards([agent, opponent]), ...agent.hand, ...openHand].map(card => [card.id, card])),
     };
   }
 
@@ -676,18 +681,34 @@ describe('the spell being cast', () => {
     expect(inspected(pinned, inspectBoard(now))).toBeNull();
   });
 
-  it('shows nothing pinned under another viewer, and no text for an object the shown board lacks', () => {
+  it('shows nothing pinned under another viewer, nor for an object the shown board lacks', () => {
     const { stop } = countered();
     // Seat 1 pins its hand Counterspell; seat 0's projection has no such card.
     const seatOne = structuredClone(stop);
     [seatOne.projection.agent, seatOne.projection.opponent] = structuredClone([stop.projection.opponent, stop.projection.agent]);
     seatOne.projection.agent.hand = [{ ...stop.projection.opponent.stack[0], id: 41, zone: 'HAND' }];
-    const pinned: InspectSelection = { kind: 'card', id: 41, name: 'Counterspell', scope: `${stop.match_id}:1` };
+    const pinned: InspectSelection = { kind: 'card', id: 41, scope: `${stop.match_id}:1` };
     expect(inspected(pinned, inspectBoard(seatOne))).toMatchObject({ name: 'Counterspell', text: 'Counter target spell.', card: 41 });
     expect(inspected(pinned, inspectBoard(stop))).toBeNull();
-    // In scope but gone from the shown board: the name it had, never its retained text.
-    expect(inspected({ ...pinned, scope: `${stop.match_id}:0` }, inspectBoard(stop)))
-      .toEqual({ name: 'Counterspell', text: null, permanent: null, card: null });
+    // In scope but not drawn on the shown board: not even its name.
+    expect(inspected({ ...pinned, scope: `${stop.match_id}:0` }, inspectBoard(stop))).toBeNull();
+  });
+
+  it('keeps an opponent hand card pinned only while Open hands draws it, and a revealed one throughout', () => {
+    const { stop } = countered();
+    const base = stop.projection.agent.hand[0];
+    const hidden: CardState = { ...base, id: 41, name: 'Counterspell', owner_id: 1, zone: 'HAND', text_box: 'Counter target spell.' };
+    const revealed: CardState = { ...base, id: 42, name: 'Hill Giant', owner_id: 1, zone: 'HAND', text_box: '' };
+    stop.projection.opponent.hand = [revealed];
+    const scope = `${stop.match_id}:0`;
+    const secret: InspectSelection = { kind: 'card', id: 41, scope };
+    const shown: InspectSelection = { kind: 'card', id: 42, scope };
+    const open = [hidden, revealed];
+    expect(inspected(secret, inspectBoard(stop))).toBeNull();
+    expect(inspected(secret, inspectBoard(stop, open))).toMatchObject({ name: 'Counterspell', card: 41 });
+    // Open hands off again: the pin goes blank rather than keeping the closed reveal's name.
+    expect(inspected(secret, inspectBoard(stop))).toBeNull();
+    for (const hand of [[], open, []]) expect(inspected(shown, inspectBoard(stop, hand))).toMatchObject({ name: 'Hill Giant', card: 42 });
   });
 
   /** Reassembling Skeleton activated from the graveyard: card 16, stack entry 85. */

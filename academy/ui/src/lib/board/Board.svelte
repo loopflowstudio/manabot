@@ -135,6 +135,12 @@
     workStarted: number | null;
     /** The live session is gone; offers are the last recorded decision's. */
     interrupted: boolean;
+    /**
+     * The line of play the shown positions belong to (a recording, a Study
+     * attempt, a policy's line). Changing it clears what is pinned for
+     * inspection: a branch shares its game's ids for different objects.
+     */
+    branch?: string;
     /** The automatic payer's answer for the offer last asked about, if any. */
     payment?: PreviewState | null;
     /** Ask for the payment preview of this offer, or of none. Asking sends no action. */
@@ -205,7 +211,7 @@
 
   let {
     frame, interaction, yourHand, status, you, opponent, stops, onceStops, oncyclestop, connection = null, connectionLabel = '', notes = [], canPassTurn,
-    presentation, thinking, choosingSeat, ribbonSeat = null, openHand = null, openHands = false, workStarted, interrupted, payment = null, onpreview = () => {}, onact, pending = false, onpassturn = () => {},
+    presentation, thinking, choosingSeat, ribbonSeat = null, openHand = null, openHands = false, workStarted, interrupted, branch = '', payment = null, onpreview = () => {}, onact, pending = false, onpassturn = () => {},
     since: sinceGiven, history: historyGiven, onjump, readOnly = onjump !== undefined, currentMove = null, cursorSeq = null, stepBoardsError = null, onclearcursor,
     evidence = null, moveMarks, shownMoves, heading = null, bottom, strip, notices, result, menu, bar, chips = [], historyHref = '/games',
     group = null, groupPreview, ongroupact, groupRejection = null, ondismissgrouprejection, stepBoards = [],
@@ -1046,6 +1052,11 @@
   let resultFolded = $state(false);
   $effect(() => { if (!result) resultFolded = false; });
   let docked = $state<InspectSelection | null>(null);
+  // Within one line a pin follows its stops; entering, leaving or replacing a branch drops it, keeping the dock open.
+  $effect(() => {
+    void branch;
+    untrack(() => { docked = null; hovered = null; });
+  });
 
   // A new revision replaces the cards a menu or preview was opened from. A
   // frame that repeats the revision (a resume, a stops echo) keeps them, so
@@ -1137,7 +1148,7 @@
     hovered = { selection, x: flip ? rect.left - 282 : rect.right + 12, y: Math.max(48, Math.min(rect.top - 40, window.innerHeight - 440)) };
   }
 
-  // The inspected object as it is on the drawn board, by id; a name alone when it has left.
+  // The inspected object as it is on the drawn board, by id; nothing once it is not drawn.
   const inspectScope = $derived(`${frame.match_id}:${boardProjection.agent.player_index}`);
   const permanents = $derived(new Map([...boardProjection.agent.battlefield, ...boardProjection.opponent.battlefield].map(permanent => [permanent.id, permanent])));
   const boardNames = $derived(new Map([...permanents].map(([id, permanent]) => [id, permanent.name ?? 'permanent'])));
@@ -1148,7 +1159,8 @@
 
   function previewDecisionCard(entityId: number | null, label: string | null, element: HTMLElement | null): void {
     if (entityId === null || label === null || !element) { show(null, null); return; }
-    show({ kind: 'card', id: entityId, name: cards.get(entityId)?.name ?? label }, element);
+    // A card the decision shows but the board does not draw (a library card being arranged) inspects by its offer label.
+    show(cards.has(entityId) ? { kind: 'card', id: entityId } : { kind: 'name', name: label, subjects: [] }, element);
   }
 
   const playerName = (id: number): string => (id === boardProjection.agent.id ? you.name : opponent.name);
@@ -1168,17 +1180,17 @@
   }
   function previewPermanent(item: PermanentItem | null, element: HTMLElement | null): void {
     point(item?.offers ?? null);
-    show(item ? { kind: 'permanent', id: item.permanent.id, name: item.permanent.name ?? 'Permanent' } : null, element);
+    show(item ? { kind: 'permanent', id: item.permanent.id } : null, element);
   }
   function previewCard(card: CardState | null, element: HTMLElement | null): void {
     point(card ? [...board.you.hand, ...topSide.hand].find(item => item.card.id === card.id)?.offers ?? null : null);
-    show(card ? { kind: 'card', id: card.id, name: card.name } : null, element);
+    show(card ? { kind: 'card', id: card.id } : null, element);
   }
   /** A tray card inspects as itself: its rules text, counters and permissions. */
   function previewTray(item: TrayItem, element: HTMLElement | null): void {
     if (!item.card) { previewName(element ? item.name : null, [], element); return; }
     point(element ? [item.placed] : null);
-    show(element ? { kind: 'card', id: item.card.id, name: item.card.name } : null, element);
+    show(element ? { kind: 'card', id: item.card.id } : null, element);
   }
   function previewName(name: string | null, subjects: readonly ObjectRenderId[], element: HTMLElement | null): void {
     show(name ? { kind: 'name', name, subjects } : null, element);
