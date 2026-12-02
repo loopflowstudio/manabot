@@ -35,8 +35,15 @@ Read when the change touches experiment launches or reports (`experiments/`).
 - TLA trophy trials (`experiments/tla_trial_template.py`, `manabot/eval/tla_control.py`):
   copy the template to `experiments/<qa>.py`, `git add -N` it, then
   `etude check` and `ETUDE_HOME=.runs/... doppler run -p manabot -c prd --
-  uv run --extra artifacts etude smoke <file> --keep` (about 3 minutes). Smoke
+  uv run --extra artifacts etude smoke <file> --keep` (about 3.5 minutes). Smoke
   plays only the heuristic family: its u1 checkpoints sit on no control grid.
+  Smoke training builds the engine from the working-tree snapshot, while smoke
+  eval imports the checkout's `managym/_managym*.so`. If that extension
+  predates a merged Rust commit, eval fails in seconds with `unexplained
+  record_token key …; it was written at revision <Etude working tree snapshot>`.
+  Rebuild the extension (CLAUDE.md "Commands") and rerun; it is not a token
+  rename. Check `out/policies/00000001-raw.safetensors` `hypers` and the
+  `logit_z_loss_coefficient` metric to confirm the standing recipe trained.
   To exercise control pins, use the controls as a mirror candidate: don't point
   `etude eval` at `r2://manabot/jobs` for `tla_learning_utilization` (Etude reads
   its ~126k eval objects and stalls). Copy the run records of
