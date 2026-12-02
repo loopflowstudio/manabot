@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1–8 are implemented. Pass 9 (below) carries the fourth concept review (`scratch/concept-review.page.html`, at `ae6893e5a`): library-top appearance identity, the sync onto main's `none_of` predicates, and the unfinished CR 601.3e cast assertions. PR #684 reported no CI checks at decision pass 4. [Report](report.md)
+**Status (2026-12-01).** Passes 1–9 are implemented. The fourth concept review's fixes are ready for review. The published Linux Engine Budget check remains the performance gate. [Report](report.md)
 
 ## User-visible outcome
 
@@ -237,15 +237,7 @@ Block occurrence counts, exhaustive ability predicates, library-top visibility, 
 
 ### Pass 8 — Reuse cast choices, spell costs, the layered blocker board, and library reveal bookkeeping (`921686cfe`)
 
-### Pass 9 — Fourth concept review fixes (next)
-
-Sync first: `origin/main` adds `8a44f87b9` ("Compose card filter exclusions and require a source for source-relative filters"); the review's dry merge conflicts in predicate, layering, combat, observation and receipt paths. Recommended answers taken headless ([question 21](questions.md)).
-
-1. **Predicates on main's model.** Express CR 608.2j with `none_of` over the existing color check; delete `CardPredicate.not_colors`, its hand-registered token and its observability row. Keep `no_abilities` and `even_mana_value` as positive facts. Dependency and matching scans recurse through both `any_of` and `none_of`; the white-black resolution test stays the witness.
-2. **CantCast keeps its source.** The per-seat index in `PlayerPlayRules.cast_prohibitions` retains the static's exact source beside the predicate, and the offer path, resolution and submission match with `Asker` against the same cast characteristics (selected face, X). *Passed over*: forbidding source-relative predicates in cast/library rules (drops expressiveness main now has).
-3. **Library-top reveal lifetime (CR 401.5–6).** Repro: Melek reveals Bear Cub; Melek to hand (concealed); Melek returns — observation id 3 and slot 1/gen 0 return, expected a fresh appearance. Give the transition one owner in rules execution, applied before offers are computed or bound: continuous public exposure keeps the appearance; a reveal resuming after concealment mints the successor (keeping card, rank and remembered printing, rebinding library pins). State survives rollback and branch clones; the no-grant path stays on the fast path. Tests: the failing sequence, two overlapping grants where one ends (no new id), controller-only look stays private, distinct copies of one printing stay distinct, a multi-card draw still exposes each departing top.
-4. **Finish the CR 601.3e oracle.** Horde half: pay for Giant Killer and assert the front face reaches the stack from the library, then assert the next public top. Melek half: add the same source-zone and face assertions beside the copy-trigger check.
-5. After the sync and fixes: regenerate fixtures and `cr-examples` receipts if ids move, run `test_pinned_pilot.py`, `public_api.py check`, the ledger guard and the touched card/rules roots in debug; leave Engine Budget to the published Linux gate (Pass 8's local run: 96.593 s total, 4.682 s worst reply against the 4.730 s limit).
+### Pass 9 — Composed predicate sync (`7cb033f69`), source-relative X checks, CR 401.5–6 library exposure, and completed CR 601.3e casts (`f0096d010`)
 
 ## Deferred findings
 

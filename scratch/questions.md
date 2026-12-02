@@ -102,3 +102,8 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     command sequences as input to the fixture refresh. The combined catalog
     has its own `cr-examples-card-predicate` evidence and receipts. Each
     parent revision retains its original recordings.
+23. **Library-top appearance storage.** Keep exposure history for each
+    exact appearance still in the library. Re-exposure advances its
+    generation in the same slot and allocates a viewer ID. Retained
+    printing facts and the physical card stay attached to their existing
+    position. Announcement choices defer access to each changed top.

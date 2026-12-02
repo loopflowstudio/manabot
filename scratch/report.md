@@ -293,6 +293,40 @@ The worst reply was within the 4.730 s limit. Shared-host scheduling still
 varied across these samples. The published Linux gate will confirm performance
 on the CI runner.
 
+## Pass 9 library exposure and predicate checks
+
+The preceding sync integrated `8a44f87b9` at `7cb033f69`. The CR 608.2j
+test uses a `none_of` color predicate, and the layered cast index retains
+each prohibition's source. The new X-announcement test uses a chosen-color
+exclusion inside the prohibition and exercises offer calculation and
+submission. That path now keeps an owned board handle so the match can
+read the prohibition's source.
+
+CR 401.6 renews a re-exposed top in place before building offers. The
+remembered printing, physical card and rank survive. The tests compare
+exact forks, overlapping public grants, a controller-only look and
+consecutive draws of different copies of the same printing. The CR 401.5
+witness gives Darksteel Colossus a sacrifice-for-mana ability. Its printed
+replacement changes the top during activation, and the test checks both
+viewers before and after the mana choice.
+
+Both CR 601.3e casts reach the stack from the library with the permitted
+face. Melek's trigger still goes on the stack, and both cases expose the next
+card after payment. The first debug run found fixture setup errors in two
+new tests. The final debug checks passed 709 tests across the rules, card,
+catalog, observability and semantic replay binaries, plus seven focused BFZ
+tests. The rules run confirmed all 278 ledger entries. All 14 frozen
+semantic cases reproduced their recorded digests.
+
+The rebuilt CPython 3.13 wheel passed the pinned pilot and public API
+checks. All 31 selected Python tests passed, including Academy fixtures,
+authored authority, and live/headless/replay parity. The fixture refresh
+reproduced the pinned decisions and digests. The choice-navigation writer
+generated fresh match IDs and their frame hashes, so the existing fixture
+was retained. The current conformance receipts still verify. The x86_64
+Linux engine cross-check passed. Engine Budget remains with published
+Linux CI.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under

@@ -1,9 +1,11 @@
-at: 921686cfe2e7306d804e0b232bbe3fa978ef588b
+at: f0096d01034bfd679f248a04ba7006f7b803df60
 first:
   - path: managym/README.md
     why: Ledger statuses, test paths and guard commands
   - path: scratch/report.md
     why: Coverage, first failures, search budget and follow-ons
+  - path: docs/engine.md
+    why: Public library-top visibility and appearance lifetime
   - path: managym/tests/fixtures/cr_examples.jsonl
     why: All 278 worked examples in rules order
   - path: managym/state/src/ability.rs
@@ -12,14 +14,18 @@ first:
     why: Static restrictions, loyalty costs and layer counts
   - path: managym/state/src/predicate.rs
     why: Color exclusion, ability presence and mana value
+  - path: managym/src/state/knowledge.rs
+    why: Physical exposures and remembered library definitions
   - path: managym/src/flow/statics.rs
     why: Evaluated static rules indexed by affected player
+  - path: managym/src/flow/knowledge.rs
+    why: Library-top transitions before offers are computed
+  - path: managym/state/src/zone.rs
+    why: Renew an appearance in its existing library slot
   - path: managym/src/flow/action.rs
     why: Priority offers reuse admitted casts and their costs
   - path: managym/src/flow/play.rs
     why: Cast admission, distinct targets and permitted values of X
-  - path: managym/src/flow/knowledge.rs
-    why: Library-top evidence for observation and sampling
   - path: managym/src/agent/observation.rs
     why: Public and privately visible library cards
   - path: managym/src/flow/layers.rs
@@ -41,9 +47,9 @@ first:
   - path: managym/tests/rules/cr_examples_ledger.rs
     why: Test registration, issue references and reviewed sections
   - path: managym/cards/tests/cards/bfz.rs
-    why: Void Winnower casting from both seats
+    why: Void Winnower and source-relative X restrictions
   - path: managym/cards/tests/cards/dgm.rs
-    why: Melek reveals successive draws between decisions
+    why: Reveal lifetime, announcement timing and Adventure faces
   - path: managym/tests/rules/cr_509_blockers.rs
     why: Block trigger counts and bound creatures
   - path: managym/tests/rules/cr_704_sba.rs
@@ -55,9 +61,9 @@ hide:
     why: Generated printing data checked against card definitions
   - path: managym/academy/fixtures/
     why: Generated openings exercised by Academy tests
-  - path: conformance/semantic-kernel-w17-v6/evidence-cr-examples.json
+  - path: conformance/semantic-kernel-w17-v6/evidence-cr-examples-card-predicate.json
     why: Generated semantic replay digests
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-cr-examples.json
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-cr-examples-card-predicate.json
     why: Recorded commands and terminal witness
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-examples.json
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-examples-card-predicate.json
     why: Generated replay and viewer projection evidence
