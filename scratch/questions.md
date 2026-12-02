@@ -269,3 +269,4 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 - Q1 who decides local checks for unmapped paths → 1a: the CI selector; Rust/Python fallbacks follow the jobs it names. Passed over 1b (planner skip list for docs/notes/Markdown: second copy) and 1c (keep full fallback, document cost: receipt claims unchecked paths). Reversible. Pass 38.
 - Q2 receipt when only other jobs are affected → 2a: no receipt; print paths and gate jobs. Passed over 2b (empty receipt reads as a pass). Reversible. Pass 38.
 - Finding 3 (released hook) stays with LOO-1142; finding 4 (Academy resume, fails on main) stays Deferred, File Task.
+- Pass 38 records every CI job selected per unmapped path. The fallbacks run representative checks, so the full Rust and Python jobs remain gate work too. The per-path report uses the selector's job IDs.

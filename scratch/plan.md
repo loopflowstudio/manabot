@@ -1,8 +1,8 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–37 are built; Pass 38 is next (review 34). The latest Ubuntu Rust Tests took
-380 s against its 480 s budget on the Pass 35 code head. Recheck the whole job
-after push. The released hook check stays with LOO-1142.
+Status 2026-12-02. Passes 1–38 are built. Pass 35 completed Ubuntu Rust Tests
+in 380 s against its 480 s budget. Pass 38 rechecks the whole job on PR #696.
+The released hook check stays with LOO-1142.
 Choices are marked **[review]**.
 
 ## Done when
@@ -202,36 +202,11 @@ Choices are marked **[review]**.
   (missing Kuruk tap, renamed `Timer::new`) exited 100/101 with no receipt;
   repairs wrote receipts (~33 wall s, ~147 CPU-s). The `python,benchmark` check
   stays manual **[review]** (review 33 compiled it once, 14.48 s).
-- Rust Tests at `67bdf49e2` (run 46875847648) was still running at this
-  realign; its whole-job time is unknown. Passes 36–37 changed only the Python
-  planner, its tests and the guide.
+- Rust Tests at `67bdf49e2` (run 46875847648) was canceled after 213 s.
+  Passes 36–37 changed only the Python planner, its tests and the guide.
 
-### Pass 38 — Next (review 34, `f91fb5ce9`)
-Unmapped paths follow the CI selector **[review]** (1a; passed over 1b, a longer
-planner skip list, which grows a second copy; and 1c, keeping the full fallback,
-which leaves receipts claiming checks they never ran).
-- In `scripts/verify_plan.py`, replace the skip list (`scratch/`,
-  `docs/development.md`) and the single `wider` bucket with one call to
-  `.github/ci/select-tests.sh` for the paths with no focused route. Add the
-  broad Rust fallback when it names Rust Tests; add the Python fallback (dev
-  extension + four files) when it names Python Unit Tests or Integration.
-- Preview and receipt list each unmapped path with the gate jobs the local run
-  did not represent. A run that selects nothing writes no receipt and prints
-  those paths and jobs (2a; passed over 2b, an empty receipt a reader could take
-  for a pass).
-- Replace the `docs/development.md` sentence on lockfiles, shared types and
-  paths outside focused mappings with this rule.
-- Tests (`tests/infra/test_verify_plan.py`): README/AGENTS.md/`.lf/` notes and
-  `academy/ui/src/app.css` select no local check and name their jobs;
-  `managym/perf/baseline.json` names Engine Budget only; an unmapped `manabot/`
-  module selects the Python fallback and no Rust command;
-  `managym/examples/bench_steps.rs` selects the Rust fallback; a lockfile,
-  `src/python/deck_bindings.rs`, a `content/` deck and an unknown path still
-  select the full fallback.
-- Proof: one broken fixture per route (exit nonzero, no receipt) and repair,
-  then a run with only a Markdown edit printing its gate jobs. Recheck the
-  whole Ubuntu Rust Tests job after push (Pass 35: 380 s / 480 s).
-- Teaches: whether passes editing notes and reports stop paying for the fallback.
+### Pass 38 — Done (review 34, `f91fb5ce9`)
+- `3434dae84`: the CI selector drives Rust and Python fallbacks for unmapped paths and supplies per-path CI jobs in previews and receipts **[review]**. Rust-only, Python-only and mixed fixtures rejected failures without receipts and wrote receipts on success. Docs and frontend-only runs listed their CI jobs without a receipt.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

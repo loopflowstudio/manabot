@@ -1,4 +1,4 @@
-at: 5ef0675d1764fe26ffe6df9450d79bb073aa06dc
+at: 3434dae84cbac673248275478ef0c96de822400c
 first:
   - path: docs/development.md
     why: Worktree setup, scoped verification and CI report downloads
@@ -13,11 +13,11 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Cargo examples, benchmark modules and per-example passes
+    why: Focused checks, CI-driven fallbacks and receipt scope
   - path: .github/workflows/ci.yml
     why: Ordinary and feature-gated reports share the Rust job
   - path: .github/ci/select-tests.sh
-    why: Curated inputs select Rust Tests and Engine Budget
+    why: One job mapping for CI and local verification
   - path: managym/.config/nextest.toml
     why: Shared nextest policy and relative JUnit path
   - path: managym/Cargo.toml
@@ -29,7 +29,7 @@ first:
   - path: scripts/bench_card_rebuild.py
     why: Compare seeded and cold targets on the same edit
   - path: tests/infra/test_verify_plan.py
-    why: Benchmark module routing, mixed card edits and receipt checks
+    why: Fallback selection and failure, retry and receipt checks
   - path: tests/infra/test_bench_card_rebuild.py
     why: Pair the same edit and reject incompatible Cargo targets
   - path: tests/infra/test_ci_selection.py
