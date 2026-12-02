@@ -1,61 +1,34 @@
-at: 3e604c8b78abba355d2269c4ebf1dbef2b183f7f
+at: 4a5e4dd9a1fc1b667308dc0113fd700e08fe5494
 first:
-  - path: managym/README.md
-    why: Ledger format and offline guard command
-  - path: scratch/report.md
-    why: Coverage counts, discovered bugs, and follow-on mechanics
-  - path: managym/tests/fixtures/cr_examples.jsonl
-    why: Rule ordinals, coverage statuses, and scenario paths
   - path: managym/state/src/card.rs
-    why: Static restrictions, loyalty costs, and layer counts
-  - path: managym/state/src/ability.rs
-    why: Block trigger bindings, attack counts, and card-specific cycling
-  - path: managym/state/src/predicate.rs
-    why: Color exclusion, ability presence, and mana value
-  - path: managym/src/flow/play.rs
-    why: Casting prohibitions and announced values of X
-  - path: managym/src/flow/payment.rs
-    why: Loyalty costs and committed cycling activations
-  - path: managym/src/flow/statics.rs
-    why: Library-top access and effective ability presence
-  - path: managym/src/flow/knowledge.rs
-    why: Public library tops and exact sampling witnesses
-  - path: managym/src/flow/layers.rs
-    why: Layered ability checks and hand-size dependencies
-  - path: managym/src/flow/block_requirements.rs
-    why: Blocker requirements scored alongside attacker requirements
-  - path: managym/src/flow/triggers.rs
-    why: Completed declaration matching and bound combatants
-  - path: managym/src/agent/ability_description.rs
-    why: Text for plain and creature-qualified block triggers
-  - path: managym/cards/src/som.rs
-    why: Linked imprint swaps and target-specific damage
-  - path: managym/cards/src/sth.rs
-    why: Wall of Tears binds its blocked permanent
-  - path: managym/cards/shared/src/lib.rs
-    why: Printed characteristics shared by Tarmogoyf and its named token
-  - path: managym/cards/sets/m/src/lib.rs
-    why: Commander set registration in the split card catalog
-  - path: managym/tests/rules/cr_examples_ledger.rs
-    why: Entire core scope checked for unresolved rows
-  - path: managym/tests/rules/cr_509_blockers.rs
-    why: Occurrence counts, bound combatants, and color at declaration
-  - path: managym/cards/tests/cards/
-    why: Directed scenarios for the registered cards
-  - path: managym/tests/rules/cr_704_sba.rs
-    why: Maro survival and the tracked state-trigger failure
-  - path: conformance/README.md
-    why: Current replay corpus and receipt generation commands
-  - path: managym/tests/semantic_conformance_tests.rs
-    why: Replay inventories and checks against the current catalog
+    why: default_token_name derives CR 111.4 names
+  - path: managym/cards/src/tokens.rs
+    why: Unnamed faces derive; nine explicit names stay
+  - path: managym/src/cards/token_renames.rs
+    why: Retired names, texts and pre-0.3.0 records
+  - path: managym/src/cards/content_pack.rs
+    why: token_noun says "token" once in prose
+  - path: manabot/policy/binding.py
+    why: Old checkpoints seed new name text rows
+  - path: tests/model/test_checkpoint_binding.py
+  - path: managym/academy/card_faces.py
+    why: Retired labels keep faces and art
+  - path: managym/academy/card_art.py
+  - path: academy/ui/src/lib/board/tell.ts
+    why: History inflects names already ending in Token
+  - path: academy/ui/src/lib/curated-pack.ts
+    why: Exact pack names first; token-only fallback
+  - path: managym/cards/tests/cards/scryfall.rs
+    why: Nine explicit names pinned; the rest derived
+  - path: managym/cards/tests/cards/check_scryfall.py
+  - path: managym/cards/tests/cards/zen.rs
+    why: Copying a token keeps the copied name
+  - path: academy/ui/e2e/decision-surface.spec.ts
+    why: Treasure Token followed through payment and reload
 hide:
-  - path: managym/tests/fixtures/scryfall_cards.json
-    why: Scryfall snapshot rows checked by card conformance
+  - path: managym/cards/tests/cards/
+    why: Expected names updated to "<X> Token"
   - path: managym/academy/fixtures/
-    why: Generated openings exercised through the live Command path
-  - path: conformance/semantic-kernel-w17-v6/evidence-cr-examples.json
-    why: Generated semantic replay digests
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-cr-examples.json
-    why: Generated authored match tape and terminal witness
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cr-examples.json
-    why: Generated replay parity and viewer projection evidence
+    why: Regenerated Academy openings
+  - path: conformance/
+    why: cr-examples evidence re-recorded for current names
