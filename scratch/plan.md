@@ -42,14 +42,18 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin comparison literal, teacher, ledger citations) · 3 `d1ff3452a` (helpers require a comparison) · 4 `c1b384bbd` (split ledger tables; three-control fixture under `tla-v3`).
 
-## Concept review 0bfb31aba (of `60cf3e1c6`) — findings
+## Concept review 07e42b758 (of `b70902d54`) — findings
 
-Settled earlier: run-level heuristic evidence, recipe-owned version, shared-match recovery (Pass 5 `3eb8b9049`); source-tournament label, worker/report split (Pass 6 `209d2efee`); arena identity over scorer, rules and catalog, include collisions (Pass 7 `b99dd6c46`); corpus admission before pairing, package-derived scoring sources, loaded engine fingerprints, candidate-name reservation (Pass 8 `131d216b8`; review confirms corpus recovery and visible omissions fit).
+Settled earlier: Passes 5–8 (`3eb8b9049`, `209d2efee`, `b99dd6c46`, `131d216b8`); Pass 9 `c180b7c02` precision label in the heuristic title. Review confirms PR #697 copy now matches the branch (previous finding 3 done) and the corpus/teacher/recovery concepts fit.
 
-1. **Heuristic overlay precision** (Pass 9 `c180b7c02`). The chart names the candidate and archive precisions when they differ. The retained `tla-v2` MEDIUM declaration passes `bf16` at `19cf5408d24b`. At `c7209b4711a0` and `82c5d1d1b7cf`, the `tla-v1` MEDIUM and shared LARGE declarations inherit the original float32 scorer. The standing candidate uses `held_out_deal(index)` at float32.
-2. **Worker admission against the declared environment** (File Task → Deferred). Etude's `play_batch(matches, emit)` receives no `Environment`, and `Match` carries none (`etude/eval/records.py:499`); review probe stored a stale-catalog result under the original key. Putting the identity in `Deal` would change match keys and strand scores. Needs an Etude change to hand the declared environment to batch callbacks.
-3. **PR #697 copy** (Fix at publish) — one-epoch `tla-v3`, retained `tla-v2` comparison, pending direct score and full-run guards; link archived declaration `68810557954e` and capacity report `e699c4fc8` plus the precision correction; template and synthetic checks verify workflow only; attribute completed `l4_depth_stabilizers` figures to the Task brief (PR #691 holds the interim).
-4. **Etude learner-line selection** and **MTG-629 saved defaults** — Deferred.
+**Pass 10 (next, Fix here):**
+
+1. **One scoring description per archived tournament.** `control_evaluations()` (`manabot/eval/tla_control.py:274-321`) builds `{tournament: precision}` per run and `update()`s per experiment, so a later run silently replaces an earlier description of the same `(experiment, tournament)`; review probe: giving `V2_MEDIUM_40902` a conflicting float32 entry, roster order decided whether the title showed `float32 candidate, bf16 archive`. Fix: key the description by `(experiment, tournament)` (build on the shared `V2_MEDIUM_HEURISTIC` constant in `tla_trophy_cohort.py`), admit repeated references that agree, raise on contradictory ones before assembling the overlay; distinct tournaments at different precisions stay valid and both appear in the title. Test the counterexample in both control orders; existing MEDIUM fixture keeps its labels, whole-tournament context and exact head-to-head pins. Use the same reference in the ledger check. Keep Etude's bare-name collision omissions at the selector boundary.
+2. **LARGE equal-time caveat in the report.** `head_to_head("Score at equal active training time", ...)` (`tla_control.py:346-353`) titles LARGE like MEDIUM, though `docs/experiments.md#presets` calls the solo-candidate vs packed-control reading diagnostic. Fix: LARGE's equal-time title carries the diagnostic qualification (solo candidate vs two-slot control); match selection and results unchanged. Test both presets' titles.
+
+Teaches: whether report edits stay outside the environment digest (expected: `tla_control.py` report code — check the environment probe before/after as in Pass 9).
+
+**File Task / Deferred:** Etude delivers the declared environment to batch workers; Etude learner-line selection; MTG-629 saved defaults (all under `## Deferred findings`).
 
 ## Source of truth
 
@@ -75,7 +79,7 @@ Read these before implementing Pass 1 so code, template docstring, and tests mat
 
 ## Publish
 
-Replace PR #697's placeholder title and body (finding 3). Suggested title is “Promote stabilized w384l8 to the standing TLA trophy recipe.” Review order is in `scratch/tour.yaml`.
+PR #697 title and body replaced (review 07e42b758 confirms they match the branch). Refresh the body after Pass 10 if the report titles change. Review order is in `scratch/tour.yaml`.
 
 ## Acceptance
 
