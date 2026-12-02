@@ -1,324 +1,22 @@
-//! Card behavior tests, one module per set module in `src/`: a test lives
-//! with the set that first printed the card it is about. Engine rules that
-//! are not about one card stay in the engine's `rules_tests`. Tests never
-//! decide whether a card is supported; see `cards/README.md` for coverage.
-//! The scenario helpers are the engine's `tests/support`, mounted by path so
-//! each primitive stays defined once.
+//! Shared card scenarios and assertions used across set test targets.
 
-#[path = "../../tests/support/mod.rs"]
-mod support;
-
-use managym::{agent::env::GameSnapshot, state::game_object::ObjectId};
-use support::game::{deck, Scenario};
-
-// Constructed card positions use the `fixtures` access this crate enables.
-impl Scenario {
-    /// Capture this constructed decision for exact native forks.
-    pub fn snapshot(&self) -> GameSnapshot {
-        use managym::{state::player::PlayerConfig, Env};
-        let mut env = Env::new(1, false, false);
-        env.reset(
-            ["a", "b"]
-                .map(|name| PlayerConfig::new(name, deck(&[("Island", 40)])))
-                .to_vec(),
-        )
-        .unwrap();
-        *env.fixture_game_mut() = self.game().clone();
-        env.snapshot().unwrap()
-    }
-
-    fn restore(&mut self, snapshot: &GameSnapshot) {
-        let mut env = snapshot.restore(Default::default()).unwrap();
-        *self.game_mut() = env.fixture_game_mut().clone();
-    }
-}
-
-#[path = "cards/aer.rs"]
-mod aer;
-#[path = "cards/afr.rs"]
-mod afr;
-#[path = "cards/akh.rs"]
-mod akh;
-#[path = "cards/ala.rs"]
-mod ala;
-#[path = "cards/apc.rs"]
-mod apc;
-#[path = "cards/arb.rs"]
-mod arb;
-#[path = "cards/atq.rs"]
-mod atq;
-#[path = "cards/avr.rs"]
-mod avr;
-#[path = "cards/bfz.rs"]
-mod bfz;
-#[path = "cards/blb.rs"]
-mod blb;
-#[path = "cards/bng.rs"]
-mod bng;
-#[path = "cards/bro.rs"]
-mod bro;
-#[path = "cards/c13.rs"]
-mod c13;
-#[path = "cards/c15.rs"]
-mod c15;
-#[path = "cards/c17.rs"]
-mod c17;
-#[path = "cards/c19.rs"]
-mod c19;
-#[path = "cards/chk.rs"]
-mod chk;
-#[path = "cards/clb.rs"]
-mod clb;
-#[path = "cards/cmd.rs"]
-mod cmd;
-#[path = "cards/cmr.rs"]
-mod cmr;
-#[path = "cards/con.rs"]
-mod con;
-#[path = "cards/csp.rs"]
-mod csp;
-#[path = "cards/definitions.rs"]
-mod definitions;
-#[path = "cards/dft.rs"]
-mod dft;
-#[path = "cards/dgm.rs"]
-mod dgm;
-#[path = "cards/dis.rs"]
-mod dis;
-#[path = "cards/dka.rs"]
-mod dka;
-#[path = "cards/dmu.rs"]
-mod dmu;
-#[path = "cards/dom.rs"]
-mod dom;
-#[path = "cards/drk.rs"]
-mod drk;
-#[path = "cards/dsk.rs"]
-mod dsk;
-#[path = "cards/dst.rs"]
-mod dst;
-#[path = "cards/dtk.rs"]
-mod dtk;
-#[path = "cards/ecl.rs"]
-mod ecl;
-#[path = "cards/eld.rs"]
-mod eld;
-#[path = "cards/emn.rs"]
-mod emn;
-#[path = "cards/eoe.rs"]
-mod eoe;
-#[path = "cards/eve.rs"]
-mod eve;
-#[path = "cards/fdn.rs"]
-mod fdn;
-#[path = "cards/fin.rs"]
-mod fin;
-#[path = "cards/fra.rs"]
-mod fra;
-#[path = "cards/frf.rs"]
-mod frf;
-#[path = "cards/fut.rs"]
-mod fut;
-#[path = "cards/gpt.rs"]
-mod gpt;
-#[path = "cards/grn.rs"]
-mod grn;
-#[path = "cards/gtc.rs"]
-mod gtc;
-#[path = "cards/hob.rs"]
-mod hob;
-#[path = "cards/hou.rs"]
-mod hou;
-#[path = "cards/ice.rs"]
-mod ice;
-#[path = "cards/iko.rs"]
-mod iko;
-#[path = "cards/inv.rs"]
-mod inv;
-#[path = "cards/isd.rs"]
-mod isd;
-#[path = "cards/j22.rs"]
-mod j22;
-#[path = "cards/jmp.rs"]
-mod jmp;
-#[path = "cards/jou.rs"]
-mod jou;
-#[path = "cards/khc.rs"]
-mod khc;
-#[path = "cards/khm.rs"]
-mod khm;
-#[path = "cards/kld.rs"]
-mod kld;
-#[path = "cards/ktk.rs"]
-mod ktk;
-#[path = "cards/lci.rs"]
-mod lci;
-#[path = "cards/lea.rs"]
-mod lea;
-#[path = "cards/lrw.rs"]
-mod lrw;
-#[path = "cards/m10.rs"]
-mod m10;
-#[path = "cards/m11.rs"]
-mod m11;
-#[path = "cards/m12.rs"]
-mod m12;
-#[path = "cards/m13.rs"]
-mod m13;
-#[path = "cards/m14.rs"]
-mod m14;
-#[path = "cards/m15.rs"]
-mod m15;
-#[path = "cards/m19.rs"]
-mod m19;
-#[path = "cards/m20.rs"]
-mod m20;
-#[path = "cards/m21.rs"]
-mod m21;
-#[path = "cards/m3c.rs"]
-mod m3c;
-#[path = "cards/mbs.rs"]
-mod mbs;
-#[path = "cards/mh1.rs"]
-mod mh1;
-#[path = "cards/mh2.rs"]
-mod mh2;
-#[path = "cards/mid.rs"]
-mod mid;
-#[path = "cards/mir.rs"]
-mod mir;
-#[path = "cards/mkm.rs"]
-mod mkm;
-#[path = "cards/mmq.rs"]
-mod mmq;
-#[path = "cards/mom.rs"]
-mod mom;
-#[path = "cards/mor.rs"]
-mod mor;
-#[path = "cards/mrd.rs"]
-mod mrd;
-#[path = "cards/msh.rs"]
-mod msh;
-#[path = "cards/nec.rs"]
-mod nec;
-#[path = "cards/neo.rs"]
-mod neo;
-#[path = "cards/observability.rs"]
-mod observability;
-#[path = "cards/ody.rs"]
-mod ody;
-#[path = "cards/ogw.rs"]
-mod ogw;
-#[path = "cards/one.rs"]
-mod one;
-#[path = "cards/ons.rs"]
-mod ons;
-#[path = "cards/ori.rs"]
-mod ori;
-#[path = "cards/p02.rs"]
-mod p02;
-#[path = "cards/pjou.rs"]
-mod pjou;
-#[path = "cards/pls.rs"]
-mod pls;
-#[path = "cards/pm15.rs"]
-mod pm15;
-#[path = "cards/por.rs"]
-mod por;
-#[path = "cards/prtr.rs"]
-mod prtr;
-#[path = "cards/psal.rs"]
-mod psal;
-#[path = "cards/psnc.rs"]
-mod psnc;
-#[path = "cards/ptk.rs"]
-mod ptk;
-#[path = "cards/rav.rs"]
-mod rav;
-#[path = "cards/rix.rs"]
-mod rix;
-#[path = "cards/rna.rs"]
-mod rna;
-#[path = "cards/roe.rs"]
-mod roe;
-#[path = "cards/rtr.rs"]
-mod rtr;
-#[path = "cards/s99.rs"]
-mod s99;
-#[path = "cards/scg.rs"]
-mod scg;
-#[path = "cards/scryfall.rs"]
-mod scryfall;
-#[path = "cards/shm.rs"]
-mod shm;
-#[path = "cards/snc.rs"]
-mod snc;
-#[path = "cards/soi.rs"]
-mod soi;
-#[path = "cards/sok.rs"]
-mod sok;
-#[path = "cards/som.rs"]
-mod som;
-#[path = "cards/sos.rs"]
-mod sos;
-#[path = "cards/spm.rs"]
-mod spm;
-#[path = "cards/sth.rs"]
-mod sth;
-#[path = "cards/stx.rs"]
-mod stx;
-#[path = "cards/tdm.rs"]
-mod tdm;
-#[path = "cards/thb.rs"]
-mod thb;
-#[path = "cards/ths.rs"]
-mod ths;
-#[path = "cards/tla.rs"]
-mod tla;
-#[path = "cards/tle.rs"]
-mod tle;
-#[path = "cards/tmp.rs"]
-mod tmp;
-#[path = "cards/tmt.rs"]
-mod tmt;
-#[path = "cards/tsp.rs"]
-mod tsp;
-#[path = "cards/ulg.rs"]
-mod ulg;
-#[path = "cards/usg.rs"]
-mod usg;
-#[path = "cards/vis.rs"]
-mod vis;
-#[path = "cards/voc.rs"]
-mod voc;
-#[path = "cards/war.rs"]
-mod war;
-#[path = "cards/woe.rs"]
-mod woe;
-#[path = "cards/wth.rs"]
-mod wth;
-#[path = "cards/wwk.rs"]
-mod wwk;
-#[path = "cards/xln.rs"]
-mod xln;
-#[path = "cards/zen.rs"]
-mod zen;
-#[path = "cards/znr.rs"]
-mod znr;
+use crate::game::Scenario;
+use managym::state::game_object::ObjectId;
+use managym_engine as managym;
 
 /// Play an unblocked combat with just the printed creature on the battlefield.
-fn printed_creature_combat(
+pub fn printed_creature_combat(
     name: &str,
     power: i32,
     toughness: i32,
     keywords: &[managym::state::card::Keyword],
 ) {
-    use managym::{flow::turn::StepKind, state::card::Keyword};
-    use support::{
+    use crate::{
         game::five_color_setup,
         inspect::permanent_named,
         play::{attack_with, play_and_settle},
     };
+    use managym::{flow::turn::StepKind, state::card::Keyword};
     let mut s = five_color_setup(&[name]);
     s.set_player_mana_pool(0, "20WWWWWWUUUUUUBBBBBBRRRRRRGGGGGG");
     play_and_settle(&mut s, name);
@@ -349,14 +47,14 @@ fn printed_creature_combat(
         },
     );
     assert_eq!(
-        support::inspect::tapped(&s, id),
+        crate::inspect::tapped(&s, id),
         !keywords.has(Keyword::Vigilance)
     );
 }
 
 /// Check the controller's tokens in the resolved position, including any active team bonus.
-fn assert_creature_tokens(
-    s: &support::game::Scenario,
+pub fn assert_creature_tokens(
+    s: &Scenario,
     name: &str,
     count: usize,
     pt: (i32, i32),
@@ -369,7 +67,7 @@ fn assert_creature_tokens(
     let subtypes: Vec<_> = name.split_whitespace().collect();
     for id in tokens {
         assert_eq!(
-            s.game().state[support::inspect::card_of(s, id)].kind(),
+            s.game().state[crate::inspect::card_of(s, id)].kind(),
             ObjectKind::Token
         );
         let face = s.game().characteristics(id);
@@ -380,13 +78,13 @@ fn assert_creature_tokens(
     }
 }
 
-fn check_counterspell(counter: &str, eligible: &str, ineligible: &str) {
-    use managym::state::{game_object::Target, zone::ZoneType};
-    use support::{
+pub fn check_counterspell(counter: &str, eligible: &str, ineligible: &str) {
+    use crate::{
         game::{five_color_setup, move_to_hand},
         inspect::{now, zone_of},
         play::{cast, cast_card, castable, settle, spend_colorless},
     };
+    use managym::state::{game_object::Target, zone::ZoneType};
     let mut s = five_color_setup(&[counter, eligible, ineligible]);
     let counter = move_to_hand(&mut s, counter);
     cast(&mut s, ineligible);
@@ -401,18 +99,18 @@ fn check_counterspell(counter: &str, eligible: &str, ineligible: &str) {
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
 }
 
-fn check_targeted_removal(
+pub fn check_targeted_removal(
     spell: &str,
     eligible: &str,
     ineligible: &str,
     destination: managym::state::zone::ZoneType,
 ) {
-    use managym::state::game_object::Target;
-    use support::{
+    use crate::{
         game::five_color_setup,
         inspect::{card_of, zone_of},
         play::{cast, settle},
     };
+    use managym::state::game_object::Target;
     let mut s = five_color_setup(&[spell, eligible, ineligible]);
     let target = s.force_permanent_on_battlefield(1, eligible);
     let card = card_of(&s, target);
@@ -425,18 +123,18 @@ fn check_targeted_removal(
 }
 
 /// Cast the Aura or pay the Equipment's equip cost, then remove the attachment.
-fn check_attachment_grant(
+pub fn check_attachment_grant(
     name: &str,
     equip_cost: Option<&str>,
     wearer_pt: (i32, i32),
     granted: &[managym::state::card::Keyword],
 ) {
-    use managym::state::{card::Keywords, game_object::Target, zone::ZoneType};
-    use support::{
+    use crate::{
         game::{five_color_setup, move_card},
         inspect::{card_of, offered_targets, permanent_named},
         play::{activate, cast, settle},
     };
+    use managym::state::{card::Keywords, game_object::Target, zone::ZoneType};
 
     let mut s = five_color_setup(&[name, "Gray Ogre"]);
     let wearer = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -482,9 +180,9 @@ fn check_attachment_grant(
     assert_eq!(face.keywords, Keywords::default());
 }
 
-fn assert_surveil_one(s: &mut support::game::Scenario) {
-    use crate::support::inspect::{library_top, offered_cards, zone_of};
-    use crate::support::play::{choose, pass_until, select_card, settle};
+pub fn assert_surveil_one(s: &mut Scenario) {
+    use crate::inspect::{library_top, offered_cards, zone_of};
+    use crate::play::{choose, pass_until, select_card, settle};
     use managym::agent::action::{Action, ActionSpaceKind};
     use managym::state::game_object::PlayerId;
     use managym::state::zone::ZoneType;
@@ -502,13 +200,13 @@ fn assert_surveil_one(s: &mut support::game::Scenario) {
     assert_eq!(zone_of(s, top), Some(ZoneType::Graveyard));
 }
 
-fn assert_draw_then_discard(
-    s: &mut support::game::Scenario,
+pub fn assert_draw_then_discard(
+    s: &mut Scenario,
     before: managym::state::game_object::ObjectId,
     drawn: managym::state::game_object::ObjectId,
 ) {
-    use crate::support::inspect::{offered_cards, zone_of};
-    use crate::support::play::{fork_selecting, pass_until, settle};
+    use crate::inspect::{offered_cards, zone_of};
+    use crate::play::{fork_selecting, pass_until, settle};
     use managym::agent::action::ActionSpaceKind;
     use managym::state::game_object::PlayerId;
     use managym::state::zone::ZoneType;
@@ -518,7 +216,7 @@ fn assert_draw_then_discard(
     let choices = offered_cards(s);
     assert_eq!(choices.len(), 2);
     for (discard, keep) in [(before, drawn), (drawn, before)] {
-        let discard = support::inspect::now(s, discard);
+        let discard = crate::inspect::now(s, discard);
         assert!(choices.contains(&discard));
         let mut fork = fork_selecting(s, discard);
         settle(&mut fork);
@@ -529,7 +227,7 @@ fn assert_draw_then_discard(
 }
 
 /// Check the target's characteristics, the caster's gains and expiry at cleanup.
-fn assert_targeted_pump(
+pub fn assert_targeted_pump(
     spell: &str,
     creature: &str,
     controller: usize,
@@ -538,9 +236,9 @@ fn assert_targeted_pump(
     life: i32,
     drawn: usize,
 ) {
-    use crate::support::game::five_color_setup;
-    use crate::support::inspect::{hand, keywords};
-    use crate::support::play::{cast, settle};
+    use crate::game::five_color_setup;
+    use crate::inspect::{hand, keywords};
+    use crate::play::{cast, settle};
     use managym::flow::turn::StepKind;
     use managym::state::game_object::Target;
 
@@ -571,13 +269,13 @@ fn assert_targeted_pump(
 
 /// The ETB-targeting `name` enters from player 0's library, offers exactly
 /// `offers` for its trigger's target, and is handed `choice`.
-fn enter_choosing(
-    s: &mut support::game::Scenario,
+pub fn enter_choosing(
+    s: &mut Scenario,
     name: &str,
     offers: &[managym::state::game_object::Target],
     choice: managym::state::game_object::Target,
 ) -> managym::state::game_object::ObjectId {
-    use support::{
+    use crate::{
         inspect::{now, offered_targets},
         play::{enter_until_target, settle},
     };
@@ -594,12 +292,12 @@ fn enter_choosing(
 
 /// "When this creature enters, return target creature an opponent controls
 /// to its owner's hand": only the opposing creature is offered.
-fn bounces_an_opposing_creature(name: &str) {
-    use managym::state::{game_object::Target, zone::ZoneType};
-    use support::{
+pub fn bounces_an_opposing_creature(name: &str) {
+    use crate::{
         game::five_color_setup,
         inspect::{card_of, zone_of},
     };
+    use managym::state::{game_object::Target, zone::ZoneType};
     let mut s = five_color_setup(&[name, "Gray Ogre"]);
     let ours = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -611,14 +309,14 @@ fn bounces_an_opposing_creature(name: &str) {
         Target::Permanent(theirs),
     );
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
-    assert_eq!(s.game().state[support::inspect::now(&s, card)].owner.0, 1);
+    assert_eq!(s.game().state[crate::inspect::now(&s, card)].owner.0, 1);
     assert!(s.game().state.permanents[ours].is_some());
 }
 
 /// "Whenever another creature you control enters, you gain 1 life": the
 /// source's own entry and an opposing creature's entry gain nothing.
-fn gains_life_when_another_creature_enters(name: &str) {
-    use support::{
+pub fn gains_life_when_another_creature_enters(name: &str) {
+    use crate::{
         game::five_color_setup,
         inspect::library_card,
         play::{enter_and_settle, move_and_settle},
@@ -635,19 +333,19 @@ fn gains_life_when_another_creature_enters(name: &str) {
 
 /// `name` is ready to attack alone, beside an idle Gray Ogre of each player;
 /// the attack trigger resolves before blockers.
-fn attack_and_resolve(
+pub fn attack_and_resolve(
     name: &str,
 ) -> (
-    support::game::Scenario,
+    Scenario,
     managym::state::game_object::PermanentId,
     managym::state::game_object::PermanentId,
     managym::state::game_object::PermanentId,
 ) {
-    use managym::flow::turn::StepKind;
-    use support::{
+    use crate::{
         game::{clear_summoning_sickness, five_color_setup},
         play::{attack_with, settle},
     };
+    use managym::flow::turn::StepKind;
     let mut s = five_color_setup(&[name, "Gray Ogre"]);
     let source = s.force_permanent_on_battlefield(0, name);
     let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -663,7 +361,7 @@ fn attack_and_resolve(
 /// "Whenever this creature attacks, [scope] creatures you control get +1/+1
 /// until end of turn": the bonus reaches the controller's creatures named by
 /// the scope, never the opponent's, and ends at cleanup.
-fn attack_pumps_the_team(name: &str, printed: (i32, i32), includes_self: bool) {
+pub fn attack_pumps_the_team(name: &str, printed: (i32, i32), includes_self: bool) {
     use managym::flow::turn::StepKind;
     let (mut s, source, ally, enemy) = attack_and_resolve(name);
     let bonus = i32::from(includes_self);
@@ -681,8 +379,8 @@ fn attack_pumps_the_team(name: &str, printed: (i32, i32), includes_self: bool) {
 /// Walk the active player's attack declaration, declaring only `attackers`
 /// (or the one offered choice), and return each asked creature with the
 /// attack values it was offered.
-fn walk_attack_declaration(
-    s: &mut support::game::Scenario,
+pub fn walk_attack_declaration(
+    s: &mut Scenario,
     attackers: &[managym::state::game_object::PermanentId],
 ) -> Vec<(managym::state::game_object::PermanentId, Vec<bool>)> {
     use managym::agent::action::{Action, ActionSpaceKind};
@@ -716,8 +414,8 @@ fn walk_attack_declaration(
 
 /// Walk the defending player's block declaration, declining every block,
 /// and return each asked blocker with the attackers it was offered.
-fn walk_block_declaration(
-    s: &mut support::game::Scenario,
+pub fn walk_block_declaration(
+    s: &mut Scenario,
 ) -> Vec<(
     managym::state::game_object::PermanentId,
     Vec<managym::state::game_object::PermanentId>,
@@ -758,10 +456,7 @@ fn walk_block_declaration(
 
 /// Makes the permanent a planeswalker: the catalog defines none, so target
 /// legality is checked on a constructed one.
-fn make_planeswalker(
-    s: &mut support::game::Scenario,
-    id: managym::state::game_object::PermanentId,
-) {
+pub fn make_planeswalker(s: &mut Scenario, id: managym::state::game_object::PermanentId) {
     use managym::state::card::{CardType, CardTypes};
     let object = s.game().state.permanents[id].as_ref().unwrap().object;
     s.game_mut().state[object].types = CardTypes::new([CardType::Planeswalker]);
@@ -771,20 +466,20 @@ fn make_planeswalker(
 /// artifact creature that attacks each combat) leaves exactly `name`, the
 /// creature type `subtype`, `colors`, base 1/1 and no abilities; moving the
 /// Aura away restores the printed values.
-fn assert_sets_juggernaut_characteristics(
+pub fn assert_sets_juggernaut_characteristics(
     aura: &str,
     name: &str,
     subtype: &str,
     colors: &[managym::state::mana::Color],
 ) {
-    use managym::{
-        agent::action::ActionSpaceKind,
-        state::{card::CardType, game_object::Target, zone::ZoneType},
-    };
-    use support::{
+    use crate::{
         game::{five_color_setup, move_card},
         inspect::permanent_named,
         play::{cast, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{card::CardType, game_object::Target, zone::ZoneType},
     };
     let mut s = five_color_setup(&[aura, "Juggernaut"]);
     let juggernaut = s.force_permanent_on_battlefield(1, "Juggernaut");
@@ -810,7 +505,7 @@ fn assert_sets_juggernaut_characteristics(
     );
 
     let attached = permanent_named(&s, aura);
-    let card = support::inspect::card_of(&s, attached);
+    let card = crate::inspect::card_of(&s, attached);
     move_card(&mut s, card, ZoneType::Graveyard);
     let restored = s.game().characteristics(juggernaut);
     assert_eq!(restored.name, printed.name);
@@ -821,10 +516,10 @@ fn assert_sets_juggernaut_characteristics(
     assert_eq!(restored.static_abilities, printed.static_abilities);
 }
 
-fn assert_optional_revealed_search(name: &str, eligible: &[&str], excluded: &[&str]) {
-    use crate::support::game::{five_color_setup, put_onto_battlefield};
-    use crate::support::inspect::{library, offered_cards, zone_of};
-    use crate::support::play::{choose_mode, fork_selecting, pass_until, settle};
+pub fn assert_optional_revealed_search(name: &str, eligible: &[&str], excluded: &[&str]) {
+    use crate::game::{five_color_setup, put_onto_battlefield};
+    use crate::inspect::{library, offered_cards, zone_of};
+    use crate::play::{choose_mode, fork_selecting, pass_until, settle};
     use managym::agent::action::ActionSpaceKind;
     use managym::flow::event::GameEvent;
     use managym::state::game_object::PlayerId;
@@ -884,10 +579,10 @@ fn assert_optional_revealed_search(name: &str, eligible: &[&str], excluded: &[&s
     assert_eq!(shuffled, order);
 }
 
-fn assert_required_library_search(name: &str, destination: managym::state::zone::ZoneType) {
-    use crate::support::game::{five_color_setup, put_onto_battlefield};
-    use crate::support::inspect::{has_action, library, library_card, offered_cards, zone_of};
-    use crate::support::play::{fork_selecting, pass_until, settle};
+pub fn assert_required_library_search(name: &str, destination: managym::state::zone::ZoneType) {
+    use crate::game::{five_color_setup, put_onto_battlefield};
+    use crate::inspect::{has_action, library, library_card, offered_cards, zone_of};
+    use crate::play::{fork_selecting, pass_until, settle};
     use managym::agent::action::{Action, ActionSpaceKind};
     use managym::flow::event::GameEvent;
     use managym::state::game_object::PlayerId;
@@ -918,18 +613,18 @@ fn assert_required_library_search(name: &str, destination: managym::state::zone:
     }
 }
 
-fn assert_revealed_discard(spell: &str, eligible: &[&str]) {
+pub fn assert_revealed_discard(spell: &str, eligible: &[&str]) {
+    use crate::{
+        game::{five_color_setup, move_from_library},
+        inspect::{offered_cards, zone_of},
+        play::{cast, fork_selecting, pass_until, settle, spend_colorless},
+    };
     use managym::{
         agent::action::ActionSpaceKind,
         state::{
             game_object::{PlayerId, Target},
             zone::ZoneType,
         },
-    };
-    use support::{
-        game::{five_color_setup, move_from_library},
-        inspect::{offered_cards, zone_of},
-        play::{cast, fork_selecting, pass_until, settle, spend_colorless},
     };
 
     let mut s = five_color_setup(&[spell, "Gray Ogre", "Lightning Bolt", "Giant Growth"]);
@@ -975,18 +670,18 @@ fn assert_revealed_discard(spell: &str, eligible: &[&str]) {
 /// permanent is exiled if it would die this turn (CR 614.1a): from lethal
 /// damage, from a planeswalker's zero loyalty, and from a later sacrifice. A
 /// survivor's replacement ends in the cleanup step (CR 514.2).
-fn assert_damage_exiles_creature_or_planeswalker(name: &str, damage: i32) {
-    use managym::{
-        flow::turn::StepKind,
-        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
-    };
-    use support::{
+pub fn assert_damage_exiles_creature_or_planeswalker(name: &str, damage: i32) {
+    use crate::{
         game::{five_color_setup, move_card, set_counters},
         inspect::{card_of, permanent_of, zone_of},
         play::{cast, settle},
     };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
     let setup = || five_color_setup(&[name, "Gray Ogre", "Wall of Stone", "Blasphemous Edict"]);
-    let strike = |s: &mut support::game::Scenario, victim| {
+    let strike = |s: &mut Scenario, victim| {
         s.set_player_mana_pool(0, "1R");
         cast(s, name);
         assert!(s.choose_target(Target::Permanent(victim)));
@@ -1018,7 +713,7 @@ fn assert_damage_exiles_creature_or_planeswalker(name: &str, damage: i32) {
     let wall = s.force_permanent_on_battlefield(1, "Wall of Stone");
     let card = card_of(&s, wall);
     strike(&mut s, wall);
-    assert_eq!(support::inspect::permanent(&s, wall).damage, damage);
+    assert_eq!(crate::inspect::permanent(&s, wall).damage, damage);
     assert!(s.game().exiled_if_it_would_die(wall));
     s.set_player_mana_pool(0, "3BB");
     cast(&mut s, "Blasphemous Edict");
@@ -1047,7 +742,14 @@ fn assert_damage_exiles_creature_or_planeswalker(name: &str, damage: i32) {
 
 /// Both Clerics share a graveyard and a competing restricted spend. Only
 /// their second legal target and their kicker price differ.
-fn check_kicked_return(name: &str, mana: &str, second_target: &str, excluded: &str) {
+pub fn check_kicked_return(name: &str, mana: &str, second_target: &str, excluded: &str) {
+    use crate::{
+        game::{five_color_unfunded_setup, move_card, move_from_library},
+        inspect::{offered_targets, permanent_of, top_spell, zone_of},
+        play::{
+            cast, cast_card, command, pass_until, resolve_top, settle, spend_colorless, spend_named,
+        },
+    };
     use managym::{
         agent::{
             action::{Action, ActionSpaceKind},
@@ -1057,13 +759,6 @@ fn check_kicked_return(name: &str, mana: &str, second_target: &str, excluded: &s
             game_object::{PlayerId, Target},
             mana::{Color, Mana, ManaRestriction},
             zone::ZoneType,
-        },
-    };
-    use support::{
-        game::{five_color_unfunded_setup, move_card, move_from_library},
-        inspect::{offered_targets, permanent_of, top_spell, zone_of},
-        play::{
-            cast, cast_card, command, pass_until, resolve_top, settle, spend_colorless, spend_named,
         },
     };
 
@@ -1166,20 +861,20 @@ fn check_kicked_return(name: &str, mana: &str, second_target: &str, excluded: &s
 
 /// The objects in both graveyards after a mass return resolves, followed to
 /// their current appearances.
-struct GraveyardReturn {
-    momo: ObjectId,
-    sailor: ObjectId,
-    drake: ObjectId,
-    bolt: ObjectId,
-    their_sailor: ObjectId,
+pub struct GraveyardReturn {
+    pub momo: ObjectId,
+    pub sailor: ObjectId,
+    pub drake: ObjectId,
+    pub bolt: ObjectId,
+    pub their_sailor: ObjectId,
 }
 
 /// Cast `spell` over two graveyards: the caster's Momo, Spectral Sailor
 /// (mana value 1, flying), Wind Drake (mana value 3, flying) and Lightning
 /// Bolt, and the opponent's Spectral Sailor. Momo triggers once for each
 /// other flier entering under its controller's control together with it.
-fn return_from_two_graveyards(spell: &str) -> (Scenario, GraveyardReturn) {
-    use support::{
+pub fn return_from_two_graveyards(spell: &str) -> (Scenario, GraveyardReturn) {
+    use crate::{
         game::{five_color_setup, plant_in_graveyard},
         inspect::now,
         play::{cast, settle, spend_colorless},
@@ -1207,4 +902,109 @@ fn return_from_two_graveyards(spell: &str) -> (Scenario, GraveyardReturn) {
         their_sailor: now(&s, their_sailor),
     };
     (s, moved)
+}
+
+/// Check that each prepared source creates its own castable inset in exile.
+pub fn cast_prepared_insets(cards: &[(&str, &str)]) {
+    use crate::{
+        game::{enter_battlefield, five_color_setup, plant_in_graveyard},
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    for &(source, spell) in cards {
+        let mut s = five_color_setup(&[source, "Gray Ogre", "Jungle Hollow"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Jungle Hollow");
+        enter_battlefield(&mut s, source);
+        settle(&mut s);
+        let copy = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, PlayerId(0))
+            .iter()
+            .find(|id| s.game().state[**id].name == spell)
+            .copied()
+            .expect(source);
+        assert!(
+            castable(&mut s, copy),
+            "{source}: {spell} should be castable"
+        );
+        let life = s.life(0);
+        let opponent_life = s.life(1);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let library = s.zone_size(0, ZoneType::Library);
+        cast_card(&mut s, copy);
+        settle(&mut s);
+        match spell {
+            "Seed Suture" | "Have a Bite" => s.assert_life(0, life + 1),
+            "Vicious Verse" => s.assert_life(1, opponent_life - 1),
+            "Vibrant Idea" => s.assert_zone_size(0, ZoneType::Hand, hand + 2),
+            "Rejoinder" | "Raise Dead" => s.assert_zone_size(0, ZoneType::Hand, hand + 1),
+            "Omit Variables" => s.assert_zone_size(0, ZoneType::Library, library - 3),
+            "Bind to Life" => s.assert_zone_size(0, ZoneType::Library, library - 7),
+            "Careful Study" => {
+                s.assert_zone_size(0, ZoneType::Library, library - 2);
+                s.assert_zone_size(0, ZoneType::Hand, hand);
+            }
+            "Rocket Volley" => assert!(s
+                .battlefield_permanents_named(0, "Jungle Hollow")
+                .is_empty()),
+            "Aqueous Aria" | "Craft with Pride" | "Soul Tether" | "Peer Review"
+            | "Awaken the Ages" => {
+                let (token, count) = match spell {
+                    "Aqueous Aria" => ("Elemental", 1),
+                    "Craft with Pride" => ("Treasure", 1),
+                    "Soul Tether" => ("Heartwood", 1),
+                    "Peer Review" => ("Cadet", 1),
+                    _ => ("Spirit", 2),
+                };
+                assert_eq!(
+                    s.battlefield_permanents_named(0, token).len(),
+                    count,
+                    "{spell}"
+                );
+            }
+            _ => {}
+        }
+        assert!(
+            !s.game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Exile, PlayerId(0))
+                .contains(copy),
+            "{source} retained its spent copy"
+        );
+    }
+}
+
+/// Check raid in both viewers' observations and encoded rows.
+pub fn assert_raid(s: &Scenario, attacker: Option<usize>) {
+    use managym::{
+        agent::{
+            observation::Observation, observation_encoder::ObservationEncoderConfig,
+            observation_layout::player::ATTACKED, observation_rows::InputRows,
+        },
+        state::game_object::PlayerId,
+    };
+    for viewer in 0..2 {
+        let obs = Observation::for_player(s.game(), PlayerId(viewer));
+        let encoded = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
+        assert_eq!(
+            encoded.row("agent_player", 0)[ATTACKED],
+            f32::from(attacker == Some(viewer))
+        );
+        assert_eq!(
+            encoded.row("opponent_player", 0)[ATTACKED],
+            f32::from(attacker == Some(1 - viewer))
+        );
+        assert_eq!(obs.agent.turn_history.attacked, attacker == Some(viewer));
+        assert_eq!(
+            obs.opponent.turn_history.attacked,
+            attacker == Some(1 - viewer)
+        );
+    }
 }

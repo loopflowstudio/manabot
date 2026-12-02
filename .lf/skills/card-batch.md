@@ -42,8 +42,10 @@ when the batch extends a split rules vocabulary or edits a cramped owner.
    build order, riskiest primitive first.
 4. Read the same engines' regression and edge-case tests. Turn relevant cases
    into planned directed Rust tests using managym's fixtures and record the
-   source scenario and expected rules outcome. Give each slice its focused
-   `cargo test` filter, the interactions that show its cards working together,
+   source scenario and expected rules outcome. Give each slice the
+   [card test roots](../../managym/cards/tests/cards/README.md) for its changed
+   set files, any focused engine or state test filters, the interactions that
+   show its cards working together,
    and any native, Python, LLM-text or learning-token surfaces it changes.
    Preserve complete offers, replay and fork identity, viewer privacy and
    frozen input versions.
