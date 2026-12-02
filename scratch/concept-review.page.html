@@ -1,19 +1,20 @@
-<h1>Does the engine say “choose one or more” the way a player does?</h1>
+<h1>At priority, does Scene say what you are responding to?</h1>
 
-<p>Area reviewed: <strong>a modal choice, from the printed card through casting, the stack, resolution and the policy's offers</strong>, together with the first Scene slice that scores an offer. The branch since <code>037af29bc</code> adds Sublime Epiphany, a copy-resolution fix and a private Scene path for pooled-mana spending. I took the modal choice as the whole because the plan's next step (target arrows) is built on it, and because the same shape already sits on a TLA card in the hero recipes.</p>
+<p>Area reviewed: <strong>the Scene a policy reads at one decision, as built since the last review</strong> (<code>9f1109776</code>): native rows, the prompt, target arrows and role-tagged offers (<code>managym/src/scene/</code>), their host preparation and Torch model, the shared printed-modes rule they stand on, and the held-out binding probe that sent the work back here. I took the whole decision view, not only the probe, because the probe's miss is a statement about what the prompt and the offers name.</p>
 
-<p><strong>Verdict: the Scene payment slice lines up with what a player sees. The modal model does not, and it is this work.</strong> The engine has one idea, “choose some of these modes”, under two representations. Triggered abilities store each mode once with a count rule. Spells store one alternative per <em>subset</em>. Epiphany made the second one visible, but it was already on <code>main</code> in Azula Always Lies. Fix it before the target arrows are built, because the arrow's meaning (“this target is used by <em>that</em> mode”) needs a mode to have an identity.</p>
+<p><strong>Verdict: the modes rule and the target arrow now line up with what a player sees. The priority decision does not.</strong> A player with priority looks at the item on top of the stack and decides whether to let it resolve. In Scene the priority prompt is a bare word and <em>Pass</em> names nothing, so the item being responded to reaches the decision only if one attention hop happens to learn to fetch it. On the probe that hop learned on three of four seeds and never started on the fourth, the one the report used. Naming the top item got that seed off its plateau; it did not make held-out accuracy uniform (64/80 on one seed). So two things are this work: say what is being responded to, and judge the criterion over seeds. The Task's goal is to "learn reliably and not get stuck".</p>
 
 <h2>One interaction, walked</h2>
-<p>A player casts Sublime Epiphany wanting to bounce their Gray Ogre and copy their Hill Giant.</p>
+<p>The opponent's Hill Giant attacks. You cast Azula Always Lies: −1/−1 on one creature, a +1/+1 counter on the other. You keep priority holding Counterspell and Unsummon.</p>
 <table>
-<thead><tr><th>Step</th><th>What the player does on Arena</th><th>What the engine and policy do today</th></tr></thead>
+<thead><tr><th>Step</th><th>What a player sees on Arena</th><th>What Scene gives the policy</th><th>Match</th></tr></thead>
 <tbody>
-<tr><td>Choose modes</td><td>Sees five lines. Ticks the third and fourth. Submits.</td><td>Sees 31 offers. Picks offer 11, the subset <code data-no-check>0b01100</code> minus one. Each offer's meaning is a concatenation of up to five clauses.</td></tr>
-<tr><td>Choose targets</td><td>For “return target nonland permanent”, clicks the Ogre. For “copy target creature you control”, clicks the Giant.</td><td>Targets bind to positions 0 and 1 of the flattened subset. Which printed mode a position belongs to is recoverable only through the subset number.</td></tr>
-<tr><td>On the stack</td><td>The opponent sees the spell with modes three and four highlighted and an arrow to each creature.</td><td><code>Spell.mode = Some(11)</code>. The printed program contains the bounce clause 16 times.</td></tr>
-<tr><td>Failure: the Giant is exiled in response</td><td>The Ogre still returns. No token.</td><td>Correct, and tested.</td></tr>
-<tr><td>Recovery: replay the recorded game</td><td>Same choices, same result.</td><td>The replay stores action index 11. It keeps working only while the subset enumeration order never changes.</td></tr>
+<tr><td>Choose modes</td><td>Two bullets, tick each, submit.</td><td>One offer per remaining printed bullet with that bullet's program, plus Finish.</td><td>Yes</td></tr>
+<tr><td>Choose each target</td><td>The bullet being targeted is highlighted; creatures light up.</td><td>The prompt's text is the consuming bullet; each offer focuses a creature row.</td><td>Yes</td></tr>
+<tr><td>Spell on the stack</td><td>Two arrows, each from a bullet to its creature.</td><td>Two arrows, each carrying its bullet's program and local operand, delivered to both ends before attention.</td><td>Yes</td></tr>
+<tr><td>Priority: respond or let it resolve?</td><td>The top stack item is enlarged with its arrows. The button reads "Resolve".</td><td>Prompt <code>Scene::Priority</code> with no text and no <code>about</code>. <em>Pass</em> has no focus. <em>Cast Counterspell</em> focuses the card in hand.</td><td><b>No</b></td></tr>
+<tr><td>Failure: one arrow's creature leaves in response</td><td>The arrow now points at a card in a graveyard.</td><td>A last-known <code>Card</code> row is made for the departed target, or the <code>Graveyard</code> row is reused.</td><td>Yes</td></tr>
+<tr><td>Recovery: the same decision, rows and offers stored in another order</td><td>Nothing changes.</td><td>Scores permute with offers; the chosen native action is unchanged (tested).</td><td>Yes</td></tr>
 </tbody>
 </table>
 
@@ -21,88 +22,110 @@
 <table>
 <thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th></tr></thead>
 <tbody>
-<tr><td>A printed mode: one bullet on the card</td><td>Triggers: one entry of <code>TriggerModes.modes</code>. Spells: no owner. A bullet is whatever clause happens to recur across the entries of <code>Modal.modes</code>.</td><td><b>No.</b> One idea, two representations; in the spell one, the idea has no identity.</td></tr>
-<tr><td>“Choose one / one or both / one or more / up to X”</td><td>Triggers: <code>min</code> and <code>up_to</code>. Spells: the count rule is expanded by hand into the list.</td><td><b>No.</b> A rule the person reads is absent from the spell's data.</td></tr>
-<tr><td>The modes chosen for this spell or ability</td><td><code>StackTrigger.chosen_modes: Vec&lt;usize&gt;</code> beside <code>Spell.mode: Option&lt;usize&gt;</code></td><td><b>No.</b> Two names and two shapes for one fact.</td></tr>
-<tr><td>Ticking a mode</td><td>Triggers: <code>ChooseMode</code> per mode, <code>Decline</code> to stop. Spells: one <code>ChooseMode</code> whose number is a subset.</td><td><b>No.</b> One action name for two meanings.</td></tr>
-<tr><td>“This target is for that mode”</td><td><code>target_req_indices</code> into the flattened chosen program</td><td><b>Partly.</b> Resolution is right. The mode is not named, so Scene's arrow has nothing stable to point at.</td></tr>
-<tr><td>Bounce a creature, then copy it as it last was</td><td><code>CreateTokenCopy</code> over a target reads the departed permanent's last known form</td><td><b>Yes.</b> The fix removes a precondition.</td></tr>
-<tr><td>Which mana to spend and what it leaves owed</td><td>Scene offer: the unit and the remaining cost, from <code>mana_spend_choices</code></td><td><b>Yes.</b> Same source as the label a person reads.</td></tr>
-<tr><td>What is being paid for</td><td><code>pips</code> writes <code>SpendingContext::Resolving</code> whatever the payment is for</td><td><b>No</b>, small. A constant that states something untrue.</td></tr>
-<tr><td>A scene: things on the table, a prompt, buttons</td><td><code>Scene { players, pools, cost, spends }</code>, mirrored by <code>_NativeScene</code>, a Python <code>Scene</code> and <code>SceneInput</code></td><td><b>Partly.</b> Right for one decision. The type is named for the whole and shaped for payment.</td></tr>
+<tr><td>A printed mode, and "choose one or both"</td><td><code>Modes</code> shared by spells and triggers; <code>chosen_modes</code> on both; printed-order picks in <code>flow/modes.rs</code></td><td><b>Yes.</b> The last review's main finding is closed.</td></tr>
+<tr><td>"This target is for that bullet"</td><td><code>TargetArrow { source, target, instruction, operand }</code></td><td><b>Yes.</b> Stored once, read at both ends.</td></tr>
+<tr><td>What I am responding to</td><td>Nothing. <code>about</code> is set for announcements, payments and piles, never at priority.</td><td><b>No.</b> The biggest mismatch, below.</td></tr>
+<tr><td>Passing: "this resolves", or "the step ends"</td><td><code>Role::Pass</code> with an empty program and no focus</td><td><b>No.</b> An offer whose consequence is not stated, against the plan's own rule that every offer carries the public meaning of its choice.</td></tr>
+<tr><td>My hand, always in view</td><td>A <code>Card</code> row exists only when an offer names the card</td><td><b>No.</b> The set of rows is a function of the legal actions. An uncastable Counterspell is invisible to the value head.</td></tr>
+<tr><td>An attacking creature</td><td><code>values[4]</code>, tapped</td><td><b>No.</b> The probe reads "attacker" as "tapped". A vigilant attacker or a tapped non-attacker breaks it.</td></tr>
+<tr><td>A player, a permanent, a spell: different things with different facts</td><td>One <code>values: [i32; 10]</code> whose slot 6 is "is the viewer", "viewer controls" or "viewer is the controller of this pending item" by row kind; the schema is a comment</td><td><b>No.</b> One name for three ideas. The plan already says typed columns per row kind.</td></tr>
+<tr><td>A kind of thing, a kind of question, a kind of button</td><td>One <code>Role</code> enum for all three; <code>Target</code> is both a prompt and an offer role; a row's text is an <code>Operand</code>; <code>Graveyard</code> is a zone used as a kind beside <code>Card</code></td><td><b>Partly.</b> Works; the names hide which vocabulary a word belongs to.</td></tr>
+<tr><td>Which mana to spend, which pile to take</td><td>Offer operands from the legal-action producer's own values</td><td><b>Yes.</b></td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: a mode has no identity in a spell</h2>
+<h2>The biggest mismatch: the priority prompt names nothing</h2>
+
+<p>The probe's report left open "whether training learned the tapped-creature binding in that row and whether the priority scorer could read it". I ran the committed experiment again, unchanged, and added training-set accuracy and a second arm in which the prepared input's <code>about</code> index points at the top stack row. No repository file was changed; the script lived outside the checkout. 600 steps, width 64, one CPU thread, USD 0.</p>
+
+<table>
+<thead><tr><th>Seed</th><th>Input</th><th>Priority, training boards</th><th>Priority, held-out boards</th><th>Target, held-out</th></tr></thead>
+<tbody>
+<tr><td>609</td><td>as built</td><td>112/224</td><td>40/80</td><td>80/80</td></tr>
+<tr><td>609</td><td>prompt <code>about</code> = top stack item</td><td>224/224</td><td>76/80</td><td>80/80</td></tr>
+<tr><td>611</td><td>as built</td><td>224/224</td><td>80/80</td><td>80/80</td></tr>
+<tr><td>611</td><td>prompt <code>about</code> = top stack item</td><td>224/224</td><td>80/80</td><td>80/80</td></tr>
+<tr><td>612</td><td>as built</td><td>224/224</td><td>80/80</td><td>80/80</td></tr>
+<tr><td>612</td><td>prompt <code>about</code> = top stack item</td><td>224/224</td><td>80/80</td><td>80/80</td></tr>
+<tr><td>613</td><td>as built</td><td>224/224</td><td>76/80</td><td>80/80</td></tr>
+<tr><td>613</td><td>prompt <code>about</code> = top stack item</td><td>224/224</td><td>64/80</td><td>80/80</td></tr>
+<tr><td>609</td><td>Pass offer focuses the top stack item</td><td>224/224</td><td>76/80</td><td>80/80</td></tr>
+<tr><td>611</td><td>Pass offer focuses the top stack item</td><td>224/224</td><td>80/80</td><td>80/80</td></tr>
+</tbody>
+</table>
+
+<p>What this shows, and what it does not:</p>
+<ul>
+<li>The miss in the report is <strong>optimization, not generalization and not a missing input</strong>. Seed 609 is at chance on its own training boards; seeds 611, 612 and 613 fit the same input completely.</li>
+<li>With the top item named, all four seeds fit training. Held-out is 76, 80, 80 and 64 of 80, against 40, 80, 80 and 76 as built. It removes the stall and is not a generalization gain: seed 613 is worse with it, and neither arm clears 95% on every seed.</li>
+<li>Putting the same join on the Pass offer instead of the prompt gave the same numbers on the two seeds tried.</li>
+<li>The label is a pure conjunction (first mode × tapped creature), balanced against every single fact, so a policy that must discover the route "prompt attends to the spell, whose row holds the pairing" gets no gradient until both halves exist. A direct path avoids waiting for that.</li>
+<li>These runs reuse the report's held-out printings and are few. They diagnose; they are not the done-when claim. The plan's rule stands: a new claim after changing the model needs fresh held-out printings and a committed prediction.</li>
+</ul>
 
 <lf-component name="before-after">
 <div slot="before">
-<h3>Today: subsets written out</h3>
-<lf-diff path="managym/cards/src/m21.rs" lines="69-80"></lf-diff>
-<p>Five bullets become 31 alternatives and 80 clause copies; the catalog row is 2,892 tokens where the next longest program is 617 (measured in the plan). The test has to spell a bitmask as an action number:</p>
-<lf-diff path="managym/cards/tests/cards/m21.rs" lines="389-392"></lf-diff>
-<p>The same construction, by hand, on a TLA Lesson already on <code>main</code>:</p>
-<lf-file path="managym/cards/src/tla.rs" lines="1338-1348"></lf-file>
+<h3>Today</h3>
+<lf-diff path="managym/src/scene/offers.rs" lines="287-291"></lf-diff>
+<p>The prompt row is one role word and zeros. The scorer reads Counterspell-or-pass from that row after attention:</p>
+<lf-diff path="manabot/backends/torch/scene_policy.py" lines="69-79"></lf-diff>
 </div>
 <div slot="after">
-<h3>Proposed: what triggers already do</h3>
-<lf-file path="managym/state/src/ability.rs" lines="2193-2212"></lf-file>
-<p>Proposed, not built. One rules type for both: each mode stored once, with <code>min</code>, <code>up_to</code> and <code>unchosen</code>. A spell records <code>chosen_modes</code> exactly as a stacked trigger does. Casting offers one <code>ChooseMode</code> per legal remaining mode plus <code>Decline</code> once the minimum is met, which is the trigger path in <code>flow/triggers.rs</code> moved to where both can call it. Epiphany is five modes with <code>min: 1, up_to: 5</code>. Azula Always Lies is two modes with <code>min: 1, up_to: 2</code>.</p>
-<p>For Scene: a mode offer's operand is one bullet's program. A target arrow's <code>text_ref</code> is its mode's program and <code>operand</code> is the target's place inside it. Both fall out of the engine's own record instead of being reconstructed from a subset number.</p>
+<h3>Proposed (not built)</h3>
+<p>At priority with a non-empty stack, the prompt is <em>about</em> the item that resolves if everyone passes, the same <code>about</code> join that announcements and payments already set. With an empty stack there is nothing to name and it stays <code>None</code>. No new field, word or model parameter; <code>ScenePolicy.about</code> already reads it.</p>
+<p>The row it points at already carries each arrow's bullet joined to its target, so the pairing reaches the decision in one step instead of through learned attention.</p>
+<p>Lower stack items still arrive through attention. That path stays; it is no longer the only one for the item a player is actually looking at.</p>
 </div>
 </lf-component>
 
 <p><strong>Tested against three cases.</strong></p>
 <ul>
-<li><em>Normal.</em> Bounce Ogre, copy Giant: two mode picks, done, two targets. Swapping the targets swaps the outcomes; the existing directed test stays the oracle with its bitmask replaced by two picks.</li>
-<li><em>Failure.</em> Only one creature exists and the player wants both creature modes: both stay legal, the same creature is targeted twice, and the copy is made from its last known form. Already covered. A mode with no legal target is not offered; the trigger path's “chosen plus legal is less than the minimum” check carries over.</li>
-<li><em>Recovery.</em> A recorded game that cast Azula Always Lies replays with different action indices after this change. That is a change on purpose and it cannot be hidden: action-index replays and Academy fixtures that include the card need refreshing, and its catalog tokens move, so the pinned pilot needs a declared break.</li>
+<li><em>Normal.</em> Azula or Epiphany on top, Counterspell in hand: the table above. Every seed fits; held-out with five unseen creatures still varies by seed.</li>
+<li><em>Failure.</em> Two items, and the decision turns on the lower one (the existing Bumi-under-Opt fixture). <code>about</code> names Opt; Bumi's trigger still depends on attention. The proposal does not fix this case and should not claim to. Done-when 3 must keep varying the lower item, scored over several seeds.</li>
+<li><em>Recovery.</em> The top item resolves and priority returns: <code>about</code> moves to the next item or to nothing. It is derived from the stack at projection, so there is no state to keep in step.</li>
 </ul>
 
-<p><strong>Counterexamples kept.</strong></p>
-<ul>
-<li>Subsets do not scale: a seven-mode “one or more” is 127 offers against the pilot's 64 policy slots, where first-legal truncation would silently remove real choices. Sequential picks stay at modes plus one.</li>
-<li>Sequential picks create several orders for one set (third then fourth, or fourth then third). Triggers allow this today. Offering only modes later in printed order than the last pick gives each set exactly one path; see question 2.</li>
-<li>Content interning does not rescue the subset form. Equal clause text would share an embedding, but the 31 offers would still each be a different long program, and the stacked spell would still not say which bullets were chosen.</li>
-</ul>
+<p><strong>Counterexample kept.</strong> The opponent's view: with a hidden-information spell on top (a face-down or privately targeted item), <code>about</code> points at the same public pending row the viewer already has. It adds a join, never content, so the viewer-pair test must keep passing unchanged.</p>
 
-<p><em>Passed over:</em> adding the new rule for Epiphany only and leaving Azula as three alternatives. It is the smaller diff and breaks no replay, but it keeps both representations, and Azula is the case training games actually contain.</p>
+<p><em>Passed over:</em> a row per binding inside attention (costs tokens on every targeted item, and seed 611 shows the current message already carries the pairing); a deeper stack or pairwise attention bias (may also help, but answers "can it learn to look" rather than "is it told what it is looking at").</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="Store each printed mode once, for spells as for triggers" recommendation="Fix here">
-<p>One modes rule (modes, <code>min</code>, <code>up_to</code>, <code>unchosen</code>) shared by <code>Effect::Modal</code> at spell level and <code>Effect::TriggerModes</code>; <code>Spell.mode</code> becomes <code>chosen_modes</code>; one selection routine serves casting and trigger placement. Convert Sublime Epiphany and Azula Always Lies; a resolution-time <code>Modal</code> inside an ability keeps its single choice. Surfaces to finish in the same change: <code>spell_modes</code>, <code>spell_effects_for_mode</code>, <code>target_requirements_for_mode</code> and their 19 call sites, <code>legal_spell_modes</code>, spell copies, the mode labels in <code>flow/action.rs</code>, the decision surface, <code>continuation.rs</code> and <code>effect_execution.rs</code> projections, the token catalog, and v16 serialization of <code>Spell</code>. Not reversible quietly once recordings exist with the new offer sequence, so do it before any Scene checkpoint or capture.</p>
+<lf-component name="decision" id="f1" title="At priority, point the prompt at the item that resolves next" recommendation="Fix here">
+<p>Set <code>scene.about</code> to the top stack row in the priority arm. Then re-run the binding probe as a new prediction on fresh held-out printings. This is the "diagnose which stage lost the signal" step the plan asked for before widening coverage. Expect it to end the stall, not to settle held-out accuracy: the 64/80 seed says eight training creatures may be too few to generalize a conjunction over card identity, which is a question about the probe's size as much as about Scene.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Run the mode-to-target swap on Azula Always Lies as well" recommendation="Fix here">
-<p>“Target creature gets -1/-1” and “put a +1/+1 counter on target creature” have identical target requirements, which is the exact case where eligibility text cannot tell the two arrows apart. It is a TLA common in the trophy pool, so the probe's result speaks about games the comparison actually plays. Epiphany stays as the wider case (five modes, three target kinds, same-creature double target). Bumi stays for composition. This changes confirm item 3 from “Epiphany carries the swap” to “Azula and Epiphany carry it”.</p>
+<lf-component name="decision" id="f2" title="Judge a learning criterion over seeds, with training accuracy beside held-out" recommendation="Fix here">
+<p>One initialization turned an optimizer plateau into "Scene cannot read this at priority". Report each cell for at least five seeds and print training accuracy next to held-out and blanked, so the three outcomes separate: input missing (blank equals intact everywhere), not optimized (training at chance), not generalized (training high, held-out low). The Task's goal names reliability; a criterion met on one seed does not measure it.</p>
+<lf-diff path="experiments/scene_mode_binding.py" lines="169-173"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Give Scene a generic offer and prompt when the second decision arrives" recommendation="Fix here">
-<p><code>Scene</code> has payment's fields at top level and the scorer is wired to a pair of programs. Adding mode choice the same way would add fields and a second scorer input shape. In the slice that adds it, make the native type what the plan describes: rows, one prompt program, and <code>offers</code> as a list of operand programs with roles, so a new decision is a new match arm. Read the native object directly in <code>prepare</code> and drop the Python mirror <code>Scene</code>/<code>Spend</code> and the <code>_NativeScene</code> protocol; three descriptions of one record are two too many. Nothing to change before then.</p>
-<lf-diff path="managym/src/scene/mod.rs" lines="15-23"></lf-diff>
+<lf-component name="decision" id="f3" title="Say what Pass does" recommendation="Fix here">
+<p><em>Pass</em> is the only priority offer with no operand text and no focus. On Arena it reads "Resolve" over a highlighted item, or "Next" with the step it leads to. Focusing Pass on the top item measured the same as the prompt join on two seeds, so one of the two is enough (question 1). Either way, when Pass 2 widens priority, give the empty-stack Pass its public consequence (the step it advances to, already on the prompt's turn/phase columns in the plan) rather than leaving one offer the scorer can tell apart only by its role word.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="Say what is being paid for, or say nothing" recommendation="Fix here">
-<p><code>pips</code> swaps the cost's purpose for <code>Resolving</code> to keep a spell snapshot out of the program. The purpose is public and matters: a unit restricted to Lesson spells is worth spending first exactly because this payment is for a Lesson. Until pending rows exist, omit the purpose from the program. When they do, it is the prompt's <code>about</code> arrow to the pending item, never a token.</p>
-<lf-diff path="managym/src/scene/mod.rs" lines="29-36"></lf-diff>
+<lf-component name="decision" id="f4" title="Rows come from what is visible; offers only point at them" recommendation="Fix here">
+<p><code>Projection::card</code> makes a row the first time an offer or target names an object, which is right for a departed target and wrong for a hand. Today the viewer's hand, and the opponent's hand as hidden cards, exist only as far as actions happen to be legal, so the same position has different rows tapped out and untapped. In Pass 2, allocate hand and other visible-zone rows in <code>board()</code> and keep lazy creation for last-known targets alone.</p>
+<lf-diff path="managym/src/scene/mod.rs" lines="252-264"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="Order Scene's players by the viewer it computed" recommendation="Fix here">
-<p><code>project</code> derives <code>viewer</code> from <code>decision_controller</code> and checks it against the published chooser, then orders rows with <code>players_starting_with_agent</code>, a second route to the same seat. They agree today because of the check above them. Use <code>viewer</code> for both so the “is viewer” column and the row order have one owner.</p>
+<lf-component name="decision" id="f5" title="Typed columns per row kind, including combat, before the next probe leans on them" recommendation="Fix here">
+<p>The shared ten-slot array gives slot 6 three meanings and has no attacking or blocking fact, so the probe's "attacker" is "tapped". Give players, permanents and pending items their own column sets as the plan describes, with attacking/blocking as arrows or flags, and declare each column's kind once natively as v11 does (<code>ValueLayout</code>) so the host scaling in <code>prepare</code> (<code>values[:, :4]</code>, <code>values[:, 9] /= 128</code>) stops being a second column table.</p>
+<lf-diff path="managym/src/scene/mod.rs" lines="68-75"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f6" title="Keep the last-known-form read for copies of a moved target" recommendation="Drop">
-<p>No change wanted. Reading the departed permanent's last form when an earlier clause moved it is CR 608.2h applied directly, and the response-exile case shows an illegal target still makes no token. Noted so nobody re-litigates it: it applies to every <code>CreateTokenCopy</code> over a target, which is correct.</p>
+<lf-component name="decision" id="f6" title="Three vocabularies, three enums" recommendation="Fix here">
+<p>Split <code>Role</code> into row kind, prompt kind and offer role, all still emitting <code>Scene::</code> words through the same macro, and stop typing a row's text as an <code>Operand</code>. Make zone a column so <code>Graveyard</code> and <code>Card</code> are one kind. Small, and cheapest before Pass 2 adds an arm for every <code>Decision</code>. Not reversible quietly once a Scene checkpoint records these words.</p>
+<lf-diff path="managym/src/scene/mod.rs" lines="43-46"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f7" title="Bind the Scene vocabulary by word, not by sorted row, at the first checkpoint" recommendation="Fix here">
-<p><code>program_vocabulary</code> numbers words by sorted position, so a new card renumbers rows. Harmless while nothing is saved. Pass 3 must record the (kind, value) words with the weights and rebind by them, as v11's catalog rebinding does. Listed so it is not discovered after a Scene checkpoint exists.</p>
+<lf-component name="decision" id="f7" title="The modes rule and the target arrow" recommendation="Drop">
+<p>No change wanted. One <code>Modes</code> rule, one <code>chosen_modes</code>, one selection routine, and an arrow that carries its consuming bullet. Listed so the next pass does not reopen them.</p>
 </lf-component>
 
 <h2>Questions</h2>
 <ol>
-<li>Convert Azula Always Lies in the same change as Epiphany, accepting refreshed Academy fixtures, a declared pinned-pilot break and changed action-index replays for games that cast it? <strong>Recommended: yes.</strong> (1a yes, 1b Epiphany only for now.)</li>
-<li>Should mode picks be restricted to printed order (only bullets after the last one picked), so each set has one path? <strong>Recommended: yes for spells and triggers alike</strong>; it removes equivalent decision sequences the policy would otherwise have to learn are the same. It changes trigger offers for “choose up to” cards such as Bumi. (2a yes for both, 2b spells only, 2c free order.)</li>
-<li>Should “choose one” spells also move to <code>chosen_modes</code> with one entry, or keep <code>Spell.mode</code>? <strong>Recommended: move them</strong>; one field, and the single-mode offer sequence is unchanged, so their replays keep working. (3a move, 3b keep both.)</li>
+<li>Where should the item being responded to attach at priority? <strong>Recommended: 1a.</strong> (1a the prompt's <code>about</code>; 1b the Pass offer's focus; 1c both.) Both measured alike on seeds 609 and 611; 1a reuses the join every other prompt already has.</li>
+<li>Should done-when 2 and 3 require the criterion on every one of five seeds, or on a stated majority? <strong>Recommended: every seed</strong>, since the goal is not getting stuck. (2a all five; 2b four of five; 2c keep one seed.)</li>
+<li>Should the split of <code>Role</code> and the typed columns (findings 5 and 6) land before the next probe, or with the Pass 2 widening after it? <strong>Recommended: after</strong>; finding 1 is a few lines and answers the open criterion first. (3a after; 3b before.)</li>
 </ol>
