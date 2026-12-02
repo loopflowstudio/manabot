@@ -1,3 +1,5 @@
 MTG-572 uses u100 as its first read and seed 40902 to pair the screen. The adaptive design uses a common u400 teacher schedule, an actor-only filter with an all-row scalar critic, and fresh confirmation seeds 57201 and 57202. The optional filter branch softens the global quantile. The report gives the allocation and the USD 25 total limit.
 
 The refreshed two-arm quote required a new rental. Start the control in the named L4’s available slot and keep the second arm pending while both slots are occupied.
+
+The first pair on the second L4 tests longer per-decision credit (decision-085) alongside the same policy lambda as the control applied per own turn (policy-050). Both use the PR #700 source. Keep the pre-optimization control as launched and disclose the throughput difference when matching training time.
