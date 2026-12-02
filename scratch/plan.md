@@ -79,4 +79,19 @@ none.
 - **Native / Python / v11 / LLM-text / Academy / card ledgers:** unchanged.
 - **Card test roots & handoff checks:** not applicable (no `managym/` or
   `manabot/` edits).
-- **`card-perf` stress shapes:** none (no Rust/engine/card diff; route `clean`).
+- The branch adds no cards or large-board shapes, so there was no `bench_states` workload.
+
+## Card performance check
+
+Base `8857f06e5` and candidate `3710e21c2` share the same `managym` Git tree
+(`1194104c36f5`). Both measurements used the same uninstrumented, locked
+Cargo release build. Each default workload ran once per revision on the same
+arm64 Mac, with retired instructions counted by `/usr/bin/time -l`.
+
+| Workload | Base instructions | Candidate instructions | Change | Matching behavior digest |
+| --- | ---: | ---: | ---: | --- |
+| `bench_steps`, 512 games, 119,453 steps | 36,914,946,904 | 36,903,692,242 | −0.030% | `9897414478134187774` |
+| `bench_search`, 40 decisions per seed | 632,447,698,135 | 632,387,169,026 | −0.010% | Seeds 1–3 in order: `16432375288198849020`, `12945150739141146268`, `200128212830785895` |
+
+Route `clean`. Both instruction deltas fall within the 2% budget and every
+behavior digest matched, including the full BLAKE3 search digest for each seed.
