@@ -1,97 +1,99 @@
 <h1>MTG-589 rules concept review</h1>
 
-<p>I reviewed the path from a Comprehensive Rules example to its card definition, native choices, replay, and observation. A passing card example is useful evidence only for the paths it exercises. The review compares <code>2de80de58</code> with the incorporated MTG-588 base at <code>7cb033f69</code>. The latest MTG-588 branch has additional changes to library-top identity and its own review, which should come in through the existing stacked sync.</p>
+<p>I reviewed how a published rules example becomes a real card, a native decision, and an observation people and agents can use. The review covers the full change at <code>dc4c97332</code> against the incorporated MTG-588 code at <code>f0096d010</code>. That stack includes main at <code>8a44f87b9</code>. MTG-588 has since advanced to <code>143d6edb6</code>, with changes to library concealment, mana announcements, and loyalty costs. Bring those changes in through the stacked sync before changing the shared payment code again.</p>
 
-<p>The three-status ledger and the shared rules vocabulary hold up. Three mismatches remain in the built change. Paying enough power closes crew before the player can finish choosing contributors. Copying a spell for each legal target skips the controller's choice of stack order. The observation archive reader accepts an intermediate schema and rejects the v11 schema from before this Task.</p>
+<p>Pass 5 restores the preceding v11 archive layout and gives the spell caster native control of copy order. Crew and saddle now allow additional contributors. The largest remaining mismatch is hand visibility. Telepathy makes a hand visible to the rules engine, the text agent rejects that hand, and search loses what it learned when the enchantment leaves.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
   <thead><tr><th>What a person works with</th><th>What the code owns</th><th>Match</th><th>Review</th></tr></thead>
   <tbody>
-    <tr><td>A published example and the evidence for it</td><td><code>Example { rule, n, summary }</code>, <code>Status</code>, and a registered Rust test</td><td>Yes</td><td>The ledger owns the citation and witness. The witness owns its linked ignore reason. Removing that attribute recovers coverage without updating a second status.</td></tr>
-    <tr><td>A mechanic the engine still needs</td><td><code>Status::Needs</code> slugs and the ledger query in the report</td><td>Yes</td><td>Each mechanic can be traced back to all its examples. The proposals group that evidence and can be revised independently.</td></tr>
-    <tr><td>What each player cast in the last turn taken</td><td><code>TurnCasts</code>, <code>EffectValue::SpellsCastLastTurn</code>, and seat-relative counts</td><td>Yes</td><td>The turn boundary moves the record. Both Werewolf conditions compare readings from it. The game, packed rows, Academy projection, and text all use the same counts. Search clones share the record until a cast or turn transition writes it.</td></tr>
-    <tr><td>A copy that changes the visible face, and the physical card underneath</td><td><code>CopyEffect</code>, <code>CopyException</code>, physical faces, and the pending entry event</td><td>Yes</td><td>Entry rechecks applicable replacements after a copy, and the final entry owns its counters and choices. A permanent that becomes a copy in place keeps its battlefield identity. Its physical orientation can still change and is an observation field.</td></tr>
-    <tr><td>Copy a spell with its original choices and any stated exceptions</td><td><code>CopySpell</code> and <code>copy_stack_object_with_exceptions</code></td><td>Yes</td><td>Fork keeps the selected mode with a red exception. Fling retains the sacrificed object and Dawnglow Infusion reads no spent mana from the copy.</td></tr>
-    <tr><td>Put one copy per legal target on the stack in the chosen order</td><td><code>CopyTargets::Each</code> and the loop in <code>Effect::CopySpell</code></td><td>No</td><td>The candidate iterator owns the order the copy controller should choose.</td></tr>
-    <tr><td>Reveal, search, or split a specific set of cards</td><td>Native reveal and knowledge records, named-search stop rules, scoped <code>NameScope</code>, and <code>PartitionPiles</code></td><td>Yes</td><td>Splinter and Dispossess have different permission to stop. Dispossess groups printed artifact names and the policy reads that same subset. Fact or Fiction makes the library prefix public before the split. Academy compiles the split to the same actions as replay and native play.</td></tr>
-    <tr><td>Which creatures pay a crew or saddle cost</td><td><code>CostComponent::TapPower</code>, native payment offers, and <code>PaymentReceipt</code></td><td>No</td><td>Reaching the minimum ends payment immediately. The receipt can record every chosen contributor, but the native offers prevent some legal sets from being chosen.</td></tr>
-    <tr><td>Whether an exhaust activation is available now</td><td>Historical uses, layered <code>ReuseExhaustOnceEachTurn</code>, and the current turn's activation count</td><td>Yes</td><td>Uses remain visible after permission changes. The current turn's announced activation counts during payment, including when the payer looks for mana.</td></tr>
-    <tr><td>Open previously saved v11 observation rows</td><td><code>ObservationBatch::from_bytes</code>, the format-one schema digest, and v11 packed layout</td><td>No</td><td>The fallback knows one historical name-row width. It has no rule for reading the rest of the pre-Task layout.</td></tr>
+    <tr><td>A published example and its evidence</td><td>Ledger row, <code>Status</code>, registered Rust test</td><td>Yes</td><td>The ledger owns the citation and witness. An ignored witness owns its bug Task reference. Removing the ignore restores coverage in one place.</td></tr>
+    <tr><td>A rule the engine still needs</td><td><code>Status::Needs</code> and the ledger query</td><td>Yes</td><td>Every listed mechanic leads back to the affected examples. Follow-on proposals group those dependencies.</td></tr>
+    <tr><td>Which spells each seat cast during the last turn taken</td><td><code>TurnCasts</code>, <code>SpellsCastLastTurn</code>, seat-relative counts</td><td>Yes</td><td>The turn boundary advances the recorded casts, so Werewolves read the last turn taken. Search clones share the record until a cast or turn transition writes it.</td></tr>
+    <tr><td>What a permanent copies and which physical face it shows</td><td><code>CopyEffect</code>, <code>CopyException</code>, physical faces, pending entry</td><td>Yes</td><td>Entry checks replacements against the current proposed copy and keeps the final replacement's counters. A permanent that changes its copiable values in play keeps its identity and its physical orientation.</td></tr>
+    <tr><td>Copy a spell with its choices and stated exceptions</td><td><code>CopySpell</code>, copiable stack state, <code>PaymentReceipt</code></td><td>Yes</td><td>Fork changes color and keeps the mode. Fling's copy keeps the sacrificed object. Dawnglow Infusion's copy reads zero mana spent.</td></tr>
+    <tr><td>Choose which spell copy resolves first</td><td><code>OrderSpellCopies</code>, native offers and stack publication</td><td>Yes</td><td>The casting player orders Mirrorwing Dragon's copies even when the Dragon is controlled by the opponent. The engine publishes the finished order as a stack and keeps the original below the copies.</td></tr>
+    <tr><td>Resume the copy order already chosen</td><td>Native recipient prefix, continuation projection, Academy rail</td><td>No</td><td>The engine saves the prefix. Academy's decision rail shows the remaining offers and the instruction. It leaves out the saved prefix. The text summary names selected recipients by card name, which can collapse distinct copies into the same description.</td></tr>
+    <tr><td>See a hand while it is revealed and remember the cards seen</td><td>Layered hand access, observation rows, text capture, and <code>SeenLedger</code></td><td>No</td><td>Native observation and current search know the hand. Text capture rejects it. When the static permission ends, deck evidence from the visible hand disappears.</td></tr>
+    <tr><td>Reveal, search, or split a particular set of cards</td><td>Zone knowledge, scoped <code>NameScope</code>, search stop rules, <code>PartitionPiles</code></td><td>Yes</td><td>Splinter and Dispossess get their own legal stop rules. Artifact name groups and policy pooling use the same scope. Fact or Fiction reveals before splitting, and Academy uses the same native split actions as replay.</td></tr>
+    <tr><td>Tap a set of creatures whose total power pays for crew or saddle</td><td><code>CostComponent::TapPower</code>, remaining-power calculation, <code>PaymentReceipt</code></td><td>No</td><td>Finish preserves the chosen contributors. Tapping each one while the set is still being chosen can change the power available to the remaining choices and make the same set legal in only one selection order.</td></tr>
+    <tr><td>Whether an exhaust activation is available</td><td>Ability-use history, layered permission, the player's current-turn activations</td><td>Yes</td><td>Previously used abilities remain recorded. Beginning the next exhaust activation consumes the turn's permission, including while paying for that activation.</td></tr>
+    <tr><td>Open and combine saved v11 observation rows</td><td>Archive schema digest, historical packed layout and row expansion</td><td>Yes</td><td>The reader validates the actual stacked-base layout, preserves existing values and joins, and fills appended fields with their defaults. Exact values for fields absent from saved rows require a replay.</td></tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: paying for crew</h2>
+<h2>Biggest mismatch: the life of a revealed hand</h2>
 
-<p>The player should be able to tap the creatures they want to contribute, then finish once their total power covers the cost. The Vehicle's controller can gain a second Veteran Motorist bonus by choosing both Motorists for one crew-3 payment. A single Motorist meets the minimum. Wizards explicitly permits extra contributors and explains that the Motorist bonus resolves before the crew ability. <a href="https://magic.wizards.com/en/news/feature/kaladesh-release-notes-2016-09-16">Kaladesh release notes</a></p>
+<p>Keep one native answer for which hand objects a viewer may identify now. Record the deck evidence from those objects while they are visible. After concealment, a decision frame can hide the live objects while search still knows a revealed printing existed in the deck. The two facts have different lifetimes and both belong to the game.</p>
 
 <lf-component name="before-after">
   <slot name="before">
-    <h3>At the reviewed commit</h3>
-    <p>The first Motorist brings the amount owed to zero and removes the component. In the live text decision, a Caravan with a Motorist, Gray Ogre, and Llanowar Elves offered all three before payment. Selecting the Motorist immediately returned priority.</p>
-    <lf-file path="managym/src/flow/payment.rs" lines="1163-1182"></lf-file>
-    <lf-file path="managym/src/flow/action.rs" lines="1279-1292"></lf-file>
+    <h3>Current behavior</h3>
+    <p>Native observation admits the opponent's hand under Telepathy. The text reader tries to prove access by looking for a search or player-control frame, and rejects the native rows at ordinary priority. Deck evidence reads the live hand when access is active, then falls back to whatever happened to reach the ledger.</p>
+    <lf-diff path="managym/src/agent/observation.rs" lines="1657-1674"></lf-diff>
+    <lf-file path="manabot/semantic/text_observation.py" lines="1355-1380"></lf-file>
+    <pre>Telepathy active: known deck minima = 3 Hill Giants, 4 Plains
+Text capture: TextEncodingError: opponent hand identity in capture
+Disenchant resolves: known deck minima = {}
+Restored snapshot: known deck minima = {}
+Hypothesis of 36 Forests: accepted</pre>
   </slot>
   <slot name="after">
-    <h3>Proposed shared payment</h3>
-    <p>Keep the current <code>Payment</code> and receipt through the choice. Meeting the threshold adds a native finish offer. Remaining taps stay available when they still admit a complete payment. Use the same authority to validate a tap and to list it. If finishing is the only legal continuation, the existing forced-action path can advance.</p>
-    <p>The existing activation completion already has the right unit for the rule. It emits a crew occurrence for each tap in the receipt, addressed to the exact Vehicle.</p>
-    <lf-diff path="managym/src/flow/decision.rs" lines="1727-1734"></lf-diff>
+    <h3>Proposed shared authority</h3>
+    <p>Use the same viewer-scoped hand query for native rows, capture admission, and search. Include the authorized hand references in the capture so text can check what it renders without recognizing particular cards or reconstructing rules from decision stages. Let Academy present those references at ordinary priority as well as during inspections.</p>
+    <p>At the rules boundary, record the evidence from exposed physical copies before a hand change or loss of permission. Reuse the existing ledger write and retain deck minima when the live cards become hidden. An observation call remains read-only, and a viewer who never saw the hand receives no new evidence.</p>
+    <lf-file path="managym/src/flow/selection_sampling.rs" lines="401-428"></lf-file>
+    <lf-file path="managym/src/known_decklist.rs" lines="429-445"></lf-file>
   </slot>
 </lf-component>
 
-<p><strong>Normal path.</strong> Extend the CR 208.3a witness to branch after the first Motorist. Finish with one or tap a second, then finish. After the Motorist triggers resolve, verify that the Caravan is a noncreature with one or two recorded bonuses. Resolve crew and verify 6/6 or 7/7 respectively. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 208.3a and 702.122a</a></p>
+<p><strong>Normal path.</strong> With closed decklists, give one seat Telepathy and let it act at ordinary priority. The native and text decisions should agree on which seven hand objects are visible. Determinization from that seat must keep those exact visible objects. A new draw under Telepathy must be visible too.</p>
 
-<p><strong>Failure and recovery.</strong> A finish submitted below the threshold or a repeated tap must leave the pending payment as it was. Reopening the same position must show the committed taps, remaining candidates, and whether finish is legal. Submitting the finish from a restored fork should match replaying the same Commands. A Command bound before the last tap must be stale. Training, text, and Academy should all get the new offer from the native decision.</p>
+<p><strong>Failure and recovery.</strong> The Telepathy controller casts Disenchant targeting its own enchantment. The old live references disappear from the opponent hand projection. The known deck still contains the seven witnessed copies, so the all-Forest hypothesis is rejected. Restore a snapshot taken after Disenchant and replay the same Commands from before it. Both paths should recover the same deck evidence without relying on whether someone opened a view while the reveal was active.</p>
 
-<p><strong>Counterexample.</strong> Zero-power creatures may contribute when the cost is still payable. Negative power counts in the sum. A tap that takes the payment below its threshold is legal only if the remaining contributors can bring it back to the minimum or higher. The current candidate query drops all nonpositive power before asking that question. Saddle uses the same payment component and needs the same choice. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 107.1b, 702.122a, and 702.171a</a></p>
+<p><strong>Counterexample.</strong> A snapshot from before the reveal or from the other seat must never expose concealed hand objects. Adding Telepathy to the Python allowlist would leave search evidence loss in place. Recording every hidden hand to avoid that loss would give search information the viewer never had. The existing Silvergill witness checks the live reveal, its alternate cost and determinization while Telepathy remains in play. It stops before text admission and concealment. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 701.20</a></p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="crew" title="1. Let the player finish paying for crew or saddle" recommendation="Fix here">
-  <p>This work. The CR 208.3a witness currently proceeds straight from one sufficient tap to two stack objects. That proves the bonus timing while the second legal contribution remains unreachable. Keep the option in native payment and extend the witness through both outcomes. A browser-only crew selector would preserve the restricted policy and command surface. A separate payment pipeline would duplicate the receipt and activation boundary.</p>
-  <lf-file path="managym/cards/tests/cards/kld.rs" lines="410-432"></lf-file>
-  <lf-file path="managym/src/flow/payment.rs" lines="1629-1656"></lf-file>
+<lf-component name="decision" id="hand-exposure" title="1. Carry revealed-hand access through text and preserve learned copies" recommendation="Fix here">
+  <p>This work. A closed-deck first-main fixture using the actual Telepathy and Disenchant reproduced both failures. The Academy projection had all seven cards under the acting player's inspection rows while Telepathy was active. The text capture failed at the same position. After resolution, the native deck minimums were empty on both the live and restored game. Fix disclosure and evidence at the shared authority and extend the Telepathy interaction through both boundaries.</p>
+  <lf-diff path="managym/src/flow/statics.rs" lines="791-798"></lf-diff>
+  <lf-file path="managym/experience_projection.py" lines="518-528"></lf-file>
+  <lf-file path="managym/cards/tests/cards/lrw.rs" lines="35-55"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="archives" title="2. Read the whole previous v11 observation layout" recommendation="Fix here">
-  <p>This work. The previous layout lacks the artifact flag, both new turn-state counts, both permanent orientation columns, and the chosen-opponent fact kind. The digest includes column descriptors and row-kind names. The reader retries with only the name field removed, and the test builds that same intermediate format. A sealed batch shaped from the full stacked-base schema fails with <code>incompatible packed observation layout</code>. A current batch and the test's name-only layout both load.</p>
-  <lf-diff path="managym/src/agent/observation_layout.rs" lines="281-286"></lf-diff>
-  <lf-file path="managym/src/python/observation_batch/archive.rs" lines="278-319"></lf-file>
-  <lf-file path="tests/env/test_observation_batch_archive.py" lines="88-103"></lf-file>
-  <p>Recognize the full historical schema and use one packed-row expansion based on its verified field widths. Preserve archived values, joins, and kind codes. Document defaults for fields absent from old bytes. A replay with its Commands can recover previous-turn facts when exact historical values are required. An archive by itself cannot supply those facts. Describing every archive as the current schema or accepting arbitrary digests would discard validation.</p>
-  <p>Use a batch actually written by the stacked base, or reconstruct its complete schema in a fixture that exercises all shortened rows. Verify that it can be gathered with live rows, that saved readers still see their original columns, and that unexpected schemas and truncated data still fail. The archive reader is a separate boundary from checkpoint admission. A pinned-pilot replay can pass while this load fails.</p>
+<lf-component name="decision" id="tap-power" title="2. Choose crew and saddle contributors against one board state" recommendation="Fix here">
+  <p>This work. In a constructed crew-3 position, an untapped 1-power creature gives the other untapped 1-power creature +1 power while the first creature remains untapped. Together they have 3 power before payment. Selecting the effect source first taps it, removes the bonus, and leaves a 1-power candidate against 2 owed. Selecting the boosted creature first can finish. The current offer check looks only at the board before the next tap and cannot guarantee completion after it mutates that board. The present signed-power witness changes fixed modifiers before activation and cannot detect this order dependence.</p>
+  <lf-diff path="managym/src/flow/payment.rs" lines="1171-1183"></lf-diff>
+  <lf-diff path="managym/src/flow/payment.rs" lines="1650-1676"></lf-diff>
+  <p>Keep the selected contributors in the native pending cost. Use one pre-payment board for eligibility and total power, then apply all chosen taps when that component finishes and write the same receipt. Expose the selected set in the continuation and preserve native finish and stale-offer checks. A patched lookahead over live taps would still let an implementation detail change the payable set. Test both selection orders, illegal early finish, restart mid-payment, and the existing Motorist trigger timing. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 107.1b, 601.2h, 602.2b, 702.122a, and 702.171a</a></p>
 </lf-component>
 
-<lf-component name="decision" id="copy-order" title="3. Give the copy controller the stack order" recommendation="Fix here">
-  <p>This work. The unified <code>Each</code> branch reuses legality checks, then pushes every copy in iteration order. A live Mirrorwing Dragon run with Gray Ogre and Llanowar Elves as legal recipients returned to priority with both Bolt copies already stacked. The existing card witness has one eligible recipient, so it cannot expose the missing choice. CR 707.10d gives the order to the copy controller, who can be different from the Dragon's controller. <a href="https://magic.wizards.com/en/news/feature/eldritch-moon-release-notes-2016-07-08">Eldritch Moon release notes</a></p>
-  <lf-diff path="managym/src/flow/resolution.rs" lines="1825-1857"></lf-diff>
-  <lf-file path="managym/cards/src/emn.rs" lines="73-87"></lf-file>
-  <p>Suspend the existing copy instruction with its validated target set when there is an order to choose. Bind the exact targets and copiable spell data to the resolution, accept the controller's native ordering actions, and publish copies and targeting events in the committed order. The empty and one-target cases can finish without this decision. Retargeting would change membership, which the rule already fixed.</p>
-  <p>Verify both orders with a two-target witness, including which copy resolves first. Reject duplicate or stale selections and resume the partial order on a fork. Preserve the original spell, copy controller, modes, and cost receipt semantics. The behavior gap predates the fold. This work now owns the branch where its choice belongs.</p>
+<lf-component name="decision" id="copy-order-view" title="3. Show the saved copy order at the decision where it resumes" recommendation="Fix here">
+  <p>This work. A four-recipient Mirrorwing position can have the same stack and the same remaining offers after ordering A then B or B then A. The native prefixes are different and will resolve differently. Academy has the instruction and suffix but renders neither prefix. Text's human-readable prefix is a name-only list, so distinct same-named recipients can still read alike. The current two-recipient tests cover the native continuation and search fork, and the text test uses two different names.</p>
+  <lf-diff path="managym/src/flow/decision.rs" lines="2400-2416"></lf-diff>
+  <lf-diff path="managym/src/agent/effect_execution.rs" lines="1779-1792"></lf-diff>
+  <lf-file path="academy/ui/src/lib/board/Rail.svelte" lines="110-113"></lf-file>
+  <p>Project the committed prefix from <code>OrderSpellCopies</code> through viewer-safe object references. Render it in the live decision and in saved text with the same aliases as the offers. On reconnect, it should be readable from the current frame. The history log is a record of past actions and can be unavailable at a replay stop or a restored fork. Check two mid-order frames with the same suffix and two recipients sharing a name. The opposite viewer should still receive only their authorized continuation. <a href="https://magic.wizards.com/en/news/feature/avatar-the-last-airbender-release-notes">Mirrorwing Dragon rulings</a></p>
 </lf-component>
 
-<h2>Separate outcomes</h2>
-
-<p>The ledger's remaining mechanic proposals stay separate from this review. General alternative-cost composition and folding the ability-copy verb still need their own design. The current payment and copy rules can be finished without either change.</p>
+<p>The native copy-order decision, its continuation code, and the existing compatible token renames are persisted vocabulary. Keep their meanings stable if the projection grows. The three focused regressions for native crew finish, copy-order encoding, and packed archive restoration passed during this review. The crew counterexample and Academy presentation finding are from inspection of the code and existing tests.</p>
 
 <h2>Questions for ship review</h2>
 
-<div data-choice="q1" data-label="1. Crew and saddle payment">
-  <p>1. Should finish be an explicit native payment action whenever another contribution is legal?</p>
-  <button data-value="a">a. Offer finish and further taps (recommended)</button>
-  <button data-value="b">b. Choose the full set before tapping</button>
+<div data-question="q1" data-label="1. Hand access">
+  <p>1. Can the acting view and text capture both consume the same native hand references for static reveals, inspections, and player control?</p>
+  <textarea></textarea>
 </div>
 
-<div data-choice="q2" data-label="2. Archive restoration">
-  <p>2. Use one verified archive upcast for the full stacked-base layout, with documented defaults for data the older writer did not capture?</p>
-  <button data-value="a">a. Read and expand the known schema (recommended)</button>
-  <button data-value="b">b. Require a replay for historical archives</button>
+<div data-question="q2" data-label="2. Crew and saddle">
+  <p>2. Does the pending payment show the chosen contributors while keeping their taps together at the finish?</p>
+  <textarea></textarea>
 </div>
 
-<div data-choice="q3" data-label="3. Stack copy order">
-  <p>3. Capture the copy controller's order in the resolving frame and publish the copies once that order is complete?</p>
-  <button data-value="a">a. Collect the order, then publish (recommended)</button>
-  <button data-value="b">b. Publish a copy on each ordered selection</button>
+<div data-question="q3" data-label="3. Copy order">
+  <p>3. Can a restored Academy frame distinguish the two ordered prefixes when the stack, card names, and remaining offers match?</p>
+  <textarea></textarea>
 </div>
