@@ -337,6 +337,33 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   while the opponent is casting or activating. Rust tests in
   `managym/tests/rules/hypothesize_decklist.rs` cover `InfeasibleHypothesis`
   and `SamplingExhausted` with foretell and retained selections.
+- Continuation frames and effect-execution tokens (`agent/effect_execution.rs`,
+  `agent/continuation.rs`, `decision_context.rs`): the readers are the policy
+  encoder, `capture_decision` → `manabot.semantic.text_observation.render_decision`
+  (frames print as `R<n>: …; effect execution: …`) and
+  `decision_context_json(viewer)["pending"]`. Academy's server forwards
+  `pending`, but the browser only types it (`DecisionContextView.pending`) and
+  renders nothing from it, so no browser check reaches it. Random games with
+  five-color FDN+TLA decks (`managym.set_cards(["fdn","tla"])`, 3–4 of each
+  basic) seeded with Uncharted Voyage reach a resolution frame plus its child
+  Surveil frame within about one game in three; a 2-game smoke took 4 s on a
+  debug wheel. At each decision encode both viewers with
+  `encode_policy_batch(ObservationSpace(), [obs])`, read the capture's frame
+  descriptions, and render the text; a debug wheel makes the text/token parity
+  `debug_assert!` live. `uv run --extra play maturin build` first re-syncs the
+  release project (several minutes) before the debug build; do not run
+  another `uv run` while it does. Waiting on a background run, use its PID
+  (`kill -0`), never `pgrep -f '<its command>'`, which matches the waiting
+  shell itself. Unzip the debug wheel to its own directory and run scripts
+  with `PYTHONPATH=<dir>:.` and the venv's python; pytest and `python -c`
+  still import the checkout's `managym/` first, so for consumer tests
+  replace `managym/_managym.cpython-313-darwin.so` atomically (copy, then
+  `mv`) after checking it predates the last Rust commit. Each frame carries
+  its own last-known snapshot, so a Voyage → Surveil pause shows two equal
+  "Last known …" pending lines by design; a departed token copy reads
+  `copy exceptions: [Nonlegendary]; Last copiable form: Ran and Shaw.`
+  (about 80 tokens per frame, not ~270). Seeds 440–480 of the sweep decks
+  hit it.
 - Observation limits (`managym.ObservationLimits`, `ObservationLayout(limits=)`,
   `ObservationConfig.max_*`): crowd a real game rather than a fixture. Play
   30 random steps of the authored `ur-lessons-vs-gw-allies` decks
