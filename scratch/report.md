@@ -508,6 +508,46 @@ navigation, and authored parity tests passed. All four demos reached their
 pinned decisions. Regenerating the 14 semantic-kernel cases and 3,161
 Commands produced a byte-identical v37 receipt. Full suites remain for CI.
 
+## Pass 6 revealed hands and pending choices
+
+The stacked sync brought in MTG-588 `143d6edb6` at `e2ef0b233`. Pass 6
+addresses all three findings from the concept review at `b1aaa0596`.
+The ledger still covers all 278 examples. The 144 MTG-589 rows contain
+92 tested and 52 needs.
+
+Telepathy's controller now sees the same opponent hand in the native rows,
+capture v7 and Academy. The native witness follows seven exposed cards
+through another draw, a deck hypothesis, and exact-world materialization.
+The sampler previously pinned an exposed hand only during a suspended
+decision. It now preserves the exact cards in hand order at ordinary priority
+too. Disenchant hides that hand again while the closed-deck minima survive
+live play and snapshot replay. Before the reveal and from the other seat,
+the hidden hand remains concealed.
+
+Crew and saddle reserve their selected creatures and use their power before
+any of them taps. The two orders of an untapped lord and the creature it
+pumps can each pay crew 3 after a snapshot restore. Neither can finish
+early. The Motorist, signed-power and saddle witnesses passed.
+
+Mirrorwing's committed copy recipients use the same object references as the
+offers. Reversing a prefix of two Gray Ogres produces distinct text aliases
+and Academy references with the same stack and remaining offer. The prefix
+survives restore and stays private to the acting viewer.
+
+The first native Telepathy fixture omitted its own copy of the enchantment.
+Adding that card let the test reach the sampling failure above. The Python
+fixture also had to select Disenchant by its captured card alias. Both
+retries passed.
+
+The rebuilt CPython 3.13 extension passed the 11 focused text tests and
+four controlled-search cases. The pinned pilot and public API check passed.
+Academy's 12 navigation and demo tests and 30 protocol tests passed. The
+frontend passed 306 board tests, five protocol tests, and Svelte diagnostics
+with zero errors and warnings. The experience, replay, Study and advice
+schemas were regenerated. The ledger guard and the frozen
+`ur-vs-gw-5eed` semantic receipt also passed. Full debug suites remain for
+CI.
+
 ## Remaining mechanics
 
 The 84 `needs` rows reference 70 mechanics. The 52 MTG-589 rows reference

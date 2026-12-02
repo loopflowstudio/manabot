@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Passes 1–5 are complete: all 278 ledger rows are classified and the earlier concept-review findings are fixed. The concept review at `b1aaa0596` (of `dc4c97332`) found three mismatches in this work; Pass 6 fixes them after the stacked sync brings in MTG-588 `143d6edb6` (library concealment, mana announcements, loyalty costs). See [the report](report.md) for counts, first runs, and verification.
+**Status (2026-12-01).** Passes 1–6 are complete. All 278 ledger rows are classified, and Pass 6 fixes the three findings of the concept review at `b1aaa0596` on the stacked MTG-588 base `143d6edb6`. See [the report](report.md) for counts, first runs, and verification.
 
 ## User-visible outcome
 
@@ -181,13 +181,7 @@ Pass 4 (`41ce3f4d0`, `17977fde7`) fixed the packed cast count, rebuilt CPython 3
 
 Pass 5 (`c0ca4b01c`, `af050eb51`) verified crew and saddle finish, copy order, and the full stacked-base v11 archive upcast. The Academy demos and v37 receipts matched. See [Pass 5 verification](report.md#pass-5-crew-copy-order-and-archives).
 
-Pass 6 (next, after the stacked sync to MTG-588 `143d6edb6`; sync before touching shared payment code). Fixes the three findings of the `b1aaa0596` concept review (`scratch/concept-review.page.html`), one shared authority each:
-
-1. **Revealed hands (CR 701.20).** One viewer-scoped native hand query serves observation rows, text-capture admission and search. The capture carries the authorized hand references so text checks what it renders without inferring access from search or player-control frames (today: `TextEncodingError: opponent hand identity in capture` at ordinary priority under Telepathy). At the rules boundary, record deck evidence from exposed physical copies into the existing `SeenLedger` before a hand change or loss of permission, so deck minima survive concealment (today: Disenchant on Telepathy empties known minima, live and restored, and an all-Forest hypothesis is accepted). Observation stays read-only; a viewer who never saw the hand gains nothing. Academy shows the references at ordinary priority. Witness: closed-deck Telepathy + Disenchant fixture — native and text agree on seven visible objects, a new draw is visible, determinization keeps them, evidence survives Disenchant and an equal snapshot-restore + replay, and a pre-reveal or other-seat snapshot exposes nothing. *Passed over*: adding Telepathy to the Python allowlist (leaves evidence loss); recording every hidden hand (leaks).
-2. **Crew/saddle tap order (CR 107.1b, 601.2h, 602.2b, 702.122a, 702.171a).** `CostComponent::TapPower` keeps the selected contributors in the native pending cost, judges eligibility and total power on one pre-payment board, and taps all chosen creatures together when the component finishes, writing the same receipt. The continuation exposes the selected set; native finish and stale-offer checks stay. Witness: crew-3 with a 1-power lord pumping another 1-power creature payable in both selection orders, illegal early finish, restart mid-payment, and the existing Motorist trigger timing. *Passed over*: lookahead over live taps.
-3. **Copy-order prefix (Mirrorwing Dragon rulings).** Project the committed `OrderSpellCopies` prefix through viewer-safe object references in the live frame, Academy's decision rail and saved text, using the offers' aliases (not names). Witness: two mid-order frames with equal stack and suffix but different prefixes are distinguishable after reconnect; two same-named recipients; the other viewer sees only its authorized continuation. Persisted copy-order vocabulary and token renames keep their meanings.
-
-Then rebuild CPython 3.13, rerun the focused Telepathy/crew/copy-order Rust and Python witnesses, the pinned pilot, `public_api.py check` and the Academy demos, and record results in the report.
+Pass 6 (`baea50169`) verified viewer-scoped Telepathy capture and retained deck evidence, simultaneous crew and saddle taps, and the committed Mirrorwing copy order through restore. See [Pass 6 verification](report.md#pass-6-revealed-hands-and-pending-choices).
 
 ## Deferred findings
 

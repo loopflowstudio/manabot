@@ -1,9 +1,11 @@
-at: af050eb51068d7871132c23aa07b27e48d432377
+at: baea50169280517512047a3301a71cefc33f27cb
 first:
   - path: scratch/report.md
     why: Final coverage, first runs, and follow-on proposals
   - path: managym/README.md
     why: Example classifications and the shared rules vocabulary
+  - path: managym/academy/README.md
+    why: Revealed hands, crew selections, and copy resolution order
   - path: docs/observation-and-model.md
     why: Previous-turn casts, orientation, and scoped naming
   - path: managym/tests/fixtures/cr_examples.jsonl
@@ -15,7 +17,7 @@ first:
   - path: managym/src/flow/retarget.rs
     why: Copy spells and preserve their legal choices
   - path: managym/src/flow/payment.rs
-    why: Keep paying crew and saddle after the threshold
+    why: Select with pre-payment power and tap together
   - path: managym/src/flow/proposed_event.rs
     why: Order and reevaluate entry replacements
   - path: managym/src/flow/resolution.rs
@@ -26,6 +28,14 @@ first:
     why: Name, split, and order copies through shared decisions
   - path: managym/src/flow/knowledge.rs
     why: Preserve reveal evidence before objects move
+  - path: managym/src/flow/selection_sampling.rs
+    why: Share hand access and pin exact known cards
+  - path: managym/src/decision_capture.rs
+    why: Bind authorized opponent hand objects in capture v7
+  - path: managym/src/decision_context.rs
+    why: Project reserved taps and committed copy recipients
+  - path: academy/ui/src/lib/board/Rail.svelte
+    why: Present chosen copy recipients with exact object previews
   - path: managym/src/agent/observation_encoder.rs
     why: Pack turn counts, orientation, and naming scope
   - path: managym/src/cards/token_renames.rs
@@ -33,7 +43,7 @@ first:
   - path: managym/src/python/observation_batch/archive.rs
     why: Expand packed rows from the stacked-base layout
   - path: managym/cards/tests/cards/kld.rs
-    why: Check one and two Motorists crewing the Caravan
+    why: Check Motorist timing and tap order independence
   - path: managym/cards/tests/cards/emn.rs
     why: Resolve Mirrorwing copies in both chosen orders
   - path: tests/model/test_catalog_naming.py
@@ -41,7 +51,9 @@ first:
   - path: tests/env/test_observation_batch_archive.py
     why: Read and gather the full preceding layout
   - path: tests/semantic/test_text_observation.py
-    why: Compare live history across policy and viewers
+    why: Replay Telepathy and compare same-name copy recipients
+  - path: managym/src/known_decklist/tests.rs
+    why: Verify exposed hands survive sampling and deck minima persist
   - path: conformance/README.md
     why: Reproduce the active semantic and parity receipts
 hide:
