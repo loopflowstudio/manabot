@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–30 are built. Local acceptance and PR #696 results
+Status 2026-12-02. Passes 1–30 are built; Pass 31 (review 27) is next. Local acceptance and PR #696 results
 are recorded below. The released hook check stays with LOO-1142.
 Choices are marked **[review]**.
 
@@ -205,6 +205,29 @@ Choices are marked **[review]**.
 
   The benchmark build fell from Pass 29's 102 s to 67 s. Pass 29 used a
   restore-key cache hit, so the difference cannot isolate the job-cap change.
+
+### Pass 31 — Next (review 27, Q1 → 1a **[review]**)
+
+Review 27 at `c04e2cc9f`: `benchmark_check` (`scripts/verify_plan.py:189`) uses
+the filterset `binary_id(=…) & test(=…)`, so it runs only the two named cases;
+the base gate ran every test in `content_pack_clone_allocations` and the
+`bench_footprint` example. Its disposable-workspace probe: an added failing
+footprint test let the local verifier write a passing receipt and the branch's
+CI command exit 0, while the base Cargo command failed.
+
+- Select the targets with the existing `--test`/`--example` arguments and
+  run every test in them (no per-test filterset); keep `required_tests` as the
+  JUnit proof of the allocation and footprint passes. CI's `benchmark-check`
+  adds `--ignore-default-filter` like the full suite; local runs keep the `ci`
+  profile and its existing failure on a filtered required test.
+- Extend the existing workflow fixture in `tests/infra/test_verify_plan.py`:
+  an additional failing test in the footprint target exits 100 with no receipt;
+  repair gives a fresh report with all passes; ignoring the required footprint
+  test after repair still fails. Update plan-preview expectations.
+- Push once and record the complete Ubuntu `Rust Tests` job against 480 s
+  (Pass 30: 436 s PR, 444 s main at `4433cd324`).
+- *Passed over* 1b (exact selection locally, whole target in CI): a failing
+  extra test in a selected target stays invisible until push.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
