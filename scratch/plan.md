@@ -65,18 +65,11 @@ Read these before implementing Pass 1 so code, template docstring, and tests mat
 - No new Colab runs; don't touch the queued `tla_w384l8_promotion` Etude runs.
 - No MTG-566 work, no stride changes.
 
-## Pass 1 (next; ~40 min) — whole promotion
+## Pass 1 — complete
 
-1. `tla_trophy.py`: `w384l8` (`hidden_dim=384`, `attention_layers=8`, `num_attention_heads=6`, `attention_feedforward_dim=1536`, `attention_qk_norm=True`, `validate_training_model`), `epochs=1`, `logit_z_loss=1e-4`, precision unchanged (`recommended_training_precision`).
-2. `tla_trophy_cohort.py`: `RECIPE_VERSION = "tla-v3"`; `COHORTS = {c.version: c for c in (...)}` with `tla-v3` = `replace(tla-v2 cohort, version="tla-v3")`.
-3. `tla_trophy.md`: `tla-v3` row (all control run IDs in column 7; deltas pending), guard section citing each measurement with its metric/setting, notes (direct promotion, retained controls, recovery pointer to `688105579`).
-4. Template docstring + `docs/experiments.md` sections per the findings above.
-5. Delete the gatekeeping trial files and their test entries.
-6. Tests: `test_tla_trophy_recipe.py` (tla-v3 values; frozen `tla_aligned_bf16` `screen-ep2` and tla-v1 experiments by their own values; no default assertions), `test_tla_trophy_cohort.py` (`tla-v3`, shared pins, registry keyed by version), stale comment in `tests/eval/test_tla_control.py`.
-7. Acceptance below; `ruff check` / `ruff format --check` on changed files.
-8. At publish: replace PR #697's "Hold the w384l8 TLA promotion trial…" title/body.
+`a16ff8458` promotes stabilized `w384l8`, registers `tla-v3` on the retained pins, and retires the gatekeeping trial from the checkout. Review the recipe, ledger, and trial template together using `scratch/tour.yaml`.
 
-Teaches: whether anything else reads `COHORTS` by literal or the dataclass defaults.
+At publish, replace PR #697's placeholder title and body. Suggested title: “Promote stabilized w384l8 to the standing TLA trophy recipe.” The ledger provides the exploratory evidence, retained controls and anchor, pending comparisons and guards, and the historical trial's recovery pointers.
 
 ## Acceptance
 
@@ -94,7 +87,11 @@ print(RECIPE_VERSION, s.model.hidden_dim, s.model.attention_layers, s.model.num_
 "
 ```
 
-Expected last line on this Mac (Torch CPU): `tla-v3 384 8 6 1536 True 0.0001 1 float32 2` (bf16 on CUDA). Demo: `uv run etude smoke experiments/tla_trial_template.py` — one CPU update, zero nonfinites, `tla-v3` report builds.
+Results at `a16ff8458`:
+
+- 153 tests passed. One MLX-only boundary test skipped. Public API and Ruff checks passed.
+- Etude accepted both `MEDIUM` seeds. The settings probe selected bf16 on Torch CUDA and MLX/MPS, and float32 on Torch CPU and MPS. The model had 24,624,770 parameters.
+- Etude's launcher smoke entered GitHub source freezing before starting the job. The fetch was stopped before publication. The same smoke config through local `etude train` saved raw checkpoints at u0 and u1 with zero nonfinites and rejected steps. Using that temporary store, `etude smoke --step eval --step report` passed 32 heuristic games and built the report. The direct Colab comparison and full-run guards remain open.
 
 ## Done when
 
