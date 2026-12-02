@@ -3752,6 +3752,10 @@
         "day_night": {
           "anyOf": [
             {
+              "enum": [
+                "day",
+                "night"
+              ],
               "type": "string"
             },
             {

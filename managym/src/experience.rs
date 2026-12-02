@@ -707,8 +707,9 @@ pub struct LegacyPlayerView {
     pub battlefield: Vec<LegacyPermanentView>,
 }
 
-/// The wire shape of [`DayNight`] in experience frames: `"day"` or
-/// `"night"`, its observation name (CR 732.1).
+// The wire shape of `DayNight` in experience frames: `"day"` or `"night"`,
+// its observation name (CR 732.1). Schema only; serde goes through
+// `day_night_wire`.
 #[derive(JsonSchema)]
 #[schemars(inline)]
 #[serde(rename_all = "lowercase")]

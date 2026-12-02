@@ -159,9 +159,13 @@ cast count kept when a permanent is phased out. F5: native `DayNight` in
 `Turn.day_night` setter raises ValueError, Python projection omits it at
 neither, `DayNightChanges` registered. F8: 52 face rows appended,
 Daybound/Nightbound checked per face.
-Deferred to Slice 9: the protocol `*.schema.json` patches if the Rust schema
-tests show a derived diff (six files embed `LegacyTurnView.day_night`), and
-the LLM decision-history transition (needs a day/night field on native
+Protocol schemas patched (all six). Untap matches the phase-in turn-over
+(`process_game_events`) before the check can turn it back, so the Howler
+trigger survives. Checked: vow card tests (39), conformance, experience and
+study protocol tests, Python experience/advice parity. Not run here (needs the
+extension rebuilt): the `Turn.day_night` setter assertion in
+`tests/semantic/test_text_observation.py` — CI or the Slice 9 rebuild.
+Deferred to Slice 9: the LLM decision-history transition (needs a day/night field on native
 decision-memory record context; test two successive night positions and a
 replay fork).
 

@@ -2049,6 +2049,11 @@
           "type": [
             "string",
             "null"
+          ],
+          "enum": [
+            "day",
+            "night",
+            null
           ]
         },
         "phase": {
@@ -3046,7 +3051,7 @@
           ]
         },
         {
-          "description": "It became day or night (CR 726.2): `to` is `\"day\"` or `\"night\"`.",
+          "description": "It became day or night (CR 732.2).",
           "type": "object",
           "properties": {
             "kind": {
@@ -3054,7 +3059,11 @@
               "const": "day_night"
             },
             "to": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "day",
+                "night"
+              ]
             }
           },
           "additionalProperties": false,

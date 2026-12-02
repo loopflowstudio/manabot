@@ -2110,6 +2110,11 @@
           "type": [
             "string",
             "null"
+          ],
+          "enum": [
+            "day",
+            "night",
+            null
           ]
         },
         "phase": {
