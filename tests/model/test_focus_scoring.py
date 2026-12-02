@@ -63,8 +63,8 @@ def _attacker(
     return replace(prepared, permanents=board)
 
 
-def test_field_is_omitted_when_off_and_keeps_every_other_draw() -> None:
-    assert "focus_film" not in ModelConfig().model_dump()
+def test_disabled_focus_film_serializes_and_keeps_every_other_draw() -> None:
+    assert ModelConfig().model_dump()["focus_film"] is False
     assert ModelConfig(focus_film=True).model_dump()["focus_film"] is True
     additive = _agent(5).state_dict()
     focused = _agent(5, focus_film=True).state_dict()

@@ -791,7 +791,10 @@ def test_torch_learners_and_dense_attention_prepare_no_columns() -> None:
     assert agent.prepare(obs).attention_columns is None
     cpu_batch = agent.prepare(obs, inference=True)
     assert cpu_batch.attention_columns is not None
-    off = ActorCritic(space, config.model_copy(update={"attention_on": False}))
+    off = ActorCritic(
+        space,
+        ModelConfig(hidden_dim=8, num_attention_heads=2, attention_on=False),
+    )
     assert off.prepare(obs, inference=True).attention_columns is None
     live = ActorCritic(space, config, live_tokens=True).prepare(obs, inference=True)
     assert live.attention_columns is None and live.live_index is not None
