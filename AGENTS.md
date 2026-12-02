@@ -1038,6 +1038,9 @@ writes a tournament record only when there is work for it. Declare the primary
 comparison first. Etude reports credit the stored result to each declared
 schedule holding the match in the same environment, even without a tournament
 record for that schedule.
+When an offline fixture writes a tournament for another experiment's report
+to include, pass its name as `evaluating(..., run=tournament.name)`. Etude
+0.5.1 recognizes a plain tournament name or the launcher's hyphenated suffix.
 
 Each worker owns checkpoint loading and residency through
 `manabot.eval.agents.PolicyCache` (`resident_policies()` for

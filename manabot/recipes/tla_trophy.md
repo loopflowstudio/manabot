@@ -83,8 +83,9 @@ Full-run `tla-v3` guard readings on a two-slot Colab L4 are pending.
   (`tla_trophies_colab_500k_v2/w160l8@40902`). Fresh controls from a `MEDIUM`
   top-up or a 2,000-update `LARGE` verification get a new comparison version.
 - `tla-v2` medium controls were scored against `native-v4`, matching
-  `HEURISTIC_VERSION`, so `tla-v2` trial reports automatically overlay their
-  heuristic curves (`50.55% ± 2.93` at `u400`, 160 deals).
+  `HEURISTIC_VERSION`. Trial reports include all scored seeds in their source
+  tournaments as heuristic context. The retained controls scored
+  `50.55% ± 2.93` at `u400` over 160 deals.
 - **2026-12-01** — `tla-v2` raises `max_facts` from 512 to 2,048. This covers
   all 19 fact overflows in the 439,498-game census at `9187912ab`. The peak of
   599 facts fits the 1,024-row bucket (3.36 GB of bf16 saved tensors). Batches

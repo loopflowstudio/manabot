@@ -274,11 +274,11 @@ a baseline that matches the candidate's other settings and workload. The
 `tla-v2` recipe raised `max_facts` from 512 to 2,048 after its frozen controls
 trained.
 
-The [head-to-head evaluator](../manabot/eval/tla_control.py) hashes its playing
-code and the shared pool and deck helpers in
-[`manabot/recipes/tla_trophy_pools.py`](../manabot/recipes/tla_trophy_pools.py).
-Changes to those files change the evaluation environment identity. Extend
-scored trials from their recorded revision.
+The evaluation environment fingerprints the deal worker, the shared
+pairing and batch play modules, and the pool and deck helpers. Report edits
+leave that identity stable. Moving the worker changed the fingerprint once.
+Extend scored trials from their recorded revision.
+[Deal worker](../manabot/eval/tla_trophy_deals.py) · [Pool and deck helpers](../manabot/recipes/tla_trophy_pools.py)
 
 ### Running a trial
 
@@ -426,11 +426,13 @@ training panels (combat saturation, RSS, peak VRAM when logged, pace, loss)
 from the control jobs with `Report.include`. The overlay selects whole Etude
 jobs, not pinned runs: a seed later added to a control job appears in those
 panels even though no comparison seats it. Read guards from the pinned control
-runs (`ControlRun.experiment` / `ControlRun.run`). The heuristic panel overlays
-each control's stored evaluations against the current heuristic and names
-controls without a compatible evaluation. The `tla-v2` `MEDIUM` controls
-were scored against `native-v4` and appear in the overlay. The shared `LARGE`
-control and the `tla-v1` `MEDIUM` controls were scored against `native-v3`.
+runs (`ControlRun.experiment` / `ControlRun.run`). The heuristic panel adds
+source-tournament context from the experiments and tournaments that scored a
+control against the current heuristic. It draws all scored seeds in the selected
+tournaments, including any seed outside the frozen cohort. The panel names
+controls without compatible evaluation records. The `tla-v2` `MEDIUM` controls
+were scored against `native-v4`. The shared `LARGE` control and the `tla-v1`
+`MEDIUM` controls were scored against `native-v3`.
 
 Each trial file declares one preset, and `control_report` draws one preset.
 To follow a `MEDIUM` screen through `u2000`, branch from the revision that
@@ -439,10 +441,10 @@ launched it, add a new experiment file there (for example
 commit with `--revision`, leaving the finished `MEDIUM` file untouched. The
 launch revision supplies the whole source tree, so a file copied into today's
 checkout would train today's recipe. Evaluate and report an existing scored
-trial from its recorded checkout: `manabot/eval/tla_control.py` is part of the
-evaluator environment digest. Budget roughly USD 1 for
-retraining the first 400 updates. Evaluation starts at the first checkpoint on the
-`LARGE` grid, and a failed run can still have an equal-time overlap endpoint.
+trial from its recorded checkout to use its original evaluator environment.
+Budget roughly USD 1 for retraining the first 400 updates. Evaluation starts
+at the first checkpoint on the `LARGE` grid, and a failed run can still have an
+equal-time overlap endpoint.
 
 Use `etude continue` to carry an interrupted run to its preset's endpoint.
 Checkpoints along that learner line remain eligible, and equal-time endpoint

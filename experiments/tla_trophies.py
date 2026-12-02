@@ -25,7 +25,7 @@ from experiments.mana_taps import OBSERVATION
 from experiments.tla_frontier import learning, model
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
-from manabot.eval.tla_control import (
+from manabot.eval.tla_trophy_deals import (
     HEURISTIC as HEURISTIC,
     Deal as Deal,
     held_out_deal as held_out_deal,

@@ -1,4 +1,4 @@
-"""Held-out deals and checkpoint comparisons for standing TLA trophy trials.
+"""Schedule checkpoint comparisons and build reports for standing TLA trials.
 
 Each tournament shares a checkpoint slot across candidate seeds. At equal
 time, each candidate checkpoint pairs with one pin from every control run.
@@ -11,7 +11,6 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
-from pathlib import Path
 from statistics import fmean
 from typing import TYPE_CHECKING, Literal
 
@@ -21,31 +20,26 @@ from etude.eval.records import (
     CheckpointPlayer,
     CheckpointSlot,
     Code,
-    Environment,
-    Match,
     Seating,
 )
-from etude.eval.result import Emit
-from etude.eval.source import digest_files
 from etude.report import Curve, Include, Matches, Report, Score
-from pydantic import Field
 
-from manabot.eval.batch_play import play_deals
 from manabot.eval.card_metrics import CARD_ROLLUPS
-from manabot.eval.pairing import PairingSpec
+from manabot.eval.tla_trophy_deals import (
+    held_out_deal,
+    play_batch,
+    trophy_environment,
+    trophy_heuristic,
+)
 from manabot.experiment.setup import machine_setup
-from manabot.infra.identity import StrictModel
-from manabot.pools import Pool
 from manabot.recipes.tla_trophy_cohort import (
     ControlCheckpoint,
     ControlRun,
     Preset,
     cohort,
 )
-from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
-from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
-from manabot.sim.matchup import DeckMatchup
-from manabot.sim.registration import EvalPrecision
+from manabot.recipes.tla_trophy_pools import corpus_input
+from manabot.sim.heuristic import HEURISTIC_VERSION
 
 if TYPE_CHECKING:
     from etude.jobs import EvalJob, ExperimentState
@@ -53,70 +47,7 @@ if TYPE_CHECKING:
 DEALS = 32
 ENDPOINT_DEALS = 160
 TIME_TOLERANCE = 0.15
-HEURISTIC: dict[str, str | int] = {
-    "kind": "heuristic",
-    "max_actions": 64,
-    "action_overflow": "first-legal",
-}
 type Family = Literal["heuristic", "equal-updates", "equal-time", "anchors"]
-
-
-class Deal(StrictModel):
-    first: int
-    second: int
-    seed: int
-    # Keep float32's stored seating keys stable.
-    precision: EvalPrecision = Field(
-        default="float32", exclude_if=lambda value: value == "float32"
-    )
-
-
-def held_out_deal(index: int, precision: EvalPrecision = "float32") -> Deal:
-    return Deal(
-        first=index * 2, second=index * 2 + 1, seed=40900 + index, precision=precision
-    )
-
-
-def held_out_pairing(
-    deal: Deal,
-    pools: tuple[Pool, ...],
-    corpus_sha256: str,
-    *,
-    arena: str = "tla-trophies",
-) -> PairingSpec:
-    first, second = pools[deal.first], pools[deal.second]
-    matchup = DeckMatchup(
-        population_sha256=corpus_sha256,
-        entries=(first.id, second.id),
-        lists=(deck(first), deck(second)),
-        decklists="closed",
-    )
-    return PairingSpec(
-        matchup=matchup,
-        deal=deal.seed,
-        matchup_mode="cross",
-        game_seconds=120,
-        arena=arena,
-        precision=deal.precision,
-    )
-
-
-def trophy_heuristic(version: str | None) -> Code:
-    config = HEURISTIC if version is None else {**HEURISTIC, "version": version}
-    return Code(name="heuristic", source=heuristic_source_paths(), config=config)
-
-
-def pairing_spec(match: Match[Deal]) -> PairingSpec:
-    return held_out_pairing(
-        Deal.model_validate(match.config),
-        playable("held_out"),
-        corpus_input().sha256,
-        arena="tla-trophy-standing",
-    )
-
-
-def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
-    play_deals(matches, emit, pairing_spec)
 
 
 def comparable_time(first: float, second: float) -> bool:
@@ -235,18 +166,7 @@ def control_evaluations(
         )
 
     pools = corpus_input()
-    environment = Environment(
-        name="tla-trophy-standing",
-        files=digest_files(
-            (
-                Path(__file__),
-                ROOT / "manabot/eval/pairing.py",
-                ROOT / "manabot/eval/batch_play.py",
-                ROOT / "manabot/recipes/tla_trophy_pools.py",
-            )
-        ),
-        config={"pools": pools.sha256, "heuristic_version": HEURISTIC_VERSION},
-    )
+    environment = trophy_environment(pools.sha256)
     setup = machine_setup(" --extra artifacts --extra evaluation")
 
     def job(
@@ -372,6 +292,8 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
         for experiment, jobs in jobs_by_experiment.items()
     )
     heuristic_title = "Score against the heuristic"
+    if any(item.tournaments for item in include):
+        heuristic_title += " (source-tournament context, all scored seeds)"
     if omitted:
         heuristic_title += (
             f" (no {HEURISTIC_VERSION} evaluation for {', '.join(omitted)})"

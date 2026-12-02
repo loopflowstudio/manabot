@@ -32,7 +32,7 @@ from etude.train.read import read_all
 import pytest
 
 from experiments import tla_trial_template
-from manabot.eval import tla_control
+from manabot.eval import tla_control, tla_trophy_deals
 from manabot.recipes import tla_trophy, tla_trophy_cohort, tla_trophy_pools
 from manabot.recipes.tla_trophy_cohort import (
     LARGE,
@@ -61,6 +61,7 @@ def candidate(
     seed: int | None = None,
     state: RunState = "finished",
     job: str = NAME,
+    experiment: str = EXPERIMENT,
 ) -> TrainingRunSummary:
     seed = control.seed if seed is None else seed
     name = f"{job}@{seed}"
@@ -69,18 +70,18 @@ def candidate(
         line=name,
         job=job,
         launch=job,
-        experiment=EXPERIMENT,
+        experiment=experiment,
         seed=seed,
         state=state,
         checkpoints=Checkpoints(
             CheckpointRecord(
                 run=name,
                 line=name,
-                experiment=EXPERIMENT,
-                policy=PolicyKey(experiment=EXPERIMENT, job=job, seed=seed),
+                experiment=experiment,
+                policy=PolicyKey(experiment=experiment, job=job, seed=seed),
                 ordinal=ordinal,
                 artifact=ArtifactRef(
-                    uri=f"r2://manabot/jobs/{EXPERIMENT}/{name}/out/policies/u{pin.updates}.safetensors",
+                    uri=f"r2://manabot/jobs/{experiment}/{name}/out/policies/u{pin.updates}.safetensors",
                     sha256="1" * 64,
                     size_bytes=640,
                 ),
@@ -108,7 +109,7 @@ def record_candidate(
     continues: Continuation | None = None,
 ) -> None:
     with recording(
-        experiment=EXPERIMENT,
+        experiment=run.experiment,
         run=run.name,
         job=run.launch,
         seed=run.seed,
@@ -221,7 +222,7 @@ def test_medium_trial_budget_and_fanout(speed: float, total_caps: str) -> None:
 
 def schedule(job: EvalJob, state: ExperimentState) -> Tournament:
     resolved, gaps = assemble([job.recorded()]).resolve(
-        state.lines, experiment=EXPERIMENT
+        state.lines, experiment=state.experiment
     )
     assert not gaps
     return resolved
@@ -277,14 +278,14 @@ def test_evaluation_environment_hashes_playing_code(
 ) -> None:
     run = candidate(cohort(COMPARISON).medium[0])
 
-    def environment_files() -> str:
+    def environment_identity() -> str:
         first = tla_control.control_evaluations(
             trial_state(run), name=NAME, preset=MEDIUM, version=COMPARISON
         )[0]
         assert isinstance(first.tournament, Benchmark)
-        return first.tournament.environment.files
+        return first.tournament.environment.identity
 
-    original = environment_files()
+    original = environment_identity()
     read_bytes = Path.read_bytes
     changed_source = Path(tla_trophy_cohort.__file__)
 
@@ -293,11 +294,13 @@ def test_evaluation_environment_hashes_playing_code(
         return original + b"\n# Edited source\n" if path == changed_source else original
 
     monkeypatch.setattr(Path, "read_bytes", changed_bytes)
-    assert environment_files() == original
-    changed_source = Path(tla_trophy_pools.__file__)
-    assert environment_files() != original
+    assert environment_identity() == original
     changed_source = Path(tla_control.__file__)
-    assert environment_files() != original
+    assert environment_identity() == original
+    changed_source = Path(tla_trophy_pools.__file__)
+    assert environment_identity() != original
+    changed_source = Path(tla_trophy_deals.__file__)
+    assert environment_identity() != original
 
 
 def test_equal_time_claims_shared_matches_before_equal_updates() -> None:
@@ -536,7 +539,7 @@ def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
                 for i in range(start, start + len(seatings))
             ]
             assert [seat.config for seat in seatings] == [
-                tla_control.held_out_deal(i - 1)
+                tla_trophy_deals.held_out_deal(i - 1)
                 for i in range(start, start + len(seatings))
             ]
 
@@ -608,7 +611,8 @@ def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
         assert {c.at["updates"] for c in time_job.checkpoints} == {100, 200}
         plain = time_job.lower(state, lines=state.lines)
         (recorded,) = evaluation_group(plain).evaluations
-        assert recorded.play.module == "manabot.eval.tla_control"
+        assert recorded.play.module == "manabot.eval.tla_trophy_deals"
+        assert recorded.play.load() is tla_trophy_deals.play_batch
         assert all(
             item.uri and item.sha256 and item.size_bytes for item in plain.inputs
         )
@@ -892,11 +896,12 @@ def store_results(
             continue
         with evaluating(
             job.tournament,
-            experiment=EXPERIMENT,
+            experiment=state.experiment,
             checkpoints=tuple(c.ref for c in job.checkpoints),
             lines=state.lines,
             matches=matches,
             directory=directory,
+            run=job.name,
         ) as active:
             for match in active.matches:
                 opponent = match.players[1]
@@ -968,6 +973,77 @@ def test_medium_report_keeps_played_comparisons_when_fresh_large_starts(
     )
     assert {c.run for job in large_jobs for c in job.checkpoints} == {large.name}
     trial_page(trial_records, coverage)
+
+
+def test_heuristic_context_draws_extra_seed_from_selected_source_tournament(
+    trial_records: Path,
+) -> None:
+    first, second = cohort(COMPARISON).medium
+    (evaluation,) = first.heuristic_evaluations
+    tournament = evaluation.tournaments[0]
+    source_job = first.run.split("@", 1)[0]
+
+    def store_context(experiment: str, seeds: tuple[int, ...]) -> None:
+        for seed in seeds:
+            run = candidate(first, seed=seed, job=source_job, experiment=experiment)
+            record_candidate(trial_records, run, MEDIUM, (100,))
+        state = state_of(read_all(trial_records, experiment), experiment, retained=())
+        jobs = tla_control.control_evaluations(
+            state, name=source_job, preset=MEDIUM, version=COMPARISON
+        )
+        (job,) = family_jobs(
+            jobs, "heuristic", prefix=f"{COMPARISON}-medium-{source_job}"
+        )
+        assert isinstance(job.tournament, Benchmark)
+        job = job.model_copy(
+            update={
+                "name": tournament,
+                "tournament": job.tournament.model_copy(update={"name": tournament}),
+            }
+        )
+        store_results(trial_records, state, [job])
+
+    store_context(first.experiment, (first.seed, second.seed, 40903))
+    store_context("other-screen", (40904,))
+    record_candidate(trial_records, candidate(first), MEDIUM, (100, 400))
+    state = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
+    jobs = tla_trial_template.eval_jobs(state)
+    for family in ("equal-updates", "equal-time"):
+        assert {
+            called.match.players[1].key
+            for job in family_jobs(jobs, family)
+            for called in schedule(job, state).schedule()
+        } == {
+            run.player(update).key for run in (first, second) for update in (100, 400)
+        }
+    page = trial_page(trial_records, store_results(trial_records, state, jobs))
+
+    assert "source-tournament context, all scored seeds" in page.report.evals[0].title
+    selection = page.panel_selections[0].selection
+    assert selection is not None
+    (heuristic,) = (
+        i for i, player in enumerate(page.players) if player.name == "heuristic"
+    )
+    assert {
+        (
+            page.players[cell.subject].line,
+            page.players[cell.subject].at["updates"],
+        ): cell.value
+        for cell in page.cells
+        if cell.selection == selection
+        and cell.opponent == heuristic
+        and cell.commit is None
+        and not cell.split
+        and not cell.fixed
+    } == pytest.approx(
+        {
+            (f"{NAME}@{first.seed}", 100): 0.8,
+            (f"{NAME}@{first.seed}", 400): 0.8,
+            (first.run, 100): 0.8,
+            (second.run, 100): 0.8,
+            (f"{source_job}@40903", 100): 0.8,
+        }
+    )
 
 
 @pytest.mark.parametrize("preset", [MEDIUM, LARGE], ids=lambda preset: preset.name)
