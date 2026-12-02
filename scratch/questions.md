@@ -64,3 +64,7 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     Cargo-backed dev build (1a, not a source-bound artifact receipt); required exact
     Rust names are validated inside the wider inventory and run once (2a); nested
     seeding stays with LOO-1142.
+19. **Fifth concept review** (`390d7aa3d`): a card module edit runs that module in
+    its mounted test root (1a); an outside Python root on `PYTHONPATH` or an editable
+    install disables Python receipt reuse (2a, not hashing external sources); slot
+    regression names attach to every vector check. All three are Pass 9.
