@@ -22,3 +22,15 @@ Choices made headlessly while integrating Astra's review; each is in
   fused jagged attention path can carry it.
 - Reading `Observation`'s existing display labels and Scene offer operands
   from one native structure, so Academy and the policy cannot drift.
+
+## First implementation
+
+The payment slice uses the private scalar `managym._managym._scene(env)` entry
+point. The env supplies its acting seat and published offers. This gives a
+live native action to execute while the full Scene layout is still being
+decided. The model only admits the pooled-mana decision for this slice.
+
+The playable Epiphany fixture represents nonempty subsets as one native choice
+per subset. Its printed program and padded catalog cost are measured in
+`plan.md`. Review how to represent the five printed modes before binding Scene
+arrows or persisting a catalog based on these choices.

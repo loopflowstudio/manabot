@@ -2,8 +2,17 @@
 
 Integrated plan: Neon's kickoff (`95abcf478`) revised by Astra's concept review
 (`scratch/concept-review-astra.page.html`, `03f3c1f9f`). Direction is
-[scratch/brief.md](brief.md). Nothing is built yet; every table, cap and speed
-figure below is a proposal until a pass measures it.
+[scratch/brief.md](brief.md). The first playable slice and its measurements are recorded below.
+
+## First implementation and design finding
+
+- `f6a8f200b` implements all five Sublime Epiphany effects. The directed casts exchange bounce and copy, target one creature twice, remove a target in response, and counter a spell and an ability before drawing for the chosen player.
+- `51b35d764` takes a live pooled mana decision from the acting seat through private Scene preparation and Torch scoring to a native step. The two player rows and prompt share attention. Every offer has its own spent unit and remaining cost. Reordering two offers preserves the chosen native action. A separate position distinguishes two green units by the Lesson spending restriction.
+- The preceding implementation left the card and copy-resolution edits in the worktree without a test result. Both directed Rust tests, both Torch tests, the pinned v11 pilot and the public API check passed in this run. A local one-thread CPU probe of the two-offer decision (100 warm calls, width 160, eight heads, one attention block) took 8, 52 and 383 µs median for observation, preparation and forward. CUDA training and strength are unmeasured.
+
+**Realign the printed mode model before implementing the target arrows.** The plan assumed existing spell modes could carry the printed instructions. `PrintedCharacteristics::spell_modes` in `managym/state/src/card.rs` selects exactly one alternative. Expressing “choose one or more” this way duplicates five printed modes into 31 alternatives and 80 clause occurrences. The spell resolves correctly, but the printed program loses the identity of each original mode. The catalog emits 2,892 tokens for that spell. In the same installed catalog, the longest other spell or ability program has 617 tokens. The v11 table in `manabot/policy/catalog.py` pads 1,251 definition rows to 2,933 tokens when the longest other definition needs 773. That costs 20.6 MiB of additional int64 padding per table.
+
+The card and its tests are executable evidence for review. Replan around storing each printed mode once with its selection rule, then bind the selected modes to their target clauses during announcement. Compare the native trigger mode selection in `managym/state/src/ability.rs` and `managym/src/flow/triggers.rs` before choosing how spells share that rule. Keep the swap and same-creature casts as the resolution oracle. The Scene swap probe, pending-item gradient check and hidden-pile viewer pair remain open.
 
 ## Outcome
 
