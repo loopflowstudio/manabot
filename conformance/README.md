@@ -3,7 +3,9 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-fdn-special-guests.json`.
+  traces must match the per-case `trace_sha256` in `evidence-card-predicate.json`.
+  All 14 cases preserve their Command counts and outcomes from
+  `evidence-fdn-special-guests.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,9 +21,10 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The Foundations Special Guests catalog has its own semantic-kernel evidence
-and authored-match authority and parity receipts. The authored trace takes
-two explicit keep Commands, then follows the seeded priority line.
+The current authored-match authority and parity receipts end in
+`-card-predicate.json`. The authored trace takes two explicit keep Commands,
+then follows the seeded priority line. It reaches the same terminal position
+after all 174 Commands as the Foundations Special Guests receipt.
 Generate its authority with `scripts/generate_authored_match_receipt.py`
 and its parity with `uv run --extra dev python -m conformance.authored_match_parity write`.
 The earlier receipts and public-commitment evidence remain bound to the

@@ -18,7 +18,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 fn rhys_the_redeemed() -> CardDefinition {
     let text_box = "{2}{G/W}, {T}: Create a 1/1 green and white Elf Warrior creature token.\n{4}{G/W}{G/W}, {T}: For each creature token you control, create a token that's a copy of that creature.";
     let creature_token = CardPredicate {
-        token: Some(true),
+        token: true,
         ..CardPredicate::creature()
     };
     CardDefinition {
