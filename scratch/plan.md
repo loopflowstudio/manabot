@@ -33,6 +33,13 @@ Stacked on MTG-588. Outcome: an unnamed token's name is its subtypes plus "Token
 
 - Pass 14 (`905a54af4`, review 11 / questions.md #33, #35): offered pins keep the tray candidate or group item id and resolve against `inspect.ts::offeredCards` of the shown tray/panel (`TrayItem.candidate` carries the sideboard row with `text_box`); Board's `history` prop is `{ turns, scope }`, scope from `replay.ts::historyScope` (presentation track for Watch/Study, whole recording, or move log). Passing: vitest view/inspect/recent/replay (Learn rewind at same revision → empty, forward → text; recorded-viewer change keeps "Island" pin), svelte-check. Not run: mounted Replay (no component-mount harness). All planned passes built.
 
+## Next: pass 15 (review 12 / questions.md #37, #38)
+
+1. **Open zone dialog reads the displayed position.** `Board.svelte::openZone` retains a card array from when it opened, so after Previous at Learn `after:60` the plate shows an empty graveyard while the dialog still offers Divide by Zero for inspection. Replace the array with a selection (player, zone, popover position) resolved each render from the drawn board (`Plate.zones`/`zoneAt`); an empty zone stays open and empty; clear on game, viewer or branch change. Same rule for Exile and Emblems. Tests: empty-stop round trip (Previous → empty, Next → Divide by Zero) and a viewer change dropping owner-only exile rows.
+2. **Unjoined spell keeps its recorded name.** `inspect.ts::stackInspection` titles a spell entry whose card join fails "Spell" with the name as text. Use the entry's spell kind and `label` as the title, no text/card/ids. Extend `view.test.ts::twoOpts` through inspection: name-only → `{ name: 'Opt', card: null }`; with ids → Opt, rules text, card 73/23. Keep the departed-source ability case as the counterexample.
+
+Teaches: nothing new expected; last Academy pass unless review 13 finds a fresh in-scope defect.
+
 ## Remaining (review/CI)
 
 Card-perf `bench_states` (`duplicate-tokens`, `collector-food`) before/after in release; expected no change since names derive once at catalog load. Known: 4 smoke tests (`elemental_world_tests`, `random_smoke_*`) and `test_learn_evidence` brush the 300 s limit under machine load.
