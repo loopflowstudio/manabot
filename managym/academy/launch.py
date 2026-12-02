@@ -125,14 +125,14 @@ def read_games(path: Path) -> list[RecordedGame]:
             data = gzip.decompress(data)
         source = data.decode("utf-8")
         if path.name.removesuffix(".gz").endswith(".log"):
-            from managym.academy.arena_watch import PLAYERS, game_digest
+            from managym.academy.arena_watch import game_digest
 
             return [
                 RecordedGame(
                     index=index,
                     seed=None,
                     stream=index,
-                    players=PLAYERS,
+                    players=game.players,
                     decisions=0,
                     ended="complete" if game.complete else "interrupted",
                     digest=game_digest(game),
@@ -534,7 +534,12 @@ class Academy:
             query["launch"] = launch_id
         return Launched(f"{self.url}/?{urlencode(query)}")
 
-    def replay(self, source: str | Path, game: int | str | None = None) -> Launched:
+    def replay(
+        self,
+        source: str | Path,
+        game: int | str | None = None,
+        cards: Path | None = None,
+    ) -> Launched:
         self._require_open()
         from fastapi import HTTPException
 
@@ -543,16 +548,33 @@ class Academy:
 
         if isinstance(source, Path):
             selected = _select_game(source, game)
-            try:
-                if isinstance(selected._record, ArenaLogGame):
-                    from managym.academy.arena_watch import persist_game
+            if isinstance(selected._record, ArenaLogGame):
+                from managym.academy.arena_watch import (
+                    find_card_table,
+                    persist_game,
+                    read_card_table,
+                )
 
+                table = (
+                    cards.expanduser() if cards is not None else find_card_table(source)
+                )
+                try:
                     trace = persist_game(
                         AttemptStore(self.traces_dir / "play.sqlite"),
                         selected._record,
                         selected.digest,
+                        cards=read_card_table(table.read_bytes())
+                        if table is not None
+                        else None,
                     )
-                    return Launched(f"{self.url}/replay?{urlencode({'trace': trace})}")
+                except (ValueError, OSError) as exc:
+                    raise AcademyLaunchError("replay.rejected", str(exc)) from exc
+                return Launched(f"{self.url}/replay?{urlencode({'trace': trace})}")
+            if cards is not None:
+                raise AcademyLaunchError(
+                    "replay.rejected", "--cards applies to MTG Arena logs."
+                )
+            try:
                 imported = import_game(selected._record)
             except HTTPException as exc:
                 if exc.detail == "arena_import_unavailable":
@@ -567,6 +589,10 @@ class Academy:
                     f"{exc}; open the trace with the revision that wrote it.",
                 ) from exc
             return Launched(f"{self.url}/replay?{urlencode({'trace': imported['id']})}")
+        if cards is not None:
+            raise AcademyLaunchError(
+                "replay.rejected", "--cards applies to MTG Arena logs."
+            )
         store = AttemptStore(self.traces_dir / "play.sqlite")
         if not store.has_attempt(source):
             raise AcademyLaunchError(

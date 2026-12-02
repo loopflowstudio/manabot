@@ -89,7 +89,11 @@ Arena format, and logs written by `managym.export_arena.export_log`.
 - **Orientation and hidden cards.** A client log keeps the viewer who recorded
   it (`systemSeatIds`) at the bottom, with the opponent's hidden hand drawn as
   card backs and no **Show both hands** toggle. A broadcast log with both hands
-  defaults to Seat 1 at the bottom and offers **Show both hands**.
+  defaults to Seat 1 at the bottom and offers **Show both hands**. Cards the
+  broadcast did not record stay face-down when the hand count is known.
+- **Board detail.** Academy shows the details recorded by each source. A
+  transcript with sampled board positions may omit characteristics such as
+  token status or current power and toughness.
 - **Incomplete or empty logs.** A log cut off mid-game imports as interrupted
   with no winner. A file with no game states is refused (`no MTG Arena game
   states found`).
@@ -104,7 +108,7 @@ Academy looks for `cards.json` beside the log or in a parent directory (for
 example, a corpus `cards.json` above an `arena_logs/` directory), or uses the
 file passed to `--cards` (or co-selected in the History picker). Each entry
 maps a stringified id to its card name, printed face fields, optional rules
-text, and optional Scryfall printing UUID:
+text, and optional Scryfall printing UUID. Only `name` is required.
 
 ```json
 {
@@ -135,4 +139,5 @@ text, and optional Scryfall printing UUID:
   both `cards.json` and `managym/arena_ids.json` fails import as a broken
   table. When a bare personal `Player.log` is opened with no `cards.json`,
   unmapped ids render as `Card #<id>` using the types and power/toughness
-  present in the GRE object.
+  present in the GRE object. The engine exporter's `0` placeholder always
+  renders as `Card #0`.

@@ -948,7 +948,12 @@ def with_both_hands(
         player = board[side]
         hand = hands.get(player.get("player_index"))
         if hand is not None:
-            revealed[side] = {**player, "hand": hand, "hand_hidden_count": 0}
+            count = (player.get("zone_counts") or {}).get("HAND", len(hand))
+            revealed[side] = {
+                **player,
+                "hand": hand,
+                "hand_hidden_count": max(0, count - len(hand)),
+            }
     return revealed
 
 

@@ -11,6 +11,7 @@ them and nothing drops them, so an earlier build can still open the file.
 """
 
 import base64
+from collections.abc import Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -22,6 +23,8 @@ import secrets
 import sqlite3
 import threading
 from typing import Any
+
+from .card_faces import NameMatch, save_imported_faces
 
 PROCESS_ID = secrets.token_hex(16)
 RECORD_VERSION = 2
@@ -182,6 +185,11 @@ class AttemptStore:
                 CREATE INDEX IF NOT EXISTS arena_source ON attempt_players(
                     json_extract(inference_json, '$.source_sha256'), attempt_id
                 );
+                CREATE TABLE IF NOT EXISTS imported_card_faces (
+                    name TEXT PRIMARY KEY, slug TEXT NOT NULL,
+                    face_json TEXT NOT NULL, printing TEXT
+                );
+                CREATE INDEX IF NOT EXISTS imported_card_face_slug ON imported_card_faces(slug, name);
                 -- A policy's reading of one seat of a game (`analysis.py`): never
                 -- part of the trace, any frame or any export.
                 CREATE TABLE IF NOT EXISTS analyses (
@@ -315,6 +323,7 @@ class AttemptStore:
         players: list[RecordedPlayer],
         origin: str | None = None,
         ended_at: str | None = None,
+        imported_faces: Mapping[str, NameMatch] | None = None,
     ) -> None:
         config = trace["config"]
         ending = trace["end_reason"] if finished else None
@@ -332,6 +341,8 @@ class AttemptStore:
         # (`Trace.to_json`), before taking the writer lock.
         world_json = json.dumps(world)
         with self.connect() as db:
+            if imported_faces:
+                save_imported_faces(db, imported_faces)
             exists = db.execute(
                 "SELECT 1 FROM attempts WHERE id=?", (attempt,)
             ).fetchone()

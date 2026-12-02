@@ -380,6 +380,9 @@ def _replay_cmd(
         None,
         help="A game within the file: zero-based position or a game_trace_sha256 prefix",
     ),
+    cards: Path | None = typer.Option(
+        None, help="The cards.json table for an MTG Arena log"
+    ),
     host: str | None = _HOST,
     port: int | None = _PORT,
     traces_dir: Path | None = _TRACES_DIR,
@@ -387,7 +390,9 @@ def _replay_cmd(
     policies: list[Path] | None = _POLICIES,
 ) -> None:
     def prepare(running: Academy) -> str:
-        return running.replay(_path_or_name(source, _TRACE_SUFFIXES), game=game).url
+        return running.replay(
+            _path_or_name(source, _TRACE_SUFFIXES), game=game, cards=cards
+        ).url
 
     _run(
         _Shared(host, port, traces_dir, no_open, policies).over(_earlier(ctx)),

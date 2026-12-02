@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import cache
 import hashlib
 import json
 from pathlib import Path
+import re
 from typing import Any
+from uuid import UUID
 
-from managym.arena_log_reader import ArenaLogGame
+from pydantic import BaseModel, TypeAdapter
+
+from managym.arena_log_reader import ArenaLogGame, ArenaLogState
 from managym.experience import (
     LegacyCardTypesView,
     LegacyCardView,
@@ -22,9 +28,9 @@ from managym.experience import (
 )
 
 from .attempts import AttemptStore, RecordedPlayer
+from .card_faces import CardFace, NameMatch, definitions_by_label
 
 SOURCE_KIND = "mtg_arena_log"
-PLAYERS = ("Seat 1", "Seat 2")
 MAIN_PHASES = {"Main1": "PRECOMBAT_MAIN", "Main2": "POSTCOMBAT_MAIN"}
 TURN_STEPS = {
     "Untap": "BEGINNING_UNTAP",
@@ -53,24 +59,87 @@ CARD_TYPES = {
 }
 
 
-def arena_names() -> dict[int, str]:
+class ArenaCard(BaseModel):
+    name: str
+    cost: str | None = None
+    colors: list[str] | None = None
+    type_line: str | None = None
+    keywords: list[str] | None = None
+    power: int | None = None
+    toughness: int | None = None
+    oracle_text: str = ""
+    scryfall_id: str | None = None
+
+    def match(self) -> NameMatch:
+        face = CardFace(
+            cost=self.cost,
+            colors=self.colors,
+            type_line=self.type_line,
+            keywords=self.keywords,
+            power=self.power,
+            toughness=self.toughness,
+        )
+        try:
+            printing = str(UUID(self.scryfall_id)) if self.scryfall_id else None
+        except ValueError:
+            printing = None
+        return NameMatch(face, printing)
+
+
+@cache
+def arena_cards() -> dict[int, ArenaCard]:
     rows = json.loads(Path(__file__).parents[1].joinpath("arena_ids.json").read_text())
-    return {row["arena_id"]: row["name"] for row in rows.values() if row["arena_id"]}
+    return {
+        row["arena_id"]: ArenaCard(name=row["name"])
+        for row in rows.values()
+        if row["arena_id"]
+    }
+
+
+@dataclass(frozen=True)
+class ArenaCardCatalog:
+    imported: dict[int, ArenaCard] | None = None
+
+    def identify(self, obj: dict[str, Any]) -> ArenaCard:
+        group = obj.get("overlayGrpId") or obj.get("grpId") or 0
+        identities = (group, obj.get("grpId") or group) if group > 0 else (group,)
+        for table in (self.imported or {}, arena_cards()):
+            for identity in identities:
+                if identity in table:
+                    return table[identity]
+        # Zero is the Arena exporter's explicit placeholder for an unmapped printing.
+        if group < 0 or (self.imported is not None and group != 0):
+            raise ValueError(
+                f"Card #{group} is missing from cards.json and the bundled Arena ids"
+            )
+        return ArenaCard(name=f"Card #{group}")
+
+
+def read_card_table(source: str | bytes) -> ArenaCardCatalog:
+    return ArenaCardCatalog(TypeAdapter(dict[int, ArenaCard]).validate_json(source))
+
+
+def find_card_table(log: Path) -> Path | None:
+    return next(
+        (
+            path
+            for parent in log.expanduser().resolve().parents
+            if (path := parent / "cards.json").is_file()
+        ),
+        None,
+    )
 
 
 def game_digest(game: ArenaLogGame) -> str:
     digest = hashlib.sha256()
-    digest.update(json.dumps([game.viewer, game.complete, game.winner]).encode())
+    digest.update(json.dumps([game.players, game.complete, game.winner]).encode())
     for state in game.states:
         digest.update(
-            json.dumps([state.timestamp, state.message], sort_keys=True).encode()
+            json.dumps(
+                [state.timestamp, state.viewer_seats, state.message], sort_keys=True
+            ).encode()
         )
     return digest.hexdigest()
-
-
-def card_name(obj: dict[str, Any], names: dict[int, str]) -> str:
-    grp = obj.get("overlayGrpId") or obj.get("grpId") or 0
-    return names.get(grp, f"Card #{grp}")
 
 
 def number(obj: dict[str, Any], key: str, default: int | None = None) -> int | None:
@@ -84,8 +153,10 @@ def number(obj: dict[str, Any], key: str, default: int | None = None) -> int | N
     )
 
 
-def card_types(obj: dict[str, Any]) -> LegacyCardTypesView:
+def card_types(obj: dict[str, Any], card: ArenaCard) -> LegacyCardTypesView:
     kinds = {kind.removeprefix("CardType_") for kind in obj.get("cardTypes", ())}
+    if not kinds and card.type_line:
+        kinds = set(re.split(r" [—–-] ", card.type_line, maxsplit=1)[0].split())
     return LegacyCardTypesView(
         **{flag: bool(types & kinds) for flag, types in CARD_TYPES.items()}
     )
@@ -122,9 +193,14 @@ def visible_to(obj: dict[str, Any], viewer: int) -> bool:
 
 
 def project_board(
-    message: dict[str, Any], viewer: int, names: dict[int, str]
+    message: dict[str, Any],
+    viewer: int,
+    cards: ArenaCardCatalog,
+    *,
+    hand_seats: tuple[int, ...] | None = None,
 ) -> LegacyHeroObservation:
     """Use GRE's zone membership and visibility, including unrepresented cards."""
+    hand_seats = (viewer,) if hand_seats is None else hand_seats
     turn = message.get("turnInfo", {})
     active = turn.get("activePlayer") or 0
     phase = turn.get("phase", "Phase_Setup").removeprefix("Phase_")
@@ -150,9 +226,20 @@ def project_board(
         if (seat := player["systemSeatNumber"]) in players:
             players[seat].life = player.get("lifeTotal", players[seat].life)
     objects = {obj["instanceId"]: obj for obj in message.get("gameObjects", ())}
+    zones = message.get("zones", ())
+    private_sources = {
+        instance
+        for zone in zones
+        if zone["type"] == "ZoneType_Library"
+        or (
+            zone["type"] == "ZoneType_Hand"
+            and (zone.get("ownerSeatId") != viewer or viewer not in hand_seats)
+        )
+        for instance in zone.get("objectInstanceIds", ())
+    }
     counters, attached = counter_and_attachment_records(message)
     stack: list[StackEntryView] = []
-    for zone in message.get("zones", ()):
+    for zone in zones:
         name = zone["type"].removeprefix("ZoneType_")
         if name not in ZONES:
             continue
@@ -167,19 +254,43 @@ def project_board(
             continue
         for instance in ids:
             obj = objects.get(instance)
-            if not obj or not visible_to(obj, viewer):
+            if not obj:
                 continue
             owner = obj.get("ownerSeatId") or zone_owner
             controller = obj.get("controllerSeatId") or owner
             seat = controller if name in ("Battlefield", "Stack") else owner
-            if seat not in players or (name == "Hand" and seat != viewer):
+            if seat not in players:
+                continue
+            if name == "Hand" and (seat not in hand_seats or not visible_to(obj, seat)):
+                continue
+            if name != "Hand" and not visible_to(obj, viewer):
                 continue
             player = players[seat]
             if zone_owner not in players:
                 player.zone_counts[name.upper()] += 1
-            title = card_name(obj, names)
+            if name == "Stack" and obj.get("type") == "GameObjectType_Ability":
+                source = obj.get("parentId")
+                source_card = objects.get(source)
+                if source in private_sources or (
+                    source_card and not visible_to(source_card, viewer)
+                ):
+                    source_card = None
+                stack.append(
+                    StackEntryView(
+                        id=instance,
+                        kind="triggered_ability",
+                        controller=seat - 1,
+                        label=f"{cards.identify(source_card).name} — Ability"
+                        if source_card
+                        else "Ability",
+                        source_object=source if source_card else None,
+                    )
+                )
+                continue
+            printed = cards.identify(obj)
+            title = printed.name
             power, toughness = number(obj, "power"), number(obj, "toughness")
-            types = card_types(obj)
+            types = card_types(obj, printed)
             marks = counters.get(instance, {})
             if name == "Battlefield":
                 blocking = obj.get("blockInfo", {}).get("attackerIds", ())
@@ -189,6 +300,7 @@ def project_board(
                     LegacyPermanentView(
                         id=instance,
                         name=title,
+                        text_box=printed.oracle_text,
                         controller_id=seat - 1,
                         tapped=bool(obj.get("isTapped")),
                         damage=number(obj, "damage") or 0,
@@ -217,27 +329,11 @@ def project_board(
                     )
                 )
                 continue
-            if name == "Stack" and obj.get("type") == "GameObjectType_Ability":
-                source = obj.get("parentId")
-                source_card = objects.get(source)
-                if source_card and not visible_to(source_card, viewer):
-                    source_card = None
-                stack.append(
-                    StackEntryView(
-                        id=instance,
-                        kind="triggered_ability",
-                        controller=seat - 1,
-                        label=f"{card_name(source_card, names)} — Ability"
-                        if source_card
-                        else "Ability",
-                        source_object=source if source_card else None,
-                    )
-                )
-                continue
             card = LegacyCardView(
                 id=instance,
                 registry_key=0,
                 name=title,
+                text_box=printed.oracle_text,
                 zone=name.upper(),
                 owner_id=(owner or seat) - 1,
                 power=power or 0,
@@ -416,21 +512,56 @@ def recorded_time(timestamp: str | None) -> str | None:
     return None
 
 
-def persist_game(store: AttemptStore, game: ArenaLogGame, digest: str) -> str:
+def project_state(
+    state: ArenaLogState, viewer: int, cards: ArenaCardCatalog
+) -> tuple[LegacyHeroObservation, LegacyHeroObservation | None]:
+    seats = (viewer,) if state.viewer_seats is None else state.viewer_seats
+    board = project_board(
+        state.message, viewer, cards, hand_seats=(viewer,) if viewer in seats else ()
+    )
+    analysis = (
+        project_board(state.message, viewer, cards, hand_seats=seats)
+        if len(seats) == 2
+        else None
+    )
+    return board, analysis
+
+
+def persist_game(
+    store: AttemptStore,
+    game: ArenaLogGame,
+    digest: str,
+    *,
+    cards: ArenaCardCatalog | None = None,
+) -> str:
     """Save a finished or interrupted recording with no legal decisions."""
+    cards = cards or ArenaCardCatalog()
+    definitions = definitions_by_label()
+    faces = {
+        card.name: card.match()
+        for card in (cards.imported or {}).values()
+        if card.name not in definitions
+    }
+    if cards.imported is not None:
+        # A bare import and any corpus-specific projections can coexist.
+        source = json.dumps(
+            {key: card.model_dump(mode="json") for key, card in cards.imported.items()},
+            sort_keys=True,
+        )
+        digest = hashlib.sha256((digest + source).encode()).hexdigest()
     attempt = f"arena-log-{digest}"
-    if store.has_attempt(attempt):
+    if not faces and store.has_attempt(attempt):
         return attempt
-    names = arena_names()
-    viewer = game.viewer - 1
+    seat = game.viewer
+    viewer = seat - 1
     winner = None if game.winner is None else game.winner - 1
     events: list[dict[str, Any]] = []
     sequence = 0
     state = game.states[0]
-    before = project_board(state.message, game.viewer, names)
+    before, analysis = project_state(state, seat, cards)
     for next_state in game.states[1:]:
-        after = project_board(next_state.message, game.viewer, names)
-        if before == after:
+        after, next_analysis = project_state(next_state, seat, cards)
+        if before == after and analysis == next_analysis:
             continue
         description, history = presentation(before, after, len(events), sequence)
         events.append(
@@ -441,13 +572,19 @@ def persist_game(store: AttemptStore, game: ArenaLogGame, digest: str) -> str:
                 "committed_at": next_state.timestamp,
             }
         )
+        if analysis is not None:
+            events[-1]["analysis_observation"] = analysis.model_dump(mode="json")
         sequence += len(history)
-        before = after
+        before, analysis = after, next_analysis
     before.game_over = game.complete
     before.won = winner == viewer
     trace = {
         "source_kind": SOURCE_KIND,
-        "config": {"human_seat": viewer, "watch_players": list(PLAYERS), "seed": None},
+        "config": {
+            "human_seat": viewer,
+            "watch_players": list(game.players),
+            "seed": None,
+        },
         "timestamp": recorded_time(state.timestamp)
         or datetime.now(timezone.utc).isoformat(),
         "events": events,
@@ -455,6 +592,10 @@ def persist_game(store: AttemptStore, game: ArenaLogGame, digest: str) -> str:
         "winner": winner,
         "end_reason": "game_over" if game.complete else "record_interrupted",
     }
+    if analysis is not None:
+        trace["final_opponent_hand"] = [
+            card.model_dump(mode="json") for card in analysis.opponent.hand
+        ]
     store.save(
         attempt,
         len(events),
@@ -465,7 +606,8 @@ def persist_game(store: AttemptStore, game: ArenaLogGame, digest: str) -> str:
         ended_at=recorded_time(game.states[-1].timestamp),
         players=[
             RecordedPlayer(i, f"arena-log:seat:{i}", "bot", name, "Unknown")
-            for i, name in enumerate(PLAYERS)
+            for i, name in enumerate(game.players)
         ],
+        imported_faces=faces,
     )
     return attempt

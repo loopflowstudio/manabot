@@ -34,6 +34,7 @@ ROWS = {
 class ArenaLogState:
     timestamp: str | None
     message: dict[str, Any]
+    viewer_seats: tuple[int, ...] | None
 
 
 @dataclass
@@ -41,9 +42,13 @@ class ArenaLogGame:
     """One game in file order. Seat IDs are one-based GRE seat numbers."""
 
     states: list[ArenaLogState] = field(default_factory=list)
-    viewer: int = 1
+    players: tuple[str, str] = ("Seat 1", "Seat 2")
     winner: int | None = None
     complete: bool = False
+
+    @property
+    def viewer(self) -> int:
+        return next((s.viewer_seats[0] for s in self.states if s.viewer_seats), 1)
 
 
 def state_messages(source: str) -> list[ArenaLogGame]:
@@ -52,6 +57,8 @@ def state_messages(source: str) -> list[ArenaLogGame]:
     games: list[ArenaLogGame] = []
     game = ArenaLogGame()
     state: dict[str, Any] = {}
+    seats: tuple[int, ...] | None = None
+    names: dict[str, tuple[str, str]] = {}
     for header in UNITY_ENTRY.finditer(source):
         try:
             entry, _ = decoder.raw_decode(source, header.end())
@@ -59,6 +66,18 @@ def state_messages(source: str) -> list[ArenaLogGame]:
             continue
         timestamp_match = TIMESTAMP.match(header[1].lstrip())
         timestamp = timestamp_match[1] if timestamp_match else None
+        room = entry.get("matchGameRoomStateChangedEvent", {}).get("gameRoomInfo", {})
+        config = room.get("gameRoomConfig", {})
+        if isinstance(match_id := config.get("matchId"), str):
+            by_seat = {
+                row.get("systemSeatId"): name
+                for row in config.get("reservedPlayers", ())
+                if isinstance(name := row.get("playerName"), str) and name
+            }
+            if by_seat:
+                names[match_id] = (by_seat.get(1, "Seat 1"), by_seat.get(2, "Seat 2"))
+                if state.get("gameInfo", {}).get("matchID") == match_id:
+                    game.players = names[match_id]
         for message in entry.get("greToClientEvent", {}).get("greToClientMessages", ()):
             update = message.get("gameStateMessage")
             if not update:
@@ -74,20 +93,24 @@ def state_messages(source: str) -> list[ArenaLogGame]:
                 games.append(game)
                 game = ArenaLogGame()
                 state = {}
+                seats = None
             if diff and (
                 not state or update.get("prevGameStateId") != state.get("gameStateId")
             ):
                 # A file can start partway through a game or skip a diff during
                 # reconnect. Wait for the next full message to recover the board.
                 continue
-            seats = message.get("systemSeatIds", ())
-            if len(seats) == 1 and seats[0] in (1, 2):
-                game.viewer = seats[0]
+            if "systemSeatIds" in message:
+                seats = tuple(
+                    seat for seat in (1, 2) if seat in message["systemSeatIds"]
+                )
             state = apply_state(state, update) if diff else update
-            game.states.append(ArenaLogState(timestamp, state))
+            game.players = names.get(
+                state.get("gameInfo", {}).get("matchID"), game.players
+            )
+            game.states.append(ArenaLogState(timestamp, state, seats))
             for result in info.get("results", ()):
                 read_result(game, state, result)
-        room = entry.get("matchGameRoomStateChangedEvent", {}).get("gameRoomInfo", {})
         if game.states and not game.complete:
             for result in room.get("finalMatchResult", {}).get("resultList", ()):
                 read_result(game, state, result)

@@ -4245,7 +4245,10 @@ def card_art_credits(
 ) -> Response:
     """Credits for art shown: `names` as seen on objects, `cards` as deck entries."""
     art = card_art()
-    found = art.credits(names[:1024], "object") | art.credits(cards[:1024], "card")
+    catalog = trace_store.TRACES_DIR / "play.sqlite"
+    found = art.credits(names[:1024], "object", catalog=catalog) | art.credits(
+        cards[:1024], "card", catalog=catalog
+    )
     return JSONResponse(found, headers={"Cache-Control": "no-store"})
 
 
@@ -4276,7 +4279,7 @@ def get_card_faces(
 ) -> dict[str, CardFace]:
     """Printed cost, type line and keywords for names the viewer already sees,
     as deck entries (`of=card`) or as objects on the table (`of=object`)."""
-    return card_faces(names[:1024], of)
+    return card_faces(names[:1024], of, catalog=trace_store.TRACES_DIR / "play.sqlite")
 
 
 @app.get("/api/card-art/back.jpg")
@@ -4291,7 +4294,10 @@ def card_image(
     slug: str,
     of: NameRequest = "object",
 ) -> Response:
-    return _art_response(card_art().image(slug, kind, of), REVALIDATE, request)
+    path = card_art().image(
+        slug, kind, of, catalog=trace_store.TRACES_DIR / "play.sqlite"
+    )
+    return _art_response(path, REVALIDATE, request)
 
 
 @app.get("/api/opponents")
