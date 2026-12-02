@@ -257,3 +257,15 @@ reduction active at activation time would stay in the copied text. CR 707.9b
 says the copy has the ability as written. This is unverified: no QA case
 reduced the 'Dane's {1}. Assumed out of scope; a follow-up would take the
 retained ability from the source's unfinalized layer view.
+
+## Pass 11 implementation order (2026-12-02)
+
+- Put transform predicates and cast history in the first slice. Both prior
+  CI token failures traced to face names stored as text, including Python's
+  `286565959` for Huntmaster of the Fells. The shared predicate encodes
+  these names as definition references.
+- Add the previous active seat with the remaining observation layout work.
+  That keeps its viewer and archive projections in the same change.
+- For the retained-copy witness, Training Grounds cannot reduce a generic
+  `{1}` cost below one. Use an injected self-cost reduction for the exact
+  `{1}` case, or an increased fixture cost with a registered reducer.

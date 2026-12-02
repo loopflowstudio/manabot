@@ -1,9 +1,11 @@
-at: 862eb9ba89cbbf576412cef805d88ec581570aab
+at: 3c5b4c8ea7b8812f660eba917aa1b2402e6bb674
 first:
   - path: scratch/report.md
     why: Coverage totals, first runs, and proposed follow-on work
   - path: managym/README.md
     why: Ledger classifications and shared rules vocabulary
+  - path: docs/engine.md
+    why: Transform predicates and the previous turn's cast counts
   - path: managym/tests/fixtures/cr_examples.jsonl
     why: Find each example's witness or missing mechanic
   - path: managym/tests/rules/cr_examples_ledger.rs
@@ -17,13 +19,17 @@ first:
   - path: docs/observation-and-model.md
     why: Previous-turn casts, orientation, and naming scopes
   - path: managym/state/src/ability.rs
-    why: Shared selectors, costs, and effects
+    why: Shared selectors, turn history, costs, and effects
+  - path: managym/cards/shared/src/lib.rs
+    why: Both upkeep wordings share one cast record
   - path: managym/state/src/stack_object.rs
     why: Associate announced target slots with their clauses
   - path: managym/src/flow/retarget.rs
     why: Check assignments and publish a copy with final targets
   - path: managym/src/flow/resolution.rs
     why: Resolve targeting clauses, copy spells, and apply effects
+  - path: managym/src/flow/triggers.rs
+    why: Evaluate transform predicates on the resulting permanent
   - path: managym/src/flow/proposed_event.rs
     why: Reevaluate entry replacements after each choice
   - path: managym/src/flow/payment.rs
@@ -62,6 +68,8 @@ first:
     why: Read packed rows from the preceding layout
   - path: managym/src/flow/target_authority_tests.rs
     why: Verify only the completed copy joins the stack
+  - path: managym/cards/tests/cards/dka.rs
+    why: Split casts and single-caster turns affect Huntmaster differently
   - path: managym/cards/tests/cards/lea.rs
     why: Restore Fork and keep an expired target
   - path: managym/cards/tests/cards/emn.rs

@@ -724,6 +724,28 @@ The changed test passes rustfmt. The workspace format check identifies
 inherited lines, and strict Clippy reports four diagnostics on declarations
 already present in the base.
 
+## Pass 11 Werewolf convergence
+
+The sync at `0178bbaac` combined both token naming changes and their v38
+receipts. Semantic Kernel Conformance passed at that revision. The earlier
+Rust token guard reported Werewolf Ransacker as a text token. The Python
+guard reported `286565959`, the text token for Huntmaster of the Fells.
+Transform conditions now use `CardPredicate` against the resulting
+permanent, so those printed names resolve to definition references in the
+catalog. One trigger still handles Huntmaster's entry and transform events.
+
+Both upkeep wordings now read `TurnHistory` through `TurnCasts`. The
+Huntmaster witness covers zero spells, two spells divided between the seats,
+and two spells cast by one seat. The packed observation still reads the
+same prior-turn records by seat.
+
+Five focused debug checks passed from `3c5b4c8ea`: Huntmaster, Afflicted
+Deserter, the enabled CR 111.4 Dwarven Reinforcements case, and the effect
+and trigger vocabulary witnesses. The nextest build took 13m 20s and its
+four tests took 0.51s. The already-built trigger witness took 0.27s. The
+native and Python catalog-wide name guards, full Rust suite and Academy
+verification remain for the final Pass 11 validation.
+
 ## Remaining mechanics
 
 The 84 `needs` rows reference 70 mechanics. The 52 MTG-589 rows reference
