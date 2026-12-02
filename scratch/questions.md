@@ -129,3 +129,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 33. **Pass 16 checks**: the shared-value regression uses real nextest when
     installed. The routing and witness regressions run without nextest.
     The timing sample uses a reversible comment edit after warming the targets.
+34. **Thirteenth concept review** (`c9bcf6325`): test-support crate edits add the
+    existing shared card batch beside the rules checks (1a, not a helper→caller
+    map); the Rust CI job allocates one JUnit path shared by nextest, the guard
+    and the upload (2a, not resolving it after the run). Both are Pass 17.
+    LOO-1142 stays deferred.
