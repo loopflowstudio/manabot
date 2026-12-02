@@ -7261,6 +7261,64 @@ fn quilled_greatwurm_keeps_the_creature_whose_counters_it_needs() {
     }
 }
 
+/// Ramos's own mana ability removes five of the counters the Greatwurm's
+/// route removes after the window (CR 601.2g-h). With six counters and no
+/// other mana the route is not offered; with eleven it is, Ramos's mana
+/// ability pays the mana and the six left pay the counters.
+#[test]
+fn quilled_greatwurm_keeps_the_counters_ramos_would_spend_for_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::{can_cast, has_action},
+        play::{choose, settle},
+    };
+    use managym::agent::action::Action;
+    for counters in [6, 11] {
+        let mut s = five_color_unfunded_setup(&["Quilled Greatwurm", "Ramos, Dragon Engine"]);
+        let ramos = s.force_permanent_on_battlefield(0, "Ramos, Dragon Engine");
+        let wurm = move_from_library(&mut s, 0, "Quilled Greatwurm", ZoneType::Graveyard);
+        s.game_mut().state.permanents[ramos]
+            .as_mut()
+            .unwrap()
+            .counters
+            .change(CounterKind::PlusOnePlusOne, counters);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, wurm), counters == 11, "{counters} counters");
+        if counters == 6 {
+            continue;
+        }
+        choose(
+            &mut s,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == wurm),
+        );
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == ramos),
+        );
+        let ramos_object = card_of(&s, ramos);
+        // Its one production is spent toward the mana owed.
+        while let [only @ Action::ChooseMode { .. }] = s.action_space().actions.as_slice() {
+            let only = only.clone();
+            choose(&mut s, |a| *a == only);
+        }
+        for _ in 0..6 {
+            assert!(has_action(&s, |a| matches!(
+                a,
+                Action::SelectCard { object, .. } if *object == ramos_object
+            )));
+            choose(
+                &mut s,
+                |a| matches!(a, Action::SelectCard { object, .. } if *object == ramos_object),
+            );
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Quilled Greatwurm").len(),
+            1
+        );
+    }
+}
+
 /// "Whenever a creature you control deals combat damage during your turn,
 /// put that many +1/+1 counters on it": each creature triggers once with
 /// its own total, a trample split across a blocker and the player included.

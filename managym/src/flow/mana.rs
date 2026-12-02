@@ -13,6 +13,7 @@ mod help;
 mod interchangeable;
 mod preview;
 mod profile;
+mod window;
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
 use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
 pub use preview::PaymentPreview;
@@ -847,6 +848,9 @@ struct ManaCounterCost {
     kind: CounterKind,
     amount: u16,
     available: i32,
+    /// Counters of other kinds on the source: a hold of counters of any
+    /// kind (`SourceReservation::keeping_counters`) takes these first.
+    others: i32,
 }
 
 impl ManaActivation {
@@ -923,6 +927,9 @@ struct SourceReservation {
     permanent: PermanentId,
     tap: bool,
     sacrifice: bool,
+    /// Counters of any kind that must stay on `permanent`; a mana ability
+    /// removing counters of one kind may spend only what this leaves.
+    counters: u16,
 }
 
 impl SourceReservation {
@@ -932,6 +939,7 @@ impl SourceReservation {
             permanent,
             tap: true,
             sacrifice: false,
+            counters: 0,
         }
     }
 
@@ -942,6 +950,18 @@ impl SourceReservation {
             permanent,
             tap,
             sacrifice: tap || leaves,
+            counters: 0,
+        }
+    }
+
+    /// `permanent` stays with `counters` of its counters on it, for a cost
+    /// paid after the mana-ability window that removes them.
+    fn keeping_counters(permanent: PermanentId, counters: u16) -> Self {
+        Self {
+            permanent,
+            tap: false,
+            sacrifice: true,
+            counters,
         }
     }
 }
@@ -1761,6 +1781,7 @@ impl PaymentModel<'_> {
                     || source.abilities.iter().any(|ability| {
                         reservation.tap && ability.tap_source
                             || reservation.sacrifice && ability.sacrifice_source
+                            || reservation.counters > 0 && ability.counter_cost.is_some()
                     }))
         }) else {
             return;
@@ -1769,7 +1790,14 @@ impl PaymentModel<'_> {
         if reservation.tap {
             source.reserve_tap();
         }
-        source.abilities.retain(|ability| {
+        let held = i32::from(reservation.counters);
+        source.abilities.retain_mut(|ability| {
+            if let Some(cost) = ability.counter_cost.as_mut().filter(|_| held > 0) {
+                cost.available -= (held - cost.others).clamp(0, cost.available);
+                if i32::from(cost.amount) > cost.available {
+                    return false;
+                }
+            }
             !(reservation.tap && ability.tap_source
                 || reservation.sacrifice && ability.sacrifice_source)
         });
@@ -3370,20 +3398,41 @@ impl Game {
     }
 
     fn payment_model(&self, player: PlayerId, sacrifice: Option<PermanentId>) -> PaymentModel<'_> {
-        let payment = match &self.pending_choice {
-            Some(PendingChoice::Pay { payment, .. }) => Some(payment.as_ref()),
-            _ => None,
-        };
-        self.payment_model_with_help(
-            player,
-            sacrifice,
-            payment.map_or_else(Help::default, |payment| {
-                payment.help().for_remaining_cost(payment.mana().0)
-            }),
-        )
+        self.payment_model_with_help(player, sacrifice, self.pending_help())
     }
 
+    /// The help still usable toward the pending payment's mana.
+    fn pending_help(&self) -> Help {
+        match &self.pending_choice {
+            Some(PendingChoice::Pay { payment, .. }) => {
+                payment.help().for_remaining_cost(payment.mana().0)
+            }
+            _ => Help::default(),
+        }
+    }
+
+    /// Every reservation of `payment_model`, the pending payment's own, and
+    /// while its mana-ability window is open the first payable witness of
+    /// what is chosen after it (`Game::pending_window_witness`).
     fn payment_model_with_help(
+        &self,
+        player: PlayerId,
+        sacrifice: Option<PermanentId>,
+        help: Help,
+    ) -> PaymentModel<'_> {
+        let model = self.unheld_payment_model_with_help(player, sacrifice, help);
+        match self.pending_window_witness(player, &model) {
+            Some(witness) => model.holding(&witness),
+            None => model,
+        }
+    }
+
+    /// `payment_model` without a window witness held.
+    fn unheld_payment_model(&self, player: PlayerId) -> PaymentModel<'_> {
+        self.unheld_payment_model_with_help(player, None, self.pending_help())
+    }
+
+    fn unheld_payment_model_with_help(
         &self,
         player: PlayerId,
         sacrifice: Option<PermanentId>,
@@ -3398,8 +3447,8 @@ impl Game {
         }
         // An announcement survives nested mana decisions in pending_choice;
         // its resources are owed in every phase, not only mana spending.
-        if let Some(PendingChoice::Pay { player, payment }) = &self.pending_choice {
-            self.reserve_announced_payment(*player, payment, &mut model);
+        if let Some(PendingChoice::Pay { payment, .. }) = &self.pending_choice {
+            self.reserve_announced_payment(payment, &mut model);
         }
         self.reserve_mana_callers(&mut model);
         self.mark_help_taps(&mut model, help);
@@ -3419,11 +3468,9 @@ impl Game {
         if let Some(suspended) = &self.state.suspended_decision {
             for decision in suspended.decisions().rev() {
                 match decision {
-                    Decision::ManaSpend {
-                        player, completion, ..
-                    } => {
+                    Decision::ManaSpend { completion, .. } => {
                         if let SpendCompletion::Announced(payment) = completion.as_ref() {
-                            self.reserve_announced_payment(*player, payment, model);
+                            self.reserve_announced_payment(payment, model);
                         }
                     }
                     Decision::ManaUpfront {
@@ -3585,6 +3632,12 @@ impl Game {
                                     kind,
                                     amount,
                                     available: source.counter_count(kind),
+                                    others: source
+                                        .counters
+                                        .iter()
+                                        .filter(|(other, _)| *other != kind)
+                                        .map(|(_, count)| count.max(0))
+                                        .sum(),
                                 }
                             }),
                             cost: ability.mana_cost.clone(),
@@ -3622,15 +3675,10 @@ impl Game {
     }
 
     /// Reserve costs still owed by an announced payment: its source's own
-    /// tap or sacrifice, its grantor and, while the mana-ability window is
-    /// open, what the components chosen after it need to stay
-    /// (`Game::window_holds`). Its life fee follows mana in the obligations.
-    fn reserve_announced_payment(
-        &self,
-        player: PlayerId,
-        payment: &Payment,
-        model: &mut PaymentModel,
-    ) {
+    /// tap or sacrifice and its grantor. What the components chosen after
+    /// the mana-ability window need is a witness (`window.rs`). Its life fee
+    /// follows mana in the obligations.
+    fn reserve_announced_payment(&self, payment: &Payment, model: &mut PaymentModel) {
         if let Some(reservation) = owed_reservation(payment) {
             model.reserve(reservation);
         }
@@ -3647,34 +3695,6 @@ impl Game {
                 model.reserve(SourceReservation::owed(permanent, tap, true));
             }
         }
-        if !payment.locked {
-            let holds = self.window_holds(player, &payment.operation, &payment.owed, |permanent| {
-                model.may_leave(permanent)
-            });
-            for permanent in holds {
-                model.reserve(SourceReservation::owed(permanent, false, true));
-            }
-        }
-    }
-
-    /// Whether `cost` and `life` can be paid while the permanents `holds`
-    /// names, from what could leave by a mana ability, stay.
-    pub(super) fn can_pay_mana_and_life_holding(
-        &self,
-        player: PlayerId,
-        cost: &ManaCost,
-        life: u32,
-        holds: impl FnOnce(&dyn Fn(PermanentId) -> bool) -> Vec<PermanentId>,
-    ) -> bool {
-        let mut model = self.payment_model(player, None);
-        for permanent in holds(&|permanent| model.may_leave(permanent)) {
-            model.reserve(SourceReservation::owed(permanent, false, true));
-        }
-        model.payable(
-            self.pooled_mana(player),
-            Obligation::mana_and_life(cost, life),
-            SourcePolicy::All,
-        )
     }
 
     /// The pending payment is reserved by every model; an activation only
@@ -3878,27 +3898,29 @@ impl Game {
         permanent: PermanentId,
         ability_index: usize,
     ) -> bool {
-        let base = self.payment_model(player, None);
-        let Some(source_index) = base
-            .sources
-            .iter()
-            .position(|source| source.permanent == permanent)
-        else {
-            return false;
-        };
-        let Some(ability_pos) = base.sources[source_index]
-            .abilities
-            .iter()
-            .position(|ability| ability.kind == ManaActivationKind::Activated(ability_index))
-        else {
-            return false;
-        };
-        base.activation_payable(
-            source_index,
-            ability_pos,
-            &self.pooled_mana(player),
-            &self.payment_obligations_for(player, &base),
-        )
+        let pool = self.pooled_mana(player);
+        self.some_window_model(player, |base| {
+            let Some(source_index) = base
+                .sources
+                .iter()
+                .position(|source| source.permanent == permanent)
+            else {
+                return false;
+            };
+            let Some(ability_pos) = base.sources[source_index]
+                .abilities
+                .iter()
+                .position(|ability| ability.kind == ManaActivationKind::Activated(ability_index))
+            else {
+                return false;
+            };
+            base.activation_payable(
+                source_index,
+                ability_pos,
+                &pool,
+                &self.payment_obligations_for(player, base),
+            )
+        })
     }
 
     /// Legal activated mana abilities in source and ability order. Sources in
@@ -4261,6 +4283,9 @@ impl Game {
         self.compute_announced_mana_actions(player, payment)
     }
 
+    /// The open window's offers: mana abilities, useful taps, help taps and
+    /// `PayCost`, each the next step of some complete payment
+    /// (`Game::window_mana_actions`).
     pub(crate) fn compute_announced_mana_actions(
         &self,
         player: PlayerId,
@@ -4269,34 +4294,42 @@ impl Game {
         let _scan = self.payment_scan();
         let cost = payment.mana().0;
         let extra = self.offers_extra_payment_taps(player);
-        let model = self.payment_model(player, None);
-        let explicit = extra || payment.waterbends() || model.coupled.is_some();
         let pool = self.pooled_mana(player);
-        let mut actions = self.mana_ability_actions_with(&model, player, explicit);
         let help = self.help_actions(player);
-        let (fixed_payable, can_pay) = self.automatic_payability(&model, &pool, player, cost);
-        if !payment.waterbends() {
-            if let PaymentTaps::Choose(taps) = self.useful_payment_taps(
-                &model,
-                &pool,
-                player,
-                cost,
-                payment.help(),
-                TapOptions {
-                    fixed_payable,
-                    explicit,
-                    allow_plain_pool: false,
-                    other_choice: !actions.is_empty() || !help.is_empty() || !can_pay,
-                    need_taps: false,
-                },
-            ) {
-                actions.extend(taps);
+        let mut actions = self.window_mana_actions(player, payment, |model| {
+            let explicit = extra || payment.waterbends() || model.coupled.is_some();
+            let mut actions = self.mana_ability_actions_with(model, player, explicit);
+            let (fixed_payable, can_pay) = self.automatic_payability(model, &pool, player, cost);
+            if !payment.waterbends() {
+                if let PaymentTaps::Choose(taps) = self.useful_payment_taps(
+                    model,
+                    &pool,
+                    player,
+                    cost,
+                    payment.help(),
+                    TapOptions {
+                        fixed_payable,
+                        explicit,
+                        allow_plain_pool: false,
+                        other_choice: !actions.is_empty() || !help.is_empty() || !can_pay,
+                        need_taps: false,
+                    },
+                ) {
+                    actions.extend(taps);
+                }
             }
-        }
+            if can_pay {
+                actions.push(Action::PayCost { player });
+            }
+            actions
+        });
+        // Help taps and `PayCost` follow the mana actions.
+        let pay = actions
+            .iter()
+            .position(|action| matches!(action, Action::PayCost { .. }))
+            .map(|index| actions.remove(index));
         actions.extend(help);
-        if can_pay {
-            actions.push(Action::PayCost { player });
-        }
+        actions.extend(pay);
         self.append_mana_floats(player, &mut actions);
         actions
     }

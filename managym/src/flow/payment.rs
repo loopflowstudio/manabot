@@ -846,84 +846,6 @@ impl Game {
             .collect()
     }
 
-    /// The permanents that must stay through the mana-ability window so the
-    /// components in `owed` chosen after it stay payable (CR 601.2g-h), given
-    /// which could leave by one of their own mana abilities. A sacrifice or
-    /// forage keeps its first candidate when every candidate could leave; a
-    /// counter removal keeps creatures whose counters could leave with
-    /// them, most counters first, until enough remain. One witness is kept,
-    /// not every alternative, so a line that needs a different candidate
-    /// kept is not offered.
-    pub(crate) fn window_holds<A>(
-        &self,
-        player: PlayerId,
-        operation: &Operation<A>,
-        owed: &[CostComponent],
-        may_leave: impl Fn(PermanentId) -> bool,
-    ) -> Vec<PermanentId> {
-        let keep_one = |candidates: Vec<PermanentId>| -> Option<PermanentId> {
-            (!candidates.iter().any(|id| !may_leave(*id)))
-                .then(|| candidates.first().copied())
-                .flatten()
-        };
-        let mut holds = Vec::new();
-        for component in owed.iter().filter(|c| c.chosen_after_window()) {
-            match component {
-                CostComponent::Sacrifice(cost, _) => {
-                    holds.extend(keep_one(self.payment_candidates(player, operation, cost)));
-                }
-                CostComponent::Forage { exiling, .. }
-                    if exiling.is_empty() && self.graveyard_payers(player).len() < FORAGE_CARDS =>
-                {
-                    holds.extend(keep_one(self.sacrifice_candidates(
-                        player,
-                        &food(),
-                        Asker::Rules,
-                    )));
-                }
-                CostComponent::RemoveCounters { remaining, .. } => {
-                    holds.extend(self.counter_holds(player, *remaining, &may_leave));
-                }
-                _ => {}
-            }
-        }
-        holds
-    }
-
-    /// The creatures whose counters must stay for `player` to remove
-    /// `remaining` of them, given which could leave first.
-    pub(crate) fn counter_holds(
-        &self,
-        player: PlayerId,
-        remaining: u8,
-        may_leave: &dyn Fn(PermanentId) -> bool,
-    ) -> Vec<PermanentId> {
-        let mut fragile = Vec::new();
-        let mut kept = 0u32;
-        for object in self.counter_removal_candidates(player, &[]) {
-            let count: u32 = self
-                .counters_on(object)
-                .map(|(_, count)| count.max(0) as u32)
-                .sum();
-            let permanent = self.state.permanent_of(object).expect("on the battlefield");
-            if may_leave(permanent) {
-                fragile.push((count, permanent));
-            } else {
-                kept += count;
-            }
-        }
-        fragile.sort_by(|a, b| b.0.cmp(&a.0));
-        let mut holds = Vec::new();
-        for (count, permanent) in fragile {
-            if kept >= u32::from(remaining) {
-                break;
-            }
-            kept += count;
-            holds.push(permanent);
-        }
-        holds
-    }
-
     /// The counters, of any kinds, on creatures `player` controls.
     pub(crate) fn removable_counters(&self, player: PlayerId) -> u32 {
         self.counter_removal_candidates(player, &[])
@@ -941,6 +863,18 @@ impl Game {
             .and_then(|id| self.state.permanents[id].as_ref())
             .into_iter()
             .flat_map(|permanent| permanent.counters.iter())
+    }
+
+    /// How many counters on `object`, of any kinds, `removing` has not
+    /// already chosen.
+    pub(crate) fn unchosen_counter_count(
+        &self,
+        object: ObjectId,
+        removing: &[(ObjectId, CounterKind)],
+    ) -> u32 {
+        self.unchosen_counters(object, removing)
+            .map(|(_, count)| count.max(0) as u32)
+            .sum()
     }
 
     /// The counters on `object` that `removing` has not already chosen, by
@@ -2260,9 +2194,9 @@ impl Game {
 }
 
 /// The cards forage exiles from a graveyard (CR 701.61a).
-const FORAGE_CARDS: usize = 3;
+pub(crate) const FORAGE_CARDS: usize = 3;
 
-fn food() -> CardPredicate {
+pub(crate) fn food() -> CardPredicate {
     CardPredicate {
         subtype: Some("Food".into()),
         ..Default::default()

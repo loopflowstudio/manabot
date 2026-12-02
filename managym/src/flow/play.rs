@@ -27,7 +27,9 @@ use crate::{
             SpellTargeting,
         },
         knowledge::Announcement,
-        payment::{bargain_cost, share_range, AnnouncedSpell, Help, Operation, Payment},
+        payment::{
+            bargain_cost, share_range, AnnouncedSpell, CostComponent, Help, Operation, Payment,
+        },
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         statics::{Asker, CastProhibition},
         turn::{PhaseKind, StepKind},
@@ -947,15 +949,19 @@ impl Game {
             .graveyard_counter_cast()
             .filter(|_| cast.route == Some(PlayRoute::PrintedGraveyard))
         {
-            // The counters are removed after the mana-ability window, so a
-            // creature whose counters are needed can't leave to make mana.
+            // The counters are removed after the mana-ability window, so the
+            // counters needed must stay through it (`window_witnesses`).
+            let owed = [CostComponent::RemoveCounters {
+                remaining: count,
+                choosing_from: None,
+                removing: Vec::new(),
+            }];
+            if help == Help::default() {
+                let operation: Operation = Operation::Spell(AnnouncedSpell::new(object, cast));
+                return self.can_pay_mana_and_life_keeping(player, &operation, &owed, cost, life);
+            }
             if self.removable_counters(player) < u32::from(count) {
                 return false;
-            }
-            if help == Help::default() {
-                return self.can_pay_mana_and_life_holding(player, cost, life, |may_leave| {
-                    self.counter_holds(player, count, may_leave)
-                });
             }
         }
         if cast.kicked && card.bargain() {

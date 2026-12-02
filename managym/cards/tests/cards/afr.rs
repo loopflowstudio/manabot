@@ -113,6 +113,78 @@ fn selected_sacrifice_cannot_also_fund_the_announced_spell() {
     }
 }
 
+/// Either of two Treasures can make the {1} while the other is kept for the
+/// sacrifice (CR 601.2g-h): the window offers both, and whichever made the
+/// mana, the other is what is left to sacrifice. A +1/+1 counter keeps the
+/// two from being interchangeable.
+#[test]
+fn either_treasure_can_make_the_mana_while_the_other_is_kept() {
+    for marked_first in [false, true] {
+        let mut s = five_color_setup(&["Deadly Dispute"]);
+        let plain = s
+            .game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let marked = s
+            .game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        s.game_mut().state.permanents[marked]
+            .as_mut()
+            .unwrap()
+            .counters
+            .change(managym::state::permanent::CounterKind::PlusOnePlusOne, 1);
+        let object = |s: &crate::support::game::Scenario,
+                      id: managym::state::game_object::PermanentId| {
+            s.game().state.permanents[id].as_ref().unwrap().object
+        };
+        let (plain_card, marked_card) = (object(&s, plain), object(&s, marked));
+        s.set_player_mana_pool(0, "B");
+        let dispute = library_card(&s, 0, "Deadly Dispute");
+        let dispute = move_card(&mut s, dispute, ZoneType::Hand);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == dispute),
+        );
+        let activates = |s: &crate::support::game::Scenario, treasure| {
+            s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == treasure)
+            })
+        };
+        assert!(activates(&s, plain) && activates(&s, marked));
+        let (used, kept, kept_card) = if marked_first {
+            (marked, plain, plain_card)
+        } else {
+            (plain, marked, marked_card)
+        };
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == used),
+        );
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        assert!(s.game().state.permanents[used].is_none());
+        assert!(!activates(&s, kept));
+        let sacrifices: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sacrifices, vec![kept_card]);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == kept_card),
+        );
+        assert!(s.game().state.permanents[kept].is_none());
+        assert_eq!(zone_of(&s, dispute), Some(ZoneType::Stack));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+}
+
 #[test]
 fn a_mana_tap_can_precede_a_distinct_sacrifice_cost() {
     for pool in ["0", "B"] {
