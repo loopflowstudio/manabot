@@ -256,9 +256,11 @@ verified Etude locator (`out/inputs/policy-<sha256>.safetensors`)
 ([run record](training.md#run-record)). Recipe declaration configs
 (`SelfPlayRecipe`, `RunSettings`) keep their Etude representation so existing
 runs continue to match Etude's resume checks. The resolved settings expand
-defaults in `out/config.json`. A continued run gets its own config when it
-first admits the restored game roots. Fetch the config from storage to inspect
-or replicate a launched run.
+defaults in `out/config.json`. A continued run gets its own config and retains
+its starting save when it first admits the restored game roots. Fetch the
+config and the inputs it references to reconstruct the setup. If you supplied
+a snapshot vector, bank, scorer, or capture predicate, supply it again. The
+receipt keeps their producer names and the digest of a bank's initial state.
 
 ```sh
 uv run etude fetch EXPERIMENT/JOB@SEED config.json .

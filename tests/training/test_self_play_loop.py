@@ -1,16 +1,20 @@
 """Self-play uses real Etude saves and preserves published policy evidence."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
 from shutil import copyfile, copytree
-from typing import Literal
+from typing import BinaryIO, Literal
 from unittest.mock import Mock, call
 
 from etude.errors import EtudeError
+from etude.out import MEMBERSHIP, OutFiles
 from etude.records import Continuation
+from etude.run import sync
 from etude.spec import Input
-from etude.storage import Artifact, place_artifact
+from etude.storage import Artifact, DirectoryStorage, place_artifact, run_prefix
 from etude.train.read import read
 from etude.train.tracking import Stopped, track
 import numpy as np
@@ -36,7 +40,7 @@ from manabot.infra.run_settings import RunSettings
 from manabot.infra.source import source_commit, source_dirty
 from manabot.model.architecture import architecture_identity
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
-from manabot.policy.protocol import BackendName
+from manabot.policy.protocol import BackendName, BackendPolicy
 from manabot.policy.readings import Reading, fresh_readings, legacy_readings
 from manabot.recipes.builders import SelfPlayRecipe, gray_ogre_self_play
 from manabot.reports.time_sources import load_time_sources
@@ -57,6 +61,7 @@ from manabot.training.rollout.snapshots import (
     SnapshotBank,
     SnapshotConfig,
 )
+from manabot.training.state import run_record
 from manabot.training.state.backend import SelfPlayBackend
 from manabot.training.state.game_errors import GameErrorPolicy
 from manabot.training.state.run_record import learner_digest
@@ -321,12 +326,10 @@ def test_run_record_preserves_settings_and_records_effective_targets(
     attempt = json.loads((out / "attempts/0.json").read_bytes())
     assert attempt == {
         key: value for key, value in config.items() if key != "started_at_update"
-    } | {
-        "start_update": 0,
-        "target_updates": 1,
-        "source_commit": source_commit(),
-        "source_dirty": source_dirty(),
-    }
+    } | {"start_update": 0}
+    assert config["target_updates"] == 1
+    assert config["source_commit"] == source_commit()
+    assert config["source_dirty"] == source_dirty()
 
     # An admitted attempt can stop at the restored update without advancing.
     monkeypatch.setenv("ETUDE_RESUME", "1")
@@ -340,31 +343,127 @@ def test_run_record_preserves_settings_and_records_effective_targets(
     assert checkpoint.name == "00000002-raw.safetensors"
     assert config_path.read_bytes() == first
     resumed = json.loads((out / "attempts/1.json").read_bytes())
+    restored_digest = resumed.pop("restored_state_sha256")
+    assert len(restored_digest) == 64
     assert resumed == attempt | {
         "start_update": 1,
         "target_updates": 2,
         "settings": resolved | changes,
         "learner_digest": learner_digest(changed),
-        "prior_attempts": [attempt | {"start_update": 1}],
+        "prior_attempts": [
+            attempt | {"start_update": 1, "restored_state_sha256": restored_digest}
+        ],
+    }
+
+
+@pytest.mark.parametrize("boundary", ["decks", "attempt", "config"])
+def test_run_record_recovers_after_each_admission_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, boundary: str
+) -> None:
+    base = gray_ogre_self_play(horizon=1)
+    settings = base.model_copy(
+        update={
+            "match": None,
+            "deck_source": UniformDecks(
+                decks=(Deck({"Mountain": 8, "Gray Ogre": 8}),),
+                sampling="uniform-independent-v1",
+            ),
+            "model": base.model.model_copy(update={"world": WORLD_SETUP}),
+            "batch_closure": "exact-quota",
+            "transitions": 4,
+        }
+    )
+    out = tmp_path / "out"
+    track = tmp_path / "track"
+    monkeypatch.setenv("ETUDE_OUT", str(out))
+    output = run_record.atomic_output
+    write_json = run_record.atomic_json
+
+    @contextmanager
+    def interrupted_output(path: Path) -> Iterator[BinaryIO]:
+        with output(path) as staged:
+            yield staged
+        if boundary == "decks":
+            raise OSError("interrupted after decks")
+
+    def interrupted_json(path: str | Path, value: object) -> None:
+        write_json(path, value)
+        if (boundary, Path(path).name) in (
+            ("attempt", "0.json"),
+            ("config", "config.json"),
+        ):
+            raise OSError(f"interrupted after {boundary}")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(run_record, "atomic_output", interrupted_output)
+        patch.setattr(run_record, "atomic_json", interrupted_json)
+        with pytest.raises(OSError, match=f"interrupted after {boundary}"):
+            with recording(
+                experiment="test",
+                run="policy",
+                clocks=CLOCKS,
+                directory=track,
+                seed=SEED,
+            ) as run:
+                self_play(settings, run, updates=1)
+
+    (decks,) = (out / "inputs").glob("decks-*.json")
+    attempt_path = out / "attempts/0.json"
+    config_path = out / "config.json"
+    assert attempt_path.exists() == (boundary != "decks")
+    assert config_path.exists() == (boundary == "config")
+    first_attempt = (
+        json.loads(attempt_path.read_bytes()) if attempt_path.exists() else None
+    )
+    assert not (out / "policies").exists()
+
+    with recording(
+        experiment="test",
+        run="policy",
+        clocks=CLOCKS,
+        directory=track,
+        seed=SEED,
+        resume=True,
+    ) as run:
+        self_play(settings.model_copy(update={"transitions": 8}), run, updates=1)
+    config = json.loads(config_path.read_bytes())
+    attempt = json.loads(attempt_path.read_bytes())
+    assert attempt["settings"]["transitions"] == 8
+    assert out / attempt["inputs"]["decks"]["path"] == decks
+    if first_attempt is not None:
+        assert attempt["prior_attempts"] == [first_attempt]
+    expected = first_attempt if first_attempt is not None else attempt
+    assert config == {k: v for k, v in expected.items() if k != "start_update"} | {
+        "started_at_update": 0
     }
 
 
 @pytest.mark.parametrize("continued", [False, True])
-def test_run_record_starts_at_admitted_update_when_config_is_missing_or_inherited(
+def test_run_record_recovers_initial_config_or_retains_inherited_save(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, continued: bool
 ) -> None:
-    settings = gray_ogre_self_play(horizon=2)
-    out = tmp_path / "out"
+    settings = gray_ogre_self_play(horizon=2).model_copy(
+        update={"batch_closure": "exact-quota", "transitions": 4}
+    )
     track = tmp_path / "track"
-    monkeypatch.setenv("ETUDE_OUT", str(out))
+    storage = DirectoryStorage(tmp_path / "storage")
+    monkeypatch.delenv("ETUDE_OUT", raising=False)
     with recording(
-        experiment="test", run="parent", clocks=CLOCKS, directory=track, seed=SEED
+        experiment="test",
+        run="parent",
+        clocks=CLOCKS,
+        directory=track,
+        seed=SEED,
+        storages=(storage,),
     ) as run:
         self_play(settings, run, updates=1)
         parent = run.files.run_file()
         assert parent is not None
-    initial = (out / "config.json").read_bytes()
-    parent_save = json.loads((out / "state/current.json").read_bytes())["save"]
+        parent_out = run.out
+    initial = (parent_out / "config.json").read_bytes()
+    save_name = json.loads((parent_out / "state/current.json").read_bytes())["save"]
+    parent_save = parent_out / "state" / save_name
+    original_save = run_record.state_manifest(parent_save)
     continuation = None
     name = "parent"
     if continued:
@@ -375,27 +474,16 @@ def test_run_record_starts_at_admitted_update_when_config_is_missing_or_inherite
             directory=track,
             seed=SEED,
             resume=True,
+            storages=(storage,),
         ) as run:
             self_play(settings, run, updates=1)
-        parent_attempt = (out / "attempts/1.json").read_bytes()
-        other_out = tmp_path / "other-parent"
-        monkeypatch.setenv("ETUDE_OUT", str(other_out))
-        with recording(
-            experiment="test",
-            run="other-parent",
-            clocks=CLOCKS,
-            directory=track,
-            seed=SEED,
-        ) as run:
-            self_play(settings, run, updates=1)
-        assert (other_out / "state" / parent_save).is_dir()
+        parent_attempt = (parent_out / "attempts/1.json").read_bytes()
         # Etude's output handoff gives the child the parent's files, including saves.
-        out = copytree(out, tmp_path / "child")
-        monkeypatch.setenv("ETUDE_OUT", str(out))
+        copytree(parent_out, parent_out.parent.parent / "child/out")
         continuation = Continuation(parent=parent.source_key, clock="updates", value=1)
         name = "child"
     else:
-        (out / "config.json").unlink()
+        (parent_out / "config.json").unlink()
     changed = settings.model_copy(
         update={"run_settings": RunSettings(combat_probe_every=0)}
     )
@@ -407,29 +495,58 @@ def test_run_record_starts_at_admitted_update_when_config_is_missing_or_inherite
         seed=SEED,
         resume=not continued,
         continues=continuation,
+        storages=(storage,),
     ) as run:
         self_play(changed, run, updates=2)
         address = run.address
+        out = run.out
     config = json.loads((out / "config.json").read_bytes())
     assert config["etude_run"] == address
-    assert config["started_at_update"] == 1
-    assert config["settings"]["run_settings"]["combat_probe_every"] == 0
     attempt = json.loads((out / "attempts/1.json").read_bytes())
     assert attempt["etude_run"] == address
+    assert attempt["settings"]["run_settings"]["combat_probe_every"] == 0
+    assert attempt["restored_state_sha256"] == canonical_sha256(original_save)
     if continued:
         assert continuation is not None
+        assert config["started_at_update"] == 1
+        assert config["settings"] == attempt["settings"]
+        digest = canonical_sha256(original_save)
+        retained = f"inputs/state-{digest}"
         assert (
             attempt["continuation"]
             == config["continuation"]
             == {
                 **continuation.model_dump(mode="json"),
                 "run": parent.id,
-                "save": f"state/{parent_save}",
+                "save": retained,
             }
         )
         assert "prior_attempts" not in attempt
-        assert (tmp_path / "out/config.json").read_bytes() == initial
-        assert (tmp_path / "out/attempts/1.json").read_bytes() == parent_attempt
+        assert (parent_out / "config.json").read_bytes() == initial
+        assert (parent_out / "attempts/1.json").read_bytes() == parent_attempt
+        with recording(
+            experiment="test",
+            run="parent",
+            clocks=CLOCKS,
+            directory=track,
+            seed=SEED,
+            resume=True,
+            storages=(storage,),
+        ) as run:
+            self_play(settings, run, updates=2)
+        assert sync(track, storages=(storage,)) == {}
+        assert not parent_save.exists()
+        assert not storage.keys(f"{run_prefix(parent.id)}out/state/{save_name}/")
+        prefix = run_prefix(address)
+        membership = OutFiles.model_validate_json(storage.get(prefix + MEMBERSHIP))
+        published = {file.key: file.sha256 for file in membership.files}
+        key = f"out/{retained}/"
+        manifest = json.loads(storage.get(prefix + key + "manifest.json"))
+        assert manifest == original_save
+        assert key + "manifest.json" in published
+        for path, checksum in manifest.items():
+            assert published[key + path] == checksum
+            assert hashlib.sha256(storage.get(prefix + key + path)).hexdigest() == checksum
         with recording(
             experiment="test",
             run="child",
@@ -437,12 +554,17 @@ def test_run_record_starts_at_admitted_update_when_config_is_missing_or_inherite
             directory=track,
             seed=SEED,
             resume=True,
+            storages=(storage,),
         ) as run:
             self_play(changed, run, updates=2)
         resumed = json.loads((out / "attempts/2.json").read_bytes())
         assert "continuation" not in resumed
+        assert resumed["restored_state_sha256"] != digest
+        assert list((out / "inputs").glob("state-*")) == [out / retained]
     else:
         assert "continuation" not in config and "continuation" not in attempt
+        assert (out / "config.json").read_bytes() == initial
+        assert not (out / "inputs").exists()
 
 
 def test_run_record_identifies_caller_snapshot_requirements(
@@ -622,8 +744,30 @@ def test_run_record_fetches_the_exact_raw_and_ema_inputs(
     monkeypatch.setenv("ETUDE_INPUTS_DIR", str(staging))
     copyfile(ema, staging / "start")
     copyfile(raw, staging / "teacher")
+    replacement = raw.with_name("00000000-raw.safetensors")
+    loaded: dict[str, str] = {}
+    load_policy = loop.load_published_policy
+
+    def replace_before_loading(
+        settings: SelfPlay,
+        space: ObservationSpace,
+        backend: SelfPlayBackend,
+        path: Path,
+        *,
+        role: Literal["pretrained", "teacher"],
+    ) -> BackendPolicy:
+        # Replace the caller's path after admission but before either load.
+        new_file = staging / f"{role}-replacement"
+        copyfile(replacement, new_file)
+        original = settings.pretrained if role == "pretrained" else settings.teacher
+        assert original is not None
+        new_file.replace(original)
+        loaded[role] = file_sha256(path)
+        return load_policy(settings, space, backend, path, role=role)
+
     monkeypatch.setenv("ETUDE_RUN", "consumer")
-    with track(clocks=CLOCKS, strict=True) as run:
+    with monkeypatch.context() as patch, track(clocks=CLOCKS, strict=True) as run:
+        patch.setattr(loop, "load_published_policy", replace_before_loading)
         warm = settings.model_copy(
             update={
                 "pretrained": run.input("start"),
@@ -639,10 +783,15 @@ def test_run_record_fetches_the_exact_raw_and_ema_inputs(
     config = json.loads((out / "config.json").read_bytes())
     attempt = json.loads((out / "attempts/0.json").read_bytes())
     assert attempt["inputs"] == config["inputs"]
+    initial, _ = load_checkpoint(str(out / "policies/00000000-raw.safetensors"))
+    expected, _ = load_checkpoint(str(ema))
+    for name, tensor in expected.state_dict().items():
+        torch.testing.assert_close(initial.state_dict()[name], tensor, rtol=0, atol=0)
     for role, policy in (("pretrained", ema), ("teacher", raw)):
+        assert role not in config["settings"]
         ref = config["inputs"][role]
         assert (ref["experiment"], ref["run"], ref["update"]) == ("test", "producer", 1)
-        assert ref["sha256"] == file_sha256(policy)
+        assert ref["sha256"] == loaded[role] == file_sha256(policy)
         assert "path" not in ref
         artifact = Input.model_validate(ref["artifact"])
         assert (artifact.run, artifact.key) == (producer, f"out/policies/{policy.name}")
@@ -660,6 +809,9 @@ def test_run_record_fetches_the_exact_raw_and_ema_inputs(
         config["inputs"]["teacher"]["sha256"]
         != config["inputs"]["pretrained"]["sha256"]
     )
+    save_name = json.loads((out / "state/current.json").read_bytes())["save"]
+    saved = json.loads((out / "state" / save_name / "state.json").read_bytes())
+    assert saved["extra"]["teacher_sha256"] == loaded["teacher"]
     restaged = warm.model_copy(
         update={
             "pretrained": tmp_path / "restaged-pretrained",
@@ -972,9 +1124,18 @@ def test_stop_keeps_registered_counts_at_the_completed_boundary(
         *,
         out: Path,
         backend: SelfPlayBackend | None = None,
+        settings_digest: str | None = None,
     ) -> dict[str, object]:
         row = original_step(
-            settings, learner, ema, collector, counts, rng, out=out, backend=backend
+            settings,
+            learner,
+            ema,
+            collector,
+            counts,
+            rng,
+            out=out,
+            backend=backend,
+            settings_digest=settings_digest,
         )
         coordinates = {k: v for k, v in row.items() if k.startswith("coordinates/")}
         assert coordinates["coordinates/updates"] == 1

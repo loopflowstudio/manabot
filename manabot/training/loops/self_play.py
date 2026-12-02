@@ -48,7 +48,6 @@ from manabot.infra.config import (
     ObservationConfig,
     RewardConfig,
 )
-from manabot.infra.identity import file_sha256
 from manabot.infra.run_settings import RunSettings
 from manabot.model.world import (
     input_columns,
@@ -117,8 +116,11 @@ from manabot.training.state.game_errors import (
 )
 from manabot.training.state.incidents import save_incident
 from manabot.training.state.run_record import (
+    admit_policies,
+    continued_start,
     learner_digest,
     policy_path,
+    retain_state,
     snapshot_requirements,
     write_run_record,
 )
@@ -505,12 +507,11 @@ def load_published_policy(
     settings: SelfPlay,
     space: ObservationSpace,
     backend: SelfPlayBackend,
+    path: Path,
     *,
     role: Literal["pretrained", "teacher"],
 ) -> BackendPolicy:
     """Load a checkpoint that can read the run's observations and decks."""
-    path = settings.teacher if role == "teacher" else settings.pretrained
-    assert path is not None
     with backend.runtime.preserve_rng(settings.device):
         policy, published_space = backend.load_policy(
             path,
@@ -527,10 +528,10 @@ def load_published_policy(
 
 
 def teacher_policy(
-    settings: SelfPlay, space: ObservationSpace, backend: SelfPlayBackend
+    settings: SelfPlay, space: ObservationSpace, backend: SelfPlayBackend, path: Path
 ) -> BackendPolicy:
     """The frozen teacher can use its own architecture for distillation."""
-    teacher = load_published_policy(settings, space, backend, role="teacher")
+    teacher = load_published_policy(settings, space, backend, path, role="teacher")
     kickstart = (
         settings.learning.kickstart
         if isinstance(settings.learning, DampedPolicyLearning)
@@ -563,11 +564,8 @@ def kickstart_active(settings: SelfPlay, counts: Counts) -> bool:
     return policy_weight > 0.0 or value_weight > 0.0
 
 
-def resume_teacher(
-    saved: str | None, teacher: Path | None, *, updates: int
-) -> str | None:
-    """Return the teacher digest to save, refusing a teacher change on resume."""
-    current = file_sha256(teacher) if teacher is not None else None
+def resume_teacher(saved: str | None, current: str | None, *, updates: int) -> None:
+    """Check the admitted teacher against the saved run."""
     if updates > 0:
         if saved is not None and current is None:
             raise ValueError(
@@ -582,18 +580,22 @@ def resume_teacher(
                 "resumed teacher checkpoint differs from the saved run "
                 f"({saved[:12]} -> {current[:12]})"
             )
-    return current
 
 
 def create(
-    settings: SelfPlay, *, seed: int, backend: SelfPlayBackend | None = None
+    settings: SelfPlay,
+    *,
+    seed: int,
+    backend: SelfPlayBackend | None = None,
+    pretrained_path: Path | None = None,
 ) -> tuple[SelfPlayLearner, BackendPolicy | None]:
     """Fresh weights from `seed` (or the pretrained policy), EMA a copy, fresh Adam."""
     backend = backend or default_backend()
     space = ObservationSpace(settings.observation)
+    path = pretrained_path or settings.pretrained
     published = (
-        load_published_policy(settings, space, backend, role="pretrained")
-        if settings.pretrained is not None
+        load_published_policy(settings, space, backend, path, role="pretrained")
+        if path is not None
         else None
     )
     backend.seed(seed)
@@ -871,6 +873,7 @@ def step(
     *,
     out: Path,
     backend: SelfPlayBackend | None = None,
+    settings_digest: str | None = None,
     teacher: BackendPolicy | None = None,
     deck_belief: Any | None = None,
     hand_belief: Any | None = None,
@@ -950,7 +953,7 @@ def step(
                 batch,
                 rng,
                 out=out,
-                settings_digest=learner_digest(settings),
+                settings_digest=settings_digest or learner_digest(settings),
                 backend=state,
                 framework=state.framework(),
             )
@@ -1165,6 +1168,8 @@ def resume_training(
     learner: SelfPlayLearner,
     ema: BackendPolicy | None,
     *,
+    teacher_sha256: str | None = None,
+    inherited: bool = False,
     deck_belief: Any | None = None,
     hand_belief: Any | None = None,
 ) -> tuple[Counts, RestoredContinuation | None]:
@@ -1187,7 +1192,7 @@ def resume_training(
                 "resume from the revision that started the run"
             )
         resume_model(counts.model, settings.model)
-        resume_teacher(counts.teacher_sha256, settings.teacher, updates=counts.updates)
+        resume_teacher(counts.teacher_sha256, teacher_sha256, updates=counts.updates)
         if counts.learning is not None and counts.learning != learning:
             raise ValueError(
                 "resumed learning settings differ from the saved run; "
@@ -1197,6 +1202,8 @@ def resume_training(
         readings = resume_readings(
             counts, learner.agent.readings, learner.agent.observation_space
         )
+        if inherited:
+            folder = retain_state(run.out, folder)
         restored = restore_continuation(
             folder,
             state=state,
@@ -1214,12 +1221,12 @@ def resume_training(
         raise RuntimeError("cannot export self-play before opening the collector")
 
     run.resume(export=unopened_export, restore=restore, extra=counts)
+    if inherited and restored is None:
+        raise ValueError("continued self-play requires the inherited save")
     counts.model = model
     counts.learning = learning
     counts.readings = readings
-    counts.teacher_sha256 = resume_teacher(
-        counts.teacher_sha256, settings.teacher, updates=counts.updates
-    )
+    counts.teacher_sha256 = teacher_sha256
     return counts, restored
 
 
@@ -1271,13 +1278,29 @@ def self_play(
     backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
     if updates < 1:
         raise ValueError("updates must be positive")
-    with device_settings(settings, backend=backend):
-        learner, ema = create(settings, seed=run.seed, backend=backend)
+    continued = continued_start(run.out, run.files.run_file())
+    with (
+        device_settings(settings, backend=backend),
+        admit_policies(settings, backend, out=run.out) as policies,
+    ):
+        checksums = policies.checksums()
+        settings_digest = learner_digest(settings, policies=checksums)
+        learner, ema = create(
+            settings,
+            seed=run.seed,
+            backend=backend,
+            pretrained_path=policies.pretrained.path if policies.pretrained else None,
+        )
         belief_trainer = deck_trainer(settings, backend, seed=run.seed)
         hands = hand_trainer(settings, learner, backend, seed=run.seed)
         teacher = (
-            teacher_policy(settings, ObservationSpace(settings.observation), backend)
-            if settings.teacher is not None
+            teacher_policy(
+                settings,
+                ObservationSpace(settings.observation),
+                backend,
+                policies.teacher.path,
+            )
+            if policies.teacher is not None
             else None
         )
         counts, restored = resume_training(
@@ -1286,6 +1309,8 @@ def self_play(
             backend,
             learner,
             ema,
+            teacher_sha256=checksums["teacher"],
+            inherited=continued is not None,
             deck_belief=belief_trainer,
             hand_belief=hands,
         )
@@ -1321,13 +1346,15 @@ def self_play(
                 run,
                 backend,
                 collector,
+                policies=policies,
+                settings_digest=settings_digest,
                 start_update=counts.updates,
                 target_updates=int(target),
                 etude_run=run.address,
                 kind=kind,
                 recipe=recipe,
-                declaration=run.files.run_file(),
                 restored_folder=restored.folder if restored is not None else None,
+                continued=continued,
                 snapshot=snapshot_requirements(
                     collector,
                     vector=snapshot_vector,
@@ -1389,6 +1416,7 @@ def self_play(
                     rng,
                     out=run.out,
                     backend=backend,
+                    settings_digest=settings_digest,
                     **({"teacher": teacher} if teacher is not None else {}),
                     **(
                         {"deck_belief": belief_trainer}
@@ -1464,13 +1492,29 @@ def fresh_iteration(
     out.mkdir(parents=True, exist_ok=False)
     run = FreshRun(out, seed)
     counts = Counts()
-    with device_settings(settings, backend=backend):
-        learner, ema = create(settings, seed=seed, backend=backend)
+    with (
+        device_settings(settings, backend=backend),
+        admit_policies(settings, backend, out=out) as policies,
+    ):
+        checksums = policies.checksums()
+        settings_digest = learner_digest(settings, policies=checksums)
+        counts.teacher_sha256 = checksums["teacher"]
+        learner, ema = create(
+            settings,
+            seed=seed,
+            backend=backend,
+            pretrained_path=policies.pretrained.path if policies.pretrained else None,
+        )
         belief_trainer = deck_trainer(settings, backend, seed=seed)
         hands = hand_trainer(settings, learner, backend, seed=seed)
         teacher = (
-            teacher_policy(settings, ObservationSpace(settings.observation), backend)
-            if settings.teacher is not None
+            teacher_policy(
+                settings,
+                ObservationSpace(settings.observation),
+                backend,
+                policies.teacher.path,
+            )
+            if policies.teacher is not None
             else None
         )
         if teacher is not None and not kickstart_active(settings, counts):
@@ -1482,6 +1526,8 @@ def fresh_iteration(
                 run,
                 backend,
                 collector,
+                policies=policies,
+                settings_digest=settings_digest,
                 start_update=counts.updates,
                 target_updates=1,
             )
@@ -1494,6 +1540,7 @@ def fresh_iteration(
                 rng,
                 out=out,
                 backend=backend,
+                settings_digest=settings_digest,
                 deck_belief=belief_trainer,
                 **({"teacher": teacher} if teacher is not None else {}),
                 **({"hand_belief": hands} if hands is not None else {}),

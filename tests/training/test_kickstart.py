@@ -11,8 +11,10 @@ import torch
 
 from manabot.backends.torch import rl
 from manabot.backends.torch.checkpoint import load_checkpoint
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import file_sha256
+from manabot.policy.protocol import BackendPolicy
 from manabot.recipes.builders import gray_ogre_match
 from manabot.training.learning import DampedPolicyLearning, Kickstart, Learning
 from manabot.training.loops import self_play as loop
@@ -22,6 +24,7 @@ from manabot.training.loops.self_play import (
     SelfPlay,
     self_play,
 )
+from manabot.training.state.backend import SelfPlayBackend
 from manabot.training.state.run_record import learner_digest
 from manabot.training.updates.objective import damped_policy_loss, minibatch_objective
 from tests.fixtures.training_records import recording
@@ -367,8 +370,13 @@ def test_cross_architecture_kickstart_fades_to_zero_and_skips_teacher_forwards(
     current_update = [0]
     original_teacher_policy = loop.teacher_policy
 
-    def instrumented_teacher_policy(settings, space, backend):
-        teacher = original_teacher_policy(settings, space, backend)
+    def instrumented_teacher_policy(
+        settings: SelfPlay,
+        space: ObservationSpace,
+        backend: SelfPlayBackend,
+        path: Path,
+    ) -> BackendPolicy:
+        teacher = original_teacher_policy(settings, space, backend, path)
         original_forward = teacher.forward_distribution
 
         def counted_forward(obs):

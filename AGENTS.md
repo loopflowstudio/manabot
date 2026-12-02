@@ -197,13 +197,15 @@ it.
   `SelfPlayRecipe`). Preserve historical `architecture_identity` hashes in
   `manabot/model/architecture.py` through its historical-omission projection,
   and fill legacy omissions in `ModelConfig.from_checkpoint`. Every
-  `self_play` / `fresh_iteration` run writes `out/config.json` (once on first
-  admitted attempt per run address, after root validation),
-  `out/attempts/<start_update>.json` (full settings and input references for
-  each admitted attempt, with earlier attempts of that run at that update in
-  `prior_attempts`), and content-addressed `out/inputs/` companions for sampled
-  rosters (`decks-<digest>.json`) and policies without a verified Etude locator
-  (`policy-<sha256>.safetensors`). Learner identity uses policy byte checksums.
+  `self_play` / `fresh_iteration` run commits `out/attempts/<start_update>.json`
+  after root validation and materializes `out/config.json` from the first
+  committed attempt for its run address. Each attempt carries its settings and
+  input references, with earlier attempts of that run at that update in
+  `prior_attempts`. `out/inputs/` holds content-addressed companions for
+  sampled rosters (`decks-<digest>.json`) and policies without a verified Etude
+  locator (`policy-<sha256>.safetensors`). Continued children retain their
+  starting save (`state-<sha256>/`). Ordinary retries follow Etude's rolling retention.
+  Load from the same admitted policy bytes used for the recorded checksums.
   Resume compares `Counts.learning` and refuses changed learning settings
   or record-less old saves.
 - **Promote proven wins to defaults:** Turn proven training and architecture

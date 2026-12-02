@@ -1,15 +1,19 @@
 """Portable settings and input references for an admitted self-play run.
 
-The initial configuration belongs to the Etude run address. Each attempt records
-the same resolved settings at its restored update. Input files are installed
-before the records that name them.
+Each attempt commits the resolved settings and admitted inputs for one restored
+update. The initial configuration is a view of the first attempt of the run.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from hashlib import sha256
 import json
 from pathlib import Path
+from shutil import copytree
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 from etude.errors import EtudeError
@@ -82,6 +86,28 @@ class RunInputs(TypedDict):
 class PolicyChecksums(TypedDict):
     pretrained: str | None
     teacher: str | None
+
+
+@dataclass(frozen=True)
+class AdmittedPolicy:
+    path: Path
+    reference: PolicyReference
+
+    @property
+    def sha256(self) -> str:
+        return self.reference["sha256"]
+
+
+@dataclass(frozen=True)
+class AdmittedPolicies:
+    pretrained: AdmittedPolicy | None = None
+    teacher: AdmittedPolicy | None = None
+
+    def checksums(self) -> PolicyChecksums:
+        return PolicyChecksums(
+            pretrained=self.pretrained.sha256 if self.pretrained else None,
+            teacher=self.teacher.sha256 if self.teacher else None,
+        )
 
 
 def policy_checksums(settings: SelfPlay) -> PolicyChecksums:
@@ -184,14 +210,15 @@ def stored_policy(
         return None
 
 
-def policy_reference(
-    path: Path | None, digest: str | None, backend: SelfPlayBackend, *, out: Path
-) -> PolicyReference | None:
-    """Locate the verified artifact or retain a content-addressed copy."""
-    if path is None:
-        return None
-    assert digest is not None
-    record = backend.metadata(path)
+def admit_policy(path: Path, staged: Path, backend: SelfPlayBackend) -> AdmittedPolicy:
+    """Bind metadata and weight loading to one private snapshot of the input."""
+    checksum = sha256()
+    with path.open("rb") as source, staged.open("wb") as output:
+        while chunk := source.read(1024 * 1024):
+            checksum.update(chunk)
+            output.write(chunk)
+    digest = checksum.hexdigest()
+    record = backend.metadata(staged)
     provenance = record.get("source") or {}
     milestone = record.get("bc") or {}
     reference = PolicyReference(
@@ -200,23 +227,82 @@ def policy_reference(
         update=milestone.get("update"),
         sha256=digest,
     )
-    artifact = stored_policy(reference, milestone.get("weights"), path.stat().st_size)
+    artifact = stored_policy(reference, milestone.get("weights"), staged.stat().st_size)
     if artifact is not None:
         reference["artifact"] = artifact.model_dump(mode="json", exclude_none=True)
-        return reference
+    else:
+        reference["path"] = f"inputs/policy-{digest}.safetensors"
+    return AdmittedPolicy(staged, reference)
 
-    relative = f"inputs/policy-{digest}.safetensors"
-    target = out / relative
-    if not target.exists() or file_sha256(target) != digest:
-        with path.open("rb") as source, atomic_output(target) as output:
-            checksum = sha256()
-            while chunk := source.read(1024 * 1024):
-                checksum.update(chunk)
-                output.write(chunk)
-            if checksum.hexdigest() != digest:
-                raise ValueError(f"policy changed while retaining {path}")
-    reference["path"] = relative
-    return reference
+
+@contextmanager
+def admit_policies(
+    settings: SelfPlay, backend: SelfPlayBackend, *, out: Path
+) -> Iterator[AdmittedPolicies]:
+    if settings.pretrained is None and settings.teacher is None:
+        yield AdmittedPolicies()
+        return
+    with TemporaryDirectory(prefix=".policies-", dir=out) as temporary:
+        staging = Path(temporary)
+        pretrained = (
+            admit_policy(
+                settings.pretrained, staging / "pretrained.safetensors", backend
+            )
+            if settings.pretrained is not None
+            else None
+        )
+        teacher = pretrained
+        if settings.teacher != settings.pretrained:
+            teacher = (
+                admit_policy(settings.teacher, staging / "teacher.safetensors", backend)
+                if settings.teacher is not None
+                else None
+            )
+        yield AdmittedPolicies(pretrained=pretrained, teacher=teacher)
+
+
+def retain_policy(out: Path, policy: AdmittedPolicy | None) -> PolicyReference | None:
+    if policy is None:
+        return None
+    if (relative := policy.reference.get("path")) is not None:
+        target = out / relative
+        if not target.exists() or file_sha256(target) != policy.sha256:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            link = policy.path.with_suffix(".retain")
+            link.hardlink_to(policy.path)
+            link.replace(target)
+    return policy.reference
+
+
+def state_manifest(folder: Path) -> dict[str, str]:
+    """Hash a completed Etude save, including its counts and file inventory."""
+    return {
+        path.relative_to(folder).as_posix(): file_sha256(path)
+        for path in folder.rglob("*")
+        if path.is_file() and path != folder / "manifest.json"
+    }
+
+
+def retain_state(out: Path, folder: Path) -> Path:
+    """Keep the inherited save outside Etude's rolling state directory."""
+    manifest = state_manifest(folder)
+    digest = canonical_sha256(manifest)
+    target = out / "inputs" / f"state-{digest}"
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=".state-", dir=target.parent) as temporary:
+            staged = Path(temporary)
+            copytree(folder, staged, dirs_exist_ok=True)
+            if state_manifest(staged) != manifest:
+                raise ValueError(f"save changed while retaining {folder}")
+            atomic_json(staged / "manifest.json", manifest)
+            staged.rename(target)
+    elif (
+        json.loads((target / "manifest.json").read_bytes()) != manifest
+        or state_manifest(target) != manifest
+    ):
+        raise ValueError(f"retained save differs from its manifest: {target}")
+    return target
 
 
 def producer_name(value: object) -> str:
@@ -259,7 +345,15 @@ def snapshot_requirements(
 def resolved_settings(settings: SelfPlay) -> dict[str, object]:
     values = settings.model_dump(
         mode="json",
-        exclude={"world", "deck_source", "match", "game_errors", "run_settings"},
+        exclude={
+            "world",
+            "deck_source",
+            "match",
+            "game_errors",
+            "run_settings",
+            "pretrained",
+            "teacher",
+        },
     )
     values["match"] = (
         explicit_fields(settings.match) if settings.match is not None else None
@@ -272,7 +366,45 @@ def resolved_settings(settings: SelfPlay) -> dict[str, object]:
     )
     if settings.deck_source is None:
         values["deck_source"] = None
+    if settings.pretrained is None:
+        values["pretrained"] = None
+    if settings.teacher is None:
+        values["teacher"] = None
     return values
+
+
+def config_from_attempt(attempt: dict[str, object]) -> dict[str, object]:
+    config = attempt.copy()
+    config["started_at_update"] = config.pop("start_update")
+    return config
+
+
+def first_attempt(out: Path, etude_run: str | None) -> dict[str, object] | None:
+    """Recover the initial admission from the committed attempt files."""
+    paths = (
+        path for path in (out / "attempts").glob("*.json") if path.stem.isdecimal()
+    )
+    for path in sorted(paths, key=lambda path: int(path.stem)):
+        attempt = json.loads(path.read_bytes())
+        if attempt["etude_run"] == etude_run:
+            history = attempt.pop("prior_attempts", [])
+            return history[0] if history else attempt
+    return None
+
+
+def run_config(out: Path) -> dict[str, object]:
+    path = out / "config.json"
+    return json.loads(path.read_bytes()) if path.exists() else {}
+
+
+def continued_start(out: Path, declaration: RunRecord | None) -> RunRecord | None:
+    """Identify a child that has yet to commit its starting attempt."""
+    if declaration is None or declaration.continues is None:
+        return None
+    config = run_config(out)
+    if config.get("etude_run") == declaration.id or first_attempt(out, declaration.id):
+        return None
+    return declaration
 
 
 def write_run_record(
@@ -281,13 +413,15 @@ def write_run_record(
     backend: SelfPlayBackend,
     collector: Collector,
     *,
+    policies: AdmittedPolicies,
+    settings_digest: str,
     start_update: int,
     target_updates: int,
     etude_run: str | None = None,
     kind: str | None = None,
     recipe: str | None = None,
-    declaration: RunRecord | None = None,
     restored_folder: Path | None = None,
+    continued: RunRecord | None = None,
     snapshot: SnapshotRequirements | None = None,
 ) -> RunInputs:
     """Record an admitted attempt and return the inputs it references."""
@@ -295,19 +429,14 @@ def write_run_record(
     if settings.deck_source is not None:
         assert collector.decks_digest is not None
         decks = retain_decks(run.out, settings.deck_source, collector.decks_digest)
-    policies = policy_checksums(settings)
-    pretrained = policy_reference(
-        settings.pretrained, policies["pretrained"], backend, out=run.out
-    )
+    pretrained = retain_policy(run.out, policies.pretrained)
     inputs = RunInputs(
         decks=decks,
         pretrained=pretrained,
         teacher=(
             pretrained
-            if policies["teacher"] == policies["pretrained"]
-            else policy_reference(
-                settings.teacher, policies["teacher"], backend, out=run.out
-            )
+            if policies.teacher is policies.pretrained
+            else retain_policy(run.out, policies.teacher)
         ),
         snapshot=snapshot if snapshot is not None else SnapshotRequirements(),
     )
@@ -317,7 +446,8 @@ def write_run_record(
         horizon = learning.horizon
     elif learning.iteration_schedule is not None:
         horizon = learning.iteration_schedule.steps
-    resolved = {
+    source = checkpoint_source()
+    attempt: dict[str, object] = {
         "settings": resolved_settings(settings),
         "reward": collector.reward.config.model_dump(mode="json"),
         "backend": backend.name,
@@ -325,42 +455,35 @@ def write_run_record(
         "kind": kind,
         "recipe": recipe,
         "etude_run": etude_run,
-        "learner_digest": learner_digest(settings, policies=policies),
+        "learner_digest": settings_digest,
         "horizon": horizon,
         "inputs": inputs,
+        "start_update": start_update,
+        "target_updates": target_updates,
+        "source_commit": source["commit"],
+        "source_dirty": source["dirty"],
     }
-    config = run.out / "config.json"
-    prior_config = json.loads(config.read_bytes()) if config.exists() else {}
-    new_config = not prior_config or prior_config["etude_run"] != etude_run
-    save_path = (
-        restored_folder.relative_to(run.out).as_posix() if restored_folder else None
-    )
-    parent = None if new_config else prior_config.get("continuation")
-    if (
-        new_config
-        and save_path is not None
-        and declaration is not None
-        and (continues := declaration.continues) is not None
-    ):
-        parent = {
+    config = run_config(run.out)
+    if continued is not None:
+        assert restored_folder is not None
+        assert continued.continues is not None
+        continues = continued.continues
+        manifest = json.loads((restored_folder / "manifest.json").read_bytes())
+        attempt["restored_state_sha256"] = canonical_sha256(manifest)
+        attempt["continuation"] = {
             **continues.model_dump(mode="json"),
-            "run": prior_config.get("etude_run")
-            or run_address(continues.parent.source_id, declaration.experiment),
-            "save": save_path,
+            "run": config.get("etude_run")
+            or run_address(continues.parent.source_id, continued.experiment),
+            "save": restored_folder.relative_to(run.out).as_posix(),
         }
-    attempt: dict[str, object] = dict(resolved)
-    if parent is not None and parent["save"] == save_path:
-        attempt["continuation"] = parent
-    if new_config:
-        atomic_json(config, attempt | {"started_at_update": start_update})
+    elif restored_folder is not None:
+        attempt["restored_state_sha256"] = canonical_sha256(
+            state_manifest(restored_folder)
+        )
 
-    source = checkpoint_source()
-    attempt.update(
-        start_update=start_update,
-        target_updates=target_updates,
-        source_commit=source["commit"],
-        source_dirty=source["dirty"],
-    )
+    initial = None
+    if not config or config["etude_run"] != etude_run:
+        initial = config_from_attempt(first_attempt(run.out, etude_run) or attempt)
     attempt_path = run.out / "attempts" / f"{start_update}.json"
     if attempt_path.exists():
         previous = json.loads(attempt_path.read_bytes())
@@ -368,4 +491,6 @@ def write_run_record(
             history = previous.pop("prior_attempts", [])
             attempt["prior_attempts"] = [*history, previous]
     atomic_json(attempt_path, attempt)
+    if initial is not None:
+        atomic_json(run.out / "config.json", initial)
     return inputs
