@@ -281,3 +281,8 @@ and Mimic Vat tests could no longer import their meld setup from the EMN test
 module. The four meld examples now use the same setup in
 `managym-test-support`. All six focused checks passed: the four meld examples,
 the 278-row ledger guard, and the catalog and test registration guard.
+
+The sync through `7873b46a9` changed meld-result registration to require
+`MeldResultDefinition`. The first post-sync build caught Chittering Host
+still returning an `ObjectDefinition`. Converting its definition to the
+new type restored the build, and the 278-row ledger guard passed in 0.353 s.

@@ -6,7 +6,7 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        ObjectDefinition, PrintedCharacteristics, StaticAbility, StaticScope,
+        MeldResultDefinition, PrintedCharacteristics, StaticAbility, StaticScope,
     },
     effect::{EffectDuration, Modification},
     mana::{Colors, Mana, ManaCost},
@@ -251,12 +251,13 @@ fn graf_rats() -> CardDefinition {
 const SCAVENGERS: &str = "Midnight Scavengers";
 const HOST: &str = "Chittering Host";
 
-pub fn chittering_host() -> ObjectDefinition {
+pub fn chittering_host() -> MeldResultDefinition {
     let text_box = "Haste\nMenace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, other creatures you control get +1/+0 and gain menace until end of turn.";
-    ObjectDefinition {
-        scryfall_id: Some("70b94f21-4f01-46f8-ad50-e2bb0b68ea33"),
-        ..ObjectDefinition::face(PrintedCharacteristics {
-            name: "Chittering Host".into(),
+    MeldResultDefinition {
+        key: "",
+        scryfall_id: "70b94f21-4f01-46f8-ad50-e2bb0b68ea33",
+        printed: PrintedCharacteristics {
+            name: HOST.into(),
             types: CardTypes::new([CardType::Creature]),
             subtypes: vec!["Eldrazi".into(), "Horror".into()],
             power: Some(5),
@@ -270,6 +271,6 @@ pub fn chittering_host() -> ObjectDefinition {
             ))],
             text_box: text_box.into(),
             ..Default::default()
-        })
+        },
     }
 }
