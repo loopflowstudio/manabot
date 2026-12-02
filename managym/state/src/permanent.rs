@@ -56,6 +56,7 @@ pub enum CounterKind {
     Wish,
     Divinity,
     Fellowship,
+    Manifestation,
 }
 
 impl CounterKind {
@@ -82,6 +83,7 @@ impl CounterKind {
             CounterKind::Wish => "wish",
             CounterKind::Divinity => "divinity",
             CounterKind::Fellowship => "fellowship",
+            CounterKind::Manifestation => "manifestation",
             CounterKind::Incubation => "incubation",
             CounterKind::Page => "page",
             CounterKind::Soul => "soul",
@@ -99,7 +101,7 @@ impl CounterKind {
         }
     }
 
-    pub const ALL: [CounterKind; 26] = [
+    pub const ALL: [CounterKind; 27] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -126,6 +128,7 @@ impl CounterKind {
         CounterKind::Wish,
         CounterKind::Divinity,
         CounterKind::Fellowship,
+        CounterKind::Manifestation,
     ];
 }
 
@@ -223,6 +226,7 @@ pub enum EntryChoice {
     Color(crate::mana::Color),
     CreatureType(String),
     CardName(String),
+    Opponent(PlayerId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]

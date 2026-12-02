@@ -715,6 +715,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "your life total is half your starting life total or less".into()
         }
         Condition::TargetDealtDamageThisTurn => "that target was dealt damage this turn".into(),
+        Condition::AttachedMatches(predicate) => format!(
+            "the attached permanent is {}",
+            predicate_description(predicate, "permanent")
+        ),
         Condition::SourceMatches(predicate) => {
             format!("this is {}", predicate_description(predicate, "permanent"))
         }
@@ -1663,10 +1667,18 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
         Sacrifice { what, optional } => format!("{}acrifice {}", if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
-        Move { what, to, tapped, transformed, under, with_counter, linked, library_end, unrevealed, face_down: _ } => {
+        Move { what, to, tapped, transformed, under, with_counter, add_type, linked, library_end, unrevealed, face_down: _ } => {
             if let Some(end) = library_end { format!("Put {} on the {} of its owner's library", selector_description(triggering, what), format!("{end:?}").to_lowercase()) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
-            else { move_description(triggering, what, *to, *tapped, *transformed, under.as_ref(), with_counter.as_ref(), *linked) }
+            else {
+                let mut text = move_description(triggering, what, *to, *tapped, *transformed, under.as_ref(), with_counter.as_ref(), *linked);
+                if let Some(kind) = add_type {
+                    let article = if matches!(kind, CardType::Artifact | CardType::Enchantment | CardType::Instant) { "an" } else { "a" };
+                    let card_type = card_type(*kind);
+                    text.push_str(&format!(". It is {article} {card_type} in addition to its other types"));
+                }
+                text
+            }
         },
         Prepare { what } => format!("Prepare {}", selector_description(triggering, what)),
         Unprepare { what } => format!("Unprepare {}", selector_description(triggering, what)),
@@ -2447,6 +2459,7 @@ mod tests {
                     transformed: false,
                     under: Some(PlayerSelector::Owner),
                     with_counter: None,
+                    add_type: None,
                     linked: None,
                     library_end: None,
                 },

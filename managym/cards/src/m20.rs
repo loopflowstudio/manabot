@@ -28,6 +28,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         devout_decree(),
         empyrean_eagle(),
         rapacious_dragon(),
+        colossus_hammer(),
     ]
 }
 
@@ -438,6 +439,34 @@ fn angel_of_vitality() -> CardDefinition {
                 StaticScope::This,
                 Some(Condition::LifeAtLeast { amount: 25 }),
                 vec![Modification::pump(2, 2)],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn colossus_hammer() -> CardDefinition {
+    use managym_state::card::{ActivatedAbilityDefinition, Keyword, Keywords, StaticScope};
+
+    let text_box = "Equipped creature gets +10/+10 and loses flying.\nEquip {8}";
+    CardDefinition {
+        key: "m20.colossus_hammer",
+        scryfall_id: "fa35b2b5-3e91-4a6c-90b1-8581b4ecaf8b",
+        printed: PrintedCharacteristics {
+            name: "Colossus Hammer".into(),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{8}"))],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(10, 10),
+                    Modification::LoseKeywords(Keywords::of(&[Keyword::Flying])),
+                ],
             )],
             text_box: text_box.into(),
             ..Default::default()

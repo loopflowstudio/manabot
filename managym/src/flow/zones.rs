@@ -15,7 +15,7 @@ use crate::{
     },
     state::{
         card::{CardDefId, PrintedCharacteristics, StaticAbility},
-        effect::CopyException,
+        effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
         },
@@ -1108,10 +1108,26 @@ impl Game {
                 }
             }
             let prepared = entry.prepared;
+            let type_grant = entry.type_grant;
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
             let permanent_id =
                 self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);
-            if self.state[object_id].types.is_land() {
+            if let Some(grant) = type_grant {
+                // CR 611.2e: install the record before any entry observers run.
+                self.push_effects([ContinuousEffect {
+                    timestamp: self.live_permanent(permanent_id).timestamp,
+                    source: grant.source,
+                    controller: grant.controller,
+                    affected: Affected::Object(object_id),
+                    modification: Modification::AddTypes(vec![grant.card_type]),
+                    duration: EffectDuration::Indefinite,
+                    source_object: None,
+                }]);
+            }
+            if self.state[object_id].types.is_land()
+                || type_grant
+                    .is_some_and(|grant| grant.card_type == crate::state::card::CardType::Land)
+            {
                 self.state.turn.history[holder.0].land_entered = true;
             }
             if prepared {

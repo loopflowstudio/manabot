@@ -286,3 +286,36 @@ The sync through `7873b46a9` changed meld-result registration to require
 `MeldResultDefinition`. The first post-sync build caught Chittering Host
 still returning an `ObjectDefinition`. Converting its definition to the
 new type restored the build, and the 278-row ledger guard passed in 0.353 s.
+
+## Pass 3f Entry, layers, and attachments
+
+Five debut definitions cover five examples. Lost Order of Jarkeld is 1/1
+outside the battlefield and follows its chosen opponent's live creature
+count on the battlefield (CR 208.2a). Arbiter of the Ideal's entrant
+triggers an enchantment-entry ability and gains a manifestation counter
+(CR 611.2e). Rune of Flight restores flying through Colossus Hammer and
+keeps that grant when the Hammer is equipped again (CR 613.7a). Voice of
+All token copies choose their own protection colors, including both
+entrants when Doubling Season replaces the token creation (CR 614.12
+and 616.1g).
+
+| Scope | Tested | Needs | Out of scope |
+| --- | ---: | ---: | ---: |
+| All 278 examples | 131 | 91 | 56 |
+| 144 examples for MTG-589 | 85 | 59 | 0 |
+
+The first builds caught constructors missing the new optional move term,
+the reference census and exhaustive observation mappings, and the fixture's
+precombat step name. Chosen protection is resolved once in the layered view
+that targeting, blocking, damage prevention, and observations share.
+
+Voice of All initially chose blue, which correctly made it ineligible for
+Rite of Replication. Both copy scenarios now choose black for the original.
+Scryfall's keyword metadata omits Protection for the chosen-color wording.
+The shell check now recognizes that wording in Oracle text.
+
+All 15 focused Rust checks passed across the runs. They include the five
+ledger scenarios, the direct Aura grant, shell conformance using the temporary
+printing overlay, the ledger guard, and the observation and token guards.
+The committed catalog refresh, v37 receipts, Python rebuild, pinned pilot,
+and full acceptance checks remain in Pass 4.

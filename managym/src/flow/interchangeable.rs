@@ -1399,6 +1399,7 @@ impl<'a> ReferenceCensus<'a> {
             shuffle_library: _,
             library_end: _,
             tapped: _,
+            type_grant: _,
             counters: _,
             spell,
             controller: _,

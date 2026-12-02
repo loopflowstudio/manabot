@@ -494,9 +494,9 @@ impl ReadSet {
                     self.fields |= COLORS;
                     self.predicate(p);
                 }
-                LayerCount::Graveyard { predicate, .. } | LayerCount::YouControl(predicate) => {
-                    self.predicate(predicate)
-                }
+                LayerCount::Graveyard { predicate, .. }
+                | LayerCount::ChosenPlayerControls { predicate, .. }
+                | LayerCount::YouControl(predicate) => self.predicate(predicate),
                 LayerCount::CountersOn { predicate, .. } => {
                     self.predicate(predicate);
                     self.state.counters = true;
@@ -524,7 +524,8 @@ impl ReadSet {
             }
             Condition::OpponentControlsMoreCreatures => self.fields |= CARD_TYPES,
             Condition::BattlefieldAtLeast { predicate, .. }
-            | Condition::SourceMatches(predicate) => {
+            | Condition::SourceMatches(predicate)
+            | Condition::AttachedMatches(predicate) => {
                 self.predicate(predicate);
             }
             Condition::AllOf(conditions) | Condition::AnyOf(conditions) => {
@@ -1381,11 +1382,13 @@ fn build_seed(game: &Game, id: PermanentId, permanent: &Permanent, source: &Obje
         .statics
         .iter()
         .enumerate()
-        .map(|(i, ability)| StaticEntry {
-            origin: AbilityOrigin::Own,
-            key: NodeKey::from_2(id.0, i),
-            timestamp: permanent.timestamp,
-            ability: ability.clone(),
+        .filter_map(|(i, ability)| {
+            Some(StaticEntry {
+                origin: AbilityOrigin::Own,
+                key: NodeKey::from_2(id.0, i),
+                timestamp: permanent.timestamp,
+                ability: ability.with_entry_choice(permanent.chosen.as_deref())?,
+            })
         })
         .collect();
     let controller = permanent.entry_controller();
@@ -2109,6 +2112,19 @@ impl Eval<'_, '_, '_> {
                 .map(|player| self.graveyard_count(player, predicate))
                 .sum(),
             LayerCount::YouControl(p) => controlled(p).count() as i32,
+            LayerCount::ChosenPlayerControls { base, predicate } => {
+                let choice =
+                    source.and_then(|source| self.game.live_permanent(source).chosen.as_deref());
+                let count = match choice {
+                    Some(crate::state::permanent::EntryChoice::Opponent(player)) => {
+                        self.controlled(*player)
+                            .filter(|&id| self.matches(id, predicate, source_node))
+                            .count() as i32
+                    }
+                    _ => 0,
+                };
+                base.saturating_add(count)
+            }
             LayerCount::SourceCounters(kind) => source.map_or(0, |source| {
                 self.game.live_permanent(source).counter_count(*kind)
             }),
@@ -2336,6 +2352,11 @@ impl Eval<'_, '_, '_> {
                     self.view(id).name.as_str()
                 })
             }
+            Condition::AttachedMatches(predicate) => source
+                .permanent
+                .and_then(|id| self.game.attached_permanent(id))
+                .filter(|&id| self.get(id).is_some() && !self.game.is_phased_out(id))
+                .is_some_and(|id| self.matches(id, predicate, Some(source))),
             Condition::SourceMatches(predicate) => source.permanent.map_or_else(
                 || {
                     self.game

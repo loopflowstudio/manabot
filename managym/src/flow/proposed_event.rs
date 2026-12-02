@@ -12,8 +12,8 @@ use super::decision::Decision;
 use crate::state::{
     ability::{Actor, EffectValue, LibraryEnd},
     card::{
-        DamageRecipient, DamageSource, DamageTransform, EntryScope, GraveyardMover, Redirect,
-        SpellProfile,
+        CardType, DamageRecipient, DamageSource, DamageTransform, EntryScope, GraveyardMover,
+        Redirect, SpellProfile,
     },
 };
 use crate::{
@@ -81,6 +81,8 @@ pub(crate) struct ZoneEntry {
     pub library_end: Option<LibraryEnd>,
     /// Battlefield: enters tapped.
     pub tapped: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub type_grant: Option<EntryTypeGrant>,
     /// Battlefield: enters attacking this defender (CR 508.4).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attack_target: Option<super::combat::AttackTarget>,
@@ -119,6 +121,14 @@ pub(crate) struct ZoneEntry {
     /// The owner selected this departure from a privately inspected prefix.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub inspected_library_departure: bool,
+}
+
+/// A continuous effect already applying when its object enters (CR 611.2e).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct EntryTypeGrant {
+    pub card_type: CardType,
+    pub source: Option<CardDefId>,
+    pub controller: PlayerId,
 }
 
 /// What a card shows as it enters the battlefield. The forms exclude one
@@ -664,7 +674,8 @@ impl EntryQuestion {
                     after: super::decision::AfterNaming::Entry { question: self },
                 };
             }
-            EntryChoiceKind::Color => 5,
+            EntryChoiceKind::Color => crate::state::mana::Color::COLORS.len(),
+            EntryChoiceKind::Opponent => 1,
             EntryChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
         };
         Decision::ChooseEntryValue {

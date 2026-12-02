@@ -79,6 +79,7 @@ pub enum FactKind {
     ChosenColor = 18,
     ChosenSubtype = 19,
     ChosenName = 20,
+    ChosenOpponent = 21,
 }
 
 impl FactKind {
@@ -90,7 +91,7 @@ impl FactKind {
         }
     }
 
-    pub const ALL: [FactKind; 19] = [
+    pub const ALL: [FactKind; 20] = [
         FactKind::Counter,
         FactKind::AddedSubtype,
         FactKind::SetName,
@@ -110,6 +111,7 @@ impl FactKind {
         FactKind::ChosenColor,
         FactKind::ChosenSubtype,
         FactKind::ChosenName,
+        FactKind::ChosenOpponent,
     ];
 }
 
@@ -1037,6 +1039,14 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     Some((FactKind::ChosenColor, name_value(&format!("Color::{c:?}"))))
                 }
                 EntryChoice::CreatureType(s) => Some((FactKind::ChosenSubtype, name_value(s))),
+                EntryChoice::Opponent(player) => Some((
+                    FactKind::ChosenOpponent,
+                    name_value(if player.0 as i32 == obs.agent.player_index {
+                        "ChosenOpponent::Viewer"
+                    } else {
+                        "ChosenOpponent::OtherPlayer"
+                    }),
+                )),
                 EntryChoice::CardName(s) => default_content_pack()
                     .catalog_name(s)
                     .map(|name| (FactKind::ChosenName, name_value(name))),

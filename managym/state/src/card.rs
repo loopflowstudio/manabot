@@ -598,6 +598,7 @@ pub enum EntryChoiceKind {
     Color,
     CreatureType,
     CardName,
+    Opponent,
 }
 
 /// Declarative replacement/prevention effects supported by the curated
@@ -1245,6 +1246,10 @@ pub enum LayerCount {
     /// Cards in the hand of the source's controller (CR 109.5).
     CardsInHand,
     YouControl(CardPredicate),
+    ChosenPlayerControls {
+        base: i32,
+        predicate: CardPredicate,
+    },
     Graveyard {
         who: crate::ability::Actor,
         predicate: CardPredicate,
@@ -1302,6 +1307,7 @@ pub enum SourceQuality {
     Everything,
     Color(Color),
     CardType(CardType),
+    ChosenColor,
 }
 
 impl SourceQuality {
@@ -1328,6 +1334,7 @@ impl SourceQuality {
     pub const fn wire_name(self) -> &'static str {
         match self {
             Self::Everything => "everything",
+            Self::ChosenColor => "chosen color",
             Self::Color(Color::White) => "white",
             Self::Color(Color::Blue) => "blue",
             Self::Color(Color::Black) => "black",
@@ -1363,14 +1370,27 @@ impl SourceQuality {
     pub fn token_name(self) -> String {
         match self {
             Self::Everything => "SourceQuality::Everything".into(),
+            Self::ChosenColor => "SourceQuality::ChosenColor".into(),
             Self::Color(color) => format!("Color::{color:?}"),
             Self::CardType(kind) => format!("CardType::{kind:?}"),
+        }
+    }
+
+    /// Bind a linked entry choice before using this quality in a game query.
+    pub fn with_entry_choice(self, choice: Option<&crate::permanent::EntryChoice>) -> Option<Self> {
+        match (self, choice) {
+            (Self::ChosenColor, Some(crate::permanent::EntryChoice::Color(color))) => {
+                Some(Self::Color(*color))
+            }
+            (Self::ChosenColor, _) => None,
+            (quality, _) => Some(quality),
         }
     }
 
     pub fn matches(self, colors: &Colors, types: &CardTypes) -> bool {
         match self {
             Self::Everything => true,
+            Self::ChosenColor => false,
             Self::Color(color) => colors.contains(&color),
             Self::CardType(card_type) => types.types.contains(&card_type),
         }
@@ -1584,6 +1604,17 @@ impl StateBasedActions {
 impl StaticAbility {
     pub fn protects_from(&self, matches: impl Fn(SourceQuality) -> bool) -> bool {
         matches!(self, Self::Protection(quality) if *quality == SourceQuality::Everything || matches(*quality))
+    }
+
+    /// Resolve a printed ability that refers to its linked entry choice.
+    pub fn with_entry_choice(
+        &self,
+        choice: Option<&crate::permanent::EntryChoice>,
+    ) -> Option<Self> {
+        match self {
+            Self::Protection(quality) => quality.with_entry_choice(choice).map(Self::Protection),
+            _ => Some(self.clone()),
+        }
     }
 
     /// A battlefield effect applying its modifications together across layers (CR 613.6).

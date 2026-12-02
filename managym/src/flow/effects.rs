@@ -148,7 +148,7 @@ impl Game {
         }));
     }
 
-    fn push_effects(&mut self, records: impl IntoIterator<Item = ContinuousEffect>) {
+    pub(super) fn push_effects(&mut self, records: impl IntoIterator<Item = ContinuousEffect>) {
         let mut records = records.into_iter().peekable();
         // Test emptiness before borrowing tracked state mutably: an empty
         // batch must preserve the derived caches.

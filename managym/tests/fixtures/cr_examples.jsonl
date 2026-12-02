@@ -52,7 +52,7 @@
 {"rule":"205.3c","n":1,"status":"tested","test":"cards::fut::cr_205_3c_dryad_arbor_has_distinct_land_and_creature_subtypes","summary":"Dryad Arbor's Forest and Dryad subtypes belong to different card types."}
 {"rule":"205.3e","n":1,"status":"tested","test":"rules::cr_205_types::cr_205_3e_choose_one_actual_creature_type","summary":"A creature-type choice accepts one actual creature type."}
 {"rule":"205.4b","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_205_1b_205_4b_land_animation_preserves_other_types_and_supertypes","summary":"Animating a legendary land preserves its supertype."}
-{"rule":"208.2a","n":1,"status":"needs","needs":["card-lost-order-of-jarkeld"],"summary":"Lost Order of Jarkeld is 1/1 outside the battlefield because no opponent has been chosen."}
+{"rule":"208.2a","n":1,"status":"tested","test":"cards::ice::cr_208_2a_lost_order_counts_zero_outside_the_battlefield","summary":"Lost Order of Jarkeld is 1/1 outside the battlefield because no opponent has been chosen."}
 {"rule":"208.3a","n":1,"status":"needs","needs":["crew-triggers"],"summary":"Veteran Motorist can create a modifier before the Vehicle becomes a creature."}
 {"rule":"302.3","n":1,"status":"tested","test":"rules::cr_205_types::cr_205_3b_302_3_305_5_subtypes_are_separate_entries","summary":"A Goblin Wizard creature has two separate creature subtypes."}
 {"rule":"305.5","n":1,"status":"tested","test":"rules::cr_205_types::cr_205_3b_302_3_305_5_subtypes_are_separate_entries","summary":"Mountain is the subtype on the basic land's type line."}
@@ -109,7 +109,7 @@
 {"rule":"611.2b","n":1,"status":"tested","test":"cards::m12::cr_611_2b_master_thief_requires_control_of_its_source","summary":"Master Thief cannot start a control effect whose duration has already ended."}
 {"rule":"611.2c","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_611_2c_resolved_boost_keeps_the_original_white_creatures","summary":"A resolved boost fixes its affected set at resolution."}
 {"rule":"611.2c","n":2,"status":"needs","needs":["damage-prevention-shields"],"summary":"An effect preventing creature damage tests the source when damage would occur."}
-{"rule":"611.2e","n":1,"status":"needs","needs":["card-arbiter-of-the-ideal"],"summary":"An Arbiter of the Ideal entrant is already an enchantment for entry triggers."}
+{"rule":"611.2e","n":1,"status":"tested","test":"cards::bng::cr_611_2e_arbiter_entrant_triggers_an_enchantment_entry","summary":"An Arbiter of the Ideal entrant is already an enchantment for entry triggers."}
 {"rule":"611.3b","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_611_3b_static_boost_tracks_creature_color","summary":"A static bonus follows changes in which creatures are white."}
 {"rule":"611.3c","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_611_3c_entry_triggers_see_the_static_boost_immediately","summary":"The white creature's entry already reflects its static bonus."}
 {"rule":"613.4d","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_4d_modifiers_expiry_and_second_switch","summary":"Power and toughness modifications are applied before the final switch."}
@@ -121,12 +121,12 @@
 {"rule":"613.6","n":2,"status":"tested","test":"cards::m10::cr_613_6_act_of_treason_changes_control_and_grants_haste","summary":"Act of Treason's control and haste portions apply in different layers."}
 {"rule":"613.6","n":3,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_6_base_stats_apply_to_the_artifacts_animated_in_layer_four","summary":"Artifact animation changes type before setting base stats."}
 {"rule":"613.6","n":4,"status":"tested","test":"cards::rav::cr_613_6_svogthos_keeps_the_additive_modifier_over_live_base_power","summary":"A changing base stat definition does not erase a separate additive modifier."}
-{"rule":"613.7a","n":1,"status":"needs","needs":["card-rune-of-flight","card-colossus-hammer"],"summary":"Rune of Flight's later timestamp lets its granted flying supersede the Hammer's flying removal."}
+{"rule":"613.7a","n":1,"status":"tested","test":"cards::khm::cr_613_7a_rune_keeps_its_flying_grant_after_the_hammer_reattaches","summary":"Rune of Flight's later timestamp lets its granted flying supersede the Hammer's flying removal."}
 {"rule":"613.9","n":1,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_9_independent_flying_changes_follow_timestamp_order","summary":"Independent effects adding and removing flying use timestamp order."}
 {"rule":"613.9","n":2,"status":"tested","test":"rules::cr_613_continuous_effects::cr_613_9_white_boost_reads_the_enchanted_color","summary":"A white-only stat boost sees the enchanted creature as white."}
 {"rule":"614.4","n":1,"status":"needs","needs":["regeneration"],"summary":"Regeneration protection must be set up before the destroy spell resolves."}
 {"rule":"614.5","n":1,"status":"tested","test":"rules::cr_614_replacement::cr_614_5_each_doubler_applies_once_to_two_damage","summary":"Two doublers each apply once to the same damage."}
-{"rule":"614.12","n":1,"status":"needs","needs":["card-voice-of-all"],"summary":"A token copy of Voice of All makes its own entry color choice."}
+{"rule":"614.12","n":1,"status":"tested","test":"cards::pls::cr_614_12_voice_of_all_copy_chooses_its_own_color","summary":"A token copy of Voice of All makes its own entry color choice."}
 {"rule":"614.12","n":2,"status":"needs","needs":["graveyard-continuous-effects"],"summary":"Scarwood Treefolk enters tapped even if it had no abilities in the graveyard."}
 {"rule":"614.12","n":3,"status":"tested","test":"cards::bok::cr_614_12_orb_of_dreams_does_not_tap_its_own_entry","summary":"Orb of Dreams is absent when evaluating whether to tap its own entry."}
 {"rule":"614.13a","n":1,"status":"needs","needs":["as-enters-graveyard-exile"],"summary":"Sutured Ghoul cannot exile cards entering the battlefield alongside it."}
@@ -137,7 +137,7 @@
 {"rule":"615.11","n":1,"status":"needs","needs":["damage-prevention-shields"],"summary":"Wojek Apothecary grants shields to the matching set at resolution."}
 {"rule":"616.1f","n":1,"status":"tested","test":"rules::cr_614_replacement::cr_616_1f_affected_creature_controller_orders_exile_and_shuffle","summary":"The affected creature's controller chooses between exile and shuffle replacements."}
 {"rule":"616.1f","n":2,"status":"tested","test":"cards::isd::cr_616_1f_essence_of_the_wild_copies_before_sentinel_enters_tapped","summary":"Essence of the Wild replaces Rusted Sentinel's characteristics before its entry-tapped ability can apply."}
-{"rule":"616.1g","n":1,"status":"needs","needs":["card-voice-of-all"],"summary":"Voice of All token copies created by a doubler each make an entry choice."}
+{"rule":"616.1g","n":1,"status":"tested","test":"cards::pls::cr_616_1g_doubling_season_doubles_voice_before_either_entry_choice","summary":"Voice of All token copies created by a doubler each make an entry choice."}
 {"rule":"616.2","n":1,"status":"needs","needs":["draw-replacement","life-gain-replacement"],"summary":"Successive replacements can turn life gain into returning a card to hand."}
 {"rule":"700.1","n":1,"status":"tested","test":"rules::cr_509_blockers::cr_509_3_becomes_blocked_distinguishes_plain_and_per_blocker_triggers","summary":"An attacker blocked twice supplies one blocked event and two blocker-specific matches."}
 {"rule":"700.3c","n":1,"status":"needs","needs":["opponent-partitions-piles"],"summary":"Fact or Fiction keeps revealed cards in the library until the piles are moved."}

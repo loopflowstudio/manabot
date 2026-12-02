@@ -649,6 +649,13 @@ also gives separate counts for life-gain events and life gained, creature deaths
 and permanent and nonland departures under that player’s control. A spell on the
 stack shows its own actual mana expenditure in `stack.mana_spent`.
 
+Entry choices are public. A permanent's chosen opponent appears as a
+`chosen_opponent` fact with a viewer-relative player token, and the text
+observation names the seat. Protection from a chosen color appears under
+that color in `protection_from`. Arbiter of the Ideal's manifestation counter
+is a counter fact, and its entrant's added enchantment type is a shared
+continuous-effect record.
+
 The published observation exposes `card.characteristics` and
 `permanent.characteristics` as `ObservationCharacteristics`. Effective P/T,
 name, types, keywords and ward come from one layered projection on a permanent;

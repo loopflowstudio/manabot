@@ -889,6 +889,7 @@ fn fact_row_kind(kind: FactKind) -> (&'static str, &'static str) {
         FactKind::ChosenColor => ("chosen_color","id: chosen color token; value: 1"),
         FactKind::ChosenSubtype => ("chosen_subtype","id: chosen creature type token; value: 1"),
         FactKind::ChosenName => ("chosen_name","id: chosen card name; value: 1"),
+        FactKind::ChosenOpponent => ("chosen_opponent", "id: viewer-relative chosen opponent token; value: 1"),
         FactKind::SetName => ("set_name", "id: set-name token; value: 1"),
         FactKind::Keyword => ("keyword", "id: keyword token; value: 1"),
         FactKind::SetCreatureType => ("set_creature_type", "id: creature-type token; value: 1"),

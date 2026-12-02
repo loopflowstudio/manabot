@@ -523,6 +523,7 @@ fn all_aboard() -> PrintedCharacteristics {
                 tapped: false,
                 transformed: false,
                 with_counter: None,
+                add_type: None,
                 linked: None,
                 library_end: None,
             },

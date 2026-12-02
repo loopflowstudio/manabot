@@ -1638,6 +1638,27 @@ layer 4. Removing its abilities in layer 6 leaves those types in place.
 Counted bonuses read the source's controller. Blanchwood Armor counts that
 player's Forests even when another player controls the enchanted creature.
 Tempest Djinn counts each basic Island its current controller controls.
+Lost Order of Jarkeld is 1/1 in hand, on the stack, and in the graveyard.
+As it enters, its controller chooses an opponent. On the battlefield its
+power and toughness track that player's creature count plus one, even if
+someone else gains control of Lost Order.
+
+### Types and abilities during entry
+
+When Arbiter of the Ideal untaps, reveal the top card of its controller's
+library. If it is an artifact, creature, or land, that player may put it onto
+the battlefield with a manifestation counter. It is already an enchantment
+when entry triggers see it. The added type lasts for that battlefield
+appearance, including if the counter is removed.
+
+Each Voice of All chooses a color as it enters, including a token copy.
+Doubling Season increases the token count before either entrant asks for its
+color. Both choices are made before the two tokens enter.
+
+Rune of Flight gives an enchanted creature flying. When it enchants
+Colossus Hammer, the Rune grants the Hammer an ability that restores flying
+to the equipped creature. Equipping another creature keeps the grant after
+the Hammer's flying removal in timestamp order.
 
 ### Reading power during combat
 

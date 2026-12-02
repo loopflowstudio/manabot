@@ -1433,7 +1433,8 @@ impl Game {
         } else {
             row.kind()
         };
-        predicate.matches_printing(face, kind, mana_value, power, &[])
+        let added_type = entry.type_grant.map(|grant| grant.card_type);
+        predicate.matches_printing(face, kind, mana_value, power, added_type.as_slice())
     }
 
     fn creature_count(&self, controller: PlayerId) -> usize {
@@ -1482,6 +1483,7 @@ impl Game {
             ),
             LayerValue::GraveyardCardTypes { offset } => self.graveyard_card_types() + offset,
             LayerValue::Count(count) => match count.as_ref() {
+                LayerCount::ChosenPlayerControls { base, .. } => *base,
                 LayerCount::CardsInHand => self.state.zones.size(ZoneType::Hand, controller) as i32,
                 LayerCount::YouControl(predicate) => controlled(predicate).count() as i32,
                 LayerCount::Graveyard { who, predicate } => (0..self.state.players.len())
@@ -1964,6 +1966,9 @@ impl Game {
                         .map(|lki| lki.counters.get(*kind))
                 })
                 .is_some_and(|n| n >= *count),
+            Condition::AttachedMatches(predicate) => source_id()
+                .and_then(|id| self.attached_permanent(id))
+                .is_some_and(|id| self.permanent_matches_predicate(id, predicate)),
             Condition::SourceMatches(predicate) => {
                 source.is_some_and(|object| match self.lookup_current_permanent(object) {
                     Ok(id) => self.permanent_matches_predicate(id, predicate),

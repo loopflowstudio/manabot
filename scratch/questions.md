@@ -78,3 +78,9 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
     column. It lets the reader distinguish a double-faced copy from a
     single-faced Clone with the same shown characteristics. Face-down
     observations omit the field.
+25. Commit Arbiter of the Ideal's extra type as an indefinite layer effect
+    at the entrant's timestamp. The manifestation counter stays an ordinary
+    counter, and the effect belongs to the exact battlefield appearance.
+26. Lost Order of Jarkeld uses the native entry choice with one offer in
+    two-player games. Store the chosen seat on the permanent and project it
+    relative to the viewer in the policy fact row.

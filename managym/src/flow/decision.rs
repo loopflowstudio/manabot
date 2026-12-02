@@ -2774,7 +2774,9 @@ impl Game {
             }
             (
                 Decision::ChooseEntryValue {
-                    question, scope, ..
+                    player,
+                    question,
+                    scope,
                 },
                 Action::ChooseMode { mode, .. },
             ) => {
@@ -2790,6 +2792,9 @@ impl Game {
                     Some(NameOption::Name(row)) => {
                         let value = match question.kind {
                             EntryChoiceKind::Color => EntryChoice::Color(Color::COLORS[row]),
+                            EntryChoiceKind::Opponent => {
+                                EntryChoice::Opponent(self.next_player(*player))
+                            }
                             EntryChoiceKind::CreatureType => {
                                 EntryChoice::CreatureType(creature_type_names()[row].into())
                             }

@@ -535,6 +535,7 @@ impl Game {
                     card::EntryChoiceKind, mana::Color, subtype::creature_type_names,
                 };
                 Some(match (question.kind, scope.option(mode)?) {
+                    (EntryChoiceKind::Opponent, NameOption::Name(_)) => "Choose opponent".into(),
                     (EntryChoiceKind::Color, NameOption::Name(row)) => {
                         format!("Choose {:?}", Color::COLORS[row])
                     }

@@ -937,6 +937,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             transformed: false,
             under: Some(PlayerSelector::Owner),
             with_counter: None,
+            add_type: None,
             linked: None,
         }],
         2,

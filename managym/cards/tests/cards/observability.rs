@@ -1571,6 +1571,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::TargetDealtDamageThisTurn => "Condition::TargetDealtDamageThisTurn",
         Condition::SourceCountersAtLeast { .. } => "Condition::SourceCountersAtLeast",
         Condition::SourceMatches(_) => "Condition::SourceMatches",
+        Condition::AttachedMatches(_) => "Condition::AttachedMatches",
         Condition::SourceUnprepared => "Condition::SourceUnprepared",
         Condition::SourceTapped => "Condition::SourceTapped",
         Condition::SourceSaddled => "Condition::SourceSaddled",
@@ -1656,6 +1657,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::SourceTapped,
         Condition::SourceSaddled,
         Condition::SourceMatches(CardPredicate::subtype("Scout")),
+        Condition::AttachedMatches(CardPredicate::creature()),
         Condition::TargetCardExiled(CardPredicate::creature()),
         Condition::TriggeringHadCounters,
         Condition::TriggeringMatches(CardPredicate {
@@ -2845,6 +2847,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             transformed: false,
             under: Some(player),
             with_counter: None,
+            add_type: None,
             linked: None,
         };
         assert!(
@@ -3583,9 +3586,10 @@ fn fact_field(kind: FactKind) -> &'static str {
     match kind {
         FactKind::ContinuationProgram => "ContinuationFrame.program",
         FactKind::EffectProgram => "ContinuousEffectData.program",
-        FactKind::ChosenColor | FactKind::ChosenSubtype | FactKind::ChosenName => {
-            "PermanentData.chosen"
-        }
+        FactKind::ChosenColor
+        | FactKind::ChosenSubtype
+        | FactKind::ChosenName
+        | FactKind::ChosenOpponent => "PermanentData.chosen",
         FactKind::EffectiveColor => "PermanentData.colors",
         FactKind::KeywordCounterTimestamp => "PermanentData.keyword_counter_timestamps",
         FactKind::Counter => "PermanentData.counters",
@@ -3855,7 +3859,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         text_box => [Definition],
     }));
     fields.extend(encoding!(PermanentData {
-        chosen => [Fact(FactKind::ChosenColor), Fact(FactKind::ChosenSubtype), Fact(FactKind::ChosenName)],
+        chosen => [Fact(FactKind::ChosenColor), Fact(FactKind::ChosenSubtype), Fact(FactKind::ChosenName), Fact(FactKind::ChosenOpponent)],
         front_mana_value => [column(Permanent, permanent::MANA_VALUE)],
         back_face_up => [column(Permanent, permanent::DOUBLE_FACED_ORIENTATION)],
         colors => [Fact(FactKind::EffectiveColor)],
@@ -4807,22 +4811,29 @@ fn entry_choice_is_public_in_permanent_facts_and_printed_rules() {
             "Heraldic Banner",
             "Green",
             FactKind::ChosenColor,
-            "Color::Green",
+            ["Color::Green"; 2],
             "EntryChoiceKind::Color",
         ),
         (
             "Adaptive Automaton",
             "Atog",
             FactKind::ChosenSubtype,
-            "Atog",
+            ["Atog"; 2],
             "EntryChoiceKind::CreatureType",
         ),
         (
             "Sorcerous Spyglass",
             "Forest",
             FactKind::ChosenName,
-            "Forest",
+            ["Forest"; 2],
             "Restriction::CantActivateNonmanaAbilities",
+        ),
+        (
+            "Lost Order of Jarkeld",
+            "opponent",
+            FactKind::ChosenOpponent,
+            ["ChosenOpponent::OtherPlayer", "ChosenOpponent::Viewer"],
+            "EntryChoiceKind::Opponent",
         ),
     ] {
         let mut s = five_color_setup(&[card]);
@@ -4834,7 +4845,7 @@ fn entry_choice_is_public_in_permanent_facts_and_printed_rules() {
         }
         crate::support::play::choose_entry_value(&mut s, choice);
         let permanent = s.battlefield_permanents_named(0, card)[0];
-        for viewer in 0..2 {
+        for (viewer, id) in id.into_iter().enumerate() {
             let facts = facts_about(&s, viewer, object_index(&s, viewer, permanent));
             fact_row(&facts, kind, name_value(id));
         }

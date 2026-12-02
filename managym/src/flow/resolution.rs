@@ -119,6 +119,7 @@ impl TargetingSource {
     pub(super) fn matches(&self, quality: SourceQuality) -> bool {
         match quality {
             SourceQuality::Everything => true,
+            SourceQuality::ChosenColor => false,
             SourceQuality::Color(color) => (self.colors & color.bit()) != 0,
             SourceQuality::CardType(card_type) => (self.types & card_type_bit(card_type)) != 0,
         }
@@ -1392,6 +1393,7 @@ impl Game {
                 transformed,
                 under,
                 with_counter,
+                add_type,
                 linked,
             } => {
                 // Select before clearing: a `Moved` selector reads the objects
@@ -1421,6 +1423,11 @@ impl Game {
                 if let Some(entry) = with_counter {
                     counters.change(entry.kind, self.effect_value(&entry.count, frame).max(0));
                 }
+                let type_grant = add_type.map(|card_type| super::proposed_event::EntryTypeGrant {
+                    card_type,
+                    source: source.and_then(|source| self.observed_source_definition(source)),
+                    controller: frame.controller,
+                });
                 let library_top_departure = matches!(what, ObjectSelector::LibraryTop(_));
                 let mut events = Vec::new();
                 for object in selected {
@@ -1456,6 +1463,7 @@ impl Game {
                                 EntryFace::Front
                             },
                             counters: counters.clone(),
+                            type_grant,
                             controller,
                             library_top_departure,
                             inspected_library_departure,
@@ -3171,6 +3179,7 @@ impl Game {
                             transformed: false,
                             under: Some(PlayerSelector::Owner),
                             with_counter: None,
+                            add_type: None,
                             linked: None,
                         }]),
                         frequency: DelayedFrequency::Once,

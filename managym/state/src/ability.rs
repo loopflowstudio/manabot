@@ -596,6 +596,8 @@ pub enum Condition {
     SourceSaddled,
     /// The exact ability source has these current characteristics.
     SourceMatches(CardPredicate),
+    /// The source's current attachment has these characteristics.
+    AttachedMatches(CardPredicate),
     /// Triggering question: the permanent whose event fired the trigger has
     /// (or, once it has left, had) counters on it ("if it had counters on
     /// it").
@@ -774,6 +776,7 @@ impl Condition {
             | Condition::SourceTapped
             | Condition::SourceSaddled
             | Condition::SourceMatches(_)
+            | Condition::AttachedMatches(_)
             | Condition::TriggeringHadCounters
             | Condition::TriggeringMatches(_) => true,
             Condition::ControlsAtLeast { predicate, .. }
@@ -815,6 +818,7 @@ impl Condition {
             | Condition::SourceTapped
             | Condition::SourceSaddled
             | Condition::SourceMatches(_)
+            | Condition::AttachedMatches(_)
             | Condition::TriggeringHadCounters
             | Condition::TriggeringMatches(_)
             | Condition::OpponentControlsMoreCreatures
@@ -1701,6 +1705,9 @@ pub enum Effect {
         under: Option<PlayerSelector>,
         #[serde(skip_serializing_if = "Option::is_none")]
         with_counter: Option<EntryCounters>,
+        /// CR 611.2e: the entrant has this additional type during the entry.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        add_type: Option<super::card::CardType>,
         #[serde(skip_serializing_if = "Option::is_none")]
         linked: Option<LinkedExile>,
     },
@@ -3399,6 +3406,7 @@ impl Effect {
             transformed: false,
             under: None,
             with_counter: None,
+            add_type: None,
             linked: None,
         }
     }
@@ -3416,6 +3424,7 @@ impl Effect {
             transformed: false,
             under: None,
             with_counter: None,
+            add_type: None,
             linked: None,
         }
     }
@@ -3447,6 +3456,7 @@ impl Effect {
                 transformed: true,
                 under,
                 with_counter: with_counter.map(Into::into),
+                add_type: None,
                 linked: None,
             },
         ]
@@ -3465,6 +3475,7 @@ impl Effect {
             to: ZoneType::Battlefield,
             tapped,
             with_counter,
+            add_type: None,
             under: Some(PlayerSelector::Owner),
             transformed: false,
             linked: None,
@@ -3516,6 +3527,7 @@ impl Effect {
             transformed: false,
             under: None,
             with_counter: None,
+            add_type: None,
             linked: None,
         }
     }
@@ -3546,6 +3558,7 @@ impl Effect {
             transformed: false,
             under: None,
             with_counter: None,
+            add_type: None,
             linked: Some(linked),
         }
     }
