@@ -84,3 +84,6 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     every time and keeps a receipt as evidence of that run (1a, not reuse with wider
     input scans), which drops MTG-264's "reuse of a passing result" ask; affected
     card modules must have runnable tests in the nextest inventory (2a). Pass 11.
+24. **Pass 11 drift and mounts**: compare tracked diffs and non-ignored untracked
+    bytes at the run boundaries. An edited test root requires every module it
+    mounts to appear in its runnable inventory.
