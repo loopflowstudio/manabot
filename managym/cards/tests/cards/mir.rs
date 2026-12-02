@@ -98,6 +98,7 @@ fn cr_701_24g_gravebane_zombie_stays_above_the_shuffled_colossus() {
         let colossus = card_of(&s, colossus);
         let owner = PlayerId(1);
         s.force_permanent_on_battlefield(owner.0, "Melek, Izzet Paragon");
+        s.game_mut().scenario_refresh_priority().unwrap();
         let library = s.game().state.zones.zone_objects(ZoneType::Library, owner);
         let revealed = *library.last().unwrap();
         let revealed_card = s.game().state.card_of(revealed).unwrap();
