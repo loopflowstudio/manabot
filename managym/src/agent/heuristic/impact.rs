@@ -1101,6 +1101,8 @@ fn observed_predicate_atoms(
         put_into_graveyard_this_turn,
         subtypes_any,
         colors_any,
+        no_abilities,
+        even_mana_value,
         supertype,
         any_of: _,
         none_of: _,
@@ -1117,6 +1119,7 @@ fn observed_predicate_atoms(
         || subtype.is_some()
         || !subtypes_any.is_empty()
         || !colors_any.is_empty()
+        || *no_abilities
         || *no_counters
         || *with_counter
         || keyword.is_some_and(|k| k != Keyword::Flying);
@@ -1138,7 +1141,8 @@ fn observed_predicate_atoms(
             && max_power.is_none()
             && min_toughness.is_none()
             && min_mana_value.is_none()
-            && max_mana_value.is_none();
+            && max_mana_value.is_none()
+            && !even_mana_value;
         return conjunction([types, known, type_only.then_some(true)]);
     };
     let supertype_matches = match supertype.as_deref() {
@@ -1154,6 +1158,7 @@ fn observed_predicate_atoms(
     };
     if !min_mana_value.is_none_or(|n| p.mana_value() >= n)
         || !max_mana_value.is_none_or(|n| p.mana_value() <= n)
+        || (*even_mana_value && !p.mana_value().is_multiple_of(2))
         || !min_power.is_none_or(|n| p.power >= n)
         || !max_power.is_none_or(|n| p.power <= n)
         || !min_toughness.is_none_or(|n| p.toughness >= i32::from(n))

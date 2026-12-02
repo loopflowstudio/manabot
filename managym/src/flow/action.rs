@@ -12,10 +12,11 @@ use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     cards::content_pack::default_content_pack,
     flow::{
+        cast_permission::PlayRoute,
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
         payment::{AnnouncedSpell, CostComponent, Operation, Payment, TapPayment},
-        play::CastAuthority,
+        statics::{CastProhibition, LayerBoard},
     },
     state::{
         ability::Effect,
@@ -106,17 +107,20 @@ impl Game {
                                 format!("{}{}", "{X}".repeat(cost.x as usize), cost_label(&cost))
                             }
                         });
-                        let using = if grant.foretold {
-                            "foretell".to_string()
+                        let route = if grant.foretold {
+                            "using foretell".to_string()
+                        } else if grant.on_adventure {
+                            "from exile on an adventure".to_string()
                         } else {
-                            grant
+                            let using = grant
                                 .origin
                                 .and_then(|id| default_content_pack().definition(id))
                                 .map(|def| def.name.clone())
-                                .unwrap_or_else(|| format!("permission {}", key + 1))
+                                .unwrap_or_else(|| format!("permission {}", key + 1));
+                            format!("using {using}")
                         };
                         format!(
-                            "using {using}{}",
+                            "{route}{}",
                             price.map(|cost| format!(" for {cost}")).unwrap_or_default()
                         )
                     }
@@ -153,13 +157,30 @@ impl Game {
                 Some(format!("{verb} {}", face.name))
             }
             Action::ActivateAbility {
+                player,
                 permanent,
                 ability_index,
-                ..
             } => {
                 let view = self.characteristics(*permanent);
                 let ability = view.activated_abilities.get(*ability_index)?;
                 if let Some(cost) = ability.loyalty {
+                    let adjustment = self.loyalty_cost_adjustment(
+                        *player,
+                        ActivationSource::Permanent(*permanent),
+                        ability,
+                    );
+                    let cost = match cost {
+                        _ if adjustment == 0 => cost.to_string(),
+                        crate::state::card::LoyaltyCost::Fixed(value) => {
+                            let delta = i32::from(value) + adjustment;
+                            if delta == 0 {
+                                "[0]".to_string()
+                            } else {
+                                format!("[{delta:+}]")
+                            }
+                        }
+                        crate::state::card::LoyaltyCost::MinusX => format!("[−X {adjustment:+}]"),
+                    };
                     return Some(format!(
                         "{} {cost}: {}",
                         view.name,
@@ -322,6 +343,7 @@ impl Game {
                     | CostComponent::Life(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
+                    | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
                     | CostComponent::ExileGrantor(_)
                     | CostComponent::TapGrantor(_) => None,
@@ -650,46 +672,53 @@ impl Game {
     /// Cards `player` might play at priority: their hand and graveyard, and
     /// exiled cards they hold grants for, and a library top a permanent lets
     /// them cast. `priority_actions_for_object` prices each route.
-    fn priority_candidate_objects(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
+    fn priority_candidate_objects(
+        &self,
+        player: PlayerId,
+        board: &LayerBoard,
+    ) -> impl Iterator<Item = ObjectId> + '_ {
+        let library_top = (!board.play_rules[player.0].library_spells.is_empty())
+            .then(|| self.library_top_card(player))
+            .flatten();
         self.state
             .zone_cards(ZoneType::Hand, player)
             .chain(self.state.zone_cards(ZoneType::Graveyard, player))
             .map(|card| self.state.object_of(card))
             .chain(self.exile_playable_objects(player))
-            .chain(
-                self.library_top_card(player)
-                    .map(|card| self.state.object_of(card)),
-            )
+            .chain(library_top.map(|card| self.state.object_of(card)))
     }
 
     pub(crate) fn compute_player_actions(&self, player: PlayerId) -> Vec<Action> {
         let _scan = self.board_scan();
         let _payments = self.payment_scan();
         let mode = self.mana_float_mode(player);
+        let board = self.layer_board();
+        let prohibitions = &board.play_rules[player.0].cast_prohibitions;
         let mut spell_spends = false;
         let mut actions = Vec::new();
-        for object in self.priority_candidate_objects(player) {
-            self.priority_actions_for_object(player, object, |action, mana_value, cast| {
-                if mode == ManaFloats::Usable && !spell_spends {
-                    if let Action::CastSpell { object, .. } = action {
-                        let spell = cast.spell(&self.state[object]);
-                        spell_spends = mana_value > 0
-                            || spell.flash_surcharge().is_some()
-                            || self.cast_needs_x_announcement(object, cast)
-                            || spell
-                                .optional_cost()
-                                .is_some_and(|cost| cost.mana_value > 0)
-                            || spell
-                                .sacrifice_cost()
-                                .and_then(|sac| sac.or_mana.as_ref())
-                                .is_some_and(|cost| cost.mana_value > 0);
-                    }
+        let mut offer = |action, mana_value, cast: CastChoices| {
+            if mode == ManaFloats::Usable && !spell_spends {
+                if let Action::CastSpell { object, .. } = action {
+                    let spell = cast.spell(&self.state[object]);
+                    spell_spends = mana_value > 0
+                        || spell.flash_surcharge().is_some()
+                        || self.cast_needs_x_announcement(object, cast)
+                        || spell
+                            .optional_cost()
+                            .is_some_and(|cost| cost.mana_value > 0)
+                        || spell
+                            .sacrifice_cost()
+                            .and_then(|sac| sac.or_mana.as_ref())
+                            .is_some_and(|cost| cost.mana_value > 0);
                 }
-                actions.push(action);
-            });
+            }
+            actions.push(action);
+        };
+        for object in self.priority_candidate_objects(player, &board) {
+            self.priority_actions_for_object(player, object, prohibitions, &mut offer);
         }
         let mut floats = Vec::new();
-        actions.extend(self.priority_activate_ability_actions(player, mode, &mut floats));
+        actions.extend(self.priority_activate_ability_actions(player, mode, &mut floats, &board));
         actions.push(Action::PassPriority { player });
         match mode {
             ManaFloats::Off => {}
@@ -765,9 +794,9 @@ impl Game {
         player: PlayerId,
         mode: ManaFloats,
         floats: &mut Vec<Action>,
+        board: &LayerBoard,
     ) -> Vec<Action> {
         let mut actions = Vec::new();
-        let board = self.layer_board();
         for permanent_id in self.iter_battlefield_permanents(player) {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
@@ -785,7 +814,7 @@ impl Game {
             if raw.activated_abilities.is_empty() || self.activations_prohibited(permanent_id) {
                 continue;
             }
-            let view = self.finalized_view(&board, player, permanent_id, raw);
+            let view = self.finalized_view(board, player, permanent_id, raw);
             for (ability_index, ability) in view.activated_abilities.iter().enumerate() {
                 let source = ActivationSource::Permanent(permanent_id);
                 if ability.zone != ActivationZone::Battlefield
@@ -805,7 +834,7 @@ impl Game {
                 if self
                     .check_permanent_activation_terms(player, permanent_id, ability)
                     .is_err()
-                    || !permanent.can_pay_counters(ability)
+                    || !self.can_pay_ability_counters(player, permanent_id, ability)
                     || permanent.activation_used(ability_index, ability)
                     || !self.activation_cards_available(
                         player,
@@ -913,20 +942,22 @@ impl Game {
         &self,
         player: PlayerId,
         object: ObjectId,
+        prohibitions: &[CastProhibition],
         mut offer: impl FnMut(Action, u8, CastChoices),
     ) {
         // Preserve the original single-route Command. When routes overlap
         // for one face, each of its offers names its route, even if only one
         // survives the affordability check.
         for profile in self.state[object].spell_profiles() {
-            let routes = self.permitted_play_routes(player, object, profile);
-            for &permission in &routes {
-                let route = (routes.len() > 1).then_some(permission);
-                let Some(cast) =
-                    self.cast_choices(player, object, profile, CastAuthority::Priority(permission))
-                else {
-                    continue;
-                };
+            let mut casts = self
+                .permitted_priority_casts(player, object, profile)
+                .peekable();
+            let Some(first) = casts.next() else {
+                continue;
+            };
+            let overlapping = casts.peek().is_some();
+            for cast in std::iter::once(first).chain(casts) {
+                let route = overlapping.then_some(cast.route.unwrap_or(PlayRoute::Hand));
                 let spell = cast.spell(&self.state[object]);
                 let types = &spell.types;
                 if types.is_land() {
@@ -946,7 +977,9 @@ impl Game {
                     && (self.can_cast_sorceries(player)
                         || self.has_instant_timing(player, object, cast))
                 {
-                    if let Some(value) = self.castable_mana_value(player, object, cast) {
+                    if let Some(value) =
+                        self.castable_mana_value(player, object, cast, prohibitions)
+                    {
                         offer(
                             Action::CastSpell {
                                 profile,
@@ -970,6 +1003,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
+        prohibitions: &[CastProhibition],
     ) -> Option<u8> {
         let spell = cast.spell(&self.state[object]);
         if spell.spell_modes().is_some() && self.legal_spell_modes(player, object, cast).is_empty()
@@ -977,13 +1011,17 @@ impl Game {
             return None;
         }
         let cast = self.cast_with_available_targets(player, object, cast)?;
+        if !prohibitions.is_empty() {
+            self.check_cast_prohibitions(player, object, cast, prohibitions)
+                .ok()?;
+        }
 
         // Permission opens the zone. An absent payable cost is distinct from {0}.
         let cost = self.effective_spell_cost(player, object, cast, None)?;
         // Castability gating sees pooled mana too — until-end-of-combat mana
         // (firebending) must make spells castable.
         let Some(additional) = spell.sacrifice_cost() else {
-            if self.can_pay_cast(player, object, cast) {
+            if self.can_pay_priced_cast(player, object, cast, &cost) {
                 return Some(cost.mana_value);
             }
             return (self.alternative_cost_available(player, object, cast)
@@ -1329,6 +1367,7 @@ impl Game {
             CostComponent::Life(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
+            | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileGrantor(_)
             | CostComponent::TapGrantor(_) => {
@@ -1361,19 +1400,8 @@ impl Game {
             return Ok(());
         }
         self.dispatch_action(action)?;
+        self.refresh_visible_library_tops();
         self.presentation_cut();
-        if matches!(
-            action,
-            Action::PlayLand { .. }
-                | Action::CastSpell { .. }
-                | Action::ActivateAbility { .. }
-                | Action::ActivateCardAbility { .. }
-                | Action::Foretell { .. }
-        ) {
-            // CR 104.4b: a player who acts at priority has broken any loop.
-            // A rejected action changed nothing, so it leaves the watch.
-            self.state.priority_mut().clear_loop_watch();
-        }
         Ok(())
     }
 
@@ -1438,17 +1466,23 @@ impl Game {
                     .manifest_cost(*object)
                     .ok_or_else(|| AgentError("no manifest turn-up cost".into()))?
                     .clone();
-                let mut frame = EffectFrame::new(*player, Vec::new());
-                frame.bind_source(Some(*object), Some(*object));
-                frame.completion = FrameCompletion::TurnFaceUp(*object);
-                let mut payment =
-                    PaymentProgress::new(*player, vec![CostComponent::mana(cost)], vec![], vec![]);
-                payment.committed = true;
-                *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                    frame,
-                    decision: Decision::Payment(payment),
-                });
-                Ok(())
+                self.announce(super::knowledge::Announcement::TurnFaceUp, |game| {
+                    let mut frame = EffectFrame::new(*player, Vec::new());
+                    frame.bind_source(Some(*object), Some(*object));
+                    frame.completion = FrameCompletion::TurnFaceUp(*object);
+                    let mut payment = PaymentProgress::new(
+                        *player,
+                        vec![CostComponent::mana(cost)],
+                        vec![],
+                        vec![],
+                    );
+                    payment.committed = true;
+                    *game.state.suspended_decision_mut() = Some(SuspendedResolution {
+                        frame,
+                        decision: Decision::Payment(payment),
+                    });
+                    Ok(())
+                })
             }
             Action::Foretell { player, object } => {
                 if self.state.priority.holder != *player {

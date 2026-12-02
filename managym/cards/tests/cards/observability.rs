@@ -1298,6 +1298,7 @@ fn effect_witnesses() -> Vec<Effect> {
             predicate: CardPredicate::subtype("Ally"),
         },
         Effect::ChangeTarget {
+            may_keep: false,
             target: TargetSpec::SpellOrAbilityWithSingleTarget,
         },
         Effect::CounterAbility {
@@ -1321,6 +1322,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Sacrificed { .. } => "TriggerCondition::Sacrificed",
         TriggerCondition::OnceEachTurn { .. } => "TriggerCondition::OnceEachTurn",
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
+        TriggerCondition::YouCycleThis => "TriggerCondition::YouCycleThis",
         TriggerCondition::YouCastThis => "TriggerCondition::YouCastThis",
         TriggerCondition::NoCounters { .. } => "TriggerCondition::NoCounters",
         TriggerCondition::State(_) => "TriggerCondition::State",
@@ -1330,6 +1332,8 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::EntersTheBattlefield { .. } => "TriggerCondition::EntersTheBattlefield",
         TriggerCondition::Dies { .. } => "TriggerCondition::Dies",
         TriggerCondition::Attacks { .. } => "TriggerCondition::Attacks",
+        TriggerCondition::Blocks { .. } => "TriggerCondition::Blocks",
+        TriggerCondition::BecomesBlocked { .. } => "TriggerCondition::BecomesBlocked",
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
         TriggerCondition::Transforms { .. } => "TriggerCondition::Transforms",
@@ -1371,6 +1375,26 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
     let this = || TriggerSubject::This;
     let enters = || Box::new(TriggerCondition::EntersTheBattlefield { subject: this() });
     vec![
+        TriggerCondition::YouCycleThis,
+        TriggerCondition::Blocks {
+            subject: this(),
+            attacker: None,
+        },
+        TriggerCondition::Blocks {
+            subject: this(),
+            attacker: Some(CardPredicate::default()),
+        },
+        TriggerCondition::BecomesBlocked {
+            subject: this(),
+            by: None,
+        },
+        TriggerCondition::BecomesBlocked {
+            subject: this(),
+            by: Some(CardPredicate {
+                colors_any: vec![Color::White],
+                ..Default::default()
+            }),
+        },
         TriggerCondition::WasCast {
             condition: enters(),
         },
@@ -1414,6 +1438,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::PutIntoGraveyard {
             whose: Actor::Opponent,
             predicate: CardPredicate::default(),
+            except_from: Some(ZoneType::Battlefield),
         },
         TriggerCondition::CardsLeaveYourGraveyard,
         TriggerCondition::SourceDealsDamage,
@@ -1893,6 +1918,21 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "stx",
             "ward_asks_spell_controller_and_counters_on_decline",
         ),
+        StaticAbility::RevealLibraryTop => witnessed(
+            "StaticAbility::RevealLibraryTop",
+            Seen::Via("both viewers see the top card only"),
+            "Melek, Izzet Paragon", "dgm", "cr_601_3e_melek_and_garruks_horde_adventure_faces",
+        ),
+        StaticAbility::LoyaltyAbilitiesCostAdditional(_) => witnessed(
+            "StaticAbility::LoyaltyAbilitiesCostAdditional",
+            Seen::Actions("the loyalty ability becomes affordable at the adjusted cost"),
+            "Carth the Lion", "mh2", "cr_606_5_carth_changes_positive_and_negative_loyalty_costs",
+        ),
+        StaticAbility::CantCast { .. } => witnessed(
+            "StaticAbility::CantCast",
+            Seen::Actions("the cast and its X choices obey the prohibition"),
+            "Void Winnower", "bfz", "cr_601_3a_void_winnower_allows_odd_x_rolling_thunder",
+        ),
         StaticAbility::LookAtLibraryTop => witnessed(
             "StaticAbility::LookAtLibraryTop",
             Seen::Via("the controller's library top is a visible CardData row"),
@@ -2214,6 +2254,15 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::OpponentsCastOnlyFromHand,
         StaticAbility::Ward(PaymentCost::Waterbend { generic: 4 }),
         StaticAbility::LookAtLibraryTop,
+        StaticAbility::RevealLibraryTop,
+        StaticAbility::LoyaltyAbilitiesCostAdditional(1),
+        StaticAbility::CantCast {
+            who: Actor::Opponent,
+            spells: CardPredicate {
+                even_mana_value: true,
+                ..Default::default()
+            },
+        },
         StaticAbility::PlayGraveyardByPermanentType,
         StaticAbility::PlayUnownedExiledWithCounter(CounterKind::Stash),
         StaticAbility::CastFromLibraryTop(creature()),
@@ -2448,6 +2497,16 @@ fn every_trigger_condition_and_ability_reaches_the_learning_tokens() {
                 "{name}"
             );
         }
+        let (field, present) = match condition {
+            TriggerCondition::Blocks { attacker, .. } => ("attacker", attacker.is_some()),
+            TriggerCondition::BecomesBlocked { by, .. } => ("by", by.is_some()),
+            _ => continue,
+        };
+        assert_eq!(
+            tokens.contains(&(TokenKind::Field, name_value(field))),
+            present
+        );
+        assert!(!tokens.contains(&(TokenKind::Field, name_value("per"))));
     }
 }
 
@@ -2499,6 +2558,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         TurnStep::FirstMain,
         TurnStep::Combat,
         TurnStep::End,
+        TurnStep::EndOfCombat,
     ];
     let mut actions = vec![
         KeywordAction::Search,

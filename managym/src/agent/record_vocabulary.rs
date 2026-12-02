@@ -233,6 +233,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     add(TokenKind::Structure, "/Modification::AddColors");
     add(TokenKind::Structure, "/Modification::ModeChosen");
     add(TokenKind::Variant, "DamageKind::Combat");
+    add(TokenKind::Variant, "TriggerCondition::YouCycleThis");
+    add(TokenKind::Variant, "Restriction::BlocksEachCombat");
     // "If it's day" and "it becomes day" before a printed card says so.
     add(TokenKind::Variant, "DayNight::Day");
     // A changeling's last known characteristics (CR 702.73a) derive every
@@ -269,7 +271,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ("DamageTransform", &["Prevent", "PreventAll"][..]),
         (
             "TriggerCondition",
-            &["TappedForMana", "DayNightChanges"][..],
+            &["TappedForMana", "BecomesBlocked", "DayNightChanges"][..],
         ),
         // Offered only by a resolved shield record, never printed.
         (

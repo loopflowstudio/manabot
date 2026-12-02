@@ -11061,6 +11061,82 @@ fn yue_casts_a_noncreature_spell_from_hand_for_free() {
 }
 
 #[test]
+fn cr_401_5_yue_cast_keeps_the_next_top_hidden_through_sacrifice() {
+    use managym::{
+        decision::{Command, ObjectCandidateAddress},
+        flow::event::GameEvent,
+    };
+
+    let mut s = five_color_setup(&[
+        "Yue, the Moon Spirit",
+        "Melek, Izzet Paragon",
+        "Altar's Reap",
+        "Darksteel Colossus",
+    ]);
+    let yue = s.force_permanent_on_battlefield(0, "Yue, the Moon Spirit");
+    clear_summoning_sickness(&mut s, yue);
+    s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
+    let colossus = s.force_permanent_on_battlefield(0, "Darksteel Colossus");
+    let colossus = card_of(&s, colossus);
+    let reap = move_to_hand(&mut s, "Altar's Reap");
+    s.set_player_mana_pool(0, "5");
+    activate(&mut s, yue, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::SelectCard { object, .. } if *object == reap))
+        .unwrap();
+    let invalid = Command {
+        command_id: "wrong-cast-object".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[index].id.0,
+        answers: Vec::new(),
+        object_preconditions: vec![ObjectCandidateAddress {
+            decision_fingerprint: frame.fingerprint,
+            offer_id: frame.offers[index].id.0,
+            role: 0,
+            candidate_id: u32::MAX,
+        }],
+    };
+    let before = managym::search_state::witness(s.game());
+    assert!(s.game_mut().execute_semantic_command(&invalid).is_err());
+    assert_eq!(managym::search_state::witness(s.game()), before);
+    assert_eq!(
+        s.game().semantic_decision_frame().unwrap().revision,
+        frame.revision
+    );
+
+    let select_reap =
+        |a: &Action| matches!(a, Action::SelectCard { object, .. } if *object == reap);
+    crate::support::play::command(&mut s, select_reap);
+    s.game_mut().drain_events();
+    let select_colossus =
+        |a: &Action| matches!(a, Action::SelectCard { object, .. } if *object == colossus);
+    crate::support::play::command(&mut s, select_colossus);
+
+    let reap = stack_spell_card(&s, "Altar's Reap");
+    let top = library_top(&s, 0);
+    let definition = s.game().state[top].definition_id;
+    let events = s.game_mut().drain_events();
+    let cast = events
+        .iter()
+        .position(
+            |event| matches!(event, GameEvent::SpellCast { object_id, .. } if *object_id == reap),
+        )
+        .unwrap();
+    let revealed = events.iter().position(
+        |event| matches!(event, GameEvent::CardRevealed { owner: PlayerId(0), definition: card } if *card == definition),
+    ).unwrap();
+    assert!(cast < revealed, "{events:?}");
+}
+
+#[test]
 fn yue_offers_spew_flame_from_hand() {
     let mut s = five_color_setup(&[
         "Yue, the Moon Spirit",

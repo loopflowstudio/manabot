@@ -2202,6 +2202,7 @@ fn canyon_crawler() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 discard_source: true,
+                cycling: true,
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {
@@ -4473,6 +4474,7 @@ fn giant_koi() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     zone: ActivationZone::Hand,
                     discard_source: true,
+                    cycling: true,
                     mana_cost: ManaCost::parse("{2}"),
                     effects: vec![Effect::search_library(
                         CardPredicate {
@@ -6648,6 +6650,7 @@ fn mongoose_lizard() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 discard_source: true,
+                cycling: true,
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {
@@ -7465,6 +7468,7 @@ fn rabaroo_troop() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 discard_source: true,
+                cycling: true,
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {
@@ -7760,6 +7764,7 @@ fn redirect_lightning() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::ChangeTarget {
+                may_keep: false,
                 target: TargetSpec::SpellOrAbilityWithSingleTarget,
             }],
             additional_costs: vec![AdditionalCost::PayLifeOrMana {
@@ -7984,6 +7989,7 @@ fn saber_tooth_moose_lion() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 discard_source: true,
+                cycling: true,
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate {

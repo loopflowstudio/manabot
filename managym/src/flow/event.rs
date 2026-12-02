@@ -200,7 +200,12 @@ pub enum GameEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         permanent_defenders: Option<Box<Vec<(ObjectEventRef, ObjectEventRef)>>>,
     },
-    /// Final legal assignments after the complete blocker declaration loop.
+    /// Each blocked attacker and its nonempty list of blockers from one
+    /// completed declaration, for rules triggers (CR 509.3).
+    BlocksAssigned {
+        assignments: Vec<(PermanentId, Vec<PermanentId>)>,
+    },
+    /// Viewer-safe assignments after the complete blocker declaration loop.
     BlockersDeclared {
         assignments: Vec<(ObjectEventRef, Vec<ObjectEventRef>)>,
     },
@@ -286,6 +291,12 @@ pub enum GameEvent {
     StepStarted {
         step: StepKind,
     },
+    /// The cycling activation is on the stack and its discard has committed.
+    CardCycled {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        object: ObjectId,
+        player: PlayerId,
+    },
 }
 
 const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
@@ -327,6 +338,8 @@ pub enum EventKind {
     ExiledCardPlayed,
     PermanentUntapped,
     LoyaltyAbilityActivated,
+    BlocksAssigned,
+    CardCycled,
     PermanentTransformed,
     DayNightChanged,
 }
@@ -366,6 +379,8 @@ impl GameEvent {
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
+            GameEvent::CardCycled { .. } => EventKind::CardCycled,
+            GameEvent::BlocksAssigned { .. } => EventKind::BlocksAssigned,
             GameEvent::BlockersDeclared { .. } => EventKind::BlockersDeclared,
             GameEvent::CombatDamageDealt { .. } => EventKind::CombatDamageDealt,
             GameEvent::CountersPut { .. } => EventKind::CountersPut,

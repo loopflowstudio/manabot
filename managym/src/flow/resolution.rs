@@ -513,7 +513,14 @@ impl Game {
                     .unwrap_or(0)
                     .max(0)
             }),
-            EffectValue::CardsInHand => self.state.zones.size(ZoneType::Hand, controller) as i32,
+            EffectValue::CreaturesAttackedThisTurn => {
+                if self.active_player() == controller {
+                    self.state.turn.attacks_this_turn.len() as i32
+                } else {
+                    0
+                }
+            }
+            EffectValue::CardsInHand => self.hand_size(controller),
             EffectValue::PermanentsSacrificedThisTurn => {
                 self.state.turn.history[controller.0].permanents_sacrificed as i32
             }
@@ -1380,9 +1387,9 @@ impl Game {
                     if let (Some(ZoneType::Library), ZoneType::Library, Some(end)) =
                         (from, *to, library_end)
                     {
-                        self.reorder_in_library(object, *end);
+                        let renewed = self.reorder_in_library(object, *end);
                         if *end == crate::state::ability::LibraryEnd::Top {
-                            self.remember_placed_top(object, frame);
+                            self.remember_placed_top(renewed, object, frame);
                         }
                         continue;
                     }
@@ -1747,9 +1754,9 @@ impl Game {
                 let copy = self.copy_stack_object(frame.context?, frame.controller)?;
                 self.next_retarget(frame.controller, copy, Vec::new(), true)
             }
-            Effect::ChangeTarget { .. } => {
+            Effect::ChangeTarget { may_keep, .. } => {
                 let object = self.present_primary_target(frame)?;
-                self.next_retarget(frame.controller, object, Vec::new(), false)
+                self.next_retarget(frame.controller, object, Vec::new(), *may_keep)
             }
             Effect::AdditionalCombatPhase { attackers } => {
                 self.state
@@ -2265,7 +2272,7 @@ impl Game {
                     .zone_objects(ZoneType::Graveyard, player)
                     .to_vec();
                 for object_id in graveyard {
-                    self.move_object(object_id, ZoneType::Library);
+                    self.move_object_with_entry(object_id, ZoneType::Library, ZoneEntry::default());
                 }
                 self.shuffle_library(player);
                 None
@@ -2392,7 +2399,13 @@ impl Game {
                 None
             }
             Effect::ShuffleLibrary => {
-                self.shuffle_library(frame.controller);
+                if frame.selected_from.as_ref().is_some_and(|source| {
+                    source.zone == ZoneType::Library && source.owner == frame.controller
+                }) {
+                    self.shuffle_library_with_selection(frame.controller, &mut frame.selected);
+                } else {
+                    self.shuffle_library(frame.controller);
+                }
                 None
             }
             Effect::CounterSpell { what, exile } => {
@@ -3088,10 +3101,9 @@ impl Game {
                 frame.prepend_effects(
                     self.current_mana_output(
                         effect,
-                        frame.controller,
+                        frame,
                         self.source_permanent_id(frame)
                             .and_then(|s| self.live_permanent(s).chosen.as_deref()),
-                        Asker::Frame(frame),
                     )
                     .into_iter(),
                 );

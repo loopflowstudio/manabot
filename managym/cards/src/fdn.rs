@@ -6,9 +6,9 @@ use managym_state::ability::{
     TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
-    ActivatedAbilityDefinition, ActivationZone, AdditionalCost, BlockRestriction, CardDefinition,
-    CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
-    EntryScope, Keyword, Keywords, LayerCount, LayerValue, ManaAbility, PrintedCharacteristics,
+    ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardDefinition, CardType,
+    CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind, EntryScope,
+    Keyword, Keywords, LayerCount, LayerValue, ManaAbility, PrintedCharacteristics,
     ReplacementEffect, Restriction, SacrificeCost, SourceQuality, SpellCostReduction,
     StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TargetCostReduction,
 };
@@ -4259,9 +4259,11 @@ fn vampire_soulcaller() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::BlockRestriction(
-                BlockRestriction::CantBlock(CardPredicate::default()),
-            )],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                kind: Restriction::CantBlock,
+                scope: StaticScope::This,
+                unless: None,
+            })],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::return_to_hand(ObjectSelector::Target(

@@ -219,6 +219,50 @@ impl Characteristics {
             .max()
     }
 
+    pub(super) fn has_abilities(
+        &self,
+        statics_present: Option<bool>,
+        printing: &PrintedCharacteristics,
+    ) -> bool {
+        let Self {
+            name_set: _,
+            creature_types_set: _,
+            is_legendary: _,
+            is_animated: _,
+            keywords,
+            keyword_grants: _,
+            firebending,
+            abilities_lost,
+            exempt_sbas: _,
+            power: _,
+            toughness: _,
+            details,
+        } = self;
+        let CharacteristicDetails {
+            mana_abilities,
+            triggered_mana_abilities,
+            colors: _,
+            static_abilities,
+            triggered_abilities,
+            name: _,
+            subtypes: _,
+            added_subtypes: _,
+            creature_types: _,
+            types: _,
+            ward,
+            activated_abilities,
+        } = details.as_ref();
+        *keywords != Keywords::default()
+            || !triggered_abilities.is_empty()
+            || statics_present.unwrap_or(!static_abilities.is_empty())
+            || (!abilities_lost && !printing.replacement_effects.is_empty())
+            || !mana_abilities.is_empty()
+            || !triggered_mana_abilities.is_empty()
+            || !activated_abilities.is_empty()
+            || ward.is_some()
+            || *firebending > 0
+    }
+
     pub fn pt(&self) -> (i32, i32) {
         (self.power, self.toughness)
     }
@@ -304,13 +348,23 @@ impl Drop for BoardScan<'_> {
     }
 }
 
-/// Permissions granted by this player's active permanents. Priority checks these
-/// for each candidate card and face during the same immutable board scan.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum LibraryTopAccess {
+    #[default]
+    Hidden,
+    Controller,
+    Public,
+}
+
+/// Static rules affecting this player’s plays and activations on the evaluated board.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct StaticPlayPermissions {
-    pub look_at_top: bool,
+pub(super) struct PlayerPlayRules {
+    pub library_top: LibraryTopAccess,
+    pub cast_prohibitions: Vec<CastProhibition>,
+    pub loyalty_adjustment: i32,
     pub free_from_hand: bool,
-    pub opponents_hand_only: bool,
+    pub cast_only_from_hand: bool,
+    has_activated_cost_reduction: bool,
     pub graveyard_flashback: bool,
     pub library_spells: Vec<(ObjectId, CardPredicate)>,
     pub flash_spells: Vec<(ObjectId, CardPredicate)>,
@@ -383,8 +437,8 @@ pub(super) struct LayerBoard {
     pub(super) player_modifications: [Vec<Modification>; 2],
     control_changes: Vec<(PermanentId, PlayerId)>,
     objects: Vec<Option<Arc<Characteristics>>>,
-    /// Layered permissions for both seats, computed during the board's scan.
-    pub play_permissions: [StaticPlayPermissions; 2],
+    /// Static play rules indexed by the player they affect.
+    pub play_rules: [PlayerPlayRules; 2],
     restrictions: Vec<(PermanentId, PlayerId, StaticRestriction)>,
     /// Filtered functioning static generators (`O(|generators|)` downstream
     /// gathers across the battlefield and command zone).
@@ -397,7 +451,6 @@ pub(super) struct LayerBoard {
     /// fixed activations retain their finalized entry across state writes
     /// that leave the board unchanged.
     dynamic_activations: bool,
-    has_activated_cost_reduction: [bool; 2],
     pub(super) arithmetic: BoardArithmeticProfile,
     /// Phased-in permanents with daybound or nightbound (CR 702.145), in
     /// slot order: the only ones day and night reconcile, so a board
@@ -405,7 +458,19 @@ pub(super) struct LayerBoard {
     pub(super) day_night_bound: Vec<PermanentId>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CastProhibition {
+    pub source: ObjectId,
+    pub spells: CardPredicate,
+}
+
 impl LayerBoard {
+    pub(super) fn has_blocking_requirements(&self) -> bool {
+        self.restrictions
+            .iter()
+            .any(|(_, _, rule)| rule.kind == Restriction::BlocksEachCombat)
+    }
+
     #[inline]
     pub(super) fn get(&self, id: PermanentId) -> Option<&Characteristics> {
         self.objects.get(id.0).and_then(Option::as_deref)
@@ -450,13 +515,15 @@ impl LayerBoard {
     #[inline]
     fn needs_finalization(&self) -> bool {
         self.dynamic_activations
-            || self.has_activated_cost_reduction[0]
-            || self.has_activated_cost_reduction[1]
+            || self
+                .play_rules
+                .iter()
+                .any(|rules| rules.has_activated_cost_reduction)
     }
 
     #[inline]
     fn needs_finalization_for(&self, player: PlayerId) -> bool {
-        self.dynamic_activations || self.has_activated_cost_reduction[player.0]
+        self.dynamic_activations || self.play_rules[player.0].has_activated_cost_reduction
     }
 }
 
@@ -494,6 +561,7 @@ impl DerivedCache {
 
     fn invalidate(&mut self, revisions: Revisions) {
         let state_changed = StateReads {
+            hand: self.revisions.hand != revisions.hand,
             mana: self.revisions.mana_pools != revisions.mana_pools,
             tapped: self.revisions.tapped != revisions.tapped,
             life: self.revisions.life != revisions.life,
@@ -538,50 +606,72 @@ impl Game {
             let mut control_changes = Vec::new();
             let mut player_modifications: [Vec<Modification>; 2] = Default::default();
             let mut land_plays_each_player = 0;
-            let mut play_permissions: [StaticPlayPermissions; 2] = Default::default();
+            let mut play_rules: [PlayerPlayRules; 2] = Default::default();
             let mut dynamic_activations = false;
-            let mut has_activated_cost_reduction = [false; 2];
             let mut arithmetic = BoardArithmeticProfile::default();
             for effect in self.state.effects.as_slice() {
                 arithmetic.add_effect(&effect.modification);
             }
-            let apply_play_static =
+            let mut apply_play_static =
                 |ability: &StaticAbility,
+                 controller: PlayerId,
                  object_id: ObjectId,
-                 public_id: crate::state::game_object::PublicId,
-                 permissions: &mut StaticPlayPermissions,
-                 player_mods: &mut Vec<Modification>,
-                 land_plays_each_player: &mut u32,
-                 has_cost_reduction: &mut bool| match ability {
-                    StaticAbility::ControllerHas(grant) => player_mods.push((**grant).clone()),
-                    StaticAbility::AdditionalLandPlayEachPlayer => *land_plays_each_player += 1,
-                    StaticAbility::AdditionalLandPlay => permissions.extra_land_plays += 1,
-                    StaticAbility::PlayUnownedExiledWithCounter(kind) => {
-                        if !permissions.exile_counter_plays.contains(kind) {
-                            permissions.exile_counter_plays.push(*kind)
+                 public_id: crate::state::game_object::PublicId| {
+                    let permissions = &mut play_rules[controller.0];
+                    match ability {
+                        StaticAbility::ControllerHas(grant) => {
+                            player_modifications[controller.0].push((**grant).clone())
                         }
+                        StaticAbility::AdditionalLandPlayEachPlayer => land_plays_each_player += 1,
+                        StaticAbility::AdditionalLandPlay => permissions.extra_land_plays += 1,
+                        StaticAbility::PlayUnownedExiledWithCounter(kind) => {
+                            if !permissions.exile_counter_plays.contains(kind) {
+                                permissions.exile_counter_plays.push(*kind)
+                            }
+                        }
+                        StaticAbility::PlayGraveyardByPermanentType => permissions
+                            .graveyard_type_sources
+                            .push((object_id, public_id)),
+                        StaticAbility::LookAtLibraryTop => {
+                            permissions.library_top =
+                                permissions.library_top.max(LibraryTopAccess::Controller)
+                        }
+                        StaticAbility::RevealLibraryTop => {
+                            permissions.library_top = LibraryTopAccess::Public;
+                        }
+                        StaticAbility::CantCast { who, spells } => {
+                            for (seat, rules) in play_rules.iter_mut().enumerate() {
+                                if who.includes(controller, PlayerId(seat)) {
+                                    rules.cast_prohibitions.push(CastProhibition {
+                                        source: object_id,
+                                        spells: spells.clone(),
+                                    });
+                                }
+                            }
+                        }
+                        StaticAbility::LoyaltyAbilitiesCostAdditional(delta) => {
+                            permissions.loyalty_adjustment += delta;
+                        }
+                        StaticAbility::CastFromHandWithoutManaCost => {
+                            permissions.free_from_hand = true
+                        }
+                        StaticAbility::OpponentsCastOnlyFromHand => {
+                            play_rules[1 - controller.0].cast_only_from_hand = true
+                        }
+                        StaticAbility::GraveyardSpellsHaveFlashback => {
+                            permissions.graveyard_flashback = true
+                        }
+                        StaticAbility::CastFromLibraryTop(predicate) => permissions
+                            .library_spells
+                            .push((object_id, predicate.clone())),
+                        StaticAbility::CastSpellsAsThoughFlash(predicate) => permissions
+                            .flash_spells
+                            .push((object_id, predicate.clone())),
+                        StaticAbility::ActivatedAbilitiesCostLess { .. } => {
+                            permissions.has_activated_cost_reduction = true;
+                        }
+                        _ => {}
                     }
-                    StaticAbility::PlayGraveyardByPermanentType => permissions
-                        .graveyard_type_sources
-                        .push((object_id, public_id)),
-                    StaticAbility::LookAtLibraryTop => permissions.look_at_top = true,
-                    StaticAbility::CastFromHandWithoutManaCost => permissions.free_from_hand = true,
-                    StaticAbility::OpponentsCastOnlyFromHand => {
-                        permissions.opponents_hand_only = true
-                    }
-                    StaticAbility::GraveyardSpellsHaveFlashback => {
-                        permissions.graveyard_flashback = true
-                    }
-                    StaticAbility::CastFromLibraryTop(predicate) => permissions
-                        .library_spells
-                        .push((object_id, predicate.clone())),
-                    StaticAbility::CastSpellsAsThoughFlash(predicate) => permissions
-                        .flash_spells
-                        .push((object_id, predicate.clone())),
-                    StaticAbility::ActivatedAbilitiesCostLess { .. } => {
-                        *has_cost_reduction = true;
-                    }
-                    _ => {}
                 };
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
             let mut day_night_bound = Vec::new();
@@ -608,9 +698,6 @@ impl Game {
                 }
                 if !entry.view.static_abilities.is_empty() {
                     let controller = entry.controller;
-                    let permissions = &mut play_permissions[controller.0];
-                    let player_mods = &mut player_modifications[controller.0];
-                    let has_cost_reduction = &mut has_activated_cost_reduction[controller.0];
                     let mut has_static = false;
                     for (_, ability) in self.functioning_battlefield_statics(
                         permanent.object,
@@ -620,15 +707,7 @@ impl Game {
                         if let StaticAbility::Restriction(rule) = ability {
                             restrictions.push((id, controller, rule.clone()));
                         } else {
-                            apply_play_static(
-                                ability,
-                                permanent.object,
-                                permanent.id,
-                                permissions,
-                                player_mods,
-                                &mut land_plays_each_player,
-                                has_cost_reduction,
-                            );
+                            apply_play_static(ability, controller, permanent.object, permanent.id);
                         }
                     }
                     if has_static {
@@ -648,21 +727,10 @@ impl Game {
                 command: evaluated.command_static_sources,
             };
             for (controller, object) in static_sources.command_objects(None) {
-                let permissions = &mut play_permissions[controller.0];
-                let player_mods = &mut player_modifications[controller.0];
-                let has_cost_reduction = &mut has_activated_cost_reduction[controller.0];
                 let record_id = self.state[object].id;
                 for ability in self.functioning_object_statics(object) {
                     arithmetic.add_static(ability);
-                    apply_play_static(
-                        ability,
-                        object,
-                        record_id,
-                        permissions,
-                        player_mods,
-                        &mut land_plays_each_player,
-                        has_cost_reduction,
-                    );
+                    apply_play_static(ability, controller, object, record_id);
                 }
             }
             for (_, object) in self.functioning_command_objects(None) {
@@ -697,7 +765,7 @@ impl Game {
                     }
                 }
             }
-            for permissions in &mut play_permissions {
+            for permissions in &mut play_rules {
                 permissions.extra_land_plays += land_plays_each_player;
             }
             arithmetic.reads.merge(evaluated.reads);
@@ -706,27 +774,94 @@ impl Game {
                 control_changes,
                 reads: evaluated.reads,
                 dynamic_activations,
-                has_activated_cost_reduction,
                 arithmetic,
                 restrictions,
                 static_sources,
                 land_type_overwrites: evaluated.land_type_overwrites,
                 objects,
-                play_permissions,
+                play_rules,
                 day_night_bound,
             }
         })
     }
 
-    /// Both seats share the same layered board and its invalidation rules.
-    pub(crate) fn visible_library_tops(&self) -> [bool; 2] {
-        self.with_layer_board(|board| board.play_permissions.each_ref().map(|p| p.look_at_top))
+    /// Skip layer evaluation at instruction boundaries in games with no
+    /// possible top-access source. The board remains the authority for grants.
+    pub(super) fn may_look_at_library_top(&self) -> bool {
+        let derived = self.derived.borrow();
+        if derived.revisions == self.state.revisions() {
+            if let Some(board) = &derived.board {
+                return board
+                    .play_rules
+                    .iter()
+                    .any(|p| p.library_top != LibraryTopAccess::Hidden);
+            }
+        }
+        let grants_access = |ability: &StaticAbility| match ability {
+            StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => true,
+            StaticAbility::Continuous(effect) => effect
+                .modifications
+                .iter()
+                .any(|modification| matches!(modification, Modification::GrantStatic(_))),
+            _ => false,
+        };
+        self.state.permanents.iter().flatten().any(|p| {
+            self.state[p.object].statics.iter().any(grants_access)
+        }) || [PlayerId(0), PlayerId(1)].into_iter().any(|player| {
+            self.state.zones.zone_objects(ZoneType::Command, player)
+                .iter().any(|&object| self.state[object].statics.iter().any(grants_access))
+        }) || self.state.effects.iter().any(|effect| {
+            matches!(&effect.modification, Modification::GrantStatic(ability) if grants_access(ability))
+        })
     }
 
-    /// Whether `player` may look at the top card of their library (CR 401.2).
-    pub(crate) fn looks_at_library_top(&self, player: PlayerId) -> bool {
-        self.visible_library_tops()[player.0]
+    pub(crate) fn library_top_access(&self) -> [LibraryTopAccess; 2] {
+        self.with_layer_board(|board| {
+            [PlayerId(0), PlayerId(1)].map(|owner| {
+                self.visible_library_top_access(owner, board.play_rules[owner.0].library_top)
+            })
+        })
     }
+
+    fn visible_library_top_access(
+        &self,
+        owner: PlayerId,
+        access: LibraryTopAccess,
+    ) -> LibraryTopAccess {
+        if self
+            .state
+            .library_top_announcement
+            .as_ref()
+            .is_some_and(|announcement| {
+                announcement.conceals(owner, self.state.zones.top(ZoneType::Library, owner))
+            })
+        {
+            LibraryTopAccess::Hidden
+        } else {
+            access
+        }
+    }
+
+    #[inline]
+    pub(super) fn library_top_access_for(&self, owner: PlayerId) -> LibraryTopAccess {
+        self.visible_library_top_access(
+            owner,
+            self.with_layer_board(|board| board.play_rules[owner.0].library_top),
+        )
+    }
+
+    pub(crate) fn looks_at_library_top(&self, owner: PlayerId) -> bool {
+        self.library_top_access_for(owner) != LibraryTopAccess::Hidden
+    }
+
+    pub(crate) fn sees_library_top(&self, viewer: PlayerId, owner: PlayerId) -> bool {
+        match self.library_top_access_for(owner) {
+            LibraryTopAccess::Public => true,
+            LibraryTopAccess::Controller => self.shares_information(viewer, owner),
+            LibraryTopAccess::Hidden => false,
+        }
+    }
+
     /// Begin an immutable scan; see `BoardScan`. Release builds do nothing.
     pub(crate) fn board_scan(&self) -> BoardScan<'_> {
         #[cfg(debug_assertions)]
@@ -1069,11 +1204,12 @@ impl Game {
         let power = view.power.clamp(0, u8::MAX.into()) as u8;
         for ability in &mut Arc::make_mut(&mut view).details_mut().activated_abilities {
             if ability.has_dynamic_mana_output() {
+                let mut frame = EffectFrame::new(permanent.controller, Vec::new());
+                frame.bind_source(Some(permanent.object), Some(permanent.object));
                 if let Some(output) = self.current_mana_output(
                     &ability.effects[0],
-                    permanent.controller,
+                    &frame,
                     permanent.chosen.as_deref(),
-                    Asker::Source(permanent.object),
                 ) {
                     ability.effects[0] = output;
                 }
@@ -1107,7 +1243,7 @@ impl Game {
         view: &Characteristics,
     ) -> u8 {
         self.with_layer_board(|board| {
-            if !board.has_activated_cost_reduction[controller.0] {
+            if !board.play_rules[controller.0].has_activated_cost_reduction {
                 return 0;
             }
             let mut total = 0u8;
@@ -1501,6 +1637,7 @@ impl Game {
             ),
             LayerValue::GraveyardCardTypes { offset } => self.graveyard_card_types() + offset,
             LayerValue::Count(count) => match count.as_ref() {
+                LayerCount::CardsInHand => self.hand_size(controller),
                 LayerCount::YouControl(predicate) => {
                     self.count_battlefield_matching(controller, predicate, asker) as i32
                 }
@@ -1642,6 +1779,11 @@ impl Game {
         }
     }
 
+    pub(super) fn blocker_requirements(&self, board: &LayerBoard, target: PermanentId) -> usize {
+        self.restriction_sources(board, target, Restriction::BlocksEachCombat)
+            .count()
+    }
+
     pub(crate) fn has_restriction(&self, target: PermanentId, kind: Restriction) -> bool {
         if self.with_layer_board(|board| !board.restrictions.iter().any(|(_, _, r)| r.kind == kind))
         {
@@ -1666,7 +1808,7 @@ impl Game {
             .collect()
     }
 
-    fn restriction_sources<'a>(
+    pub(super) fn restriction_sources<'a>(
         &'a self,
         board: &'a LayerBoard,
         target: PermanentId,
@@ -1734,9 +1876,8 @@ impl Game {
         cast.flash_surcharge
             || granted_flash
             || spell.is_instant_speed()
-            || (!self
-                .with_layer_board(|board| board.play_permissions[player.0].flash_spells.is_empty())
-                && self.layer_board().play_permissions[player.0]
+            || (!self.with_layer_board(|board| board.play_rules[player.0].flash_spells.is_empty())
+                && self.layer_board().play_rules[player.0]
                     .flash_spells
                     .iter()
                     .any(|(source, predicate)| {

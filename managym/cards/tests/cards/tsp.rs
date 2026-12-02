@@ -69,3 +69,78 @@ fn mystical_teachings_finds_instant_or_flash_and_flashbacks() {
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, gy_teachings), Some(ZoneType::Exile));
 }
+
+#[test]
+fn cr_607_4_paradise_plume_links_life_and_mana_to_the_chosen_color() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library},
+        inspect::permanent_named,
+        play::{
+            cast, cast_card, choose_entry_value, choose_mode, pass_until, settle, spend_colorless,
+            tap_for_mana,
+        },
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            mana::Mana,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&[
+        "Paradise Plume",
+        "Lightning Bolt",
+        "Giant Growth",
+        "Gray Ogre",
+    ]);
+    let bolt = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
+    let growth = move_from_library(&mut s, 1, "Giant Growth", ZoneType::Hand);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Paradise Plume");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_entry_value(&mut s, "Green");
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "0");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let plume = permanent_named(&s, "Paradise Plume");
+    tap_for_mana(&mut s, plume);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("G")
+    );
+
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "red does not trigger the Plume"
+    );
+    settle(&mut s);
+    s.assert_life(0, 17);
+
+    s.pass_priority();
+    cast_card(&mut s, growth);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "green triggers the Plume"
+    );
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let mut decline = s.clone();
+    choose_mode(&mut decline, 1);
+    settle(&mut decline);
+    decline.assert_life(0, 17);
+
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    s.assert_life(0, 18);
+}

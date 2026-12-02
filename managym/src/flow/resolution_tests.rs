@@ -2919,6 +2919,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             FrameCompletion::Activated {
                 ability: activated,
                 source_after_cost: Some(spell),
+                cycling: false,
             },
             None,
             casting_or_activating,
@@ -5860,6 +5861,8 @@ fn snapshot_shuffle_preserves_a_visible_top_after_the_look_permission_ends() {
     let hakoda = game
         .scenario_force_battlefield(owner, "Hakoda, Selfless Commander", true)
         .unwrap();
+    // Injection skips the instruction boundary that reconciles top access.
+    game.refresh_visible_library_tops();
     game.refresh_priority_actions(owner);
     let top = game.library_top_objects(owner, 1);
     game.move_object(game.permanent_object(hakoda).unwrap(), ZoneType::Graveyard);

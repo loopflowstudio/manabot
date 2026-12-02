@@ -178,6 +178,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         }
         TriggerCondition::Expend(amount) => format!("Whenever you expend {amount}"),
         TriggerCondition::YouCastThis => "When you cast this spell".into(),
+        TriggerCondition::YouCycleThis => "When you cycle this card".into(),
         TriggerCondition::NoCounters { kind } => {
             format!("When this has no {} counters on it", counter_description(*kind))
         }
@@ -193,6 +194,26 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             subject_description(subject, attached)
         ),
         TriggerCondition::Dies { subject } => format!("When {} dies", subject_description(subject, attached)),
+        TriggerCondition::Blocks { subject, attacker } => {
+            let subject = subject_description(subject, attached);
+            match attacker {
+                Some(predicate) => format!(
+                    "Whenever {subject} blocks {}",
+                    with_indefinite_article(&predicate_description(predicate, "creature"))
+                ),
+                None => format!("Whenever {subject} blocks"),
+            }
+        }
+        TriggerCondition::BecomesBlocked { subject, by } => {
+            let subject = subject_description(subject, attached);
+            match by {
+                Some(predicate) => format!(
+                    "Whenever {subject} becomes blocked by {}",
+                    with_indefinite_article(&predicate_description(predicate, "creature"))
+                ),
+                None => format!("Whenever {subject} becomes blocked"),
+            }
+        }
         TriggerCondition::Attacks {
             subject,
             per,
@@ -337,6 +358,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 TurnStep::FirstMain => "first main phase",
                 TurnStep::Combat => "combat",
                 TurnStep::End => "end step",
+                TurnStep::EndOfCombat => "end of combat step",
             };
             format!("At the beginning of {whose} {step}")
         }
@@ -351,14 +373,19 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 alternatives(&actions)
             )
         }
-        TriggerCondition::PutIntoGraveyard { whose, predicate } => format!(
-            "Whenever a {} is put into {} from anywhere",
+        TriggerCondition::PutIntoGraveyard {
+            whose,
+            predicate,
+            except_from,
+        } => format!(
+            "Whenever a {} is put into {} from anywhere{}",
             predicate_description(predicate, "card"),
             match whose {
                 Actor::You => "your graveyard",
                 Actor::Opponent => "an opponent's graveyard",
                 Actor::AnyPlayer => "a graveyard",
-            }
+            },
+            except_from.map_or(String::new(), |zone| format!(" other than {}", zone_phrase(zone)))
         ),
         TriggerCondition::CardsLeaveYourGraveyard => "Whenever one or more cards leave your graveyard".into(),
         TriggerCondition::SourceDealsDamage => "this source deals damage".into(),
@@ -629,15 +656,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             format!("you have {count} or more unspent mana")
         }
         Condition::AttackedThisTurn => "you attacked this turn".into(),
-        Condition::CastThisTurn(predicate) => {
-            let spell = predicate_description(predicate, "spell");
-            let article = if spell.starts_with(['a', 'e', 'i', 'o', 'u']) {
-                "an"
-            } else {
-                "a"
-            };
-            format!("you've cast {article} {spell} this turn")
-        }
+        Condition::CastThisTurn(predicate) => format!(
+            "you've cast {} this turn",
+            with_indefinite_article(&predicate_description(predicate, "spell"))
+        ),
         Condition::BentAllFourThisTurn => {
             "you've waterbent, earthbent, firebent and airbent this turn".into()
         }
@@ -780,6 +802,15 @@ fn color_word(color: Color) -> &'static str {
     }
 }
 
+fn with_indefinite_article(phrase: &str) -> String {
+    let article = if phrase.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    };
+    format!("{article} {phrase}")
+}
+
 pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     let CardPredicate {
         source_relation,
@@ -795,6 +826,8 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         put_into_graveyard_this_turn,
         subtypes_any,
         colors_any,
+        no_abilities,
+        even_mana_value,
         supertype,
         any_of,
         none_of,
@@ -836,8 +869,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if !subtypes_any.is_empty() {
         terms.push(format!("({})", subtypes_any.join(" or ")));
     }
-    if let Some(t) = kind {
-        terms.push(card_type(*t).into());
+    // A noun naming the same card type replaces it ("one or more creatures").
+    if let Some(t) = kind.filter(|t| noun.strip_suffix('s').unwrap_or(noun) != card_type(*t)) {
+        terms.push(card_type(t).into());
     }
     if !any_of.is_empty() {
         terms.push(format!(
@@ -889,6 +923,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if let Some(n) = min_toughness {
         terms.push(format!("with toughness {n} or greater"));
     }
+    if *no_abilities {
+        terms.push("with no abilities".into());
+    }
+    if *even_mana_value {
+        terms.push("with even mana value".into());
+    }
     terms.extend(suffixes);
     if let Some(n) = max_mana_value {
         terms.push(format!("with mana value {n} or less"));
@@ -918,6 +958,16 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
 }
 
 fn exclusion_description(excluded: &CardPredicate) -> String {
+    if let [color] = excluded.colors_any.as_slice() {
+        if *excluded
+            == (CardPredicate {
+                colors_any: vec![*color],
+                ..Default::default()
+            })
+        {
+            return format!("non{}", color_word(*color));
+        }
+    }
     if *excluded == CardPredicate::token() {
         return "nontoken".into();
     }
@@ -1348,6 +1398,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the greatest power among {} you control",
             predicate_description(predicate, "creatures")
         ),
+        EffectValue::CreaturesAttackedThisTurn => {
+            "the number of creatures you attacked with this turn".into()
+        }
         EffectValue::CardsInHand => "the number of cards in your hand".into(),
         EffectValue::CardsDrawnMinus { subtract } => {
             format!("the number of cards you have drawn this turn minus {subtract} (minimum zero)")
@@ -1745,7 +1798,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         CopyTriggeringSpellForEach { each } => format!("Copy that spell for {} it could target. Each copy targets a different one of them", selector_description(triggering, each)),
         CastFromGraveyard { predicate, exile_instants_and_sorceries } => format!("You may cast a {} from your graveyard.{}", predicate_description(predicate, "spell"), if *exile_instants_and_sorceries { " Exile an instant or sorcery cast this way if it would go to your graveyard." } else { "" }),
         CastExiledWithSource { predicate } => format!("You may cast a {} from among cards you own exiled with this", predicate_description(predicate, "spell")),
-        ChangeTarget { target } => format!("Change the target of {}", target_description(target)),
+        ChangeTarget { target, may_keep } => {
+            if *may_keep {
+                format!("You may choose new targets for {}", target_description(target))
+            } else {
+                format!("Change the target of {}", target_description(target))
+            }
+        },
         WhenYouDo { effects } => format!("When you do: {}", effects_description_in(triggering, effects)),
         CreateDelayedTrigger { event, frequency, expiry, remember, effects } => format!(
             "{}{}{}{} ({}), {}",
@@ -2194,6 +2253,37 @@ mod tests {
     fn trigger_descriptions_fill_one_template_per_event() {
         let cases = [
             (
+                TriggerCondition::Blocks {
+                    subject: TriggerSubject::This,
+                    attacker: None,
+                },
+                "Whenever this blocks",
+            ),
+            (
+                TriggerCondition::Blocks {
+                    subject: TriggerSubject::This,
+                    attacker: Some(CardPredicate::default()),
+                },
+                "Whenever this blocks a creature",
+            ),
+            (
+                TriggerCondition::BecomesBlocked {
+                    subject: TriggerSubject::This,
+                    by: None,
+                },
+                "Whenever this becomes blocked",
+            ),
+            (
+                TriggerCondition::BecomesBlocked {
+                    subject: TriggerSubject::This,
+                    by: Some(CardPredicate {
+                        colors_any: vec![Color::White],
+                        ..Default::default()
+                    }),
+                },
+                "Whenever this becomes blocked by a white creature",
+            ),
+            (
                 TriggerCondition::Casts {
                     targets: SpellTargetFilter::Any,
                     who: Actor::Opponent,
@@ -2235,6 +2325,7 @@ mod tests {
                 TriggerCondition::PutIntoGraveyard {
                     whose: Actor::Opponent,
                     predicate: CardPredicate::default(),
+                    except_from: None,
                 },
                 "Whenever a card is put into an opponent's graveyard from anywhere",
             ),
@@ -2245,6 +2336,14 @@ mod tests {
                     per: Per::Batch,
                 },
                 "Whenever one or more Ally creatures you control deal combat damage to a player",
+            ),
+            (
+                TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::you_control(CardPredicate::creature()),
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Batch,
+                },
+                "Whenever one or more creatures you control deal combat damage to a player",
             ),
             (
                 TriggerCondition::DealsCombatDamage {

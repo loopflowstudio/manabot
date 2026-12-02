@@ -4,6 +4,8 @@ use managym_test_support::cards::*;
 
 #[path = "cards/m10.rs"]
 mod m10;
+#[path = "cards/m11.rs"]
+mod m11;
 #[path = "cards/m12.rs"]
 mod m12;
 #[path = "cards/m13.rs"]
@@ -18,6 +20,8 @@ mod m19;
 mod m20;
 #[path = "cards/m21.rs"]
 mod m21;
+#[path = "cards/m3c.rs"]
+mod m3c;
 #[path = "cards/mbs.rs"]
 mod mbs;
 #[path = "cards/mh1.rs"]
