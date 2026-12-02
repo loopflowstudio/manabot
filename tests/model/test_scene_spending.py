@@ -1,13 +1,12 @@
 from dataclasses import replace
 
-import pytest
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.scene.input import observe
 from manabot.semantic.text_observation import capture_text_decision, submit_response
 from manabot.verify.text_observation import priority_root
 import managym
+from managym._managym import _scene as observe
 
 
 def test_scene_scores_live_spends_and_preserves_the_native_choice() -> None:
@@ -15,8 +14,6 @@ def test_scene_scores_live_spends_and_preserves_the_native_choice() -> None:
     payer = env.current_agent_index()
     assert payer is not None
     raw = env.observation_for_player(payer)
-    with pytest.raises(managym.AgentError, match="pooled mana spending"):
-        observe(env)
 
     def step(kind: managym.ActionEnum) -> managym.Observation:
         index = next(
@@ -28,14 +25,22 @@ def test_scene_scores_live_spends_and_preserves_the_native_choice() -> None:
         raw = step(managym.ActionEnum.TAP_FOR_COST)
     raw = step(managym.ActionEnum.PRIORITY_CAST_SPELL)
     scene = observe(env)
-    assert scene.players[:, 1].tolist() == [1, 0]
+    assert [row.values[6] for row in scene.rows[:2]] == [1, 0]
+    assert scene.about is not None
+    assert scene.rows[scene.about].definition is not None
     assert all(
         value != managym.catalog_token_value("purpose")
-        for program in (scene.cost, *(offer.remaining for offer in scene.offers))
+        for program in (
+            scene.prompt.program,
+            *(offer.operands[1].program for offer in scene.offers),
+        )
         for _, value in program
     )
     red, green = scene.offers
-    assert red.unit != green.unit and red.remaining == green.remaining
+    assert (
+        red.operands[0].program != green.operands[0].program
+        and red.operands[1].program == green.operands[1].program
+    )
 
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
@@ -43,7 +48,11 @@ def test_scene_scores_live_spends_and_preserves_the_native_choice() -> None:
     original = model.prepare(scene)
     logits, value = model(original)
     assert logits.shape == (2,) and logits[0].item() != logits[1].item()
-    reversed_input = model.prepare(replace(scene, offers=(green, red)))
+    reversed_input = replace(
+        original,
+        operand_offer=1 - original.operand_offer,
+        actions=(green.action, red.action),
+    )
     reversed_logits, reversed_value = model(reversed_input)
     torch.testing.assert_close(reversed_logits, logits.flip(0))
     torch.testing.assert_close(reversed_value, value)
@@ -76,8 +85,8 @@ def test_scene_preserves_a_restriction_on_two_green_spends() -> None:
 
     scene = observe(env)
     ordinary, restricted = scene.offers
-    assert ordinary.unit != restricted.unit
-    assert ordinary.remaining == restricted.remaining
+    assert ordinary.operands[0].program != restricted.operands[0].program
+    assert ordinary.operands[1].program == restricted.operands[1].program
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
         model = ScenePolicy(32, 4)

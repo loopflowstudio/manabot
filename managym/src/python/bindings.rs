@@ -5458,6 +5458,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ObservationRead>()?;
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
     super::policy_input_bindings::register(m)?;
+    m.setattr("_Scene", py.get_type_bound::<crate::scene::Scene>())?;
     m.setattr("_scene", wrap_pyfunction!(_scene, m)?)?;
     Ok(())
 }
