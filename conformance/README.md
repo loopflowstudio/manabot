@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-cr-effects-announcement.json`.
+  traces must match the per-case `trace_sha256` in `evidence-cr-effects-pending-copies.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,10 +19,11 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The `cr-effects-announcement` receipts cover the combined Comprehensive
-Rules examples catalog and rules-operation announcement changes. They use
-match-state hash version 37, which includes the preceding turn's casts,
-pile visibility, and artifact naming scope. The authored trace takes two
+The `cr-effects-pending-copies` receipts cover the combined Comprehensive
+Rules examples catalog. They use match-state hash version 38, which includes
+the captured characteristics and inherited targets of a copy still choosing
+its targets. The preceding `cr-effects-announcement` receipts retain their
+version-37 state hashes. The authored trace takes two
 explicit keep Commands, then follows the seeded priority line.
 Generate its authority with `scripts/generate_authored_match_receipt.py`
 and its parity with `uv run --extra dev python -m conformance.authored_match_parity write`.
