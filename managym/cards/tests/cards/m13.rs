@@ -16,14 +16,14 @@ fn krenko_makes_a_goblin_for_each_goblin_you_control() {
     clear_summoning_sickness(&mut s, krenko);
     activate(&mut s, krenko, 0);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Goblin").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
     s.game_mut().state.permanents[krenko]
         .as_mut()
         .unwrap()
         .tapped = false;
     activate(&mut s, krenko, 0);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Goblin").len(), 6);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 6);
 }
 
 /// Crusader of Odric's power and toughness are each the number of creatures
@@ -105,7 +105,7 @@ fn ajani_caller_of_the_pride_loyalty_abilities() {
     s.game_mut().state.players[0].life = 7;
     activate(&mut s, ajani, 2);
     settle(&mut s);
-    let cats = s.battlefield_permanents_named(0, "Cat");
+    let cats = s.battlefield_permanents_named(0, "Cat Token");
     assert_eq!(cats.len(), 7);
     assert_eq!(s.game().characteristics(cats[0]).pt(), (2, 2));
 }

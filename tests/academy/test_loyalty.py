@@ -185,7 +185,7 @@ def test_empowered_token_visible_to_both_seats_and_cold_replay() -> None:
     obs, _ = env.reset([managym.PlayerConfig(label, deck) for label in ("a", "b")])
     for _ in range(200):
         if any(
-            permanent.characteristics.name == "Jace"
+            permanent.characteristics.name == "Jace Token"
             for permanent in (*obs.agent_permanents, *obs.opponent_permanents)
         ):
             break
@@ -213,7 +213,7 @@ def test_empowered_token_visible_to_both_seats_and_cold_replay() -> None:
             permanent
             for role in ("agent", "opponent")
             for permanent in board[role]["battlefield"]
-            if permanent["name"] == "Jace"
+            if permanent["name"] == "Jace Token"
         ]
         assert len(tokens) == 1
         assert tokens[0]["is_token"] is True

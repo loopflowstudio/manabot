@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { PermanentState } from '$lib/types';
+import type { CardState, PermanentState } from '$lib/types';
 import type { CardFace } from '$lib/card-faces.svelte';
-import { counterTerms, labelText, permissionTerms, ptProvenance, signed } from './inspect';
+import { counterTerms, labelText, permissionTerms, ptProvenance, signed, subjectInspection } from './inspect';
 
 const face: CardFace = { cost: '{G}{W}', colors: ['G', 'W'], type_line: 'Creature — Human Soldier Ally', keywords: ['trample'], power: 1, toughness: 1 };
 function permanent(extra: Partial<PermanentState>): PermanentState {
@@ -42,6 +42,15 @@ describe('ptProvenance', () => {
   it('does not invent a remainder when the printed values are unknown', () => {
     expect(ptProvenance(permanent({ power: 4, toughness: 4 }), null)?.parts).toEqual([]);
     expect(ptProvenance(permanent({ power: null, toughness: null }), face)).toBeNull();
+  });
+
+  it('claims no printed P/T for a token name several definitions share', () => {
+    // "Beast Token" is a 3/3, a 4/4 and a 4/4 trample: the face leaves them out.
+    const beasts: CardFace = { cost: '', colors: ['G'], type_line: 'Token Creature — Beast', keywords: null, power: null, toughness: null };
+    const beast = permanent({ name: 'Beast Token', power: 4, toughness: 4, plus1_counters: 1 });
+    expect(ptProvenance(beast, beasts)?.parts).toEqual([
+      { label: '1 +1/+1 counter', power: 1, toughness: 1, base: false },
+    ]);
   });
 
   it('gives a noncreature no power and toughness, though the projection reports 0/0', () => {
@@ -99,5 +108,39 @@ describe('counter terms', () => {
   it('names each positive counter kind, singular or plural', () => {
     expect(counterTerms({ stash: 1, double_strike: 2, stun: 0 })).toEqual(['1 stash counter', '2 double strike counters']);
     expect(counterTerms(undefined)).toEqual([]);
+  });
+});
+
+describe('subjectInspection', () => {
+  // Seed 23: a Beast 4/4 trample (83), then a Beast 3/3 (85), both "Beast Token".
+  const trample = permanent({ id: 83, name: 'Beast Token', power: 4, toughness: 4, text_box: 'Trample' });
+  const plain = permanent({ id: 85, name: 'Beast Token', power: 3, toughness: 3, text_box: '' });
+  const cards = new Map<number, CardState>();
+  const at = (...present: PermanentState[]): Map<number, PermanentState> => new Map(present.map(item => [item.id, item]));
+  const of = (...entities: number[]) => entities.map(entity => ({ entity, incarnation: 0 }));
+
+  it('reads the object the line names, not the first of its name', () => {
+    expect(subjectInspection('Beast Token', of(85), at(trample, plain), cards))
+      .toEqual({ name: 'Beast Token', text: '', permanent: plain });
+    expect(subjectInspection('Beast Token', of(83), at(trample, plain), cards))
+      .toEqual({ name: 'Beast Token', text: 'Trample', permanent: trample });
+  });
+
+  it('shows only the name once the object has left, or for a name-only line', () => {
+    const gone = { name: 'Beast Token', text: null };
+    // After 83 leaves, a link to it never borrows 85's text, and vice versa.
+    expect(subjectInspection('Beast Token', of(83), at(plain), cards)).toEqual(gone);
+    // A restored track whose labels carry no subjects.
+    expect(subjectInspection('Beast Token', [], at(trample, plain), cards)).toEqual(gone);
+    // A coalesced line of unlike Beasts.
+    expect(subjectInspection('Beast Token', of(83, 85), at(trample, plain), cards)).toEqual(gone);
+    // A later incarnation is not indexed by the board.
+    expect(subjectInspection('Beast Token', [{ entity: 85, incarnation: 1 }], at(plain), cards)).toEqual(gone);
+  });
+
+  it('reads a card in a zone the line names', () => {
+    const card = { id: 11, name: "Ajani's Pridemate", zone: 'HAND', text_box: 'Whenever you gain life…' } as CardState;
+    expect(subjectInspection("Ajani's Pridemate", of(11), at(), new Map([[11, card]])))
+      .toEqual({ name: "Ajani's Pridemate", text: 'Whenever you gain life…', card });
   });
 });

@@ -131,7 +131,10 @@ mod tests {
         let cat_gator = row(pool, "Cat-Gator");
         assert_eq!(cat_gator.eligibility, Eligibility::Eligible);
         assert!(cat_gator.reason.is_none());
-        assert_eq!(row(pool, "Ally").eligibility, Eligibility::Unsupported);
+        assert_eq!(
+            row(pool, "Ally Token").eligibility,
+            Eligibility::Unsupported
+        );
         let fixture = row(pool, "Crossroads of Destiny");
         assert_eq!(fixture.eligibility, Eligibility::Unsupported);
         assert!(fixture.key.is_none());

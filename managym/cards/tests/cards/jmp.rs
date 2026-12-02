@@ -20,5 +20,5 @@ fn token_producer_corsair_captain() {
     let pirate = s.force_permanent_on_battlefield(0, "Swab Goblin");
     enter_and_settle(&mut s, "Corsair Captain");
     assert_eq!(s.game().characteristics(pirate).pt(), (3, 3));
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }

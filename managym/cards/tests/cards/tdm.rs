@@ -758,7 +758,7 @@ fn riling_dawnbreaker_creates_a_white_soldier_or_pumps_another_creature() {
     let second = move_from_library(&mut s, 0, "Riling Dawnbreaker", ZoneType::Hand);
     cast_profile(&mut s, card, SpellProfile::Omen);
     settle(&mut s);
-    let [soldier] = s.battlefield_permanents_named(0, "Soldier")[..] else {
+    let [soldier] = s.battlefield_permanents_named(0, "Soldier Token")[..] else {
         panic!("one Soldier")
     };
     assert_eq!(s.game().characteristics(soldier).pt(), (2, 2));

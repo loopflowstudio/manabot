@@ -37,8 +37,8 @@ fn dread_summons_makes_a_zombie_for_each_creature_card_milled() {
             "player {player} milled three; the spell is in its owner's graveyard"
         );
     }
-    let zombies = s.battlefield_permanents_named(0, "Zombie");
+    let zombies = s.battlefield_permanents_named(0, "Zombie Token");
     assert_eq!(zombies.len(), 2 + opponent_creatures);
     assert!(zombies.iter().all(|zombie| tapped(&s, *zombie)));
-    assert!(s.battlefield_permanents_named(1, "Zombie").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Zombie Token").is_empty());
 }

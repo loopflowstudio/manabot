@@ -67,7 +67,7 @@ def test_merchant_payment_reconnect_vector_and_fork(
                 assert frame.offers, "game ended before the payment fixture"
                 if (
                     sum(
-                        p.characteristics.name == "Food"
+                        p.characteristics.name == "Food Token"
                         for p in game.obs.agent_permanents
                     )
                     == 3
@@ -165,7 +165,7 @@ def test_merchant_payment_reconnect_vector_and_fork(
                     assert (
                         sum(1 + len(o.aliases) for o in frame.offers) == remaining + 1
                     )
-                    assert all("Tap Food to pay" in o.label for o in frame.offers)
+                    assert all("Tap Food Token to pay" in o.label for o in frame.offers)
                     # Tap from a folded pair first so the second tap still leaves two
                     # distinct Foods and does not auto-skip.
                     chosen_index = next(
@@ -215,7 +215,7 @@ def test_merchant_payment_reconnect_vector_and_fork(
         assert sum(game.obs.agent.mana) == 1
         assert (
             sum(
-                p.characteristics.name == "Food" and p.tapped
+                p.characteristics.name == "Food Token" and p.tapped
                 for p in game.obs.agent_permanents
             )
             == 2

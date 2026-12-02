@@ -86,14 +86,14 @@ fn archons_glory_gains_flying_and_lifelink_only_when_bargained() {
             let token = token.unwrap();
             assert_eq!(offered_cards(&s), [token]);
             let frame = s.game().semantic_decision_frame().unwrap();
-            assert_eq!(frame.offers[0].label, "Sacrifice Treasure (bargain)");
+            assert_eq!(frame.offers[0].label, "Sacrifice Treasure Token (bargain)");
             select_card(&mut s, token);
             // Chosen and still on the battlefield until the mana is paid.
             assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
             let context = s.game().decision_context(PlayerId(0)).unwrap();
             assert_eq!(
                 context.paid[0].phrase,
-                "Treasure, sacrificed to bargain when the payment completes"
+                "Treasure Token, sacrificed to bargain when the payment completes"
             );
         }
         if s.action_space().kind == ActionSpaceKind::PayOrNot {
@@ -117,14 +117,14 @@ fn archons_glory_gains_flying_and_lifelink_only_when_bargained() {
             context
                 .pending
                 .iter()
-                .any(|line| line.contains("sacrificed Treasure to bargain")),
+                .any(|line| line.contains("sacrificed Treasure Token to bargain")),
             bargain,
             "{:?}",
             context.pending
         );
         settle(&mut s);
         assert_eq!(
-            s.battlefield_permanents_named(0, "Treasure").len(),
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
             usize::from(treasure && !bargain)
         );
         let view = s.game().characteristics(ogre);
@@ -247,9 +247,12 @@ fn stroke_of_midnight_gives_the_targets_controller_a_human() {
         assert!(s.choose_target(Target::Permanent(ogre)));
         settle(&mut s);
         assert_eq!(s.game().state.permanents[ogre].is_some(), indestructible);
-        assert_eq!(s.battlefield_permanents_named(owner, "Human").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(owner, "Human Token").len(),
+            1
+        );
         assert!(s
-            .battlefield_permanents_named(1 - owner, "Human")
+            .battlefield_permanents_named(1 - owner, "Human Token")
             .is_empty());
     }
 }

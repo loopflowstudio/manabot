@@ -609,7 +609,7 @@ fn target_three_identical_opponent_tokens_folds_to_one_and_compound_lowers_alias
         .as_ref()
         .unwrap()
         .iter()
-        .filter(|c| c.label == "Ally")
+        .filter(|c| c.label == "Ally Token")
         .collect();
     assert_eq!(token_candidates.len(), 1);
     let submission = DecisionSubmission {
