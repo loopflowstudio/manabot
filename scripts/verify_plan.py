@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import fcntl
 import hashlib
 from importlib.machinery import PathFinder
@@ -29,13 +29,8 @@ from zipfile import BadZipFile, ZipFile
 class RustCheck:
     package: str
     target: tuple[str, ...]
-    selection: str | tuple[str, ...]
-
-    @property
-    def filterset(self) -> str:
-        if isinstance(self.selection, str):
-            return self.selection
-        return " | ".join(f"test(={name})" for name in self.selection)
+    filterset: str
+    required_tests: tuple[str, ...] = ()
 
     def command(self, action: Literal["list", "run"] = "run") -> tuple[str, ...]:
         options = (
@@ -71,7 +66,7 @@ class VerificationPlan:
     python: tuple[str, ...]
 
     def extension_command(self) -> tuple[str, ...] | None:
-        if not self.python or not any(map(native_build_input, self.changed)):
+        if not self.python:
             return None
         return (
             "uv",
@@ -100,15 +95,17 @@ def rust_binary(name: str, package: str = "managym") -> RustCheck:
     return RustCheck(package, ("--test", name), f"binary(={name})")
 
 
-def engine_tests(selection: str | tuple[str, ...]) -> RustCheck:
-    return RustCheck("managym-engine", ("--lib",), selection)
+def engine_tests(filterset: str, *, required_tests: tuple[str, ...] = ()) -> RustCheck:
+    return RustCheck("managym-engine", ("--lib",), filterset, required_tests)
 
 
+VECTOR_SLOT_TESTS = (
+    "agent::vector_env::tests::slot_load_adapters_preserve_write_and_result_order",
+    "agent::vector_env::tests::fresh_setups_commit_only_after_admission_and_persist_on_the_slot",
+)
 VECTOR_SLOTS = engine_tests(
-    (
-        "agent::vector_env::tests::slot_load_adapters_preserve_write_and_result_order",
-        "agent::vector_env::tests::fresh_setups_commit_only_after_admission_and_persist_on_the_slot",
-    )
+    " | ".join(f"test(={name})" for name in VECTOR_SLOT_TESTS),
+    required_tests=VECTOR_SLOT_TESTS,
 )
 VECTOR = engine_tests("test(~agent::vector_env::tests::)")
 VECTOR_SNAPSHOTS = "tests/env/test_vector_snapshot_slots.py"
@@ -120,14 +117,6 @@ BROAD_PYTHON = (
     "tests/infra/test_ci_selection.py",
     "tests/model/test_prepare_rows.py",
 )
-
-
-def native_build_input(path: str) -> bool:
-    manifests = {"Cargo.toml", "Cargo.lock", "pyproject.toml"}
-    return path in manifests or (
-        path.startswith("managym/")
-        and (path.endswith(".rs") or Path(path).name in manifests)
-    )
 
 
 def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
@@ -200,8 +189,10 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     if wider:
         rust.update(BROAD_RUST)
         python.update(BROAD_PYTHON)
-    if VECTOR in rust:
-        rust.discard(VECTOR_SLOTS)
+    if VECTOR in rust and VECTOR_SLOTS in rust:
+        rust.remove(VECTOR_SLOTS)
+        rust.remove(VECTOR)
+        rust.add(replace(VECTOR, required_tests=VECTOR_SLOTS.required_tests))
     return VerificationPlan(
         changed,
         tuple(wider),
@@ -383,7 +374,7 @@ def build_extension(root: Path, command: tuple[str, ...], env: dict[str, str]) -
 
 def execute_plan(root: Path, plan: VerificationPlan, env: dict[str, str]) -> None:
     for check in plan.rust:
-        if isinstance(check.selection, tuple):
+        if check.required_tests:
             inventory_command = check.command("list")
             print(f"(cd managym && {shlex.join(inventory_command)})", flush=True)
             inventory = json.loads(
@@ -397,7 +388,7 @@ def execute_plan(root: Path, plan: VerificationPlan, env: dict[str, str]) -> Non
                 for name, test in suite.get("testcases", {}).items()
                 if test["filter-match"]["status"] == "matches"
             }
-            if missing := sorted(set(check.selection) - selected):
+            if missing := sorted(set(check.required_tests) - selected):
                 raise ValueError(
                     f"Missing exact Rust tests in {check.package}: {', '.join(missing)}"
                 )
@@ -508,9 +499,7 @@ def main() -> int:
                             check.command(action)
                             for check in plan.rust
                             for action in (
-                                ("list", "run")
-                                if isinstance(check.selection, tuple)
-                                else ("run",)
+                                ("list", "run") if check.required_tests else ("run",)
                             )
                         ],
                         "python": plan.python_command() if plan.python else None,

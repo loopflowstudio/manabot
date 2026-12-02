@@ -152,13 +152,14 @@ vector snapshot and capacity tests. Lockfiles, shared types and paths outside
 the focused mappings add representative rules, conformance and Python checks.
 The full suites run at the CI gate.
 
-When the plan selects Python checks and the diff touches native Rust sources or
-build manifests, it builds a dev wheel with Maturin in the prepared uv
-environment. Cargo reuses current build artifacts. The runner atomically
-replaces the local extension and fingerprints it before checking whether a
-receipt can be reused. It runs one Cargo command at a time with
-`CARGO_BUILD_JOBS=2` and two nextest test threads. Exact Rust test names must all
-appear in the nextest inventory. Python tests run after Rust tests.
+Every plan that selects Python checks first builds a dev wheel with Maturin in
+the prepared uv environment. Cargo checks the native build's inputs, including
+embedded data, even when the diff contains only Python changes. The
+runner atomically replaces the local extension and fingerprints it before
+checking whether a receipt can be reused. It runs one Cargo command at a time
+with `CARGO_BUILD_JOBS=2` and two nextest test threads. Required Rust test names
+must appear in the selected nextest inventory, including when the plan widens
+the filter for that binary. Python tests run after Rust tests.
 
 `.cache/verify-plan.json` records the last passing plan, elapsed time and
 whether a result was reused. Reuse requires the same checkout, source tree,

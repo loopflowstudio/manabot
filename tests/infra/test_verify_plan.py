@@ -14,6 +14,8 @@ from scripts import verify_plan
 def checkout(tmp_path: Path) -> Path:
     verify_plan.git(tmp_path, "init")
     (tmp_path / ".gitignore").write_text(".cache/\n__pycache__/\n*.so\n")
+    (tmp_path / "managym").mkdir()
+    (tmp_path / "managym/__init__.py").touch()
     (tmp_path / "tracked.txt").write_text("committed\n")
     verify_plan.git(tmp_path, "add", ".")
     commit(tmp_path)
@@ -34,6 +36,21 @@ def commit(root: Path) -> None:
         "-m",
         "Verification fixture",
     )
+
+
+@pytest.fixture
+def extension(checkout: Path) -> Path:
+    path = checkout / "managym" / f"_managym{EXTENSION_SUFFIXES[0]}"
+    path.write_bytes(b"prebuilt")
+    return path
+
+
+@pytest.fixture
+def current_extension(extension: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def build(root: Path, command: tuple[str, ...], env: dict[str, str]) -> None:
+        assert extension.is_file()
+
+    monkeypatch.setattr(verify_plan, "build_extension", build)
 
 
 def test_slot_admission_selects_rust_slot_and_python_snapshot_checks(
@@ -84,69 +101,116 @@ def test_shared_or_unmapped_changes_widen_the_plan(tmp_path: Path, path: str) ->
         ("pyproject.toml", True),
         ("managym/state/src/player.rs", True),
         ("managym/tests/rules/payment.rs", False),
-        ("manabot/env/observation.py", False),
+        ("manabot/env/observation.py", True),
     ),
 )
-def test_extension_build_requires_native_inputs_and_python_checks(
+def test_extension_build_follows_python_selection(
     tmp_path: Path, path: str, builds_extension: bool
 ) -> None:
     plan = verify_plan.build_plan(tmp_path, (path,))
     assert (plan.extension_command() is not None) == builds_extension
 
 
-def test_missing_exact_rust_test_fails_even_with_one_match(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "path", ("managym/cards/src/reprints.tsv", "content/semantic/current/setups.json")
+)
+def test_embedded_data_diff_attempts_build_before_checks(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch, path: str
 ) -> None:
-    slots = verify_plan.engine_tests(("agent::slot_exists", "agent::slot_missing"))
-    plan = verify_plan.VerificationPlan((), (), (slots,), ())
+    data = checkout / path
+    data.parent.mkdir(parents=True, exist_ok=True)
+    data.write_text("original contents\n")
+    verify_plan.git(checkout, "add", path)
+    commit(checkout)
+    data.write_text("edited contents\n")
+    assert verify_plan.changed_paths(checkout, "HEAD") == (path,)
+
+    def fail_build(root: Path, command: tuple[str, ...], env: dict[str, str]) -> None:
+        assert command[:5] == ("uv", "run", "--no-sync", "maturin", "build")
+        raise subprocess.CalledProcessError(101, command)
+
+    monkeypatch.setattr(verify_plan, "build_extension", fail_build)
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        verify_plan.run(checkout, "HEAD")
+    assert failure.value.returncode == 101
+
+
+@pytest.mark.parametrize("widened", (False, True))
+@pytest.mark.parametrize("missing_slot", (False, True))
+def test_required_rust_tests_are_checked_in_the_selected_inventory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    widened: bool,
+    missing_slot: bool,
+) -> None:
+    paths = ("managym/src/agent/vector_env/slots.rs",)
+    if widened:
+        paths += ("managym/src/agent/vector_env.rs",)
+    (slots,) = verify_plan.build_plan(tmp_path, paths).rust
+    assert slots.filterset == (
+        verify_plan.VECTOR.filterset if widened else verify_plan.VECTOR_SLOTS.filterset
+    )
+    plan = verify_plan.VerificationPlan(paths, (), (slots,), ())
+    first, second = verify_plan.VECTOR_SLOT_TESTS
+    selected = [first] if missing_slot else [first, second]
+    if widened:
+        selected.append("agent::vector_env::tests::another_vector_test")
+    commands: list[tuple[str, ...]] = []
 
     def list_tests(
         command: tuple[str, ...], *, cwd: Path, env: dict[str, str]
     ) -> bytes:
-        assert command == slots.command("list")
-        assert command[-1] == slots.command()[-1]
+        commands.append(command)
         return json.dumps(
             {
                 "rust-suites": {
                     "managym-engine": {
                         "testcases": {
-                            "agent::slot_exists": {
-                                "filter-match": {"status": "matches"}
-                            }
+                            name: {"filter-match": {"status": "matches"}}
+                            for name in selected
                         }
                     }
                 }
             }
         ).encode()
 
+    def run_tests(
+        command: tuple[str, ...], *, cwd: Path, env: dict[str, str], check: bool
+    ) -> None:
+        commands.append(command)
+
     monkeypatch.setattr(subprocess, "check_output", list_tests)
-    with pytest.raises(
-        ValueError, match=r"Missing exact Rust tests.*agent::slot_missing"
-    ):
+    monkeypatch.setattr(subprocess, "run", run_tests)
+    if missing_slot:
+        with pytest.raises(ValueError, match=f"Missing exact Rust tests.*{second}"):
+            verify_plan.execute_plan(tmp_path, plan, {})
+        assert commands == [slots.command("list")]
+    else:
         verify_plan.execute_plan(tmp_path, plan, {})
+        assert commands == [slots.command("list"), slots.command()]
 
 
-def test_binding_must_build_before_pytest_can_record_a_pass(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch
+def test_python_only_diff_must_build_committed_native_source_before_pytest(
+    checkout: Path, extension: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     bindings = checkout / "managym/src/python/bindings.rs"
     bindings.parent.mkdir(parents=True)
-    bindings.write_text("// original binding\n")
-    package = checkout / "managym"
-    (package / "__init__.py").touch()
-    extension = package / f"_managym{EXTENSION_SUFFIXES[0]}"
-    extension.write_bytes(b"prebuilt")
+    bindings.write_text('compile_error!("broken binding");\n')
     test_dir = checkout / "tests/env"
     test_dir.mkdir(parents=True)
-    (test_dir / "test_vector_snapshot_slots.py").write_text(
+    test = test_dir / "test_game_snapshot.py"
+    test.write_text(
         "from pathlib import Path\n\n"
         "def test_snapshot() -> None:\n"
         "    Path('.cache/pytest-ran').touch()\n"
         f"    assert Path({str(extension)!r}).read_bytes() == b'rebuilt'\n"
     )
-    (test_dir / "test_game_snapshot.py").touch()
     verify_plan.git(checkout, "add", ".")
     commit(checkout)
+    test.write_text(test.read_text() + "\n# Python-only edit\n")
+    assert verify_plan.changed_paths(checkout, "HEAD") == (
+        "tests/env/test_game_snapshot.py",
+    )
 
     binaries = checkout / ".cache/bin"
     binaries.mkdir(parents=True)
@@ -165,8 +229,8 @@ def test_binding_must_build_before_pytest_can_record_a_pass(
     uv.chmod(0o755)
     monkeypatch.setenv("PATH", str(binaries) + os.pathsep + os.environ["PATH"])
     receipt = checkout / ".cache/verify-plan.json"
+    receipt.write_text('{"key": "previous pass"}')
     pytest_ran = checkout / ".cache/pytest-ran"
-    bindings.write_text('compile_error!("broken binding");\n')
 
     with pytest.raises(subprocess.CalledProcessError) as failure:
         verify_plan.run(checkout, "HEAD")
@@ -176,6 +240,11 @@ def test_binding_must_build_before_pytest_can_record_a_pass(
     assert extension.read_bytes() == b"prebuilt"
 
     bindings.write_text("// fixed binding\n")
+    verify_plan.git(checkout, "add", str(bindings))
+    commit(checkout)
+    assert verify_plan.changed_paths(checkout, "HEAD") == (
+        "tests/env/test_game_snapshot.py",
+    )
     with extension.open("rb") as prebuilt:
         verify_plan.run(checkout, "HEAD")
         assert prebuilt.read() == b"prebuilt"
@@ -211,17 +280,19 @@ def test_diff_includes_commits_index_worktree_and_untracked_files(
 
 
 def test_pass_reuse_requires_same_tree_and_extension(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch
+    checkout: Path, extension: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("PYTHONHASHSEED", raising=False)
     (checkout / "scripts").mkdir()
     (checkout / "scripts/verify_plan.py").touch()
-    package = checkout / "managym"
-    package.mkdir()
-    (package / "__init__.py").touch()
-    extension = package / f"_managym{EXTENSION_SUFFIXES[0]}"
-    extension.write_bytes(b"before")
+    built = b"before"
+    builds = 0
     calls = 0
+
+    def build(root: Path, command: tuple[str, ...], env: dict[str, str]) -> None:
+        nonlocal builds
+        extension.write_bytes(built)
+        builds += 1
 
     def execute(
         root: Path, plan: verify_plan.VerificationPlan, env: dict[str, str]
@@ -232,16 +303,20 @@ def test_pass_reuse_requires_same_tree_and_extension(
         assert env["CARGO_BUILD_JOBS"] == "2"
         calls += 1
 
+    monkeypatch.setattr(verify_plan, "build_extension", build)
     monkeypatch.setattr(verify_plan, "execute_plan", execute)
     receipt = checkout / ".cache/verify-plan.json"
     verify_plan.run(checkout, "HEAD")
     first = json.loads(receipt.read_text())
     assert not first["reused"]
+    extension.write_bytes(b"unrelated local build")
     verify_plan.run(checkout, "HEAD")
+    assert builds == 2
     assert calls == 1
+    assert extension.read_bytes() == b"before"
     assert json.loads(receipt.read_text())["reused"]
 
-    extension.write_bytes(b"after")
+    built = b"after"
     verify_plan.run(checkout, "HEAD")
     second = json.loads(receipt.read_text())
     assert calls == 2
@@ -263,6 +338,7 @@ def test_empty_plan_leaves_no_receipt(checkout: Path) -> None:
     assert not (checkout / ".cache/verify-plan.json").exists()
 
 
+@pytest.mark.usefixtures("current_extension")
 @pytest.mark.parametrize(
     "error",
     (subprocess.CalledProcessError(4, "nextest"), KeyboardInterrupt()),
@@ -289,6 +365,7 @@ def test_failed_or_interrupted_checks_clear_previous_receipt(
     assert not receipt.exists()
 
 
+@pytest.mark.usefixtures("current_extension")
 def test_inputs_changed_by_a_check_leave_no_receipt(
     checkout: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
