@@ -42,12 +42,16 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin comparison literal, teacher, ledger citations) · 3 `d1ff3452a` (helpers require a comparison) · 4 `c1b384bbd` (split ledger tables; three-control fixture under `tla-v3`).
 
-## Concept review b3924b93a (of `9389a1ae6`)
+## Concept review a9c64ca90 (of `8991b5cd3`)
 
-Settled: passes 5–11 (`3eb8b9049`, `209d2efee`, `b99dd6c46`, `131d216b8`, `c180b7c02`, `872795f22`, `8ef95c2ef`). Review confirms recipe, comparison, teacher, equal-time qualification, single archive registry and recovery trace fit.
+Settled: passes 5–12 (`3eb8b9049` … `72102c221`). Review confirms recipe, comparison, teacher, equal-time qualification, archive registry, explicit archive jobs and recovery trace.
 
-Pass 12 `72102c221` binds catalog admission and its schema into the scorer fingerprint, separates card evidence from scheduling, and adds only the evaluated jobs for selected archive tournaments.
+### Pass 13 (next): deal identity and execution receipt in `manabot/eval/tla_trophy_deals.py`
 
+1. **Deals name corpus positions, not playable-list positions** (Fix here). Today `play_batch` calls `read_playable_pools(..., "held_out")` and indexes the surviving list, so a card-support change silently swaps decks under the same match key. Review probe: making the first pool unsupported moved one pending match from pools `0373fde4…`/`b75a3e49…` to `b75a3e49…`/`6c0ded60…` with the same corpus digest, environment and key. Fix: cache the digest-verified held-out split in order, resolve the two indices against it, then admit only the two selected pools in the loaded engine; an unsupported selected pool fails that match naming pool and cards. Keep `read_playable_pools` for training and frozen-revision callers. Tests: unsupported pool before the positions keeps the pair; unsupported selected pool fails before play; restored support recovers same pair and match key; real pinned corpus (873 held-out pools, all playable today) resolves the current schedule unchanged. Passed over: pool IDs on `Deal` (changes match keys) and rejecting the corpus for any unsupported pool (blocks unrelated matches). Source digest moves; record new digest/identity in the ledger.
+2. **Execution receipt names backend and device** (Fix here). `emit_result` adds only engine fingerprints; take the inference target from the same selection that opens `PolicyCache`/`resident_policies()` and add actual backend and device to `Result.execution`. Precision already comes from the `Deal`. Test: two selected targets, same declared match, receipts differ by target. Passed over: inferring device from the binary or re-running auto-selection at emit. Pooling policy across backends stays an open question.
+
+Teaches: whether deal resolution is now stable under catalog drift; after it, remaining findings are Etude-side (deferred).
 ## Source of truth
 
 - `manabot/recipes/tla_trophy.py` — `RECIPE_VERSION` and standing settings (`DEFAULT_EPOCHS = 1`, `DEFAULT_LOGIT_Z_LOSS = 1e-4`, `w384l8` model with `attention_qk_norm=True`).
@@ -171,5 +175,6 @@ Recipe defaults to stabilized `w384l8` at `tla-v3`; cohort registered once with 
 - **Direct `tla-v3` vs `tla-v2` score and full-run guards** (RSS, reserved VRAM, saturation at u351–400). Needs the above runs.
 - **Long-horizon saturation ceiling** for LARGE verification — needs matching LARGE runs; until then the ledger labels ceilings MEDIUM-derived.
 - **Etude passes the declared Environment to batch callbacks** (File Task; review 0bfb31aba finding 1). Lets `tla_trophy_deals.play_batch` admit source bundle, loaded catalog, corpus and rules-build provenance before any scorer call; fixture should reject a same-catalog stale-rules worker and accept a corrected one under the same pending key. Keep extension bytes as evidence only (platform builds differ).
+- **Etude learner identity includes experiment** (File Task; review a9c64ca90 finding 4). Temporary-store probe: candidate and archived control both trained as `screen-ep2@40901`, scored at u100; compiled data held both scores, one training run, zero curve marks. Carry experiment through SDK tournament selections and placement keys; fixture draws both. Unique job names across experiments rejected (leaks an Etude constraint into every trial).
 - **Etude learner-line selector** (File Task; review 3c41058d0 finding 5) — `Matches`/`Include` scoped to experiment + tournament + learner line so a comparison's heuristic chart draws only pinned runs. Etude 0.5.1 also keeps the first tournament when two included sources share a name. Scope selections by experiment to preserve both sources, then switch `control_report()` to exact pins.
 - **Template with matched baseline arm** if researchers want isolated-factor claims by default (choice 4 alternative).
