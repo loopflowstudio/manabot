@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from manabot.belief.deck_hypothesis import BELIEF_CONTINUATION_FILES
 from manabot.belief.hand_training import HAND_CONTINUATION_FILES
+from manabot.infra.config import ObservationConfig
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.training.rollout.collection import (
@@ -279,6 +280,14 @@ def restore_continuation(
                 f"{LEARNER_FILE} recorded; the save is damaged or mixed"
             )
         if key == "observation":
+            try:
+                previous = ObservationConfig.from_checkpoint(json.loads(header[key]))
+            except (TypeError, ValueError) as error:
+                raise ValueError(
+                    f"{LEARNER_FILE}: saved observation config differs"
+                ) from error
+            if previous == settings.observation:
+                continue
             raise ValueError(f"{LEARNER_FILE}: saved observation config differs")
         raise ValueError(
             f"{LEARNER_FILE}: saved {key} {header[key]!r}, this run {value!r}"

@@ -373,7 +373,7 @@ def test_damped_update_multi_epoch_scales_steps_and_agrees_across_backends(
     weights, batch = captured
     reference, backend = resolve("torch"), installed_backend(name)
     single_rule = LEARNING
-    assert "epochs" not in single_rule.model_dump()
+    assert single_rule.model_dump()["epochs"] == 1
     multi_rule = LEARNING.model_copy(update={"epochs": 2})
     assert multi_rule.model_dump()["epochs"] == 2
     with pytest.raises(ValueError):

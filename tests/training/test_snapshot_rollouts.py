@@ -1831,7 +1831,7 @@ def test_native_snapshot_self_play(
     """Resume the saved warmup and exercise replay-only cuts or mixed complete games."""
     base = gray_ogre_self_play(horizon=2)
     assert (
-        "snapshot" not in base.model_dump()
+        base.model_dump()["snapshot"] is None
         and "snapshot_bank" not in Counts().model_dump()
     )
     group_size = 4 if horizon is not None else 2

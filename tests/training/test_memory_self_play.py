@@ -93,8 +93,8 @@ def test_rates_follow_decisions_independently_of_update_count() -> None:
             decision_schedule=LearnerDecisionSchedule(transitions=1000),
         )
     assert (
-        "decision_schedule"
-        not in DampedPolicyLearning(gradient="damped_policy").model_dump()
+        DampedPolicyLearning(gradient="damped_policy").model_dump()["decision_schedule"]
+        is None
     )
 
 

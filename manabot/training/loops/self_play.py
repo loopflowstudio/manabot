@@ -171,14 +171,10 @@ class SelfPlay(BaseModel):
     matchup_curriculum: Literal[
         "fixed", "cross-balanced", "mirrors-balanced", "elemental-uniform"
     ] = "fixed"
-    snapshot: SnapshotConfig | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    snapshot: SnapshotConfig | None = None
     game_errors: GameErrorPolicy | None = None
     # Recording, diagnostics and statistics; excluded from the learner identity.
-    run_settings: RunSettings = Field(
-        default_factory=RunSettings, exclude_if=lambda value: value == RunSettings()
-    )
+    run_settings: RunSettings = Field(default_factory=RunSettings)
     device: Literal["cpu", "mps", "cuda"] = "cpu"
     precision: Precision = "float32"
     workers: int = Field(default=1, ge=1)
@@ -188,15 +184,9 @@ class SelfPlay(BaseModel):
     # Rows per forward in collection, bootstrap and learning. They bound how
     # many decision-memory prefixes are materialized at once, independently of
     # streams and of the optimizer's logical minibatch; None runs groups whole.
-    collection_rows: int | None = Field(
-        default=None, ge=1, exclude_if=lambda value: value is None
-    )
-    bootstrap_rows: int | None = Field(
-        default=None, ge=1, exclude_if=lambda value: value is None
-    )
-    learner_rows: int | None = Field(
-        default=None, ge=1, exclude_if=lambda value: value is None
-    )
+    collection_rows: int | None = Field(default=None, ge=1)
+    bootstrap_rows: int | None = Field(default=None, ge=1)
+    learner_rows: int | None = Field(default=None, ge=1)
     # A published policy to start from; only its weights are inherited. Its
     # model must equal this one, except that a history-enabled control may
     # seed a decision-memory encoder (`pretrained_memory_branch`).
@@ -204,26 +194,16 @@ class SelfPlay(BaseModel):
     # Frozen published checkpoint used as the kickstarting teacher. Independent
     # of `model` (student width, depth and architecture may differ); admitted
     # against this run's observation space and decks.
-    teacher: Path | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    teacher: Path | None = None
     # Stop after the update that reaches this many learner decisions; `updates`
     # stays a safety ceiling. Requires the damped decision schedule.
-    learner_transitions: int | None = Field(
-        default=None, ge=1, exclude_if=lambda value: value is None
-    )
+    learner_transitions: int | None = Field(default=None, ge=1)
     # Checkpoint at absolute updates 0, n, 2n, …; a continued run keeps the grid.
     checkpoint_every: int | None = Field(default=None, ge=1)
-    checkpoint_weights: Literal["ema", "raw"] = Field(
-        default="ema", exclude_if=lambda value: value == "ema"
-    )
+    checkpoint_weights: Literal["ema", "raw"] = "ema"
     # Optional decoupled opponent-deck hypothesizer co-trained from recorded closed games.
-    deck_belief: DeckBeliefTraining | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    hand_belief: HandBeliefTraining | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    deck_belief: DeckBeliefTraining | None = None
+    hand_belief: HandBeliefTraining | None = None
 
     @model_validator(mode="after")
     def valid_settings(self) -> "SelfPlay":
@@ -486,7 +466,7 @@ def self_play_collector(
 class Counts(BaseModel):
     """Cumulative completed work, changed in place so Etude saves this object.
 
-    Model settings and input readings identify the saved weights on resume.
+    Model and learning settings and input readings govern continuation admission.
     """
 
     updates: int = 0
@@ -499,6 +479,9 @@ class Counts(BaseModel):
     optimizer_exposures: int = 0
     readings: dict[str, list[str]] | None = None
     model: dict[str, Any] | None = None
+    learning: dict[str, object] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     snapshot_bank: SnapshotBankState | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -509,7 +492,7 @@ class Counts(BaseModel):
     def coordinates(self) -> dict[str, int | float]:
         """Cumulative work published in policy files and update metrics."""
         return self.model_dump(
-            exclude={"readings", "model", "snapshot_bank", "teacher_sha256"}
+            exclude={"readings", "model", "learning", "snapshot_bank", "teacher_sha256"}
         )
 
 
@@ -1207,6 +1190,7 @@ def resume_training(
     counts = Counts()
     restored: RestoredContinuation | None = None
     model = settings.model.checkpoint_payload()
+    learning = settings.learning.model_dump(mode="json")
     readings = resume_readings(
         counts, learner.agent.readings, learner.agent.observation_space
     )
@@ -1214,8 +1198,19 @@ def resume_training(
     def restore(folder: Path) -> None:
         nonlocal restored, readings
         admit_save_format(folder)
+        if counts.learning is None and counts.updates > 0:
+            raise ValueError(
+                "the save predates recorded learning settings; "
+                "resume from the revision that started the run"
+            )
         resume_model(counts.model, settings.model)
         resume_teacher(counts.teacher_sha256, settings.teacher, updates=counts.updates)
+        if counts.learning is not None and counts.learning != learning:
+            raise ValueError(
+                "resumed learning settings differ from the saved run; "
+                "resume with the run's learning settings or from the revision "
+                "that started the run"
+            )
         readings = resume_readings(
             counts, learner.agent.readings, learner.agent.observation_space
         )
@@ -1237,6 +1232,7 @@ def resume_training(
 
     run.resume(export=unopened_export, restore=restore, extra=counts)
     counts.model = model
+    counts.learning = learning
     counts.readings = readings
     counts.teacher_sha256 = resume_teacher(
         counts.teacher_sha256, settings.teacher, updates=counts.updates

@@ -104,70 +104,36 @@ class ObservationConfig(BaseConfig):
         default=_OBSERVATION_LIMITS.permanents_per_player, gt=0
     )
     # Input v11 stack rows; overflow is a capacity error.
-    max_stack_objects: int = Field(
-        default=_OBSERVATION_LIMITS.stack_objects,
-        gt=0,
-        exclude_if=lambda value: value == 32,
-    )
+    max_stack_objects: int = Field(default=_OBSERVATION_LIMITS.stack_objects, gt=0)
     # Naming is bounded group prompts, so this capacity is independent of the
     # name vocabulary. A pilot may explicitly retain a legal prefix.
     max_actions: int = Field(default=_OBSERVATION_LIMITS.actions, gt=0)
-    action_overflow: Literal["error", "first-legal"] = Field(
-        default="error", exclude_if=lambda value: value == "error"
-    )
-    mana_payment: ManaPayment = Field(
-        default="manual", exclude_if=lambda value: value == "manual"
-    )
-    mana_floats: ManaFloats = Field(
-        default="off", exclude_if=lambda value: value == "off"
-    )
-    max_relations: int = Field(
-        default=_OBSERVATION_LIMITS.relations,
-        gt=0,
-        exclude_if=lambda value: value == 256,
-    )
-    max_effects: int = Field(
-        default=_OBSERVATION_LIMITS.effects, gt=0, exclude_if=lambda value: value == 128
-    )
-    max_effect_details: int = Field(
-        default=_OBSERVATION_LIMITS.effect_details,
-        gt=0,
-        exclude_if=lambda value: value == 4096,
-    )
-    max_effect_members: int = Field(
-        default=_OBSERVATION_LIMITS.effect_members,
-        gt=0,
-        exclude_if=lambda value: value == 2048,
-    )
+    action_overflow: Literal["error", "first-legal"] = "error"
+    mana_payment: ManaPayment = "manual"
+    mana_floats: ManaFloats = "off"
+    max_relations: int = Field(default=_OBSERVATION_LIMITS.relations, gt=0)
+    max_effects: int = Field(default=_OBSERVATION_LIMITS.effects, gt=0)
+    max_effect_details: int = Field(default=_OBSERVATION_LIMITS.effect_details, gt=0)
+    max_effect_members: int = Field(default=_OBSERVATION_LIMITS.effect_members, gt=0)
     max_focus_objects: int = Field(default=2, gt=0)
-    # Memory capacities are explicit until the replay census sizes the pilot.
-    decision_memory_include_own: bool = Field(
-        default=False, exclude_if=lambda value: not value
-    )
+    decision_memory_include_own: bool = False
     max_decision_records: int = Field(
-        default=_OBSERVATION_LIMITS.decision_records,
-        ge=0,
-        exclude_if=lambda value: value == 0,
+        default=_OBSERVATION_LIMITS.decision_records, ge=0
     )
     max_decision_reference_details: int = Field(
         default=_OBSERVATION_LIMITS.decision_reference_details,
         ge=0,
-        exclude_if=lambda value: value == 0,
     )
     max_decision_references: int = Field(
         default=_OBSERVATION_LIMITS.decision_references,
         ge=0,
-        exclude_if=lambda value: value == 0,
     )
     max_decision_members: int = Field(
         default=_OBSERVATION_LIMITS.decision_members,
         ge=0,
-        exclude_if=lambda value: value == 0,
     )
     max_events: int = Field(default=_OBSERVATION_LIMITS.events, gt=0)
-    policy_history_version: Literal[0, 1] = Field(
-        default=0, exclude_if=lambda value: value == 0
-    )
+    policy_history_version: Literal[0, 1] = 0
 
     def __init__(self, **data: Any) -> None:
         # Pydantic wraps ValueError from field validators. Direct callers also
@@ -388,17 +354,10 @@ class ModelConfig(BaseConfig):
     this Python type changes neither field meanings nor ordinary reload admission.
     """
 
-    decision_memory: Literal["none", "transformer", "gru"] = Field(
-        default="none", exclude_if=lambda value: value == "none"
-    )
-    decision_memory_summaries: Literal[1, 4] = Field(
-        default=1, exclude_if=lambda value: value == 1
-    )
-    decision_memory_gate_scale: float = Field(
-        default=1.0, gt=0, allow_inf_nan=False, exclude_if=lambda value: value == 1.0
-    )
-    # Public identity/history v1; false preserves historical receipt bytes.
-    recent_events: bool = Field(default=False, exclude_if=lambda value: not value)
+    decision_memory: Literal["none", "transformer", "gru"] = "none"
+    decision_memory_summaries: Literal[1, 4] = 1
+    decision_memory_gate_scale: float = Field(default=1.0, gt=0, allow_inf_nan=False)
+    recent_events: bool = False
     # The semantic vocabulary the model reads: the world's one catalog. Fresh
     # recipes write "world"; older labels in `FROZEN_VOCABULARY_LABELS` are
     # accepted on read and bind the same catalog. Frozen checkpoints and
@@ -410,47 +369,38 @@ class ModelConfig(BaseConfig):
     value_kind: Literal["scalar", "categorical_wdl"] = "scalar"
     value_aggregation: ValueAggregation = "historical_mean"
     # Scale each action embedding by the pooled game state before the policy
-    # head (FiLM). Omitted is the historical additive policy, so frozen
-    # recipes and checkpoints keep their meaning.
-    policy_film: bool = Field(default=False, exclude_if=lambda value: not value)
+    # head (FiLM). False selects the historical additive policy.
+    policy_film: bool = False
     # Scale each offer's own features by its focused post-attention objects
     # before the action layer, so offers naming one object differ by a
-    # function of it from initialization. Omitted is the historical head.
-    focus_film: bool = Field(default=False, exclude_if=lambda value: not value)
+    # function of it from initialization. False selects the historical head.
+    focus_film: bool = False
     # One normalized token stream: a LayerNorm on every stream summed into an
     # object token (numeric projections, definitions, the knowledge pool,
-    # shared context), pre-normalization attention and a final norm. Omitted
-    # is the historical post-normalization layout with `/ 60` knowledge pools.
-    stream_norm: bool = Field(default=False, exclude_if=lambda value: not value)
+    # shared context), pre-normalization attention and a final norm. False
+    # selects post-normalization attention with `/ 60` knowledge pools.
+    stream_norm: bool = False
     attention_layers: int = Field(default=1, ge=1)
-    # Omitted defaults preserve historical recipe and checkpoint identities.
-    attention_feedforward_dim: int | None = Field(
-        default=None, ge=1, exclude_if=lambda value: value is None
-    )
+    attention_feedforward_dim: int | None = Field(default=None, ge=1)
     # How fact and shared-effect ids embed: `catalog` reads the card encoder's
     # exact token rows and definition rows; `hashed` learns 4096 hashed rows
     # per id column. Models without a world have only the hashed layout. Saved
-    # models with world="world" that omit the field use hashed rows (`from_checkpoint`);
-    # regimes omit the fresh default.
-    record_vocabulary: Literal["hashed", "catalog"] = Field(
-        default="catalog", exclude_if=lambda value: value == "catalog"
-    )
+    # models with world="world" that omit the field use hashed rows (`from_checkpoint`).
+    record_vocabulary: Literal["hashed", "catalog"] = "catalog"
     # Whether each public name vector is added onto its definition's program,
     # so every card token carries a name stream beside its rules program.
     # Fresh models keep names on NameCard candidates only; checkpoints that
     # omit the field predate the choice and add them (`from_checkpoint`).
-    definition_names: bool = Field(default=False, exclude_if=lambda value: not value)
+    definition_names: bool = False
     # Shared embedding space for game objects and actions.
     hidden_dim: int = 64
     # Number of attention heads used in the GameObjectAttention layer.
     num_attention_heads: int = 4
     attention_on: bool = True
-    # Parameter-free changes to object attention, omitted from historical configs.
-    attention_qk_norm: bool = Field(default=False, exclude_if=lambda value: not value)
-    attention_qk_norm_scale: float = Field(
-        default=1.3, gt=0, allow_inf_nan=False, exclude_if=lambda value: value == 1.3
-    )
-    attention_exclusive: bool = Field(default=False, exclude_if=lambda value: not value)
+    # Parameter-free changes to object attention.
+    attention_qk_norm: bool = True
+    attention_qk_norm_scale: float = Field(default=1.3, gt=0, allow_inf_nan=False)
+    attention_exclusive: bool = False
     # Canonical belief rows are an opt-in checkpoint ABI. A positive bucket
     # count requires explicit belief tensors on every forward pass; there is
     # no neutral or positional-condition fallback on this path.
@@ -486,12 +436,14 @@ class ModelConfig(BaseConfig):
     def from_checkpoint(cls, payload: dict[str, Any]) -> "ModelConfig":
         """Read a saved model configuration.
 
+        A checkpoint that omits QK normalization uses unnormalized attention.
         A checkpoint that omits the record vocabulary or definition names
         predates the choice, so it means the frozen hashed ids and names added
         onto definitions where the choice exists (with a world). Without a
         world both values build the same model, and omission reads as the
         fresh default so it equals its regime's configuration.
         """
+        payload = {"attention_qk_norm": False, **payload}
         config = cls(**payload)
         if config.world is None:
             return config
@@ -506,13 +458,8 @@ class ModelConfig(BaseConfig):
         return cls(**{**payload, **predated}) if predated else config
 
     def checkpoint_payload(self) -> dict[str, Any]:
-        """The serialized configuration with the record vocabulary and definition
-        names explicit, so `from_checkpoint` reads a fresh model back as fresh."""
-        return {
-            **self.model_dump(),
-            "record_vocabulary": self.record_vocabulary,
-            "definition_names": self.definition_names,
-        }
+        """The full serialized model configuration."""
+        return self.model_dump()
 
     def catalog_records(self) -> bool:
         """Whether fact and shared-effect ids read the card vocabulary."""
@@ -520,6 +467,8 @@ class ModelConfig(BaseConfig):
 
     @model_validator(mode="after")
     def validate_value_architecture(self) -> "ModelConfig":
+        if not self.attention_on and "attention_qk_norm" not in self.model_fields_set:
+            self.attention_qk_norm = False
         if self.decision_memory != "none" and (
             not self.attention_on or not self.policy_film or self.recent_events
         ):

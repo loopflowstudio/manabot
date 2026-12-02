@@ -81,12 +81,12 @@ def _publish_teacher(
 # Configuration, serialization and schedules
 
 
-def test_disabled_kickstart_omits_serialized_fields_and_preserves_digest() -> None:
+def test_disabled_kickstart_serializes_explicit_nulls_and_preserves_digest() -> None:
     default_learning = DampedPolicyLearning(gradient="damped_policy")
-    assert "kickstart" not in default_learning.model_dump()
+    assert default_learning.model_dump()["kickstart"] is None
 
     default_settings = _damped_settings()
-    assert "teacher" not in default_settings.model_dump()
+    assert default_settings.model_dump()["teacher"] is None
     assert "teacher_sha256" not in Counts().model_dump()
     assert "teacher_sha256" not in Counts(teacher_sha256="a" * 64).coordinates()
 

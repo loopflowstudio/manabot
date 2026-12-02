@@ -16,6 +16,34 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.infra.identity import canonical_sha256
 
+# Layout v2 hashed these values as omissions. Keep this projection independent
+# of the defaults used for new models and of the fields saved in checkpoints.
+HISTORICAL_AGENT_OMISSIONS = {
+    "decision_memory": "none",
+    "decision_memory_summaries": 1,
+    "decision_memory_gate_scale": 1.0,
+    "recent_events": False,
+    "policy_film": False,
+    "focus_film": False,
+    "stream_norm": False,
+    "attention_feedforward_dim": None,
+    "attention_qk_norm": False,
+    "attention_qk_norm_scale": 1.3,
+    "attention_exclusive": False,
+}
+HISTORICAL_OBSERVATION_OMISSIONS = {
+    "max_stack_objects": 32,
+    "action_overflow": "error",
+    "mana_payment": "manual",
+    "mana_floats": "off",
+    "decision_memory_include_own": False,
+    "max_decision_records": 0,
+    "max_decision_reference_details": 0,
+    "max_decision_references": 0,
+    "max_decision_members": 0,
+    "policy_history_version": 0,
+}
+
 
 class ParameterCount(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -50,6 +78,8 @@ def architecture_identity(spec: ModelConfig, space: ObservationSpace) -> str:
     payload = {
         ("semantic_pack" if key == "world" else key): value
         for key, value in payload.items()
+        if key not in HISTORICAL_AGENT_OMISSIONS
+        or value != HISTORICAL_AGENT_OMISSIONS[key]
     }
     if (
         resolved.attention_feedforward_dim
@@ -80,7 +110,12 @@ def architecture_identity(spec: ModelConfig, space: ObservationSpace) -> str:
         {
             "layout_version": 2,
             "agent": payload,
-            "observation": observation,
+            "observation": {
+                key: value
+                for key, value in observation.items()
+                if key not in HISTORICAL_OBSERVATION_OMISSIONS
+                or value != HISTORICAL_OBSERVATION_OMISSIONS[key]
+            },
         }
     )
 

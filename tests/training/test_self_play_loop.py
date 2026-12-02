@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Literal
 from unittest.mock import Mock, call
 
+from etude.errors import EtudeError
 from etude.train.read import read
 from etude.train.tracking import Stopped
 import numpy as np
@@ -23,9 +24,10 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.run_settings import RunSettings
 from manabot.model.architecture import architecture_identity
+from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.policy.protocol import BackendName
 from manabot.policy.readings import Reading, fresh_readings, legacy_readings
-from manabot.recipes.builders import gray_ogre_self_play
+from manabot.recipes.builders import SelfPlayRecipe, gray_ogre_self_play
 from manabot.reports.time_sources import load_time_sources
 from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.loops import self_play as loop
@@ -278,6 +280,90 @@ def test_resume_refuses_changed_model_settings(
             self_play(changed, run, updates=2)
 
 
+def test_resume_requires_the_saved_learning_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _settings(DampedPolicyLearning(gradient="damped_policy"))
+    out = tmp_path / "out"
+    track = tmp_path / "track"
+    monkeypatch.setenv("ETUDE_OUT", str(out))
+    with recording(
+        experiment="test", run="policy", clocks=CLOCKS, directory=track
+    ) as run:
+        self_play(settings, run, updates=1)
+    (state,) = (out / "state").glob("save-*/state.json")
+    saved = json.loads(state.read_text())
+    assert saved["extra"]["learning"] == settings.learning.model_dump(mode="json")
+    assert "learning" not in Counts().model_dump()
+
+    changed = settings.model_copy(
+        update={"learning": settings.learning.model_copy(update={"logit_z_loss": 0})}
+    )
+    with recording(
+        experiment="test", run="policy", clocks=CLOCKS, directory=track, resume=True
+    ) as run:
+        with pytest.raises(ValueError, match="resumed learning settings differ"):
+            self_play(changed, run, updates=2)
+
+    del saved["extra"]["learning"]
+    state.write_text(json.dumps(saved))
+    with recording(
+        experiment="test", run="policy", clocks=CLOCKS, directory=track, resume=True
+    ) as run:
+        with pytest.raises(
+            ValueError,
+            match="predates recorded learning settings.*revision that started the run",
+        ):
+            self_play(settings, run, updates=2)
+
+
+def test_resume_accepts_default_omissions_in_saved_declaration_and_observation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = gray_ogre_self_play(horizon=2)
+    out = tmp_path / "out"
+    track = tmp_path / "track"
+    monkeypatch.setenv("ETUDE_OUT", str(out))
+    prior = {
+        "device": "cpu",
+        "record_games": 0.0,
+        "diagnostics": "standard",
+        "stall_seconds": 600,
+        "statistics": False,
+    }
+    with recording(
+        experiment="test", run="policy", clocks=CLOCKS, directory=track, config=prior
+    ) as run:
+        self_play(settings, run, updates=1)
+    (learner,) = (out / "state").glob("save-*/learner.safetensors")
+    arrays, header = read_safetensors(learner)
+    observation = json.loads(header["observation"])
+    assert observation.pop("max_stack_objects") == 32
+    assert observation.pop("action_overflow") == "error"
+    header["observation"] = json.dumps(observation)
+    write_safetensors(learner, arrays, header)
+
+    with pytest.raises(EtudeError, match="backend was None, is 'mlx'"):
+        recording(
+            experiment="test",
+            run="policy",
+            clocks=CLOCKS,
+            directory=track,
+            config=SelfPlayRecipe(backend="mlx"),
+            resume=True,
+        )
+    with recording(
+        experiment="test",
+        run="policy",
+        clocks=CLOCKS,
+        directory=track,
+        config=SelfPlayRecipe(),
+        resume=True,
+    ) as run:
+        resumed = self_play(settings, run, updates=2)
+    assert resumed.name == "00000002-raw.safetensors"
+
+
 def test_resume_refuses_a_model_that_reads_its_inputs_differently(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -410,6 +496,7 @@ def test_stop_keeps_registered_counts_at_the_completed_boundary(
         coordinates = {k: v for k, v in row.items() if k.startswith("coordinates/")}
         assert coordinates["coordinates/updates"] == 1
         assert "coordinates/model" not in coordinates
+        assert "coordinates/learning" not in coordinates
         assert "coordinates/readings" not in coordinates
         assert all(isinstance(v, (int, float)) for v in coordinates.values())
         stop.touch()
@@ -497,10 +584,10 @@ def test_numerical_failure_keeps_previous_policy_and_private_diagnostics(
         assert diagnostic["optimizer"]["state"] and diagnostic["ema"]
 
 
-def test_live_ppo_requires_a_horizon_but_retained_records_omit_it() -> None:
-    learning = Learning()
-    assert "horizon" not in learning.model_dump()
-    assert "horizon" not in learning.model_dump_json()
+def test_live_ppo_requires_a_horizon_but_reads_records_that_omit_it() -> None:
+    learning = Learning.model_validate({})
+    assert learning.model_dump()["horizon"] is None
+    assert json.loads(learning.model_dump_json())["horizon"] is None
     with pytest.raises(ValueError, match="PPO self-play requires a learning horizon"):
         _settings(learning)
     for invalid in (0, -1, True, 1.5):
@@ -587,7 +674,7 @@ def test_damped_forward_floor_records_two_updates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     default = DampedPolicyLearning(gradient="damped_policy")
-    assert "reference_forward_kl" not in default.model_dump()
+    assert default.model_dump()["reference_forward_kl"] == 0.0
     with pytest.raises(ValueError):
         DampedPolicyLearning(gradient="damped_policy", reference_forward_kl=-1)
     learning = DampedPolicyLearning(
@@ -610,7 +697,7 @@ def test_damped_forward_floor_records_two_updates(
     measured = data.points("reference_forward_kl", "updates")
     assert list(measured.x) == [1, 2]
     assert np.isfinite(measured.y).all() and np.any(np.asarray(measured.y) > 0)
-    assert list(data.points("logit_z_loss_coefficient", "updates").y) == [0, 0]
+    assert list(data.points("logit_z_loss_coefficient", "updates").y) == [1e-4, 1e-4]
     assert np.all(np.asarray(data.points("logit_z_loss", "updates").y) > 0)
 
 
@@ -622,12 +709,11 @@ def test_stabilization_switches_record_one_self_play_update(
         pytest.importorskip("mlx.core")
     backend = resolve(backend_name)
     default = DampedPolicyLearning(gradient="damped_policy")
-    assert "logit_z_loss" not in default.model_dump()
+    assert default.model_dump()["logit_z_loss"] == 1e-4
     with pytest.raises(ValueError):
         DampedPolicyLearning(gradient="damped_policy", logit_z_loss=-1)
     learning = DampedPolicyLearning(
         gradient="damped_policy",
-        logit_z_loss=1e-4,
         advantage_quantile=0,
         min_advantage=0,
     )
@@ -636,7 +722,6 @@ def test_stabilization_switches_record_one_self_play_update(
         {
             **base.model.model_dump(),
             "attention_layers": 2,
-            "attention_qk_norm": True,
             "attention_qk_norm_scale": 1.5,
             "attention_exclusive": True,
         }
