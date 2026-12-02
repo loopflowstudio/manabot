@@ -1,5 +1,4 @@
 //! Final Fantasy card behavior through native casting, choices and zone moves.
-use managym::flow::zones::TransformCause;
 use crate::support::{
     game::{
         clear_summoning_sickness, five_color_setup, move_card, move_to_hand, pin_top,
@@ -14,6 +13,7 @@ use crate::support::{
         resolve_top, settle, spend_colorless,
     },
 };
+use managym::flow::zones::TransformCause;
 use managym::{
     agent::{
         action::Action, observation::Observation, observation_encoder::ObservationEncoderConfig,
@@ -138,7 +138,8 @@ fn esper_origins_flashes_back_through_exile_and_finishes_its_saga() {
         encoded.row("opponent_permanents", slot)[permanent::MANA_VALUE],
         0.2
     );
-    s.game_mut().transform_permanent(saga, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(saga, TransformCause::Instruction);
     assert_eq!(s.game().state[entered].name, "Summon: Esper Maduin");
     assert_eq!(
         s.game().state.permanents[saga].as_ref().unwrap().transforms,
@@ -803,7 +804,8 @@ fn day_of_black_sun_at_zero_reads_manifest_transform_and_meld_mana_values() {
     settle(&mut s);
     let ragnarok = s.battlefield_permanents_named(0, RAGNAROK)[0];
     let cecil = s.force_permanent_on_battlefield(0, "Cecil, Dark Knight");
-    s.game_mut().transform_permanent(cecil, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(cecil, TransformCause::Instruction);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let hidden = library_card(&s, 1, "Gray Ogre");
     let manifest = s.game_mut().manifest(hidden, PlayerId(1));
@@ -864,12 +866,14 @@ fn clone_of_either_cecil_face_is_single_faced() {
     // CR 712.9: a single-faced card copying a front face can't transform.
     let front = clone_cecil(&mut s);
     assert_eq!(shown(&s, front).name, "Cecil, Dark Knight");
-    s.game_mut().transform_permanent(front, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(front, TransformCause::Instruction);
     assert_eq!(shown(&s, front).name, "Cecil, Dark Knight");
     assert_eq!(permanent(&s, front).transforms, 0);
     assert_eq!(mana_value_seen(&s, front), 1);
 
-    s.game_mut().transform_permanent(cecil, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(cecil, TransformCause::Instruction);
     assert_eq!(shown(&s, cecil).name, "Cecil, Redeemed Paladin");
     assert_eq!(mana_value_seen(&s, cecil), 1);
     // Copying the back face copies no front face: mana value 0 (CR 712.8e)
@@ -878,7 +882,8 @@ fn clone_of_either_cecil_face_is_single_faced() {
     assert_eq!(shown(&s, back).name, "Cecil, Redeemed Paladin");
     assert!(!shown(&s, back).is_transformed());
     assert_eq!(mana_value_seen(&s, back), 0);
-    s.game_mut().transform_permanent(back, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(back, TransformCause::Instruction);
     assert_eq!(shown(&s, back).name, "Cecil, Redeemed Paladin");
     assert_eq!(permanent(&s, back).transforms, 0);
 }
@@ -921,7 +926,8 @@ fn a_transformed_cecil_token_copy_captures_its_copied_definition() {
         .expect("token copy");
     let original = permanent(&s, cecil).object;
     move_card(&mut s, original, ZoneType::Hand);
-    s.game_mut().transform_permanent(token, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(token, TransformCause::Instruction);
     assert_eq!(shown(&s, token).name, "Cecil, Redeemed Paladin");
     s.pass_priority();
     let viewer = s.action_space().player.unwrap();
@@ -991,7 +997,8 @@ fn copied_cecil_tokens_transform_with_their_exceptions_once() {
         "Cecil, Dark Knight",
         "Cecil, Redeemed Paladin",
     ] {
-        s.game_mut().transform_permanent(token, TransformCause::Instruction);
+        s.game_mut()
+            .transform_permanent(token, TransformCause::Instruction);
         check(&s, name);
     }
     assert_eq!(permanent(&s, token).transforms, 3);

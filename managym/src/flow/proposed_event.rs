@@ -1316,6 +1316,7 @@ impl Game {
             self.emit_trigger_event(GameEvent::CombatDamageTotals { dealt: totals });
         }
         self.process_event_batch(&sources, &graveyard_sources);
+        self.settle_day_night();
         BatchProgress::Complete { results, followups }
     }
 
@@ -1414,7 +1415,7 @@ impl Game {
         entries
     }
 
-    fn entry_controller(&self, object: ObjectId, entry: &ZoneEntry) -> PlayerId {
+    pub(super) fn entry_controller(&self, object: ObjectId, entry: &ZoneEntry) -> PlayerId {
         entry
             .controller
             .unwrap_or(self.state.entry_object(object).owner)
@@ -1485,7 +1486,8 @@ impl Game {
         self.state
             .entry_object_mut(*object)
             .become_copy_of(&source, &exceptions);
-        entry.face = self.night_entry_face(*object, EntryFace::Front);
+        entry.face = EntryFace::Front;
+        entry.face = self.night_entry_face(*object, entry);
         entry.entry_copy = true;
     }
 

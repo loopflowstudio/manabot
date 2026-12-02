@@ -7,9 +7,9 @@ use crate::state::{
     ability::{
         Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DayNight,
         DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue,
-        EntryCounters, Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector,
-        PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec, TriggerCondition,
-        TriggerRule, TriggerSubject, TurnStep,
+        EntryCounters, Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec,
+        TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -226,8 +226,17 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::BecomesUntapped { subject } => {
             format!("When {} becomes untapped", subject_description(subject, attached))
         }
-        TriggerCondition::Transforms { subject } => {
-            format!("When {} transforms", subject_description(subject, attached))
+        TriggerCondition::Transforms { subject, into } => {
+            let subject = subject_description(subject, attached);
+            match into {
+                Some(result) => {
+                    format!(
+                        "When {subject} transforms into a {}",
+                        predicate_description(result, "permanent")
+                    )
+                }
+                None => format!("When {subject} transforms"),
+            }
         }
         TriggerCondition::DayNightChanges => {
             "Whenever day becomes night or night becomes day".into()

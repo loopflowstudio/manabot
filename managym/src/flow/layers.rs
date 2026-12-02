@@ -246,6 +246,10 @@ pub(super) struct EvaluatedBoard<'a> {
     /// Land-type overwrites active in layer 4, including when the battlefield
     /// has no matching land yet. Entry consults them before a land exists.
     pub land_type_overwrites: Vec<CardPredicate>,
+    /// Layer-6 statics removing daybound from what they cover, kept like
+    /// land-type overwrites so a daybound card's entry face reads them
+    /// before it exists (CR 614.12, 702.145).
+    pub daybound_losses: Vec<EntryCoverage>,
     pub command_static_sources: [Vec<ObjectId>; 2],
     pub reads: StateReads,
 }
@@ -1057,6 +1061,7 @@ pub(super) fn evaluate_board(
     live.clear();
     nodes.clear();
     let mut land_type_overwrites = Vec::new();
+    let mut daybound_losses = Vec::new();
     let mut reads = StateReads::default();
     let mut command_static_sources: [Vec<ObjectId>; 2] = Default::default();
     let mut active_layers = 0u16;
@@ -1253,6 +1258,34 @@ pub(super) fn evaluate_board(
                                 }
                             }
                         }
+                        if layer == Layer::Ability {
+                            if let Some(plan) = nodes[index].plan(seeds_slice) {
+                                let source = nodes[index].source(seeds_slice);
+                                if plan.parts.iter().any(|(_, operation)| {
+                                    matches!(
+                                        operation,
+                                        Operation::Modify(
+                                            Modification::LoseAllAbilities
+                                                | Modification::LoseNonManaAbilities
+                                        )
+                                    ) || matches!(
+                                        operation,
+                                        Operation::Modify(Modification::LoseKeywords(keywords))
+                                            if keywords.has(Keyword::Daybound)
+                                    )
+                                }) && plan
+                                    .condition
+                                    .as_ref()
+                                    .is_none_or(|c| eval.condition(c, source))
+                                {
+                                    let controller = eval.controller_of(source);
+                                    if let Some(scope) = EntryCoverage::of(&plan.scope, controller)
+                                    {
+                                        daybound_losses.push(scope);
+                                    }
+                                }
+                            }
+                        }
                         let slice = &pass.instructions[pass.ranges[slot].clone()];
                         nodes[index].bind_targets(seeds_slice, after_mask, slice);
                         eval.apply(&nodes[index], slice, Some(&mut pass.granted));
@@ -1360,6 +1393,7 @@ pub(super) fn evaluate_board(
         owned_views: owned_views.as_mut_slice(),
         seeds: seeds_slice,
         land_type_overwrites,
+        daybound_losses,
         command_static_sources,
         reads,
     })
@@ -3065,6 +3099,32 @@ pub(super) fn matches_static_scope(
         _ => return false,
     };
     matches(predicate)
+}
+
+/// The permanents a battlefield static covers, read for an object that
+/// has not entered yet: a matching predicate, and the source's controller
+/// when the scope is "you control". A source never covers an entering
+/// object as itself, so "other" scopes read like their plain forms.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct EntryCoverage {
+    pub predicate: CardPredicate,
+    pub controller: Option<PlayerId>,
+}
+
+impl EntryCoverage {
+    fn of(scope: &StaticScope, source_controller: PlayerId) -> Option<Self> {
+        let (predicate, controller) = match scope {
+            StaticScope::All(p) | StaticScope::Other(p) => (p, None),
+            StaticScope::YouControl(p) | StaticScope::OtherYouControl(p) => {
+                (p, Some(source_controller))
+            }
+            _ => return None,
+        };
+        Some(Self {
+            predicate: predicate.clone(),
+            controller,
+        })
+    }
 }
 
 /// Source-permanent facts read by source-relative predicates (`namesake`, `chosen_*`).

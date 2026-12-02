@@ -12,7 +12,6 @@
 //! an otherwise equal baseline.
 //! Viewer-safety tests check hidden cards change neither.
 
-use managym::flow::zones::TransformCause;
 use crate::support::game::move_card;
 use crate::support::inspect::{current_object, zone_of};
 use crate::support::{
@@ -29,6 +28,7 @@ use crate::support::{
 use managym::agent::observation_layout::{
     action, card, fact, permanent, player, relation, stack, turn_state,
 };
+use managym::flow::zones::TransformCause;
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -1449,7 +1449,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: TriggerSubject::Attached,
         },
         TriggerCondition::TappedForMana { subject: this() },
-        TriggerCondition::Transforms { subject: this() },
+        TriggerCondition::Transforms {
+            subject: this(),
+            into: None,
+        },
         TriggerCondition::DayNightChanges,
         TriggerCondition::BecomesTargeted { subject: this() },
         TriggerCondition::PutsCounters {
@@ -6243,8 +6246,10 @@ fn transforms_and_scheduled_combat_restrictions_reach_policy_facts() {
     let mut s = five_color_setup(&["Aang, Swift Savior"]);
     let aang = s.force_permanent_on_battlefield(0, "Aang, Swift Savior");
     let baseline = encoded(&s, 0);
-    s.game_mut().transform_permanent(aang, TransformCause::Instruction);
-    s.game_mut().transform_permanent(aang, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(aang, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(aang, TransformCause::Instruction);
     let flipped = encoded(&s, 0);
     assert_ne!(
         baseline.rows("facts"),

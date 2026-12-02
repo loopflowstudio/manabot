@@ -9886,7 +9886,8 @@ fn abyssal_harvester_exiles_this_turns_graveyard_creature_copies_as_nightmare_an
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     let aang = s.force_permanent_on_battlefield(1, "Aang, at the Crossroads");
-    s.game_mut().transform_permanent(aang, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(aang, TransformCause::Instruction);
     assert_eq!(s.game().characteristics(aang).name, "Aang, Destined Savior");
     let aang_card = card_of(&s, aang);
     move_card(&mut s, aang_card, ZoneType::Graveyard);

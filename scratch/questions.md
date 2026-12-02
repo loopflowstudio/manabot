@@ -67,3 +67,26 @@
   columns for fresh memory-enabled models, old widths unchanged (F6).
 - `GraveyardExileCost` excluding nothing but filtering stale reservations →
   stale reservation invalidates the payment (F5).
+
+## Slice 11 choices
+- F1: `sync_day_night` reads `LayerBoard::day_night_bound` (phased-in
+  permanents whose layered keywords include daybound/nightbound), so the
+  board's revision invalidation decides when it is rescanned; no printed-card
+  shortcut. `settle_day_night` runs after each event batch, before each
+  instruction of a resolution, and before `FrameCompletion::Decision`
+  suspends; it matches only when something changed. `Effect::SetDayNight`
+  matches its transformations right away so a later instruction turning
+  them back cannot erase the trigger. Cost on bound-free boards not yet
+  measured (deferred to card-perf).
+- F2: entering-face ability loss is read from layer-6 statics recorded on
+  the board like land-type overwrites (`LayerBoard::daybound_losses`,
+  `EntryCoverage`), matched through `entry_matches_predicate` under the
+  prospective controller. Grants of daybound to entering cards are not
+  modeled (no installed card grants it).
+- F3b: the turn number is the record that a turn ended (only `advance_step`
+  increments it), so `check_day_night_at_untap` skips turn 1; no new field,
+  old states read unchanged.
+- F4: `DealDamageToPlayer` now binds `EventBinding::Damage` too, so every
+  damage verb clears `damaged`/excess through one binding.
+- `TransformCause::DayNight` is still unused by the engine (day/night calls
+  `commit_transform`); kept because `can_transform` documents the rule.

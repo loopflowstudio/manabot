@@ -2510,16 +2510,25 @@ impl Game {
                 )
             }),
             (
+                TriggerCondition::Transforms { subject, into },
+                GameEvent::PermanentTransformed { permanent },
+            ) => {
+                self.subject_matches_permanent(
+                    subject,
+                    source_object,
+                    source_controller,
+                    *permanent,
+                ) && into
+                    .as_ref()
+                    .is_none_or(|result| self.permanent_matches_predicate(*permanent, result))
+            }
+            (
                 TriggerCondition::BecomesTapped { subject },
                 GameEvent::PermanentTapped { permanent, .. },
             )
             | (
                 TriggerCondition::BecomesUntapped { subject },
                 GameEvent::PermanentUntapped { permanent },
-            )
-            | (
-                TriggerCondition::Transforms { subject },
-                GameEvent::PermanentTransformed { permanent },
             )
             | (
                 TriggerCondition::TappedForMana { subject },

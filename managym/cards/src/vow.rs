@@ -520,13 +520,14 @@ fn arsonist_attack(amount: i32) -> Ability {
             },
             Effect::TargetClause {
                 requirement: TargetRequirement::up_to(1, planeswalker),
-                effects: vec![Effect::Simultaneously {
-                    effects: (0..3)
-                        .map(|clause| {
-                            Effect::deal_damage(amount, ObjectSelector::ClauseTarget(clause))
-                        })
-                        .collect(),
-                }],
+                effects: vec![],
+            },
+            // One damage event to whichever targets were chosen and are
+            // still legal, after all three clauses (CR 120.3, 608.2b).
+            Effect::Simultaneously {
+                effects: (0..3)
+                    .map(|clause| Effect::deal_damage(amount, ObjectSelector::ClauseTarget(clause)))
+                    .collect(),
             },
         ],
     }
@@ -701,6 +702,10 @@ fn howlpack_piper() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::Transforms {
                         subject: TriggerSubject::This,
+                        into: Some(CardPredicate {
+                            named: Some("Wildsong Howler".into()),
+                            ..Default::default()
+                        }),
                     },
                     intervening_if: None,
                     effects: look(),
@@ -751,6 +756,10 @@ fn concealing_curtains() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Transforms {
                     subject: TriggerSubject::This,
+                    into: Some(CardPredicate {
+                        named: Some("Revealing Eye".into()),
+                        ..Default::default()
+                    }),
                 },
                 intervening_if: None,
                 effects: vec![

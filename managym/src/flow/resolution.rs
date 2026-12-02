@@ -1567,12 +1567,12 @@ impl Game {
                 None
             }
             Effect::DealDamageToPlayer { player, amount } => {
-                // "Damaged this way" names only this instruction's recipients.
-                frame.damaged.clear();
+                // Players are no objects "damaged this way" and have no
+                // excess; the binding clears both.
                 let amount = self.effect_value(amount, frame);
                 frame.batch = Some(
                     self.event_batch(
-                        EventBinding::None,
+                        EventBinding::Damage { result: None },
                         self.selected_players(player, frame)
                             .into_iter()
                             .map(|player| ProposedEvent::Damage {
@@ -1908,7 +1908,10 @@ impl Game {
                 None
             }
             Effect::SetDayNight(to) => {
+                // Match what turned over now: a later instruction can turn
+                // it back before the resolution ends (CR 603.2).
                 self.set_day_night(*to);
+                self.process_game_events();
                 None
             }
             Effect::TransformSource => {
@@ -2993,6 +2996,10 @@ impl Game {
                 Some(Decision::Payment(payment))
             }
             Effect::TargetCreaturesDealPowerDamageToLastTarget => {
+                // Like every damage instruction, an illegal or departed
+                // victim leaves nothing "damaged this way" and no excess.
+                frame.damaged.clear();
+                frame.excess_damage = 0;
                 let (victim_slot, attackers) = frame.targets.split_last()?;
                 if !victim_slot.legal {
                     return None;
@@ -3021,7 +3028,7 @@ impl Game {
                         combat: false,
                     });
                 }
-                frame.batch = Some(self.event_batch(EventBinding::None, events));
+                frame.batch = Some(self.event_batch(EventBinding::Damage { result: None }, events));
                 None
             }
             Effect::Earthbend { count, what } => {

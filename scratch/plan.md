@@ -214,15 +214,12 @@ land play reproduced on both forks. Those controls also settle the earlier
   JSON keys and token ids. Fix stale CR references (transform restrictions,
   result characteristics, turn history) in touched comments.
 
-### Slice 11 — rules timing (F1, F2, F3, F4, F7a): next
-Event-boundary day/night with batch flips and trigger capture; prospective
-entry face; Transforms result predicate; turn-ended evidence; bite damage
-binding and sibling audit; input-scale widths. Directed tests: each probe above
-becomes a vow.rs / rules regression (Villager mid-ability, Piper night→day in
-one ability, ability-loss night entry + four controls, renamed Piper, day
-before turn 1, Wolf Strike + DamagedThisWay). Run vow + touched rules roots in
-debug, `test_input_scales.py`. Teaches whether one boundary covers both
-instruction and suspension without per-flip partial boards.
+### Slice 11 — rules timing (F1, F2, F3, F4, F7a): built (see commit "Reconcile day and night at event boundaries…")
+Board-owned `day_night_bound`/`daybound_losses`, `settle_day_night` at batch
+and instruction boundaries, `Transforms { into }`, turn-1 skip, bite binds
+`EventBinding::Damage`, input-scale widths. Seven directed tests in vow.rs.
+Not yet done: Python extension rebuild (Slice 12 does it once); throughput on
+bound-free boards unmeasured (card-perf).
 
 ### Slice 12 — payment reservations, memory rows, keyword catalog (F5, F6, F7b)
 Then extension rebuild, public API check, pinned pilot, record vocabulary,

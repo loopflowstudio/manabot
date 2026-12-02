@@ -848,7 +848,7 @@ impl Game {
         let from = self.state.zones.zone_of(object_id);
         entry = entry.for_zone(to_zone);
         if to_zone == ZoneType::Battlefield {
-            entry.face = self.night_entry_face(object_id, entry.face);
+            entry.face = self.night_entry_face(object_id, &entry);
         }
         if to_zone == ZoneType::Battlefield
             && self

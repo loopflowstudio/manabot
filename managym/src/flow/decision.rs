@@ -1558,6 +1558,7 @@ impl Game {
                         continue;
                     }
                     FrameCompletion::Decision(caller) => {
+                        self.settle_day_night();
                         *self.state.suspended_decision_mut() = Some(*caller);
                         return Ok(());
                     }
@@ -1754,6 +1755,9 @@ impl Game {
                 self.restart_priority_round();
                 return Ok(());
             };
+            // Day and night follow what the previous instruction changed
+            // before this one reads the board or asks a choice.
+            self.settle_day_night();
             if let Some(decision) = self.execute_frame_effect(&effect, &mut frame) {
                 *self.state.suspended_decision_mut() =
                     Some(SuspendedResolution { frame, decision });

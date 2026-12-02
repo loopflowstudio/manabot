@@ -358,6 +358,8 @@ pub(super) struct LayerBoard {
     /// gathers across the battlefield and command zone).
     pub(super) static_sources: StaticSources,
     pub(super) land_type_overwrites: Vec<CardPredicate>,
+    /// Statics that would remove daybound from an entering permanent.
+    pub(super) daybound_losses: Vec<crate::flow::layers::EntryCoverage>,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
     reads: StateReads,
@@ -367,6 +369,10 @@ pub(super) struct LayerBoard {
     dynamic_activations: bool,
     has_activated_cost_reduction: [bool; 2],
     pub(super) arithmetic: BoardArithmeticProfile,
+    /// Phased-in permanents with daybound or nightbound (CR 702.145), in
+    /// slot order: the only ones day and night reconcile, so a board
+    /// without any skips that scan.
+    pub(super) day_night_bound: Vec<PermanentId>,
 }
 
 impl LayerBoard {
@@ -534,6 +540,7 @@ impl Game {
                     _ => {}
                 };
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
+            let mut day_night_bound = Vec::new();
             for slot in 0..evaluated.len() {
                 let Some(entry) = evaluated.take_slot(slot) else {
                     objects.push(None);
@@ -583,6 +590,12 @@ impl Game {
                     if has_static {
                         battlefield[permanent.controller.0].push(id);
                     }
+                }
+                if (entry.view.keywords.has(Keyword::Daybound)
+                    || entry.view.keywords.has(Keyword::Nightbound))
+                    && !self.is_phased_out(id)
+                {
+                    day_night_bound.push(id);
                 }
                 objects.push(Some(entry.view));
             }
@@ -654,8 +667,10 @@ impl Game {
                 restrictions,
                 static_sources,
                 land_type_overwrites: evaluated.land_type_overwrites,
+                daybound_losses: evaluated.daybound_losses,
                 objects,
                 play_permissions,
+                day_night_bound,
             }
         })
     }
