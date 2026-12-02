@@ -180,9 +180,13 @@ Keeps: completed-action detection, source + ability/grant identity,
 continuation, `is_copy`. Questions 1–2 unanswered; headless, recommended
 "yes" taken for both (questions.md #13). Reproductions are in the review.
 
-## Next: pass 17 (release check)
+- Pass 17 (release check): one extension rebuild; pinned pilot passes (zero
+  drift), public API clean; choice-navigation Academy fixture digests
+  refreshed (labels re-verified by the script), test_choice_navigation 8/8.
 
-Re-review or release check; nothing planned beyond the deferred items.
+## Next
+
+No planned pass remains; a fresh review confirms convergence.
 
 ## Deferred findings
 
