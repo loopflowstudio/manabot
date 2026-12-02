@@ -195,6 +195,18 @@ Formatting passed on the edited Rust files. Workspace formatting still flags
 existing differences in the FDN, FRA, RNA and USG card tests. Full suites and
 the paired Engine Budget stay with CI.
 
+## Pass 7 rules documentation
+
+The nine rules entries now explain their semantics beside their definitions.
+`Restriction::CantBlock` expresses who cannot block. The attacker-specific
+`BlockRestriction::CantBlock` takes a nonempty predicate. The Vampire Interloper
+comment points to the planned migration of the three empty-predicate definitions.
+
+The debug `managym-state` build and formatting checks on the four edited Rust
+files passed. Workspace formatting still reports existing differences in
+other files. The Rust diff changes only comments, so the existing recordings
+remain valid.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under

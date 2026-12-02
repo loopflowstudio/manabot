@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1–6 are implemented; Pass 7 (documentation of new rules words) remains. [The report](report.md) records the checks and follow-on mechanics.
+**Status (2026-12-01).** Passes 1–7 are implemented. [The report](report.md) records the checks and follow-on mechanics.
 
 ## User-visible outcome
 
@@ -232,16 +232,7 @@ Block occurrence counts, exhaustive ability predicates, library-top visibility, 
 
 ### Pass 6 — Counterpart predicates for block triggers, mirror binding regression, departed ability check, and cycling token cleanup in `28c903194`
 
-### Pass 7 — Say what each new rules word means (from the third concept review, `scratch/concept-review.html` at `cb31dcb94`)
-
-Doc-only; no behavior or token change. One line each, with the CR rule where there is one:
-
-- `Restriction::CantBlock` (`managym/state/src/card.rs:478`): the one spelling for "[scope] can't block" (CR 509.1b); `BlockRestriction::CantBlock` is for a nonempty attacker predicate. Also fix the Vampire Interloper comment (`managym/cards/src/isd.rs` near 176) that calls the empty predicate "the unconditional prohibition", pointing at the deferred move instead.
-- `Restriction::BlocksEachCombat` (CR 509.1c, mirror of `AttacksEachCombat`), `StaticScope::OpponentsControl`.
-- `StaticAbility::CantCast { who, spells }` (CR 601.3a), `StaticAbility::LoyaltyAbilitiesCostAdditional(i32)` (whose abilities; the number is added loyalty cost, CR 606.5/118.9-style addition).
-- `EffectValue::CreaturesAttackedThisTurn` (whose creatures; how a creature attacking twice counts), `LayerCount::CardsInHand` (whose hand), `CardPredicate::no_abilities` (CR 113.12, layered), `CardPredicate::even_mana_value` (zero is even; X on the stack counts, CR 202.3e).
-
-Check: `cargo fmt --check` and a debug build of the state crate. Nothing to re-record. Teaches nothing new; it closes the review.
+### Pass 7 — Comprehensive Rules citations for nine rules entries and a corrected Vampire Interloper comment (`3e604c8b7`)
 
 ## Deferred findings
 
