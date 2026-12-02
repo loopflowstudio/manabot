@@ -19,7 +19,7 @@ use std::{
 use crate::{
     agent::action::{Action, AgentError},
     flow::{
-        cast_permission::PlayRoute,
+        cast_permission::{PlayGrant, PlayRoute},
         decision::{Decision, EffectFrame, FrameCompletion, ResolutionCastOffer},
         event::GameEvent,
         game::{
@@ -39,12 +39,12 @@ use crate::{
             SpellProfile, StaticAbility,
         },
         effect::Modification,
-        game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},
+        game_object::{AbilitySource, CardId, ObjectId, PermanentId, PlayerId, Target},
         mana::{ManaCost, SpellSnapshot, SpendingContext, SpendingObject},
         payment::PaymentReceipt,
         permanent::CounterKind,
         predicate::{CardPredicate, GraveyardArrival},
-        stack_object::ActivatedAbilityOnStack,
+        stack_object::{ActivatedAbilityOnStack, StackObject},
         subtype::CreatureTypes,
         zone::ZoneType,
     },
@@ -57,8 +57,14 @@ fn payable_x_values(least: u8, can_pay: impl Fn(u8) -> bool) -> Vec<u8> {
 }
 
 impl CastChoices {
-    pub(crate) fn spell(self, object: &Object) -> &Arc<PrintedCharacteristics> {
-        crate::cards::content_pack::spell_face(object, self.profile).expect("offered spell profile")
+    /// The face cast: the one `profile` selects before casting begins, and
+    /// the one the spell shows once it is on the stack (CR 601.2a).
+    pub(crate) fn spell(self, game: &Game, object: ObjectId) -> &Arc<PrintedCharacteristics> {
+        let card = &game.state[object];
+        if game.state.zones.zone_of(object) == Some(ZoneType::Stack) {
+            return card.copiable_face();
+        }
+        crate::cards::content_pack::spell_face(card, self.profile).expect("offered spell profile")
     }
 
     pub(super) fn matches_spell(
@@ -72,7 +78,7 @@ impl CastChoices {
             return game.object_matches_predicate(object, predicate, asker);
         }
         let card = &game.state[object];
-        let spell = self.spell(card);
+        let spell = self.spell(game, object);
         game.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printed_spell(spell, card.kind(), source)
         })
@@ -85,7 +91,7 @@ impl CastChoices {
         prohibitions: &[CastProhibition],
     ) -> bool {
         let card = &game.state[object];
-        let face = self.spell(card);
+        let face = self.spell(game, object);
         let mana_value = if self.profile.is_front() {
             card.mana_value_with_x(self.x)
         } else {
@@ -539,12 +545,12 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<ManaCost> {
-        let spell = cast.spell(&self.state[object]);
+        let spell = cast.spell(self, object);
         if cast.free || self.uses_exile_alternative(object, cast) {
             Some(ManaCost::default())
         } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
             Some(cost.clone())
-        } else if cast.resolving || self.state.zones.zone_of(object) == Some(ZoneType::Hand) {
+        } else if cast.resolving || self.casting_zone(object) == ZoneType::Hand {
             spell.mana_cost.clone()
         } else {
             match cast.route? {
@@ -556,9 +562,9 @@ impl Game {
         }
     }
 
-    /// The zone `object` is cast from: where it is while its costs are
-    /// paid (CR 601.2h precedes the move of CR 601.2i), or the zone a spell
-    /// already on the stack left.
+    /// The zone `object` is cast from: where it is before casting begins,
+    /// or the zone the spell on the stack left when it was announced
+    /// (CR 601.2a).
     fn casting_zone(&self, object: ObjectId) -> ZoneType {
         match self.state.zones.zone_of(object) {
             Some(ZoneType::Stack) | None => self
@@ -580,7 +586,7 @@ impl Game {
         cast: CastChoices,
         targets: Option<&[Target]>,
     ) -> Option<ManaCost> {
-        let card_ref = cast.spell(&self.state[object]);
+        let card_ref = cast.spell(self, object);
         let mut cost = self.casting_mana_cost(object, cast)?.with_x(cast.x);
         cost.purpose = SpendingContext::Cast {
             spell: SpellSnapshot(Arc::clone(card_ref)),
@@ -736,7 +742,7 @@ impl Game {
             return Err(AgentError("player does not have priority".to_string()));
         }
         let cast = self.selected_priority_cast(player, object, profile, selected)?;
-        if cast.spell(&self.state[object]).types.is_land() != land {
+        if cast.spell(self, object).types.is_land() != land {
             return Err(AgentError(if land {
                 "only land faces can be played".into()
             } else {
@@ -811,8 +817,9 @@ impl Game {
         self.begin_cast(player, object, cast)
     }
 
-    /// CR 601.2b — announce X (or a replicate count), then any optional additional cost, before
-    /// modes and targets. Replacing a printed X cost with a free cast or a
+    /// CR 601.2a-b — move the card to the stack, then announce X (or a
+    /// replicate count) and any optional additional cost before modes and
+    /// targets. Replacing a printed X cost with a free cast or a
     /// fixed alternative fixes X to zero (CR 107.3b).
     pub(super) fn begin_cast(
         &mut self,
@@ -830,6 +837,13 @@ impl Game {
             )?;
         }
         self.announce(Announcement::Spell, |game| {
+            // CR 601.2a: the card becomes the spell on the stack before any
+            // choice is announced; the grant it is cast with names the spell
+            // until its costs are paid.
+            let grant = cast.grant(game, object).cloned();
+            let object = game.push_spell_to_stack(object, player, Vec::new(), Vec::new(), cast);
+            game.state.cast_permissions.announcing =
+                grant.map(|grant| PlayGrant { object, ..grant });
             if game.cast_needs_x_announcement(object, cast) {
                 game.pending_choice = Some(PendingChoice::AnnounceX {
                     player,
@@ -845,7 +859,7 @@ impl Game {
     /// Announcement and read-only explanation use the selected casting cost,
     /// including a fixed zone permission that can replace a printed X.
     pub(crate) fn cast_needs_x_announcement(&self, object: ObjectId, cast: CastChoices) -> bool {
-        let card = cast.spell(&self.state[object]);
+        let card = cast.spell(self, object);
         let printed_x = card.mana_cost.as_ref().is_some_and(|cost| cost.x > 0);
         let selected_x = self
             .casting_mana_cost(object, cast)
@@ -894,7 +908,7 @@ impl Game {
         {
             return false;
         }
-        let card = cast.spell(&self.state[object]);
+        let card = cast.spell(self, object);
         let life = if cast.kicked {
             0
         } else {
@@ -966,7 +980,7 @@ impl Game {
             self.can_pay_cast(player, object, CastChoices { x, ..cast })
         }));
         // "X targets" (CR 601.2c): X can't exceed the legal candidates.
-        let spell = cast.spell(&self.state[object]);
+        let spell = cast.spell(self, object);
         for requirement in spell.target_requirements() {
             if requirement.exact_x() {
                 let legal = self
@@ -1037,7 +1051,7 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<CastChoices> {
-        if cast.spell(&self.state[object]).flash_surcharge().is_some() {
+        if cast.spell(self, object).flash_surcharge().is_some() {
             let paid = CastChoices {
                 flash_surcharge: true,
                 ..cast
@@ -1052,7 +1066,7 @@ impl Game {
             ..cast
         };
         // CR 118.9a: a free cast cannot also take an alternative cost.
-        let card = cast.spell(&self.state[object]);
+        let card = cast.spell(self, object);
         let alternative = self.alternative_cost_available(player, object, cast);
         let optional = card.optional_cost().is_some() || card.bargain();
         if (alternative || optional) && self.can_pay_cast(player, object, kicked) {
@@ -1086,7 +1100,7 @@ impl Game {
         {
             return false;
         }
-        let card = cast.spell(&self.state[object]);
+        let card = cast.spell(self, object);
         card.exile_alternative().is_some()
             || card
                 .alternative_mana()
@@ -1101,7 +1115,7 @@ impl Game {
         object: ObjectId,
         mut cast: CastChoices,
     ) -> Option<CastChoices> {
-        let spell = cast.spell(&self.state[object]);
+        let spell = cast.spell(self, object);
         let requirements = spell.target_requirements();
         for (index, requirement) in requirements.iter().enumerate() {
             let minimum = requirement.min_for(i32::from(cast.x), cast.kicked);
@@ -1148,7 +1162,7 @@ impl Game {
             return Err(AgentError("wrong player for kicker choice".to_string()));
         }
         self.pending_choice = None;
-        let cast = if cast.spell(&self.state[object]).flash_surcharge().is_some() {
+        let cast = if cast.spell(self, object).flash_surcharge().is_some() {
             CastChoices {
                 flash_surcharge: pay,
                 ..cast
@@ -1167,7 +1181,7 @@ impl Game {
     /// optional one once chosen, or all of a cost granted as
     /// "waterbending {X}" (Hama).
     pub(crate) fn cast_waterbend_generic(&self, object: ObjectId, cast: CastChoices) -> u8 {
-        let card_ref = cast.spell(&self.state[object]);
+        let card_ref = cast.spell(self, object);
         let waterbend = card_ref
             .additional_costs
             .iter()
@@ -1210,7 +1224,7 @@ impl Game {
             AdditionalCost::Delve => help.delve = Some(object),
             _ => {}
         };
-        cast.spell(&self.state[object])
+        cast.spell(self, object)
             .additional_costs
             .iter()
             .for_each(&mut grant);
@@ -1230,7 +1244,7 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Vec<usize> {
-        let spell = cast.spell(&self.state[object]);
+        let spell = cast.spell(self, object);
         spell.spell_modes().map_or_else(Vec::new, |modes| {
             (0..modes.len())
                 .filter(|mode| {
@@ -1256,7 +1270,7 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
-        if cast.spell(&self.state[object]).spell_modes().is_some() {
+        if cast.spell(self, object).spell_modes().is_some() {
             if self.legal_spell_modes(player, object, cast).is_empty() {
                 return Err(AgentError("no legal spell mode".into()));
             }
@@ -1332,7 +1346,7 @@ impl Game {
     fn finish_spell_clause(&mut self, mut targeting: SpellTargeting) -> Result<(), AgentError> {
         let requirements = targeting
             .cast
-            .spell(&self.state[targeting.object])
+            .spell(self, targeting.object)
             .target_requirements_for_mode(targeting.mode);
         let division = requirements
             .get(targeting.requirement_index)
@@ -1459,7 +1473,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         let requirements = targeting
             .cast
-            .spell(&self.state[targeting.object])
+            .spell(self, targeting.object)
             .target_requirements_for_mode(targeting.mode);
         loop {
             let Some(requirement) = requirements.get(targeting.requirement_index) else {
@@ -1511,7 +1525,7 @@ impl Game {
         target: Target,
     ) -> bool {
         if cast
-            .spell(&self.state[object])
+            .spell(self, object)
             .cost_reduction_if_targets()
             .is_none()
         {
@@ -1532,7 +1546,7 @@ impl Game {
         let clause = targeting.requirement_index;
         let requirement = &requirements[clause];
         let x = i32::from(targeting.cast.x);
-        let spell = targeting.cast.spell(&self.state[targeting.object]);
+        let spell = targeting.cast.spell(self, targeting.object);
         let pairs: Vec<(usize, Target)> = targeting
             .chosen_req_indices
             .iter()
@@ -1587,7 +1601,7 @@ impl Game {
 
         let requirements = targeting
             .cast
-            .spell(&self.state[targeting.object])
+            .spell(self, targeting.object)
             .target_requirements_for_mode(targeting.mode);
         let requirement = &requirements[targeting.requirement_index];
         let effective_max = self.effective_clause_max(
@@ -1633,7 +1647,7 @@ impl Game {
 
         let requirements = targeting
             .cast
-            .spell(&self.state[targeting.object])
+            .spell(self, targeting.object)
             .target_requirements_for_mode(targeting.mode);
         let requirement = &requirements[targeting.requirement_index];
         let chosen_in_req = targeting.clause_slots(targeting.requirement_index).count();
@@ -1650,7 +1664,7 @@ impl Game {
     }
 
     fn finish_casting(&mut self, targeting: SpellTargeting) -> Result<(), AgentError> {
-        let division = targeting.cast.spell(&self.state[targeting.object]).division;
+        let division = targeting.cast.spell(self, targeting.object).division;
         let player = targeting.player;
         let spell = AnnouncedSpell {
             object: targeting.object,
@@ -1680,17 +1694,20 @@ impl Game {
         let Some(PendingChoice::DivideAmongTargets {
             player: chooser,
             spell,
-        }) = self.pending_choice.as_mut()
+        }) = &self.pending_choice
         else {
             return Err(AgentError("no target division pending".into()));
         };
         if *chooser != player
             || !spell
-                .shares(spell.cast.spell(&self.state[spell.object]).division)
+                .shares(spell.cast.spell(self, spell.object).division)
                 .contains(&amount)
         {
             return Err(AgentError("illegal target share".into()));
         }
+        let Some(PendingChoice::DivideAmongTargets { spell, .. }) = &mut self.pending_choice else {
+            unreachable!()
+        };
         spell.target_shares.push(amount as u8);
         if spell.target_shares.len() == spell.targets.len() {
             let Some(PendingChoice::DivideAmongTargets { spell, .. }) = self.pending_choice.take()
@@ -1705,11 +1722,7 @@ impl Game {
     /// Whether `cast` takes `card`'s exile-from-hand alternative cost: such a
     /// card's kicked flag means the alternative, which costs no mana.
     pub(super) fn uses_exile_alternative(&self, object: ObjectId, cast: CastChoices) -> bool {
-        cast.kicked
-            && cast
-                .spell(&self.state[object])
-                .exile_alternative()
-                .is_some()
+        cast.kicked && cast.spell(self, object).exile_alternative().is_some()
     }
 
     /// The cards `player` may exile for `card`'s exile-from-hand alternative
@@ -1721,12 +1734,12 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Vec<ObjectId> {
-        let Some((predicate, not_your_turn)) = cast.spell(&self.state[object]).exile_alternative()
-        else {
+        let Some((predicate, not_your_turn)) = cast.spell(self, object).exile_alternative() else {
             return Vec::new();
         };
         if (not_your_turn && self.active_player() == player)
-            || !self.state.zones.contains(object, ZoneType::Hand, player)
+            || self.casting_zone(object) != ZoneType::Hand
+            || self.state[object].owner != player
         {
             return Vec::new();
         }
@@ -1753,32 +1766,37 @@ impl Game {
         else {
             unreachable!("activation prepared before costs")
         };
-        // Recorded before the move, so its invalidation precedes the move's
-        // board reads; the move then names the stack appearance.
+        self.state.cast_permissions.announcing = None;
         self.state.turn.spells_cast[player.0].push(crate::flow::turn::RecordedCast {
             object,
             profile: cast.profile,
         });
-        if cast.spell(&self.state[object]).types.is_creature() {
+        if cast.spell(self, object).types.is_creature() {
             self.end_next_creature_cast_flash(player);
         }
-        // CR 601.2i — A cast spell is put onto the stack.
-        let object =
-            self.push_spell_to_stack(object, player, targets.clone(), target_req_indices, cast);
-        self.state.name_last_cast(player, object);
         if self.state.effects.awaits_spell(player) {
             self.state.effects.bind_next_spell(player, object);
         }
-        let Some(crate::state::stack_object::StackObject::Spell(spell)) =
-            self.state.stack_objects_mut().last_mut()
-        else {
-            unreachable!("just pushed spell")
-        };
+        // CR 601.2i — the spell on the stack becomes cast with what was
+        // announced and paid.
         let paid = u32::from(payment.receipt.total());
+        let spell = self
+            .state
+            .stack_objects_mut()
+            .iter_mut()
+            .find_map(|item| match item {
+                StackObject::Spell(spell) if spell.object == object => Some(spell),
+                _ => None,
+            })
+            .expect("the announced spell is on the stack");
+        spell.targets = targets.clone();
+        spell.target_req_indices = target_req_indices;
         spell.target_shares = target_shares;
+        spell.target_divisions = target_divisions;
+        spell.kicked = cast.kicked;
+        spell.x = cast.x;
         spell.mode = mode;
         spell.spent = payment.receipt;
-        spell.target_divisions = target_divisions;
         let total = &mut self.state.turn.history[player.0].mana_spent_casting;
         let spend_before = *total;
         *total = total.saturating_add(paid);

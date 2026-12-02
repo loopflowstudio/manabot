@@ -207,7 +207,7 @@ impl Game {
             Action::CastSpell { object, .. } | Action::SelectCard { object, .. }
                 if let Some(cast) = offered_cast =>
             {
-                let card = cast.spell(&self.state[*object]);
+                let card = cast.spell(self, *object);
                 if self.cast_needs_x_announcement(*object, cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
@@ -235,7 +235,7 @@ impl Game {
             }
             Action::ChooseTarget { target, .. } => match &self.pending_choice {
                 Some(PendingChoice::ChooseTargets { targeting, .. }) => {
-                    let card = targeting.cast.spell(&self.state[targeting.object]);
+                    let card = targeting.cast.spell(self, targeting.object);
                     let owed = self.spell_owed(player, targeting.object, targeting.cast);
                     if will_owe_a_choice(&owed) {
                         return Ok(PaymentPreview::needs_additional_cost());

@@ -524,8 +524,9 @@ impl<'a> ReferenceCensus<'a> {
             grants,
             hand_only: _,
             spent_types,
+            announcing,
         } = perms;
-        for grant in grants {
+        for grant in grants.iter().chain(announcing) {
             let PlayGrant {
                 key: _,
                 origin: _,

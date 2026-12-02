@@ -806,6 +806,42 @@ fn cr_603_8_mana_produced_for_a_payment_is_seen_before_it_is_spent() {
     s.assert_life(0, 21);
 }
 
+/// Mana made while paying for Llanowar Elves, with a watcher that also asks
+/// for `cards` in hand. Returns seat 0's life once the payment settles.
+fn mana_for_elves_with_hand_of(cards: i32) -> i32 {
+    use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
+    use managym::state::ability::{CompareOp, Condition, EffectValue};
+
+    let mut s = five_color_unfunded_setup(&["Gray Ogre", "Llanowar Elves"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Forest");
+    let elves = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    watch_state(
+        &mut s,
+        ogre,
+        Condition::AllOf(vec![
+            Condition::UnspentManaAtLeast { count: 1 },
+            Condition::compare(EffectValue::CardsInHand, CompareOp::Eq, cards),
+        ]),
+    );
+    cast_card(&mut s, elves);
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    }
+    assert_eq!(zone_of(&s, elves), Some(ZoneType::Stack));
+    settle(&mut s);
+    s.life(0)
+}
+
+/// CR 601.2a, 603.8: the Elves became the spell on the stack before its
+/// cost was paid, so the Forest's mana is made with an empty hand.
+#[test]
+fn cr_601_2a_mana_for_a_spell_is_made_after_the_card_left_the_hand() {
+    assert_eq!(mana_for_elves_with_hand_of(0), 21);
+    // Control: the hand never holds the Elves while mana is in the pool.
+    assert_eq!(mana_for_elves_with_hand_of(1), 20);
+}
+
 #[test]
 fn cr_603_8_the_board_before_a_linked_return_is_seen() {
     use managym::state::ability::{CompareOp, Condition};

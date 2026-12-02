@@ -867,7 +867,7 @@ impl Game {
                 if self.uses_exile_alternative(*object, *cast) {
                     owed.push(CostComponent::ExileFromHand);
                 }
-                let card = cast.spell(&self.state[*object]);
+                let card = cast.spell(self, *object);
                 if let Some(cost) = card.sacrifice_cost() {
                     owed.push(CostComponent::Sacrifice(cost.clone(), Toward::Printed));
                 }

@@ -246,22 +246,32 @@ repeated misses.
   `cr_603_3d_an_attachment_clause_reads_the_completed_host_pair` (fail on
   the old code; controls are the existing two-ability and no-Equipment
   cases). Debug: placement filter 16/16, Fiery Annihilation passes.
-- **Pass 18b:** finding 1, the spell on the stack from announcement.
-  Scoping notes from 18a: `begin_cast` (`flow/play.rs:817`) runs inside
-  `announce`, which aborts on `Err`, so the move must be the last fallible
-  step of the first announcement action or be undone there. Every pending
-  choice (`AnnounceX`, kicker, modes, `SpellTargeting`, division,
-  `AnnouncedSpell`) holds the origin `ObjectId` and must hold the stack
-  appearance instead. `casting_zone` already reads `SpellOnStack.cast_from`
-  for a spell on the stack; `push_spell_to_stack` would split into the
-  move at announcement and the receipt/`SpellCast`/history writes in
-  `commit_spell_payment`. `legal_spell_targets`' self-exclusion stays
-  (CR 115.5). The exclusions in `graveyard_payers`, `discard_candidates`
-  and `exile_alternative_objects` also serve offer-time feasibility
-  (`can_forage`, castability before announcement), so they stay and only
-  become no-ops during payment. Expect observation changes at payment
-  decisions (the spell's row moves to the stack): pinned pilot and Academy
-  digests need the release check.
+- **Pass 18b (built, blocked on a counterexample):** the spell moves to
+  the stack at the start of `begin_cast`'s announcement (`push_spell_to_stack`
+  with no targets), every pending announcement choice holds the stack
+  appearance, `commit_spell_payment` fills targets/X/kicker/mode/receipt on
+  the existing entry and emits `SpellCast`; `name_last_cast` deleted; the
+  selected `PlayGrant` rides as `CastPermissions.announcing` naming the
+  spell until commit; `CastChoices::spell(game, object)` reads the shown
+  face for a stack object; `casting_mana_cost` and the exile alternative
+  read `casting_zone`; the decision-context label of a stacked inset spell
+  reads its shown face. Tests: `cr_601_2a_mana_for_a_spell_is_made_after_the_card_left_the_hand`
+  (21 with hand 0, control 20 with hand 1), `cr_601_2a_a_hand_spell_is_on_the_stack_while_it_is_announced`
+  (stack at target choice, stale priority Command rejected without
+  mutation, fork independent), Greatwurm asserts stack during its counter
+  payment; tla Azula/Wan Shi Tong expectations updated. Debug: rules_tests
+  315 (2 ignored) pass, fdn 206/206, tla 497/497 (+1 ignored repro), engine
+  lib 603/604. **Counterexample (questions.md #18):** priority offers
+  still price a cast with the card in its origin zone, so Gran-Gran + Iroh
+  with exactly three Lessons offers a {0} flashback that costs {1} after the
+  move; `vector_env::uniform_roots_cover_all_pairs_and_seats_with_exact_setups`
+  crashes on an empty `PayOrNot`; repro `tla::gran_gran_does_not_count_the_lesson_being_cast`
+  (ignored). Offer-time feasibility must see the card on the stack (or the
+  move must be undone); options a–d in questions.md #18 need a decision
+  before this pass can land. Not run: other card roots (a_c, d_g, fin, fra,
+  h_l, hob, m, n_r, s_z, sos, tdm, tle, observability), Python checks,
+  pinned pilot, Academy digests (observations at announcement choices now
+  show the spell on the stack).
 - **Pass 19:** finding 2 — payer-chosen component order over one
   outstanding-components record, restore of the active component; then the
   release check (extension rebuild, pinned pilot, public API, Academy

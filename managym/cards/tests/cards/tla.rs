@@ -2758,7 +2758,8 @@ fn azula_announces_both_modes_then_binds_independent_targets_including_same_obje
             s.force_permanent_on_battlefield(1, "Gnarled Professor")
         };
         let spell = cast(&mut s, "Azula Always Lies");
-        assert_eq!(zone_of(&s, spell), Some(ZoneType::Hand));
+        // CR 601.2a: the card is the spell on the stack while modes are chosen.
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
         assert_eq!(s.action_space().actions.len(), 3);
         choose_mode(&mut s, 2);
         assert!(s.choose_target(Target::Permanent(first)));
@@ -7902,6 +7903,42 @@ fn iroh_casts_lessons_for_one_and_exiles_on_resolution_or_bounce() {
     }
 }
 
+/// CR 601.2a, 601.2f: a Lesson cast from the graveyard is on the stack
+/// when its total cost is fixed, so it is not one of the three Lessons
+/// Gran-Gran counts. With exactly three, its {1} flashback is not reduced
+/// and no mana pays it; with four, it is reduced to {0}.
+#[test]
+#[ignore = "MTG-611 pass 18b: priority offers price a cast before the card moves to the stack"]
+fn gran_gran_does_not_count_the_lesson_being_cast() {
+    use crate::support::game::five_color_unfunded_setup;
+
+    for lessons in [3, 4] {
+        let mut s = five_color_unfunded_setup(&[
+            "Iroh, Grand Lotus",
+            "Gran-Gran",
+            "Accumulate Wisdom",
+        ]);
+        s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
+        s.force_permanent_on_battlefield(0, "Gran-Gran");
+        let graveyard: Vec<_> = (0..lessons)
+            .map(|_| {
+                let card = library_card(&s, 0, "Accumulate Wisdom");
+                move_card(&mut s, card, ZoneType::Graveyard)
+            })
+            .collect();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, graveyard[0]), lessons == 4, "{lessons} Lessons");
+        if lessons == 4 {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::CastSpell { object, .. } if *object == graveyard[0]),
+            );
+            settle(&mut s);
+            assert_eq!(zone_of(&s, graveyard[0]), Some(ZoneType::Exile));
+        }
+    }
+}
+
 #[test]
 fn iroh_leaves_graveyard_permanents_to_muldrothas_permission() {
     use managym::flow::cast_permission::PlayRoute;
@@ -12804,7 +12841,8 @@ fn wan_shi_tong_rejects_unpayable_x_without_changing_state() {
         settle(&mut s);
         let wan = permanent_of(&s, object).unwrap();
         assert_eq!(counters(&s, wan), x as i32);
-        assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + x / 2);
+        // Wan Shi Tong left the hand when X was announced (CR 601.2a).
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + x / 2);
         assert_eq!(
             lands.iter().filter(|land| tapped(&s, **land)).count(),
             x + 2

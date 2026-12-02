@@ -4052,7 +4052,7 @@ impl Game {
                         CastAuthority::Resolution { offer, paid: *paid },
                     )
                     .expect("an offered card's own profile");
-                let spell = cast.spell(definition);
+                let spell = cast.spell(self, object);
                 if !spell.types.is_castable() {
                     continue;
                 }

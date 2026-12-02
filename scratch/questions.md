@@ -225,3 +225,30 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     attached partner. A "min 1, max 2" host clause therefore still rejects
     a bare first host (choose the equipped creature first); triggers keep
     every legal set through their set search. Reversible.
+
+18. **Pass 18b counterexample (2026-12-02): offer prices must see the card
+    on the stack.** With the move at announcement, a priority offer still
+    prices a cast with the card in its origin zone. Gran-Gran ("noncreature
+    spells cost {1} less with three or more Lessons in your graveyard") plus
+    Iroh's {1} Lesson flashback and exactly three Lessons: the offer counts
+    the Lesson being cast and prices it {0}; after the move only two count,
+    it costs {1}, and with no mana the payment has no actions
+    (`vector_env::tests::uniform_roots_cover_all_pairs_and_seats_with_exact_setups`
+    crashes on an empty `PayOrNot`). Directed repro, ignored:
+    `tla::gran_gran_does_not_count_the_lesson_being_cast`. The old engine
+    was consistent (it priced both with the card in the graveyard) but
+    CR-wrong (CR 601.2f fixes the total cost after the 601.2a move).
+    Options for realign, none chosen:
+    a. Price each candidate cast on a moved clone (exact; one clone per
+       castable candidate per priority decision, a cost search and
+       training pay on every decision).
+    b. Thread a "departing object" through the cost path (`effective_spell_cost`,
+       `check_condition`/`check_static_condition`, zone counts such as
+       `count_graveyard_matching`, `controller_value`) so offer-time scans
+       skip the card; exact for cost reads, no clone, wide signature change.
+    c. Move at announcement but rewind an announcement whose cost becomes
+       unpayable (CR 732-style reversal at the rules boundary); offers stay
+       approximate, so a published offer can be a no-op.
+    d. Keep the move at commit, as before, and instead make the
+       `add_produced_mana` / payment-time state check read the spell as
+       departed (the narrower fix review 8 passed over in #16).

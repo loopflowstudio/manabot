@@ -271,7 +271,7 @@ impl Game {
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
             Action::PayCost { .. } => match &self.pending_choice {
                 Some(PendingChoice::KickerChoice { object, cast, .. }) => {
-                    match cast.spell(&self.state[*object]).cast_option()? {
+                    match cast.spell(self, *object).cast_option()? {
                         CastOption::ExileFromHand => Some(
                             "Exile a card from your hand instead of paying the mana cost".into(),
                         ),
@@ -399,7 +399,7 @@ impl Game {
                 if matches!(
                     &self.pending_choice,
                     Some(PendingChoice::KickerChoice { object, cast, .. })
-                        if cast.spell(&self.state[*object]).cast_option() == Some(CastOption::ExileFromHand)
+                        if cast.spell(self, *object).cast_option() == Some(CastOption::ExileFromHand)
                 ) =>
             {
                 Some("Pay the mana cost".into())
@@ -661,7 +661,7 @@ impl Game {
                 let modes = if let Some(PendingChoice::SpellMode { object, cast, .. }) =
                     &self.pending_choice
                 {
-                    cast.spell(&self.state[*object]).spell_modes()?
+                    cast.spell(self, *object).spell_modes()?
                 } else {
                     let trigger = self.state.trigger_placement.as_ref()?.placing.as_ref()?;
                     let Effect::TriggerModes { modes, .. } = self.pending_mode_rule(trigger)?
@@ -705,7 +705,7 @@ impl Game {
         let mut offer = |action, mana_value, cast: CastChoices| {
             if mode == ManaFloats::Usable && !spell_spends {
                 if let Action::CastSpell { object, .. } = action {
-                    let spell = cast.spell(&self.state[object]);
+                    let spell = cast.spell(self, object);
                     spell_spends = mana_value > 0
                         || spell.flash_surcharge().is_some()
                         || self.cast_needs_x_announcement(object, cast)
@@ -964,7 +964,7 @@ impl Game {
             let overlapping = casts.peek().is_some();
             for cast in std::iter::once(first).chain(casts) {
                 let route = overlapping.then_some(cast.route.unwrap_or(PlayRoute::Hand));
-                let spell = cast.spell(&self.state[object]);
+                let spell = cast.spell(self, object);
                 let types = &spell.types;
                 if types.is_land() {
                     if self.can_play_land(player) {
@@ -1011,7 +1011,7 @@ impl Game {
         cast: CastChoices,
         prohibitions: &[CastProhibition],
     ) -> Option<u8> {
-        let spell = cast.spell(&self.state[object]);
+        let spell = cast.spell(self, object);
         if spell.spell_modes().is_some() && self.legal_spell_modes(player, object, cast).is_empty()
         {
             return None;
@@ -1095,7 +1095,7 @@ impl Game {
                     player: Some(*player),
                     kind: ActionSpaceKind::Modal,
                     actions: spell
-                        .shares(spell.cast.spell(&self.state[spell.object]).division)
+                        .shares(spell.cast.spell(self, spell.object).division)
                         .map(|mode| Action::ChooseMode {
                             player: *player,
                             mode,
@@ -1203,7 +1203,7 @@ impl Game {
                     .collect();
                 let requirements = targeting
                     .cast
-                    .spell(&self.state[targeting.object])
+                    .spell(self, targeting.object)
                     .target_requirements_for_mode(targeting.mode);
                 let chosen_in_req = targeting.clause_slots(targeting.requirement_index).count();
                 let x = i32::from(targeting.cast.x);

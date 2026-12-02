@@ -191,3 +191,96 @@ fn cr_601_2h_altar_s_reap_keeps_thunderscape_familiar_discount() {
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, 2);
 }
+
+/// CR 601.2a — the card becomes the spell on the stack as casting begins, so
+/// it is already there while its targets are chosen. A fork taken there
+/// finishes independently, and a Command bound to the earlier priority
+/// decision is rejected without touching the game.
+#[test]
+fn cr_601_2a_a_hand_spell_is_on_the_stack_while_it_is_announced() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast_card, choose, settle},
+    };
+    use managym::{
+        agent::{
+            action::{Action, ActionSpaceKind},
+            decision_surface::{
+                CandidateValue, ChoiceAnswer, ChoiceStep, DecisionSubmission, DecisionSurfaceError,
+                DecisionVerb, SubjectRef,
+            },
+        },
+        state::{game_object::Target, stack_object::StackObject},
+    };
+
+    let mut s = five_color_setup(&["Lightning Bolt", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let priority = s.game().structured_priority_offers().unwrap();
+    let offer = priority
+        .projection()
+        .offers
+        .iter()
+        .find(|offer| offer.verb == DecisionVerb::Cast)
+        .expect("Bolt cast offer");
+    let [ChoiceStep::Select {
+        role, candidates, ..
+    }] = offer.choices.as_slice()
+    else {
+        panic!("expected one target step")
+    };
+    let opponent = candidates
+        .initial
+        .as_deref()
+        .unwrap()
+        .iter()
+        .find(|candidate| {
+            matches!(
+                candidate.value,
+                CandidateValue::Subject {
+                    subject: SubjectRef::Player { id: 1 }
+                }
+            )
+        })
+        .unwrap()
+        .id;
+    let submission = DecisionSubmission {
+        offer_id: offer.id,
+        answers: vec![ChoiceAnswer::Candidates {
+            role: *role,
+            candidates: vec![opponent],
+        }],
+    };
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_card(&mut s, bolt);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Stack));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1);
+    let [StackObject::Spell(spell)] = s.game().state.stack_objects.as_slice() else {
+        panic!("the announced spell is the only stack object")
+    };
+    assert_eq!(spell.cast_from, ZoneType::Hand);
+    assert!(spell.targets.is_empty());
+
+    let before = format!("{:?}", s.game());
+    assert!(matches!(
+        s.game_mut().apply_offer_submission(&priority, &submission),
+        Err(DecisionSurfaceError::StaleOrIllegal(_))
+    ));
+    assert_eq!(format!("{:?}", s.game()), before);
+
+    let mut fork = s.clone();
+    let at_player = |action: &Action| matches!(action, Action::ChooseTarget { target: Target::Player(p), .. } if p.0 == 1);
+    choose(&mut fork, at_player);
+    settle(&mut fork);
+    assert_eq!(fork.life(1), 17);
+    assert_eq!(zone_of(&fork, bolt), Some(ZoneType::Graveyard));
+
+    // The root is untouched by its fork and finishes the same way.
+    assert_eq!(format!("{:?}", s.game()), before);
+    choose(&mut s, at_player);
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+}

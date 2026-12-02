@@ -7157,6 +7157,12 @@ fn quilled_greatwurm_removes_its_six_counters_at_once() {
         &mut s,
         |a| matches!(a, Action::CastSpell { object, .. } if *object == wurm),
     );
+    // CR 601.2a: the card left the graveyard as the cast began, so its own
+    // counters-from-graveyard cost is paid by a spell already on the stack.
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, wurm),
+        Some(ZoneType::Stack)
+    );
     let counters = |s: &Scenario| {
         s.game().state.permanents[ogre]
             .as_ref()

@@ -190,6 +190,12 @@ pub struct CastPermissions {
     pub hand_only: Vec<HandOnly>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub spent_types: Vec<(PlayerId, PlayRoute)>,
+    /// The grant a spell is being cast with, naming its stack appearance
+    /// until its costs are paid (CR 601.2a-h). The card left the zone the
+    /// grant named when it became the spell, and its total cost still reads
+    /// the grant's terms.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub announcing: Option<PlayGrant>,
 }
 
 impl CastPermissions {
@@ -213,7 +219,10 @@ impl CastPermissions {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.grants.is_empty() && self.hand_only.is_empty() && self.spent_types.is_empty()
+        self.grants.is_empty()
+            && self.hand_only.is_empty()
+            && self.spent_types.is_empty()
+            && self.announcing.is_none()
     }
 }
 
@@ -424,12 +433,14 @@ impl Game {
             .retain(|restriction| restriction.until_turn_of != active);
     }
 
-    /// The grants naming this exact card in its current zone appearance (CR 400.7).
+    /// The grants naming this exact card in its current zone appearance (CR 400.7),
+    /// including the one a spell on the stack is being cast with.
     fn grants_naming(&self, object_id: ObjectId) -> impl Iterator<Item = &PlayGrant> {
-        self.state
-            .cast_permissions
+        let permissions = &self.state.cast_permissions;
+        permissions
             .grants
             .iter()
+            .chain(&permissions.announcing)
             .filter(move |grant| {
                 grant.object == object_id && self.state.zones.zone_of(object_id).is_some()
             })

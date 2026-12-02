@@ -410,18 +410,24 @@ impl Game {
             view.source = RequiredNullable(
                 live(frame.source)
                     .map(|(source, mut view)| {
-                        // An announced inset spell is named for itself, not its card.
-                        if let Some(spell) = self.state[source]
-                            .spell_profiles()
-                            .find(|profile| {
-                                !profile.is_front()
-                                    && spell_profile_code(*profile) == frame.spell_profile
-                            })
-                            .and_then(|profile| {
-                                crate::cards::content_pack::default_content_pack()
-                                    .spell_definition(&self.state[source], profile)
-                            })
+                        // An announced inset spell is named for itself, not
+                        // its card; on the stack it shows that face (CR 601.2a).
+                        let card = &self.state[source];
+                        let spell = if frame.spell_profile == 0 {
+                            None
+                        } else if self.state.zones.zone_of(source)
+                            == Some(crate::state::zone::ZoneType::Stack)
                         {
+                            Some(card.copiable_face())
+                        } else {
+                            card.spell_profiles()
+                                .find(|profile| spell_profile_code(*profile) == frame.spell_profile)
+                                .and_then(|profile| {
+                                    crate::cards::content_pack::default_content_pack()
+                                        .spell_definition(card, profile)
+                                })
+                        };
+                        if let Some(spell) = spell {
                             view.label = spell.name.clone();
                         }
                         view
@@ -497,7 +503,7 @@ impl Game {
         // The one yes-or-no cost choice of a cast, named for what the card
         // offers: `KickerChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {
-            Some(PendingChoice::KickerChoice { object, cast, .. }) => match cast.spell(&self.state[*object]).cast_option() {
+            Some(PendingChoice::KickerChoice { object, cast, .. }) => match cast.spell(self, *object).cast_option() {
                 Some(CastOption::FlashSurcharge(cost)) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_label(cost)),
                 Some(CastOption::ExileFromHand) => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
                 Some(CastOption::AlternativeMana(cost)) => format!("Choose whether to pay {} rather than the mana cost.", cost_label(cost)),
@@ -547,7 +553,7 @@ impl Game {
             Some(PendingChoice::SpellMode { .. }) => ("mode", "Choose a spell mode."),
             Some(PendingChoice::ActivationX { .. }) => ("announcement", "Choose the value of X. Each choice is a value the announced total cost can pay."),
             Some(PendingChoice::KickerChoice { .. }) => ("additional_cost", cast_option.as_str()),
-            Some(PendingChoice::AnnounceX { object: object_id, cast, .. }) if cast.spell(&self.state[*object_id]).replicate().is_some() => ("mode", "Announce how many times to pay the replicate cost; each offer's mode index is that count, and the spell is copied once per payment."),
+            Some(PendingChoice::AnnounceX { object: object_id, cast, .. }) if cast.spell(self, *object_id).replicate().is_some() => ("mode", "Announce how many times to pay the replicate cost; each offer's mode index is that count, and the spell is copied once per payment."),
             Some(PendingChoice::AnnounceX { .. }) => ("mode", "Announce the value of X; each offer's mode index is that value."),
             None => match space.kind {
                 crate::agent::action::ActionSpaceKind::DeclareAttacker => ("declare_attackers", "Choose each attack declaration, including the legal nonparticipation offers. Submitted declarations are committed."),

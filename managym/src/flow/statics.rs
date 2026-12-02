@@ -1907,7 +1907,7 @@ impl Game {
         cast: crate::flow::game::CastChoices,
     ) -> bool {
         let granted_flash = cast.grant(self, object).is_some_and(|grant| grant.flash);
-        let spell = cast.spell(&self.state[object]);
+        let spell = cast.spell(self, object);
         cast.flash_surcharge
             || granted_flash
             || spell.is_instant_speed()
