@@ -1,19 +1,19 @@
-at: 131e96aab9069a9cdc5cf1ccaa3b1806345bb3cd
+at: 38443bb6e5af64677f8dca9c6a1cc7d4d70f22a6
 first:
   - path: experiments/reports/tla_teacher_actor_rows.md
-    why: Paired strength results, timings, reproduction commands
+    why: Paired strength and timing results for actor-only forwarding
   - path: docs/learning.md
-    why: Which rows need targets and when epochs reuse them
+    why: Which rows and epochs need fresh teacher targets
   - path: AGENTS.md
-    why: Development-host memory guidance
+    why: Development host memory limits
   - path: manabot/training/updates/damped_policy.py
-    why: Teacher row selection, alignment and epoch reuse
+    why: Minibatch boundaries, teacher row selection and target reuse
   - path: tests/training/test_learner_readback.py
-    why: Dense references, exact cached targets and forward counts
+    why: Dense reference, narrower padding and exact targets across epochs
   - path: experiments/tla_teacher_actor_rows.py
-    why: Training clocks and held-out endpoint selection
+    why: Paired runs and checkpoint selection at matched time
   - path: tests/eval/test_teacher_actor_rows.py
-    why: Exact opponents, shared deals, checkpoint time ties
+    why: Shared deals, opponents and checkpoint time ties
 hide:
   - path: tests/eval/test_experiment_files.py
-    why: One-line registration of the new experiment
+    why: One-line experiment registration
