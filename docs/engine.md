@@ -1004,8 +1004,8 @@ capacities in the v11 policy input. It is a frozen value with equality, hashing,
 
 ```python
 limits = managym.ObservationLimits(permanents_per_player=96, relations=512)
-print(limits.permanents_per_player, limits.relations)
-# 96 512
+print(limits.permanents_per_player, limits.relations, limits.facts, limits.stack_objects)
+# 96 512 2048 32
 print(limits.as_dict()["effects"])
 # 128
 ```
@@ -1017,7 +1017,7 @@ print(limits.as_dict()["effects"])
 | `stack_objects` | 32 | `stack` | object stride |
 | `actions` | 512 | `actions`, `action_focus`, `name_candidates` | row limit |
 | `events` | 32 | `events` | row limit |
-| `facts` | 512 | `facts` | row limit |
+| `facts` | 2048 | `facts` | row limit |
 | `relations` | 256 | `relations` | row limit |
 | `effects` | 128 | `effects` | row limit |
 | `effect_details` | 4096 | `effect_details` | row limit |
@@ -1159,18 +1159,33 @@ rather than by position.
 
 ### Card definition IDs
 
-A `CardDefId` is the definition's position in the installed catalog, sorted by
-definition key. Adding a card renumbers every definition after it, so IDs are
-stable only within one installed build. Do not key a saved embedding table or
-dataset by raw IDs. Join each ID to a stable identity for the installed build:
-`managym.content_pool("world")["definitions"]` maps every `card_def_id` to its
-`registry_name`, definition `key` and `scryfall_id` (back faces have a name but
-no key). Join on `key`: a printed name does not identify a definition, since
-two tokens may share one and a token may share a card's. For card features
-rather than identities, `managym.catalog_tokens()` gives each definition's
-tokenized rules text, rows by `CardDefId`, with the same `keys` and
-`registry_names` beside them, so the tokens describe cards a model has not
-seen.
+A `CardDefId` is the definition's position in the installed catalog. The catalog
+registers rows in name order, with back faces immediately after their front
+faces and meld results at the end. Adding a row can renumber other definitions.
+Do not key a saved embedding table or dataset by raw IDs.
+
+`managym.content_pool("world")["definitions"]` and `managym.set_cards` return
+`PoolDefinition` rows. Each row records its `kind` and whether it belongs to a
+rules fixture. Both faces of a fixture carry the flag.
+
+```python
+import managym
+
+defs = managym.content_pool("world")["definitions"]
+ragnarok = next(row for row in defs if row["registry_name"] == "Ragnarok, Divine Deliverance")
+ragnarok["kind"], ragnarok["fixture"], ragnarok["eligibility"]
+# ('meld_result', False, 'unsupported')
+```
+
+The five kinds are `"card"`, `"back_face"`, `"meld_result"`, `"token"` and
+`"emblem"`. Only non-fixture `"card"` rows are `"eligible"` for deck entry.
+Every `"unsupported"` row gives a `reason`.
+
+Each row maps `card_def_id` to its `registry_name`, definition `key` and
+`scryfall_id`. Join on `key` when assigned. Tokens can share a printed name
+with each other or with a card. For model inputs, `managym.catalog_tokens()`
+returns tokenized rules text in `CardDefId` order alongside `keys` and
+`registry_names`.
 
 ### Program-token vocabulary
 
@@ -1315,7 +1330,7 @@ graveyard restores Monica Rambeau.
   Tasks and don't revoke a card's playability, so playable doesn't mean
   bug-free.
 - Each definition lives in the set file of its first printing and carries that
-  printing's Scryfall id; `cargo test` in `managym/` covers all three crates.
+  printing's Scryfall id. Run `cargo test` in `managym/` to cover all four crates.
 - Tokens are not cards. A token is a `TokenDefinition` in
   [`managym/cards/src/tokens.rs`](../managym/cards/src/tokens.rs), in its own
   catalog under `token.*` keys: a key, an optional Scryfall id and the same
@@ -2024,13 +2039,13 @@ which measurements line up is
 
 A deck is a managym value: `managym.Deck` holds main and sideboard counts, and
 `managym.Decklist` one submitted file with its source, filename, entries and
-line issues. Parsing, name resolution and admission all run natively against
-the installed world, so Academy and manabot share one importer, and a deck
-needs only a world: defined non-token cards are supported, tokens and rules
-fixtures are not, and set restrictions such as TLA-only are filters for
-choosing decks (`managym.set_cards`), never admission. Construction is the
-`development-v1` ruleset: a nonempty main deck, positive counts, at most 1,000
-cards per player, no tournament size or copy limits, and no legality claim.
+line issues. Academy and manabot share the engine's parser, name resolution
+and deck admission. The installed world admits each registered, printed
+front-face card regardless of set. Use `managym.set_cards` to filter by
+printing set when choosing cards for a deck. The `development-v1` construction
+rules require a nonempty main deck, positive counts and at most 1,000 cards
+per player. They impose no tournament size or copy limits and make no
+tournament legality claim.
 
 Files are UTF-8 text under 64 KiB, one `count name` per line, with optional
 `Main`/`Deck`/`Sideboard` headings and `#` comments. Names match

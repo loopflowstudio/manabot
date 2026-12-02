@@ -1,4 +1,4 @@
-use super::sos::cast_prepared_insets;
+use crate::cast_prepared_insets;
 
 #[test]
 fn prepared_insets_cast_from_exile() {
@@ -3281,6 +3281,81 @@ fn face_yourself_copies_creatures_with_haste_and_conditional_sacrifice() {
         1,
         "copy survives end step while you control a planeswalker"
     );
+}
+
+#[test]
+fn face_yourself_projects_the_sacrifice_condition_through_resolution() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::{
+        agent::{action::ActionSpaceKind, observation::Observation},
+        cards::{content_pack::default_content_pack, tokens::rules_tokens},
+        flow::turn::StepKind,
+        state::{
+            ability::{Condition, Effect},
+            card::CardType,
+            game_object::PlayerId,
+            permanent::CounterKind,
+            predicate::CardPredicate,
+            target::Target,
+        },
+    };
+
+    let mut s = auto_setup(&["Face Yourself", "Darksteel Colossus"]);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(1, "Darksteel Colossus");
+    }
+    let spell = force_new_card_in_hand(&mut s, 0, "Face Yourself");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+
+    let copies = s.battlefield_permanents_named(0, "Darksteel Colossus");
+    assert_eq!(copies.len(), 2, "two copies give a trigger order choice");
+    for copy in copies {
+        // Finality and the Colossus's own replacement suspend the sacrifice.
+        s.game_mut().state.permanents[copy]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::Finality, 1);
+    }
+
+    let program = vec![Effect::If {
+        condition: Condition::not(Condition::ControlsAtLeast {
+            distinct_names: false,
+            count: 1,
+            predicate: CardPredicate::card_type(CardType::Planeswalker),
+        }),
+        then: vec![Effect::sacrifice_this()],
+        otherwise: Vec::new(),
+    }];
+    let expected = rules_tokens(&program, default_content_pack()).unwrap();
+    let assert_program = |s: &crate::support::game::Scenario, kind, count| {
+        let obs = Observation::for_player(s.game(), PlayerId(0));
+        let frames: Vec<_> = obs.continuation.iter().filter(|f| f.kind == kind).collect();
+        assert_eq!(frames.len(), count, "continuation kind {kind}");
+        for frame in frames {
+            assert_eq!(frame.program, expected, "continuation kind {kind}");
+        }
+    };
+
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_program(&s, 7, 2); // Waiting triggers.
+
+    s.step_action(0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_program(&s, 3, 2); // Stacked triggers.
+
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_program(&s, 5, 1); // Suspended resolution.
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Darksteel Colossus")
+        .is_empty());
 }
 
 // ---------------------------------------------------------------------------

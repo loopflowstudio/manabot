@@ -7,7 +7,8 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticScope,
+        MeldResultDefinition, PrintedCharacteristics, SpellCostReduction, StaticAbility,
+        StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost},
@@ -189,8 +190,8 @@ fn vanille() -> CardDefinition {
     }
 }
 
-/// The single face shown by the two melded cards (CR 713).
-pub fn ragnarok() -> managym_state::card::ObjectDefinition {
+/// The meld result of Fang and Vanille (CR 713.2g, 713.5c).
+pub fn ragnarok() -> MeldResultDefinition {
     let text_box = "Reach, vigilance, menace, trample, haste\nWhen Ragnarok dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield.";
     let destroy = TargetSpec::Permanent {
         predicate: CardPredicate::default(),
@@ -201,7 +202,7 @@ pub fn ragnarok() -> managym_state::card::ObjectDefinition {
             ..CardPredicate::permanent()
         },
     };
-    let face = PrintedCharacteristics {
+    let printed = PrintedCharacteristics {
         name: RAGNAROK.into(),
         supertypes: vec!["Legendary".into()],
         types: CardTypes::new([CardType::Creature]),
@@ -240,9 +241,10 @@ pub fn ragnarok() -> managym_state::card::ObjectDefinition {
         text_box: text_box.into(),
         ..Default::default()
     };
-    managym_state::card::ObjectDefinition {
-        scryfall_id: Some("a951cc35-bd29-467f-b28c-5d57340e7450"),
-        ..managym_state::card::ObjectDefinition::face(face)
+    MeldResultDefinition {
+        key: "",
+        scryfall_id: "a951cc35-bd29-467f-b28c-5d57340e7450",
+        printed,
     }
 }
 

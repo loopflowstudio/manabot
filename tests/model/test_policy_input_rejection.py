@@ -67,7 +67,7 @@ def test_v11_is_the_fresh_default_and_every_input_is_serialized() -> None:
     config = ObservationConfig()
     assert config.policy_input_version == POLICY_INPUT_VERSION == 11
     dumped = config.model_dump()
-    assert dumped["policy_input_version"] == 11 and dumped["max_facts"] == 512
+    assert dumped["policy_input_version"] == 11 and dumped["max_facts"] == 2048
     assert ObservationConfig.from_checkpoint(dumped) == config
 
 

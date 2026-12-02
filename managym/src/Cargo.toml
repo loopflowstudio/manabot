@@ -1,0 +1,37 @@
+[package]
+name = "managym-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+# The conformance binary in src/bin plays games and links cards via the top package.
+autobins = false
+
+[lib]
+path = "lib.rs"
+
+[features]
+default = ["mimalloc"]
+python = ["dep:pyo3"]
+# Opt-in measurement only; ordinary wheels have no allocation-counter overhead.
+# Tests that only need constructed positions ask for fixtures so workspace
+# feature unification keeps the counters out of ordinary builds.
+benchmark = ["fixtures"]
+fixtures = []
+mimalloc = ["dep:mimalloc"]
+
+[dependencies]
+managym-state = { path = "../state" }
+blake3 = "1"
+base64 = "0.22"
+mimalloc = { version = "0.1", default-features = false, optional = true }
+rand = "0.8"
+rand_chacha = "0.3"
+pyo3 = { version = "0.22", optional = true, features = ["extension-module"] }
+schemars = "1"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+sha2 = "0.10"
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+managym-cards = { path = "../cards" }

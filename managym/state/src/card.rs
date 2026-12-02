@@ -1787,14 +1787,34 @@ pub struct EmblemDefinition {
     pub printed: PrintedCharacteristics,
 }
 
-/// A registered row of the engine's catalog, the definition a [`CardDefId`]
-/// names: a card face, token, emblem or rules fixture. The kind of object the
-/// row creates is separate from its copiable characteristics.
+/// The combined back face of a meld pair (CR 713.5c), as its set file writes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MeldResultDefinition {
+    /// A set-file key when assigned, otherwise empty.
+    pub key: &'static str,
+    pub scryfall_id: &'static str,
+    pub printed: PrintedCharacteristics,
+}
+
+/// Catalogs and printing indexes supplied by the linked card sets.
+#[derive(Clone, Copy)]
+pub struct CardSets {
+    pub cards: fn() -> &'static [CardDefinition],
+    pub tokens: fn() -> &'static [TokenDefinition],
+    pub emblems: fn() -> &'static [EmblemDefinition],
+    /// The combined back-face definitions of meld pairs (CR 713.5c).
+    pub meld_results: fn() -> Vec<MeldResultDefinition>,
+    pub cards_printed_in: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
+    pub cards_in_booster: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
+}
+
+/// The definition a catalog row or snapshot holds. Its object kind is
+/// separate from its copiable characteristics.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ObjectDefinition {
     /// Display label for an unnamed catalog object.
     pub label: Option<&'static str>,
-    /// The definition key, empty for a back face, meld result or rules fixture.
+    /// The definition key, empty when unassigned.
     pub key: &'static str,
     pub scryfall_id: Option<&'static str>,
     /// Shared with every object instantiated from this row.
@@ -1809,13 +1829,6 @@ pub struct ObjectDefinition {
 impl ObjectDefinition {
     pub fn registry_name(&self) -> &str {
         self.label.unwrap_or(&self.printed.name)
-    }
-
-    /// A meld result has a Scryfall printing but no key of its own in the set.
-    pub fn is_meld_result(&self) -> bool {
-        self.kind == crate::game_object::ObjectKind::Card
-            && self.key.is_empty()
-            && self.scryfall_id.is_some()
     }
 
     /// The front face of `card` as a row; its back face is registered apart.

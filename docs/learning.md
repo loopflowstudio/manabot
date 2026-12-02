@@ -434,7 +434,10 @@ learning = DampedPolicyLearning(
 Set `teacher=Path(...)` on `SelfPlay` alongside `learning.kickstart`. The
 teacher is admitted against the run's observation space and deck setup,
 independently of the student's width, depth, heads or architecture, and remains
-frozen in eval mode. While kickstarting is active, the teacher supplies
+frozen in eval mode. A teacher trained with a 512-fact limit can read rows from a
+2,048-fact run. [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
+
+While kickstarting is active, the teacher supplies
 `teacher_policy_weight * KL(π_teacher ‖ π_student)` on actor-selected rows.
 A positive teacher value weight also adds the critic loss against the teacher's
 value predictions, scaled by `teacher_value_weight`. The teacher runs under

@@ -397,11 +397,13 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         spent: Default::default(),
         chosen_modes: Vec::new(),
         inline_effects: None,
+        intervening_if: None,
         acquired: None,
     };
     let printed_trig = serde_json::to_value(&triggered).unwrap();
     assert!(printed_trig.get("acquired").is_none());
     assert!(printed_trig.get("ability_set").is_none());
+    assert!(printed_trig.get("intervening_if").is_none());
     triggered.acquired = Some(key);
     assert!(serde_json::to_value(&triggered)
         .unwrap()
@@ -417,6 +419,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
     let printed_pending = serde_json::to_value(&pending).unwrap();
     assert!(printed_pending.get("acquired").is_none());
     assert!(printed_pending.get("ability_set").is_none());
+    assert!(printed_pending.get("intervening_if").is_none());
     pending.acquired = Some(key);
     assert!(serde_json::to_value(&pending)
         .unwrap()

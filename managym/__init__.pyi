@@ -76,7 +76,7 @@ class ObservationLimits:
         stack_objects: int = 32,
         actions: int = 512,
         events: int = 32,
-        facts: int = 512,
+        facts: int = 2048,
         relations: int = 256,
         effects: int = 128,
         effect_details: int = 4096,
@@ -176,6 +176,9 @@ class PoolDefinition(TypedDict):
     key: str | None
     scryfall_id: str | None
     registry_name: str
+    # Native pool rows always include both fields.
+    kind: NotRequired[Literal["card", "back_face", "meld_result", "token", "emblem"]]
+    fixture: NotRequired[bool]
     eligibility: Literal["eligible", "unsupported"]
     reason: str | None
 

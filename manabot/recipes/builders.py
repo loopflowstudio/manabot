@@ -143,6 +143,7 @@ def elemental_self_play() -> SelfPlay:
             max_cards_per_player=60,
             max_permanents_per_player=40,
             max_actions=64,
+            max_facts=512,
             max_focus_objects=2,
             max_events=32,
         ),

@@ -69,6 +69,8 @@ run `uv run python scripts/public_api.py check`, use plain
 (`--allow-break --reason "<why>"` is break-glass only), and hold PRs that remove
 `0.(Y+1).0`-deprecated compatibility graphs to merge together immediately before
 cutting `0.(Y+1).0` ([patch-clean main](docs/development.md#patch-clean-main)).
+For additive output keys on a published `TypedDict`, use `NotRequired` on the
+patch line so existing code can still construct values with the previous keys.
 
 Code dependencies flow `managym.academy` → `managym` and `manabot` → `managym`.
 Academy never imports manabot or Torch; optional bot capabilities are discovered
@@ -166,11 +168,11 @@ it.
 - Etude report curves average runs within a job. For a per-seed readout,
   select that seed's fixed checkpoint seatings in its own panel and declare
   `Seating(seeds="one")`; otherwise other seeds can make the curve a gap.
-- Exploratory runs (calibration, throughput, capacity, pilots) need no
-  prediction, protocol or review; the report ends them. Findings (cited claims
-  about a method or playing strength) open their report with one committed
-  paragraph before scoring: question, numeric prediction, refuting result and
-  cost cap. When unsure, treat a run as exploratory.
+- Every experiment publishes its report in a PR for human review and lands
+  it on `main` through `deliver`. Exploratory runs need no prediction or
+  protocol. For a finding about a method or playing strength, commit the
+  report's opening paragraph before scoring. Give the question, numeric
+  prediction, refuting result and cost cap. When unsure, treat a run as exploratory.
 - The freeze is the commit and Etude run ID. Changes keeping the question
   (capacity, crash fix, device, retry) are dated lines in the report, never new
   protocol versions. Record the launcher's cost once; never reconstruct bills,
@@ -491,7 +493,12 @@ change already touches it; do not rewrite a module only for style. Rust in
   file, then rename); overwriting a mapped extension in place can trigger macOS
   code-signature termination on subsequent imports.
 - Format all Rust workspace members with `cargo fmt --manifest-path managym/Cargo.toml --all`;
-  formatting only the root package does not format the `state` and `cards` crates.
+  formatting only the root package skips workspace members (`src`, `state`,
+  `cards`, `tests/support`).
+- Keep the top crate's `lib` definition inline in `managym/Cargo.toml`.
+  Maturin prunes a `[lib]` table during source distribution assembly when the
+  staged Python package and Rust crate share a directory. Check that Cargo
+  still selects `extension.rs` from the unpacked archive.
 - Inspect a bot in the browser: `./scripts/play` (installs locked local dependencies,
   starts backend + frontend, and stops both on Ctrl-C).
 
@@ -652,6 +659,10 @@ admission. Admission-rejection fixtures must mark the config as submitted
   `cargo nextest run --profile ci`, which terminates any test after 5 minutes.
   Limit nextest builds with `CARGO_BUILD_JOBS=2`, and tests with
   `--test-threads 2`; nextest `-j` aliases test threads, not build jobs.
+  While editing cards, use `cargo check --manifest-path managym/Cargo.toml -p
+  managym-cards`. Run the affected card test roots together with
+  `CARGO_BUILD_JOBS=2`, adding directed rules tests for engine or state
+  changes. CI runs the full suite. [Card test roots](managym/cards/tests/cards/README.md)
   `cargo test --release` alone is not enough: the engine guards its invariants
   with `debug_assert!`, which compiles out of release entirely, so a test can
   pass green in release and still fail CI. `create_token` is the live example —
@@ -676,9 +687,12 @@ Each card is one function in the set file of its first printing under
 are `lea.*`), returning the engine's own `CardDefinition` written in its rules
 types (`Effect`, `Ability`, `StaticAbility`, `AdditionalCost`, `TargetSpec`,
 `TriggerCondition`, …), which live in the `managym-state` crate
-(`managym/state/`) and are re-exported as `managym::state`. The engine reaches
-the sets only through `managym_cards::catalog()` and `token_catalog()`. Keywords are `Keyword`
-variants held in a `Keywords` set (`Keywords::of(&[Keyword::Flying])`);
+(`managym/state/`) and are re-exported as `managym::state`. Set crates compile the first-printing
+files in place. `managym-cards` collects their definitions and exports
+`managym_card_sets() -> CardSets`. The engine's `ContentPack` uses this
+provider for cards, tokens, emblems, meld results and printing lookups. The thin top crate (`managym`,
+`managym/extension.rs`) links `managym-engine` and `managym-cards`.
+Keywords are `Keyword` variants held in a `Keywords` set (`Keywords::of(&[Keyword::Flying])`);
 counters are `CounterKind` entries stored sparsely on the permanent.
 That value is the only card representation: there is no authoring language,
 compiler, IR or card JSON. What cards and tokens share (name, cost, types,
@@ -698,20 +712,21 @@ replays each recorded offer and checks its label before writing the new digests.
 
 Tokens are not cards (CR 108.2, 111.1). Each is a `TokenDefinition` (`key`,
 an optional `scryfall_id` and `printed`) in `managym/cards/src/tokens.rs`,
-listed in its `tokens()` and reached through `managym_cards::token_catalog()`,
-keyed `token.<name>`. Effects create tokens by key (`Effect::create_tokens("token.spirit", 1)`),
+listed in its `tokens()` and registered by `ContentPack` under keys of the
+form `token.<name>`. Effects create tokens by key (`Effect::create_tokens("token.spirit", 1)`),
 never by printed name, so two tokens may share a name (a plain 1/1 Spirit
 beside TLA's `token.spirit`); give each its own descriptive key. A definition's
 identity is its key, never its printed name: a deck entry names the one
 eligible card of that name whatever tokens share it, and the learning catalog
-binds manifest rows by key (`catalog_tokens()["keys"]`), by name only for the
-keyless back faces and fixtures. A token's
+binds manifest rows by key (`catalog_tokens()["keys"]`), using names for rows
+with no key. A token's
 `scryfall_id` is the id of its first token printing, or `None` only for a token
 with no printing (Lita's Zeppelin). Deck admission, the world pool and card
-support never accept a token. The engine registers every card face and token
-as an `ObjectDefinition` (one `CardDefId` row: identity, `printed` and token
-status); token status is never a printed characteristic, so it lives only on
-that row and on game objects, and copy effects copy `printed`, never status.
+support never accept a token. Each catalog row has an `ObjectDefinition`
+with identity, `printed` and runtime object kind, plus a `DefinitionKind`
+and `fixture` flag recorded by `ContentPack` at registration. Read the
+catalog classification from those fields. Copy effects copy `printed`,
+which excludes identity and object kind.
 The cards crate's `tests/cards/scryfall.rs`
 checks id shape, uniqueness and token keys offline; `tests/cards/check_scryfall.py`
 checks names, sets and token printings online, never in CI, and skips tokens
@@ -758,8 +773,8 @@ Retained `Decklist` records include the diagnostics of their original admission.
 For explicit current-world re-admission, parse `Decklist(record.source,
 record.filename)` before admitting; passing the retained record keeps its old
 issues. Preserve the original record and source bytes as evidence.
-Defined non-token cards are supported for deck entry; tokens, rules fixtures
-and unknown cards are rejected. Restrict to a set with `world::set_cards` /
+Deck entry requires a registered `DefinitionKind::Card` with `fixture == false`.
+Restrict to a set with `world::set_cards` /
 `managym.set_cards`, never with per-pack membership lists. Tests never qualify
 or gate a card. Jack Heart clarified on 2026-11-03 that known rules bugs must
 not block previously playable cards from play; track those defects as bug
@@ -774,10 +789,13 @@ minima. Ordinary rules moves update facts through the engine hooks. Viewer-knowl
 or mana caches. Keep long printed text in
 a local `text_box` binding so rustfmt can format the definition.
 The default pack registers every definition in name order (`cards/content_pack.rs`).
-Card tests mirror the set files: `managym/cards/tests/cards/<set>.rs`, one module
-per set under the single `tests/cards.rs` target of the cards crate (the engine is
-its dev-dependency). Both test targets mount the engine's `tests/support/` (`game.rs` builds, `play.rs` acts, `inspect.rs` reads), each
-primitive defined once. `five_color_setup` decks hold four copies of each listed
+Card tests in `managym/cards/tests/cards/<set>.rs` run under the root named
+for the set's crate. Card and rules tests share `managym-test-support`, which
+depends only on the engine. In `managym/tests/support/`, `game.rs` builds
+scenarios, `play.rs` drives them, `inspect.rs` reads them and `cards.rs`
+holds shared card assertions. [Card rebuild measurements](docs/benchmarks/card-rebuild.md)
+
+`five_color_setup` decks hold four copies of each listed
 name; a fifth `force_permanent_on_battlefield` of that name returns an existing
 copy, so list another card when a test needs more. `inspect::keywords` reads
 the layered characteristics, including static grants. `force_permanent_on_battlefield` places

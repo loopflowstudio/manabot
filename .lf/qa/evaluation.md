@@ -257,3 +257,16 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   5 and 30 minutes (2026-11-29). Add
   `faulthandler.dump_traceback_later(300, exit=True)` to the driver so a stall
   shows its stack instead of hanging.
+- Mixed row budgets (a new checkpoint against one written with smaller
+  `max_facts`, MTG-584): drive `manabot.eval.vector.play_pairings` with two
+  local `CheckpointRef`s (`ArtifactRef(uri=path.as_uri(), sha256=file_sha256(path),
+  size_bytes=...)`), `PolicyCache(load_with_precision)`, a `DeckMatchup` of
+  the checkpoints' decks with `matchup_mode="cross"` and `games=4` (cross deals
+  have four legs; other counts fail `a pairing requires two players and every
+  declared leg`). `read_trace` of each arena `candidate__opponent.jsonl` shows
+  `observation_hypers.max_facts`: the mixed deal at the larger budget, the old
+  checkpoint against `heuristic` at its own. On TLA trophy pools pair the
+  smoke checkpoint with the `tla-v2` teacher (`playable("train")`, `deck(pool)`);
+  two deals took about 2.7 min on CPU. `manabot sim` with the two checkpoints
+  in either seat order is the scalar check (authored-deck files written from
+  `managym.authored_deck_setup`).

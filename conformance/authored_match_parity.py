@@ -659,6 +659,7 @@ def _source_manifest() -> dict[str, Any]:
         "manabot/semantic/decision_contract.py",
         "managym/Cargo.lock",
         "managym/Cargo.toml",
+        "managym/extension.rs",
         "managym/state/Cargo.toml",
         "managym/cards/Cargo.toml",
         "managym/decision.py",
@@ -668,8 +669,16 @@ def _source_manifest() -> dict[str, Any]:
     }
     paths.update(
         path.relative_to(ROOT).as_posix()
-        for directory in ("managym/src", "managym/state/src", "managym/cards/src")
-        for path in (ROOT / directory).rglob("*.rs")
+        for directory in (
+            "managym/src",
+            "managym/state/src",
+            "managym/cards/src",
+            "managym/cards/sets",
+            "managym/cards/shared",
+            "managym/cards/tokens",
+        )
+        for path in (ROOT / directory).rglob("*")
+        if path.suffix == ".rs" or path.name == "Cargo.toml"
     )
     files = [
         {"path": path, "sha256": _sha256((ROOT / path).read_bytes())}

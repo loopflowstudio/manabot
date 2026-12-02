@@ -177,3 +177,29 @@ def test_full_source_checks_later_results_and_selects_final_winning_build(
     first = build_corpus(path, source, target=1)
     assert first.selection == "first-observed-trophies-v1"
     assert [t.event_id for t in first.trophies] == ["extra-win"]
+
+
+def test_build_corpus_accepts_fdn_expansion(tmp_path: Path) -> None:
+    rows = [
+        {
+            "expansion": "FDN",
+            "event_type": "PremierDraft",
+            "draft_id": "fdn-a",
+            "draft_time": "2024-11-18",
+            "game_time": f"2024-11-19 00:0{n}:00",
+            "build_index": "0",
+            "match_number": str(n),
+            "game_number": "1",
+            "won": "True",
+            "deck_Plains": "17",
+            "deck_Llanowar Elves": "4",
+            "sideboard_Island": "1",
+        }
+        for n in range(1, 8)
+    ]
+    path, source = _source(tmp_path, rows)
+    corpus = build_corpus(path, source, target=None, expansion="FDN")
+    assert len(corpus.eligible) == 1
+    assert corpus.eligible[0].deck is not None
+    assert corpus.eligible[0].deck.main == {"Plains": 17, "Llanowar Elves": 4}
+    assert corpus.eligible[0].deck.sideboard == {"Island": 1}
