@@ -99,6 +99,23 @@ effect), CR 603.4 (intervening if), CR 704.4.
   `KeyError`. Release tome/ogre pair: 16 Tomes 2.1–2.2× Ogre, unchanged
   ([report](report.md#mtg-611-pass-9-state-check-cost)).
 
+- Pass 10 (845ece107): discard completion shares `discard_candidates`;
+  RemoveCounters picks wait on `EffectFrame.removing` and commit as one
+  CounterChange batch (stop mode is `RemoveCounters { up_to: 0 }`, label
+  "Decline"); `add_produced_mana` checks state triggers for fixed, chosen
+  and triggered output; `IdlePlacements` in stabilization draws a repeating
+  idle placement (CR 104.4b); `functions_from_graveyard` gates graveyard
+  eligibility and `match_trigger_wrappers` consumes `InGraveyard`;
+  `exile_stack` owns the CR 725.1a discard of waiting triggers and calls
+  `release_spell_copies`; immediate move path simplified, formatting-only
+  hunks reverted. Debug: rules_tests 290/290, engine lib 599/599, card roots
+  a_c/fdn/fra/m/observability + tla counter/discard/mana 502/502, authored
+  match, state hash and semantic conformance 34/34. Findings: a watcher
+  whose state still holds after it resolves retriggers forever, so fixtures
+  must falsify it; constructed positions offer single-target choices.
+  Deferred: tome/ogre release bench with the mana check (no release build
+  here) and Python checks that read the stop-mode tokens (need a rebuild).
+
 ## Concept review 3 (`scratch/concept-review.html`, reviewed `df06ef862`)
 
 Reviews 1–2 are settled by passes 4–9. Review 3 kept the stack lifetime,
@@ -109,37 +126,6 @@ finding is queued below. Review questions 1–2 are unanswered; headless, the
 recommended "yes" is taken (questions.md MTG-611 #6).
 
 ## Remaining passes
-
-**Pass 10 — finish every rules action as one action.** Delivers:
-1. Discard: `decision.rs::execute_decision_action` completion uses the same
-   eligible-card iterator as the offer builder and `Effect::Discard` (repro:
-   Cat token returned to hand, discard two with one Forest → empty
-   non-terminal action space).
-2. Mabel (`Effect::RemoveCounters` modal): retain chosen quantities, remove
-   them in one event when selection ends (as DistributeCounters `placed`);
-   fixed removal (Dark Depths) stays immediate. Repro: two page counters,
-   exactly-one watcher; life must end 20.
-3. Mana abilities: state check at the shared production boundary
-   (`mana.rs::produce_tap`, chosen output, triggered mana) before payment
-   continues (repro: Forest + Llanowar Elves auto-pay, `UnspentManaAtLeast(1)`
-   watcher → life 21). Repeat inside a resolution payment; keep Sunbaked
-   Canyon timing, restricted-mana order, manual spend, payment receipt.
-4. Mandatory placement loop: `flush_triggers`/`stabilize_before_priority`
-   repeating a targetless mandatory state trigger returns the CR 104.4b draw
-   (repro: Sol Ring empty-hand trigger with a required creature target);
-   once-per-turn variant ends placement and resumes priority.
-5. Zone rule through nested wrappers: `build_trigger_index`,
-   `firing_state_triggers` and `graveyard_triggers` take eligibility from
-   `trigger_condition_zones`; matching consumes each wrapper. Test
-   `OnceEachTurn(InGraveyard(..))` and the reverse order.
-6. `resolution.rs::exile_stack` (Time Stop, Sundial) reconciles spell
-   copiable LKI and dropped waiting triggers after the bulk removal, as one
-   action.
-7. Simplify the immediate move path (`move_object_with_entry`,
-   `complete_immediate_batch`): proposal correspondence stays in the bulk
-   owner; keep the stale-first-proposal regression. Drop formatting-only
-   hunks (autotapper, heuristic, unrelated card tests).
-Teaches whether mana-boundary checks move the tome/ogre bench.
 
 **Pass 11 — hidden picks and projections.**
 1. Retained selections in sampled forks: extend
