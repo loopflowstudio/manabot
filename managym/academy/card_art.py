@@ -42,8 +42,8 @@ def printings() -> dict[str, str]:
     """Scryfall id by name slug; back faces and unprinted tokens have none."""
     rows = managym.content_pool(managym.WORLD_SETUP)["definitions"]
     result: dict[str, str] = {}
-    # Supported cards precede token rows for a shared printed name.
-    for row in sorted(rows, key=lambda row: row["eligibility"] != "supported"):
+    # Front faces take priority when cards and tokens share a printed name.
+    for row in sorted(rows, key=lambda row: row["kind"] != "card"):
         if row.get("scryfall_id"):
             result.setdefault(art_slug(row["registry_name"]), row["scryfall_id"])
     return result
