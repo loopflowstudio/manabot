@@ -980,6 +980,24 @@ fn odric_counts_each_listed_keyword_once_among_your_creatures() {
     );
 }
 
+#[test]
+fn odric_counts_hexproof_from_a_quality_as_hexproof_once() {
+    let odric_beside = |knights: &[&str]| {
+        let mut s = five_color_setup(&["Odric, Blood-Cursed", "Knight of Grace", "Knight of Malice"]);
+        for knight in knights {
+            s.force_permanent_on_battlefield(0, knight);
+        }
+        crate::support::play::enter_and_settle(&mut s, "Odric, Blood-Cursed");
+        blood_count(&s, 0)
+    };
+    assert_eq!(odric_beside(&["Knight of Grace"]), 2, "first strike, hexproof");
+    assert_eq!(
+        odric_beside(&["Knight of Grace", "Knight of Malice"]),
+        2,
+        "two qualities are one hexproof"
+    );
+}
+
 /// Player 0's upkeep after the next turn, its triggers resolved.
 fn next_upkeep(s: &mut Scenario) {
     s.advance_to_active_step(1, StepKind::Main);

@@ -122,6 +122,30 @@ fn empty_details() -> Arc<CharacteristicDetails> {
     Arc::clone(EMPTY.get_or_init(|| Arc::new(CharacteristicDetails::default())))
 }
 
+/// How many of the `listed` keyword abilities are among `found`, each counted
+/// once ("the number of abilities from among ..."). Hexproof from a quality
+/// is a variant of hexproof (CR 702.11), so `qualified_hexproof` supplies
+/// hexproof however many qualities there are.
+pub(super) fn listed_keywords_found(
+    listed: Keywords,
+    found: Keywords,
+    qualified_hexproof: bool,
+) -> i32 {
+    let found = if qualified_hexproof {
+        found.union(Keywords::of(&[Keyword::Hexproof]))
+    } else {
+        found
+    };
+    listed.iter().filter(|&keyword| found.has(keyword)).count() as i32
+}
+
+/// Whether one of `abilities` is a hexproof from a quality.
+pub(super) fn has_qualified_hexproof<'a>(abilities: impl IntoIterator<Item = &'a StaticAbility>) -> bool {
+    abilities
+        .into_iter()
+        .any(|ability| matches!(ability, StaticAbility::HexproofFrom(_)))
+}
+
 /// A battlefield permanent's characteristics with every static ability and
 /// continuous-effect record applied (CR 613). A permanent that has left the
 /// battlefield reads as the default: nameless, typeless, 0/0, no abilities.

@@ -389,13 +389,21 @@ impl Game {
                 .collect::<std::collections::BTreeSet<_>>()
                 .len() as i32,
             EffectValue::DistinctKeywords { of, listed } => {
-                let found = self
-                    .selected_permanents(of, frame)
-                    .into_iter()
-                    .fold(crate::state::card::Keywords::default(), |found, id| {
-                        found.union(self.with_layer_view(id, |view| view.keywords))
-                    });
-                listed.iter().filter(|&keyword| found.has(keyword)).count() as i32
+                let (found, qualified) = self.selected_permanents(of, frame).into_iter().fold(
+                    (crate::state::card::Keywords::default(), false),
+                    |(found, qualified), id| {
+                        self.with_layer_view(id, |view| {
+                            (
+                                found.union(view.keywords),
+                                qualified
+                                    || super::statics::has_qualified_hexproof(
+                                        &view.static_abilities,
+                                    ),
+                            )
+                        })
+                    },
+                );
+                super::statics::listed_keywords_found(*listed, found, qualified)
             }
             EffectValue::LifeTotal(who)
             | EffectValue::LifeGainedThisTurn(who)

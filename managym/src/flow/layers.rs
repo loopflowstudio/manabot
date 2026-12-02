@@ -485,7 +485,7 @@ impl ReadSet {
             EffectValue::CardsInHand => self.read_hand_size(),
             EffectValue::DistinctManaValues { of } => self.selector(of),
             EffectValue::DistinctKeywords { of, .. } => {
-                self.fields |= KEYWORDS;
+                self.fields |= KEYWORDS | ABILITIES;
                 self.selector(of);
             }
             EffectValue::LifeTotal(_)
@@ -2280,10 +2280,14 @@ impl Eval<'_, '_, '_> {
             }
             EffectValue::DistinctKeywords { of, listed } => {
                 let mut found = Keywords::default();
+                let mut qualified = false;
                 self.for_each_selected_permanent(of, source, |id| {
                     found = found.union(self.view(id).keywords);
+                    qualified |= super::statics::has_qualified_hexproof(
+                        self.statics(id).iter().map(|entry| &entry.ability),
+                    );
                 });
-                listed.iter().filter(|&keyword| found.has(keyword)).count() as i32
+                super::statics::listed_keywords_found(*listed, found, qualified)
             }
             EffectValue::GreatestPowerYouControl { predicate } => controlled()
                 .filter(|&id| {
