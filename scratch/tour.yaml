@@ -1,4 +1,4 @@
-at: 3fa73e90c266c1f2098bcf95d1403b112adb9864
+at: dbb61e7fb42e34fd08869aef2c381481780fcdac
 first:
   - path: scratch/report.md
     why: Coverage totals, first runs, and verified fixes
@@ -8,6 +8,24 @@ first:
     why: Previous-turn casts and physical orientation in policy inputs
   - path: managym/tests/fixtures/cr_examples.jsonl
     why: Every example's classification and registered scenario
+  - path: managym/README.md
+    why: Entry choices, the extra type, and attached abilities
+  - path: managym/state/src/card.rs
+    why: Chosen source qualities and creature counts
+  - path: managym/src/flow/layers.rs
+    why: Bind chosen protection and read current attachments
+  - path: managym/src/flow/zones.rs
+    why: Install the type effect before the entry event
+  - path: managym/src/agent/observation_encoder.rs
+    why: Chosen opponents reach viewer-relative policy facts
+  - path: managym/cards/tests/cards/pls.rs
+    why: Each Voice token chooses independently after creation replacements
+  - path: managym/cards/tests/cards/bng.rs
+    why: Arbiter's enchantment type triggers on entry
+  - path: managym/cards/tests/cards/khm.rs
+    why: Rune and Hammer through a second equip
+  - path: managym/cards/tests/cards/ice.rs
+    why: Lost Order's characteristic-defining stats across zones
   - path: managym/state/src/game_object.rs
     why: Copiable values, physical faces, and mana value
   - path: managym/src/flow/turn.rs
@@ -18,8 +36,6 @@ first:
     why: Rules vocabulary for transforms, copying, and linked targets
   - path: managym/src/flow/proposed_event.rs
     why: Order, apply, and reevaluate chained entry replacements
-  - path: managym/src/flow/zones.rs
-    why: Commit entry and transformation with the correct orientation
   - path: managym/src/flow/triggers.rs
     why: Match transformations and check linked targets
   - path: managym/src/flow/resolution.rs
