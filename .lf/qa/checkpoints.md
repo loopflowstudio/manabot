@@ -79,3 +79,24 @@ Read when the change touches checkpoint loading, input readings or files an earl
   `node_modules`, `npm i playwright@1.61.1` in `.runs/<dir>/pw` uses the cached
   Chromium. Random clicks on `action-option` stall at the attack draft
   (decision group); screenshot `/?game=<id>` to read the position instead.
+- Architecture flags with a legacy path (`ModelConfig.explicit_joins`): a
+  fresh `local.py` run writes the new architecture; write the legacy one on
+  the branch with a `.runs/` copy of `local.py` that `model_copy`s the model
+  with the flag off (its `architecture` metadata omits the field, as main's
+  does). The same copy with `pretrained=<path>` from an environment variable
+  covers warm starts: legacy into a fresh-default recipe must refuse with
+  `pretrained model settings differ … (explicit_joins: False -> True)`;
+  legacy into legacy and fresh into fresh must train. The v11 pinned pilot
+  is no warm-start source for `local.py`: it refuses first on
+  `max_permanents_per_player`. Torch ↔ MLX on real positions: load the same
+  file with `load_checkpoint` and `resolve("mlx", precision="float32")
+  .load_policy`, encode each live observation with
+  `encode_observation_batch([obs], space.layout, space.config.action_overflow)`,
+  and compare `evaluate_observation` with `mlx.evaluate_probabilities(
+  mlx.prepare(batch, inference=True))` (MTG-609: 497 decisions, 6e-8).
+  Count `obs.continuation` frames (`asks`, `parent`, `reads_own_program`)
+  to show the games reached the path under test.
+- `managym academy replay` refuses a game recorded by another card digest
+  (`replay.rejected`, "record cards differ … Open it with managym 0.3.0"). It
+  is a returning-user check only when the branch changes card definitions;
+  otherwise replay games recorded by this checkout's `local.py`.
