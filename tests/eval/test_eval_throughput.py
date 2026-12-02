@@ -36,6 +36,26 @@ def test_scheduled_match_keeps_its_key_across_worker_transports(
     assert Match.model_validate_json(match.model_dump_json()).key == expected.key
 
 
+def test_throughput_environment_hashes_its_callback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    digest = "a" * 64
+    standing = tla_trophy_deals.trophy_environment(digest)
+    throughput = eval_throughput.throughput_environment(digest, "float32")
+    callback = Path(eval_throughput.__file__).resolve()
+    read_bytes = Path.read_bytes
+
+    def edited_callback(path: Path) -> bytes:
+        original = read_bytes(path)
+        return original + b"\n# Edited callback\n" if path == callback else original
+
+    monkeypatch.setattr(Path, "read_bytes", edited_callback)
+    assert tla_trophy_deals.trophy_environment(digest) == standing
+    edited = eval_throughput.throughput_environment(digest, "float32")
+    assert edited.files != throughput.files
+    assert edited.identity != throughput.identity
+
+
 def test_managed_reports_fold_waves_by_worker(tmp_path: Path) -> None:
     folder = tmp_path / "workers"
     folder.mkdir()
@@ -112,7 +132,9 @@ def test_managed_sweep_routes_and_restores_overrides_on_failure(
     @contextmanager
     def failed_run(environment: Environment, **kwargs: object) -> Iterator[None]:
         assert environment.name == eval_throughput.ARENA
-        assert environment.files == tla_trophy_deals.trophy_environment("a" * 64).files
+        assert environment == eval_throughput.throughput_environment(
+            "a" * 64, "float32"
+        )
         assert os.environ[slots_key] == "8"
         assert os.environ[replay_key] == "1"
         assert os.environ.get("MANABOT_EVAL_DEVICE") == device

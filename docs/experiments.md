@@ -404,8 +404,8 @@ names (`{version}-{preset}-{name}-equal-updates-deal-1` through `-deal-160`,
 with `equal-time` for the other family), so each candidate checkpoint's score
 is pooled across its paired controls. Etude's report
 draws that pooled score without an interval when a checkpoint meets more than
-one control, so read the promotion interval from the stored evaluation records
-(paired plays pooled across the controls) until Etude draws it. Each family
+one control. For a promotion finding, use the complete endpoint deals below
+and keep all four legs together when estimating uncertainty. Each family
 carries one fixed tag (`{version}-{preset}-{name}-equal-time` and so on). The
 equal-time tournament name identifies the control pin. The checkpoint records
 and cohort pins give the updates and training times. The evaluator declares
@@ -481,19 +481,18 @@ from one Etude job and policy role.
   class (2-slot Colab L4) with matching process packing. If those conditions
   differ, mark the equal-time result void in the experiment's written report.
   Etude still plots the scheduled comparisons.
-- **Scoring receipts.** For each seed's overlap endpoint, take the exact match
-  keys for the candidate checkpoint, its control pins and scheduled deals.
-  Read `MatchRecord.execution` on the completed records supplying those scores
-  in the trial's evaluator environment, including matches reused across
-  tournament families. `etude.eval.tournament.stored_runs` reads the match
-  records across the trial's evaluation runs. Record the backend and device,
-  the precision declared in the match config (`float32` when omitted), and the
-  achieved versus scheduled deal coverage for each pair. A strength finding
-  uses one known backend/device target or cites a parity check covering the
-  targets and compared policies.
-  Treat scores that mix targets without that check, or have missing backend or
-  device receipts, as diagnostic. Check both the equal-time and equal-update
-  endpoints before using their scores in a finding.
+- **Endpoint results.** Use `endpoint_results()` for the score, deal coverage
+  and execution receipts per candidate seed and control pin. It uses Etude's
+  supplying run for each match, including matches reused across tournament
+  families. A delivered match contributes to the score only when all four
+  crossed legs have valid scores. The curves in the Etude page show progress
+  and can include scores from incomplete deals. Record `scheduled`,
+  `delivered` and `complete` for each pair. For each scored deal, report the
+  backend and device from `deal.execution` and the precision from
+  `deal.match.config` (`float32` when omitted). A strength finding uses one
+  known backend/device target or cites a parity check covering the targets and
+  compared policies. Treat mixed targets without that check, or missing
+  backend or device receipts, as diagnostic.
 - **Guards.** Verification claims require every guard to hold.
   - `numerical/rejected_steps == 0` and `numerical/nonfinite_count == 0` over
     the full run.
@@ -513,6 +512,66 @@ from one Etude job and policy role.
     `behavior_log_ratio_selected_abs_max` below the `0.2` clip bound and report
     all-action `behavior_log_ratio_abs_max` and `behavior_log_ratio_abs_mean`
     beside the ledger's reference range.
+
+#### Read and recover endpoint deals
+
+From the trial's recorded scoring revision, read both endpoint families with
+`uv run --extra artifacts --extra evaluation python`. Use a run store that
+contains the trial's training and evaluation records. For an R2 source, run
+the interpreter with the same credentials as Etude.
+
+```python
+from pathlib import Path
+
+from etude.experiment import observe
+
+from experiments.tla_trial_template import COMPARISON, NAME, PRESET
+from manabot.eval.tla_control import endpoint_results
+
+source = Path("path/to/runs")
+state = observe(source, "tla_trial_template")
+endpoints = {}
+for family in ("equal-time", "equal-updates"):
+    endpoints[family] = endpoint_results(
+        state, name=NAME, preset=PRESET, version=COMPARISON,
+        family=family, source=source,
+    )
+    for pair in endpoints[family]:
+        print(family, pair.candidate.key, pair.control.name,
+              pair.complete, pair.delivered, pair.scheduled, pair.score)
+```
+
+A deal with a supplying `run` and no `score` has incomplete evidence.
+Inspect that run's `plays` rows for `deal.match.key` to see which leg failed.
+Once the cause is resolved, replay the whole deal from the original scoring
+revision using `deal.match`. Its checkpoint pins, corpus positions and seed
+are already set. Verify that `pair.environment` matches the trial's stored
+Etude declaration. Etude's ordinary eval pass skips delivered matches, so
+use an explicit match in a fresh eval run. Set `ETUDE_OUTPUT_DIR` to an
+existing directory to retain replay diagnostics.
+
+```python
+from etude.eval.tournament import evaluating
+
+from manabot.eval.tla_trophy_deals import play_batch
+
+pair, deal = next(
+    (pair, deal)
+    for pair in endpoints["equal-time"]
+    for deal in pair.deals
+    if deal.run is not None and deal.score is None
+)
+with evaluating(
+    pair.environment, experiment=state.experiment, matches=[deal.match],
+    directory=source, run="endpoint-recovery-01",
+) as recovery:
+    recovery.play_batch(play_batch)
+```
+
+For an R2 store, use a local `directory` and pass the writable archive as
+`storages=(storage_from_uri(source),)` using `etude.storage.storage_from_uri`.
+The original partial delivery remains available. Reread the endpoint to
+confirm the new supplying run and that all four legs now score.
 
 ### Promotion, top-up, and pruning
 

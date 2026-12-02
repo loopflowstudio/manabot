@@ -19,7 +19,7 @@ import time
 from uuid import uuid4
 
 from etude.checkpoints import CheckpointRef
-from etude.eval.records import Match, checkpoint_player
+from etude.eval.records import Environment, Match, checkpoint_player
 from etude.eval.resources import detect_accelerator
 from etude.eval.result import Emit, Result, Tables
 from etude.eval.tournament import evaluating
@@ -47,7 +47,7 @@ from manabot.eval.tla_trophy_deals import (
     Deal,
     held_out_deal,
     held_out_pairing,
-    trophy_environment,
+    scoring_sources,
     trophy_heuristic,
 )
 from manabot.eval.vector import REPLAY_WORKERS, VECTOR_SLOTS
@@ -59,11 +59,13 @@ from manabot.eval.workers import (
 )
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
+from manabot.infra.provenance import source_bundle_sha256
 from manabot.policy.checkpoint import read_container
 from manabot.policy.prepare import Prepared
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path, read_pools
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
+import managym
 
 ARENA = "eval-throughput"
 RANDOM_SEED = 1
@@ -221,6 +223,19 @@ def select_managed_device(device: EvalTarget | None) -> EvalTarget:
     return select_device(device, etude_device=lane)
 
 
+def throughput_environment(corpus_sha256: str, precision: EvalPrecision) -> Environment:
+    return Environment(
+        name=ARENA,
+        files=source_bundle_sha256([*scoring_sources(), Path(__file__).resolve()]),
+        config={
+            "pools": corpus_sha256,
+            "heuristic_version": HEURISTIC_VERSION,
+            "card_digest": managym.world_identity()["card_digest"],
+            "precision": precision,
+        },
+    )
+
+
 def run_managed(
     matches: Sequence[Match],
     out: Path,
@@ -233,9 +248,8 @@ def run_managed(
     # Spawned workers import the callback by name even when this CLI is __main__.
     from experiments.eval_throughput import play_sweep
 
-    scoring = trophy_environment(verified_corpus_sha256(len(matches)))
-    environment = scoring.model_copy(
-        update={"name": ARENA, "config": {**scoring.config, "precision": precision}}
+    environment = throughput_environment(
+        verified_corpus_sha256(len(matches)), precision
     )
     overrides = {
         SLOTS_ENV: str(slots),

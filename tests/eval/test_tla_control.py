@@ -9,6 +9,7 @@ from pathlib import Path
 
 from etude.checkpoints import CheckpointRecord, PolicyKey
 from etude.controller.experiment import Experiment
+from etude.eval.query import statsdb
 from etude.eval.records import (
     Benchmark,
     CheckpointPlayer,
@@ -1167,6 +1168,201 @@ def trial_records(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(tla_control, "DEALS", 2)
     monkeypatch.setattr(tla_control, "ENDPOINT_DEALS", 4)
     return directory
+
+
+def endpoint_deal_result(
+    scores: tuple[float | None, ...], *, device: str = "cpu"
+) -> Result:
+    return Result(
+        tables={
+            "plays": [
+                {
+                    "seat": seat,
+                    "game": leg,
+                    "score": 1 - score if seat == 1 and score is not None else score,
+                    "valid": score is not None,
+                    "failure": "timeout" if score is None else None,
+                }
+                for leg, score in enumerate(scores)
+                for seat in (0, 1)
+            ]
+        },
+        execution={"backend": "torch", "device": device},
+    )
+
+
+def test_endpoint_readout_counts_complete_deals_after_same_target_continuation(
+    trial_records: Path,
+) -> None:
+    control = cohort(COMPARISON).medium[0]
+    parent = candidate(control, end=200)
+    record_candidate(trial_records, parent, MEDIUM, (100, 200))
+    (stored,) = read_all(trial_records, EXPERIMENT)
+    assert stored.file is not None
+    child = candidate(control, job=f"{NAME}-continued")
+    record_candidate(
+        trial_records,
+        child,
+        MEDIUM,
+        (300, 400),
+        continues=Continuation(
+            parent=stored.file.source_key, clock="updates", value=200
+        ),
+    )
+    state = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
+    jobs = tla_control.control_evaluations(
+        state, name=NAME, preset=MEDIUM, version=COMPARISON
+    )
+    equal_time = family_jobs(jobs, "equal-time")
+    left, right = tla_control.endpoint_results(
+        state, name=NAME, preset=MEDIUM, version=COMPARISON, source=trial_records
+    )
+    assert all(
+        (pair.scheduled, pair.delivered, pair.complete, pair.score) == (4, 0, 0, None)
+        for pair in (left, right)
+    )
+    for pair in (left, right):
+        assert pair.candidate.key.endswith(f"{child.name}/checkpoints/u400.safetensors")
+        assert pair.candidate.policy is not None
+        assert pair.candidate.policy.seed == parent.seed
+        exact_keys = {
+            item.match.key
+            for job in equal_time
+            for item in schedule(job, state).schedule()
+            if item.checkpoint == pair.candidate.key
+            and item.match.players[1] == pair.control
+        }
+        assert {deal.match.key for deal in pair.deals} == exact_keys
+
+    loss = left.deals[0].match
+    partial = right.deals[0].match
+    for name, match, result in (
+        ("original-cpu", loss, endpoint_deal_result((0, 0, 0, 0))),
+        ("continued-cpu", partial, endpoint_deal_result((1, 1, 1, None))),
+    ):
+        with evaluating(
+            left.environment,
+            experiment=EXPERIMENT,
+            matches=[match],
+            directory=trial_records,
+            run=name,
+        ) as active:
+            active.store(match, result)
+
+    first, second = tla_control.endpoint_results(
+        state, name=NAME, preset=MEDIUM, version=COMPARISON, source=trial_records
+    )
+    assert (first.scheduled, first.delivered, first.complete, first.score) == (
+        4,
+        1,
+        1,
+        0,
+    )
+    assert (second.scheduled, second.delivered, second.complete, second.score) == (
+        4,
+        1,
+        0,
+        None,
+    )
+    assert first.deals[0].execution == {"backend": "torch", "device": "cpu"}
+    assert second.deals[0] == tla_control.EndpointDeal(
+        partial, "continued-cpu", None, None
+    )
+    assert second.deals[1].run is None
+    with statsdb(EXPERIMENT, trial_records) as db:
+        assert db.execute(
+            "select valid, score, failure from plays where match = ? and game = 3 and seat = 0",
+            [partial.key],
+        ).fetchone() == (False, None, "timeout")
+
+    with evaluating(
+        second.environment,
+        experiment=EXPERIMENT,
+        matches=[second.deals[0].match],
+        directory=trial_records,
+        run="recovered-cpu",
+    ) as recovery:
+        recovery.store(partial, endpoint_deal_result((1, 1, 0, 0)))
+    _, recovered = tla_control.endpoint_results(
+        state, name=NAME, preset=MEDIUM, version=COMPARISON, source=trial_records
+    )
+    assert (recovered.delivered, recovered.complete, recovered.score) == (1, 1, 0.5)
+    assert recovered.deals[0].run == "recovered-cpu"
+    assert recovered.deals[0].match.key == partial.key
+
+
+def test_endpoint_readout_uses_deliveries_from_each_target_and_tournament(
+    trial_records: Path,
+) -> None:
+    control = cohort(COMPARISON).medium[0]
+    state = trial_state(candidate(control))
+    jobs = tla_control.control_evaluations(
+        state, name=NAME, preset=MEDIUM, version=COMPARISON
+    )
+    aligned = next(
+        job
+        for job in family_jobs(jobs, "equal-updates")
+        if job.name.endswith(f"{control.run}-u400")
+    )
+    assert isinstance(aligned.tournament, Benchmark)
+    first, second, third, fourth = (
+        item.match for item in schedule(aligned, state).schedule()
+    )
+    environment = aligned.tournament.environment
+    with evaluating(
+        environment,
+        experiment=EXPERIMENT,
+        matches=[first, second],
+        directory=trial_records,
+        run="a-local-cpu",
+    ) as active:
+        active.store(first, endpoint_deal_result((0, 0.5, 0.5, 1)))
+        active.store(second, endpoint_deal_result((0, 0, 0, 0)))
+
+    with evaluating(
+        aligned.tournament,
+        experiment=EXPERIMENT,
+        matches=[second, third],
+        checkpoints=tuple(c.ref for c in aligned.checkpoints),
+        lines=state.lines,
+        directory=trial_records,
+        run=aligned.name,
+    ) as active:
+        active.store(second, endpoint_deal_result((1, 1, 1, 1), device="cuda"))
+        active.store(third, endpoint_deal_result((1, 1, 1, 0), device="cuda"))
+
+    with evaluating(
+        environment.model_copy(update={"files": "b" * 64}),
+        experiment=EXPERIMENT,
+        matches=[fourth],
+        directory=trial_records,
+        run="other-environment",
+    ) as active:
+        active.store(fourth, endpoint_deal_result((1, 1, 1, 1), device="cuda"))
+
+    for family in ("equal-time", "equal-updates"):
+        results = tla_control.endpoint_results(
+            state,
+            name=NAME,
+            preset=MEDIUM,
+            version=COMPARISON,
+            family=family,
+            source=trial_records,
+        )
+        pair = next(
+            pair for pair in results if pair.control.name == first.players[1].name
+        )
+        assert (pair.scheduled, pair.delivered, pair.complete) == (4, 3, 3)
+        assert pair.score == pytest.approx(0.75)
+        deliveries = {deal.match.key: deal for deal in pair.deals}
+        assert deliveries[first.key].execution == {"backend": "torch", "device": "cpu"}
+        for match in (second, third):
+            assert deliveries[match.key].run == aligned.name
+            assert deliveries[match.key].execution == {
+                "backend": "torch",
+                "device": "cuda",
+            }
+        assert deliveries[fourth.key].run is None
 
 
 def store_results(

@@ -52,21 +52,18 @@ Full-run `tla-v3` guard readings on a two-slot Colab L4 are pending.
   - In the from-scratch `l4_ceiling_s2` screen, `w384l8` (`6×64`, `ffn=1536`, `bf16`) trained fastest per update and led `w512l12` on the heuristic at comparable active times. At `u800` it scored `46.1% ± 6.5` against `w160l8@u2000` and `67.2% ± 8.4` against its own `u400`. [L4 scaling report (PR #693)](https://github.com/loopflowstudio/manabot/pull/693)
   - In the kickstarted `g4_kickstart_scale` screen, a second epoch on `w384l8` doubled pre-fade time per update (`205.8` vs `101.7 s/update`). At `u400`, the difference between epoch arms on the same teacher deals was `−10.9 ± 6.5` percentage points (two epochs minus one). The two-epoch arm scored `44.5% ± 5.9` directly against the one-epoch arm. [G4 kickstart report (PR #692)](https://github.com/loopflowstudio/manabot/pull/692)
 - **Retained controls.** The trial template selects the `tla-v2` comparison available at `tla-v3` promotion. Its `MEDIUM` controls trained `w160l8` with two epochs and were scored against the `native-v4` heuristic. Its `LARGE` baseline comes from `tla-v1` (`w160l8`, `native-v3`). Candidate-only trials compare the full recipe against those pins. A future `w384l8` control set needs its own comparison version. [Running a trial](../../docs/experiments.md#running-a-trial)
-- **Extending scored trials.** Evaluate and report from the trial's recorded
-  revision to keep its original environment. For the pinned corpus and
-  catalog, the standing scorer that pairs by verified corpus position has source
-  digest `d74a204f10b90284c31ee9eabc9f24a4b19206824502a7488c1f3e3f16908cc0`
-  and environment identity
-  `d7134ee670e349ce08d183821156168e53200f1386a54187305cca1cb19489b6`.
-  Each completed match records the loaded engine fingerprint and the inference
-  backend and device. The scorer at `72102c221` used source digest
-  `bff047de140c73cdd04e471aeaedb0522e7075053651f0de9099184ca9f6144b`
-  and environment identity
-  `a7cabd3b7ccd43dabcf2b6a8fe3b2601cc01708c48e78e3cfed8f0668481af0b`.
-  At `8ef95c2ef`, the scorer with corpus admission used source digest
-  `6783d69c249ba3ade7decfa929c51394a33685bf2ca8516ee06bef5b0bb64274`
-  and environment identity
-  `be9eb18e11a803ec386b36b65358e3568b4bb2ce702a2ba62a14840a372c8d8d`.
+- **Extending scored trials.** Use the trial's own Etude declaration for its
+  scoring revision and environment. The table records standing scorer digests
+  observed at specific revisions with the pinned corpus and catalog. Each
+  delivered match records the loaded engine fingerprint and inference target.
+
+  | Revision | Scorer source digest | Etude environment identity |
+  | --- | --- | --- |
+  | `19e97a5c0` | `07800e71fea0f57da82c790f124f265acc5d155aae51bd497de66d6a22f3cf2c` | `e56d32a8804110a6d7b3ad048556b053155a24fc438cd6c98c1dc44ac5ee9501` |
+  | `608a6229f` | `d74a204f10b90284c31ee9eabc9f24a4b19206824502a7488c1f3e3f16908cc0` | `d7134ee670e349ce08d183821156168e53200f1386a54187305cca1cb19489b6` |
+  | `72102c221` | `bff047de140c73cdd04e471aeaedb0522e7075053651f0de9099184ca9f6144b` | `a7cabd3b7ccd43dabcf2b6a8fe3b2601cc01708c48e78e3cfed8f0668481af0b` |
+  | `8ef95c2ef` | `6783d69c249ba3ade7decfa929c51394a33685bf2ca8516ee06bef5b0bb64274` | `be9eb18e11a803ec386b36b65358e3568b4bb2ce702a2ba62a14840a372c8d8d` |
+
 - **Previous standing recipe.** The final `tla-v2` training settings are at `5e09a7cc1626b`.
 - **Earlier promotion trial.** The two `MEDIUM` runs, `tla_w384l8_promotion/w384l8-qk@40901` and `tla_w384l8_promotion/w384l8-qk@40902`, were declared at `68810557954e`. The report at `e699c4fc8:experiments/reports/tla_w384l8_promotion.md` records the Colab capacity refusal and the queued runs. If they finish, transcribe their pins into a new comparison version using the [control pin command](../../docs/experiments.md#promotion-top-up-and-pruning). Correction (2026-12-01): that report says scheduled evaluations play in bf16, but the declaration at `68810557954e` schedules `held_out_deal(index)`, whose evaluation precision defaults to `float32`; training uses bf16 on CUDA. Scoring those runs with bf16 inference is a changed evaluation configuration.
 - **Precision by backend:** `recommended_training_precision` selects `bf16` on Torch CUDA and MLX/MPS, and `float32` on Torch CPU and Torch MPS.

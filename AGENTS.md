@@ -1083,6 +1083,11 @@ card support.
 Join results to `seats` on `(run, match, seat)` and to `players` on `player`;
 group native play/draw reports by `game_seat`. Etude's conversion owns the
 historical `player`/`seat` column rename; never rewrite retained tables for it.
+For endpoint scores, Etude's `matches.newest = 1` identifies the supplying
+delivery in the matching `runs.environment`. Join plays and receipts on
+`(run, match)` and count a standing TLA deal only after all four legs score.
+An explicit `evaluating(environment, matches=...)` in a fresh run can replay
+a delivered partial deal under its original match key and environment.
 Every Etude result row names a participant `seat` or a declared `group`; use
 `group: all` for a receipt covering the whole match. `card_plays.game` is the
 native trace's game ID, not its leg index; join evaluator rows to retained card
