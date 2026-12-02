@@ -207,8 +207,10 @@ seeded L4 recipes still cite independent-process measurements from
 ## Rust build capacity (MTG-587, 2026-12-01)
 
 Keep the 16-core, 128 GiB M4 Max as the default for three or more open
-Tasks and stagger heavy builds when they overlap. Target seeding cut the
-median fresh checkout to a directed pass from 11.87 to 5.10 s. The Python
+Tasks and stagger heavy builds when they overlap. Target seeding saved a
+median 4.24 s per pair (arm medians 59.75 s cold, 52.11 s seeded) from fresh
+checkout to a directed TLA pass after a state and card edit; on an unedited
+checkout it cut 11.87 to 5.10 s. The Python
 crate split cut a warm binding edit's `maturin develop` from 34.90 to 8.54 s.
 The retained state-and-card workload still took a median 46.15 s, 225.86 CPU-s,
 4,440 MiB peak RSS and a 3.13 GiB target. At that measured rate, three such

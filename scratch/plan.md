@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01. Passes 1–23 are built. Local acceptance and the earlier
+Status 2026-12-01. Passes 1–23 are built; Pass 24 is next. Local acceptance and the earlier
 PR #696 results are recorded below.
 Choices are marked **[review]**.
 
@@ -271,6 +271,34 @@ Choices are marked **[review]**.
   median was 52.11 s seeded versus 59.75 s cold and 239.92 versus 259.65 CPU-s.
   All six directed tests passed. The hook chose two different seed sources
   across the three pairs. [Report and raw samples](../docs/benchmarks/worktree-seeding.md)
+
+### Pass 24 — Next (from the twentieth concept review, `3e86ccb7c` against `04ed06773`)
+Recommended answers taken: 1a, 2a, 3a, 4a.
+1. **Allocation check proves its regression (1a).** The CI gate's Python
+   adapter reconstructs `cargo test` and trusts libtest's exit code; a
+   disposable package showed exit 0 with the regression removed or ignored
+   (nextest exits 4). Give the named check its exact regression test and run
+   that one nextest selection (feature `benchmark`, same target) from both
+   `scripts/verify_plan.py` and the CI Rust job, failing on zero runnable
+   tests and requiring the named pass from a fresh JUnit at its own path;
+   delete the Cargo-only adapter path. Keep the gate's full-suite JUnit for
+   the card guard; `--no-default-features` standalone mode and the footprint
+   example stay separate. Fixtures: removed, ignored, and another-test-passes
+   cases fail in both callers; repaired regression passes in both.
+2. **Snapshot restore routing (2a).** Route `snapshot.rs` and
+   `snapshot/replay.rs` with the snapshot binding so a scoped restore edit runs
+   `tests/env/test_game_snapshot.py`. Fixture: stop rejecting an out-of-range
+   forced action → scoped run fails, no receipt; repair passes on the same
+   base. Don't widen other agent edits.
+3. **Direct commands use the workspace (3a).** `.lf/skills/implement.md:18`,
+   `.lf/skills/compress.md:13`, `AGENTS.md:652` and CLAUDE.md's card-check and
+   example commands run from `managym/` (link `docs/development.md` where
+   possible); Maturin from the workspace keeps the root uv project explicit.
+4. Done in this realign (4a): `docs/benchmarks/worktree-seeding.md` leads with
+   the paired median saving (4.24 s; CPU 2.32 CPU-s) and keeps arm medians;
+   Wave memory distinguishes the edited and unedited seeding results.
+Teaches: whether the gate's Rust job time (601 s on `27f7d276c`) moves after
+the allocation invocation change; record the next PR run's job time.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

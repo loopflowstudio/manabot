@@ -1,9 +1,11 @@
 # Fresh Rust worktrees after a state and card edit
 
-On 2026-12-01, the median time from checkout to a passing directed TLA test
-on the 16-core M4 Max fell from **59.75 s to 52.11 s** with worktree seeding.
-The seeded arm finished sooner in all three pairs. Median checkout and Cargo
-CPU time fell from 259.65 to 239.92 CPU-s. All six runs passed exactly one test.
+On 2026-12-01, worktree seeding saved a median **4.24 s** per pair from
+checkout to a passing directed TLA test after a state and card edit on the
+16-core M4 Max (12.01, 2.67 and 4.24 s). The seeded arm finished sooner in all
+three pairs; the arm medians were 59.75 s cold and 52.11 s seeded. The median
+paired CPU saving was 2.32 CPU-s (19.73, 2.32 and −6.98); the arm medians were
+259.65 and 239.92 CPU-s. All six runs passed exactly one test.
 
 | Pair | Arm | Checkout to pass (s) | CPU-s | Cargo fresh / compiled | Peak RSS (MiB) | Target `du` (GiB) | Shared Rust cache hits / misses |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
