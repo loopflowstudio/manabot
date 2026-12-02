@@ -231,14 +231,31 @@ vow root 59 pass in debug, lib `state_edit`/target-authority pass. Extension
 rebuild and fixture refresh deferred to Slice 15's release check. card-perf:
 the probe clones `Game` once per transforming card entering at night.
 
-### Slice 15 — payment and history (R1, R2, R6, R8)
-Forage reserves then asks the delve-aware payer; graveyard-exile mana
-abilities classify by output and pay inside other payments; capture history
-carries day/night changes; memory chunks hashed from frozen blocks. Directed
-tests: one-Swamp Feed the Cycle (and three-card failure), exile-cost mana
-ability resolving immediately (and `count: 0`), history with night-then-day,
-`_intern` copy count. Then the release check: public API, pinned pilot,
-schemas, vow root and touched suites in debug.
+### Slice 15 — forage, history, memory (R1, R6, R8): built (`f81741ce8`, `ca6d7f303`, `5085c01b1`)
+Forage admission/offers ask the helped payer with forage's cards held back
+from delve (`help.rs::payable_after_forage`); capture history records
+`HistoryKind::DayNight` (amount 0 day, 1 night) that the policy encoder skips
+and that never displaces a policy row (policy rows bounded at 32, day/night
+rows at 32); `MemoryStore._intern` freezes rows once (`frozen_rows`).
+Tests: blb `feed_the_cycle_forage_and_delve_share_the_graveyard` (3 vs 4
+cards, one Swamp), lib `day_night_rows_leave_policy_rows_unchanged`,
+`capture_history_records_day_night_changes`, Python text render and
+`test_interning_freezes_rows_once_and_shares_them`.
+
+### Slice 16 — graveyard-exile mana abilities (R2), then release check
+`state/src/card.rs::mana_parts` conflates "is a mana ability" (CR 605.1a,
+by output) with "costs the mana-upfront path can pay". Split them: classify
+by output; the mana activation path (`flow/mana.rs::activate_mana_ability`,
+`flow/decision.rs::ManaUpfrontActivation`) pays a graveyard-exile choice
+before output (reserving cards like `graveyard_exile_objects`, never the
+parent payment's reservations); the payment model's sources
+(`flow/mana.rs:3534`, `mana/coupled.rs:183`) leave such abilities out of
+automatic plans (the cards are the player's pick, like delve). `count: 0`
+normalizes to no cost. Keep `mana/tests.rs` installed-card classification
+test and Wolfrider on the stack, Weaver immediate. Then the release check:
+extension rebuild, `scripts/refresh_academy_fixtures.py`, public API, pinned
+pilot, schemas, vow root and touched suites in debug; R6 moves capture
+digests for day/night games.
 
 ## Deferred findings
 - §5 stress states (card-perf, `managym/examples/bench_states.rs`), including

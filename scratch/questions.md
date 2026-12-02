@@ -124,3 +124,11 @@
 - Use main's Academy fixture positions and replay their Commands on the merged
   engine to refresh derived fields. The release check in Slice 13 owns the
   conformance re-recording for the merged catalog.
+- Slice 15: capture history keeps `PublicHistory.version` 1 and adds kind 6
+  (DayNight, amount 0 day / 1 night) rather than a new history version; the
+  text view renders "It became night." Reversible: bump to v2 if a reader
+  must reject unknown kinds by version.
+- Slice 15: forage admission pre-reduces the cost by the delve-eligible
+  cards left after forage (as `cost_after_delve` does) rather than letting
+  the stateful-delve coupled planner choose; a board whose mana depends on
+  graveyard size may be judged conservatively.
