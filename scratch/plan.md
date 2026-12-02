@@ -9,9 +9,12 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–11 are committed. Pass 11 (`085a4adc6`) addresses the eighth
-review (`c000d737b`, `scratch/concept-review.page.html`). The ninth review
-is next. The full acceptance command remains for CI.
+Passes 1–11 are committed. The ninth review (`ad1b8da6b`,
+`scratch/concept-review.page.html`) confirmed the defaults, explicit
+records, admitted setup and missing-pointer refusal, and found three further
+admission gaps in operator-manipulated recovery. As the plan directed, they
+are filed as MTG-650 and this loop stops; no implementation work remains
+here. The full acceptance command remains for CI.
 
 ## User-visible outcome
 
@@ -207,8 +210,15 @@ digest-bound setup. The replaced-pointer fixture confirmed that Etude may
 prune the original save even when self-play refuses the replacement. The
 archived child input provided the exact bytes to restore.
 
-If the ninth review finds further recovery or admission gaps, file them as
-a Task and stop this loop.
+### Ninth review (filed as MTG-650)
+
+Aligned: defaults and historical loads, declaration/attempt/config,
+decks and policies, milestones vs saves, snapshot requirements. Gaps,
+reproduced with real Etude tracking and filed together as MTG-650:
+selected-save classification on continuations (handoff at 1 with a save at 2
+accepted; child-owned save re-archived as inherited after its receipt was
+removed), ordinary retry accepting another run's save, and stream count /
+snapshot settings outside `CollectionSettings`.
 
 ### Unchanged
 
@@ -284,6 +294,15 @@ Demo: `uv run etude train manabot/recipes/local.py`, then open
 `"logit_z_loss": 0.0001`, …), `…/attempts/0.json`, and the first policy's header.
 
 ## Deferred findings
+
+- **Selected-save classification, retry producer, collection stream count
+  and snapshot settings** (ninth review): filed as MTG-650 in Wave infra,
+  to build on main after this merges. Its open questions: whether Etude
+  delivers a child's first receipt with its selected state, and whether
+  stream count and snapshot settings fix at first admission.
+- **Etude handoff carries parent storage address and committed save
+  identity; Etude retires selected state only after admission succeeds**
+  (ninth review, Etude Task in `loopflowstudio/etude`).
 
 - **Run export for the standalone belief sampler and Etude tutorial loop**
   (review: File Task). Neither loop is touched here; extending the record to
