@@ -42,13 +42,16 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin comparison literal, teacher, ledger citations) · 3 `d1ff3452a` (helpers require a comparison) · 4 `c1b384bbd` (split ledger tables; three-control fixture under `tla-v3`).
 
-## Concept review d04c3cbbb (of `22ca19b41`)
+## Concept review b3924b93a (of `9389a1ae6`)
 
-Settled: Passes 5–10 (`3eb8b9049`, `209d2efee`, `b99dd6c46`, `131d216b8`, `c180b7c02`, `872795f22`). Review confirms recipe, comparison, teacher, corpus recovery and promotion trace fit.
+Settled: passes 5–11 (`3eb8b9049`, `209d2efee`, `b99dd6c46`, `131d216b8`, `c180b7c02`, `872795f22`, `8ef95c2ef`). Review confirms recipe, comparison, teacher, equal-time qualification, single archive registry and recovery trace fit.
 
-Review evidence: (a) copying the retained MEDIUM roster into a second comparison with a float32 description of the same bf16 archive gave one report titled `float32 candidate, bf16 archive` and the other unqualified — pass 10's conflict check only sees one roster; (b) adding a second two-slot control in memory dropped the LARGE equal-time caveat, and preset/roster size don't establish who shared the candidate's machine.
+### Pass 12 (next): scorer bundle covers policy-catalog admission; archive references never widen job selection
 
-Pass 11 `8ef95c2ef` registers archived scoring by `(experiment, tournament)` across comparisons and gives every equal-time chart the matching-training-conditions qualification. Remaining review items are Etude-side or need runs (see Deferred).
+1. **Scoring bundle misses catalog admission.** Checkpoint load binds tables through `manabot/semantic/policy_catalog.py` → `BoundSemanticPack.bind()` (`manabot/semantic/learning.py`), which reads `content/semantic/current/learning_schema.json`. Review evidence: setting the schema version to -1 in memory made the reader raise `UnknownSchemaError` while `trophy_environment()` kept its identity; byte edits to both semantic modules also kept it; an edit to `manabot/eval/card_schedule.py` (unrelated scheduler) changed it. Fix in `manabot/eval/tla_trophy_deals.py:scoring_sources()`: add the semantic policy-catalog code and `learning_schema.json`; bound the bundle by actual scoring dependencies so unrelated evaluator scheduling (`card_schedule.py`) stays out; keep the portable relative-path digest and report exclusions. Extend `tests/eval/test_tla_control.py::test_evaluation_environment_hashes_playing_code`: catalog-binding module and schema change the environment (match key fixed); `card_schedule.py` does not. Refresh the ledger's current source digest/environment ID and keep the earlier digest beside the revision that used it (passed over: hashing the whole checkout, which makes report edits strand scores).
+2. **Archive-only experiment selects every job.** `control_report()` (`manabot/eval/tla_control.py:275-311`) emits `Include(experiment, jobs=())` for an experiment that only supplies archived tournaments; Etude reads `jobs=()` as all training jobs. Review evidence: a temporary store with jobs `scored` and `unrelated` in an archive-only experiment compiled `unrelated@40901` into training data. Fix: keep control training jobs and archive references distinct; give archive-only experiments the explicit evaluated jobs they need to place heuristic points (record the evaluated job on `HeuristicEvaluation` if the current Etude contract requires it), never an empty job tuple. Fixture: archive-only experiment with an unrelated completed job keeps the intended heuristic points and excludes the unrelated job from compiled training data (passed over: inferring jobs from tournament names; name and evaluated job are independent).
+
+Pass 12 teaches whether the remaining review surface is Etude-only. Expect fresh environment IDs to move; scored trials extend from their recorded revisions.
 
 ## Source of truth
 
@@ -74,7 +77,7 @@ Read these before implementing Pass 1 so code, template docstring, and tests mat
 
 ## Publish
 
-PR #697 title and body describe the promotion and MEDIUM chart. At publication, add the standing equal-time qualification, the single archive registry and pass 10–11 verification to the body. Review order is in `scratch/tour.yaml`.
+PR #697 title and body describe the promotion and MEDIUM chart. At publication, add the standing equal-time qualification, the single archive registry, the catalog-covering scoring bundle and pass 10–12 verification to the body. Review order is in `scratch/tour.yaml`.
 
 ## Acceptance
 
