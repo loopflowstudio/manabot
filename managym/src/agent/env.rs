@@ -1695,6 +1695,12 @@ impl Env {
         Ok(action_space.actions.len())
     }
 
+    #[cfg(feature = "python")]
+    pub(super) fn acting_player_round(&self) -> Option<u32> {
+        let game = self.game.as_ref()?;
+        Some(game.state.turn.own_turn_round(self.current_agent_index()?))
+    }
+
     /// Player index holding the current decision, if any.
     pub fn current_agent_index(&self) -> Option<usize> {
         self.game

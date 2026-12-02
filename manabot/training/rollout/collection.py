@@ -218,6 +218,7 @@ class _Pending:
     logprob: float
     value: float
     legal_count: int
+    own_turn_round: int
     outcome_probabilities: np.ndarray | None = None
     assignment: tuple[int, int, int, int] | None = None
     branch: SnapshotBranch | None = None
@@ -250,6 +251,7 @@ class TrajectorySpan:
 
 # These arrays follow the decision rows through packing and worker concatenation.
 OPTIONAL_DECISION_FIELDS = (
+    "own_turn_rounds",
     "outcome_probabilities",
     "assignments",
     "target_residuals",
@@ -294,6 +296,7 @@ class RolloutBatch:
     sample_weight: np.ndarray | None = None
     # Recorded rows' bucket needs [N, len(AXES)], -1 where unmeasured.
     observation_needs: np.ndarray | None = None
+    own_turn_rounds: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         validate_rollout_metadata(self)
@@ -618,6 +621,7 @@ def validate_rollout_metadata(batch: RolloutBatch) -> None:
     ):
         raise ValueError("observation_needs must match observation rows and axes")
     for name, dtype in (
+        ("own_turn_rounds", np.int64),
         ("episode_source", np.int8),
         ("snapshot_id", np.int64),
         ("branch_group_id", np.int64),
@@ -2727,6 +2731,7 @@ def _sample_learning_rows(
         collector._behavior_steps.append(packed)
         legal_counts = packed.legal_counts
         env = collector._env
+        rounds = env._acting_player_rounds(rows.tolist())
         recording = (
             env.recording_mask()
             if hasattr(env, "recording_mask")
@@ -2762,6 +2767,7 @@ def _sample_learning_rows(
                 is_root=episode is not None
                 and branch is not None
                 and episode.choices == 0,
+                own_turn_round=rounds[j],
                 obs_row=first + j,
                 action=int(acts[j]),
                 logprob=float(logprobs[j]),
@@ -2926,6 +2932,9 @@ def _build_batch(
     observation_needs = recorded.needs()[indexes]
     batch = RolloutBatch(
         observation_selection=observation_selection,
+        own_turn_rounds=np.asarray(
+            [p.own_turn_round for p in pending], np.int64
+        ).reshape(shape),
         actions=np.asarray([p.action for p in pending], np.int64).reshape(shape),
         logprobs=np.asarray([p.logprob for p in pending], np.float32).reshape(shape),
         rewards=np.asarray([row.reward for row in rows], np.float32).reshape(shape),

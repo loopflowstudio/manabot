@@ -268,6 +268,7 @@ def transition_gae(
     gamma: float,
     lam: float,
     bootstrap_indexes: np.ndarray | None = None,
+    own_turn_rounds: np.ndarray | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """GAE for transition-end flags [T,E], on the host
     (`manabot.policy.returns.transition_gae`), back on the rewards' device."""
@@ -279,6 +280,7 @@ def transition_gae(
         gamma,
         lam,
         bootstrap_indexes,
+        own_turn_rounds,
     )
     return (
         from_numpy(advantages, rewards.device),
@@ -316,6 +318,7 @@ def categorical_lambda_returns(
     bootstrap: Tensor,
     trace_lambda: float,
     bootstrap_indexes: np.ndarray | None = None,
+    own_turn_rounds: np.ndarray | None = None,
 ) -> Tensor:
     """Frozen loss/draw/win lambda targets on the predictions' device."""
     targets = returns.categorical_lambda_returns(
@@ -325,6 +328,7 @@ def categorical_lambda_returns(
         to_numpy(bootstrap),
         trace_lambda,
         bootstrap_indexes,
+        own_turn_rounds,
     )
     return from_numpy(targets, probabilities.device).to(
         torch.promote_types(probabilities.dtype, bootstrap.dtype)

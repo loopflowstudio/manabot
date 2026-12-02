@@ -171,3 +171,24 @@ class TestGAE:
         )
         assert torch.allclose(advantages, expected)
         assert torch.allclose(returns, expected)
+
+
+def test_own_turn_trace_telescopes_and_stops_at_cuts() -> None:
+    # Main 1, Main 2 and opponent end step share a clock tick. Two own
+    # turn starts precede the next recorded choice. A cut then resets the clock.
+    rounds = np.array([1, 1, 1, 3, 0, 1], np.int64)[:, None]
+    rewards = torch.tensor([0, 0, 0, 0, 0, -1], dtype=torch.float32)[:, None]
+    ends = rewards != 0
+    cuts = np.array([-1, -1, -1, 0, -1, -1])[:, None]
+    bootstrap = torch.tensor([1.0])
+    values = torch.zeros_like(rewards)
+    _, scalar = transition_gae(rewards, values, ends, bootstrap, 1, 0.5, cuts, rounds)
+    expected = torch.tensor([0.25, 0.25, 0.25, 1, -0.5, -1])
+    torch.testing.assert_close(scalar[:, 0], expected)
+    draws = torch.zeros((*rewards.shape, 3))
+    draws[..., 1] = 1
+    outcomes = categorical_lambda_returns(
+        draws, rewards, ends, torch.tensor([[0.0, 0.0, 1.0]]), 0.5, cuts, rounds
+    )
+    torch.testing.assert_close(outcomes[:, 0, 2] - outcomes[:, 0, 0], expected)
+    torch.testing.assert_close(outcomes.sum(-1), torch.ones_like(rewards))
