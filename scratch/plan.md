@@ -52,138 +52,116 @@ effect), CR 603.4 (intervening if), CR 704.4.
   (`scenario_refresh_priority` never places); a watcher still true after it
   resolves retriggers forever, so fixtures falsify it; watchers are injected
   after setup moves.
-- Pass 18a (`901fb8302`): review 8 findings 3–4. `possibly_placeable` keeps
-  A, B→A, C→{A,B}; `relations_admit` tests a later `AttachedToEarlier`
-  clause against every eligible host while the host clause is below its
-  minimum. Placement filter 16/16.
-- Pass 18b (`f9c204de5`, committed with known failures): the spell moves to
-  the stack at the start of `begin_cast`; announcement choices hold the stack
-  appearance; `commit_spell_payment` fills targets/X/kicker/mode/receipt and
-  emits `SpellCast`; `name_last_cast` deleted; `CastPermissions.announcing`.
-  Elves watcher 21 (hand 0) / 20 (hand 1) passes. Still broken: offer-time
-  pricing (Gran-Gran, ignored repro `tla::gran_gran_does_not_count_the_lesson_being_cast`;
-  `vector_env::uniform_roots_cover_all_pairs_and_seats_with_exact_setups`
-  panics on empty `PayOrNot`) and the card-test failures listed under pass 19.
+- Pass 18a (`901fb8302`): placement lookahead (A, B→A, C→{A,B}) and
+  `relations_admit` over every eligible host. Placement filter 16/16.
+- Pass 18b (`f9c204de5`): the spell moves to the stack at the start of
+  `begin_cast` (CR 601.2a); `commit_spell_payment` fills
+  targets/X/kicker/mode/receipt and emits `SpellCast`;
+  `CastPermissions.announcing`. Elves watcher 21 (hand 0) / 20 (hand 1).
+- Pass 19 (`2758c2c8c`..`b097c25a2`): `Game::propose_cast` (fork, card on
+  the stack) prices priority offers, resolution-cast candidates and the
+  CastSpell payment preview; old-zone exclusions retired; test payments
+  finish at `SpellCast`. Gran-Gran 3/4 Lessons un-ignored, vector_env roots
+  pass, card roots 1655/1655. All 14 `semantic_conformance_tests::frozen_*`
+  digests differ since `6020296e2`; rerecord only after the first-divergence
+  comparison in the release pass.
+- Pass 19b (`66a559dbd`): the entry-face write no longer advances every
+  revision, so a proposal keeps the layer board. Release `bench_steps`, 4
+  interleaved pairs, loaded Machine: `6020296e2` 2.40–3.01 s, now
+  3.49–3.83 s (~1.45×; CI gate 10%). `sample`: `propose_cast` 21% of steps
+  (clone 11%, move 9%); no field of the clone is cheap to drop.
 
-## Concept review 9 (`scratch/concept-review.html`, reviewed a9d0d9a46..f9c204de5)
+## Concept review 10 (`scratch/concept-review.html`, reviewed a9d0d9a46..32eef0046)
 
-Keeps: completed-instruction detection, waiting identity and rearm, kind-7
-continuation, placement chain/mutual pair/two-host Equipment trigger,
-whole forage/counter components, Elves watcher pair. Questions 1–2
-unanswered; recommended "yes" taken headless (questions.md #19). Each
-finding becomes a test with its control.
+Keeps: CR 603.8 detection, waiting identity/rearm, kind-7 continuation,
+placement, `InspectedGroup`, Gran-Gran proposal, Carnelian Orb receipts.
+Questions 1–2 unanswered; recommended directions taken headless
+(questions.md #22). Review 9 findings 2–6 restate below as R3–R6.
 
-1. **Admit only casts that can finish on the proposed board (CR 601.2a,
-   601.2e–i).** Reference: a read-only game-local proposal on a
-   copy-on-write fork (card moved, chosen face on the stack, permission
-   checked in the origin zone) for priority offers
-   (`action.rs::castable_mana_value`), resolution-cast candidates
-   (`decision.rs`), `mana/preview.rs::payment_preview`. Parent revision,
-   evidence, pending triggers and library knowledge byte-stable. Gran-Gran
-   3 Lessons → no offer, 4 → cast for {0}; Command and positional paths
-   both complete; stale submission keeps the pre-cast position. Then
-   retire old-zone exclusions (`graveyard_payers`, `discard_candidates`,
-   exile-from-hand) and take `CastPermissions.announcing` out of the live
-   grant iterator. A cheaper query only where it agrees with the reference
-   (measure later). Options b–d of questions.md #18 passed over: b leaves
-   targets/other zone counts/acquired permissions disagreeing; c publishes
-   unusable Commands; d is the narrower fix review 8 rejected.
-2. **Announced choices live on the stack object when made (CR 601.2b–c).**
-   Burst Lightning kicked: `stack.kicked` true at target choice (today false
-   until payment); Feed the Cycle targeting Cackling Prowler: spell shows the
-   target and ward is pending at the Food payment choice (Gray Ogre control:
-   no ward). Commit X/mode/kicker/targets/division to the stack entry in
-   `play.rs::finish_casting`; emit `emit_permanents_targeted` at the
-   completed target declaration; `observation.rs::stack_object_data` reads
-   it. `SpellCast` and the finalized receipt stay at CR 601.2i.
-3. **Academy draws the announced spell once.** `view.ts::stackItems`
-   prepends a synthetic announcement row unconditionally (live revision 96:
-   rows −7, 134, 133). Mark the matching native entry by identity (two
-   same-named spells included); synthetic row only for historical frames
-   without it; align the `DecisionContextView.announcing` comment; live-frame
-   test beside the recorded-frame ones.
-4. **Payer chooses component order (CR 601.2g–h)** (review 8 finding 2):
-   Greatwurm with six counters on the watching Ogre and {4}{G}{G}
-   floating: counters-first 21, mana-first offered and 20.
-   `payment.rs::cost_components` / `action.rs::payment_action_space`
-   (`owed[0]`). One outstanding-components set, active component and picks
-   survive restore; components indivisible; forced payments automatic.
-5. **Callers that read stack arrival as completion.**
-   `tests/support/play.rs::pay_rest`, `observability.rs::tap_for_mana_spent`,
-   `roe::nested_mana_every_offer_completes_replays_and_rolls_back` must
-   drive published payment decisions to `SpellCast`/next priority; hand
-   counts from a named pre- or post-proposal position. Failing now (debug):
-   afr dispute, vis prosperity (hand counts); blb feed_the_cycle ×2, blb
-   three_tree_mascot, dgm cr_401_5, ecl appeal_to_eirdu convoke, fra codie,
-   rav guardian convoker, woe archons_glory (`pay_rest`); dgm mazes_end, fra
-   chandra emblem, fra empower (pass without priority); clb carnelian_orb,
-   ody heartbeat, ori goggles, rav guardian airship, roe nested_mana, tle
-   uncle's musings, observability spend_riders (stack/payer/receipt).
-6. **Pilot and fixtures.** Pinned pilot decision 16 differs by 3.7e-5
-   (same rank); Academy CHOOSE_TARGET, LEARN, DECLARE_BLOCKER, PAY_OR_NOT
-   prefixes and learn/precision/precision-mana/convoke demos change digest.
-   After 1–3, find the first differing observation at decision 16; record it
-   with `scripts/pinned_pilot.py record --reason` only if it is the
-   rules-correct spell; refresh fixtures after checking labels and stack rows.
+- **R1 Grouped targets bind on the proposal (CR 601.2a–c).** Maro + Giant
+  Killer's Chop Down vs Craw Wurm, three Forests in hand: grouped offer lists
+  Maro; with `skip_trivial` on the Command destroys Craw Wurm; with it off
+  submission errors and repeats. Petty Revenge (power ≤3) at four cards: the
+  grouped offer omits Maro, native offers it. `agent/decision_surface.rs`
+  `compound_targets_for_action`, `compound_commands`, the cast arm of
+  `apply_legacy_command_inner`; audit `priority_precondition_targets`.
+  Enumerate from the proposal; a forced advance must commit the encoded
+  target, otherwise fall back to sequential prompts. Tests: both thresholds,
+  both `skip_trivial` settings, journal replay keeps the selected target.
+- **R2 A legal, payable X on the proposal.** Iroh + Teval (delve) + {R}{R},
+  only Rolling Thunder in graveyard, opponent's Void Winnower: offered today,
+  then both positional and Command paths fail "empty non-terminal action
+  space: Modal" leaving a stack spell (a crash this branch introduced).
+  Controls: + Gray Ogre in graveyard → only X=1, completes; no Winnower →
+  X=0 only. `check_cast_prohibitions` runs `legal_x_values` before
+  `propose_cast`, then `announced_mana_value` checks the default cast: prove
+  one permitted announcement with its actual cost on the proposal and drive
+  the same choices in `begin_cast` and resolution-cast offers. Keep
+  origin-zone permission/timing at selection (reverses questions.md #20).
+  Failing case asserts offer absence; rejected submission checks the whole
+  pre-cast witness.
+- **R3 Announced choices on the stack object (review 9 #2).** Burst
+  Lightning kicked reads `kicked=true` at target choice; Feed the Cycle →
+  Cackling Prowler shows the target and a waiting ward at the Food prompt
+  (Gray Ogre control: none); fork there carries both. `play.rs::finish_casting`,
+  `commit_spell_payment`, `observation.rs::stack_object_data`;
+  `SpellCast` and receipt stay at CR 601.2i.
+- **R4 Academy draws the announced spell once (review 9 #3).** Live
+  PAY_OR_NOT revision 96 renders −7, 134, 133. Mark the native entry by
+  identity in `academy/ui/src/lib/board/view.ts::stackItems` (two same-named
+  spells); synthetic row only for historical frames; update
+  `DecisionContextView.announcing`.
+- **R5 Payer chooses component order (CR 601.2g–h, review 9 #4).** Quilled
+  Greatwurm, six counters on the watching Ogre, {4}{G}{G}: counters-first 21,
+  mana-first 20; also six untapped Forests and empty pool. `Payment` holds
+  locked total, components owed, current selections; mana-ability window
+  before components; restore mid-selection. `payment.rs::cost_components`,
+  `action.rs::payment_action_space`.
+- **R6 Proposal within the engine budget, one legality reference.** First
+  drop the redundant clone in `mana/preview.rs::payment_preview`
+  (`position.to_mut()` clones the parent before overwriting with the owned
+  proposal). Then a parent-board shortcut only for a class whose
+  permission, legal X, target sets, discounts and payment witnesses are
+  invariant under the move; unknown → proposal; debug-assert equal to the
+  proposal (grouped candidates and receipts included). Maro rules out
+  "ordinary hand cast"; Teval rules out "only the printed costs". If the
+  class is too small, shared immutable storage is the fallback (its own
+  Task). Do not widen the budget now. Paired base/branch measurement on the
+  same deals (0/1/16 watchers, graveyard size, candidate count, placement
+  chain, mana activation, fork at payment) with dispersion.
+- **R7 Isolation test around a real proposal.** In
+  `tla::gran_gran_does_not_count_the_lesson_being_cast` the offers are
+  computed before the first witness; wrap an actual proposal/preview with
+  both viewers' library facts, pending triggers, revision and action
+  fingerprint. Keep one stale revision and one rejected Command.
+- **R8 Cleanup.** `Help.delve`'s spell id copy is obsolete;
+  `mana/help.rs::cost_after_delve` allocates a graveyard copy to take a
+  length. Keep serialized payment/digest identities.
+- **R9 Saved consumers (review 9 #6).** Pinned pilot decision 16 differs by
+  3.7e-5 (rank 3 both); live stack holds Badgermole Cub (card 26) — compare
+  old and new inputs first. Academy prefixes CHOOSE_TARGET, LEARN,
+  DECLARE_BLOCKER, PAY_OR_NOT fail digests; learn demo fails before Command
+  10, precision/precision-mana/convoke before Command 3. Compare first
+  meaningful divergence before rerecording conformance, fixtures or pilot.
 
-**Scoped out for convergence (marked for ship-review):** review 9's
-nonmana-activation stack appearance at announcement (CR 602.2a; Fanatical
-Firebrand absent from the stack at `ChooseTarget`) and activation admission
-over complete target sets (Doubling Season + `AttachedToEarlier` host pair)
-are pre-existing in the activation path, not introduced here. Alternative
-was folding both into this Task; passed over because placement/announcement
-findings have recurred in reviews 5–9 and the Task's CR 603.8 outcome is
-done. They are listed under Deferred findings.
+**Scoped out (marked for ship-review):** nonmana activation stack appearance
+at announcement and activation admission over complete target sets
+(pre-existing; under Deferred findings).
 
 ## Next
 
-- Pass 19 (`2758c2c8c`..`b097c25a2`): `Game::propose_cast` (fork, card on
-  the stack, grant as `announcing`) prices priority offers, resolution-cast
-  candidates and the CastSpell payment preview; old-zone exclusions and the
-  autotapper's paying-copy skip retired; `announcing` read only by
-  `grant_by_key`; `pay_rest`/`tap_for_mana_spent`/nested-mana finish at
-  `SpellCast` (`spell_cast_count`). Gran-Gran 3/4 un-ignored (parent witness
-  unchanged, positional + Command), vector_env roots passes, card roots
-  1655/1655, engine lib + rules green except the frozen conformance digests.
-  **Findings:** (1) the exact proposal costs ~1.6× `bench_steps` (interleaved
-  release pairs on this Machine: before 2.32–2.68 s, after 3.84–5.13 s,
-  4 pairs; CI gate is 10%). `sample`: `propose_cast` ≈26% of step samples;
-  ~60% of it is the move's trigger detection (`drain_pending_events` →
-  `trigger_index` → `layer_board`), and the fork re-evaluates the whole layer
-  board after a hand/graveyard→stack move. (2) all 14
-  `semantic_conformance_tests::frozen_*` digests already differed at
-  `6020296e2` (pass 18b); rerecord with the release check.
-- **Pass 19b — proposal cost (stopped for replan).** Built: the move's
-  entry-face write (`zones.rs` `show_inset`/`show_back_face`) went through
-  `DerefMut` and advanced every revision, so each proposal rebuilt the
-  whole layer board; `TrackedState::entered_object_mut` advances nothing
-  off the battlefield (minting already advanced what that zone feeds;
-  characteristics are cached per `PermanentId`), and `announcing_mut`
-  writes the cast terms no cache reads. A `#[track_caller]` probe on
-  `DerefMut` confirmed that write was the only one in the proposal's move.
-  Measured (release `bench_steps`, 4 interleaved pairs, load avg 13–22):
-  `6020296e2` 2.40–3.01 s, now 3.49–3.83 s (~1.45×; pass 19 was ~1.6×).
-  `sample` after the fix: `castable_mana_value` 31% of samples inclusive,
-  `propose_cast` 21% (Game clone 11%: objects, permanents, LKI B-trees,
-  event log; move 9%: event emission 2%, trigger detection ~4.5%,
-  `forget_zone_departure` 1.5%); the rest is pricing on the fork and
-  dropping it. **Finding: no candidate gets within 10%.** Skipping
-  trigger detection (a) saves ~4.5%; a lighter clone (c) has no cheap
-  fields to drop — the cost is the object, permanent, LKI and event
-  storage every fork copies. Options for replan: (1) copy-on-write shared
-  storage for objects/permanents/LKI/event log (own pass or Task; also
-  speeds search forks); (2) a sound fast path pricing on the parent when
-  nothing in the cast's pricing reads the origin zone or stack
-  (per-definition cost features × board zone reads), debug-asserted equal
-  to the proposal on every call; (3) accept the cost and record the Engine
-  Budget baseline with `--reason` as a rules-correctness change.
-- **Pass 20 — public announcement (findings 2, 3).** Stack entry owns
-  committed choices; target event and ward at declaration; Academy single
-  row by identity. Tests: Burst Lightning kicked/declined, Prowler/Ogre ward
-  pair, fork at payment carries fields and pending ward, Academy live frame.
-- **Pass 21 — payment order and release check (findings 4, 6).** Component
-  order offers with restore; then extension rebuild, pinned pilot cause,
-  public API, Academy fixtures/digests.
+- **Pass 20 — proposal cost (R6, R8).** Owned proposal in `payment_preview`;
+  the debug-asserted shortcut class; paired release measurement against
+  `6020296e2`. Teaches whether the exact reference fits the 10% budget. If
+  the shortcut cannot get there, stop: the next step needs a decision
+  (shared storage as its own Task, or a reasoned budget record) — return
+  blocked rather than widen the budget.
+- **Pass 21 — proposal correctness (R1, R2, R7).** Grouped target binding,
+  payable X, isolation witness. Any shortcut from pass 20 must still agree.
+- **Pass 22 — public announcement (R3, R4).**
+- **Pass 23 — payment order and release check (R5, R9).** Extension
+  rebuild, pilot first divergence, public API, Academy fixtures/digests,
+  conformance receipts.
 
 ## Deferred findings
 
@@ -196,7 +174,7 @@ done. They are listed under Deferred findings.
   (Doubling Season zero-cost ability, Ogre + Hill Giant + Boomerang repro
   in review 9); check every offered next choice, "done" included, has a
   completion. Separate Task.
-- Paired base/branch state-check and cast-proposal measurement on the same
+- Paired base/branch state-check measurement on the same
   deal: 0/1/16 watchers, populated graveyards, a fixed mana activation,
   several castable candidates, a fork at payment and growing placement
   chains; paired samples with dispersion and checked outcomes (reviews 3, 5,

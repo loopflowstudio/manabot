@@ -282,3 +282,15 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     cast's pricing reads no origin-zone or stack contents, or recording the
     budget baseline with a reason. Not taken headless: each changes scope
     or the budget's meaning.
+
+22. **Concept review 10 questions 1–2 (2026-12-02, through `32eef0046`)**
+    unanswered; recommended directions taken headless: (1) grouped casts
+    bind target choices enumerated on the proposal and fall back to
+    sequential prompts when the binder cannot express a choice; (2) try a
+    narrowly proven parent-board shortcut, debug-asserted against the exact
+    proposal, before investing in cheaper forks; keep the 10% budget. This
+    answers #21's first fork; if the shortcut cannot meet the budget, the
+    shared-storage-vs-budget-record choice in #21 returns to Jack Heart.
+    Review 10 also reverses #20: prohibitions and X legality must be proven
+    on the proposal together (Rolling Thunder + Void Winnower + Teval).
+    Reversible.
