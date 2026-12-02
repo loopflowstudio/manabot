@@ -52,19 +52,7 @@ One Fix here, in scope because `docs/experiments.md#evaluations-against-the-froz
 
 Convergence rule: after pass 16, an evaluation-infrastructure finding is Fix here only if it breaks promised behavior of this branch; otherwise it goes under Deferred.
 
-## Pass 16 (next): every expected seed in the endpoint readout
-
-Deliver:
-
-- `endpoint_results()` accounts for each seed in `preset.seeds` (the frozen training roster; `tla_trophy.training_job` uses `preset.seeds`) for the chosen family, joined to observed learner lines. A seed with an endpoint keeps today's row (checkpoint, control pin, deals, score, receipts). A seed without one returns a row per control naming why, as distinct facts: no training line / no saved checkpoint, no final-update checkpoint (equal updates), no comparable active time (equal time).
-- Share endpoint eligibility between scheduling and the readout (one function in `tla_control.py` that `control_evaluations()` also uses), so the rule lives once. Keep match keys, the four-leg rule and receipt lookup unchanged; the evaluator environment should not move (report-side module).
-- Recommended shape (marked for `ship-review`): `EndpointResult.candidate` becomes optional with a `seed: int` and a `missing: Literal[...] | None` reason, so callers iterate one list (passed over: a separate coverage table beside the results, which splits one per-seed fact into two lists).
-- Tests in `tests/eval/test_tla_control.py`: expected seed with no saved checkpoint; finished seed with no eligible time (present in equal updates, missing in equal time); a continuation on the original learner line that fills the missing row.
-- Update `docs/experiments.md` endpoint-results paragraph and its code sample to the per-seed rows.
-
-Teaches: whether per-seed accounting fits Etude's `ExperimentState.lines` without reading training records directly.
-
-Acceptance for the pass: focused `tests/eval/test_tla_control.py`, Ruff, `git diff --check`, `etude check experiments/tla_trial_template.py`, environment-identity probe unchanged (`e56d32a8…5ee9501`). Full acceptance to CI.
+Pass 16 (`b33fb2971`) settled the finding. The readout starts with `preset.seeds`, uses the scheduler's checkpoint selection on Etude learner lines, and names the missing endpoint on each control row. A continuation fills the row under the original seed.
 
 ## Source of truth
 
@@ -112,6 +100,8 @@ print(tla_trophy.RECIPE_VERSION, s.model.hidden_dim, s.model.attention_layers, s
 Results: pass 1 (`a16ff8458`) ran the full acceptance command (153 passed, one MLX-only skip), the settings probe (`tla-v3 384 8 6 1536 True 0.0001 1 bf16 tla-v2 2`, 24,624,770 parameters; bf16 on Torch CUDA and MLX/MPS, float32 on Torch CPU/MPS) and a local one-update smoke through eval and report. Passes 2–14 ran focused suites; their environment digests are recorded in the ledger by revision.
 
 Pass 15 (`152d4f27e`): 62 focused tests passed. A three-leg timeout stays inspectable and contributes no score; replaying the exact key from a fresh run supplies the complete deal; a cross-family fixture uses the latest delivery's receipt. DuckDB selected 640 endpoint deliveries from 12,800 synthetic matches in 45 ms. Standing identity `e56d32a8804110a6d7b3ad048556b053155a24fc438cd6c98c1dc44ac5ee9501`; throughput source digest `449a4a45…3328ce`, identity `e3221faa…705c47`.
+
+Pass 16 (`b33fb2971`): 45 tests passed in `tests/eval/test_tla_control.py`. Ruff lint and format checks, `git diff --check` and `etude check experiments/tla_trial_template.py` passed. The standing environment identity was `e56d32a8…5ee9501`. Full acceptance goes to CI.
 
 ## Done when
 
