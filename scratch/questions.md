@@ -82,3 +82,7 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 
 20. **Priority button reads "Pass priority"**; prompt names the stack object's kind and controller, row quotes the text (review Q1, recommended). Alternative: conjugate "you" in rules text, which needs to parse costs, targets and quotations.
 21. **Recorded stack entries own row count and order** (review Q2, recommended). Alternative: keep spell-card fallback rows beside entries, which duplicates a spell in older frames.
+
+## Pass 9 (2026-12-02)
+
+22. **Exact ability sources come from native presentation subjects** (`stack_source:<stack id>`, present only while `zones.zone_of(source)` still finds the recorded appearance in a public non-stack zone with a visible slot) and reach the wire as optional `StackEntryView.source_object`. Reason: a graveyard card keeps its public id across zone changes, so Academy cannot tell the activating appearance from a successor by `source_permanent`. Older frames without `source_object` join only a permanent by `source_permanent`. Alternative: correct `source_permanent_id` in the observation, which changes policy input.
