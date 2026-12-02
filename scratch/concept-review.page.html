@@ -1,39 +1,32 @@
-<h1>Can the reviewer still find the reason for a shared rule?</h1>
-<p>MTG-619 · Five coverage skills at <code>2d1efef21</code>, compared with <code>8857f06e5</code>. A cohort author and a reviewer need to share one decision about each changed rule, even when several implementation sessions separate them.</p>
+<h1>Can the performance reviewer find the board the author meant to measure?</h1>
+<p>MTG-619 · Five coverage skills at <code>e06699e943</code> against their integrated main base <code>8857f06e5</code>. The author knows which interaction may grow expensive. The performance reviewer needs the cards, the decision to reach and the dimension to vary. That handoff matters even when every card uses existing rules.</p>
 
-<h2>Follow a ward cost through two slices</h2>
-<p>Scavenger Regent and Gideon the Oathless already use the same discard payment for ward. A third card with that cost can reuse the catalog expression. The author runs the affected card tests. Research starts when the cohort changes the shared payment mechanism.</p>
-<lf-file path="managym/cards/src/tdm.rs" lines="66-69"></lf-file>
-<lf-file path="managym/cards/src/fra.rs" lines="1985-1988"></lf-file>
-<p>Suppose the first slice reshapes ward payment. Its plan names a peer-engine source, explains the choice for managym, and identifies the Rust test for the offered payment. The author implements it. A second slice still has cards to build. At this point the reviewer will need the first slice’s reasoning and the performance step will need its board shape.</p>
+<h2>Follow a life-gain trigger through a two-slice cohort</h2>
+<p>Take a hypothetical first slice that adds a life-gain listener using existing primitives. A second slice still has cards to build. The author wants to measure one Food resolving with many different listeners when the player must order the resulting triggers. The existing benchmark distinguishes that board from a board full of Cat Collectors.</p>
+<lf-file path="managym/examples/bench_states.rs" lines="55-60"></lf-file>
+<p>If the slice reshapes shared trigger handling, its design note survives. The reviewer checks the cited source and the directed test. If the note went missing in an earlier pass, the reviewer can recover it from the slice commit. In the card-only case, the same board can merit measurement even though the author has no new rule to justify.</p>
 
-<table><thead><tr><th>What the person needs</th><th>Where it lives</th><th>Aligned?</th></tr></thead><tbody>
-<tr><td>Reuse the same ward cost across sets</td><td>Both card definitions use <code>StaticAbility::Ward(PaymentCost::Discard)</code>. A cohort that extends a split owns its unification.</td><td>Yes</td></tr>
-<tr><td>Retrieve a finished slice’s rationale and workload</td><td>The plan holds them, but the implementation loop can shorten their containing slice before either consumer reads it.</td><td>No · 1</td></tr>
-<tr><td>Verify one precedent and its test</td><td>The inherited review and two passages in the card review describe the citation check.</td><td>No · 2</td></tr>
-<tr><td>Tell whether a cleanup changes throughput</td><td>Implementation names the workload when execution changes. A speedup claim requires measurement. A rename alone needs no claimed gain.</td><td>Yes</td></tr>
-<tr><td>Recover from a missed interaction</td><td>Review records the source scenario and expected outcome. Realign schedules a Fix here finding. The final fix pass records the handoff checks and tested revision.</td><td>Yes</td></tr>
+<table><thead><tr><th>What the author or reviewer does</th><th>What carries it across sessions</th><th>Aligned?</th></tr></thead><tbody>
+<tr><td>Give later cards one spelling for a rule</td><td>The batch owns a unification slice when it extends a split or edits its owner.</td><td>Yes</td></tr>
+<tr><td>Explain and check a changed mechanism once</td><td>The plan keeps its peer source, design choice and directed test under <code>Shared mechanisms</code>. The inherited concept review owns citation verification. Card review checks the interaction and engine constraints.</td><td>Yes</td></tr>
+<tr><td>Measure a costly combination of existing primitives</td><td>The slice can hold the planned shape. Only the shared-mechanism section has an explicit lifetime through measurement.</td><td>No · finding 1</td></tr>
+<tr><td>Assess a claimed speedup and recover from a regression</td><td>Implementation requires measurement for a speedup claim. Given the board, <code>card-perf</code> checks growth across sizes and compares base and candidate. A regression goes to the optimization path with its measured scope.</td><td>Yes</td></tr>
 </tbody></table>
 
-<h2>What should survive when a slice closes?</h2>
+<h2>Where the board shape can disappear</h2>
 <lf-component name="before-after">
-<slot name="before"><h3>A finished slice becomes a commit reference</h3><p>Place the note and workload under slice one in the plan. Follow “When deciding a loop” in <code>lf help card-implement</code> and collapse that slice before returning <code>iterate</code>. The evidence is recoverable in git, but the next review reads the current plan and treats a missing note as research to perform again.</p>
-<lf-file path=".lf/skills/realign.md" lines="14-20"></lf-file>
-<lf-diff path=".lf/skills/card-review.md" lines="10-14"></lf-diff></slot>
-<slot name="after"><h3>Keep the mechanism note through its last reader</h3><p>Keep a short entry per changed mechanism in the plan, outside completed slice summaries. Review can check the source, decision and test there. Card-perf can read the associated workload after realignment. A commit remains enough for the finished slice itself.</p>
-<lf-diff path=".lf/skills/card-batch.md" lines="38-42"></lf-diff>
-<lf-file path=".lf/skills/card-implement.md" lines="8-13"></lf-file></slot>
-</lf-component>
+<slot name="before"><h3>Current handoff</h3><p>Put the mixed-listener workload under slice one as permitted by batch step 4. Complete the card-only slice and reduce it to its commit before starting slice two. There is no changed mechanism to hold that workload in the preserved section. The performance step now needs the earlier plan or a fresh inference from the cards.</p>
+<lf-file path=".lf/skills/card-batch.md" lines="59-65"></lf-file>
+<lf-diff path=".lf/skills/card-implement.md" lines="15-17"></lf-diff>
+</slot>
+<slot name="after"><h3>Recommended handoff</h3><p>Keep every outstanding board shape in the plan until measured. A mechanism note can hold its own workload. For a card-only workload, a single surviving line suffices, for example “Resolve one Food with increasing numbers of distinct life-gain listeners, including the new card. Measure at trigger ordering.” An older compacted plan can supply that line from git.</p>
+<lf-file path=".lf/skills/card-perf.md" lines="11-16"></lf-file>
+</slot></lf-component>
 
 <h2>Findings</h2>
-<lf-component name="decision" id="keep-evidence" title="1. Preserve evidence across slice compaction" recommendation="Fix here">
-<p>Target the design-note placement in <code>card-batch.md</code> step 2, the inherited iterate handoff in <code>card-implement.md</code>, and “Keep the plan short” in <code>realign.md</code>. A two-slice cohort reproduces the gap even if the first slice’s source, test and stress shape were all recorded correctly. Recover an already-compacted entry from the slice commit, then verify its citation. Repeat the peer-engine lookup from scratch only if the original evidence is missing or inadequate.</p>
-<p>Keeping every completed slice in full would also preserve the evidence, but would make every later session read implementation history. Retaining the few fields the next steps actually consume fits the existing plan.</p>
+<lf-component name="decision" id="retain-card-workload" title="1. Keep card-only workloads through measurement" recommendation="Fix here">
+<p>In <code>card-batch.md</code> step 4, place each planned shape where slice compaction will preserve it. In <code>card-implement.md</code> (“Keep mechanism notes through review”) and <code>realign.md</code> (“Keep the plan short”), preserve pending shapes regardless of where the author recorded them. The two-slice example above reproduces the gap. A fresh performance session should be able to identify the mixed-listener case from the current plan alone.</p>
+<p>Requiring a full mechanism note for every performance case would make the card author research a rule they reused unchanged. Keeping the workload line gives the benchmark its input while retaining the existing trigger for prior-art research.</p>
 </lf-component>
-<lf-component name="decision" id="one-review-rule" title="2. Give citation verification one owner in the compiled review" recommendation="Fix here">
-<p>Run <code>lf help card-review</code> and read “Cite prior art for shared rules mechanisms,” the paragraph before item 1, and the opening of item 3. They now agree on the evidence standard. All three still instruct the same reviewer to check the citation, so changing that rule requires coordinated edits.</p>
-<p>Keep source selection, verification and missing-note recovery in <code>concept-review.md</code>, which also runs on its own. Trim the repeated instructions in <code>card-review.md</code> and keep its card-specific work in item 3: check the directed interaction, filter proposed techniques against managym’s constraints, and give realign a concrete missed case. Moving the entire rule into the card skill would lose it in a standalone concept review.</p>
-</lf-component>
-
 <h2>Question</h2>
-<div data-question="q1" data-label="1. Lifetime of mechanism evidence"><p>1. Should the plan keep each mechanism’s note and workload available through review and performance measurement? The recommendation keeps them there so both readers can work from the same record.</p><textarea></textarea></div>
+<div data-question="q1" data-label="1. Card-only performance handoff"><p>1. Should a planned card-only stress shape stay in the plan until measured? I recommend keeping one line for each outstanding shape.</p><textarea></textarea></div>
