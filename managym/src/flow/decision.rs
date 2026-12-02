@@ -4524,7 +4524,7 @@ impl Game {
 #[cfg(test)]
 mod learn_tests {
     use super::*;
-    use crate::{decision::Command, search_state::witness, state::player::PlayerConfig};
+    use crate::{decision::Command, format, search_state::witness, state::player::PlayerConfig};
     use std::collections::BTreeMap;
 
     fn counts(entries: &[(&str, usize)]) -> BTreeMap<String, usize> {
@@ -4553,14 +4553,9 @@ mod learn_tests {
     }
 
     fn distinct_card_names(count: usize) -> Vec<String> {
-        let pack = crate::cards::content_pack::default_content_pack();
-        pack.definitions()
-            .filter(|def| {
-                def.kind == crate::state::game_object::ObjectKind::Card
-                    && pack.definition_id(&def.printed.name).is_some()
-            })
-            .map(|def| def.printed.name.clone())
+        format::eligible_cards()
             .take(count)
+            .map(|card| card.name.clone())
             .collect()
     }
 

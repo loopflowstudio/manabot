@@ -215,6 +215,26 @@ delayed-trigger and library-knowledge regressions. Void Winnower's scenario
 checked that its controller can cast the same even-cost creature it prohibits
 for the opponent. Formatting passed for all edited Rust files.
 
+## Publication checks
+
+Synced against GitHub's `main` at `ea3c1fffa` to keep unpublished Wave
+commits on local `main` out of the PR. The ledger's 278 rule and example
+numbers match the November 6 Wizards edition in order. All 178 selected
+debug nextest checks passed, including all 43 active examples, the ledger
+guard, Scryfall, observability, and semantic conformance.
+
+The rebuilt CPython 3.13 release wheel passed the pinned pilot, vocabulary,
+authored-match authority and parity checks, and the public API check.
+The semantic corpus and authored authority reproduced byte for byte.
+Academy's initial run rejected stale opening hashes. The refresh replayed
+the existing 205 demo Commands to the same four decisions. All five
+navigation fixtures reached their original decisions with the same offers
+and viewer projections.
+
+The Lesson recovery test also needed a new plain-observation digest. Using
+definition IDs from the previous catalog reproduced the previous digest
+exactly.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under
