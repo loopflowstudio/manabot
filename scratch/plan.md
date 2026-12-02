@@ -31,89 +31,51 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 ## Choices made for review
 
-1. **`DEFAULT_EPOCHS = 1` (passed over: keeping `tla-v2`'s `DEFAULT_EPOCHS = 2`).**
-   - `g4_kickstart_scale` (PR #692) directly compared `epochs=1` vs `epochs=2` on `w384l8` and found `epochs=2` both slower (`205.8` vs `101.7 s/update` pre-fade) and weaker (`-10.9 ± 6.5 pp` vs teacher, `44.5% ± 5.9` H2H). Both `l4_depth_stabilizers` (PR #691) and `l4_ceiling_s2` (PR #693) ran `w384l8` at `epochs=1`, and the earlier branch note (`scratch/questions.md`) also selected `epochs=1`. `tla-v2`'s `epochs=2` was tuned for the smaller `w160l8` model.
-2. **Bump `RECIPE_VERSION = "tla-v3"` with `COHORTS["tla-v3"]` inheriting frozen `tla-v2` MEDIUM controls and `tla-v1` LARGE baseline until fresh `tla-v3` runs are recorded (passed over: keeping `RECIPE_VERSION = "tla-v2"`, or leaving `COHORTS["tla-v3"].medium` empty).**
-   - Extending the exact precedent `COHORTS["tla-v2"]` already uses for `large` (`manabot/recipes/tla_trophy_cohort.py:511-514`), `COHORTS["tla-v3"]` retains `(V2_MEDIUM_40901, V2_MEDIUM_40902)` for `medium`, `(replace(LARGE_40902, heuristic_tournaments=()),)` for `large`, `(LARGE_40902.player(2000),)` for `anchors`/`teacher`, `CombatSaturationCeiling(attack=0.093, block=0.046)`, and `heuristic_version="native-v4"`.
-   - Keeping `RECIPE_VERSION = "tla-v2"` would mislabel `tla-v3` trials and tournament tags; leaving `medium=()` empty would break `tla_control.control_evaluations`, `tla_control.control_report`, `tla_trial_template.py`, and `tests/training/test_tla_trophy_cohort.py`.
-3. **Remove the superseded gatekeeping trial files (`experiments/tla_w384l8_promotion.py` and `experiments/reports/tla_w384l8_promotion.md`) from this PR (passed over: keeping a zero-run "Hold the trial / Keep `tla-v2`" report in the promotion PR).**
-   - Both files were produced by the superseded `experiment` graph pass (`0` updates, `0` eval games, `$0.00` spent) and explicitly instruct not to update `tla_trophy.py`. Removing them aligns with `docs/experiments.md#promotion-top-up-and-pruning` and Jack Heart's instruction to remove the placeholder copy. Commit `68810557954e` stays in git history if the two queued Etude runs (`tla_w384l8_promotion/w384l8-qk@4090{1,2}`) are ever harvested or cancelled later.
+1. **`DEFAULT_EPOCHS = 1`** (passed over: `tla-v2`'s `2`). `g4_kickstart_scale` (PR #692) found `epochs=2` on `w384l8` slower (`205.8` vs `101.7 s/update` pre-fade) and weaker (`-10.9 ± 6.5 pp` vs teacher); PRs #691/#693 ran `w384l8` at `epochs=1`.
+2. **`RECIPE_VERSION = "tla-v3"` whose comparison cohort reuses the retained `tla-v2` MEDIUM and `tla-v1` LARGE pins** (passed over: staying at `tla-v2`, or `medium=()`, which breaks `tla_control` and the template). Register it once: `COHORTS` built from a tuple of `Cohort`s keyed by `Cohort.version`, with `tla-v3 = replace(tla_v2, version="tla-v3")` sharing the immutable pin data. Once a report uses a comparison version, its pins never change; future `w384l8` controls get a new comparison version (see Deferred).
+3. **Delete the superseded gatekeeping trial files** (`experiments/tla_w384l8_promotion.py`, its report, its 3 lines in `tests/eval/test_experiment_files.py`). Its declaration stays at commit `688105579`; the ledger's `tla-v3` notes and the PR body name that commit and the queued Etude runs `tla_w384l8_promotion/w384l8-qk@4090{1,2}` for later recovery.
+4. **Template demonstrates the retained-control comparison, not an isolated epoch effect** (passed over: adding a matched one-epoch `w384l8` arm to the template). Keeps the first launch runnable on existing pins; the docstring and docs say what the report actually compares and how to isolate one factor. Mark for `ship-review`.
+
+## Concept review (0c1eb438f) — findings by substance
+
+- **One-change promise is false under `tla-v3`.** Template (`epochs=2` on `w384l8`) vs retained controls (`w160l8`, `ep2`) differ in architecture and stabilizers, not epochs. Fix here: template docstring + `docs/experiments.md#the-standing-tla-recipe` / `#running-a-trial` / `#promotion-top-up-and-pruning` describe the opponents actually seated, that `tla-v3` was promoted directly from exploratory evidence (#691/#692/#693, per Jack's 2026-12-02 steer), and that isolating a factor needs its own matched arm.
+- **Version boundary.** Replacing pins under an existing version silently mixes old and new opponents in equal-update curves (offline fixture: 70% → 65%). Fix here via choice 2's single registration; state the rule in docs.
+- **Copied trial reruns load the checkout's recipe.** Literal `VERSION` keeps the comparison, not the training settings. Fix here in docs: rerun an old recipe at its recorded revision / Etude run.
+- **Guard evidence across workloads.** Don't multiply `l4_ceiling_s2` reserved VRAM (`3.0 GB`) by the depth screen's allocated-memory increase (`+8–11%`). Ledger guard section cites each with its metric and setting; full-run `tla-v3` guards and direct `tla-v3` vs `tla-v2` score stay open (`—` / pending).
+- **MTG-629 changes the dataclass defaults.** Keep the promoted values explicit in `settings()`; tests must **not** assert `ModelConfig().attention_qk_norm is False` or `logit_z_loss == 0` defaults — verify frozen experiments by their own settings instead.
+- **Precision is backend-dependent.** bf16 on Torch CUDA; float32 on Torch CPU/MPS; bf16 on MLX/MPS. The acceptance probe on this Mac prints `float32`.
 
 ## Source of truth
 
-- Standing recipe settings: `manabot/recipes/tla_trophy.py` (`DEFAULT_MINIBATCH_ROWS = 256`, `DEFAULT_EPOCHS = 1`, `DEFAULT_LOGIT_Z_LOSS = 1e-4`, `settings()`).
-- Standing version, presets, and control cohorts: `manabot/recipes/tla_trophy_cohort.py` (`RECIPE_VERSION = "tla-v3"`, `COHORTS["tla-v3"]`).
-- Promotion history and guard status: `manabot/recipes/tla_trophy.md`.
-
-## Affected surfaces and consumers
-
-- `manabot/recipes/tla_trophy.py`: `settings()` constructs `w384l8` (`6×64`, `ffn=1536`, `attention_qk_norm=True`), `epochs=1`, `logit_z_loss=1e-4`, `precision=recommended_training_precision(...)`. `teacher_input()` continues to default to `RECIPE_VERSION` (`"tla-v3"`), resolving the retained `u2000` champion teacher.
-- `manabot/recipes/tla_trophy_cohort.py`: `RECIPE_VERSION = "tla-v3"`; adds `COHORTS["tla-v3"]` inheriting `V2_MEDIUM_40901`, `V2_MEDIUM_40902`, `LARGE_40902` (with cleared `heuristic_tournaments`), `LARGE_40902.player(2000)`, `CombatSaturationCeiling(attack=0.093, block=0.046)`, and `heuristic_version="native-v4"`. `COHORTS["tla-v1"]` and `COHORTS["tla-v2"]` stay unchanged.
-- `manabot/recipes/tla_trophy.md`: adds the `tla-v3` ledger row (naming all retained control run IDs in column 7 so `test_ledger_names_each_version_and_its_control_runs` holds), `## Guard status (tla-v3)`, and `## Notes on tla-v3` (documenting the direct promotion from `l4_depth_stabilizers`, `l4_ceiling_s2`, and `g4_kickstart_scale`, the retained control cohort pending dedicated `tla-v3` runs, and that larger stack/permanent strides remain deferred).
-- `experiments/tla_trial_template.py`: no code change required; automatically inherits `tla-v3` settings and `VERSION = RECIPE_VERSION` (`"tla-v3"`), and its example `epochs=2` factor once again differs from the standing `epochs=1` default.
-- `manabot/eval/tla_control.py`: no code change required; `control_evaluations()` and `control_report()` read `cohort(RECIPE_VERSION)` (`"tla-v3"`) and keep the exact evaluation `Environment.files` digest (`tla_trophy_cohort.py` is excluded from the digest).
-- Frozen historical experiments (`experiments/tla_aligned_bf16.py`, `experiments/tla_learning_utilization.py`, `experiments/tla_trophies_colab.py`): untouched and verified bit-exact by tests.
-- `tests/training/test_tla_trophy_recipe.py`: updated for `tla-v3` assertions, dataclass-default non-mutation checks (`ModelConfig().attention_qk_norm is False`, `DampedPolicyLearning(gradient="damped_policy").logit_z_loss == 0`), and frozen `tla-v2` (`tla_aligned_bf16` `screen-ep2`) + `tla-v1` retention checks.
-- `tests/training/test_tla_trophy_cohort.py`: updated to assert `RECIPE_VERSION == "tla-v3"` and verify `tla-v1`, `tla-v2`, and `tla-v3` cohorts.
-- `tests/eval/test_tla_control.py`: update stale `tla-v2` comment wording where `cohort()` now returns `tla-v3`; all assertions remain intact.
-- `tests/eval/test_experiment_files.py`: remove the 3 `tla_w384l8_promotion` registration entries.
-- `tests/test_package_boundaries.py` and `scripts/public_api.py check`: unaffected (verified `manabot/recipes/*` is outside `PUBLIC_MODULES` and no new backend imports are introduced).
-
-## Absent and error states
-
-- Unknown recipe version passed to `cohort(version)` / `control_evaluations(..., version=...)` / `teacher_input(version)`: raises `ValueError("no TLA trophy control cohort for ...")`.
-- `SMALL` preset passed to `cohort().controls(SMALL)` / `control_evaluations` / `control_report`: raises `ValueError("tla-v3: small has no controls and supports no learning claim")`.
-- Off-preset `updates` or `checkpoint_every` passed to `tla_trophy.training_job`: raises `ValueError`.
-- Unaligned attention head width in derived trials calling `validate_training_model`: raises `ValueError`; `w384l8` (`6×64`) passes (`64 % 8 == 0`).
-- CPU / MPS devices: `recommended_training_precision` returns `"float32"` (verified by probe); CUDA returns `"bf16"` (`hidden_dim=384 >= 160` and `head_dim=64 % 8 == 0`).
-- No dedicated `tla-v3` control checkpoints yet: `COHORTS["tla-v3"]` explicitly serves the frozen `tla-v2` MEDIUM and `tla-v1` LARGE controls so trials still resolve verified `r2://` inputs, equal-time grids, `native-v4` heuristic overlays, and the kickstart teacher without failing.
-
-## Operational boundary
-
-- Two-slot Colab L4 memory & numerical guards (`≤ 24 GiB` RSS, `≤ 11 GiB` peak reserved VRAM, `0` rejected steps / nonfinites): `l4_ceiling_s2` measured `w384l8` at `3.0 GB` peak reserved VRAM (`116.7 s/update` packed two-wide), and `l4_depth_stabilizers` measured `+8–11%` peak CUDA memory (`~3.3 GB`) and `0` rejected steps / nonfinites for `w384l8-qk` (`attention_qk_norm=True`, `logit_z_loss=1e-4`), well inside the `11 GiB` VRAM ceiling.
-- Evaluation environment identity: `test_promotion_preserves_the_evaluation_environment` guarantees editing `tla_trophy_cohort.py` does not invalidate stored evaluation match digests.
-- Cost boundary: `$0.00` compute required to land this PR.
+- `manabot/recipes/tla_trophy.py` — standing settings (`DEFAULT_EPOCHS = 1`, `DEFAULT_LOGIT_Z_LOSS = 1e-4`, `w384l8` model with `attention_qk_norm=True`).
+- `manabot/recipes/tla_trophy_cohort.py` — `RECIPE_VERSION`, single `COHORTS` registration.
+- `manabot/recipes/tla_trophy.md` — ledger row, `## Guard status (tla-v3)`, `## Notes on tla-v3`.
 
 ## Exclusions
 
-- Do **not** change `ModelConfig.attention_qk_norm` or `DampedPolicyLearning.logit_z_loss` dataclass defaults in this PR (tracked in a separate fast code Task per Jack Heart's 2026-12-01 steer; keeps `tests/public_api.json` and `tests/model/test_pinned_pilot.py` untouched).
-- Do **not** launch or wait on new Colab training or evaluation runs.
-- Do **not** pull in MTG-566 (`value_lambda` / unfiltered critic / categorical WDL) or larger stack/permanent observation strides.
-- Do **not** touch or cancel the already-queued Etude runs (`tla_w384l8_promotion/w384l8-qk@4090{1,2}` on commit `68810557954e`); leave them as an independent follow-up for pinning dedicated `tla-v3` MEDIUM controls when Colab capacity clears.
+- No dataclass default changes (MTG-629 owns them); `tests/public_api.json` and pinned pilot untouched.
+- No new Colab runs; don't touch the queued `tla_w384l8_promotion` Etude runs.
+- No MTG-566 work, no stride changes.
 
-## What goes
+## Pass 1 (next; ~40 min) — whole promotion
 
-- `experiments/tla_w384l8_promotion.py` — removed (superseded gatekeeping trial declaration with `0` completed updates).
-- `experiments/reports/tla_w384l8_promotion.md` — removed (superseded "Hold the trial / Keep `tla-v2`" placeholder report).
-- The 3 `tla_w384l8_promotion` lines in `tests/eval/test_experiment_files.py` — removed.
-- `scratch/questions.md` — removed (reconciled into this plan).
-- PR #697's `"Hold the w384l8 TLA promotion trial until Colab capacity clears"` title and body — replaced with the `tla-v3` promotion PR copy during `pr-publish` / `deliver`.
-- Surviving data/behavior: `COHORTS["tla-v1"]`, `COHORTS["tla-v2"]`, all frozen experiment modules (`tla_aligned_bf16`, `tla_learning_utilization`, `tla_trophies_colab`), `ModelConfig`/`DampedPolicyLearning` dataclass defaults, `tests/public_api.json`, and `manabot/eval/tla_control.py` environment digests.
+1. `tla_trophy.py`: `w384l8` (`hidden_dim=384`, `attention_layers=8`, `num_attention_heads=6`, `attention_feedforward_dim=1536`, `attention_qk_norm=True`, `validate_training_model`), `epochs=1`, `logit_z_loss=1e-4`, precision unchanged (`recommended_training_precision`).
+2. `tla_trophy_cohort.py`: `RECIPE_VERSION = "tla-v3"`; `COHORTS = {c.version: c for c in (...)}` with `tla-v3` = `replace(tla-v2 cohort, version="tla-v3")`.
+3. `tla_trophy.md`: `tla-v3` row (all control run IDs in column 7; deltas pending), guard section citing each measurement with its metric/setting, notes (direct promotion, retained controls, recovery pointer to `688105579`).
+4. Template docstring + `docs/experiments.md` sections per the findings above.
+5. Delete the gatekeeping trial files and their test entries.
+6. Tests: `test_tla_trophy_recipe.py` (tla-v3 values; frozen `tla_aligned_bf16` `screen-ep2` and tla-v1 experiments by their own values; no default assertions), `test_tla_trophy_cohort.py` (`tla-v3`, shared pins, registry keyed by version), stale comment in `tests/eval/test_tla_control.py`.
+7. Acceptance below; `ruff check` / `ruff format --check` on changed files.
+8. At publish: replace PR #697's "Hold the w384l8 TLA promotion trial…" title/body.
 
-## Pass
+Teaches: whether anything else reads `COHORTS` by literal or the dataclass defaults.
 
-Single end-to-end pass:
-
-1. Update `manabot/recipes/tla_trophy.py` to `w384l8` (`6×64`, `ffn=1536`, `attention_qk_norm=True`), `DEFAULT_EPOCHS = 1`, and `DEFAULT_LOGIT_Z_LOSS = 1e-4`.
-2. Update `manabot/recipes/tla_trophy_cohort.py` (`RECIPE_VERSION = "tla-v3"` and `COHORTS["tla-v3"]`) and `manabot/recipes/tla_trophy.md` (`tla-v3` ledger row, guard status, and notes).
-3. Delete `experiments/tla_w384l8_promotion.py`, `experiments/reports/tla_w384l8_promotion.md`, and their entries in `tests/eval/test_experiment_files.py`.
-4. Update `tests/training/test_tla_trophy_recipe.py`, `tests/training/test_tla_trophy_cohort.py`, and the stale comment in `tests/eval/test_tla_control.py`.
-5. Run the acceptance check and demo below, plus `ruff check` / `ruff format --check` on changed files.
-6. During `pr-publish` / `deliver`, replace PR #697's title and body so no `"Hold the trial"` placeholder copy remains.
-
-## Acceptance check and demo
-
-Run headless in the worktree:
+## Acceptance
 
 ```sh
-uv run pytest \
-  tests/training/test_tla_trophy_recipe.py \
-  tests/training/test_tla_trophy_cohort.py \
-  tests/eval/test_tla_control.py \
-  tests/eval/test_experiment_files.py \
-  tests/test_package_boundaries.py \
-  tests/model/test_pinned_pilot.py \
-  tests/test_public_api_contract.py -q \
+uv run pytest tests/training/test_tla_trophy_recipe.py tests/training/test_tla_trophy_cohort.py \
+  tests/eval/test_tla_control.py tests/eval/test_experiment_files.py tests/test_package_boundaries.py \
+  tests/model/test_pinned_pilot.py tests/test_public_api_contract.py -q \
 && uv run python scripts/public_api.py check \
 && uv run etude check experiments/tla_trial_template.py \
 && uv run python -c "
@@ -124,24 +86,14 @@ print(RECIPE_VERSION, s.model.hidden_dim, s.model.attention_layers, s.model.num_
 "
 ```
 
-Expected result:
-
-- All pytest suites pass with zero failures.
-- `public API matches tests/public_api.json`.
-- `experiments/tla_trial_template.py: ok, as a first launch sees it (no stored runs)` listing both `MEDIUM` seeds (`40901`, `40902`).
-- Final line prints: `tla-v3 384 8 6 1536 True 0.0001 1 bf16 2`.
-
-Demo (shows the live recipe running one CPU self-play update end-to-end with the new stabilized `w384l8` model and writing a checkpoint):
-
-```sh
-uv run etude smoke experiments/tla_trial_template.py
-```
-
-Expected result: trains 1 CPU update of the stabilized `w384l8` (`attention_qk_norm=True`, `logit_z_loss=1e-4`) recipe with zero nonfinites or rejected steps, evaluates heuristic matches, and builds the `tla-v3` Etude report without error.
+Expected last line on this Mac (Torch CPU): `tla-v3 384 8 6 1536 True 0.0001 1 float32 2` (bf16 on CUDA). Demo: `uv run etude smoke experiments/tla_trial_template.py` — one CPU update, zero nonfinites, `tla-v3` report builds.
 
 ## Done when
 
-- `manabot/recipes/tla_trophy.py` defaults to `w384l8` (`hidden_dim=384`, `attention_layers=8`, `num_attention_heads=6`, `attention_feedforward_dim=1536`, `bf16` on CUDA) with `attention_qk_norm=True`, `logit_z_loss=1e-4`, and `epochs=1`, while `ModelConfig` and `DampedPolicyLearning` dataclass defaults and frozen `tla-v1`/`tla-v2` experiments stay untouched.
-- `RECIPE_VERSION` is `"tla-v3"`, `cohort()` resolves `COHORTS["tla-v3"]` with the retained incumbent controls and teacher, and `manabot/recipes/tla_trophy.md` records the `tla-v3` promotion row and notes.
-- Superseded `"Hold the trial"` experiment files are removed and all recipe, cohort, control, experiment-discovery, package-boundary, pinned-pilot, and public-API tests pass without requiring new Colab runs.
-- PR #697 carries accurate `tla-v3` promotion copy with no `"Hold the trial"` placeholder text remaining.
+Recipe defaults to stabilized `w384l8` at `tla-v3`; cohort registered once with retained pins; ledger, template and docs describe the direct promotion and real comparison; gatekeeping files gone; acceptance passes; PR #697 copy replaced.
+
+## Deferred findings
+
+- **Dedicated `tla-v3` controls.** When `w384l8` MEDIUM runs exist (e.g. harvested `tla_w384l8_promotion/w384l8-qk@4090{1,2}`), pin them under a new comparison version rather than replacing `tla-v3`'s pins (open: own version vs next recipe version — recommended: own version on first use). Needs ~USD Colab runs + a small PR.
+- **Direct `tla-v3` vs `tla-v2` score and full-run guards** (RSS, reserved VRAM, saturation at u351–400). Needs the above runs.
+- **Template with matched baseline arm** if researchers want isolated-factor claims by default (choice 4 alternative).
