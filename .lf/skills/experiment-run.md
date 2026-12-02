@@ -25,6 +25,8 @@ Run the experiment through Etude and record each run in `experiments/reports/<na
 5. Record the launcher's cost once per run; never reconstruct bills, reserves
    or settlements. Confirm rentals ended.
 6. Keep failed games (seeds and Commands), numerical health, and artifacts
-   published through `manabot.data` before committing any manifest. File
-   reproduced engine defects as bug Tasks. No artificial load, no fallback
+   published through `manabot.data` before committing any manifest. Link the
+   existing Task for each reproduced defect or file one with the reproducer.
+   When autonomous fixes are requested, start those Tasks in auto mode and
+   verify their status. No artificial load, no fallback
    policies, and no spending to chase a favorable result.

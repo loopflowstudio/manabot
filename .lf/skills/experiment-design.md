@@ -6,11 +6,8 @@ action_style: exploratory
 Design the smallest experiment that answers the question.
 
 1. Classify the run as a **finding** or **exploratory**. A finding will be
-   cited as a claim about a method or playing strength (in the README's "What
-   we know", the research program or the paper). Everything else—calibration,
-   throughput, capacity, pilots, smoke runs, prep work—is exploratory. When
-   unsure, treat it as exploratory; a finding that grows out of it gets its
-   own run.
+   cited as a claim about a method or playing strength. When unsure, treat
+   the run as exploratory. A finding that grows out of it gets its own run.
 2. **Exploratory:** write `experiments/<name>.py` and one line at the top of
    `experiments/reports/<name>.md` saying what the run is for. No prediction
    needed.
@@ -25,7 +22,10 @@ Design the smallest experiment that answers the question.
    decides the verdict beforehand.
 4. Keep the experiment to its Python module at a commit: `training_jobs()`,
    `eval_jobs(state)` and `report()`, using recipes from
-   `manabot.recipes.builders` launched through Etude. Existing checkpoints
+   `manabot.recipes.builders` launched through Etude. For joint training,
+   sample each seat's set with equal probability by default (50/50 for two
+   sets), then draw a deck from that set. State any other weighting in the
+   design. Give each set's holdout its own evaluation plot. Existing checkpoints
    need no placeholder training. Write no protocol doc, serialized regime,
    digest check or test suite for one experiment's schedule; reusable
    machinery belongs in `manabot/` or Etude, tested once there.

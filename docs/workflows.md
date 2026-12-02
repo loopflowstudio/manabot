@@ -165,10 +165,10 @@ create that Task, start its campaign or complete it on the card author's behalf.
 
 ## Experiments
 
-`experiment` is design → run → report. The design sets the tier. An
-exploratory experiment ends at its report. A finding adds one interactive
-review, which returns to the run for a specific missing portion of the same
-question.
+`experiment` is `design → loop(run → report → pr-publish → interactive review) → deliver`.
+Every experiment opens a pull request, passes through `experiment-review` (which
+can return to the run for a specific missing portion of the same question), and
+lands its report and artifacts on `main` via `deliver`.
 
 Most runs are **exploratory**: calibration, throughput, capacity, pilots and
 anything run to make later work possible. They need a module and a line saying

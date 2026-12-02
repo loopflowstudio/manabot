@@ -373,3 +373,16 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   (the higher bucket adds a draw step). To check the registration guard,
   add an empty `src/<new>.rs` and an unmounted `tests/cards/vow.rs`, run
   `--test catalog` after each, and follow its message.
+- Catalog kinds, deck admission and meld (`cards/content_pack.rs`, `pool.rs`,
+  `state_edit.rs`): read `content_pool(WORLD_SETUP)["definitions"]` `kind` /
+  `fixture` / `reason`, admit one-name decklists with `admit_decklists` (Ragnarok
+  and fixtures reject as `unsupported`), and build `GameStateEdit.move_to_battlefield`
+  for meld results and back faces (rejected at construction as "not a front-face
+  card"). To reach a real meld, give the hero Fang, Vanille, Swamps and Forests,
+  step `env.step(0)` until a `PRIORITY` space (edits refuse opening and
+  suspended choices), then edit Fang, Vanille, three Swamps and three Forests
+  from the library onto the battlefield. A hero policy taking the first
+  non-pass, non-decline action puts Ragnarok on the battlefield within about 15
+  steps (6/6 seeds in MTG-616). The Scryfall fixture refresh and online check
+  scripts contact Scryfall; compare pool names against
+  `managym/tests/fixtures/scryfall_cards.json` (a name-keyed object) offline instead.

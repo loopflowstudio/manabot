@@ -11,7 +11,7 @@ use crate::{
         action::{ActionSpaceKind, AgentError},
         policy_history,
     },
-    cards::content_pack::default_content_pack,
+    cards::content_pack::{default_content_pack, ContentPack, DefinitionKind},
     flow::{
         combat::DeclarationKind, game::Game, proposed_event::ZoneEntry,
         trigger::DelayedTriggerEvent,
@@ -125,19 +125,20 @@ pub(crate) fn validate_edit_token(key: &str) -> Result<(), AgentError> {
 }
 
 pub(crate) fn validate_edit_card(
+    pack: &ContentPack,
     name: &str,
     attached_to: Option<i32>,
 ) -> Result<CardDefId, AgentError> {
-    let pack = default_content_pack();
     let definition = pack
         .definition_id(name)
         .ok_or_else(|| AgentError(format!("game state edits: unknown card {name:?}")))?;
-    let card = pack.definition(definition).expect("registered card");
-    if pack.front_face(definition).is_some() || card.is_meld_result() {
+    let row = pack.row(definition).expect("registered card");
+    if row.kind != DefinitionKind::Card {
         return Err(AgentError(format!(
             "game state edits: {name:?} is not a front-face card"
         )));
     }
+    let card = &row.definition;
     if card.types.is_instant_or_sorcery() {
         return Err(AgentError(format!(
             "game state edits: {name:?} cannot enter the battlefield"
@@ -358,7 +359,7 @@ impl Game {
                 attached_to,
             } => {
                 let player = edit_player(player, seats)?;
-                let definition = validate_edit_card(name, attached_to)?;
+                let definition = validate_edit_card(default_content_pack(), name, attached_to)?;
                 let card = self
                     .edit_source_card(original, player, definition, zone)
                     .ok_or_else(|| {
