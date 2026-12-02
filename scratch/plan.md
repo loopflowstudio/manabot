@@ -43,6 +43,26 @@ MTG-485 comparative prior-art scope.
   Verified: `check_loopflow_workflows.py` passes; `lf help card-review` reads
   one consistent rule.
 
+- **Slice 3 — Mechanism notes outlive slice compaction; one citation owner** —
+  **next**. From the concept review at `d30d30aed` (both findings "Fix here";
+  headless, took the recommended answer to its question: keep each mechanism's
+  note and workload in the plan through review and `card-perf`).
+  1. Preserve evidence across compaction: in `card-batch.md` step 2, place
+     design notes and workloads in a `## Shared mechanisms` section of
+     `scratch/plan.md`, outside slice summaries; in `card-implement.md`
+     ("When deciding a loop"/iterate handoff) and `realign.md` ("Keep the plan
+     short") collapse finished slices but keep that section until review and
+     `card-perf` have read it. Review recovers an already-compacted note from
+     the slice commit before re-researching. Passed over: keeping whole
+     finished slices (every later session rereads history).
+  2. One citation owner: verification, source selection and missing-note
+     recovery live in `concept-review.md`; trim the duplicates in
+     `card-review.md` (the "Cite prior art" passage and the paragraph before
+     item 1) so item 3 keeps only card-specific work (directed interaction,
+     filter against managym constraints, concrete missed case for realign).
+  Verify: `uv run --no-project --with pydantic python scripts/check_loopflow_workflows.py`;
+  `lf help card-review` states the citation check once.
+
 ## Card / engine / performance surfaces
 
 - **Touched surfaces:** `.lf/skills/*.md` and `scratch/plan.md` only.
