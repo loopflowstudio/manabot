@@ -113,10 +113,7 @@ fn steel_hellkite() -> CardDefinition {
                     once_each_turn: true,
                     effects: vec![Effect::destroy(ObjectSelector::Each {
                         of: Scope::DamagedBySourceInCombat,
-                        predicate: CardPredicate {
-                            not_card_types: vec![CardType::Land],
-                            ..Default::default()
-                        },
+                        predicate: CardPredicate::nonland(),
                         except: None,
                         max_mana_value: None,
                         exact_mana_value: Some(Box::new(EffectValue::X)),

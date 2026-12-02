@@ -32,10 +32,7 @@ fn ayli_eternal_pilgrim() -> CardDefinition {
         })
     };
     let nonland = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            not_card_types: vec![CardType::Land],
-            ..Default::default()
-        },
+        predicate: CardPredicate::nonland(),
     };
     CardDefinition {
         key: "ogw.ayli_eternal_pilgrim",

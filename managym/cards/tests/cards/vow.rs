@@ -33,8 +33,9 @@ use managym::{
         effect::{EffectDuration, Modification},
         game_object::PlayerId,
         game_object::{ObjectId, PermanentId, Target},
-        permanent::CounterKind,
-        predicate::CardPredicate,
+        mana::Color,
+        permanent::{CounterKind, EntryChoice},
+        predicate::{CardPredicate, SourceRelation},
         zone::ZoneType,
     },
 };
@@ -1500,20 +1501,27 @@ fn a_renamed_piper_does_not_transform_into_wildsong_howler() {
 }
 
 /// At night, a daybound card enters transformed only if it would have
-/// daybound as it enters (CR 614.12, 702.145): under "other creatures lose
-/// all abilities" Fearful Villager enters front face up, and stays so; the
-/// same static of an opponent's "creatures you control" covers none of its
-/// controller's entering creatures.
+/// daybound as it enters (CR 614.12, 702.145). An ability removing abilities
+/// from other creatures of the chosen color reads its source's choice and
+/// controller before Fearful Villager enters.
 #[test]
 fn a_werewolf_that_would_enter_without_daybound_enters_front_face_up_at_night() {
-    for (holder, front) in [(0, true), (1, false)] {
+    for (holder, color, front) in [
+        (0, Color::Red, true),
+        (0, Color::Green, false),
+        (1, Color::Red, false),
+    ] {
         let mut s = five_color_setup(&["Fearful Villager", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(holder, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().chosen =
+            Some(EntryChoice::Color(color).into());
         let ogre_card = card_of(&s, ogre);
         s.game_mut().state[ogre_card]
             .statics
             .push(StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::creature()),
+                StaticScope::OtherYouControl(
+                    CardPredicate::creature().with_source(SourceRelation::ChosenColor),
+                ),
                 None,
                 vec![Modification::LoseAllAbilities],
             ));

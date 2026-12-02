@@ -21,6 +21,7 @@ use crate::{
         event::GameEvent,
         game::Game,
         proposed_event::{EntryFace, ZoneEntry},
+        statics::Asker,
     },
     state::{
         ability::DayNight,
@@ -176,7 +177,12 @@ impl Game {
             coverage
                 .controller
                 .is_none_or(|holder| holder == controller)
-                && self.entry_matches_predicate(object, entry, &coverage.predicate)
+                && self.entry_matches_predicate(
+                    object,
+                    entry,
+                    &coverage.predicate,
+                    Asker::Source(coverage.source),
+                )
         });
         if loses {
             entry.face

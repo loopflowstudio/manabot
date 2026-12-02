@@ -85,7 +85,20 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `/tmp/<x>/managym/`, and run one seeded script against each tree
   (`sys.path.insert(0, root)` before `import managym`). Per decision, write a
   hash of both seats' `toJSON()` plus `env.state_digest()`; `cmp` the files.
+  `state_digest()` folds in the content digest, so when card definitions
+  serialize differently (a `CardPredicate` field change) every game differs
+  from the first decision; hash `toJSON()` alone there and compare step counts.
   Use `random.Random(seed).randrange(env.action_count())` for actions.
+  To reach the cards a branch edited, list their printed names from the
+  `git diff -U0 main...HEAD -- managym/cards/src` hunks (enclosing
+  `fn … -> CardDefinition`, first `name: "…".into()`), keep those in
+  `content_pool("world")` (back faces and tokens drop out; `PlayerConfig`
+  admits lazily, so a bad name only fails at `reset`), and build decks of
+  5 of each basic plus 3 copies of 12 sampled cards. To compare what a viewer
+  sees per card, step `env.step(0)` until `action_space_type` is `Priority`
+  (edits refuse the opening), then `edit_game_state([GameStateEdit.
+  move_to_battlefield(0, name)])` and dump `permanent_details_json(0)`;
+  instants and sorceries refuse the move.
   `managym.authored_deck_keys(pack)` / `authored_deck_setup(pack, key)` give
   the authored decks. Remove the worktree afterwards. Include the TLA pool
   human builds too: in MTG-320, 138 authored and Azula games matched while 33

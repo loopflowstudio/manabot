@@ -281,13 +281,7 @@ fn weaver_of_blossoms() -> CardDefinition {
 /// each opponent."
 fn noncreature_spell_pings(amount: i32) -> Ability {
     Ability::Triggered {
-        condition: TriggerCondition::casts(
-            Actor::You,
-            CardPredicate {
-                not_card_types: vec![CardType::Creature],
-                ..Default::default()
-            },
-        ),
+        condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
         intervening_if: None,
         effects: vec![Effect::DealDamageToPlayer {
             player: PlayerSelector::EachOpponent,
@@ -765,10 +759,7 @@ fn concealing_curtains() -> CardDefinition {
                 effects: vec![
                     Effect::RevealHandDiscardChosen {
                         target: TargetSpec::Opponent,
-                        predicate: CardPredicate {
-                            not_card_types: vec![CardType::Land],
-                            ..Default::default()
-                        },
+                        predicate: CardPredicate::nonland(),
                         optional: true,
                     },
                     Effect::if_you_do(vec![Effect::ForPlayer {

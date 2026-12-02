@@ -114,3 +114,13 @@
   Memory archives with 74-column records restore with both flags zero.
 - F7b (keyword spellings from `keywords!`) is not built in this pass; it is
   a refactor with no behavior change and needs its own extension rebuild.
+
+## Sync onto main
+
+- Prospective daybound loss uses the same source-relative predicate context
+  as land-type overwrites. Keep the static's source and layer-time controller
+  in its entry coverage. The VOW entry test varies the source's chosen color
+  and controller.
+- Use main's Academy fixture positions and replay their Commands on the merged
+  engine to refresh derived fields. The release check in Slice 13 owns the
+  conformance re-recording for the merged catalog.

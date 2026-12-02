@@ -430,10 +430,10 @@ impl Game {
     pub(crate) fn has_functioning_static(
         &self,
         controller: Option<PlayerId>,
-        predicate: impl Fn(&StaticAbility) -> bool,
+        predicate: impl Fn(StaticSource, &StaticAbility) -> bool,
     ) -> bool {
-        self.try_for_each_functioning_static(controller, |_, ability| {
-            if predicate(ability) {
+        self.try_for_each_functioning_static(controller, |source, ability| {
+            if predicate(source, ability) {
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
@@ -591,7 +591,7 @@ mod tests {
 
         // Baseline: while phased in, every ability functions.
         assert_eq!(game.characteristics(peer).pt(), (3, 3));
-        assert!(game.has_functioning_static(None, |a| {
+        assert!(game.has_functioning_static(None, |_, a| {
             matches!(a, StaticAbility::PlayersCantGainLife)
         }));
         assert!(!game.change_life(PlayerId(0), 2));
@@ -614,7 +614,7 @@ mod tests {
         phase_out(&mut game, source);
         assert!(!game.permanent_abilities_function(source));
         assert_eq!(game.characteristics(peer).pt(), (2, 2));
-        assert!(!game.has_functioning_static(None, |a| {
+        assert!(!game.has_functioning_static(None, |_, a| {
             matches!(a, StaticAbility::PlayersCantGainLife)
         }));
         assert!(game.change_life(PlayerId(0), 2));

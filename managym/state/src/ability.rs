@@ -3302,7 +3302,7 @@ impl Effect {
         let jace = CardPredicate {
             card_type: Some(super::card::CardType::Planeswalker),
             subtype: Some("Jace".into()),
-            token: Some(true),
+            token: true,
             ..Default::default()
         };
         vec![
