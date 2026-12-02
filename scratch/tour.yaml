@@ -1,0 +1,19 @@
+at: 47099345f14236ebea367dce312d2341f247c9d1
+first:
+  - path: docs/training.md
+    why: Run record contract and continuation behavior
+  - path: manabot/infra/config.py
+    why: Explicit model fields and legacy checkpoint defaults
+  - path: manabot/model/architecture.py
+    why: Historical projection used by existing architecture receipts
+  - path: manabot/training/learning.py
+    why: Default z-loss and serialized learning settings
+  - path: manabot/training/loops/self_play.py
+    why: Learning record capture and resume admission
+  - path: manabot/training/state/continuation.py
+    why: Semantic comparison of saved observation settings
+  - path: tests/training/test_self_play_loop.py
+    why: Etude resume and training default coverage
+  - path: tests/model/test_attention_stabilization.py
+    why: New default and historical identity checks
+hide: []
