@@ -1,9 +1,9 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–6 are built. The second concept review at `be60551d2`
-(`scratch/concept-review.page.html`) confirms Pass 5's fixes and keeps the split,
-profiles and machine decision. Pass 6 addresses its remaining code findings
-and the MTG-264 verification scope. Concept review choices are marked **[review]**.
+Status 2026-12-01: Passes 1–6 are built. The third concept review at `080e7d653`
+(`scratch/concept-review.page.html`, committed `ce81af4a1`) keeps the split, profiles,
+slot admission, extension provenance and machine decision, and finds three gaps in
+the Pass 6 verification runner, scheduled as Pass 7. Choices are marked **[review]**.
 
 ## Done when
 
@@ -130,6 +130,36 @@ and the MTG-264 verification scope. Concept review choices are marked **[review]
 ### Pass 6 — Done
 - `278dacc93`, `a95d01e00`: admission owns and drops scratch rows before publication, both bindings import `PyPlayerConfig` from its owner, and `scripts/verify_plan.py` plans and reuses focused checks. The dev wheel rebuilt in 39.30 wall s (170.13 CPU-s), and capacity rejection and retry passed with one and two workers. The pass scoped to these changes ran 2 Rust and 101 Python tests in 9.013 s and reused the receipt in 0.272 s. The receipt tests cover extension replacement, source and environment edits, failed and interrupted checks, and input drift during a check. The developer guide calls for rerunning Engine Budget on the integrated head after a sibling sync.
 
+### Pass 7 — Next: make a focused pass prove the native edit (review 3, findings 1–3)
+1. **Build the extension in the plan** (finding 1, choice 1a **[review]**; passed over
+   1b, a source-bound build receipt, which needs a second record and an owner for every
+   path that writes the `.so`). When the diff touches native build inputs
+   (`managym/**/*.rs`, `Cargo.toml`/`Cargo.lock`, `pyproject.toml`) and the plan selects
+   Python tests, `scripts/verify_plan.py` runs the documented dev extension build
+   (`uv run --extra play maturin develop --manifest-path managym/Cargo.toml --features python`
+   or the repo's equivalent) *before* computing the reuse key; Cargo decides whether it
+   has work. Fingerprint the resulting extension; publish a pass only after checks succeed.
+   Repro: an isolated checkout with `compile_error!` in `managym/src/python/bindings.rs`
+   selected no Rust command, 2 Python tests passed on the prebuilt `.so`, and the next
+   run printed "Reused pass". Regression test: real selected Python path with a prebuilt
+   artifact fails before pytest when the binding cannot build, leaves no receipt; fixing
+   the source and rerunning yields the first valid pass. Update `docs/development.md:146-164`
+   ("Rebuild the extension after native edits" becomes the plan's own step).
+2. **Every exact Rust test name must exist** (finding 2). `VECTOR_SLOTS`
+   (`scripts/verify_plan.py:73-76`) joins two `test(=…)` names; replacing one with a
+   nonexistent name still passed under `--no-tests fail`. Check exact names against the
+   selected inventory (e.g. `cargo nextest list` with the same filter, one build) and fail
+   naming the missing test; prefix/binary selections keep `--no-tests fail`.
+3. **Implement skill names the runner** (finding 3, choice 2a **[review]**; passed over
+   2b, an engine-only implement path). `.lf/skills/implement.md:11-20` tells agents to run
+   `uv run python scripts/verify_plan.py` for the pass and to keep directed card, engine and
+   example checks where they cover behavior outside the plan; the runner's elapsed/reuse
+   line is the per-pass evidence. Validate with `uv run python scripts/check_loopflow_workflows.py`.
+- Checks: `tests/infra/test_verify_plan.py`, one real broken-binding run and its fix in a
+  disposable checkout (remove at once), `check_loopflow_workflows.py`.
+- Teaches: whether a native-edit pass with the build step stays cheap enough to be the
+  default (record its elapsed beside Pass 6's 9.013 s / 0.272 s).
+
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
   `status`/`seed`/`register`, Loopflow `install`, `managym/target/.loopflow-seed`,
@@ -166,15 +196,15 @@ machines, or modify `mini-heart`.
 - **PyO3 feature transition** (review Q3 → 3a, deferred): before any Split 1 step 2,
   measure a paired test-to-`maturin develop` workload that rebuilds the engine's
   Python feature variant. Own Task if wanted.
-- **LOO-1142** owns nested target discovery, a multi-workspace `status` schema and
+- **LOO-1142** (review 3 finding 4, File Task; unstarted when checked) owns nested target discovery, a multi-workspace `status` schema and
   target overrides. After it merges, reinstall the hook and check `status --json`
   for `seed.target == "managym/target"` and Cargo reuse on a fresh checkout.
 - **Ubuntu `Rust Tests` 480 s budget**: CI on PR #696 (preflight pending at
   `be60551d2`, 2026-12-01).
-- **MTG-264 per-pass wait before/after**: needs Graph logs from Tasks run after
-  Pass 6 lands; measure then (own Task if wanted).
-- **Further PyO3 / agent extraction** (review finding 4, choice 3a): only after a
-  paired test-to-Maturin transition and a measured agent edit shape; keep wheel
+- **MTG-264 per-pass wait before/after**: needs comparable implement-pass timings from
+  Tasks that run the Pass 7 skill (review 3 finding 3); measure then (own Task if wanted).
+- **Further PyO3 / agent extraction** (reviews 2 and 3, finding 5 Drop, choice 3a): only
+  after a paired test-to-Maturin transition and a measured agent edit shape; keep wheel
   source paths and frozen identity algorithms stable.
 - **sccache cap**: if Pass 1 hit rates show eviction, file the cap change against Loopflow.
 

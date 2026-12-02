@@ -50,3 +50,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 15. **Local verification scope**: default to the merge base with `origin/main`.
     Widen unknown paths to representative rules, conformance and Python checks.
     Use the developer's prepared uv environment and rebuilt extension.
+16. **Third concept review** (`080e7d653`): verification builds the extension in the
+    plan when native inputs change and Python checks are selected (1a, not a
+    source-bound build receipt); exact Rust test names must exist; the shared implement
+    skill names `scripts/verify_plan.py` and keeps directed checks (2a); PyO3 boundary
+    still waits on a test-to-Maturin timing (3a).
