@@ -141,3 +141,9 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     Partial choices keep the inspected cards in their original places. A
     retained top keeps its appearance when it stays in place through a
     chosen reorder. A shuffle retires it even at an unchanged rank.
+31. **Eighth concept review questions (2026-12-01, at `dfab37e20`)** were
+    unanswered. Recommended answers (retire the prior exact object even when
+    the resolving instruction revealed it; the compound search-and-place
+    instruction owns the CR 701.24b exclusion and exposure boundary) are
+    recorded for the follow-on library Task, not built here. Reversible:
+    a thirteenth pass could take finding 1 if review wants it in this PR.
