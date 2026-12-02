@@ -445,11 +445,16 @@ independently of the student's width, depth, heads or architecture, and remains
 frozen in eval mode. A teacher trained with a 512-fact limit can read rows from a
 2,048-fact run. [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
 
-On each update before the fade horizon, the learner
-computes teacher forward passes under `no_grad` on the trained rows only and
-adds `teacher_policy_weight * KL(π_teacher ‖ π_student)` to the damped policy
-loss (and, when `value_weight > 0`, `teacher_value_weight` times the critic loss
-against teacher value predictions). The schedule (`"linear"` or `"cosine"`)
+While kickstarting is active, the teacher supplies
+`teacher_policy_weight * KL(π_teacher ‖ π_student)` on actor-selected rows.
+A positive teacher value weight also adds the critic loss against the teacher's
+value predictions, scaled by `teacher_value_weight`. The teacher runs under
+`no_grad` on the rows that need either target. With actor-only filtering and
+zero teacher value weight, the critic still trains on every positive-weight row.
+Each execution chunk's first pass computes and checks its detached teacher
+targets. Later epochs in the same update reuse them.
+
+The kickstart schedule (`"linear"` or `"cosine"`)
 decays monotonically over `fade_updates` (1-based updates) or `fade_transitions`
 (completed learner decisions) to exact zero, after which teacher admission and
 forward passes stop completely and the teacher is released. `tau`,
