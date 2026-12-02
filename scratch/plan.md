@@ -1,8 +1,8 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–38 are built; Pass 39 (review 35) remains: state
-the Rust gate as distributions against main and list CI jobs for every changed
-path in the receipt. The released hook check stays with LOO-1142.
+Status 2026-12-02. Passes 1–39 are built. The Rust gate comparison and the
+receipt's CI job reporting are ready for review. The released hook check
+stays with LOO-1142.
 Choices are marked **[review]**.
 
 ## Done when
@@ -160,33 +160,20 @@ Choices are marked **[review]**.
   fixture (no receipt) and a repair (receipt). `python,benchmark` stays manual.
 
 ### Rust gate timing (review 35)
-Single jobs on identical managym/ code and cache key took 380 s (`39dd828bf`)
-and 609 s (`cbb8948bb`; Cargo-reported ordinary build 194 vs. 305 s). Read
-from the Actions history:
+The [timing report](../docs/benchmarks/engine-rebuild.md#ubuntu-rust-tests-on-the-retained-profile)
+reproduces the nine main durations and eleven branch durations from Actions.
+Main's median is 449 s (3/9 over 480 s) and the branch's is 467 s (5/11).
+The review's 444 s was the latest main sample. Branch jobs at `39dd828bf`
+and `cbb8948bb` took 380 s and 609 s with identical `managym/` code and cache
+key. Their ordinary Cargo builds took 194 s and 305 s. No CI jobs were started
+for timing.
 
-| Where | Rust Tests job s, sorted | Median | > 480 s |
-|---|---|---|---|
-| main, 9 runs `d81596f73`…`4433cd324` | 406, 427, 440, 444, 449, 455, 544, 613, 615 | 444 | 3/9 |
-| branch, 11 runs, passes 22–38 | 380, 419, 436, 461, 461, 467, 574, 599, 601, 609, 630 | 467 | 5/11 |
-
-The 23 s median gap is rough (different code per run), consistent with the
-branch's uv setup, one `cargo metadata` and two more feature examples. No more
-jobs run for timing; per-step lines catch a real addition.
-
-### Pass 39 — next (review 35, `ad0374026`)
-1. Docs: add the table above to `docs/benchmarks/engine-rebuild.md` beside the
-   profile decision, with the `gh api …/runs/<run>/jobs` jq one-liner that
-   rebuilds it; replace its "480 s budget deferred/pending" lines (≈45, 130).
-2. `scripts/verify_plan.py`: call `gate_jobs(root, changed)` once for **every**
-   changed path; fallback selection still keys on unmapped paths only
-   (Q3a **[review]**; passed over 3b removing the field — loses which job owns
-   the untouched part of a mixed diff). Update `docs/development.md`'s sentence
-   to "the preview and receipt list the CI jobs for every changed path".
-   Tests in `tests/infra/test_verify_plan.py`: a TLA card edit beside
-   `academy/ui/src/app.css` lists jobs for both paths; existing fixtures'
-   fallback selections unchanged.
-Teaches nothing new about routing; the review saw no remaining two-owner case.
-Expected to be the last implementation pass.
+### Pass 39 — Done (review 35, `ad0374026`)
+- `31535ed4a` and `ef33474f4` document the timing sample and list CI jobs for
+  every path in the preview and receipt. The TLA-plus-CSS regression failed
+  before the fix and passed after it. Fallback selections still follow unmapped
+  paths. The scoped verifier rebuilt the dev wheel and passed all 147 tests in
+  `tests/infra/test_verify_plan.py`, writing its receipt in 81.366 s.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

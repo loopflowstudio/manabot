@@ -1,19 +1,19 @@
-at: 3434dae84cbac673248275478ef0c96de822400c
+at: ef33474f45ac538a2001fdbecdd0278bb8e32d3c
 first:
   - path: docs/development.md
-    why: Worktree setup, scoped verification and CI report downloads
+    why: Worktree setup, scoped verification and per-path CI jobs
   - path: managym/cards/tests/cards/README.md
     why: Card test ownership and the required exhaustive effect witness
   - path: managym/README.md
     why: Vector load guarantees and extension rebuild guidance
   - path: docs/benchmarks/engine-rebuild.md
-    why: Build comparisons and paired warm verifier timings
+    why: Build comparisons and reproducible Ubuntu Rust job timings
   - path: docs/benchmarks/worktree-seeding.md
     why: Paired state and TLA edit measurements
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Focused checks, CI-driven fallbacks and receipt scope
+    why: Focused checks, fallback selection and complete CI job reporting
   - path: .github/workflows/ci.yml
     why: Ordinary and feature-gated reports share the Rust job
   - path: .github/ci/select-tests.sh
@@ -29,7 +29,7 @@ first:
   - path: scripts/bench_card_rebuild.py
     why: Compare seeded and cold targets on the same edit
   - path: tests/infra/test_verify_plan.py
-    why: Fallback selection and failure, retry and receipt checks
+    why: Mixed card and stylesheet routing and receipt checks
   - path: tests/infra/test_bench_card_rebuild.py
     why: Pair the same edit and reject incompatible Cargo targets
   - path: tests/infra/test_ci_selection.py
