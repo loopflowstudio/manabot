@@ -104,3 +104,7 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 
 27. **An object pin goes blank when its object leaves the shown evidence** (review 9 Q1, recommended); a name selected from a still-visible history line keeps its label. Alternative: keep the cached name, which leaks a closed optional reveal into the dock.
 28. **Switching Study lines clears the pin, dock stays open** (review 9 Q2, recommended). Alternative: remember a pin per branch, which needs branch lifetimes the board does not track.
+
+## Pass 12 (2026-12-02)
+
+29. **Graveyard target exactness is certified natively, not in the frame.** `Observation::stack_target_data` reads `game.state.object(object).ok()?`, which rejects a stale appearance (CR 400.7), so a frame's graveyard target is the current exact appearance; Academy joins it by card id without checking incarnation. A decision card the board does not draw (an arranged library card) inspects by its offer label as a name pin.
