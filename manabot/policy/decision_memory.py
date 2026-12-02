@@ -74,7 +74,7 @@ _RECORD_DECLARED_PRESENT = column(_RECORDS, "declared_present")
 _RECORD_DECLARED = column(_RECORDS, "declared")
 _RECORD_DECLARATION = _span(_RECORDS, "declared_present", "declared")
 _RECORD_DECLARATION_COLUMNS = (_RECORD_DECLARED_PRESENT, _RECORD_DECLARED)
-# Day and night flags (CR 726), appended after the declaration. A memory
+# Day and night flags (CR 732), appended after the declaration. A memory
 # model saved before them reads a narrower prefix and neither flag.
 _RECORD_DAY_NIGHT = _span(_RECORDS, "day", "night")
 # Temporal words, phase and step, chooser, context words and selectors.

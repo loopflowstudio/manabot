@@ -166,7 +166,7 @@ pub struct ContinuationFrame {
     /// Amount actually dealt in the damage event that fired this trigger.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub trigger_damage: i32,
-    /// Transform count captured for this ability's source (CR 701.27f).
+    /// Transform count captured for this ability's source (CR 701.27g).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub source_transforms: u32,
     /// 1 spell, 2 activated stack ability, 3 triggered stack ability,

@@ -1637,7 +1637,7 @@ def _memory_lines(memory: list[DecisionRecord]) -> list[str]:
             ),
             "mana": reference_group(context.mana_sources),
         }
-        # Once day or night, a game never returns to neither (CR 730.1).
+        # Once day or night, a game never returns to neither (CR 732.1).
         if context.day_night is not None:
             fields["time"] = context.day_night.lower()
         changes = [

@@ -312,7 +312,7 @@ pub struct DecisionContext {
     /// Total, tapped, land, creature, artifact, enchantment, planeswalker, battle.
     pub board_counts: [[u32; 8]; 2],
     pub mana_sources: Vec<Arc<DecisionReference>>,
-    /// Day or night at the choice (CR 730.1); absent while it is neither, so
+    /// Day or night at the choice (CR 732.1); absent while it is neither, so
     /// records of games without day/night keep their serialized bytes. Kept out
     /// of the encoded record rows: the current observation carries it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -813,7 +813,7 @@ pub(super) fn write(
             header[72] = Integer(1);
             header[73] = Integer(i64::from(value));
         }
-        // Whether it was day or night when the choice was made (CR 726);
+        // Whether it was day or night when the choice was made (CR 732);
         // neither flag before the designation is first set.
         header[74] = Integer(i64::from(record.context.day_night == Some(DayNight::Day)));
         header[75] = Integer(i64::from(record.context.day_night == Some(DayNight::Night)));
@@ -1504,7 +1504,7 @@ mod tests {
         assert_eq!(fork.decision_memory[0].iter().next().unwrap().count, 2);
     }
 
-    /// Day or night is part of each record's context (CR 730.1): successive
+    /// Day or night is part of each record's context (CR 732.1): successive
     /// night choices coalesce, the change from day starts a new record, records
     /// at neither keep their old bytes, and a fork keeps what was issued.
     #[test]

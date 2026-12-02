@@ -744,7 +744,7 @@ export type PresentationKind =
       objects: ObjectRenderId[];
     }
   | {
-      /** It became day or night (CR 726.2). */
+      /** It became day or night (CR 732.2). */
       kind: 'day_night';
       to: 'day' | 'night';
     }

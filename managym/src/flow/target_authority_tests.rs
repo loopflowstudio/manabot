@@ -1742,7 +1742,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
     use crate::{
         flow::{event::GameEvent, turn::RecordedCast},
         state::{
-            ability::{Actor, SpellTargetFilter, TriggerCondition},
+            ability::{AbilitySet, Actor, SpellTargetFilter, TriggerCondition},
             card::SpellProfile,
         },
     };
@@ -1779,5 +1779,11 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         spend_before: 0,
         spend_after: 0,
     };
-    assert!(game.trigger_condition_fires(&condition, source, PlayerId(0), true, &event));
+    let owner = super::TriggerOwner {
+        object: source,
+        controller: PlayerId(0),
+        present: true,
+        set: Some(AbilitySet::Printed(game.state[source].definition_id)),
+    };
+    assert!(game.trigger_condition_fires(&condition, owner, &event));
 }

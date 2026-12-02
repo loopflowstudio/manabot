@@ -21,12 +21,13 @@ use crate::{
         event::GameEvent,
         game::Game,
         proposed_event::{EntryFace, ZoneEntry},
-        statics::Asker,
+        zones::TransformCause,
     },
     state::{
         ability::DayNight,
         card::{Keyword, Keywords},
         game_object::{ObjectId, ObjectKind, PermanentId},
+        zone::ZoneType,
     },
 };
 
@@ -35,12 +36,13 @@ impl Game {
     /// spells during that turn, it becomes night; if it's night and they
     /// cast two or more, it becomes day. The first turn has no previous
     /// turn: only ending a turn advances the turn number, so it is the
-    /// record that one ended.
+    /// record that one ended. The check consumes the recorded count, so
+    /// it is zero for the rest of the turn.
     pub(crate) fn check_day_night_at_untap(&mut self) {
+        let spells = std::mem::take(&mut self.state.turn.previous_turn_spells);
         if self.state.turn.turn_number <= 1 {
             return;
         }
-        let spells = self.state.turn.previous_turn_spells;
         match self.state.turn.day_night {
             Some(DayNight::Day) if spells == 0 => self.set_day_night(DayNight::Night),
             Some(DayNight::Night) if spells >= 2 => self.set_day_night(DayNight::Day),
@@ -97,7 +99,7 @@ impl Game {
                                 bound.insert(keyword);
                             }
                         }
-                        now.is_some_and(|now| self.day_night_turns(id, keywords, now))
+                        self.transforms_for(id, keywords, TransformCause::DayNight)
                     })
                     .collect();
                 (bound, turning)
@@ -132,34 +134,13 @@ impl Game {
         }
     }
 
-    /// Whether day/night `now` turns `id`, which has `keywords`, over: a
-    /// transforming permanent (CR 712.9) showing the face `now` turns away
-    /// from, with the ability that turns it.
-    pub(crate) fn day_night_turns(
-        &self,
-        id: PermanentId,
-        keywords: Keywords,
-        now: DayNight,
-    ) -> bool {
-        let Some(faces) = self
-            .permanent_object(id)
-            .and_then(|object| self.turnable_faces(object))
-        else {
-            return false;
-        };
-        match (now, faces.back_up) {
-            (DayNight::Night, false) => keywords.has(Keyword::Daybound),
-            (DayNight::Day, true) => keywords.has(Keyword::Nightbound),
-            _ => false,
-        }
-    }
-
     /// The face a battlefield `entry` shows: at night a transforming
     /// double-faced card proposed front face up enters transformed when it
     /// would have daybound as it enters (CR 702.145, 712.14), so
     /// replacements see that face. Whether it would is read like any entry
-    /// replacement (CR 614.12): its own face, under its prospective
-    /// controller, after battlefield statics that remove abilities. A token
+    /// replacement (CR 614.12): the front face placed under its prospective
+    /// controller, with the layered characteristics the battlefield's
+    /// statics give it, granted daybound and lost abilities alike. A token
     /// copy is no card, so it enters front face up and then transforms like
     /// any other permanent; a face-down entry shows no face to choose.
     pub(crate) fn night_entry_face(&self, object: ObjectId, entry: &ZoneEntry) -> EntryFace {
@@ -167,27 +148,32 @@ impl Game {
         if entry.face != EntryFace::Front
             || self.state.turn.day_night != Some(DayNight::Night)
             || card.kind() != ObjectKind::Card
-            || !card.keywords.has(Keyword::Daybound)
             || default_content_pack().transforming_faces(card).is_none()
         {
             return entry.face;
         }
-        let controller = self.entry_controller(object, entry);
-        let loses = self.layer_board().daybound_losses.iter().any(|coverage| {
-            coverage
-                .controller
-                .is_none_or(|holder| holder == controller)
-                && self.entry_matches_predicate(
-                    object,
-                    entry,
-                    &coverage.predicate,
-                    Asker::Source(coverage.source),
-                )
-        });
-        if loses {
-            entry.face
-        } else {
+        if self.entry_keywords(object, entry).has(Keyword::Daybound) {
             EntryFace::Transformed
+        } else {
+            entry.face
         }
+    }
+
+    /// The keywords `object` would have on the battlefield as `entry`
+    /// describes it (CR 614.12): it is placed on a probe copy of the game,
+    /// with the newest timestamp and no entry events, and the probe's layer
+    /// view answers. Only transforming cards entering at night ask.
+    fn entry_keywords(&self, object: ObjectId, entry: &ZoneEntry) -> Keywords {
+        let controller = self.entry_controller(object, entry);
+        let mut probe = self.clone();
+        probe
+            .state
+            .place_object(object, controller, ZoneType::Battlefield);
+        let entry = ZoneEntry {
+            attack_target: None,
+            ..entry.clone()
+        };
+        let id = probe.install_permanent(object, controller, entry, 0, false);
+        probe.characteristics(id).keywords
     }
 }

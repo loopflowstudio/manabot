@@ -390,8 +390,6 @@ pub(super) struct LayerBoard {
     /// gathers across the battlefield and command zone).
     pub(super) static_sources: StaticSources,
     pub(super) land_type_overwrites: Vec<(ObjectId, CardPredicate)>,
-    /// Statics that would remove daybound from an entering permanent.
-    pub(super) daybound_losses: Vec<crate::flow::layers::EntryCoverage>,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
     reads: StateReads,
@@ -713,7 +711,6 @@ impl Game {
                 restrictions,
                 static_sources,
                 land_type_overwrites: evaluated.land_type_overwrites,
-                daybound_losses: evaluated.daybound_losses,
                 objects,
                 play_permissions,
                 day_night_bound,

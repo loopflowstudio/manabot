@@ -169,7 +169,7 @@ pub enum GameEvent {
     PermanentTransformed {
         permanent: PermanentId,
     },
-    /// It became day or night (CR 726.2); `from` is absent when it was
+    /// It became day or night (CR 732.2); `from` is absent when it was
     /// neither, which is no change of day to night or night to day.
     DayNightChanged {
         from: Option<DayNight>,

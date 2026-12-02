@@ -93,7 +93,7 @@ impl Game {
         self.state.players[player.0].life = life;
     }
 
-    /// Make it day or night (CR 726.2); daybound and nightbound permanents
+    /// Make it day or night (CR 732.2); daybound and nightbound permanents
     /// turn over as through the rules.
     pub fn scenario_set_day_night(&mut self, to: crate::state::ability::DayNight) {
         self.policy_history = Default::default();

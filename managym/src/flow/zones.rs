@@ -15,7 +15,8 @@ use crate::{
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
-        card::{CardDefId, Keyword, PrintedCharacteristics, StaticAbility},
+        ability::DayNight,
+        card::{CardDefId, Keyword, Keywords, PrintedCharacteristics, StaticAbility},
         effect::CopyException,
         game_object::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
@@ -1228,26 +1229,40 @@ impl Game {
         self.state[object].show_transforming_face(faces.turned_over());
     }
 
-    /// Whether `permanent` can transform for `cause`: only a permanent with
-    /// two transforming faces, never onto an instant or sorcery face (CR
-    /// 701.27c), and one with daybound or nightbound only as day and night
-    /// turn it (CR 702.145). Entering transformed is not transforming (CR
-    /// 712.14a) and does not ask.
+    /// Whether `permanent` can transform for `cause`, read from the current
+    /// layer view ([`Game::transforms_for`]). Entering transformed is not
+    /// transforming (CR 712.14a) and does not ask.
     pub fn can_transform(&self, permanent: PermanentId, cause: TransformCause) -> bool {
-        let keywords = self.characteristics(permanent).keywords;
+        self.with_layer_board(|board| {
+            self.transforms_for(permanent, board.view(permanent).keywords, cause)
+        })
+    }
+
+    /// The one transform eligibility check, given the permanent's layered
+    /// `keywords`: only a permanent with two transforming faces, never onto
+    /// an instant or sorcery face (CR 701.27c); one with daybound or
+    /// nightbound only as day and night turn it, from the face day/night
+    /// turns away from (CR 702.145).
+    pub(crate) fn transforms_for(
+        &self,
+        permanent: PermanentId,
+        keywords: Keywords,
+        cause: TransformCause,
+    ) -> bool {
+        let Some(faces) = self
+            .permanent_object(permanent)
+            .and_then(|object| self.turnable_faces(object))
+        else {
+            return false;
+        };
         match cause {
-            TransformCause::DayNight => self
-                .state
-                .turn
-                .day_night
-                .is_some_and(|now| self.day_night_turns(permanent, keywords, now)),
+            TransformCause::DayNight => match (self.state.turn.day_night, faces.back_up) {
+                (Some(DayNight::Night), false) => keywords.has(Keyword::Daybound),
+                (Some(DayNight::Day), true) => keywords.has(Keyword::Nightbound),
+                _ => false,
+            },
             TransformCause::Instruction => {
-                !keywords.has(Keyword::Daybound)
-                    && !keywords.has(Keyword::Nightbound)
-                    && self
-                        .permanent_object(permanent)
-                        .and_then(|object| self.turnable_faces(object))
-                        .is_some()
+                !keywords.has(Keyword::Daybound) && !keywords.has(Keyword::Nightbound)
             }
         }
     }
@@ -1255,19 +1270,23 @@ impl Game {
     /// Transform a double-faced permanent (CR 701.27a): it turns over and
     /// stays the same object, keeping its counters, damage, attachments and
     /// combat status. Anything [`Game::can_transform`] refuses stays as it is
-    /// (CR 701.27c).
+    /// (CR 701.27c). The transformation is matched against triggers at once,
+    /// while the face it turned to still has its abilities, so a later
+    /// instruction of the same resolution cannot take back "when this
+    /// transforms" (CR 603.2, 701.27e).
     pub fn transform_permanent(&mut self, permanent: PermanentId, cause: TransformCause) {
         if self.can_transform(permanent, cause) {
             self.commit_transform(permanent);
+            self.process_game_events();
         }
     }
 
     /// Turn over a permanent already found able to transform. The
-    /// transformation is counted (CR 701.27f), and "when this transforms"
+    /// transformation is counted (CR 701.27g), and "when this transforms"
     /// abilities (CR 701.27e) see the event after the permanent shows its new
     /// face, so an ability printed on the back face triggers only on turning
     /// to that face. Day and night turn their whole set through here
-    /// together, after deciding it.
+    /// together, after deciding it; the caller matches the events.
     pub(crate) fn commit_transform(&mut self, permanent: PermanentId) {
         let permanent_state = self.state.permanents[permanent].as_mut().unwrap();
         permanent_state.transforms += 1;

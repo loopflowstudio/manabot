@@ -277,7 +277,7 @@ pub enum TriggerCondition {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         into: Option<CardPredicate>,
     },
-    /// "Whenever day becomes night or night becomes day" (CR 726.2): a
+    /// "Whenever day becomes night or night becomes day" (CR 732.2): a
     /// game that becomes day from neither has not changed.
     DayNightChanges,
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
@@ -467,7 +467,7 @@ pub enum Condition {
         right: Box<EffectValue>,
     },
     AtMostHalfStartingLife,
-    /// "If it's day" / "if it's night" (CR 726.1): false while it is
+    /// "If it's day" / "if it's night" (CR 732.1): false while it is
     /// neither.
     DayNight(DayNight),
     OwnsMeldPair {
@@ -662,7 +662,7 @@ impl TriggerCondition {
     }
 }
 
-/// The game's day/night designation (CR 726.1). A game starts as neither;
+/// The game's day/night designation (CR 732.1). A game starts as neither;
 /// once it is day or night it stays one of the two for the rest of the game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum DayNight {
@@ -1891,7 +1891,7 @@ pub enum Effect {
     /// stays the same object (CR 701.27a). Nothing happens to a permanent that
     /// isn't a double-faced card (CR 701.27c).
     TransformSource,
-    /// "It becomes day" / "It becomes night" (CR 726.2).
+    /// "It becomes day" / "It becomes night" (CR 732.2).
     SetDayNight(DayNight),
     ExileMeldPair {
         partner: String,

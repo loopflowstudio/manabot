@@ -388,9 +388,9 @@ pub struct TurnState {
     /// it persists across turns.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub day_night: Option<DayNight>,
-    /// Spells the previous turn's active player cast during that turn, which
-    /// the untap step's day/night check reads (CR 732.2). Recorded only once
-    /// it is day or night, or a phased-out permanent could make it so.
+    /// Spells the previous turn's active player cast during that turn, from
+    /// the turn change until the untap step's day/night check consumes it
+    /// (CR 732.2). Zero at every later point of the turn.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub previous_turn_spells: u32,
     pub current_phase: usize,
@@ -623,6 +623,9 @@ impl TurnState {
         self.attacks_this_turn.clear();
         self.history = Default::default();
         self.graveyard_arrivals.clear();
+        // CR 732.2: the untap step's day/night check reads how many spells
+        // the outgoing active player cast; it consumes the count.
+        self.previous_turn_spells = self.spells_cast[self.active_player.0].len() as u32;
         self.spells_cast = [Vec::new(), Vec::new()];
         self.ability_resolutions_this_turn.clear();
         self.ability_triggers_this_turn.clear();

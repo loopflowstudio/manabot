@@ -1545,6 +1545,103 @@ fn a_werewolf_that_would_enter_without_daybound_enters_front_face_up_at_night() 
     }
 }
 
+/// At night a transforming card granted daybound by another permanent
+/// enters transformed (CR 614.12, 702.145): Concealing Curtains enters as
+/// Revealing Eye, which has not transformed, so its trigger does not fire.
+/// Without the grant it enters front face up.
+#[test]
+fn a_card_granted_daybound_enters_transformed_at_night() {
+    for granted in [true, false] {
+        let mut s = five_color_setup(&["Concealing Curtains", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if granted {
+            let ogre_card = card_of(&s, ogre);
+            s.game_mut().state[ogre_card]
+                .statics
+                .push(StaticAbility::continuous(
+                    StaticScope::OtherYouControl(CardPredicate::creature()),
+                    None,
+                    vec![Modification::AddKeywords(Keywords::of(&[
+                        Keyword::Daybound,
+                    ]))],
+                ));
+        }
+        s.game_mut().scenario_set_day_night(DayNight::Night);
+        cast(&mut s, "Concealing Curtains");
+        s.pass_priority();
+        s.pass_priority();
+        let expected = if granted {
+            "Revealing Eye"
+        } else {
+            "Concealing Curtains"
+        };
+        let entered = only(&s, 0, expected);
+        assert_eq!(
+            s.game().state.permanents[entered]
+                .as_ref()
+                .unwrap()
+                .transforms,
+            0
+        );
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            0,
+            "no transform trigger"
+        );
+    }
+}
+
+/// "When this transforms into Revealing Eye" is matched as the permanent
+/// turns over (CR 603.2, 701.27e): losing all abilities in the next
+/// instruction of the same ability does not take the trigger back.
+#[test]
+fn revealing_eye_triggers_though_it_loses_its_abilities_right_after() {
+    let mut s = five_color_setup(&["Concealing Curtains", "Hill Giant"]);
+    let curtains = s.force_permanent_on_battlefield(0, "Concealing Curtains");
+    on_cast(
+        &mut s,
+        curtains,
+        vec![
+            Effect::TransformSource,
+            Effect::ApplyContinuous {
+                affected: ObjectSelector::This,
+                modification: Modification::LoseAllAbilities,
+                duration: EffectDuration::EndOfTurn,
+            },
+        ],
+    );
+    s.set_player_mana_pool(0, "RRRR");
+    cast(&mut s, "Hill Giant");
+    resolve_top(&mut s);
+    assert_eq!(name(&s, curtains), "Revealing Eye");
+    target_opponent(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "Hill Giant and Revealing Eye's trigger"
+    );
+}
+
+/// The day/night check reads the previous turn's casts even when it was
+/// neither day nor night as that turn ended (CR 732.2): a werewolf whose
+/// abilities return in the cleanup step makes it day, and the one spell
+/// its controller cast that turn keeps it day.
+#[test]
+fn the_previous_turn_casts_count_when_day_begins_at_its_end() {
+    let mut s = five_color_setup(&["Fearful Villager", "Hill Giant"]);
+    let villager = s.force_permanent_on_battlefield(0, "Fearful Villager");
+    until_end_of_turn(&mut s, villager, Modification::LoseAllAbilities);
+    s.set_player_mana_pool(0, "RRRR");
+    cast(&mut s, "Hill Giant");
+    settle(&mut s);
+    assert_eq!(day_night(&s), None);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(day_night(&s), Some(DayNight::Day));
+    assert_eq!(name(&s, villager), "Fearful Villager");
+    assert_eq!(s.game().state.turn.previous_turn_spells, 0, "consumed");
+}
+
 /// The first turn has no previous turn (CR 732.2): day made before the game
 /// begins is still day in the first upkeep.
 #[test]

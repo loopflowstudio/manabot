@@ -32,7 +32,7 @@ use std::collections::{BTreeMap, HashSet};
 pub struct TurnData {
     #[serde(default)]
     pub creature_died_this_turn: bool,
-    /// Day, night, or neither (CR 726.1).
+    /// Day, night, or neither (CR 732.1).
     #[serde(default, deserialize_with = "super::observation_json::day_night")]
     pub day_night: Option<DayNight>,
     pub turn_number: u32,

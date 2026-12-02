@@ -1885,7 +1885,7 @@ impl Game {
             }
             Effect::TransformSource => {
                 let id = self.source_permanent_id(frame)?;
-                // CR 701.27f: only if it hasn't turned over since this ability
+                // CR 701.27g: only if it hasn't turned over since this ability
                 // went on the stack.
                 if frame.source_transforms == self.state.permanents[id].as_ref()?.transforms {
                     self.transform_permanent(id, crate::flow::zones::TransformCause::Instruction);
