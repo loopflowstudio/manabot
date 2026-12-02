@@ -94,3 +94,8 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 
 23. **A pinned stack ability follows the entry, not its source** (review 8 Q1, recommended): source preview while the source link is live, then the entry's recorded instructions, cleared when the entry leaves. Alternative: frozen source-card preview, which needs a historical label and viewer scope. The dock's cross-viewer retention predates this branch but the new stack preview feeds it, so it is fixed here. Marked for ship-review.
 24. **Target labels use the projection that draws the stack row** in Play, Replay and Study (review 8 Q2, recommended). Alternative: live-tip lookup, which loses what the player knew at the stop.
+
+## Pass 11 (2026-12-02)
+
+25. **Inspection scope is `match_id` plus viewer seat.** A pinned selection reappears when the same viewer returns; a Study branch shares the match id, and its entries and objects are re-read from the branch's drawn board. Alternative: clear the pin on every viewer switch, or add a branch identity prop to Board.
+26. **Stack rows carry `targets`** named in `boardView` rather than Rail reading a frame, so the row and its labels cannot come from different projections. Alternative: a `drawn` prop on Rail.
