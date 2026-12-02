@@ -1,5 +1,6 @@
 //! Secrets of Strixhaven.
 use super::enters_prepared;
+use managym_cards_shared::lightning_bolt_printed;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, LibraryEnd, ObjectSelector, PaymentCost,
@@ -866,9 +867,7 @@ fn emeritus_of_conflict() -> CardDefinition {
                     what: ObjectSelector::This,
                 }],
             }],
-            inset: Some(InsetSpell::Prepared(
-                (super::lea::lightning_bolt().printed).into(),
-            )),
+            inset: Some(InsetSpell::Prepared(lightning_bolt_printed().into())),
             ..Default::default()
         },
         ..Default::default()

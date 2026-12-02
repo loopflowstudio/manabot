@@ -1,0 +1,46 @@
+use managym_test_support as support;
+#[allow(unused_imports)]
+use managym_test_support::cards::*;
+
+#[path = "cards/nec.rs"]
+mod nec;
+#[path = "cards/neo.rs"]
+mod neo;
+#[path = "cards/ody.rs"]
+mod ody;
+#[path = "cards/ogw.rs"]
+mod ogw;
+#[path = "cards/one.rs"]
+mod one;
+#[path = "cards/ons.rs"]
+mod ons;
+#[path = "cards/ori.rs"]
+mod ori;
+#[path = "cards/p02.rs"]
+mod p02;
+#[path = "cards/pjou.rs"]
+mod pjou;
+#[path = "cards/pls.rs"]
+mod pls;
+#[path = "cards/pm15.rs"]
+mod pm15;
+#[path = "cards/por.rs"]
+mod por;
+#[path = "cards/prtr.rs"]
+mod prtr;
+#[path = "cards/psal.rs"]
+mod psal;
+#[path = "cards/psnc.rs"]
+mod psnc;
+#[path = "cards/ptk.rs"]
+mod ptk;
+#[path = "cards/rav.rs"]
+mod rav;
+#[path = "cards/rix.rs"]
+mod rix;
+#[path = "cards/rna.rs"]
+mod rna;
+#[path = "cards/roe.rs"]
+mod roe;
+#[path = "cards/rtr.rs"]
+mod rtr;
