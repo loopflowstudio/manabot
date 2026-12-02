@@ -118,7 +118,7 @@ from manabot.training.state.game_errors import (
 from manabot.training.state.incidents import save_incident
 from manabot.training.state.run_record import (
     learner_digest,
-    policy_reference,
+    snapshot_requirements,
     write_run_record,
 )
 from manabot.training.update_metrics import (
@@ -1254,9 +1254,6 @@ def self_play(
     backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
     if updates < 1:
         raise ValueError("updates must be positive")
-    target = run.until("updates", default=updates)
-    if target < 0 or not float(target).is_integer():
-        raise ValueError("steps requires whole positions and a whole target")
     with device_settings(settings, backend=backend):
         learner, ema = create(settings, seed=run.seed, backend=backend)
         belief_trainer = (
@@ -1285,6 +1282,14 @@ def self_play(
         )
         if teacher is not None and not kickstart_active(settings, counts):
             teacher = None
+        coordinates = {"updates": counts.updates, **clocks(counts)}
+        if coordinates.keys() - {clock.name for clock in run.clocks}:
+            # An implicit track declares clocks on use. Record the starting
+            # position without advancing the first step or publishing a policy.
+            run.log(**coordinates)
+        target = run.until("updates", default=updates)
+        if target < 0 or not float(target).is_integer():
+            raise ValueError("steps requires whole positions and a whole target")
         rng = np.random.default_rng(run.seed + MINIBATCH_SEED + counts.updates)
         with self_play_games(
             settings,
@@ -1306,12 +1311,21 @@ def self_play(
                 settings,
                 run,
                 backend,
+                collector,
                 start_update=counts.updates,
                 target_updates=int(target),
-                decks_digest=collector.decks_digest,
                 etude_run=run.address,
                 kind=kind,
                 recipe=recipe,
+                declaration=run.files.run_file(),
+                restored_folder=restored.folder if restored is not None else None,
+                snapshot=snapshot_requirements(
+                    collector,
+                    vector=snapshot_vector,
+                    bank=snapshot_bank,
+                    scorer=snapshot_scorer,
+                    capture_predicate=capture_predicate,
+                ),
             )
             if counts.updates == 0 or is_checkpoint(settings, counts.updates):
                 publish(
@@ -1330,12 +1344,8 @@ def self_play(
                     collector,
                     behavior=settings.behavior,
                     curriculum=settings.matchup_curriculum,
-                    parent=inputs["pretrained"]
-                    if inputs is not None
-                    else policy_reference(settings.pretrained, backend),
-                    teacher=inputs["teacher"]
-                    if inputs is not None
-                    else policy_reference(settings.teacher, backend),
+                    parent=inputs["pretrained"],
+                    teacher=inputs["teacher"],
                     updates=0,
                     **clocks(counts),
                 )
@@ -1461,9 +1471,9 @@ def fresh_iteration(
                 settings,
                 run,
                 backend,
+                collector,
                 start_update=counts.updates,
                 target_updates=1,
-                decks_digest=collector.decks_digest,
             )
             row = step(
                 settings,

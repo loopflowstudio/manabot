@@ -112,6 +112,7 @@ def restore_host_rng(host: HostContinuation, rng: np.random.Generator) -> None:
 
 @dataclass(frozen=True)
 class RestoredContinuation:
+    folder: Path
     host: HostContinuation
     sampling: dict[str, np.ndarray] | None = None
     sampling_reseeded: bool = False
@@ -341,4 +342,4 @@ def restore_continuation(
     if ema is not None:
         state.load_policy_arrays(ema, averaged)
     aligned = state.load_adam(learner, adam)
-    return RestoredContinuation(host, sampling, reseeded, aligned)
+    return RestoredContinuation(folder, host, sampling, reseeded, aligned)

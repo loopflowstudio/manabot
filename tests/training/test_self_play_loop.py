@@ -10,7 +10,7 @@ from unittest.mock import Mock, call
 from etude.errors import EtudeError
 from etude.records import Continuation
 from etude.train.read import read
-from etude.train.tracking import Stopped
+from etude.train.tracking import Stopped, track
 import numpy as np
 import pytest
 import torch
@@ -22,11 +22,12 @@ from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import NumericalError
 from manabot.env.decision_memory import MEMORY_FIELDS
+from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ModelConfig, ObservationConfig
-from manabot.infra.identity import file_sha256
+from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
+from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.run_settings import RunSettings
-from manabot.infra.source import source_commit
+from manabot.infra.source import source_commit, source_dirty
 from manabot.model.architecture import architecture_identity
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.policy.protocol import BackendName
@@ -43,6 +44,13 @@ from manabot.training.learning import (
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, Counts, SelfPlay, self_play
 from manabot.training.rollout.collection import Collector, RolloutBatch
+from manabot.training.rollout.snapshot_vector import RecordedSnapshotVector
+from manabot.training.rollout.snapshots import (
+    CaptureDecision,
+    EntrySignals,
+    SnapshotBank,
+    SnapshotConfig,
+)
 from manabot.training.state.backend import SelfPlayBackend
 from manabot.training.state.game_errors import GameErrorPolicy
 from manabot.training.state.run_record import learner_digest
@@ -261,22 +269,25 @@ def test_resume_keeps_adam_ema_counts_and_immutable_policies(
     assert reported.active_seconds is not None and reported.active_seconds > 0
 
 
+@pytest.mark.parametrize("implicit_clocks", [False, True])
 def test_run_record_preserves_settings_and_records_effective_targets(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, implicit_clocks: bool
 ) -> None:
     settings = _settings(
         DampedPolicyLearning(
             gradient="damped_policy", iteration_schedule=IterationSchedule(steps=800)
         )
-    )
+    ).model_copy(update={"batch_closure": "exact-quota", "transitions": 4})
     out = tmp_path / "out"
-    track = tmp_path / "track"
+    monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "etude"))
+    monkeypatch.setenv("ETUDE_EXPERIMENT", "test")
+    monkeypatch.setenv("ETUDE_RUN", "policy")
+    monkeypatch.setenv("ETUDE_SEED", str(SEED))
     monkeypatch.setenv("ETUDE_OUT", str(out))
     monkeypatch.setenv("ETUDE_UNTIL_CLOCK", "updates")
     monkeypatch.setenv("ETUDE_UNTIL_VALUE", "1")
-    with recording(
-        experiment="test", run="policy", clocks=CLOCKS, directory=track, seed=SEED
-    ) as run:
+    declared_clocks = None if implicit_clocks else CLOCKS
+    with track(clocks=declared_clocks, strict=True) as run:
         checkpoint = self_play(settings, run, updates=800, kind="smoke", recipe="test")
         address = run.address
     assert checkpoint.name == "00000001-ema.safetensors"
@@ -289,6 +300,7 @@ def test_run_record_preserves_settings_and_records_effective_targets(
     assert config["kind"] == "smoke" and config["recipe"] == "test"
     assert config["learner_digest"] == learner_digest(settings)
     assert config["horizon"] == 800
+    assert config["reward"] == RewardConfig().model_dump(mode="json")
     resolved = config["settings"]
     assert resolved.keys() == SelfPlay.model_fields.keys() - {"world"}
     assert resolved["run_settings"].keys() == RunSettings.model_fields.keys()
@@ -301,39 +313,32 @@ def test_run_record_preserves_settings_and_records_effective_targets(
     assert resolved["observation"]["max_stack_objects"] == 32
     assert SelfPlay.model_validate(resolved) == settings
     attempt = json.loads((out / "attempts/0.json").read_bytes())
-    assert attempt["target_updates"] == 1
-    assert attempt["commit"] == source_commit()
-    assert attempt["etude_run"] == address
+    assert attempt == {
+        key: value for key, value in config.items() if key != "started_at_update"
+    } | {
+        "start_update": 0,
+        "target_updates": 1,
+        "source_commit": source_commit(),
+        "source_dirty": source_dirty(),
+    }
 
     # An admitted attempt can stop at the restored update without advancing.
-    with recording(
-        experiment="test",
-        run="policy",
-        clocks=CLOCKS,
-        directory=track,
-        seed=SEED,
-        resume=True,
-    ) as run:
-        self_play(settings, run, updates=800)
+    monkeypatch.setenv("ETUDE_RESUME", "1")
+    with track(clocks=declared_clocks, strict=True) as run:
+        self_play(settings, run, updates=800, kind="smoke", recipe="test")
     monkeypatch.setenv("ETUDE_UNTIL_VALUE", "2")
-    with recording(
-        experiment="test",
-        run="policy",
-        clocks=CLOCKS,
-        directory=track,
-        seed=SEED,
-        resume=True,
-    ) as run:
-        checkpoint = self_play(
-            settings.model_copy(update={"threads": 2}), run, updates=800
-        )
-    assert checkpoint.name == "00000002-ema.safetensors"
+    changes = {"threads": 2, "transitions": 8, "checkpoint_weights": "raw"}
+    changed = settings.model_copy(update=changes)
+    with track(clocks=declared_clocks, strict=True) as run:
+        checkpoint = self_play(changed, run, updates=800, kind="smoke", recipe="test")
+    assert checkpoint.name == "00000002-raw.safetensors"
     assert config_path.read_bytes() == first
     resumed = json.loads((out / "attempts/1.json").read_bytes())
     assert resumed == attempt | {
         "start_update": 1,
         "target_updates": 2,
-        "threads": 2,
+        "settings": resolved | changes,
+        "learner_digest": learner_digest(changed),
         "prior_attempts": [attempt | {"start_update": 1}],
     }
 
@@ -353,9 +358,31 @@ def test_run_record_starts_at_admitted_update_when_config_is_missing_or_inherite
         parent = run.files.run_file()
         assert parent is not None
     initial = (out / "config.json").read_bytes()
+    parent_save = json.loads((out / "state/current.json").read_bytes())["save"]
     continuation = None
     name = "parent"
     if continued:
+        with recording(
+            experiment="test",
+            run="parent",
+            clocks=CLOCKS,
+            directory=track,
+            seed=SEED,
+            resume=True,
+        ) as run:
+            self_play(settings, run, updates=1)
+        parent_attempt = (out / "attempts/1.json").read_bytes()
+        other_out = tmp_path / "other-parent"
+        monkeypatch.setenv("ETUDE_OUT", str(other_out))
+        with recording(
+            experiment="test",
+            run="other-parent",
+            clocks=CLOCKS,
+            directory=track,
+            seed=SEED,
+        ) as run:
+            self_play(settings, run, updates=1)
+        assert (other_out / "state" / parent_save).is_dir()
         # Etude's output handoff gives the child the parent's files, including saves.
         out = copytree(out, tmp_path / "child")
         monkeypatch.setenv("ETUDE_OUT", str(out))
@@ -381,8 +408,88 @@ def test_run_record_starts_at_admitted_update_when_config_is_missing_or_inherite
     assert config["etude_run"] == address
     assert config["started_at_update"] == 1
     assert config["settings"]["run_settings"]["combat_probe_every"] == 0
+    attempt = json.loads((out / "attempts/1.json").read_bytes())
+    assert attempt["etude_run"] == address
     if continued:
+        assert continuation is not None
+        assert (
+            attempt["continuation"]
+            == config["continuation"]
+            == {
+                **continuation.model_dump(mode="json"),
+                "run": parent.id,
+                "save": f"state/{parent_save}",
+            }
+        )
+        assert "prior_attempts" not in attempt
         assert (tmp_path / "out/config.json").read_bytes() == initial
+        assert (tmp_path / "out/attempts/1.json").read_bytes() == parent_attempt
+        with recording(
+            experiment="test",
+            run="child",
+            clocks=CLOCKS,
+            directory=track,
+            seed=SEED,
+            resume=True,
+        ) as run:
+            self_play(changed, run, updates=2)
+        resumed = json.loads((out / "attempts/2.json").read_bytes())
+        assert "continuation" not in resumed
+    else:
+        assert "continuation" not in config and "continuation" not in attempt
+
+
+def test_run_record_identifies_caller_snapshot_requirements(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = SnapshotConfig(capacity=1, replay_fraction=0, fresh_floor=1)
+    settings = gray_ogre_self_play(horizon=1).model_copy(update={"snapshot": config})
+
+    def vector(
+        space: ObservationSpace, match: Match, streams: int, seed: int
+    ) -> RecordedSnapshotVector:
+        return RecordedSnapshotVector(num_envs=streams, seed=seed, threads=1)
+
+    def score(entry: EntrySignals) -> float:
+        return 1.0
+
+    def capture(decision: CaptureDecision) -> bool:
+        return False
+
+    bank = SnapshotBank(config, scorer=score)
+    state = canonical_sha256(bank.state().model_dump(mode="json"))
+    reward = RewardConfig(win_reward=2.5)
+    reward_config = Mock(return_value=reward)
+    monkeypatch.setattr(loop, "RewardConfig", reward_config)
+    out = tmp_path / "out"
+    monkeypatch.setenv("ETUDE_OUT", str(out))
+    with recording(
+        experiment="test", run="snapshot", clocks=CLOCKS, directory=tmp_path / "track"
+    ) as run:
+        self_play(
+            settings,
+            run,
+            updates=1,
+            snapshot_vector=vector,
+            snapshot_bank=bank,
+            snapshot_scorer=score,
+            capture_predicate=capture,
+        )
+    expected = {
+        "vector": {"producer": f"{__name__}.{vector.__qualname__}"},
+        "bank": {
+            "producer": f"{SnapshotBank.__module__}.SnapshotBank",
+            "state_sha256": state,
+            "scorer": f"{__name__}.{score.__qualname__}",
+        },
+        "scorer": {"producer": f"{__name__}.{score.__qualname__}"},
+        "capture_predicate": {"producer": f"{__name__}.{capture.__qualname__}"},
+    }
+    reward_config.assert_called_once_with()
+    for path in (out / "config.json", out / "attempts/0.json"):
+        record = json.loads(path.read_bytes())
+        assert record["inputs"]["snapshot"] == expected
+        assert record["reward"] == reward.model_dump(mode="json")
 
 
 def test_sampled_run_records_rehydrate_exact_populations(

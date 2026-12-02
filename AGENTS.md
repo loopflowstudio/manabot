@@ -199,8 +199,9 @@ it.
   and fill legacy omissions in `ModelConfig.from_checkpoint`. Every
   `self_play` / `fresh_iteration` run writes `out/config.json` (once on first
   admitted attempt per run address, after root validation),
-  `out/attempts/<start_update>.json` (every admitted attempt, with earlier
-  attempts at that update in `prior_attempts`), and content-addressed
+  `out/attempts/<start_update>.json` (full settings and input references for
+  each admitted attempt, with earlier attempts of that run at that update in
+  `prior_attempts`), and content-addressed
   `out/inputs/` companions for sampled rosters (`decks-<digest>.json`) or local-only policies
   (`policy-<sha256>.safetensors`). Resume compares `Counts.learning` and
   refuses changed learning settings or record-less old saves.
@@ -298,6 +299,9 @@ avoid; write the loop as a function whose body shows each step
 That step updates the learner, EMA and counters in place. Etude restores the
 registered counts before calling the self-play restore callback. Register the
 live exporter with `run.save(export=...)` once the collector has opened.
+Etude 0.5.1 declares implicit `track()` clocks on first use. Log the restored
+coordinates before reading `run.until` or publishing the initial policy.
+Recipes declaring their clocks in `track(clocks=...)` already have them.
 
 Where classes are valuable here, with the examples to copy:
 

@@ -1,8 +1,8 @@
 """Portable settings and input references for an admitted self-play run.
 
-The initial configuration belongs to the Etude run address. An attempt records
-its execution settings at the restored update. Input files are installed before
-the config that names them.
+The initial configuration belongs to the Etude run address. Each attempt records
+the same resolved settings at its restored update. Input files are installed
+before the records that name them.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from pathlib import Path
 from shutil import copyfileobj
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
+from etude.identity import run_address
 from pydantic import BaseModel
 from pydantic_core import to_jsonable_python
 
@@ -24,7 +25,19 @@ from manabot.training.learning import Learning
 from managym.disclosure import DecklistSampling
 
 if TYPE_CHECKING:
+    from etude.records import RunRecord
+
     from manabot.training.loops.self_play import RunLocation, SelfPlay
+    from manabot.training.rollout.collection import Collector
+    from manabot.training.rollout.snapshot_vector import (
+        SnapshotVector,
+        SnapshotVectorFactory,
+    )
+    from manabot.training.rollout.snapshots import (
+        CapturePredicate,
+        SnapshotBank,
+        SnapshotScorer,
+    )
     from manabot.training.state.backend import SelfPlayBackend
 
 
@@ -41,10 +54,24 @@ class PolicyReference(ParentCheckpoint):
     path: NotRequired[str]
 
 
+class SnapshotRequirement(TypedDict):
+    producer: str
+    state_sha256: NotRequired[str]
+    scorer: NotRequired[str]
+
+
+class SnapshotRequirements(TypedDict, total=False):
+    vector: SnapshotRequirement
+    bank: SnapshotRequirement
+    scorer: SnapshotRequirement
+    capture_predicate: SnapshotRequirement
+
+
 class RunInputs(TypedDict):
     decks: DeckReference | None
     pretrained: PolicyReference | None
     teacher: PolicyReference | None
+    snapshot: SnapshotRequirements
 
 
 def learner_digest(settings: SelfPlay) -> str:
@@ -114,87 +141,143 @@ def policy_reference(
     return reference
 
 
+def producer_name(value: object) -> str:
+    cls = type(value)
+    module = getattr(value, "__module__", cls.__module__)
+    name = getattr(value, "__qualname__", cls.__qualname__)
+    return f"{module}.{name}"
+
+
+def snapshot_requirements(
+    collector: Collector,
+    *,
+    vector: SnapshotVector | SnapshotVectorFactory | None,
+    bank: SnapshotBank | None,
+    scorer: SnapshotScorer | None,
+    capture_predicate: CapturePredicate | None,
+) -> SnapshotRequirements:
+    """Describe the snapshot components the caller must supply again."""
+    requirements = SnapshotRequirements()
+    if vector is not None:
+        requirements["vector"] = SnapshotRequirement(producer=producer_name(vector))
+    if bank is not None:
+        reference = SnapshotRequirement(producer=producer_name(bank))
+        if collector.snapshot_bank is bank:
+            reference["state_sha256"] = canonical_sha256(
+                bank.state().model_dump(mode="json")
+            )
+        if bank.scorer is not None:
+            reference["scorer"] = producer_name(bank.scorer)
+        requirements["bank"] = reference
+    if scorer is not None:
+        requirements["scorer"] = SnapshotRequirement(producer=producer_name(scorer))
+    if capture_predicate is not None:
+        requirements["capture_predicate"] = SnapshotRequirement(
+            producer=producer_name(capture_predicate)
+        )
+    return requirements
+
+
+def resolved_settings(settings: SelfPlay) -> dict[str, object]:
+    values = settings.model_dump(
+        mode="json",
+        exclude={"world", "deck_source", "match", "game_errors", "run_settings"},
+    )
+    values["match"] = (
+        explicit_fields(settings.match) if settings.match is not None else None
+    )
+    values["run_settings"] = explicit_fields(settings.run_settings)
+    values["game_errors"] = (
+        explicit_fields(settings.game_errors)
+        if settings.game_errors is not None
+        else None
+    )
+    if settings.deck_source is None:
+        values["deck_source"] = None
+    return values
+
+
 def write_run_record(
     settings: SelfPlay,
     run: RunLocation,
     backend: SelfPlayBackend,
+    collector: Collector,
     *,
     start_update: int,
     target_updates: int,
-    decks_digest: str | None,
     etude_run: str | None = None,
     kind: str | None = None,
     recipe: str | None = None,
-) -> RunInputs | None:
-    """Record an admitted attempt and return any inputs retained for its config."""
-    config = run.out / "config.json"
-    inputs = None
-    if not config.exists() or json.loads(config.read_bytes())["etude_run"] != etude_run:
-        decks = None
-        if settings.deck_source is not None:
-            assert decks_digest is not None
-            decks = retain_decks(run.out, settings.deck_source, decks_digest)
-        inputs = RunInputs(
-            decks=decks,
-            pretrained=policy_reference(settings.pretrained, backend, out=run.out),
-            teacher=policy_reference(settings.teacher, backend, out=run.out),
-        )
-        resolved = settings.model_dump(
-            mode="json",
-            exclude={"world", "deck_source", "match", "game_errors", "run_settings"},
-        )
-        resolved["match"] = (
-            explicit_fields(settings.match) if settings.match is not None else None
-        )
-        resolved["run_settings"] = explicit_fields(settings.run_settings)
-        resolved["game_errors"] = (
-            explicit_fields(settings.game_errors)
-            if settings.game_errors is not None
-            else None
-        )
-        if decks is None:
-            resolved["deck_source"] = None
-        learning = settings.learning
-        horizon = None
-        if isinstance(learning, Learning):
-            horizon = learning.horizon
-        elif learning.iteration_schedule is not None:
-            horizon = learning.iteration_schedule.steps
-        atomic_json(
-            config,
-            {
-                "settings": resolved,
-                "backend": backend.name,
-                "seed": run.seed,
-                "kind": kind,
-                "recipe": recipe,
-                "etude_run": etude_run,
-                "learner_digest": learner_digest(settings),
-                "horizon": horizon,
-                "started_at_update": start_update,
-                "inputs": inputs,
-            },
-        )
-    attempt_path = run.out / "attempts" / f"{start_update}.json"
-    attempt: dict[str, object] = {
-        "etude_run": etude_run,
-        "start_update": start_update,
-        "target_updates": target_updates,
-        "commit": checkpoint_source()["commit"],
+    declaration: RunRecord | None = None,
+    restored_folder: Path | None = None,
+    snapshot: SnapshotRequirements | None = None,
+) -> RunInputs:
+    """Record an admitted attempt and return the inputs it references."""
+    decks = None
+    if settings.deck_source is not None:
+        assert collector.decks_digest is not None
+        decks = retain_decks(run.out, settings.deck_source, collector.decks_digest)
+    inputs = RunInputs(
+        decks=decks,
+        pretrained=policy_reference(settings.pretrained, backend, out=run.out),
+        teacher=policy_reference(settings.teacher, backend, out=run.out),
+        snapshot=snapshot if snapshot is not None else SnapshotRequirements(),
+    )
+    learning = settings.learning
+    horizon = None
+    if isinstance(learning, Learning):
+        horizon = learning.horizon
+    elif learning.iteration_schedule is not None:
+        horizon = learning.iteration_schedule.steps
+    resolved = {
+        "settings": resolved_settings(settings),
+        "reward": collector.reward.config.model_dump(mode="json"),
         "backend": backend.name,
-        "device": settings.device,
-        "precision": settings.precision,
-        "workers": settings.workers,
-        "threads": settings.threads,
-        "bucketed_shapes": settings.bucketed_shapes,
-        "live_tokens": settings.live_tokens,
-        "collection_rows": settings.collection_rows,
-        "bootstrap_rows": settings.bootstrap_rows,
-        "learner_rows": settings.learner_rows,
+        "seed": run.seed,
+        "kind": kind,
+        "recipe": recipe,
+        "etude_run": etude_run,
+        "learner_digest": learner_digest(settings),
+        "horizon": horizon,
+        "inputs": inputs,
     }
+    config = run.out / "config.json"
+    prior_config = json.loads(config.read_bytes()) if config.exists() else {}
+    new_config = not prior_config or prior_config["etude_run"] != etude_run
+    save_path = (
+        restored_folder.relative_to(run.out).as_posix() if restored_folder else None
+    )
+    parent = None if new_config else prior_config.get("continuation")
+    if (
+        new_config
+        and save_path is not None
+        and declaration is not None
+        and (continues := declaration.continues) is not None
+    ):
+        parent = {
+            **continues.model_dump(mode="json"),
+            "run": prior_config.get("etude_run")
+            or run_address(continues.parent.source_id, declaration.experiment),
+            "save": save_path,
+        }
+    attempt: dict[str, object] = dict(resolved)
+    if parent is not None and parent["save"] == save_path:
+        attempt["continuation"] = parent
+    if new_config:
+        atomic_json(config, attempt | {"started_at_update": start_update})
+
+    source = checkpoint_source()
+    attempt.update(
+        start_update=start_update,
+        target_updates=target_updates,
+        source_commit=source["commit"],
+        source_dirty=source["dirty"],
+    )
+    attempt_path = run.out / "attempts" / f"{start_update}.json"
     if attempt_path.exists():
         previous = json.loads(attempt_path.read_bytes())
-        history = previous.pop("prior_attempts", [])
-        attempt["prior_attempts"] = [*history, previous]
+        if previous["etude_run"] == etude_run:
+            history = previous.pop("prior_attempts", [])
+            attempt["prior_attempts"] = [*history, previous]
     atomic_json(attempt_path, attempt)
     return inputs

@@ -57,7 +57,7 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
   ...                     logged rows and tables
   out/
     config.json           full resolved run settings and input references; written once on first admission
-    attempts/             per-attempt target, producer commit, backend, device, workers, threads and row limits
+    attempts/             resolved settings, inputs, target and source revision for every admitted attempt
       0.json              attempt starting at update 0 (one file per start update)
     inputs/               content-addressed companions when needed (sampled deck rosters, local-only policies)
     state/                what the next attempt loads
@@ -226,18 +226,23 @@ The loop writes the run record atomically after validating the game roots. A
 refused resume or root-replay failure leaves earlier files untouched.
 
 - **`out/config.json`** holds the initial admitted `settings` (`SelfPlay` with
-  `run_settings` expanded), `backend`, `seed`, `kind`, `recipe`, `etude_run`,
-  `learner_digest`, the configured update `horizon`, and `inputs`.
+  `run_settings` expanded), the collector's `reward` settings, `backend`,
+  `seed`, `kind`, `recipe`, `etude_run`, `learner_digest`, the configured
+  update `horizon`, and `inputs`.
   `started_at_update` is `0` for a fresh run and the restored update for a run
   first writing its config after resume or continuation. A same-run resume
   retains the initial file. A continued child writes its own file after
   validating its restored roots. `fresh_iteration` records `etude_run: null`.
-- **`out/attempts/<start_update>.json`** — written on every admitted attempt,
-  recording `target_updates` after applying `--until`, the producer `commit`,
-  `backend`, `device`, `workers`, `threads`, `precision`, shape settings, and
-  execution row limits (`collection_rows`, `bootstrap_rows`, `learner_rows`).
-  Each entry carries its `etude_run`. A retry at the same starting update keeps
-  earlier entries in `prior_attempts`, oldest first.
+  A child starting from a parent's save also records `continuation` with the
+  Etude parent identity, clock and value, the parent's run address, and `save`,
+  the exact directory relative to the parent's `out`. The parent owns the save,
+  so its availability follows Etude's retention of that run's state.
+- **`out/attempts/<start_update>.json`** holds that attempt's full resolved
+  settings and input references, its `target_updates` after applying `--until`,
+  and the producing `source_commit` and `source_dirty` marker. Attempts that
+  restore the inherited save carry its `continuation`. A retry at the same
+  starting update keeps earlier attempts of that run in `prior_attempts`,
+  oldest first.
 - **`out/inputs/`** — content-addressed companions for inputs too large or
   local to inline in `config.json`:
   - **Deck population:** a fixed `match` is inlined in full. A sampled
@@ -267,6 +272,10 @@ refused resume or root-replay failure leaves earlier files untouched.
     the record names its copy at `out/inputs/policy-<sha256>.safetensors`.
     Use the resolved policy file for `settings.pretrained` or `settings.teacher`
     when recreating the setup.
+  - **Caller-supplied snapshot components** appear under `inputs.snapshot` by
+    role. Supply the listed vector or factory, bank, scorer, and capture
+    predicate when recreating an attempt. Each entry names its Python producer.
+    A bank that supplies the initial state also records `state_sha256`.
 
 ### Saved regimes
 
@@ -400,8 +409,8 @@ logs separately ([costs and counters](#costs-and-counters)).
 `learner_transitions` counts the rows learned from across every update.
 
 `self_play` (`manabot.training.loops.self_play`) is the loop every current
-recipe uses. Read it as the template for your own; its body is the loop you
-would write:
+recipe uses. This excerpt follows the path for a fresh or resumed run using
+the built-in collector and policy:
 
 ```python
 def self_play(
@@ -422,11 +431,29 @@ def self_play(
     with device_settings(settings, backend=backend):
         learner, ema = create(settings, seed=run.seed, backend=backend)
         counts, restored = resume_training(settings, run, backend, learner, ema)
+        coordinates = {"updates": counts.updates, **clocks(counts)}
+        if coordinates.keys() - {clock.name for clock in run.clocks}:
+            run.log(**coordinates)
+        target = run.until("updates", default=updates)
+        if target < 0 or not float(target).is_integer():
+            raise ValueError("steps requires whole positions and a whole target")
         rng = np.random.default_rng(run.seed + MINIBATCH_SEED + counts.updates)
         with self_play_games(
             settings, run, counts, backend=backend,
             snapshot=restored.host.collector if restored is not None else None,
         ) as collector:
+            if restored is not None:
+                restore_host_rng(restored.host, rng)
+                if restored.sampling is not None:
+                    state.restore_sampling(collector.numerics, restored.sampling)
+
+            inputs = write_run_record(
+                settings, run, backend, collector,
+                start_update=counts.updates, target_updates=int(target),
+                etude_run=run.address, kind=kind, recipe=recipe,
+                declaration=run.files.run_file(),
+                restored_folder=restored.folder if restored is not None else None,
+            )
             if counts.updates == 0 or is_checkpoint(settings, counts.updates):
                 publish(settings, run, learner, ema, counts, backend=backend)
             if counts.updates == 0:
@@ -435,17 +462,11 @@ def self_play(
                     collector,
                     behavior=settings.behavior,
                     curriculum=settings.matchup_curriculum,
-                    parent=parent_checkpoint(settings.pretrained, backend)
-                    if settings.pretrained is not None
-                    else None,
+                    parent=inputs["pretrained"],
+                    teacher=inputs["teacher"],
                     updates=0,
                     **clocks(counts),
                 )
-            if restored is not None:
-                restore_host_rng(restored.host, rng)
-                if restored.sampling is not None:
-                    state.restore_sampling(collector.numerics, restored.sampling)
-
             def export(folder: Path) -> None:
                 export_continuation(
                     folder, state=state, learner=learner,

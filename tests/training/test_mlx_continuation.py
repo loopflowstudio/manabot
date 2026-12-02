@@ -234,10 +234,12 @@ def exercise_continuation(root: Path) -> None:
     raw = milestone.with_name("00000001-raw.safetensors")
     pending = raw.rename(raw.with_suffix(".pending"))
     config = (out / "config.json").read_bytes()
+    original_attempt = (out / "attempts/0.json").read_bytes()
     with pytest.raises(ValueError, match="collector root mismatch"):
         attempt(2)
     assert not raw.exists()
     assert (out / "config.json").read_bytes() == config
+    assert (out / "attempts/0.json").read_bytes() == original_attempt
     assert sorted(p.name for p in (out / "attempts").iterdir()) == ["0.json"]
     assert not list(out.glob(".*"))
     pending.rename(raw)

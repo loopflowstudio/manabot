@@ -249,7 +249,7 @@ seeds. Training time and evaluation time remain separate.
 
 Every `self_play` and `fresh_iteration` run writes its complete resolved
 configuration (every active model, observation, learning and loop field,
-including defaults) to `out/config.json`, per-attempt execution settings to
+including defaults) to `out/config.json`, full settings for each attempt to
 `out/attempts/<start_update>.json`, and content-addressed companions for
 sampled rosters (`out/inputs/decks-<digest>.json`) or local-only policies
 (`out/inputs/policy-<sha256>.safetensors`)
