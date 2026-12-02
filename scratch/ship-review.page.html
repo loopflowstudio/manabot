@@ -1,0 +1,149 @@
+<h1>Ship review: minimal viewer-safe public fact log (MTG-558 PR 1 · PR #686)</h1>
+
+<h2>1. What was built</h2>
+
+<p>This PR ships the minimal native between-decision public history stream in <code>managym</code> (PR 1 of the 4-PR Track 2 plan) and closes the dispatch-timing pass leak in the existing deck predictor (<code>PublicEventLog</code>). Following Neon's minimalism review, the branch was cut roughly in half (<code>public_facts.rs</code> 1,004 → 461 lines, <code>groups.rs</code> 298 → 194 lines, 8 files reverted to zero diff, overhead cut 5.3×). Nothing is added to <code>PUBLIC_MODULES</code> or <code>managym/__init__.pyi</code>, and capture is opt-in (off by default).</p>
+
+<ul>
+  <li><strong>What a belief caller (PR 2+) gets:</strong> enable capture on a reset scalar <code>Env</code> via <code>managym._managym._enable_public_facts(env)</code>, then call <code>_public_groups(env, layout, viewer, since=0)</code>. It returns named column dicts (<code>group_header</code>, <code>roles</code>, <code>passes</code>), viewer-rebased packed v11 commit boards ending on the live public board, <code>tail_closed</code>, <code>game_over</code>, and <code>won</code> — with zero JSON serialization and zero shadow payment staging.</li>
+  <li><strong>What changes for existing deck belief:</strong> <code>PublicEventLog</code> stops recording <code>pass_priority</code> (keeping <code>EVENT_KINDS</code> index 3 reserved for stored checkpoints) so deck history carries no <code>skip_trivial</code> instant-legality leak.</li>
+  <li><strong>What stays untouched:</strong> legacy <code>decision_memory</code> stays as-is on <code>0.Y.x</code> for patch compatibility (PR #686 explicitly states the old path is bypassed, not fixed, and scheduled for deletion at <code>0.(Y+1).0</code>).</li>
+</ul>
+
+<p><strong>How to try it:</strong> <code>PYTHONPATH=. uv run --no-sync python scratch/public_fact_census.py</code></p>
+
+<h3>Real QA output &amp; 64-game census</h3>
+
+<p>Decoded trace from QA (frontier seed 11, viewer 0) — note the land played at <code>[78]</code> becoming <code>Paid#0@356</code> on the spell cast at <code>[79-81]</code>, with both players' passes folded onto the same commitment group:</p>
+
+<pre>[0-0]     t0 Choice           actor=0 Mulliganed amount=1
+[2-2]     t0 Choice           actor=0 Kept amount=1
+[5-8]     t1 PassRun          actor=0 passers=11 steps=1-&gt;2
+[9-13]    t1 PlayLand         actor=0 passers=11 steps=3-&gt;4 roles=[Subject#0@259]
+[14-16]   t1 DeclareAttackers actor=0 passers=11 steps=5-&gt;5 roles=[]
+[17-27]   t1 DeclareBlockers  actor=1 passers=11 steps=6-&gt;11 roles=[]
+[78-78]   t4 PlayLand         actor=1 passers=00 steps=3-&gt;3 roles=[Subject#0@356]
+[79-81]   t4 Stack            actor=1 passers=11 mana=1 roles=[Subject#0@451,Paid#0@356]
+[134-136] t6 DeclareAttackers actor=1 roles=[Attacker#0@357,Target#0@1]
+
+skip_trivial 0v1 seed 21  trivial=474   facts=590   identical
+skip_trivial 2v3 seed 22  trivial=879   facts=1084  identical
+skip_trivial 8v9 seed 23  trivial=682   facts=828   identical</pre>
+
+<p>64-game TLA frontier release census (16 frozen deals × 2 seatings × 2 seeds + curated seed 14; paired capture-on and capture-off action traces and terminal digests matched 65/65):</p>
+
+<table>
+  <thead>
+    <tr><th>Metric</th><th>Frontier median</th><th>p90</th><th>p99</th><th>Max</th><th>Curated seed 14</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Groups</td><td><strong>229</strong></td><td>331.7</td><td><strong>469.6</strong></td><td>525</td><td>502</td></tr>
+    <tr><td>Stored boards (exported +1 for live)</td><td><strong>189.5</strong> (190.5)</td><td>281.2</td><td>410.6</td><td>456</td><td>430 (431)</td></tr>
+    <tr><td>Raw facts</td><td><strong>796</strong></td><td>1,048.3</td><td>1,416.4</td><td>1,526</td><td>1,546</td></tr>
+    <tr><td>Packed board bytes / game</td><td><strong>912.5 KB</strong></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Capture off vs. on (µs/step)</td><td>77.8 vs. <strong>154.5</strong></td><td>123.0 vs. 240.0</td><td>263.4 vs. 580.8</td><td>299.8 vs. 702.7</td><td>181.0 vs. 275.7</td></tr>
+    <tr><td>Capture + export overhead (µs/step)</td><td><strong>125.8</strong> (down from 665)</td><td>241.4</td><td>547.1</td><td>658.0</td><td>139.0</td></tr>
+  </tbody>
+</table>
+
+<h2>2. How it works</h2>
+
+<h3>Unified priority pass hook &amp; receipt-based payment roles</h3>
+<p>Both explicit <code>PassPriority</code> and automatic <code>tick_priority</code> passes route through one <code>Game::pass_priority</code> helper, so <code>skip_trivial</code> never affects the stream. Resolution payments read <code>PaymentReceipt</code> directly in 3 lines — identical across manual and automatic tapping, with zero shadow staging.</p>
+<lf-diff path="managym/src/flow/tick.rs" lines="260-270">
+  <lf-note line="264">Single rules-side priority hook called by both explicit execution and the <code>tick_priority</code> fast path.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/payment.rs" lines="599-606">
+  <lf-note line="603">Reads <code>PaymentReceipt</code> directly at commit instead of staging intermediate taps.</lf-note>
+</lf-diff>
+
+<h3>Allowlisted common-knowledge board projection</h3>
+<p><code>Observation::public(game)</code> builds an explicit absolute-seat common-knowledge board (no hands, no libraries, no <code>known_hand</code>, no viewer face-down identities, no closed decklists, no <code>ActionSpace</code>), and <code>public_for_viewer</code> swaps seats at read time.</p>
+<lf-diff path="managym/src/agent/observation.rs" lines="1156-1210">
+  <lf-note line="1170">Passing <code>None</code> for viewer guarantees strictly common-knowledge state for both seats.</lf-note>
+</lf-diff>
+
+<h3>Two <code>chunk_by</code> loops own the whole grouped read</h3>
+<p><code>Game::public_groups</code> groups consecutive facts by shared commit board, then folds trailing <code>Passed</code> facts onto the preceding group, appends the live public board as the last row, and sets <code>tail_closed</code> when the game ended or the turn advanced.</p>
+<lf-diff path="managym/src/agent/public_facts/groups.rs" lines="113-193">
+  <lf-note line="135">Turn boundary closes the tail via <code>turn_number</code> comparison — zero <code>Changed</code> facts stored.</lf-note>
+  <lf-note line="156">Passes on the same board extend the preceding commitment or <code>PassRun</code>; a new commitment starts its own group even on the same board.</lf-note>
+</lf-diff>
+
+<h3>Sibling leak closed in <code>PublicEventLog</code></h3>
+<lf-diff path="manabot/belief/deck_gameplay.py" lines="31-54"></lf-diff>
+
+<h2>3. Key data structures and APIs</h2>
+
+<p>Everything stays internal on <code>0.Y.x</code> (outside <code>PUBLIC_MODULES</code> and <code>managym/__init__.pyi</code>):</p>
+
+<ul>
+  <li><strong>Native journal (<code>managym/src/agent/public_facts.rs</code>, 461 lines):</strong>
+    <ul>
+      <li><code>PublicFactLog { facts: Vec&lt;PublicFact&gt;, boards: Vec&lt;Arc&lt;PublicBoard&gt;&gt;, .. }</code> — opt-in <code>Option&lt;Box&lt;PublicFactLog&gt;&gt;</code> on <code>Game</code>, cloned cheaply via <code>Arc&lt;PublicBoard&gt;</code> on rollback/fork.</li>
+      <li><code>PublicFact { id: u32, board: usize, actor: PlayerId, step: StepKind, kind: PublicFactKind, roles: Vec&lt;RoleBinding&gt; }</code> — 6 variants matching the 6 group families 1:1 (<code>Passed</code>, <code>LandPlayed</code>, <code>Stack { mana, x }</code>, <code>AttackersDeclared</code>, <code>BlockersDeclared</code>, <code>Choice { choice, amount, amount2, definition }</code>).</li>
+      <li><code>PublicChoice</code> (7 active TLA/core kinds): <code>Searched=1</code>, <code>Scried=2</code>, <code>Surveilled=3</code>, <code>Kept=4</code>, <code>Mulliganed=5</code>, <code>Revealed=6</code>, <code>CostPaid=7</code>.</li>
+      <li><code>PublicRole</code> (6 uniform live commit-board joins, uncapped): <code>Subject=1</code>, <code>Target=2</code>, <code>Paid=3</code>, <code>Attacker=4</code>, <code>Blocker=5</code>, <code>Blocked=6</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Single native read (<code>managym/src/agent/public_facts/groups.rs</code>, 194 lines):</strong> <code>Game::public_groups(since: u32, viewer: PlayerId, limits: ObservationLimits) -&gt; Result&lt;PublicGroupSlice, PublicGroupError&gt;</code>.</li>
+  <li><strong>Private Python hooks (registered via <code>setattr</code> on <code>managym._managym</code> in <code>managym/src/python/observation_batch.rs</code>):</strong>
+    <ul>
+      <li><code>_enable_public_facts(env) -&gt; None</code></li>
+      <li><code>_public_groups(env, layout, viewer, since=0) -&gt; dict</code> — returns <code>cursor</code>, <code>game_over</code>, <code>won</code>, <code>tail_closed</code>, <code>lands_played</code>, <code>boards</code> (packed v11 <code>ObservationBatch</code> whose last row is the live public board), and named column dicts:
+        <ul>
+          <li><code>group_header</code>: <code>kind</code>, <code>actor</code>, <code>passers</code>, <code>first_step</code>, <code>last_step</code>, <code>turn</code>, <code>choice</code>, <code>amount</code>, <code>amount2</code>, <code>definition</code>, <code>first_fact</code>, <code>last_fact</code>, <code>board</code></li>
+          <li><code>role_offsets</code> + <code>roles</code>: <code>object</code> (1-based live row join), <code>role</code>, <code>ordinal</code></li>
+          <li><code>pass_offsets</code> + <code>passes</code>: <code>step</code>, <code>seat</code></li>
+        </ul>
+      </li>
+    </ul>
+  </li>
+</ul>
+
+<h2>4. Trade-offs and invariants going forward</h2>
+
+<ul>
+  <li><strong>One commit board per fact, 6 live roles, 7 TLA choices:</strong> dropped <code>before</code> boards, <code>Changed</code> facts, <code>CostRemoved</code>, <code>ModeChosen</code>/<code>TargetsChosen</code>/<code>ManaProduced</code>/<code>CardNamed</code>/<code>Foretold</code>/<code>TurnedFaceUp</code>, and JSON export. Pre-payment mana is recovered from <code>untapped_after ∪ Paid</code>; sacrificed costs can be added via LKI later only if PR 2 error analysis misses them.</li>
+  <li><strong>Passes fold onto commitment groups:</strong> passes immediately answering a commitment on an unchanged board extend that group (preserving both passers in <code>passers</code> + <code>passes</code>) instead of opening a separate <code>PassRun</code> (229 median / 469.6 p99 groups).</li>
+  <li><strong>Explicit <code>since: u32</code> cursor:</strong> dropped <code>last_decision_cursor</code> on <code>Game</code> so PR 2/3 callers choose their own cursor policy (re-reading from an open tail's <code>first_fact</code> vs. per-decision cursor) without splitting open groups.</li>
+  <li><strong>Legacy <code>decision_memory</code> bypassed, not patched:</strong> kept untouched on <code>0.Y.x</code> for patch compatibility (disclosed in PR #686's body) until deletion at <code>0.(Y+1).0</code>.</li>
+  <li><strong>Lifecycle &amp; future <code>Scene</code> (MTG-609) alignment:</strong> <code>clone_env()</code>, <code>snapshot().restore()</code>, and <code>env.reset()</code> drop capture (re-enable per game); <code>PublicFact</code> + <code>RoleBinding</code> are independent of v11, so if <code>Scene</code> wins in MTG-609, checkpoint projection can move off <code>Observation::public</code> without changing the fact log.</li>
+</ul>
+
+<h2>5. Findings left outside this PR</h2>
+
+<lf-component name="decision" id="f1" title="PR 2: Typed Python reader + offline hand-predictor kill gate (Torch-only, none vs. delta vs. full → K)" recommendation="File Task">
+  <p>Next Track 2 slice: add an internal typed Python wrapper over <code>_public_groups</code> (isolated cleanly per MTG-609's fork-and-delete discipline), then benchmark <code>none</code> vs. <code>delta</code> vs. <code>full → K</code> on strong <code>w160l8</code> self-play journals (Torch-only, deferring MLX until CUDA wins; pairwise nonlinear message for <code>(Blocker, Blocked)</code> ordinals) judged on decisive tactical slices (open-mana responses, suspicious combat, missed land drops, explaining-away) + global NLL. PR 3 (<code>SlotGRU</code> <code>latent_plus_delta</code> + <code>VectorEnv</code> / revision-counter pass fast-path + search roots) and PR 4 (detached <code>Z</code> in <code>ActorCritic</code>, append with <code>-4</code> bias vs. head-only) follow if PR 2 clears its gate.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="Pre-existing CR 508.8 engine bug: priority given in Declare Blockers and Combat Damage with zero attackers" recommendation="File Task">
+  <p>Spotted by QA on both this branch and the merge base (<code>08818c023</code>): a Mountain-vs-Island game with <code>skip_trivial=False</code> still stops in <code>CombatDeclareBlockers</code> and <code>CombatDamage</code> on turn 1 with zero attackers (CR 508.8 says skip both steps). That also creates empty <code>DeclareAttackers</code>/<code>DeclareBlockers</code> groups every turn (~56 of 269 groups in seed 11). Fixing CR 508.8 in the engine cleans up both rules fidelity and ~20% of empty combat groups.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="Academy presentation_passed line is dispatch-dependent" recommendation="File Task">
+  <p>Academy's <code>presentation_passed</code> only emits on dispatched <code>PassPriority</code>, not <code>tick_priority</code> auto-passes, so with <code>skip_trivial</code> on a human in Play/Watch sees an opponent "passed" line only when they held another legal action. Independent browser-presentation bug.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Put lands_played directly on TurnData / v11 turn columns (eliminating PublicBoard wrapper)" recommendation="File Task">
+  <p>From the post-minimalism concept review (<code>fcd8f15f1</code>): <code>PublicBoard</code> exists solely to pair <code>Observation</code> with <code>lands_played: u32</code> alongside a side list in Python. Appending <code>lands_played</code> to <code>TurnData</code> + v11 turn columns (with pinned-pilot record) lets the log store <code>Observation</code> directly and delete <code>PublicBoard</code> + the side list. Only worth doing if v11 stays primary vs. MTG-609's <code>Scene</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="Minor cleanups deferred without a standalone Task" recommendation="Drop">
+  <p>Wait for PR 3 or later: (1) revision-counter fast path for <code>record_public_pass</code> / read-time <code>current</code> capture (overhead is already down to 125.8 µs/step; needed before live RL collection in PR 3); (2) capture flag on <code>Env</code>/<code>VectorEnv</code> reset so opening keep/mulligan isn't missed on reset (PR 3); (3) <code>PublicFactKind::GameEnded</code> (only if a game-less stored-log reader appears); (4) <code>viewer=-1</code> raising <code>OverflowError</code> vs. <code>ValueError</code> on the private hook; (5) legacy <code>decision_memory</code> deletion at <code>0.(Y+1).0</code>.</p>
+</lf-component>
+
+<h2>6. Questions</h2>
+
+<div data-choice="q1" data-label="1. Which follow-up Tasks to file now">
+  <p>1. Which outside findings should I file as Tasks right now?</p>
+  <button data-value="a">1a. File 3 Tasks: PR 2 (typed reader + offline hand-predictor kill gate), CR 508.8 empty-combat-steps bug (f2), and Academy dispatch-dependent pass bug (f3) — skip f4 (lands_played on v11) while MTG-609 Scene is in flight (recommended)</button>
+  <button data-value="b">1b. File all 4 Tasks (1a plus f4 lands_played on TurnData/v11)</button>
+  <button data-value="c">1c. File PR 2 only; leave the rest in deferred notes</button>
+</div>
+
+<div data-choice="q2" data-label="2. Ship PR #686">
+  <p>2. After filing any chosen Tasks, send PR #686 on to <code>deliver</code>, or do another <code>build</code> pass?</p>
+  <button data-value="a">2a. Go on to deliver (PR #686 is minimal, clean, and ready to land)</button>
+  <button data-value="b">2b. Go back to build first (say what to change)</button>
+</div>
