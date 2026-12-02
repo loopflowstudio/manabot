@@ -88,25 +88,20 @@ jobs:
           enable-cache: false
 
       # nextest runs every test of every binary in parallel and reports each
-      # failure as it happens. The inherited `ci` profile
+      # failure as it happens. The `ci` profile
       # kills any single test after 5 minutes. The suite has no doctests.
       - name: Rust tests
         id: rust-tests
         working-directory: managym
         run: |
-          report_dir=$(mktemp -d "$RUNNER_TEMP/rust-tests.XXXXXX")
-          junit="$report_dir/junit.xml"
+          store_dir=$(mktemp -d "$RUNNER_TEMP/rust-tests.XXXXXX")
+          junit="$store_dir/ci/junit.xml"
           printf 'junit=%s\n' "$junit" >> "$GITHUB_OUTPUT"
-          config="$report_dir/nextest.toml"
-          cp .config/nextest.toml "$config"
-          cat >> "$config" <<EOF
-
-          [profile.github-actions]
-          inherits = "ci"
-          [profile.github-actions.junit]
-          path = "$junit"
-          EOF
-          cargo nextest run --profile github-actions --config-file "$config"
+          config="$store_dir/nextest.toml"
+          store_path=$(jq -n --arg dir "$store_dir" '$dir')
+          printf '[store]\ndir = %s\n' "$store_path" > "$config"
+          cargo nextest run --profile ci --tool-config-file "manabot:$config"
+          test -f "$junit"
 
       - name: Check content-pack clone allocations
         run: uv run --no-project python scripts/verify_plan.py allocation-check

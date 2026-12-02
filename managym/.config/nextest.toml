@@ -1,5 +1,4 @@
-# cargo-nextest configuration for the managym workspace. GitHub Actions
-# inherits `ci` and sets an absolute JUnit path for the job.
+# The verifier and GitHub Actions run the ci profile with a fresh nextest store.
 
 [profile.ci]
 # Report every failure in one run rather than stopping at the first.

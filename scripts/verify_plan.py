@@ -60,7 +60,7 @@ class RustCheck:
             return f"{self.package}::{self.target[1]}"
         return self.package
 
-    def command(self, *, profile: str = "ci") -> Command:
+    def command(self) -> Command:
         return Command(
             CARGO_CWD,
             card_tests.nextest_command(
@@ -68,7 +68,6 @@ class RustCheck:
                 self.package,
                 self.target,
                 self.filterset,
-                profile=profile,
                 features=self.features,
             ),
         )
@@ -78,10 +77,8 @@ class RustCheck:
 class CardCheck:
     selections: tuple[card_tests.CardTestSelection, ...]
 
-    def command(self, *, profile: str = "ci") -> Command:
-        return Command(
-            CARGO_CWD, card_tests.card_command("run", self.selections, profile=profile)
-        )
+    def command(self) -> Command:
+        return Command(CARGO_CWD, card_tests.card_command("run", self.selections))
 
 
 @dataclass(frozen=True)
@@ -160,8 +157,6 @@ ALLOCATION_PATHS = {
     "managym/src/flow/game.rs",
     "managym/state/src/game_object.rs",
     "managym/src/allocator.rs",
-    "managym/Cargo.toml",
-    "managym/src/Cargo.toml",
 }
 ALLOCATION = RustCheck(
     "managym",
@@ -216,15 +211,16 @@ BROAD_PYTHON = (
     "tests/infra/test_ci_selection.py",
     "tests/model/test_prepare_rows.py",
 )
-CARD_TEST_CONFIG = {
+SHARED_TEST_CONFIG = {
     "managym/Cargo.toml",
+    "managym/Cargo.lock",
+    "managym/src/Cargo.toml",
     "managym/.config/nextest.toml",
     ".cargo/config.toml",
     ".cargo/config",
     "managym/.cargo/config.toml",
     "managym/.cargo/config",
 }
-NEXTEST_PROFILE = "verify-plan"
 
 
 def card_check(
@@ -274,20 +270,12 @@ def card_check(
 
 
 def is_rules_input(path: str) -> bool:
-    return (
-        path in {"managym/src/Cargo.toml", "managym/Cargo.lock"}
-        or path.startswith("managym/state/")
-        or (
-            path.startswith("managym/src/")
-            and path.endswith(".rs")
-            and path != "managym/src/extension.rs"
-            and not path.startswith(
-                (
-                    "managym/src/python/",
-                    "managym/src/policy_input/",
-                    "managym/src/agent/",
-                )
-            )
+    return path.startswith("managym/state/") or (
+        path.startswith("managym/src/")
+        and path.endswith(".rs")
+        and path != "managym/src/extension.rs"
+        and not path.startswith(
+            ("managym/src/python/", "managym/src/policy_input/", "managym/src/agent/")
         )
     )
 
@@ -300,10 +288,9 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     wider = []
     card_sources: dict[str, Path] = {}
     cargo_metadata = None
-    all_card_targets = any(
-        path in CARD_TEST_CONFIG
-        or path.startswith("managym/tests/support/")
-        or is_rules_input(path)
+    shared_test_config = not SHARED_TEST_CONFIG.isdisjoint(changed)
+    all_card_targets = shared_test_config or any(
+        path.startswith("managym/tests/support/") or is_rules_input(path)
         for path in changed
     )
     if (root / card_tests.CARD_ROOT / "Cargo.toml").is_file() and (
@@ -320,10 +307,8 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         file = Path(path)
         if path.startswith("scratch/") or path == "docs/development.md":
             continue
-        if path in ALLOCATION_PATHS:
-            rust.add(ALLOCATION)
-            if path == ALLOCATION_SOURCE:
-                continue
+        if path == ALLOCATION_SOURCE:
+            continue
         if file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
         elif path in {
@@ -394,6 +379,8 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             # a focused mapping get cross-layer checks.
             wider.append(path)
 
+    if shared_test_config or not ALLOCATION_PATHS.isdisjoint(changed):
+        rust.add(ALLOCATION)
     if wider:
         rust.update(BROAD_RUST)
         python.update(BROAD_PYTHON)
@@ -524,17 +511,13 @@ def execute_rust_check(
     root: Path, check: RustCheck | CardCheck, env: dict[str, str]
 ) -> Command:
     with TemporaryDirectory(prefix="verify-plan-nextest-") as temp:
-        report = Path(temp) / "junit.xml"
-        config = report.with_name("nextest.toml")
+        store = Path(temp).resolve()
+        config = store / "nextest.toml"
         config.write_text(
-            (root / "managym/.config/nextest.toml").read_text()
-            + f'\n\n[profile.{NEXTEST_PROFILE}]\ninherits = "ci"\n'
-            + f"[profile.{NEXTEST_PROFILE}.junit]\n"
-            + f"path = {json.dumps(str(report), ensure_ascii=False)}\n"
+            f"[store]\ndir = {json.dumps(str(store), ensure_ascii=False)}\n"
         )
-        command = check.command(profile=NEXTEST_PROFILE).with_args(
-            "--config-file", str(config)
-        )
+        report = store / "ci" / "junit.xml"
+        command = check.command().with_args("--tool-config-file", f"manabot:{config}")
         run_command(root, command, env)
         tests = card_tests.junit_passes(report)
         if isinstance(check, CardCheck):

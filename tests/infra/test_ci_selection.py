@@ -303,8 +303,10 @@ def test_rust_job_produces_checks_and_uploads_the_same_junit_report() -> None:
     assert "id: rust-tests" in producer
     assert 'mktemp -d "$RUNNER_TEMP/' in producer
     assert 'printf \'junit=%s\\n\' "$junit" >> "$GITHUB_OUTPUT"' in producer
-    assert 'path = "$junit"' in producer
-    assert 'nextest run --profile github-actions --config-file "$config"' in producer
+    assert 'junit="$store_dir/ci/junit.xml"' in producer
+    assert 'printf \'[store]\\ndir = %s\\n\' "$store_path" > "$config"' in producer
+    assert 'nextest run --profile ci --tool-config-file "manabot:$config"' in producer
+    assert 'test -f "$junit"' in producer
     assert f"JUNIT: {report}" in guard
     assert 'scripts/card_tests.py --junit "$JUNIT"' in guard
     assert f"path: {report}" in upload

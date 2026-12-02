@@ -133,8 +133,7 @@ uv run --no-project python "$HOOK" status --json  # machine-readable status and 
 ### Verify a diff locally
 
 From the repository root, preview or run the focused checks for the current
-diff. Use the prepared development environment and install `cargo-nextest`
-0.9.115 or newer for profile inheritance.
+diff. Use the prepared development environment and install `cargo-nextest`.
 Include `--extra play` when syncing the environment to install Maturin.
 
 ```bash
@@ -179,13 +178,15 @@ regressions, and Python snapshot and capacity tests. Snapshot restore, replay
 and binding edits select the native replay divergence test and the Python game
 snapshot tests, including forced-action rejection and signed-record validation.
 Edits to the content-pack clone allocation test, `managym/src/flow/game.rs`,
-`managym/state/src/game_object.rs`, `managym/src/allocator.rs` or either feature
-manifest (`managym/Cargo.toml`, `managym/src/Cargo.toml`) select the exact
-allocation regression with Cargo's `benchmark` feature. The Rust CI job runs
-the same check. Each invocation requires the named pass in a fresh JUnit report.
-The preview and passing receipt show the features for each named Rust check. Lockfiles,
-shared types and paths outside the focused mappings add representative rules,
-conformance and Python checks. The full suites run at the CI gate.
+`managym/state/src/game_object.rs`, `managym/src/allocator.rs` or shared Cargo
+and nextest configuration select the exact allocation regression with Cargo's
+`benchmark` feature. Shared configuration includes the workspace lockfile
+and both feature manifests (`managym/Cargo.toml`, `managym/src/Cargo.toml`).
+The Rust CI job runs the same check. Each invocation requires the named pass
+in a fresh JUnit report. The preview and passing receipt show the features
+for each named Rust check. Lockfiles, shared types and paths outside the
+focused mappings add representative rules, conformance and Python checks.
+The full suites run at the CI gate.
 
 Cargo metadata, nextest and Maturin start in `managym/`, so workspace Cargo
 configuration applies to both Rust checks and native wheel builds. Rust checks
@@ -195,8 +196,9 @@ inputs, including embedded data, even for Python-only changes. The runner
 atomically replaces the local extension after a successful build and starts
 pytest from the repository root. It runs one Cargo command at a time with
 `CARGO_BUILD_JOBS=2` and two nextest test
-threads. The verifier inherits the `ci` profile and supplies a temporary
-configuration for each run's JUnit report. It checks the report for each
+threads. The verifier runs the checked-in `ci` profile directly, including its
+filters and timeouts, and gives each invocation a fresh nextest store. The
+report must appear at `ci/junit.xml` in that store. The verifier checks it for each
 required Rust test and at least one pass per affected card module in its
 owning binary. This applies to whole-binary and shared filters.
 
@@ -493,7 +495,7 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 
 | Job | Runs |
 |---|---|
-| Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The job inherits the `ci` profile and gives nextest, the card test ownership check and the artifact upload the same fresh JUnit path. |
+| Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The job runs the checked-in `ci` profile and uses the same fresh JUnit report for the card test ownership check and artifact upload. |
 | Python Unit Tests | `tests/infra/`, clean-machine verifier, website |
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
 | Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay/study contracts, play, recovery, game records and card art) |

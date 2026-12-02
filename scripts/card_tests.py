@@ -261,7 +261,6 @@ def nextest_command(
     target: tuple[str, ...],
     filterset: str,
     *,
-    profile: str = "ci",
     features: tuple[str, ...] = (),
 ) -> tuple[str, ...]:
     options = (
@@ -276,7 +275,7 @@ def nextest_command(
         action,
         "--locked",
         "--profile",
-        profile,
+        "ci",
         "--cargo-profile",
         "test",
         *options,
@@ -294,8 +293,6 @@ def nextest_command(
 def card_command(
     action: Literal["list", "run"],
     selections: tuple[CardTestSelection, ...],
-    *,
-    profile: str = "ci",
 ) -> tuple[str, ...]:
     targets = tuple(arg for select in selections for arg in ("--test", select.target))
     return nextest_command(
@@ -303,7 +300,6 @@ def card_command(
         CARD_PACKAGE,
         targets,
         " | ".join(s.filterset() for s in selections),
-        profile=profile,
     )
 
 

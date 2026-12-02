@@ -241,16 +241,18 @@ def write_card_report(root: Path, *, observability: bool = True) -> Path:
 
 def nextest_report(command: tuple[str, ...]) -> Path:
     assert command[1:3] == ("nextest", "run")
-    assert command[-2] == "--config-file"
-    config = tomllib.loads(Path(command[-1]).read_text())
-    profile = config["profile"][command[command.index("--profile") + 1]]
-    assert profile["inherits"] == "ci"
-    report = Path(profile["junit"]["path"])
+    assert command[command.index("--profile") + 1] == "ci"
+    assert command[-2] == "--tool-config-file"
+    config_path = Path(command[-1].removeprefix("manabot:"))
+    config = tomllib.loads(config_path.read_text())
+    assert config.keys() == {"store"}
+    report = Path(config["store"]["dir"]) / "ci/junit.xml"
     assert report.is_absolute() and not report.exists()
     return report
 
 
 def write_nextest_report(report: Path, cases: dict[str, dict[str, bool]]) -> None:
+    report.parent.mkdir(parents=True, exist_ok=True)
     suites = ElementTree.Element("testsuites")
     for binary, tests in cases.items():
         suite = ElementTree.SubElement(suites, "testsuite", name=binary)
@@ -371,7 +373,7 @@ def test_allocation_check_requires_the_regression_locally_and_in_ci(
         if f"test(={witness})" in invocation["argv"]
     )
     assert executed["cwd"] == planned["cwd"]
-    assert executed["argv"][-2] == "--config-file"
+    assert executed["argv"][-2] == "--tool-config-file"
     assert shlex.join(executed["argv"][:-1]) + " " in ci.stdout
     assert executed["argv"][-1] not in ci.stdout
 
@@ -439,6 +441,96 @@ def test_manifest_edit_with_broken_benchmark_wiring_leaves_no_receipt(
     assert result["plan"]["changed"] == [manifest_path]
     assert result["result"] == "passed"
     assert any(f"test(={witness})" in command["argv"] for command in result["commands"])
+
+
+@pytest.mark.usefixtures("require_nextest")
+def test_config_edits_apply_ci_policy_before_writing_a_receipt(
+    card_checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = card_checkout
+    workspace = root / "managym"
+    target = workspace / "target"
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(target))
+    rules = verify_plan.rust_binary("rules_tests")
+    monkeypatch.setattr(verify_plan, "BROAD_RUST", (rules,))
+    monkeypatch.setattr(verify_plan, "BROAD_PYTHON", ())
+    manifest = workspace / "Cargo.toml"
+    manifest.write_text(
+        manifest.read_text()
+        + '\n[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
+        "[features]\nbenchmark = []\n"
+    )
+    write_source(root, "managym/tests/rules_tests.rs", "#[test]\nfn rules() {}\n")
+    witness = verify_plan.ALLOCATION_TEST
+    write_source(
+        root,
+        ALLOCATION_SOURCE,
+        f"#[test]\nfn {witness}() {{\n"
+        "    std::thread::sleep(std::time::Duration::from_millis(500));\n"
+        "}\n",
+    )
+    subprocess.run(
+        ("cargo", "generate-lockfile", "--offline"), cwd=workspace, check=True
+    )
+    verify_plan.git(root, "add", ".")
+    commit(root)
+    base = verify_plan.resolve_revision(root, "HEAD")
+    config = root / NEXTEST_CONFIG
+    original = config.read_text()
+    receipt = root / ".cache/verify-plan.json"
+    env = {**os.environ, "CARGO_BUILD_JOBS": "2"}
+
+    for policy, status in (
+        (f"[profile.ci]\ndefault-filter = 'not test(={witness})'\n", 4),
+        (
+            "[[profile.ci.overrides]]\n"
+            f"filter = 'test(={witness})'\n"
+            'slow-timeout = { period = "20ms", terminate-after = 1 }\n',
+            100,
+        ),
+    ):
+        config.write_text(original + "\n" + policy)
+        assert verify_plan.changed_paths(root, base) == (NEXTEST_CONFIG,)
+        verify_plan.execute_rust_check(root, rules, env)
+        verify_plan.execute_rust_check(
+            root, verify_plan.CardCheck(ALL_CARD_SELECTIONS), env
+        )
+        with pytest.raises(subprocess.CalledProcessError) as failure:
+            verify_plan.run(root, base)
+        assert failure.value.returncode == status
+        assert not receipt.exists()
+
+    config.write_text(original + "# Keep the ci filter and timeout for all checks.\n")
+    verify_plan.run(root, base)
+    result = json.loads(receipt.read_text())
+    assert result["base"] == base
+    assert result["plan"]["changed"] == [NEXTEST_CONFIG]
+    assert result["result"] == "passed"
+    assert any(
+        check.get("required_tests") == [witness] for check in result["plan"]["rust"]
+    )
+
+    config.write_text(original + '\n[store]\ndir = "target/nextest"\n')
+    with pytest.raises(FileNotFoundError, match="ci/junit.xml"):
+        verify_plan.run(root, base)
+    assert (
+        witness
+        in card_tests.junit_passes(target / "nextest/ci/junit.xml")[
+            "managym::content_pack_clone_allocations"
+        ]
+    )
+    assert not receipt.exists()
+
+    config.write_text(original)
+    write_source(root, CARD_SOURCE, "// LEA card edit\n")
+    verify_plan.run(root, base)
+    result = json.loads(receipt.read_text())
+    assert result["plan"]["changed"] == [CARD_SOURCE]
+    assert result["result"] == "passed"
+    (card,) = result["plan"]["rust"]
+    assert card["selections"] == [
+        {"target": "h_l", "modules": ["lea"], "whole": False, "required_tests": []}
+    ]
 
 
 def test_allocation_check_rejects_a_passing_report_without_its_witness(
@@ -986,7 +1078,6 @@ def test_behavior_file_without_a_set_registration_fails(card_checkout: Path) -> 
         (CARD_SOURCE, RULES_SOURCE),
         (CARD_SOURCE, "managym/state/src/player.rs"),
         ("managym/state/Cargo.toml",),
-        ("managym/Cargo.lock",),
     ),
 )
 def test_rules_inputs_include_all_card_targets_and_shared_checks(
@@ -1007,10 +1098,16 @@ def test_rules_inputs_include_all_card_targets_and_shared_checks(
         GAME_OBJECT_SOURCE,
         "managym/src/allocator.rs",
         "managym/Cargo.toml",
+        "managym/Cargo.lock",
         "managym/src/Cargo.toml",
+        NEXTEST_CONFIG,
+        ".cargo/config.toml",
+        ".cargo/config",
+        "managym/.cargo/config.toml",
+        "managym/.cargo/config",
     ),
 )
-def test_clone_inputs_add_the_named_allocation_check(
+def test_clone_inputs_and_shared_config_add_the_named_allocation_check(
     card_checkout: Path, path: str
 ) -> None:
     plan = verify_plan.build_plan(card_checkout, (path,))
@@ -1111,7 +1208,7 @@ def test_mixed_plan_checks_rust_before_building_the_extension(
 
     commands: list[verify_plan.Command] = []
     plan = verify_plan.build_plan(checkout, (path,))
-    rust_commands = [check.command(profile="verify-plan").argv for check in plan.rust]
+    rust_commands = [check.command().argv for check in plan.rust]
 
     def run_check(
         command: tuple[str, ...], *, cwd: Path, env: dict[str, str], check: bool
@@ -1218,9 +1315,7 @@ def test_required_rust_tests_must_pass_in_the_selected_run(
         with pytest.raises(ValueError, match=f"Missing exact Rust tests.*{required}"):
             verify_plan.run(card_checkout, "HEAD")
         assert not receipt.exists()
-    assert [command[:-2] for command in commands] == [
-        slots.command(profile="verify-plan").argv
-    ]
+    assert [command[:-2] for command in commands] == [slots.command().argv]
 
 
 @pytest.mark.parametrize(
@@ -1297,9 +1392,7 @@ def test_catalog_and_verifier_agree_on_relocated_root(
         },
     )
     verify_plan.run(checkout, "HEAD")
-    assert [command[:-2] for command in commands] == [
-        card.command(profile="verify-plan").argv
-    ]
+    assert [command[:-2] for command in commands] == [card.command().argv]
     assert json.loads(receipt.read_text())["result"] == "passed"
 
 
@@ -1313,7 +1406,7 @@ def stub_card_nextest(
     def run_tests(
         command: tuple[str, ...], *, cwd: Path, env: dict[str, str], check: bool
     ) -> None:
-        assert command[:-2] == card.command(profile="verify-plan").argv
+        assert command[:-2] == card.command().argv
         commands.append(command)
         report = nextest_report(command)
         if tests is not None:
@@ -1380,7 +1473,7 @@ def test_stale_nextest_report_leaves_no_receipt(
     verify_plan.run(root, "HEAD")
     receipt = root / ".cache/verify-plan.json"
     (previous_command,) = json.loads(receipt.read_text())["commands"]
-    assert not Path(previous_command["argv"][-1]).exists()
+    assert not Path(previous_command["argv"][-1].removeprefix("manabot:")).exists()
     report = write_card_report(root)
     stale = root / "managym/target/nextest/ci/junit.xml"
     stale.parent.mkdir(parents=True)
