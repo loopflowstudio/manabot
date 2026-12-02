@@ -139,3 +139,9 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
 32. Use the same ability alias in the stack summary and continuation
     relations. Check completeness on packed header joins as well, since a
     packed archive can be opened without its original viewer JSON.
+
+33. Review `253193dac` finding 4 (exact-capture provenance) is held for
+    ship review (Q1a/1b) instead of pass 13: it adds a published capture
+    field. Alternative passed over: build it in pass 13 as recommended,
+    which commits the field before the capture contract is reviewed.
+    Findings 1–3 go to pass 13.

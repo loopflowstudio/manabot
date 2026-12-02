@@ -3,8 +3,10 @@
 Status: Passes 1–12 build native join metadata, archive compatibility,
 retained programs and reference joins, parent and asking-frame context,
 printed ability, mode and targeting-clause slices, and complete stack
-associations in text and packed recovery. The capture contract and the
-fresh default go to ship review.
+associations in text and packed recovery. Review `253193dac` (at
+`6efa3ed0e`) found that the exact stack operand and the printed program are
+lost once resolution begins; pass 13 repairs that. The capture contract and
+the fresh default go to ship review.
 
 ## Docs
 
@@ -275,72 +277,58 @@ to flipping the fresh default in this PR at ship-review.
 11. **Shared text stack association, exact ability targets, legacy grant fact budgets and conditional clause layout** (`e20d71f63`).
 12. **Stack target aliases and complete stack associations** (`e1ff779c5`).
 
-Pass 2 verified slot permutation, live permanent and player references, departed
-definitions and gradients, typed relation overflow, and refusal of missing
-columns or slot positions. Torch padded facts agreed with MLX compact facts on
-float32 program embeddings after a safetensors reload. The pinned pilot, v8
-capture, format-1 archive, public API and package boundaries passed. The
-documented fresh inference returned two legal probabilities summing to 1.0.
+13. **Exact stack operands through resolution** (next; review `253193dac`).
+    Delivers, in one pass:
+    - *Retarget operand* (finding 1). Activate Wildheart Invoker twice, cast
+      Bolt Bend, pick one activation, pass until `Decision::Retarget` asks.
+      Today the execution reference resolves through
+      `Target::StackAbility` to the source (`continuation.rs:651`), so both
+      branches gather row 122 (selected 222/221, focus 634/635, retarget
+      object 202). Carry the selected stack identity into execution
+      reference rows at the common target writer (as clause targets already
+      do via `relations.stack`), persist it with the reference so a reopened
+      decision reads the same operand, and keep the legacy source reference
+      for saved policies. If two activations of one source can share an
+      occurrence, the join must distinguish occurrences even when legacy
+      slots coincide. Test both branches through the real `Retarget` decision,
+      live, packed reopen and viewer JSON + sidecar.
+    - *Resolution provenance* (finding 2). Fabled Passage reads printed slice
+      543 on the stack and 0 on all three frames after it suspends for the
+      basic-land search. Let the resolving `EffectFrame` carry the printed
+      coordinate (or retained program) it had at the stack handoff
+      (`resolution.rs:602-853`); drop the `triggered.program` gate on
+      suspended inline programs now that the stack projection carries every
+      inline program. One program owner per frame in the projected input; no
+      source-only lookup (two abilities on one permanent) and no phantom
+      stack entry.
+    - *Packed association check* (finding 3). Swapping two Kellan header joins
+      in `relations.stack` is accepted (slices `[819, 818]` → `[818, 819]`)
+      while the viewer route rejects it. In archive admission and packed
+      preparation, compare the header row's frame kind, definition, ability
+      and mode with the stack row it names, as `stack_associations` does
+      (`continuation.rs:1647-1681`); keep valid reorders and the
+      two-identical-activations case accepted.
 
-Pass 3 verified a two-edge chain from a real Fabled Passage choice, sensitivity
-to the parent and its program, parent-projection gradients, the historical
-mean, and rebasing across prepared batches. Concatenation now retains frame
-program and reference joins as well. Malformed packed parents raised
-`ValueError` for cycles, self links, conflicts and missing parents. Torch–MLX
-shared context, logits and values agreed in float32 after safetensors load.
-The pinned pilot, archive and public API checks passed. Cached inference on the
-native choice returned 20 legal probabilities summing to 1.0.
+    Teaches whether stack identity now holds from offer to resolution. If
+    the review of pass 13 finds another stack-identity path, take it to ship
+    review as a deferred Task rather than a pass 14.
 
-Pass 5 ran six focused debug Rust checks. Bumi's two placing frames shared
-the printed coordinates and each marked the clause in its own program. The
-zero-mode stack frame reported a miss with an empty program. The departed
-source with a noncatalog mode asked with code 1. The observation field audit
-and public API snapshot check passed. After rebuilding the CPython 3.13
-extension in the dev profile, 18 focused Python checks passed. A changed
-non-ancestor stack target changed the shared context while the asking
-frame's own context held. Program schedules followed roles when packed
-ordinals changed. Torch and MLX agreed in float32 after a safetensors load,
-the format-1 archive and v8 captures still loaded, and the pinned pilot
-reproduced its recorded game.
+### Verification so far (detail in the pass commits)
 
-Pass 6's owed Earth Rumble debug check passed. Both the archived inline
-trigger round-trip and pinned pilot passed against the pass 6 extension.
+- Passes 2–12 each passed their focused Rust checks (`CARGO_BUILD_JOBS=2`,
+  debug) and the CPython 3.13 dev-wheel demo; pass 12 ran 248 Python checks
+  plus the standalone public API snapshot and Ruff. Covered: slot permutation,
+  departed references and gradients, typed relation overflow, parent chains
+  and malformed-parent `ValueError`s, Bumi, Earth Rumble, Omen, prepared
+  spells and copies, repriced and granted activations, back faces, the
+  first-writer archive, v8 captures, the pinned pilot, Torch–MLX parity
+  (float32/bf16, plain/bucketed/live-token, safetensors round-trip), legacy
+  fact budgets (nonzero-head legacy policy gives identical logits), and Bolt
+  Bend's stack aliases through viewer JSON, text and packed recovery.
+- The Rust observation field audit under the post-sync per-set test root and
+  workspace-wide rustfmt differences outside the passes are left to CI.
 
-Pass 7's seven focused Rust checks covered Earth Rumble, the untargeted
-reflexive trigger, Heartwood Crafter and Codie's copy, the Omen, a granted
-activation offer and the complete observation field audit. The first wheel
-exposed two failures. Fabled Passage's layer-supplied spending purpose made
-equality miss an unchanged printed ability. A misplaced reading made archive
-preparation read the appended action flag past the 0.3.1 row. Comparing in
-the same spending context and using a host-only reading address those cases.
-
-The rebuilt CPython 3.13 dev wheel passed six focused Python checks,
-including Abrade's cast, modes, clause, stack and prepared batching, Momo's
-printed mode offers after its source left, Earth Rumble's packed capture and
-saved policy, the pinned pilot, Torch–MLX frame parity and the original
-format-1 archive. Torch and cached MLX also agreed on Abrade's mode logits and
-value in float32. The public API snapshot and Ruff passed.
-
-### Pass 8 verification
-
-The `tests/model/test_explicit_joins.py` matrix compares CPU Torch float32
-against MLX float32 and bfloat16 in plain, bucketed and live-token modes.
-The shared damped objective exercises logits, values and gradients through
-printed modes and clauses, reference slots, parent propagation, a stacked
-Omen and both a prepared spell and its copy. The live-token variant checks
-cached inference and exact master weights after a Torch-to-MLX-to-Torch
-safetensors round-trip. `ObjectEncoder` checks live rows directly in float32
-and a masked-mean prediction head and its gradients in both precisions.
-The per-object linear probe differed by 0.01067 in one bfloat16 row, so the
-scalar value tolerance is reported for the pooled head. The catalog growth
-fixture also binds a writer without Abrade and checks the live mode slices.
-
-After sync, the CPython 3.13 dev wheel passed all 108 tests in the demo command.
-The standalone public API snapshot and Ruff passed. Pass 7 ran the Rust
-observation field audit. The audit under the post-sync per-set test root is
-deferred to CI.
-
-### Pass 8 cost measurements
+### Cost measurements (pass 8)
 
 The first run used 64 distinct midgame observations from
 `scripts/bench_policy_input.py::tla_batch`, plus the two single-position
@@ -400,55 +388,7 @@ to 0.1 × identity, the context change had L2 norm 22.35 for the 32-token
 Omen and 7.03 for each 10-token prepared spell. This probe measures the
 scale of the unnormalized sum, with training behavior still unmeasured.
 
-### Pass 9 stacked Omen measurement
-
-The same Twinmaw Stormbrood Omen position was encoded using the pass 8 and 9
-extensions. Packed values and offsets fell from 3,022 to 1,710 bytes as the
-32 retained tokens became one printed slice join. The new capture is 11
-bytes larger than the first-writer-width arm in the pass 8 table.
-
-On Torch CPU, the w160l8 policy with seed 609, eight attention heads,
-`focus_film` and `stream_norm` gave a frame context norm of 3.15 before the
-change and 6.77 after. Setting the fact output weight to 0.1 × identity
-changed that context by 22.35 L2 before and 0 after. This isolates the
-stacked Omen's contribution. The pass 8 TLA preparation result and the
-prepared-spell program-weight finding remain open for review.
-
-The CPython 3.13 dev wheel passed all 111 checks in the demo, including the
-pinned pilot and the Torch–MLX matrix. The public API snapshot and Ruff
-passed. The documented inference example returned two legal probabilities
-summing to 1.0. Live Adventure and modal back-face casts read the same
-printed slice at the cast offer and on the stack.
-
-Twelve focused Rust checks passed with `CARGO_BUILD_JOBS=2` in
-`observability`, `fra`, `m`, `n_r`, `tdm` and `tla`. They covered the
-observation field audit, repriced and granted activations, stacked Adventure,
-Omen and back faces, Omen copies, prepared spells and their copies, and
-retained trigger clauses.
-
-### Pass 10 verification and cost
-
-The dev-profile CPython 3.13 wheel on `3bdda5cce` passed 64 focused Python
-checks. The set included Torch–MLX forward and gradient parity, the pinned
-pilot, v8 execution captures, the first-writer archive and named layouts.
-Two activations on one source still bound to the same stack rows after
-reordering their captured frames. Mixing Abrade's viewer state with a
-Lightning Bolt continuation raised the stack association error. Earth Rumble
-retained both clause operands as joins. Relabeling the clauses left its
-program encoding equal, and an empty clause had no reference route. A
-capture without clause starts kept the numeric active-clause reading.
-
-Soul Tether and Codie's copy wrote 20 rows to `retained_programs`. Their
-ordinary facts matched the reconstructed pre-join projection byte for byte.
-A legacy model with a nonzero fact head produced identical logits and value
-at a fact capacity that raised `ObservationCapacity` in the join reader.
-Both policies can consume the same packed batch. The decision-memory demo
-checked packed action and focus recovery and completed one ordinary CPU
-update with checkpoint reload. The public API and package-boundary checks
-passed. The import-location check used `uv run --no-sync python -m pytest`
-from the checkout so Python loaded the source-tree engine extension. A live
-Photon cast bound the same printed slice on announcement and on the stack.
-The focused Rust Earth Rumble and observation-field-audit tests both passed.
+### Pass 10 TLA control
 
 The 8×8 TLA control used the same eight sampled positions repeated eight
 times, the w160l8 model with `focus_film` and `stream_norm`, float32,
@@ -470,50 +410,8 @@ medians too variable to judge its overhead. The packed batch grew from
 MLX preparation still misses the <5% target, so the fresh default goes to
 ship review (Q3b).
 
-### Pass 11 verification
-
-The CPython 3.13 dev wheel passed 138 checks across the demo, archive
-round-trips and focused text and historical capture tests. The run included
-Torch–MLX parity, the pinned pilot, the public API and package boundaries.
-The standalone public API and Ruff checks passed. Two new assertions passed
-on targeted retry after updating the expected public permanent and stack
-coordinates.
-
-Reversing the Abrade and Lightning Bolt frames preserved the rendered stack.
-Swapping their IDs raised the native association error during text capture
-admission. A witnessless capture rendered positionally. Bolt Bend joined
-each selected Wildheart Invoker activation to its own row after packed and
-viewer JSON recovery, and the legacy reader gathered the shared source.
-The Boomerang grant's 14 program tokens stayed out of the ordinary fact
-bytes during announcement and on the stack. A nonzero-head Torch legacy
-policy produced identical logits and value at the original capacity.
-
-Nine focused native checks passed in the engine, `observability`, `tla`,
-`d_g` and `s_z`. They covered two native copies of the same Boomerang
-activation, its legacy fact budget during suspended resolution, and a
-two-clause conditional trigger through placement, the stack and suspension.
-The conditional trigger retained the original serialized token words. The
-prepared player operand gathered the first eligible player with its
-numeric slot zeroed. The TLA preparation control remains for the merge
-revision at ship review.
-
-### Pass 12 verification
-
-Bolt Bend targeting either Wildheart Invoker activation names S2 or S3 in
-the stack summary and continuation relations. Reordering the frames keeps
-the stack summary and aliases. Historical frames retain positional stack
-recovery and targets without a stack identity use the source.
-Dropping Bolt Bend's frame ID reproduced acceptance with the previous
-extension. The new regression checks the same missing-frame error in
-viewer JSON recovery, text rendering, packed preparation and archive
-recovery. The packed test removes a header join directly from a valid batch.
-
-Six focused native tests and the observation field audit passed. Changed
-Rust files pass rustfmt. The workspace check reports existing differences
-outside the pass.
-
-The rebuilt CPython 3.13 dev extension passed all 248 checks in the demo,
-text and archive runs. The standalone public API snapshot and Ruff passed.
+Pass 9 removed the stacked Omen's retained program: its packed bytes fell
+from 3,022 to 1,710 and its 0.1 × identity context change from 22.35 to 0.
 
 ## Pass 4 counterexample (keep as regression)
 
@@ -559,14 +457,21 @@ is `managym/src/flow/resolution.rs::catalog_join_misses`.
 
 ## Deferred findings
 
-- **Ship-review questions** (review `ebe08cd60`, same as Q24): 1a keep the
-  published capture fields (`ContinuationFrame.stack_object_id`,
-  `ClauseTarget.stack_object_id`, `retained_programs`, `program_role` and
-  `asks` codes) with one complete stack association vs 1b revisit them;
-  2a rerun the TLA preparation control on the merge revision before flipping
-  the fresh default (pass 10: Torch −3.2%, MLX +6.8% against <5%, Torch
-  forward +4.4%, MLX forward inconclusive) vs 2b enable with the cost
-  documented.
+- **Ship-review questions** (review `253193dac`, replacing `ebe08cd60`):
+  1a an exact capture promises a complete stack association: record that
+  promise as provenance at the native producer, per row through packing and
+  gathering, so deleting every join (even the only one) is rejected, while
+  historical and plain viewer imports keep their documented degradation;
+  vs 1b keep the all-empty fallback for every capture (today: removing both
+  Kellan header joins is accepted and slices read `[0, 0]`). Review finding 4
+  recommends 1a; it adds a published field, so it waits for ship review
+  rather than pass 13 (Q33). The other published fields
+  (`ContinuationFrame.stack_object_id`, `ClauseTarget.stack_object_id`,
+  `retained_programs`, `program_role` and `asks` codes) are part of the same
+  commitment. 2a rerun the TLA preparation control on the merge revision
+  after pass 13 before flipping the fresh default (pass 10: Torch −3.2%,
+  MLX +6.8% against <5%, Torch forward +4.4%, MLX forward inconclusive) vs
+  2b enable with the cost documented.
 
 - **Kind-8 remembered relation rows also carry `ordinal`.** Review
   `0cad647cc` found clause targets referenced by number (pass 10 joins them)
