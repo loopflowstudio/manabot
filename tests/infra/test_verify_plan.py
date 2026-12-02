@@ -369,7 +369,7 @@ def test_rust_workflow_runs_filtered_replay_and_publishes_fresh_junit(
 
 
 @pytest.mark.usefixtures("require_nextest")
-def test_benchmark_check_requires_both_exact_passes_locally_and_in_ci(
+def test_benchmark_check_runs_selected_targets_and_requires_named_passes(
     card_checkout: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -377,9 +377,10 @@ def test_benchmark_check_requires_both_exact_passes_locally_and_in_ci(
     checkout = card_checkout
     monkeypatch.setenv("CARGO_TARGET_DIR", str(checkout / "managym/target"))
     report_name = "reports/rust-checks.xml"
-    write_source(
-        checkout, NEXTEST_CONFIG, f'[profile.ci.junit]\npath = "{report_name}"\n'
-    )
+    profile = "[profile.ci]\nfail-fast = false\n"
+    junit_config = f'[profile.ci.junit]\npath = "{report_name}"\n'
+    local_config = profile + junit_config
+    write_source(checkout, NEXTEST_CONFIG, local_config)
     output = checkout / ".cache/github-output"
     runner_temp = checkout / ".cache/runner-temp"
     runner_temp.mkdir(parents=True)
@@ -414,7 +415,9 @@ def test_benchmark_check_requires_both_exact_passes_locally_and_in_ci(
 
     (checkout / ALLOCATION_SOURCE).write_text(allocation + "// touched\n")
     footprint = checkout / FOOTPRINT_SOURCE
-    footprint.write_text(FOOTPRINT_HARNESS.replace("1, 1", "1, 2"))
+    extra_test = "extra_footprint_test"
+    extra_harness = f"#[test]\nfn {extra_test}() {{ assert_eq!(1, 2); }}\n"
+    footprint.write_text(FOOTPRINT_HARNESS + extra_harness)
     monkeypatch.setattr(
         verify_plan, "__file__", str(checkout / "scripts/verify_plan.py")
     )
@@ -431,46 +434,42 @@ def test_benchmark_check_requires_both_exact_passes_locally_and_in_ci(
     assert argv[argv.index("--features") + 1] == "benchmark"
     assert argv[argv.index("--test") + 1] == "content_pack_clone_allocations"
     assert argv[argv.index("--example") + 1] == "bench_footprint"
+    assert "-E" not in argv
+    assert "--ignore-default-filter" not in argv
 
     with pytest.raises(subprocess.CalledProcessError) as failure:
         verify_plan.run(checkout, base)
     assert failure.value.returncode == 100
     assert not receipt.exists()
 
+    ci_config = profile + f"default-filter = 'not test(={extra_test})'\n" + junit_config
+    write_source(checkout, NEXTEST_CONFIG, ci_config)
     assert subprocess.run(gate, cwd=checkout, check=False).returncode == 100
     failed_report = published_junit(output, runner_temp, report_name)
-    failed_passes = card_tests.junit_passes(failed_report)
-    assert failed_passes[ALLOCATION_BINARY] == {verify_plan.ALLOCATION_TEST}
-    footprint_case = (
-        f".//testsuite[@name='{FOOTPRINT_BINARY}']"
-        f"/testcase[@name='{verify_plan.FOOTPRINT_TEST}']"
-    )
+    required_passes = {
+        binary: set(tests) for binary, tests in BENCHMARK_REQUIREMENTS.items()
+    }
+    assert card_tests.junit_passes(failed_report) == required_passes
     assert (
-        ElementTree.parse(failed_report).find(f"{footprint_case}/failure") is not None
+        ElementTree.parse(failed_report).find(
+            f".//testsuite[@name='{FOOTPRINT_BINARY}']"
+            f"/testcase[@name='{extra_test}']/failure"
+        )
+        is not None
     )
 
-    footprint.write_text(FOOTPRINT_HARNESS.replace("#[test]", "#[test]\n    #[ignore]"))
-    with pytest.raises(ValueError, match=verify_plan.FOOTPRINT_TEST):
-        verify_plan.run(checkout, base)
-    assert not receipt.exists()
-
-    output.unlink()
-    ignored = subprocess.run(gate, cwd=checkout, capture_output=True, text=True)
-    assert ignored.returncode == 1
-    assert f"Missing exact Rust tests in {FOOTPRINT_BINARY}" in ignored.stderr
-    ignored_report = published_junit(output, runner_temp, report_name)
-    ignored_passes = card_tests.junit_passes(ignored_report)
-    assert ignored_passes[ALLOCATION_BINARY] == {verify_plan.ALLOCATION_TEST}
-    assert not ignored_passes.get(FOOTPRINT_BINARY)
-
-    footprint.write_text(FOOTPRINT_HARNESS + "// repaired footprint implementation\n")
+    write_source(checkout, NEXTEST_CONFIG, local_config)
+    repaired_extra = extra_harness.replace("1, 2", "1, 1")
+    footprint.write_text(FOOTPRINT_HARNESS + repaired_extra)
     verify_plan.run(checkout, base)
+    write_source(checkout, NEXTEST_CONFIG, ci_config)
     output.unlink()
     ci = subprocess.run(gate, cwd=checkout, check=True, capture_output=True, text=True)
     repaired_report = published_junit(output, runner_temp, report_name)
-    assert len({failed_report, ignored_report, repaired_report}) == 3
+    assert repaired_report != failed_report
     assert card_tests.junit_passes(repaired_report) == {
-        binary: set(tests) for binary, tests in BENCHMARK_REQUIREMENTS.items()
+        **required_passes,
+        FOOTPRINT_BINARY: {verify_plan.FOOTPRINT_TEST, extra_test},
     }
     passed = json.loads(receipt.read_text())
     assert passed["base"] == base
@@ -482,8 +481,26 @@ def test_benchmark_check_requires_both_exact_passes_locally_and_in_ci(
     assert executed["cwd"] == planned["cwd"]
     assert executed["argv"][:-2] == argv
     assert executed["argv"][-2] == "--tool-config-file"
-    assert shlex.join(argv) + " " in ci.stdout
+    assert shlex.join([*argv, "--ignore-default-filter"]) + " " in ci.stdout
     assert executed["argv"][-1] not in ci.stdout
+
+    ignored_footprint = FOOTPRINT_HARNESS.replace("#[test]", "#[test]\n    #[ignore]")
+    footprint.write_text(ignored_footprint + repaired_extra)
+    write_source(checkout, NEXTEST_CONFIG, local_config)
+    with pytest.raises(ValueError, match=verify_plan.FOOTPRINT_TEST):
+        verify_plan.run(checkout, base)
+    assert not receipt.exists()
+
+    output.unlink()
+    ignored = subprocess.run(gate, cwd=checkout, capture_output=True, text=True)
+    assert ignored.returncode == 1
+    assert f"Missing exact Rust tests in {FOOTPRINT_BINARY}" in ignored.stderr
+    ignored_report = published_junit(output, runner_temp, report_name)
+    assert ignored_report not in {failed_report, repaired_report}
+    assert card_tests.junit_passes(ignored_report) == {
+        ALLOCATION_BINARY: {verify_plan.ALLOCATION_TEST},
+        FOOTPRINT_BINARY: {extra_test},
+    }
 
 
 @pytest.mark.usefixtures("require_nextest")

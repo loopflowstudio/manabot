@@ -259,7 +259,7 @@ def nextest_command(
     action: Literal["list", "run"],
     package: str,
     target: tuple[str, ...],
-    filterset: str,
+    filterset: str | None,
     *,
     features: tuple[str, ...] = (),
 ) -> tuple[str, ...]:
@@ -269,6 +269,7 @@ def nextest_command(
         else ("--test-threads", "2", "--no-tests", "fail")
     )
     cargo_features = ("--features", ",".join(features)) if features else ()
+    test_filter = ("-E", filterset) if filterset is not None else ()
     return (
         "cargo",
         "nextest",
@@ -285,8 +286,7 @@ def nextest_command(
         package,
         *cargo_features,
         *target,
-        "-E",
-        filterset,
+        *test_filter,
     )
 
 

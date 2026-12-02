@@ -52,7 +52,7 @@ def run_command(root: Path, command: Command, env: dict[str, str]) -> None:
 class RustCheck:
     package: str
     target: tuple[str, ...]
-    filterset: str
+    filterset: str | None = None
     required_tests: dict[str, tuple[str, ...]] = field(default_factory=dict, hash=False)
     features: tuple[str, ...] = ()
 
@@ -190,9 +190,6 @@ def benchmark_check(tests: tuple[BenchmarkTest, ...]) -> RustCheck:
     return RustCheck(
         "managym",
         tuple(arg for test in tests for arg in (f"--{test.kind}", test.target)),
-        " | ".join(
-            f"(binary_id(={test.binary_id()}) & test(={test.name}))" for test in tests
-        ),
         required_tests={test.binary_id(): (test.name,) for test in tests},
         features=("benchmark",),
     )
@@ -551,6 +548,7 @@ def execute_rust_check(
     check: RustCheck | CardCheck | Command,
     env: dict[str, str],
     *,
+    ignore_default_filter: bool = False,
     github_output: Path | None = None,
 ) -> Command:
     profile = "ci"
@@ -584,6 +582,8 @@ def execute_rust_check(
             f"[store]\ndir = {json.dumps(str(store), ensure_ascii=False)}\n"
         )
         command = check if isinstance(check, Command) else check.command()
+        if ignore_default_filter:
+            command = command.with_args("--ignore-default-filter")
         command = command.with_args("--tool-config-file", f"manabot:{config}")
         # GitHub Actions can collect JUnit even when nextest exits nonzero.
         if github_output is not None:
@@ -737,13 +737,13 @@ def main() -> int:
                         "run",
                         "--profile",
                         "ci",
-                        "--ignore-default-filter",
                     ),
                 )
             execute_rust_check(
                 root,
                 check,
                 dict(os.environ),
+                ignore_default_filter=True,
                 github_output=Path(output) if output else None,
             )
     except subprocess.CalledProcessError as error:

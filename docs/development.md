@@ -179,16 +179,18 @@ and binding edits select the native replay divergence test and the Python game
 snapshot tests, including forced-action rejection and signed-record validation.
 Edits to the content-pack clone allocation test, `managym/src/flow/game.rs`,
 `managym/state/src/game_object.rs` or `managym/src/allocator.rs` select the
-allocation regression. Edits to `managym/examples/bench_footprint.rs` or
-`managym/src/benchmark_footprint.rs` select the footprint example test. Shared
+allocation test target. Edits to `managym/examples/bench_footprint.rs` or
+`managym/src/benchmark_footprint.rs` select the footprint example target. Shared
 Cargo and nextest configuration selects both, including edits to the workspace
 lockfile and either feature manifest (`managym/Cargo.toml`, `managym/src/Cargo.toml`).
-The Rust CI job runs both in one nextest invocation with Cargo's `benchmark`
-feature. The local verifier uses the same build and selects the tests affected
-by the diff. Each invocation requires every selected test to pass in its owning
-binary in a fresh JUnit report. The preview and passing receipt show the
-features and required test names by binary. Lockfiles, shared types and paths outside the
-focused mappings add representative rules, conformance and Python checks.
+The Rust CI job runs both targets in one nextest invocation with Cargo's
+`benchmark` feature. The local verifier runs the targets affected by the diff
+with the same feature and honors the `ci` profile's default filter. Each run
+checks that the required allocation or footprint test passed in its owning
+binary in a fresh JUnit report. Any executed test failure fails the run. The
+preview and passing receipt show the features and required test names by binary.
+Lockfiles, shared types and paths outside the focused mappings add
+representative rules, conformance and Python checks.
 The full suites run at the CI gate.
 
 Cargo metadata, nextest and Maturin start in `managym/`, so workspace Cargo
@@ -500,7 +502,7 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 
 | Job | Runs |
 |---|---|
-| Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The full suite bypasses the `ci` profile's default filter and keeps its timeouts. |
+| Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The full suite and selected benchmark targets bypass the `ci` profile's default filter and keep its timeouts. |
 | Python Unit Tests | `tests/infra/`, clean-machine verifier, website |
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
 | Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay/study contracts, play, recovery, game records and card art) |
