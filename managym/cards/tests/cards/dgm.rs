@@ -259,6 +259,228 @@ fn cr_401_6_melek_renews_a_reexposed_library_top() {
     assert_eq!(reveal(&mut s), reveal(&mut fork));
 }
 
+fn reveals_since(
+    s: &crate::support::game::Scenario,
+    cursor: usize,
+    owner: managym::state::game_object::PlayerId,
+) -> Vec<managym::state::card::CardDefId> {
+    use managym::flow::event::GameEvent;
+
+    s.game()
+        .state
+        .events
+        .iter()
+        .skip(cursor)
+        .filter_map(|event| match *event {
+            GameEvent::CardRevealed {
+                owner: seat,
+                definition,
+            } if seat == owner => Some(definition),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn cr_701_20d_bribery_retires_the_revealed_top_even_when_it_returns() {
+    use crate::support::{
+        game::move_card,
+        inspect::{has_action, library, library_top},
+        play::{cast, spend_colorless, target_opponent},
+    };
+    use managym::{
+        agent::observation::Observation, decision::SemanticError, search_state::witness,
+        state::game_object::PlayerId,
+    };
+
+    let owner = PlayerId(1);
+    let names = ["Bear Cub", "Opt", "Island", "Mountain", "Lightning Bolt"];
+    let mut search = five_color_setup(&[
+        "Bribery",
+        "Melek, Izzet Paragon",
+        "Bear Cub",
+        "Lightning Bolt",
+        "Opt",
+    ]);
+    let remaining = names.map(|name| library_card(&search, owner.0, name));
+    for object in library(&search, owner.0) {
+        if !remaining.contains(&object) {
+            move_card(&mut search, object, ZoneType::Graveyard);
+        }
+    }
+    for object in remaining {
+        search
+            .game_mut()
+            .state
+            .zones
+            .reposition(ZoneType::Library, owner, object, usize::MAX);
+    }
+    search.force_permanent_on_battlefield(owner.0, "Melek, Izzet Paragon");
+    cast(&mut search, "Bribery");
+    target_opponent(&mut search);
+    spend_colorless(&mut search);
+    resolve_top(&mut search);
+
+    let old = remaining[4];
+    let physical = search.game().state.card_of(old).unwrap();
+    let old_viewer_id = search.game().state[old].id;
+    let cursor = search.game().state.events.len();
+    let before = witness(search.game());
+    let mut sampled = search.game().clone();
+    sampled.shuffle_unseen_libraries(7);
+    sampled.determinize(PlayerId(0), 7).unwrap();
+    assert_eq!(
+        sampled
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, owner)
+            .to_vec(),
+        remaining
+    );
+    assert_eq!(sampled.state[old].id, old_viewer_id);
+    assert_eq!(sampled.state.events.len(), cursor);
+    assert_eq!(witness(search.game()), before);
+
+    for (seed, same_card) in [(2, true), (3, false)] {
+        let mut s = search.clone();
+        s.game_mut().reseed(seed);
+        let snapshot = s.snapshot();
+        let (fork, spent) = command(&mut s, |action| matches!(action, Action::Decline { .. }));
+        let renewed = s.game().state.object_of(physical);
+        let top = library_top(&s, owner.0);
+        assert_eq!(top == renewed, same_card);
+        assert_eq!(renewed.slot(), old.slot());
+        assert_eq!(renewed.generation(), old.generation() + 1);
+        assert_ne!(s.game().state[renewed].id, old_viewer_id);
+        assert!(s.game().state.object(old).is_err());
+        let definition = s.game().state[top].definition_id;
+        assert_eq!(reveals_since(&s, cursor, owner), [definition]);
+        assert_eq!(reveals_since(&fork, cursor, owner), [definition]);
+        for viewer in [PlayerId(0), owner] {
+            let view = Observation::for_player(s.game(), viewer);
+            let (player, cards) = if viewer == owner {
+                (view.agent, view.agent_cards)
+            } else {
+                (view.opponent, view.opponent_cards)
+            };
+            assert_eq!(player.known_library.get(&0), Some(&definition.0));
+            assert_eq!(
+                cards
+                    .iter()
+                    .filter(|card| card.zone == ZoneType::Library)
+                    .map(|card| card.id)
+                    .collect::<Vec<_>>(),
+                [s.game().state[top].id.0 as i32]
+            );
+        }
+        assert!(matches!(
+            s.game_mut().execute_semantic_command(&spent),
+            Err(SemanticError::StaleRevision { .. })
+        ));
+        if same_card {
+            s.pass_priority();
+            assert!(!has_action(
+                &s,
+                |action| matches!(action, Action::CastSpell { object, .. } if *object == old)
+            ));
+            command(
+                &mut s,
+                |action| matches!(action, Action::CastSpell { object, .. } if *object == renewed),
+            );
+        }
+        s.restore(&snapshot);
+        assert_eq!(s.game().state.object_of(physical), old);
+        assert_eq!(s.game().state[old].id, old_viewer_id);
+        assert_eq!(
+            s.game().state.players[owner.0].known_library.public.get(&0),
+            Some(&search.game().state[old].definition_id)
+        );
+        s.game_mut().execute_semantic_command(&spent).unwrap();
+        assert_eq!(witness(s.game()), witness(fork.game()));
+        assert_eq!(reveals_since(&s, cursor, owner), [definition]);
+    }
+}
+
+#[test]
+fn cr_701_20d_melek_scry_and_surveil_retire_the_reordered_top() {
+    use crate::support::{
+        game::pin_top,
+        inspect::library,
+        play::{cast, choose, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        experience::ObjectRenderId,
+        flow::{decision::Decision, decision_group::DecisionChoice},
+        search_state::witness,
+        state::game_object::PlayerId,
+    };
+
+    let owner = PlayerId(0);
+    for spell in ["Gather the White Lotus", "Esper Origins"] {
+        let mut s = five_color_setup(&[spell, "Melek, Izzet Paragon", "Lightning Bolt", "Opt"]);
+        s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
+        let [old, next] = pin_top(&mut s, &["Lightning Bolt", "Opt"])
+            .try_into()
+            .unwrap();
+        let physical = s.game().state.card_of(old).unwrap();
+        let old_id = s.game().state[old].id;
+        cast(&mut s, spell);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.game_mut().skip_trivial = false;
+        let surveil = spell == "Esper Origins";
+        if surveil {
+            assert!(matches!(
+                s.game().state.suspended_decision.as_ref().unwrap().decision,
+                Decision::Surveil { .. }
+            ));
+            choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        } else {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
+        }
+        let lib = library(&s, 0);
+        let card = |object: managym::state::game_object::ObjectId| ObjectRenderId {
+            entity: s.game().state[object].id.0,
+            incarnation: object.generation(),
+        };
+        let choice = if surveil {
+            DecisionChoice::OrderLibrary {
+                order: vec![card(next), card(old)],
+            }
+        } else {
+            DecisionChoice::Scry {
+                top: vec![card(next)],
+                bottom: vec![card(old)],
+            }
+        };
+        let cursor = s.game().state.events.len();
+        let before = witness(s.game());
+        let plan = s.game().preview(None, &choice).unwrap();
+        assert!(plan.complete && plan.refused.is_none());
+        assert_eq!(plan.steps.len(), 2);
+        assert_eq!(witness(s.game()), before);
+        let mut grouped = s.clone();
+        grouped.game_mut().submit(None, &choice).unwrap();
+        s.step_action(plan.steps[0].action_index);
+        assert_eq!(library(&s, 0), lib);
+        assert!(reveals_since(&s, cursor, owner).is_empty());
+        s.step_action(plan.steps[1].action_index);
+        assert_eq!(witness(s.game()), witness(grouped.game()));
+
+        let renewed = s.game().state.object_of(physical);
+        let lib = library(&s, 0);
+        assert_eq!(lib.last(), Some(&next));
+        assert_eq!(lib[if surveil { lib.len() - 2 } else { 0 }], renewed);
+        assert_ne!(s.game().state[renewed].id, old_id);
+        assert!(s.game().state.object(old).is_err());
+        assert_eq!(
+            reveals_since(&s, cursor, owner),
+            [s.game().state[next].definition_id]
+        );
+    }
+}
+
 #[test]
 fn cr_401_5_controller_only_look_keeps_the_library_top_private() {
     use crate::support::game::pin_top;
@@ -435,12 +657,16 @@ fn cr_401_5_mana_activation_during_cast_leaves_its_new_top_hidden() {
 
     cast_card(&mut s, spell);
     assert!(s.choose_target(Target::Permanent(target)));
+    let cursor = s.game().state.events.len();
+    let colossus_def = s.game().state[card_of(&s, colossus)].definition_id;
     choose(
         &mut s,
         |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == colossus),
     );
     let new_top = library_top(&s, 0);
     assert_ne!(new_top, old_top);
+    assert!(s.game().state.object(old_top).is_err());
+    assert_eq!(reveals_since(&s, cursor, PlayerId(0)), [colossus_def]);
     assert_library_top_visibility(&s, false);
 
     let snapshot = s.snapshot();
@@ -449,6 +675,7 @@ fn cr_401_5_mana_activation_during_cast_leaves_its_new_top_hidden() {
     assert_eq!(canonical["match_state"]["library_top_announcement"], 1);
     let mut fork = s.clone();
     fork.restore(&snapshot);
+    let cursor = s.game().state.events.len();
     for s in [&mut s, &mut fork] {
         choose_mode(s, 2);
         assert_library_top_visibility(s, false);
@@ -458,6 +685,10 @@ fn cr_401_5_mana_activation_during_cast_leaves_its_new_top_hidden() {
         )));
         pay_rest(s);
         assert_eq!(library_top(s, 0).slot(), new_top.slot());
+        assert_eq!(
+            reveals_since(s, cursor, PlayerId(0)),
+            [s.game().state[new_top].definition_id]
+        );
         assert_library_top_visibility(s, true);
     }
     assert_eq!(

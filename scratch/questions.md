@@ -136,3 +136,8 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
     unanswered; recommended answers taken: a revealed object expires at the
     completed real shuffle/reorder; offers and exact replay bind the fresh
     appearance, hypothetical placements keep the known one. See plan Pass 12.
+30. **Pass 12 library ordering.** Commit the whole placement after the final
+    `OrderLibrary` selection, matching Scry and Academy's grouped confirmation.
+    Partial choices keep the inspected cards in their original places. A
+    chosen-order placement with the same rank keeps that appearance. A
+    shuffle retires the affected appearance even at an unchanged rank.

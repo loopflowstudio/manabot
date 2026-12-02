@@ -103,7 +103,7 @@ impl Game {
                     ResolutionRef::Frame(frame) => fixed.extend(&frame.selected),
                     ResolutionRef::Decision(decision) => {
                         fixed.extend(decision.revealed_objects());
-                        if let Some((_, inspected)) = decision.inspected_library_objects() {
+                        if let Some((_, inspected)) = decision.library_inspection() {
                             fixed.extend(inspected);
                         }
                         let searched = match decision {

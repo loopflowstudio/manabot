@@ -1272,13 +1272,13 @@ impl Game {
             }
             results.push(result);
         }
-        // CR 701.20d: a revealed library card becomes a new object when
-        // shuffled. Renew it after all simultaneous moves have used the
-        // pre-shuffle ordering. No zone-change event or arrival is produced.
+        // All simultaneous moves have used the pre-shuffle ordering. Include
+        // the replacement's same-zone reveals in the shuffle's retirement.
         for (owner, revealed) in shuffles {
-            if let Some(object) = revealed {
-                self.state
-                    .mint_appearance(object, owner, ZoneType::Library, false);
+            if let Some(object) = revealed
+                .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Library))
+            {
+                self.track_revealed_library_object(owner, object);
             }
             self.shuffle_library(owner);
         }

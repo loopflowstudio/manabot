@@ -452,7 +452,7 @@ impl Game {
                         exposed.extend(self.distinct_name_search_objects(decision));
                     }
                 }
-                if let Some((inspector, objects)) = decision.inspected_library_objects() {
+                if let Some((inspector, objects)) = decision.library_inspection() {
                     if self.shares_information(viewer, inspector) {
                         exposed.extend(objects);
                     }
@@ -641,33 +641,14 @@ impl Game {
             if let Some((owner, objects)) = decision.library_inspection() {
                 if !self.shares_information(viewer, owner) {
                     let facts = self.library_facts(owner, viewer);
-                    for (position, object) in objects.iter().enumerate() {
-                        slots.entry(*object).or_default().push(InspectionSlot {
+                    // OrderLibrary's inspection stays in its original places
+                    // while choices record the new order.
+                    for (position, object) in
+                        self.library_from_top(owner).take(objects.len()).enumerate()
+                    {
+                        slots.entry(object).or_default().push(InspectionSlot {
                             owner,
                             positions: 0..objects.len(),
-                            definition: facts.get(&position).copied(),
-                        });
-                    }
-                }
-            }
-            if let Decision::OrderLibrary {
-                player,
-                object_ids,
-                next,
-                end,
-            } = decision
-            {
-                if !self.shares_information(viewer, *player) {
-                    let size = self.state.zones.size(ZoneType::Library, *player);
-                    let facts = self.library_facts(*player, viewer);
-                    for (rank, object) in object_ids[..*next].iter().enumerate() {
-                        let position = match end {
-                            crate::state::ability::LibraryEnd::Top => rank,
-                            crate::state::ability::LibraryEnd::Bottom => size - next + rank,
-                        };
-                        slots.entry(*object).or_default().push(InspectionSlot {
-                            owner: *player,
-                            positions: position..position + 1,
                             definition: facts.get(&position).copied(),
                         });
                     }
@@ -872,12 +853,6 @@ impl Game {
                     .filter_map(|object_id| self.state.live(*object_id))
                     .collect();
                 retain(&source, &objects);
-                if let Decision::OrderLibrary {
-                    object_ids, next, ..
-                } = decision
-                {
-                    retain(&source, &object_ids[..*next]);
-                }
                 // A private LookAndSelect can decline when no card qualifies.
                 // The inspection's positions survive without a match quota.
             }

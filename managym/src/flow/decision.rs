@@ -985,17 +985,6 @@ impl Decision {
         }
     }
 
-    /// Every library card this decision's chooser has looked at, including
-    /// cards an `OrderLibrary` has already placed on the bottom.
-    pub(crate) fn inspected_library_objects(&self) -> Option<(PlayerId, &[ObjectId])> {
-        match self {
-            Self::OrderLibrary {
-                player, object_ids, ..
-            } => Some((*player, object_ids)),
-            _ => self.library_inspection(),
-        }
-    }
-
     /// Private inspection domains that survive library resampling. Search
     /// offers over an entire zone have a different membership authority.
     pub(crate) fn library_inspection(&self) -> Option<(PlayerId, &[ObjectId])> {
@@ -1017,17 +1006,8 @@ impl Decision {
                 ..
             } => Some((*player, pool)),
             Self::OrderLibrary {
-                player,
-                object_ids: objects,
-                next,
-                end,
-            } => Some((
-                *player,
-                match end {
-                    LibraryEnd::Top => objects,
-                    LibraryEnd::Bottom => &objects[*next..],
-                },
-            )),
+                player, object_ids, ..
+            } => Some((*player, object_ids)),
             Self::CastDuringResolution {
                 player,
                 offer: ResolutionCastOffer::LibraryTop { object },
@@ -1057,15 +1037,7 @@ impl Decision {
             Decision::PartitionPiles { looked, .. } => looked,
             Decision::ChoosePile { face_up, .. } => face_up,
             Decision::Scry { looked, .. } => looked,
-            Decision::OrderLibrary {
-                object_ids: objects,
-                next,
-                end,
-                ..
-            } => match end {
-                LibraryEnd::Top => objects,
-                LibraryEnd::Bottom => &objects[*next..],
-            },
+            Decision::OrderLibrary { object_ids, .. } => object_ids,
             Decision::LookAndSelect { looked, .. }
             | Decision::ManifestDread { looked, .. }
             | Decision::Surveil { looked, .. } => looked,
@@ -3267,8 +3239,8 @@ impl Game {
                     top.push(*object_id);
                 }
                 if remaining.is_empty() {
-                    for object in bottom.iter().rev() {
-                        self.reposition_library_object(*player, *object, 0);
+                    for object in bottom.iter_mut().rev() {
+                        *object = self.reposition_library_object(*player, *object, 0);
                     }
                     self.put_on_top_of_library(*player, top);
                     self.remember_library_objects(*player, bottom);
@@ -3408,12 +3380,10 @@ impl Game {
                 // relative order of the remaining offers.
                 object_ids[*next..=*next + offset].rotate_right(1);
                 *next += 1;
-                match end {
-                    LibraryEnd::Bottom => self.put_on_bottom_of_library(*object_id),
-                    LibraryEnd::Top => self.put_on_top_of_library(*player, object_ids),
-                }
-                self.remember_library_objects(*player, &object_ids[..*next]);
                 if *next == object_ids.len() {
+                    // The order is chosen one card at a time. Only the whole
+                    // placement can expose a new top or retire an appearance.
+                    self.place_library_order(*player, object_ids, *end);
                     self.run_frame(suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -4218,22 +4188,31 @@ impl Game {
         }
         if random_order {
             objects.shuffle(self.state.rng_mut());
-        }
-        match end {
-            LibraryEnd::Bottom => {
-                for object in &objects {
-                    self.put_on_bottom_of_library(*object);
+            match end {
+                LibraryEnd::Bottom => {
+                    for object in objects {
+                        self.put_on_bottom_of_library(object);
+                    }
                 }
-                if !random_order {
-                    self.remember_library_objects(player, &objects);
-                }
+                LibraryEnd::Top => self.put_on_top_of_library(player, &mut objects),
             }
-            LibraryEnd::Top => self.put_on_top_of_library(player, &objects),
-        }
-        if random_order {
             self.forget_library_order(player);
+        } else {
+            self.place_library_order(player, &mut objects, end);
         }
         None
+    }
+
+    fn place_library_order(&mut self, player: PlayerId, objects: &mut [ObjectId], end: LibraryEnd) {
+        match end {
+            LibraryEnd::Bottom => {
+                for object in objects.iter_mut() {
+                    *object = self.put_on_bottom_of_library(*object);
+                }
+                self.remember_library_objects(player, objects);
+            }
+            LibraryEnd::Top => self.put_on_top_of_library(player, objects),
+        }
     }
 
     fn finish_card_selection(&mut self, suspended: SuspendedResolution) {
@@ -4306,10 +4285,17 @@ impl Game {
         self.continue_resolution(suspended.frame, next);
     }
 
-    /// Reorder inspected library cards, first to draw first. Their exact
-    /// objects survive: placement within a zone emits no zone-change events.
-    fn put_on_top_of_library(&mut self, player: PlayerId, objects: &[ObjectId]) {
+    /// Reorder inspected cards, first to draw first. Compare their final
+    /// positions before any intermediate placements shift the other cards.
+    fn put_on_top_of_library(&mut self, player: PlayerId, objects: &mut [ObjectId]) {
         self.remember_library_decklist(player);
+        for (position, object) in objects.iter_mut().enumerate() {
+            if self.was_revealed_in_library(player, *object)
+                && self.library_from_top(player).nth(position) != Some(*object)
+            {
+                *object = self.state.renew_library_appearance(player, *object);
+            }
+        }
         let knowledge = self.state.known_library_mut(player);
         knowledge
             .public
@@ -4336,30 +4322,34 @@ impl Game {
         }
     }
 
-    /// Move a library card to the bottom of its owner's library. Not a zone
-    /// change (CR 701.26b-style reorder), so no events fire.
-    pub(crate) fn put_on_bottom_of_library(&mut self, object: ObjectId) {
-        self.reorder_in_library(object, LibraryEnd::Bottom);
+    /// Move a library card to the bottom of its owner's library.
+    pub(crate) fn put_on_bottom_of_library(&mut self, object: ObjectId) -> ObjectId {
+        self.reorder_in_library(object, LibraryEnd::Bottom)
     }
 
     /// Put a card already in its owner's library at one end: a reorder
     /// within one zone, so no zone change (CR 400.7) and no zone-move
     /// inverse applies. Index 0 is the bottom; the last card is the top.
-    pub(crate) fn reorder_in_library(&mut self, object: ObjectId, end: LibraryEnd) {
+    pub(crate) fn reorder_in_library(&mut self, object: ObjectId, end: LibraryEnd) -> ObjectId {
         let owner = self.state[object].owner;
         let index = match end {
             LibraryEnd::Bottom => 0,
             LibraryEnd::Top => usize::MAX,
         };
-        self.reposition_library_object(owner, object, index);
+        self.reposition_library_object(owner, object, index)
     }
 
     /// A card the resolution put on top of its owner's library: the
     /// resolving player saw it, and a revealed one (Campus Guide) is public.
-    pub(crate) fn remember_placed_top(&mut self, object: ObjectId, frame: &EffectFrame) {
+    pub(crate) fn remember_placed_top(
+        &mut self,
+        object: ObjectId,
+        previous: ObjectId,
+        frame: &EffectFrame,
+    ) {
         let owner = self.state[object].owner;
         let definition = self.state[object].definition_id;
-        let public = frame.selected_revealed && frame.selected.contains(&object);
+        let public = frame.selected_revealed && frame.selected.contains(&previous);
         let knowledge = self.state.known_library_mut(owner);
         if public {
             knowledge.public.insert(0, definition);
@@ -4457,9 +4447,7 @@ impl Game {
         let owner = self.state[object].owner;
         let bottom = self.state.zones.size(ZoneType::Library, owner) - 1;
         self.state.known_library_mut(owner).move_top_to(bottom);
-        self.state
-            .zones
-            .reposition(ZoneType::Library, owner, object, 0);
+        self.place_in_library(owner, object, 0);
         self.assert_library_knowledge();
     }
 
@@ -4469,12 +4457,11 @@ impl Game {
         owner: PlayerId,
         object: ObjectId,
         index: usize,
-    ) {
+    ) -> ObjectId {
         self.forget_library_order(owner);
+        let object = self.place_in_library(owner, object, index);
         self.state.library_order_pins_mut(owner).insert(object);
-        self.state
-            .zones
-            .reposition(ZoneType::Library, owner, object, index);
+        object
     }
 }
 

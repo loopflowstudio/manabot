@@ -1931,7 +1931,11 @@ Decklists and sideboards are outside the game and hold cards alone.
 A continuous library-top reveal keeps one appearance while the same card stays
 public, even when an overlapping grant ends. Revealing it again after it was
 concealed renews its appearance in place (CR 401.6). Both seats retain any
-printing they learned while it was public. A controller-only look provides
+printing they learned while it was public. A rules shuffle retires revealed
+appearances even when the same physical card returns to the top. An ordered
+placement retires revealed appearances it repositions (CR 701.20d). The
+physical cards stay in the library, and any ensuing top reveal uses the
+current object. A controller-only look provides
 private knowledge. A cast, activation or special action holds a changed top
 out of view until that operation commits (CR 401.5). A mana ability commits
 when its costs are paid, before any choice of output. When it pays for an

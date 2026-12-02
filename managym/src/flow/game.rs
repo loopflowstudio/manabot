@@ -763,11 +763,13 @@ impl TrackedState {
         &mut self.state.library_top_announcement
     }
 
-    pub(super) fn renew_library_top(&mut self, owner: PlayerId, object: ObjectId) -> ObjectId {
-        let renewed = self.state.zones.renew_library_top(owner, object);
-        if let Some(announcement) = &mut self.state.library_top_announcement {
-            announcement.renew_top(owner, object, renewed);
-        }
+    pub(super) fn renew_library_appearance(
+        &mut self,
+        owner: PlayerId,
+        object: ObjectId,
+    ) -> ObjectId {
+        self.forget_library_appearance(owner, object);
+        let renewed = self.state.zones.renew_library_appearance(owner, object);
         self.state.library_order_pins[owner.0].remove(&object);
         self.state.objects[object.slot()].id = self.state.id_gen.next_id();
         renewed

@@ -49,8 +49,8 @@ impl LibraryTopAnnouncement {
         self.changed & (1 << owner.0) != 0 || self.tops[owner.0] != top
     }
 
-    pub(super) fn renew_top(&mut self, owner: PlayerId, previous: ObjectId, renewed: ObjectId) {
-        // CR 401.6 changes the appearance without changing the library order.
+    fn renew_top(&mut self, owner: PlayerId, previous: ObjectId, renewed: ObjectId) {
+        // Re-exposure alone leaves the announcement's top unchanged (CR 401.6).
         if self.tops[owner.0] == Some(previous) {
             self.tops[owner.0] = Some(renewed);
         }
@@ -58,6 +58,21 @@ impl LibraryTopAnnouncement {
 }
 
 impl Game {
+    pub(super) fn track_revealed_library_object(&mut self, owner: PlayerId, object: ObjectId) {
+        self.state
+            .library_top_exposure_mut()
+            .get_or_insert_with(Default::default)[owner.0]
+            .revealed
+            .insert(object);
+    }
+
+    pub(super) fn was_revealed_in_library(&self, owner: PlayerId, object: ObjectId) -> bool {
+        self.state
+            .library_top_exposure
+            .as_ref()
+            .is_some_and(|state| state[owner.0].revealed.contains(&object))
+    }
+
     pub(crate) fn forget_library_order(&mut self, owner: PlayerId) {
         self.remember_library_decklist(owner);
         self.state.known_library_mut(owner).forget_order();
@@ -271,22 +286,22 @@ impl Game {
             let public = visible.filter(|_| access == LibraryTopAccess::Public);
             if previous != public {
                 if let Some(mut object) = public {
-                    if self
-                        .state
-                        .library_top_exposure_mut()
-                        .get_or_insert_with(Default::default)[owner.0]
-                        .revealed
-                        .remove(&object)
-                    {
-                        object = self.state.renew_library_top(owner, object);
+                    if self.was_revealed_in_library(owner, object) {
+                        let renewed = self.state.renew_library_appearance(owner, object);
+                        if let Some(announcement) =
+                            self.state.library_top_announcement_mut().as_mut()
+                        {
+                            announcement.renew_top(owner, object, renewed);
+                        }
+                        object = renewed;
                     }
+                    self.track_revealed_library_object(owner, object);
                     let exposure = &mut self
                         .state
                         .library_top_exposure_mut()
                         .as_mut()
                         .expect("public exposure")[owner.0];
                     exposure.current = Some(object);
-                    exposure.revealed.insert(object);
                     self.reveal_library_top(owner);
                     visible = Some(object);
                 } else {
@@ -375,7 +390,7 @@ impl Game {
             if let Some(suspended) = &self.state.suspended_decision {
                 for (_, objects) in suspended
                     .decisions()
-                    .filter_map(Decision::inspected_library_objects)
+                    .filter_map(Decision::library_inspection)
                     .filter(|(player, _)| *player == owner)
                 {
                     facts.extend(self.library_positions_of(owner, objects));
@@ -453,7 +468,7 @@ impl Game {
                 if let Some(suspended) = &self.state.suspended_decision {
                     for (_, objects) in suspended
                         .decisions()
-                        .filter_map(Decision::inspected_library_objects)
+                        .filter_map(Decision::library_inspection)
                         .filter(|(owner, _)| *owner == opponent)
                     {
                         pins.extend_from_slice(objects);

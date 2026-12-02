@@ -186,13 +186,63 @@ impl Game {
     }
 
     pub(crate) fn shuffle_library(&mut self, player: PlayerId) {
+        self.shuffle_library_with_selection(player, &mut []);
+    }
+
+    pub(super) fn shuffle_library_with_selection(
+        &mut self,
+        player: PlayerId,
+        selected: &mut [ObjectId],
+    ) {
         self.forget_library_order(player);
         self.state.library_order_pins_mut(player).clear();
+        // CR 701.20d. Retire every affected appearance even if its physical
+        // card comes back to the same rank. The surrounding instruction owns
+        // publication of the resulting top, including during announcements.
+        if let Some(state) = self.state.library_top_exposure_mut().as_mut() {
+            let revealed = std::mem::take(&mut state[player.0].revealed);
+            for object in revealed {
+                // Sampling can deal a previously seen physical card to
+                // another hidden zone without making a rules move.
+                if self.state.zones.zone_of(object) != Some(ZoneType::Library) {
+                    continue;
+                }
+                let renewed = self.state.renew_library_appearance(player, object);
+                // An instruction such as Cruel Tutor still puts the physical
+                // card it found on top after shuffling.
+                for found in selected.iter_mut().filter(|found| **found == object) {
+                    *found = renewed;
+                }
+            }
+        }
         let state = &mut *self.state;
         state
             .zones
             .shuffle(ZoneType::Library, player, &mut state.rng);
         self.assert_library_knowledge();
+    }
+
+    /// A rules placement retires a revealed object when its rank changes.
+    /// Sampling writes its hypothetical placements directly to the zones.
+    pub(super) fn place_in_library(
+        &mut self,
+        owner: PlayerId,
+        object: ObjectId,
+        index: usize,
+    ) -> ObjectId {
+        let library = self.state.zones.zone_objects(ZoneType::Library, owner);
+        let index = index.min(library.len() - 1);
+        if library[index] == object {
+            return object;
+        }
+        self.state
+            .zones
+            .reposition(ZoneType::Library, owner, object, index);
+        if self.was_revealed_in_library(owner, object) {
+            self.state.renew_library_appearance(owner, object)
+        } else {
+            object
+        }
     }
 
     /// Reveal before moving; public hand knowledge retains definition counts,
