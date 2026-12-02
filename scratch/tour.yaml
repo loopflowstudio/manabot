@@ -1,13 +1,13 @@
-at: d650de2af7b26cd02dd48f1bc838399cc15cfcd9
+at: a48231d2ca2fa958995fefad394e94d81d710c7b
 first:
   - path: docs/belief-and-memory.md
     why: Public history contract and legacy pass disclosure
   - path: managym/src/agent/public_facts.rs
     why: Immutable facts, checkpoint cuts and payment roles
   - path: managym/src/agent/observation.rs
-    why: Common knowledge on each public board
+    why: Allowlisted common-knowledge public board projection
   - path: managym/src/agent/public_facts/groups.rs
-    why: Pass grouping and viewer-relative checkpoint rows
+    why: Single Rust read to now, pass grouping and viewer-relative rows
   - path: managym/src/flow/tick.rs
     why: Both pass paths and complete combat declarations
   - path: managym/src/flow/payment.rs
@@ -19,11 +19,15 @@ first:
   - path: managym/src/agent/public_facts/tests.rs
     why: Hidden-information invariance, payment roles and cursor boundaries
   - path: tests/belief/test_public_facts.py
-    why: Both seats reading the same land and passes
+    why: End-to-end Python export, roles and terminal reads
   - path: scratch/plan.md
-    why: Twenty-action audit and frontier census results
+    why: Twenty-action audit and 64-game frontier census results
   - path: scratch/public_fact_census.py
     why: Replays the census and compares capture modes
 hide:
   - path: scratch/concept-review.html
     why: Generated rendering of the concept review source
+  - path: scratch/qa.html
+    why: Generated rendering of the QA report source
+  - path: scratch/ship-review.html
+    why: Generated rendering of the ship review source
