@@ -15,7 +15,7 @@ fn rhys_the_redeemed_makes_elf_warriors_and_copies_each_creature_token() {
     clear_summoning_sickness(&mut s, rhys);
     activate(&mut s, rhys, 0);
     settle(&mut s);
-    let elves = s.battlefield_permanents_named(0, "Elf Warrior");
+    let elves = s.battlefield_permanents_named(0, "Elf Warrior Token");
     assert_eq!(elves.len(), 1);
     let elf = s.game().state.permanents[elves[0]].as_ref().unwrap().object;
     let colors = s.game().characteristics(elves[0]).colors.len();
@@ -25,7 +25,10 @@ fn rhys_the_redeemed_makes_elf_warriors_and_copies_each_creature_token() {
     s.game_mut().state.permanents[rhys].as_mut().unwrap().tapped = false;
     activate(&mut s, rhys, 1);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Elf Warrior").len(), 2);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Elf Warrior Token").len(),
+        2
+    );
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     assert_eq!(
         s.battlefield_permanents_named(0, "Rhys the Redeemed").len(),

@@ -473,6 +473,23 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
     );
 }
 
+/// The token each TLA allocation template names, by key.
+const TLA_TOKEN_KEYS: [(&str, &str); 9] = [
+    ("Spirit", "token.spirit"),
+    ("Ally", "token.ally"),
+    ("Dragon", "token.dragon"),
+    ("Monk", "token.monk"),
+    ("Soldier", "token.soldier"),
+    ("Bear", "token.bear"),
+    ("Ballistic Boulder", "token.ballistic_boulder"),
+    ("Clue", "token.clue"),
+    ("Food", "token.food"),
+];
+
+fn catalog_definition(name: &str) -> Option<&'static managym::state::card::CardDefinition> {
+    catalog().iter().find(|card| card.printed.name == name)
+}
+
 /// Planning inventory is audited against the catalog, never used to admit a
 /// card. Back faces and tokens exist but are not independent deck entries.
 #[test]
@@ -506,16 +523,41 @@ fn tla_allocation_has_every_face_and_fixed_token_in_the_catalog() {
             }
             "token_template" if row["in_tla_closure"] == true => {
                 tokens += 1;
-                let token = token_catalog()
+                // Several tokens share a name (`token.flying_spirit` is also a
+                // Spirit Token), so the allocation binds each template by key.
+                let key = *TLA_TOKEN_KEYS
                     .iter()
-                    .find(|token| token.name == name)
-                    .unwrap_or_else(|| panic!("undefined allocated token {name}"));
-                let id = catalog.token_id(token.key).unwrap();
-                assert!(
-                    catalog.definition(id).unwrap().kind
-                        == managym_state::game_object::ObjectKind::Token,
-                    "{name}"
+                    .find_map(|(face, key)| (*face == name).then_some(key))
+                    .unwrap_or_else(|| panic!("no key bound for allocated token {name}"));
+                let id = catalog
+                    .token_id(key)
+                    .unwrap_or_else(|| panic!("undefined allocated token {key}"));
+                let token = catalog.definition(id).unwrap();
+                assert_eq!(
+                    token.kind,
+                    managym_state::game_object::ObjectKind::Token,
+                    "{key}"
                 );
+                assert!(
+                    token.name == name || token.name == format!("{name} Token"),
+                    "{key} is named {}, not {name}",
+                    token.name
+                );
+                for producer in row["producers"].as_array().unwrap() {
+                    let producer = producer.as_str().unwrap();
+                    let front = producer.split(" // ").next().unwrap();
+                    let definition = catalog_definition(front)
+                        .unwrap_or_else(|| panic!("undefined producer {producer}"));
+                    let text = serde_json::to_string(&(
+                        &definition.printed,
+                        definition.back_face.as_deref(),
+                    ))
+                    .unwrap();
+                    assert!(
+                        text.contains(&format!("\"{key}\"")),
+                        "{producer} does not create {key}"
+                    );
+                }
             }
             "copy_marker" => {
                 markers += 1;
