@@ -170,3 +170,17 @@
   Slices 16/18 could be reverted in favour of rejecting that definition
   shape until a card needs it. Not taken: CR 605.1a makes such abilities
   mana abilities, and the payer work is already built.
+
+## Slice 19 (R1, R6–R9)
+- R1: the cast admission reserves the spell through a new
+  `CostPermissionContext.casting`; the bargain branch (sacrifice model via
+  `can_pay_mana_and_life`) does not. Bargain + cast from graveyard +
+  graveyard-exile mana is not reachable with installed cards.
+- R8: the decision context prefers a pending mana ability's frame over a
+  kind-5 resolution frame for its source (a mana ability runs as a
+  sourceless frame), so a mana ability activated while paying "unless"
+  during a resolution now names the ability's permanent. A spell
+  announcement (kind 4) still wins.
+- R7: CR references follow the 2026-11-06 text (701.27d non-DFC, 701.27e
+  instant/sorcery face, 701.27f "transforms into", 712.11a transformed
+  entry). Other files still cite the older numbering; not swept.

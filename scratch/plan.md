@@ -251,10 +251,14 @@ immediate-sacrifice trial broke tap-then-sacrifice). Not checked whether
 Teval/Thrill also fails on main; the forage+delve admission it extends
 came from Slice 15.
 
-### Slice 19 — VOW rules, reconnect, memory, flashback panic (R1, R6–R9): next
-One pass. R1 as the candidate exclusion only. Then rebuild the extension.
+### Slice 19 — R1, R6–R9: built (`21cad2c6d`)
+Engine lib 610, vow 61, observability 98 (debug); extension rebuilt; pinned
+pilot, memory archive and interning tests pass. R8 checked live and on a
+clone, not through a cold native restore. R1's bargain branch of
+`can_pay_cast_with_targets` still builds its model without the casting
+reservation (Slice 20 may fold it into the R3 obligation rework).
 
-### Slice 20 — payer allocation (R3–R5) and release check: after 19
+### Slice 20 — payer allocation (R3–R5) and release check: next
 Then refresh Academy fixtures and rerun the Slice 17 release-check suites
 (full suites to CI). This is the last planned pass; anything a fifth
 review finds in the fixture-only graveyard-mana payer goes to Deferred.
