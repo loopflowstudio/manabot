@@ -1,17 +1,26 @@
 //! Morningtide.
 use managym_state::{
-    ability::{Ability, Actor, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition},
-    card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
-    mana::ManaCost,
+    ability::{
+        Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+        TargetSpec, TriggerCondition,
+    },
+    card::{
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
+        PrintedCharacteristics, SourceQuality, SpellCostReduction, StaticAbility,
+    },
+    effect::Modification,
+    mana::{Color, ManaCost},
     permanent::CounterKind,
     predicate::CardPredicate,
 };
+
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         ballyrush_banneret(),
         taurean_mauler(),
         kindled_fury(),
         negate(),
+        chameleon_colossus(),
     ]
 }
 
@@ -59,10 +68,6 @@ fn kindled_fury() -> CardDefinition {
 }
 
 fn ballyrush_banneret() -> CardDefinition {
-    use managym_state::{
-        ability::Condition,
-        card::{SpellCostReduction, StaticAbility},
-    };
     CardDefinition {
         key: "mor.ballyrush_banneret",
         scryfall_id: "a029814e-d84d-43e5-b483-e918871b3333",
@@ -116,6 +121,43 @@ fn taurean_mauler() -> CardDefinition {
                 }],
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn chameleon_colossus() -> CardDefinition {
+    CardDefinition {
+        key: "mor.chameleon_colossus",
+        scryfall_id: "5459f1e6-7019-427d-9e2d-e494b3cd52d2",
+        printed: PrintedCharacteristics {
+            name: "Chameleon Colossus".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Shapeshifter".into()],
+            power: Some(4),
+            toughness: Some(4),
+
+            keywords: Keywords::of(&[Keyword::Changeling]),
+            statics: vec![StaticAbility::Protection(SourceQuality::Color(Color::Black))],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{G}{G}"),
+                effects: vec![Effect::If {
+                    // CR 107.1b floors the bonus, not the creature's power.
+                    condition: Condition::compare(EffectValue::SourcePower, CompareOp::Gt, 0),
+                    then: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::ModifyPt {
+                            power: EffectValue::SourcePower,
+                            toughness: EffectValue::SourcePower,
+                        },
+                    )],
+                    otherwise: vec![],
+                }],
+                ..Default::default()
+            }],
+            text_box: "Changeling (This card is every creature type.)\nProtection from black\n{2}{G}{G}: This creature gets +X/+X until end of turn, where X is its power.".into(),
             ..Default::default()
         },
         ..Default::default()

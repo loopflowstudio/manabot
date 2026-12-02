@@ -300,8 +300,8 @@ fn foundations_5e_bake_into_a_pie() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
-    assert_eq!(s.battlefield_permanents_named(0, "Food").len(), 1);
-    assert!(s.battlefield_permanents_named(1, "Food").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Food Token").is_empty());
 }
 
 #[test]

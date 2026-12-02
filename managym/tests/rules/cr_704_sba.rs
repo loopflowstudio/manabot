@@ -526,3 +526,61 @@ fn cr_704_5m_n_p_attachment_legality_reads_layered_characteristics() {
         "an Aura creature can't enchant anything (303.4d, 704.5m)"
     );
 }
+
+fn maro_discard_then_draw() -> (Scenario, ObjectId) {
+    use crate::support::{
+        inspect::card_of,
+        play::{cast_card, resolve_top, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Maro", "Day of Judgment", "Forest", "Helpful Hunter"]);
+    let maro = s.force_permanent_on_battlefield(0, "Maro");
+    let watcher = s.force_permanent_on_battlefield(0, "Helpful Hunter");
+    let watcher_card = card_of(&s, watcher);
+    inject_ability(
+        &mut s,
+        watcher_card,
+        Ability::Triggered {
+            condition: TriggerCondition::State(managym::state::ability::Condition::not(
+                managym::state::ability::Condition::CardsInHandAtLeast { count: 1 },
+            )),
+            intervening_if: None,
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
+    let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+    let spell = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::DiscardHand {
+            who: PlayerSelector::You,
+        },
+        Effect::DrawCards { count: 7.into() },
+    ];
+    assert_eq!(s.game().characteristics(maro).pt(), (2, 2));
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    assert_eq!(s.game().characteristics(maro).pt(), (1, 1));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 7);
+    assert_eq!(s.game().characteristics(maro).pt(), (7, 7));
+    let maro_card = card_of(&s, maro);
+    (s, maro_card)
+}
+
+#[test]
+fn maro_survives_the_discard_then_draw_of_one_resolving_spell() {
+    let (s, maro) = maro_discard_then_draw();
+    assert_eq!(zone_of(&s, maro), Some(ZoneType::Battlefield));
+}
+
+#[test]
+#[ignore = "MTG-611: state triggers miss transient conditions during resolution"]
+fn cr_704_4_maro_survives_but_transient_empty_hand_triggers() {
+    let (mut s, _) = maro_discard_then_draw();
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    crate::support::play::resolve_top(&mut s);
+    s.assert_life(0, 21);
+}

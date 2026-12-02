@@ -80,7 +80,7 @@ fn ovika_composite_ward_and_haste_tokens() {
     spend_colorless(&mut s);
     settle(&mut s);
     assert!(s
-        .battlefield_permanents_named(0, "Phyrexian Goblin")
+        .battlefield_permanents_named(0, "Phyrexian Goblin Token")
         .is_empty());
 
     let rupture = move_to_hand(&mut s, "Seismic Rupture");
@@ -88,7 +88,7 @@ fn ovika_composite_ward_and_haste_tokens() {
     spend_colorless(&mut s);
     // Ovika's trigger resolves BEFORE Seismic Rupture: verify 3 1/1 hasty Phyrexian Goblins exist!
     crate::support::play::resolve_top(&mut s);
-    let goblins = s.battlefield_permanents_named(0, "Phyrexian Goblin");
+    let goblins = s.battlefield_permanents_named(0, "Phyrexian Goblin Token");
     assert_eq!(goblins.len(), 3);
     for g in &goblins {
         assert_eq!(s.game().characteristics(*g).pt(), (1, 1));
@@ -101,7 +101,7 @@ fn ovika_composite_ward_and_haste_tokens() {
     cast_card(&mut s, diresight);
     spend_colorless(&mut s);
     settle(&mut s);
-    let goblins = s.battlefield_permanents_named(0, "Phyrexian Goblin");
+    let goblins = s.battlefield_permanents_named(0, "Phyrexian Goblin Token");
     assert_eq!(goblins.len(), 3);
     for g in &goblins {
         assert!(keywords(&s, *g).has(Keyword::Haste));

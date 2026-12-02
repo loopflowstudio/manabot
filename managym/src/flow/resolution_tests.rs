@@ -9,7 +9,7 @@ use crate::{
     agent::action::Action,
     cards::content_pack::default_content_pack,
     decision::Command,
-    flow::{event::GameEvent, game::Game, turn::StepKind},
+    flow::{event::GameEvent, game::Game, statics::Asker, turn::StepKind},
     state::{
         ability::{
             DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, LibraryEnd,
@@ -20,7 +20,7 @@ use crate::{
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
         permanent::CounterKind,
         player::PlayerConfig,
-        predicate::CardPredicate,
+        predicate::{CardPredicate, SourceRelation},
         stack_object::{ActivatedAbilityOnStack, StackObject, TriggeredAbilityOnStack},
         zone::ZoneType,
     },
@@ -389,10 +389,7 @@ fn resolution_characteristics_changed_by_earlier_instruction_do_not_retarget() {
                 .scenario_force_battlefield(controller, "Mountain", true)
                 .unwrap();
             let spec = TargetSpec::PermanentYouControl {
-                predicate: CardPredicate {
-                    not_card_types: vec![CardType::Creature],
-                    ..Default::default()
-                },
+                predicate: CardPredicate::noncreature(),
             };
             stack(
                 &mut game,
@@ -1998,7 +1995,10 @@ fn assert_replacement_observation(
 fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
     use crate::{
         flow::decision::{Decision, EffectFrame},
-        state::card::{GraveyardMover, Redirect, ReplacementEffect, StaticAbility},
+        state::{
+            ability::Condition,
+            card::{GraveyardMover, Redirect, ReplacementEffect, StaticAbility},
+        },
     };
 
     let player = PlayerId(0);
@@ -2030,7 +2030,10 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
             on: EntryScope::OtherYouControl(Box::new(CardPredicate::creature())),
             kind: CounterKind::PlusOnePlusOne,
             count: 1.into(),
-            condition: None,
+            // The Mountain grants the counter to the entering creature.
+            condition: Some(Condition::SourceMatches(CardPredicate::card_type(
+                CardType::Land,
+            ))),
         }];
         game.state[enemy].statics = vec![StaticAbility::OpponentsEnterTapped(
             CardPredicate::creature(),
@@ -2916,6 +2919,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             FrameCompletion::Activated {
                 ability: activated,
                 source_after_cost: Some(spell),
+                cycling: false,
             },
             None,
             casting_or_activating,
@@ -5517,7 +5521,7 @@ fn cat_collector_two_gains_before_matching_create_one_cat() {
     game.resolve_top_of_stack();
     assert_eq!(
         game.iter_battlefield_permanents(player)
-            .filter(|&id| game.state[game.permanent_object(id).unwrap()].name == "Cat")
+            .filter(|&id| game.state[game.permanent_object(id).unwrap()].name == "Cat Token")
             .count(),
         1
     );
@@ -5584,7 +5588,7 @@ fn venom_connoisseur_only_resolved_triggers_advance_their_source() {
     assert_eq!((count(&game, original), count(&game, returned)), (1, 1));
     let ally = game
         .iter_battlefield_permanents(player)
-        .find(|&id| game.state[game.permanent_object(id).unwrap()].name == "Ally")
+        .find(|&id| game.state[game.permanent_object(id).unwrap()].name == "Ally Token")
         .unwrap();
     assert!(!game.characteristics(ally).keywords.has(Keyword::Deathtouch));
     game.resolve_top_of_stack();
@@ -5857,6 +5861,8 @@ fn snapshot_shuffle_preserves_a_visible_top_after_the_look_permission_ends() {
     let hakoda = game
         .scenario_force_battlefield(owner, "Hakoda, Selfless Commander", true)
         .unwrap();
+    // Injection skips the instruction boundary that reconciles top access.
+    game.refresh_visible_library_tops();
     game.refresh_priority_actions(owner);
     let top = game.library_top_objects(owner, 1);
     game.move_object(game.permanent_object(hakoda).unwrap(), ZoneType::Graveyard);
@@ -7051,7 +7057,7 @@ fn power_properties_keep_target_lki_and_filter_aggregates_by_source_name() {
         EffectDuration::EndOfTurn,
     );
     let namesakes = ObjectSelector::each_other_you_control(CardPredicate {
-        namesake: true,
+        source_relation: Some(SourceRelation::Namesake),
         ..CardPredicate::default()
     });
     assert_eq!(
@@ -7263,8 +7269,8 @@ fn departed_copy_matches_predicates_as_the_copied_face() {
         max_mana_value: Some(max),
         ..CardPredicate::creature()
     };
-    assert!(game.lki_matches_predicate(&lki, &mana_value(3, 3)));
-    assert!(!game.lki_matches_predicate(&lki, &mana_value(4, 4)));
+    assert!(game.lki_matches_predicate(&lki, &mana_value(3, 3), Asker::Source(lki.object)));
+    assert!(!game.lki_matches_predicate(&lki, &mana_value(4, 4), Asker::Source(lki.object)));
 }
 
 #[test]
@@ -7490,11 +7496,11 @@ fn preparation_resolution_waypoint_preserves_existing_link_after_payment() {
     assert_eq!(root.prepared_copy(source), None);
     let mut fork = root.clone();
     use crate::flow::card_capture::{snapshots, CaptureMode, CardCapture};
-    fork.card_capture = Some(CardCapture::new(
+    fork.card_capture = Some(Box::new(CardCapture::new(
         &fork,
         snapshots(&fork),
         CaptureMode::Cards,
-    ));
+    )));
     fork.prepare_inset(source);
     assert_eq!(fork.card_capture.as_ref().unwrap().moves.len(), 1);
     let grants = fork.state.cast_permissions.grants.clone();
@@ -7750,11 +7756,11 @@ fn emeritus_of_truce_resolves_for_the_bound_player_and_source() {
                 }
             }
             let grants = game.state.cast_permissions.grants.clone();
-            game.card_capture = Some(CardCapture::new(
+            game.card_capture = Some(Box::new(CardCapture::new(
                 &game,
                 snapshots(&game),
                 CaptureMode::Cards,
-            ));
+            )));
             let mut restored = game.rollback_snapshot();
             game.resolve_top_of_stack();
             restored.resolve_top_of_stack();
@@ -7764,7 +7770,7 @@ fn emeritus_of_truce_resolves_for_the_bound_player_and_source() {
             let recipients: Vec<_> = moves
                 .iter()
                 .filter(|m| {
-                    m.object.name == "Inkling" && m.object.zone == Some(ZoneType::Battlefield)
+                    m.object.name == "Inkling Token" && m.object.zone == Some(ZoneType::Battlefield)
                 })
                 .map(|m| m.controller)
                 .collect();
@@ -7831,4 +7837,75 @@ fn full_board_with_four_of_each_emblem_per_seat() {
             assert_eq!(game.object_pt(game.permanent_object(id).unwrap()), (18, 18));
         }
     }
+}
+
+#[test]
+fn namesake_predicate_uses_source_across_zones_and_in_effect_values() {
+    use crate::flow::decision::EffectFrame;
+    use crate::state::ability::Condition;
+    use crate::state::game_object::AbilitySource;
+
+    let player = PlayerId(0);
+    let (mut game, source, other) = fixture(player);
+    let source = game.permanent_object(source).unwrap();
+    let other = game.permanent_object(other).unwrap();
+    let moved = game.move_object(other, ZoneType::Graveyard);
+    let predicate = CardPredicate::namesake();
+
+    assert!(game.object_matches_predicate(moved, &predicate, Asker::Source(source)));
+    assert!(game.condition_holds(
+        &Condition::SourceMatches(predicate.clone()),
+        player,
+        None,
+        Some(moved),
+        None,
+    ));
+
+    let mut frame = EffectFrame::new(PlayerId(1), vec![]);
+    frame.source_identity = Some(AbilitySource::exact(source));
+    let amount = EffectValue::BattlefieldMatching { predicate };
+    assert_eq!(game.effect_value(&amount, &frame), 1);
+}
+
+#[test]
+fn namesake_predicate_keeps_departed_source_while_library_choice_is_pending() {
+    use crate::flow::decision::EffectFrame;
+
+    let player = PlayerId(1);
+    let (mut game, source, _) = fixture(PlayerId(0));
+    let source = game.permanent_object(source).unwrap();
+    game.move_object(source, ZoneType::Graveyard);
+
+    let mut frame = EffectFrame::new(
+        player,
+        vec![Effect::LookAndSelect {
+            look: 40.into(),
+            min_select: 1,
+            max_select: 1,
+            predicate: CardPredicate::namesake(),
+            max_mana_value: None,
+            reveal: false,
+            to_battlefield: false,
+            random_order: true,
+        }],
+    );
+    frame.bind_source(Some(source), None);
+    game.run_frame(frame);
+
+    let space = game.suspended_decision_action_space().unwrap();
+    assert!(!space.actions.is_empty());
+    for action in &space.actions {
+        let Action::SelectCard { object, .. } = *action else {
+            panic!("expected a namesake choice, got {action:?}");
+        };
+        assert_eq!(game.state[object].name, "Gray Ogre");
+    }
+    let action = space.actions[0].clone();
+    let Action::SelectCard { object, .. } = action else {
+        unreachable!()
+    };
+    game.publish_action_space(space);
+    checked_command(&mut game, action);
+    let moved = game.state.now(object);
+    assert_eq!(game.state.zones.zone_of(moved), Some(ZoneType::Hand));
 }

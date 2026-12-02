@@ -741,7 +741,12 @@ recorded effect statuses and granted Firebending. The
 inspection floats beside the card and closes when the pointer leaves, when you
 click or when the game moves on; a card you just clicked does not reopen it
 until the pointer leaves and returns; **Pin the card preview** in Settings keeps it in a pane in the left sidebar
-instead, showing the last card you inspected. Along
+instead, showing the last card you inspected while it is still shown: a card
+or permanent while the board draws it, a name in History while its line is in
+the history shown (stepping back before that line empties the pane, and
+returning to it, from the same seat's view and line of play, restores it), and
+a card a decision offers while that decision is shown. Changing the
+perspective keeps a History name. Along
 the bottom of the screen runs the step bar: the turn number and whose turn it is,
 then one cell per step, a line between
 phases, the current step shaded in that side's colour, and in each cell the stop for the opponent's turn above
@@ -773,7 +778,15 @@ The rail flows from the past into the present:
 - **On the stack**: when spells or abilities are on the stack, they appear
   inline at the live tip of History (top first, pushing older history upward so
   the latest moves stay visible), each entry with its card and who controls it;
-  a stack entry an action applies to is outlined. A line joins every spell or
+  an ability quotes its whole recorded text ("“Dragon Token — Whenever this
+  attacks: add one {R}”", in its controller's words, with that controller
+  beneath it; hover a cut-off row for all of it) and shows its source while
+  that exact object is still visible: on the battlefield, a spell still on the
+  stack (a cast trigger or cascade), or a card in a graveyard, exile or the
+  command zone, which stays there with its own choices. An ability whose source
+  is gone inspects as its kind and text. The recorded
+  stack entries alone set the rows and their order. A stack entry an action applies to
+  is outlined. A line joins every spell or
   ability on the stack to each of its targets. A spell you are casting, or an
   ability you are activating, sits at the top with a dashed border (**casting**,
   **activating**) from the moment you choose it, through its targets and
@@ -787,7 +800,9 @@ The rail flows from the past into the present:
   prompt, the stack, buttons, menus and choices render as symbols rather than
   braced text. **Rules detail** holds the engine's full instruction. Passing
   priority and paying a cost are the primary button (Space), labelled with what
-  it does next: **Resolve** and the spell on top of the stack, the step it moves
+  it does next: **Pass priority** while something is on the stack (the
+  prompt names it: a spell by its name, an ability as "Your opponent's
+  activated ability" or "Your triggered ability"), the step it moves
   to ("To combat", "To blockers"), or the cost ("Pay {1}{U}", with the lands it
   taps dashed on the board and named in the button's accessible name; see
   [Previewing payments](#previewing-payments)). The label stays on one line; a
