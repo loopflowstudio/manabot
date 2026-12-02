@@ -7,16 +7,18 @@ extends: implement
 cohort slice or the batched review fixes. Return `iterate` if slices remain.
 Treat engine clarity, simplicity, elegance and performance as goals alongside
 faithful card behavior: leave each owner you touch cleaner and simpler than you
-found it. Performance stays a goal of every slice. When the slice changes what
-executes, name the affected workload in the mechanism's note so the base
-comparison and `card-perf` [stress states](../../docs/development.md#stress-states)
-judge it; claim a speedup only when it is measured.
+found it. Performance stays a goal of every slice. When the slice adds work
+that grows with the board, record that large-board shape under
+`## Stress shapes` so the base comparison and `card-perf`
+[stress states](../../docs/development.md#stress-states) judge it; a changed
+shared mechanism's design note points at that line. Claim a speedup only when
+it is measured.
 
 **Keep mechanism notes and stress shapes through review.** Collapse a
 finished slice to one line with its commit, but leave `## Shared mechanisms`
 and `## Stress shapes` in `scratch/plan.md` whole until review and `card-perf`
-have used them. A large-board shape noticed during implementation gets its
-`## Stress shapes` line before the slice ends.
+have used them. Write a shape noticed during implementation before the slice
+ends.
 
 **Compose orthogonal, CR-faithful primitives.** Reshape cramped types before
 adding multi-axis variants, and model rules state directly. When a new card
