@@ -11,7 +11,7 @@ def test_faces_print_cost_type_line_and_keywords_for_requested_names() -> None:
         names = [
             "Hama, the Bloodbender",
             "Island",
-            "Ally",
+            "Ally Token",
             "Earth King's Lieutenant",
             "Not a card",
         ]
@@ -33,7 +33,7 @@ def test_faces_print_cost_type_line_and_keywords_for_requested_names() -> None:
             "power": None,
             "toughness": None,
         },
-        "Ally": {
+        "Ally Token": {
             "cost": "",
             "colors": ["W"],
             "type_line": "Token Creature — Ally",

@@ -27,3 +27,7 @@ Recorded during headless `card-batch` planning (2026-12-01). All reversible; def
 
 Kept the MTG-612 plan and decisions in this checkout. The README examples
 follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
+
+## Implementation pass 2 (2026-12-01)
+
+8. **Re-record the `cr-examples` evidence and receipts in place.** `evidence-cr-examples.json` and the `*-cr-examples.json` authored-match receipts come from the unmerged parent MTG-588 (`f336d01fb`, not on `origin/main`). They are not frozen evidence yet, so they are overwritten for the current catalog rather than given a new suffix. If MTG-588 re-records first, take its files and record again on sync.

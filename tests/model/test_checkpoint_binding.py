@@ -86,6 +86,19 @@ def test_checkpoint_keeps_vectors_after_vocabulary_keys_retire(
     old = key(6, "kept creature")
     tokens[old] = tokens.pop(key(6, "kept permanent"))
     names[key(RecordNamespace.TOKEN, "execution/6/kept creature")] = tokens[old]
+    # Unnamed tokens were once named for their bare subtypes (CR 111.4).
+    renamed_names = {
+        key(RecordNamespace.NAME, new): names[key(RecordNamespace.NAME, new)]
+        for new in ("Ally Token", "Elf Warrior Token")
+    }
+    names[key(RecordNamespace.NAME, "Ally")] = names.pop(
+        key(RecordNamespace.NAME, "Ally Token")
+    )
+    names[key(RecordNamespace.NAME, "Elf Warrior")] = names.pop(
+        key(RecordNamespace.NAME, "Elf Warrior Token")
+    )
+    renamed_text = tokens.pop(key(6, "Elf Warrior Token"))
+    tokens[key(6, "Elf Warrior")] = renamed_text
 
     for family, table in (("name", names), ("token", tokens)):
         keys = sorted(table)
@@ -99,6 +112,17 @@ def test_checkpoint_keeps_vectors_after_vocabulary_keys_retire(
     torch.testing.assert_close(
         restored.state_dict()[weights], state[weights], atol=0, rtol=0
     )
+    restored_state = restored.state_dict()
+
+    def restored_rows(family: str) -> dict[int, int]:
+        keys = restored_state[f"semantic_cards.record_{family}_keys"]
+        rows = restored_state[f"semantic_cards.record_{family}_rows"]
+        return dict(zip(keys.tolist(), rows.tolist(), strict=True))
+
+    restored_names = restored_rows("name")
+    for renamed, row in renamed_names.items():
+        assert restored_names[renamed] == row
+    assert restored_rows("token")[key(6, "Elf Warrior Token")] == renamed_text
     env = managym.Env(seed=17, decision_memory_include_own=True)
     env.reset(players)
     for _ in range(4):

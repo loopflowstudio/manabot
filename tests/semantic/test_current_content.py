@@ -194,7 +194,7 @@ def test_baseline_card_executes_shared_commands_and_forks_with_learning_and_acad
     for ordinal in range(12):
         view = env.observation_for_player(0)
         names = [perm.characteristics.name for perm in view.agent_permanents]
-        if "Treetop Freedom Fighters" in names and "Ally" in names:
+        if "Treetop Freedom Fighters" in names and "Ally Token" in names:
             break
         frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
         offer = frame.find_verb("pass_priority")
@@ -208,5 +208,5 @@ def test_baseline_card_executes_shared_commands_and_forks_with_learning_and_acad
     assert not projection.opaque_identity_valid.any()
     academy = serialize_observation(view)
     battlefield = academy["agent"]["battlefield"]
-    assert sum(row["name"] == "Ally" for row in battlefield) == 1
+    assert sum(row["name"] == "Ally Token" for row in battlefield) == 1
     assert any(row["name"] == "Treetop Freedom Fighters" for row in battlefield)

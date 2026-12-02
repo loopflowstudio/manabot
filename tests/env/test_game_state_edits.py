@@ -386,8 +386,8 @@ def test_battlefield_additions_round_trip_at_declare_attackers(tmp_path: Path) -
         for p in updated.agent_permanents
         if p.id not in previous_ids
     }
-    assert set(added) == {"Spirit", "Gray Ogre", "Hill Giant", "Pacifism"}
-    spirit = added["Spirit"]
+    assert set(added) == {"Spirit Token", "Gray Ogre", "Hill Giant", "Pacifism"}
+    spirit = added["Spirit Token"]
     assert spirit.is_token and not spirit.tapped and not spirit.is_summoning_sick
     assert not spirit.entered_this_turn
     ogre = added["Gray Ogre"]
@@ -449,7 +449,7 @@ def test_battlefield_additions_round_trip_at_declare_attackers(tmp_path: Path) -
     assert replay.env.state_digest() == branch.state_digest()
     cards = replay.cards()
     assert {
-        ("Spirit", None, "Battlefield"),
+        ("Spirit Token", None, "Battlefield"),
         ("Gray Ogre", "Hand", "Battlefield"),
         ("Hill Giant", "Library", "Battlefield"),
         ("Pacifism", "Hand", "Battlefield"),
@@ -459,7 +459,7 @@ def test_battlefield_additions_round_trip_at_declare_attackers(tmp_path: Path) -
         for move in cards.capture.moves
         if move.cause == "move"
     }
-    assert any(row.name == "Spirit" and row.seat == seat for row in reduce_cards(cards))
+    assert any(row.name == "Spirit Token" and row.seat == seat for row in reduce_cards(cards))
 
     options = managym.RestoreOptions.determinize(seat, 19, game_state_edits=edits)
     sampled = root.restore(options)
@@ -677,7 +677,7 @@ def test_token_definitions_describe_same_name_tokens_by_key() -> None:
     spirit, plain, flying = (
         tokens[f"token.{key}"] for key in ("spirit", "plain_spirit", "flying_spirit")
     )
-    assert spirit["name"] == plain["name"] == flying["name"] == "Spirit"
+    assert spirit["name"] == plain["name"] == flying["name"] == "Spirit Token"
     assert "non-Spirit" in spirit["text_box"]
     assert plain["text_box"] == ""
     assert flying["colors"] == ["W"]
@@ -692,7 +692,7 @@ def test_token_definitions_describe_same_name_tokens_by_key() -> None:
 
 def test_battlefield_edit_constructor_errors() -> None:
     edit = managym.GameStateEdit
-    for key in ("Spirit", "lea.gray_ogre"):
+    for key in ("Spirit Token", "lea.gray_ogre"):
         with pytest.raises(managym.AgentError, match="unknown token key"):
             edit.create_token(key, 0)
     with pytest.raises(managym.AgentError, match="controller"):
@@ -713,7 +713,7 @@ def test_battlefield_edit_constructor_errors() -> None:
     [
         ("lea.gray_ogre", None, "unknown card"),
         ("Gray Oger", None, "unknown card"),
-        ("Spirit", None, "unknown card"),
+        ("Spirit Token", None, "unknown card"),
         ("Avatar Kyoshi", None, "not a front-face card"),
         ("Ragnarok, Divine Deliverance", None, "not a front-face card"),
         ("Lightning Bolt", None, "cannot enter the battlefield"),

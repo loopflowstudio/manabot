@@ -515,7 +515,7 @@ def test_merchant_food_tap_count_is_the_payment_frame_mode() -> None:
             obs = env.observation_for_player(owner)
             if (
                 sum(
-                    perm.characteristics.name == "Food" for perm in obs.agent_permanents
+                    perm.characteristics.name == "Food Token" for perm in obs.agent_permanents
                 )
                 == food_count
                 and not obs.stack_objects
@@ -558,7 +558,7 @@ def test_merchant_food_tap_count_is_the_payment_frame_mode() -> None:
         decision = capture_text_decision(env)
         assert f"{remaining} tap selections still required" in decision.text
         assert all(
-            "Tap Food to pay" in action.description for action in decision.actions
+            "Tap Food Token to pay" in action.description for action in decision.actions
         )
         submit_response(env, decision, decision.actions[0].reference)
 
