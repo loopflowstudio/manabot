@@ -11,3 +11,6 @@ Defaults taken headlessly on 2026-12-02 from scratch/concept-review.html; each i
 3. MTG-539's typed state record: taken — build on plain dicts now, `lf sync` once it lands on main.
 4. Will Academy ever take log uploads from anyone but the person running it? Assumed no; if yes, the dropped hardening (finding 7) returns.
 5. Bottom seat of a broadcast (both-hands) log: defaults to seat 1.
+6. Reopening a log with a different card table gets a separate recording id.
+   A repeated import with the same table reuses the id. The local face table
+   uses the latest import for non-engine names.

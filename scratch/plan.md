@@ -68,8 +68,9 @@ reviewed it against the steer and every `Fix here` finding is folded in below.
   whose client wrote it (`systemSeatIds`); the board stays oriented to it. A
   broadcast log (both hands) stores spectator hands in each event's
   `analysis_observation`, so the existing **Show both hands** toggle appears
-  only there; its bottom seat defaults to seat 1. No change to
-  `with_both_hands`, one presentation track for the viewer.
+  only there; its bottom seat defaults to seat 1. Keep one presentation track
+  for the viewer. If a broadcast reports more cards than it identifies, a
+  revealed position still draws the difference as backs.
 - **Source named `mtg_arena_log`**, stored as the recording's `source_kind`,
   never as `opponent.kind` (`arena` already means the evaluation arena).
   `Recording` does not branch on the source: a row with no recorded decision
@@ -120,25 +121,10 @@ reviewed it against the steer and every `Fix here` finding is folded in below.
 - `docs/engine-python.md` — updated the `export_arena` limit bullet to reflect
   read-only opening in Academy.
 
-### Open question from writing the docs
-
-- **Exact `cards.json` key names** (`cost` vs `mana_cost`, `oracle_text` vs
-  `rules_text`, flat entry vs nested `face` object): `docs/arena-export.md`
-  currently documents a flat id-keyed object matching `CardFace` plus `name`,
-  `oracle_text`, and `scryfall_id`. Confirm or align these keys with `MTG-539`
-  when its Duke–Steuer + `cards.json` fixture arrives in Pass 2, and update
-  `docs/arena-export.md` if they differ.
-
 ## Passes
 
 1. **Real game on screen.** Complete in `5dbf06458`: read full, diff and queued GRE states, import CLI logs into decision-free Watch, and verify two sanitized client games plus an in-test exporter round trip.
-2. **Cards and broadcasts.** `cards.json` discovery and `--cards`; local card
-   table; `name_match` fallback; art by `scryfall_id`; `MTG-539`'s Duke–Steuer
-   log + `cards.json` as a fixture with both hands and the toggle. Preserve
-   each state's explicit `systemSeatIds` authority and honor both supplied
-   seats only for the spectator board. Parse player names from the
-   `gameRoomConfig` envelope. Exercise the real MTG-665 corpus table first,
-   then add Duke–Steuer when its handoff arrives.
+2. **Cards and broadcasts.** Complete in `4aa587e50`: discover card tables, resolve non-engine faces and art, and open the 17Lands and Duke–Steuer fixtures with their recorded visibility.
 3. **Browser and docs.** History picker accepts `.log`/`.gz` plus an optional
    `cards.json`; keep the "MTG Arena log" source label and update the caption
    assertion in `academy/ui/e2e/watch.spec.ts`; Playwright spec stepping a
@@ -146,7 +132,7 @@ reviewed it against the steer and every `Fix here` finding is folded in below.
    `docs/arena-export.md` on what Academy reads and the card table (no separate
    format spec).
 
-### Pass 1 evidence and Pass 2 inputs
+### Verification and Pass 3 inputs
 
 - CLI and Chromium checked the second client game at 1280×800, including Next,
   turn 9 combat, the viewer's seat at the bottom, card backs and the final
@@ -158,17 +144,28 @@ reviewed it against the steer and every `Fix here` finding is folded in below.
   timestamp fix invalidated its starting inputs. Those checks go to CI.
 - A separate 25.2 MB local client log yielded eight games in 13.33s while the
   machine was compiling. The largest game (621 updates) persisted in 3.30s.
-- MTG-665 handoff lives at
-  `../manabot.mtg-665-gather-public-17lands/tests/eval/seventeenlands/fixtures/`.
-  `dafore-powered-cube.log.gz` persisted as 231 positions from 425 full or
-  reconstructed states, with Seat 2 as viewer and winner. Its `cards.json`
-  supplies flat `name`, `type_line`, and optional `scryfall_id` entries. Arena
-  client dates and the shared writer's YYYY-MM-DD timestamps both parse.
-  Transient GRE annotations stay with the update that supplied them.
-- MTG-539's writer is `managym/arena_log.py` at `cf89b6322`. Its corpus table
-  includes `name`, `scryfall_id` and `scryfall_uri`; use the UUID for art. The
-  reader has its own module, `managym/arena_log_reader.py`. The broadcast
-  fixture had not arrived at the Pass 1 check.
+- Pass 2 opened both real games via the CLI. The committed
+  `tests/fixtures/arena_logs/17lands/games/dafore-powered-cube.log.gz` found
+  its parent `cards.json` and opened 231 positions in 14.39s through server
+  readiness. Dafore was the viewer and winner in Seat 2. The committed
+  `tests/fixtures/arena_logs/pro_games/arena_logs/duke-steuer-g5.log` opened 26
+  positions with explicit `--cards` in 11.00s. Its two opening hands have 7 and
+  5 cards. Reid Duke won in Seat 1 on turn 12. Both timings include startup.
+- The 17Lands card table supplies `name`, `type_line` and optional
+  `scryfall_id`. The pro table uses `name`, `scryfall_id` and `scryfall_uri`.
+  Arena client and UTC writer dates both parse. The MTG-539 transcript lacks
+  token flags and some printed or current characteristics, so those facts
+  cannot be reconstructed. Shark and Treasure resolve by negative id. A
+  broadcast with an incomplete hand preserves the log's card count as backs.
+- The SQLite query plans use indexes on name and slug. Focused Arena, face
+  and art tests passed (24 in 8.10s). The compatibility run with played-game
+  reveal, CLI selection and package boundaries passed 77 with one skip in
+  82.30s. The full diff verification from `f82542d57` was stopped after it
+  selected broad Rust builds. Those checks go to CI.
+- Pass 3 starts with `academy/ui/src/lib/components/GameFileImport.svelte`,
+  the `/api/watch/import` route in `managym/academy/server.py`, and
+  `academy/ui/e2e/watch.spec.ts`. Use the committed real fixtures for the
+  browser path. Keep native JSON imports on their original source spans.
 
 ## Done when
 

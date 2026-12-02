@@ -1,14 +1,20 @@
-at: 5dbf06458f23c999fa873a377c77fcf938ffe0e9
+at: 4aa587e500fe3bec3330c0d483e2942650c5d146
 first:
   - path: docs/arena-export.md
     why: Arena log format and Watch workflow
   - path: managym/arena_log_reader.py
-    why: GRE parsing, diff reconstruction and game boundaries
+    why: GRE state reconstruction and recorded viewer seats
   - path: managym/academy/arena_watch.py
-    why: Viewer boards, history and stored recording
+    why: Card resolution, viewer boards and persistence
   - path: managym/academy/launch.py
-    why: File selection and CLI entry point
+    why: CLI selection and card table discovery
+  - path: managym/academy/card_faces.py
+    why: Local faces and engine definition precedence
+  - path: managym/academy/card_art.py
+    why: Same-origin art keyed by printing UUID
   - path: managym/academy/recording.py
-    why: Timeline positions without legal decisions
+    why: Decision-free positions and recorded spectator hands
   - path: tests/academy/test_arena_log_watch.py
-    why: Real client snapshots and engine-free Watch reads
+    why: Client, 17Lands and broadcast import checks
+  - path: tests/fixtures/arena_logs/README.md
+    why: Fixture provenance
