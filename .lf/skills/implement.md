@@ -10,8 +10,8 @@ missed. Verify the change on paired deals.
 
 Record the starting commit before editing. Run `uv run --no-sync python
 scripts/verify_plan.py run --base <pass-start-commit>` for the pass, or use
-`--base HEAD` while the entire pass is uncommitted. Use its elapsed or reuse
-line as the pass evidence. The default base checks the whole branch. The
+`--base HEAD` while the entire pass is uncommitted. Record the checks that passed
+and their elapsed time. The default base checks the whole branch. The
 [development setup](../../docs/development.md#verify-a-diff-locally) includes
 Maturin for the runner's dev extension build.
 

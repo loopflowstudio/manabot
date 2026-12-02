@@ -1,9 +1,9 @@
 from importlib.machinery import EXTENSION_SUFFIXES
-from importlib.metadata import Distribution
 import json
 import os
 from pathlib import Path
 import subprocess
+from types import SimpleNamespace
 from zipfile import ZipFile
 
 import pytest
@@ -48,8 +48,11 @@ def extension(checkout: Path) -> Path:
 
 @pytest.fixture
 def current_extension(extension: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def build(root: Path, command: tuple[str, ...], env: dict[str, str]) -> None:
+    def build(
+        root: Path, command: tuple[str, ...], env: dict[str, str]
+    ) -> tuple[str, ...]:
         assert extension.is_file()
+        return command
 
     monkeypatch.setattr(verify_plan, "build_extension", build)
 
@@ -120,23 +123,28 @@ CATALOG_GUARD = verify_plan.RustCheck(
 
 
 @pytest.mark.parametrize(
-    ("paths", "filterset"),
+    ("paths", "modules"),
     (
-        ((CARD_SOURCE,), "test(/^(lea)::/)"),
-        ((CARD_TEST,), "test(/^(lea)::/)"),
-        ((CARD_SOURCE, CARD_TEST), "test(/^(lea)::/)"),
-        ((CARD_SOURCE, "managym/cards/src/ice.rs"), "test(/^(ice|lea)::/)"),
+        ((CARD_SOURCE,), ("lea",)),
+        ((CARD_TEST,), ("lea",)),
+        ((CARD_SOURCE, CARD_TEST), ("lea",)),
+        ((CARD_SOURCE, "managym/cards/src/ice.rs"), ("ice", "lea")),
     ),
 )
 def test_card_edits_run_the_mounted_target(
-    paths: tuple[str, ...], filterset: str
+    paths: tuple[str, ...], modules: tuple[str, ...]
 ) -> None:
     plan = verify_plan.build_plan(
         Path(verify_plan.__file__).resolve().parents[1], paths
     )
 
     assert plan.rust == (
-        verify_plan.RustCheck("managym-cards", ("--test", "h_l"), filterset),
+        verify_plan.RustCheck(
+            "managym-cards",
+            ("--test", "h_l"),
+            f"test(/^({'|'.join(modules)})::/)",
+            required_modules=modules,
+        ),
     )
     assert plan.wider == plan.notes == plan.python == ()
     assert plan.extension_command() is None
@@ -157,10 +165,11 @@ def test_card_mount_owners_run_their_binary_and_registration_guard(
         Path(verify_plan.__file__).resolve().parents[1], paths
     )
 
-    assert set(plan.rust) == {
-        verify_plan.rust_binary("h_l", "managym-cards"),
-        CATALOG_GUARD,
-    }
+    guard, target = plan.rust
+    assert guard == CATALOG_GUARD
+    assert target.target == ("--test", "h_l")
+    assert target.filterset == "binary(=h_l)"
+    assert ("lea" in target.required_modules) == (CARD_TARGET in paths)
     assert plan.wider == plan.notes == plan.python == ()
 
 
@@ -181,7 +190,12 @@ def test_removing_a_card_mount_checks_registration_without_editing_the_module(
     assert changed == (CARD_TARGET,)
     assert verify_plan.build_plan(checkout, changed).rust == (
         CATALOG_GUARD,
-        verify_plan.rust_binary("h_l", "managym-cards"),
+        verify_plan.RustCheck(
+            "managym-cards",
+            ("--test", "h_l"),
+            "binary(=h_l)",
+            required_modules=("ice",),
+        ),
     )
 
 
@@ -194,15 +208,40 @@ def test_whole_catalog_requires_the_registration_guard_when_a_mount_changes() ->
         Path(verify_plan.__file__).resolve().parents[1],
         (CARD_TARGET, "managym/cards/src/lib.rs"),
     )
-    assert set(plan.rust) == {
-        verify_plan.RustCheck(
-            "managym-cards",
-            ("--test", "catalog"),
-            "binary(=catalog)",
-            (verify_plan.CARD_REGISTRATION,),
+    catalog, target = plan.rust
+    assert catalog == verify_plan.RustCheck(
+        "managym-cards",
+        ("--test", "catalog"),
+        "binary(=catalog)",
+        (verify_plan.CARD_REGISTRATION,),
+    )
+    assert "lea" in target.required_modules
+
+
+def test_focused_catalog_filter_includes_the_registration_guard() -> None:
+    plan = verify_plan.build_plan(
+        Path(verify_plan.__file__).resolve().parents[1],
+        (CARD_TARGET, "managym/cards/tests/cards/scryfall.rs"),
+    )
+    catalog, _ = plan.rust
+    assert catalog.filterset == f"test(/^(scryfall)::/) | {CATALOG_GUARD.filterset}"
+    assert catalog.required_tests == CATALOG_GUARD.required_tests
+    assert catalog.required_modules == ("scryfall",)
+
+
+def test_whole_observability_binary_keeps_card_module_requirement() -> None:
+    plan = verify_plan.build_plan(
+        Path(verify_plan.__file__).resolve().parents[1],
+        (
+            "managym/src/agent/observation_rows.rs",
+            "managym/cards/tests/cards/observability.rs",
         ),
-        verify_plan.rust_binary("h_l", "managym-cards"),
-    }
+    )
+    (observability,) = (
+        check for check in plan.rust if check.package == "managym-cards"
+    )
+    assert observability.filterset == "binary(=observability)"
+    assert observability.required_modules == ("observability",)
 
 
 def test_unmounted_card_test_selects_registration(tmp_path: Path) -> None:
@@ -301,7 +340,10 @@ def test_required_rust_tests_are_checked_in_the_selected_inventory(
                 "rust-suites": {
                     "managym-engine": {
                         "testcases": {
-                            name: {"filter-match": {"status": "matches"}}
+                            name: {
+                                "ignored": False,
+                                "filter-match": {"status": "matches"},
+                            }
                             for name in selected
                         }
                     }
@@ -323,6 +365,111 @@ def test_required_rust_tests_are_checked_in_the_selected_inventory(
     else:
         verify_plan.execute_plan(tmp_path, plan, {})
         assert commands == [slots.command("list"), slots.command()]
+
+
+@pytest.mark.parametrize("edit", ("shared_filter", "cfg_before_path", "cfg_after_path"))
+def test_each_affected_card_module_must_have_a_runnable_test(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch, edit: str
+) -> None:
+    whole_binary = edit != "shared_filter"
+    target = checkout / CARD_TARGET
+    lea = checkout / CARD_TEST
+    ice = lea.with_name("ice.rs")
+    lea.parent.mkdir(parents=True)
+    mounts = '#[path = "cards/ice.rs"]\nmod ice;\n#[path = "cards/lea.rs"]\nmod lea;\n'
+    target.write_text(mounts)
+    lea.write_text("#[test]\nfn card_test() {}\n")
+    ice.write_text(lea.read_text())
+    verify_plan.git(checkout, "add", ".")
+    commit(checkout)
+    receipt = checkout / ".cache/verify-plan.json"
+    receipt.parent.mkdir()
+    receipt.write_text('{"result": "passed"}')
+    if edit == "cfg_before_path":
+        target.write_text(
+            mounts.replace(
+                '#[path = "cards/lea.rs"]', '#[cfg(any())]\n#[path = "cards/lea.rs"]'
+            )
+        )
+    elif edit == "cfg_after_path":
+        target.write_text(mounts.replace("mod lea;", "#[cfg(any())]\nmod lea;"))
+    else:
+        ice.write_text(ice.read_text() + "// edit\n")
+        lea.write_text("#[ignore]\n" + lea.read_text())
+
+    def suite(binary: str, tests: dict[str, bool]) -> dict[str, object]:
+        return {
+            "binary-name": binary,
+            "testcases": {
+                name: {
+                    "ignored": ignored,
+                    "filter-match": {"status": "mismatch" if ignored else "matches"},
+                }
+                for name, ignored in tests.items()
+            },
+        }
+
+    commands: list[tuple[str, ...]] = []
+
+    def list_tests(
+        command: tuple[str, ...], *, cwd: Path, env: dict[str, str] | None = None
+    ) -> bytes:
+        if command[0] == "git":
+            return subprocess.check_output(command, cwd=cwd)
+        commands.append(command)
+        if command == CATALOG_GUARD.command("list"):
+            suites = {
+                "catalog": suite("catalog", {verify_plan.CARD_REGISTRATION: False})
+            }
+        else:
+            tests = {"ice::card_test": False}
+            if "#[cfg(any())]" not in target.read_text():
+                tests["lea::card_test"] = "#[ignore]" in lea.read_text()
+            suites = {
+                "h_l": suite("h_l", tests),
+                "another_binary": suite("another_binary", {"lea::card_test": False}),
+            }
+        return json.dumps({"rust-suites": suites}).encode()
+
+    def run_tests(
+        command: tuple[str, ...], *, cwd: Path, env: dict[str, str], check: bool
+    ) -> None:
+        commands.append(command)
+
+    (card_check,) = (
+        check
+        for check in verify_plan.build_plan(
+            checkout, verify_plan.changed_paths(checkout, "HEAD")
+        ).rust
+        if check.target == ("--test", "h_l")
+    )
+    guard_commands = (
+        [CATALOG_GUARD.command("list"), CATALOG_GUARD.command()] if whole_binary else []
+    )
+    monkeypatch.setattr(
+        verify_plan,
+        "subprocess",
+        SimpleNamespace(check_output=list_tests, run=run_tests),
+    )
+    with pytest.raises(
+        ValueError, match="No runnable card tests in managym-cards/h_l for lea"
+    ):
+        verify_plan.run(checkout, "HEAD")
+    assert commands == [*guard_commands, card_check.command("list")]
+    assert not receipt.exists()
+
+    if whole_binary:
+        target.write_text(mounts + "// edit\n")
+    else:
+        lea.write_text(lea.read_text().removeprefix("#[ignore]\n") + "// edit\n")
+    commands.clear()
+    verify_plan.run(checkout, "HEAD")
+    assert commands == [
+        *guard_commands,
+        card_check.command("list"),
+        card_check.command(),
+    ]
+    assert json.loads(receipt.read_text())["result"] == "passed"
 
 
 def test_python_only_diff_must_build_committed_native_source_before_pytest(
@@ -364,7 +511,7 @@ def test_python_only_diff_must_build_committed_native_source_before_pytest(
     uv.chmod(0o755)
     monkeypatch.setenv("PATH", str(binaries) + os.pathsep + os.environ["PATH"])
     receipt = checkout / ".cache/verify-plan.json"
-    receipt.write_text('{"key": "previous pass"}')
+    receipt.write_text('{"result": "passed"}')
     pytest_ran = checkout / ".cache/pytest-ran"
 
     with pytest.raises(subprocess.CalledProcessError) as failure:
@@ -385,8 +532,12 @@ def test_python_only_diff_must_build_committed_native_source_before_pytest(
         assert prebuilt.read() == b"prebuilt"
     assert pytest_ran.exists()
     result = json.loads(receipt.read_text())
-    assert not result["reused"]
-    assert result["inputs"]["extension"]["sha256"] == verify_plan.file_digest(extension)
+    assert result["result"] == "passed"
+    assert result["plan"]["python"] == ["tests/env/test_game_snapshot.py"]
+    build, pytest_command = result["commands"]
+    assert build[2:5] == ["--no-sync", "maturin", "build"]
+    assert pytest_command[1:3] == ["-m", "pytest"]
+    assert result["elapsed_seconds"] >= 0
 
 
 def test_diff_includes_commits_index_worktree_and_untracked_files(
@@ -414,155 +565,35 @@ def test_diff_includes_commits_index_worktree_and_untracked_files(
     )
 
 
-def test_pass_reuse_requires_same_tree_and_extension(
-    checkout: Path, extension: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv("PYTHONHASHSEED", raising=False)
-    monkeypatch.delenv("PYTHONPATH", raising=False)
-    monkeypatch.setattr(verify_plan, "distributions", lambda: ())
-    (checkout / "scripts").mkdir()
-    (checkout / "scripts/verify_plan.py").touch()
-    built = b"before"
-    builds = 0
-    calls = 0
-
-    def build(root: Path, command: tuple[str, ...], env: dict[str, str]) -> None:
-        nonlocal builds
-        extension.write_bytes(built)
-        builds += 1
-
-    def execute(
-        root: Path, plan: verify_plan.VerificationPlan, env: dict[str, str]
-    ) -> None:
-        nonlocal calls
-        assert root == checkout
-        assert "tests/infra/test_verify_plan.py" in plan.python
-        assert env["CARGO_BUILD_JOBS"] == "2"
-        calls += 1
-
-    monkeypatch.setattr(verify_plan, "build_extension", build)
-    monkeypatch.setattr(verify_plan, "execute_plan", execute)
-    receipt = checkout / ".cache/verify-plan.json"
-    verify_plan.run(checkout, "HEAD")
-    first = json.loads(receipt.read_text())
-    assert not first["reused"]
-    extension.write_bytes(b"unrelated local build")
-    verify_plan.run(checkout, "HEAD")
-    assert builds == 2
-    assert calls == 1
-    assert extension.read_bytes() == b"before"
-    assert json.loads(receipt.read_text())["reused"]
-
-    built = b"after"
-    verify_plan.run(checkout, "HEAD")
-    second = json.loads(receipt.read_text())
-    assert calls == 2
-    assert not second["reused"]
-    assert second["inputs"]["tree_sha256"] == first["inputs"]["tree_sha256"]
-    assert second["inputs"]["extension"] != first["inputs"]["extension"]
-
-    (checkout / "scripts/verify_plan.py").write_text("# untracked change")
-    verify_plan.run(checkout, "HEAD")
-    assert calls == 3
-
-    monkeypatch.setenv("PYTHONHASHSEED", "42")
-    verify_plan.run(checkout, "HEAD")
-    assert calls == 4
-
-
 @pytest.mark.usefixtures("current_extension")
-@pytest.mark.parametrize("ignored", (False, True))
-def test_uncovered_pythonpath_reruns_pytest_after_companion_edit(
-    checkout: Path,
-    tmp_path_factory: pytest.TempPathFactory,
-    monkeypatch: pytest.MonkeyPatch,
-    ignored: bool,
-) -> None:
-    companion = (
-        checkout / ".cache/companion"
-        if ignored
-        else tmp_path_factory.mktemp("verify-companion")
-    )
-    companion.mkdir(parents=True, exist_ok=True)
-    module = companion / "verify_plan_companion.py"
-    module.write_text("VALUE = 1\n")
-    monkeypatch.setenv("PYTHONPATH", os.path.relpath(companion, checkout))
-    monkeypatch.setattr(verify_plan, "distributions", lambda: ())
-
-    test_dir = checkout / "tests"
-    test_dir.mkdir()
-    (test_dir / "test_companion.py").write_text(
-        "from verify_plan_companion import VALUE\n\n"
-        "def test_companion() -> None:\n"
-        "    assert VALUE == 1\n"
-    )
+def test_ignored_fixture_change_reruns_checks_and_clears_pass(checkout: Path) -> None:
     receipt = checkout / ".cache/verify-plan.json"
-    verify_plan.run(checkout, "HEAD")
-    first = json.loads(receipt.read_text())
-    verify_plan.run(checkout, "HEAD")
-    repeat = json.loads(receipt.read_text())
-    assert repeat["key"] == first["key"]
-    assert repeat["inputs"]["outside_python"]
-    assert not repeat["reused"]
+    receipt.parent.mkdir()
+    fixture = receipt.with_name("fixture.txt")
+    fixture.write_text("1\n")
 
-    module.write_text("VALUE = 200\n")
+    test = checkout / "tests/test_ignored_fixture.py"
+    test.parent.mkdir()
+    test.write_text(
+        "from pathlib import Path\n\n"
+        "def test_fixture() -> None:\n"
+        "    assert Path('.cache/fixture.txt').read_text().strip() == '1'\n"
+    )
+    assert verify_plan.changed_paths(checkout, "HEAD") == (
+        "tests/test_ignored_fixture.py",
+    )
+    verify_plan.run(checkout, "HEAD")
+    assert json.loads(receipt.read_text())["result"] == "passed"
+
+    fixture.write_text("200\n")
     with pytest.raises(subprocess.CalledProcessError) as failure:
         verify_plan.run(checkout, "HEAD")
     assert failure.value.returncode == 1
     assert not receipt.exists()
 
-
-@pytest.mark.usefixtures("current_extension")
-@pytest.mark.parametrize(
-    ("location", "outside"),
-    (("covered", False), ("external", True), ("ignored", True), ("mixed", True)),
-)
-def test_editable_source_location_controls_reuse(
-    checkout: Path,
-    tmp_path_factory: pytest.TempPathFactory,
-    monkeypatch: pytest.MonkeyPatch,
-    location: str,
-    outside: bool,
-) -> None:
-    if location == "external":
-        companion = tmp_path_factory.mktemp("verify-editable")
-    elif location == "ignored":
-        companion = checkout / ".cache"
-    else:
-        companion = checkout
-    source = companion / "editable source"
-    source.mkdir(parents=True)
-    (source / "editable.py").touch()
-    if location == "mixed":
-        (source / ".cache").mkdir()
-        (source / ".cache/extra.py").touch()
-    (checkout / "scripts").mkdir()
-    (checkout / "scripts/verify_plan.py").touch()
-    metadata = tmp_path_factory.mktemp("verify-site") / "companion-1.dist-info"
-    metadata.mkdir()
-    (metadata / "METADATA").write_text("Name: companion\nVersion: 1\n")
-    (metadata / "direct_url.json").write_text(
-        json.dumps({"url": source.as_uri(), "dir_info": {"editable": True}})
-    )
-    monkeypatch.delenv("PYTHONPATH", raising=False)
-    monkeypatch.setattr(
-        verify_plan, "distributions", lambda: (Distribution.at(metadata),)
-    )
-    calls = 0
-
-    def execute(
-        root: Path, plan: verify_plan.VerificationPlan, env: dict[str, str]
-    ) -> None:
-        nonlocal calls
-        calls += 1
-
-    monkeypatch.setattr(verify_plan, "execute_plan", execute)
+    fixture.write_text("1\n")
     verify_plan.run(checkout, "HEAD")
-    verify_plan.run(checkout, "HEAD")
-    result = json.loads((checkout / ".cache/verify-plan.json").read_text())
-    assert result["inputs"]["outside_python"] is outside
-    assert result["reused"] is not outside
-    assert calls == (2 if outside else 1)
+    assert json.loads(receipt.read_text())["result"] == "passed"
 
 
 def test_empty_plan_leaves_no_receipt(checkout: Path) -> None:
@@ -584,7 +615,7 @@ def test_failed_or_interrupted_checks_clear_previous_receipt(
     (checkout / "scripts/verify_plan.py").touch()
     receipt = checkout / ".cache/verify-plan.json"
     receipt.parent.mkdir()
-    receipt.write_text('{"key": "previous pass"}')
+    receipt.write_text('{"result": "passed"}')
 
     def fail(
         root: Path, plan: verify_plan.VerificationPlan, env: dict[str, str]
@@ -607,8 +638,9 @@ def test_inputs_changed_by_a_check_leave_no_receipt(
 
     def edit(
         root: Path, plan: verify_plan.VerificationPlan, env: dict[str, str]
-    ) -> None:
+    ) -> list[tuple[str, ...]]:
         source.write_text("# changed during checks")
+        return []
 
     monkeypatch.setattr(verify_plan, "execute_plan", edit)
     with pytest.raises(ValueError, match="inputs changed"):

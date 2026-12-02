@@ -29,11 +29,10 @@ Choices are marked **[review]**.
    memory entry, from measured CPU-s/RSS/disk and current prices. No rentals.
 7. (MTG-264, merged) One command turns a diff into a focused verification plan
    (Rust test binaries/filters, Python test files; lockfile, shared-type or
-   unmapped paths widen it), runs it serially, and skips a rerun when a passing
-   receipt matches the same tree, plan and runtime inputs (native `.so`,
-   interpreter, toolchain, features, profile) in the same worktree. Full suites
-   stay at the gate. Docs say to rerun Engine Budget on the integrated head
-   before acting on a regression after a sibling sync.
+   unmapped paths widen it) and runs it serially with warm builds where
+   available. The receipt records that execution **[review]**. Full suites stay
+   at the gate. Docs say to rerun Engine Budget on the integrated head before
+   acting on a regression after a sibling sync.
 
 ## People's words
 

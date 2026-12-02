@@ -1,4 +1,4 @@
-"""Run the checkout's focused Rust and Python checks and retain a local pass."""
+"""Run focused checks for a checkout diff and record a passing run."""
 
 from __future__ import annotations
 
@@ -7,8 +7,6 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass
 import fcntl
 import hashlib
-from importlib.machinery import PathFinder
-from importlib.metadata import Distribution, distributions
 import json
 import os
 from pathlib import Path
@@ -22,7 +20,6 @@ import sysconfig
 from tempfile import TemporaryDirectory
 import time
 from typing import Literal
-from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
@@ -33,6 +30,11 @@ class RustCheck:
     target: tuple[str, ...]
     filterset: str
     required_tests: tuple[str, ...] = ()
+    required_modules: tuple[str, ...] = ()
+
+    @property
+    def needs_inventory(self) -> bool:
+        return bool(self.required_tests or self.required_modules)
 
     def command(self, action: Literal["list", "run"] = "run") -> tuple[str, ...]:
         options = (
@@ -130,7 +132,8 @@ def mounted_modules(source: Path, prefix: str) -> dict[str, str]:
     # The catalog registration test requires these explicit path attributes.
     return dict(
         re.findall(
-            rf'^\s*#\[path = "{re.escape(prefix)}(\w+)\.rs"\]\s*mod (\w+);',
+            rf'^\s*#\[path = "{re.escape(prefix)}(\w+)\.rs"\]\s*'
+            r"(?:#\[[^\]]*\]\s*)*mod (\w+);",
             source.read_text(),
             flags=re.MULTILINE,
         )
@@ -138,7 +141,7 @@ def mounted_modules(source: Path, prefix: str) -> dict[str, str]:
 
 
 def card_checks(
-    root: Path, paths: list[Path]
+    root: Path, paths: list[Path], whole_binaries: set[str]
 ) -> tuple[set[RustCheck], tuple[str, ...]]:
     cards = root / CARD_ROOT
     set_owners = {
@@ -147,11 +150,15 @@ def card_checks(
         for name in mounted_modules(source, "../../../src/")
     }
     mounts: dict[str, dict[str, str]] = defaultdict(dict)
-    for target in (cards / "tests").glob("*.rs"):
-        for name, module in mounted_modules(target, "cards/").items():
-            mounts[name][target.stem] = module
+    test_roots = {
+        target.stem: mounted_modules(target, "cards/")
+        for target in (cards / "tests").glob("*.rs")
+    }
+    for target, declarations in test_roots.items():
+        for name, module in declarations.items():
+            mounts[name][target] = module
 
-    whole: set[str] = set()
+    whole = whole_binaries.copy()
     modules: dict[str, set[str]] = defaultdict(set)
     registration = False
     notes = []
@@ -175,8 +182,9 @@ def card_checks(
                 whole.add("catalog")
         elif path.suffix == ".rs" and parts[:-1] == ("tests",):
             registration = True
-            if (root / path).is_file():
+            if name in test_roots:
                 whole.add(name)
+                modules[name].update(test_roots[name].values())
         elif parts[:1] == ("sets",) and len(parts) >= 3:
             target = parts[1]
             registration |= parts[2:] == ("src", "lib.rs")
@@ -187,20 +195,26 @@ def card_checks(
             registration |= parts == ("src", "lib.rs")
             whole.add("catalog")
 
-    filters = {target: [f"binary(={target})"] for target in whole}
+    filters = {target: f"binary(={target})" for target in whole}
     for target, names in modules.items():
-        if target not in whole:
-            filters[target] = [f"test(/^({'|'.join(sorted(names))})::/)"]
+        if target not in filters:
+            filters[target] = f"test(/^({'|'.join(sorted(names))})::/)"
     if registration and "catalog" not in whole:
-        filters.setdefault("catalog", []).append(f"test(={CARD_REGISTRATION})")
+        guard = f"test(={CARD_REGISTRATION})"
+        filters["catalog"] = (
+            f"{filters['catalog']} | {guard}" if "catalog" in filters else guard
+        )
     checks = {
         RustCheck(
             CARD_PACKAGE,
             ("--test", target),
-            " | ".join(parts),
-            (CARD_REGISTRATION,) if target == "catalog" and registration else (),
+            filterset,
+            required_tests=(
+                (CARD_REGISTRATION,) if target == "catalog" and registration else ()
+            ),
+            required_modules=tuple(sorted(modules.get(target, ()))),
         )
-        for target, parts in filters.items()
+        for target, filterset in filters.items()
     }
     return checks, tuple(notes)
 
@@ -209,6 +223,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     rust: set[RustCheck] = set()
     python: set[str] = set()
     cards: list[Path] = []
+    card_binaries: set[str] = set()
     wider = []
     for path in changed:
         file = Path(path)
@@ -227,7 +242,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             python.update((VECTOR_SNAPSHOTS, "tests/env/test_game_snapshot.py"))
         elif path.startswith("managym/src/agent/observation_"):
             rust.add(engine_tests("test(~agent::observation_)"))
-            rust.add(rust_binary("observability", CARD_PACKAGE))
+            card_binaries.add("observability")
             python.update(
                 ("tests/env/test_named_observation_layout.py", NATIVE_CAPACITIES)
             )
@@ -266,13 +281,9 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         rust.update(BROAD_RUST)
         python.update(BROAD_PYTHON)
     notes = ()
-    if cards:
-        checks, notes = card_checks(root, cards)
-        rust.update(
-            check
-            for check in checks
-            if rust_binary(check.target[1], CARD_PACKAGE) not in rust
-        )
+    if cards or card_binaries:
+        checks, notes = card_checks(root, cards, card_binaries)
+        rust.update(checks)
     return VerificationPlan(
         changed,
         tuple(wider),
@@ -290,6 +301,10 @@ def git_paths(result: bytes) -> set[str]:
     return {os.fsdecode(path) for path in result.split(b"\0") if path}
 
 
+def untracked_paths(root: Path) -> set[str]:
+    return git_paths(git(root, "ls-files", "-z", "--others", "--exclude-standard"))
+
+
 def changed_paths(root: Path, base: str | None) -> tuple[str, ...]:
     if base is None:
         base = git(root, "merge-base", "HEAD", "origin/main").decode().strip()
@@ -305,193 +320,34 @@ def changed_paths(root: Path, base: str | None) -> tuple[str, ...]:
             "--",
         )
     )
-    untracked = git_paths(git(root, "ls-files", "-z", "--others", "--exclude-standard"))
-    return tuple(sorted(changed | untracked))
+    return tuple(sorted(changed | untracked_paths(root)))
 
 
-def file_digest(path: Path) -> str:
-    with path.open("rb") as source:
-        return hashlib.file_digest(source, "sha256").hexdigest()
-
-
-def json_digest(value: object) -> str:
-    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
-
-
-def tree_digest(root: Path) -> str:
-    """Digest actual checkout bytes, including new files and executable modes."""
-    paths = git_paths(
-        git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+def checkout_changes(root: Path) -> str:
+    """Detect edits to Git-visible source during a run."""
+    digest = hashlib.sha256(git(root, "rev-parse", "HEAD"))
+    digest.update(
+        git(root, "diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD")
     )
     files = []
-    for name in sorted(paths):
+    for name in sorted(untracked_paths(root)):
         path = root / name
-        try:
-            mode = path.lstat().st_mode
-        except FileNotFoundError:
-            continue
+        mode = path.lstat().st_mode
         if stat.S_ISLNK(mode):
             value = os.readlink(path)
         elif stat.S_ISREG(mode):
-            value = file_digest(path)
+            with path.open("rb") as source:
+                value = hashlib.file_digest(source, "sha256").hexdigest()
         else:
-            raise ValueError(f"Cannot fingerprint checkout path {name}")
+            raise ValueError(f"Cannot read checkout path {name}")
         files.append((name, mode, value))
-    return json_digest(files)
+    digest.update(json.dumps(files).encode())
+    return digest.hexdigest()
 
 
-def native_extension(root: Path) -> dict[str, str] | None:
-    # pytest runs with the checkout on its import path. Locate the extension
-    # without importing managym or initializing native code in the runner.
-    package = PathFinder.find_spec("managym", [str(root), *sys.path])
-    if package is not None and package.submodule_search_locations is not None:
-        extension = PathFinder.find_spec(
-            "managym._managym", package.submodule_search_locations
-        )
-        if extension is not None and extension.origin is not None:
-            path = Path(extension.origin).resolve()
-            return {"path": str(path), "sha256": file_digest(path)}
-    return None
-
-
-def rust_toolchain(root: Path, env: dict[str, str]) -> dict[str, object]:
-    compiler = env.get("RUSTC") or env.get("CARGO_BUILD_RUSTC") or "rustc"
-    cwd = root / "managym"
-    versions = [
-        subprocess.check_output(command, cwd=cwd, env=env, text=True).strip()
-        for command in (
-            ("cargo", "-vV"),
-            (compiler, "-vV"),
-            ("cargo", "nextest", "--version"),
-        )
-    ]
-    cargo_home = Path(env.get("CARGO_HOME", str(Path.home() / ".cargo")))
-    config_dirs = {cargo_home, *(path / ".cargo" for path in (cwd, *cwd.parents))}
-    configs = {
-        str(config): file_digest(config)
-        for directory in sorted(config_dirs)
-        for name in ("config", "config.toml")
-        if (config := directory / name).is_file()
-    }
-    return {
-        "versions": versions,
-        "config_sha256": configs,
-        "features": "default",
-        "cargo_profile": "test",
-        "nextest_profile": "ci",
-    }
-
-
-def editable_source(distribution: Distribution) -> Path | None:
-    direct_url = distribution.read_text("direct_url.json")
-    if direct_url is None:
-        return None
-    try:
-        origin = json.loads(direct_url)
-        if not origin.get("dir_info", {}).get("editable"):
-            return None
-        url = urlsplit(origin["url"])
-    except (AttributeError, KeyError, TypeError, ValueError):
-        raise ValueError("Unreadable editable install metadata") from None
-    if (
-        url.scheme != "file"
-        or url.netloc not in {"", "localhost"}
-        or not url.path.startswith("/")
-    ):
-        raise ValueError("Editable install does not name a local source path")
-    return Path(unquote(url.path))
-
-
-def outside_python_sources(
-    root: Path, env: dict[str, str], packages: list[Distribution]
-) -> bool:
-    sources = {root / path for path in env.get("PYTHONPATH", "").split(os.pathsep)}
-    try:
-        sources.update(
-            source for package in packages if (source := editable_source(package))
-        )
-    except ValueError:
-        return True
-    # The checkout is already on pytest's import path. Check additional roots
-    # against the same Git exclusions used by tree_digest. Collapsed ignored
-    # directories also cover any source root nested beneath them.
-    extra = {source.resolve() for source in sources} - {root}
-    if not extra:
-        return False
-    if any(not source.is_relative_to(root) for source in extra):
-        return True
-    ignored = git_paths(
-        git(
-            root,
-            "ls-files",
-            "-z",
-            "--others",
-            "--ignored",
-            "--exclude-standard",
-            "--directory",
-        )
-    )
-    for name in ignored:
-        path = root / name
-        for source in extra:
-            if source.is_relative_to(path):
-                return True
-            # Bytecode cached under an ordinary source root follows the source.
-            if (
-                path.is_relative_to(source)
-                and "__pycache__" not in path.relative_to(source).parts
-            ):
-                return True
-    return False
-
-
-def receipt_inputs(
-    root: Path, plan: VerificationPlan, env: dict[str, str]
-) -> dict[str, object]:
-    # Keep environment values out of receipts. Strip shell and harness
-    # bookkeeping that changes even when two passes use the same runtime.
-    runtime_env = {
-        name: value
-        for name, value in env.items()
-        if name
-        not in {
-            "_",
-            "OLDPWD",
-            "PWD",
-            "SHLVL",
-            "OSC7577_TOKEN",
-            "UV_RUN_RECURSION_DEPTH",
-        }
-        and not name.startswith(("CODEX_", "LF_", "LOOPFLOW_", "REX_"))
-    }
-    checkout = root.resolve()
-    packages = list(distributions()) if plan.python else []
-    outside_python = bool(plan.python) and outside_python_sources(
-        checkout, env, packages
-    )
-    return {
-        "worktree": str(checkout),
-        "git_directory": os.fsdecode(
-            git(root, "rev-parse", "--absolute-git-dir").rstrip(b"\n")
-        ),
-        "head": git(root, "rev-parse", "HEAD").decode().strip(),
-        "tree_sha256": tree_digest(root),
-        "plan": asdict(plan),
-        "environment_sha256": json_digest(runtime_env),
-        "interpreter": {
-            "executable": sys.executable,
-            "sha256": file_digest(Path(sys.executable)),
-            "version": sys.version,
-            "prefix": sys.prefix,
-        },
-        "packages": sorted((dist.name, dist.version) for dist in packages),
-        "outside_python": outside_python,
-        "extension": native_extension(root) if plan.python else None,
-        "rust": rust_toolchain(root, env) if plan.rust else None,
-    }
-
-
-def build_extension(root: Path, command: tuple[str, ...], env: dict[str, str]) -> None:
+def build_extension(
+    root: Path, command: tuple[str, ...], env: dict[str, str]
+) -> tuple[str, ...]:
     package = Path("managym")
     extension = package / f"_managym{sysconfig.get_config_var('EXT_SUFFIX')}"
     # Stage the wheel and its extension on the checkout filesystem so the
@@ -518,11 +374,15 @@ def build_extension(root: Path, command: tuple[str, ...], env: dict[str, str]) -
         except (BadZipFile, KeyError) as error:
             raise ValueError(f"Cannot read {extension} from the dev wheel.") from error
         staged.replace(root / extension)
+    return command
 
 
-def execute_plan(root: Path, plan: VerificationPlan, env: dict[str, str]) -> None:
+def execute_plan(
+    root: Path, plan: VerificationPlan, env: dict[str, str]
+) -> list[tuple[str, ...]]:
+    commands = []
     for check in plan.rust:
-        if check.required_tests:
+        if check.needs_inventory:
             inventory_command = check.command("list")
             print(f"(cd managym && {shlex.join(inventory_command)})", flush=True)
             inventory = json.loads(
@@ -533,38 +393,43 @@ def execute_plan(root: Path, plan: VerificationPlan, env: dict[str, str]) -> Non
             selected = {
                 name
                 for suite in inventory["rust-suites"].values()
+                if check.target[0] != "--test"
+                or suite["binary-name"] == check.target[1]
                 for name, test in suite.get("testcases", {}).items()
-                if test["filter-match"]["status"] == "matches"
+                if test["filter-match"]["status"] == "matches" and not test["ignored"]
             }
             if missing := sorted(set(check.required_tests) - selected):
                 raise ValueError(
                     f"Missing exact Rust tests in {check.package}: {', '.join(missing)}"
                 )
+            selected_modules = {
+                name.split("::", 1)[0] for name in selected if "::" in name
+            }
+            if missing := sorted(set(check.required_modules) - selected_modules):
+                raise ValueError(
+                    f"No runnable card tests in {check.package}/{check.target[1]}"
+                    f" for {', '.join(missing)}"
+                )
+            commands.append(inventory_command)
         command = check.command()
         print(f"(cd managym && {shlex.join(command)})", flush=True)
         subprocess.run(command, cwd=root / "managym", env=env, check=True)
+        commands.append(command)
     if plan.python:
         command = plan.python_command()
         print(shlex.join(command), flush=True)
         with TemporaryDirectory(prefix="verify-plan-") as temp:
             report = Path(temp) / "pytest.xml"
-            subprocess.run(
-                (*command, "--junitxml", str(report)), cwd=root, env=env, check=True
-            )
+            command = (*command, "--junitxml", str(report))
+            subprocess.run(command, cwd=root, env=env, check=True)
             tests = ElementTree.parse(report).iter("testcase")
             if not any(
                 all(test.find(tag) is None for tag in ("failure", "error", "skipped"))
                 for test in tests
             ):
                 raise ValueError("Python selection produced no passing tests")
-
-
-def previous_key(receipt: Path) -> object:
-    try:
-        data = json.loads(receipt.read_text())
-    except (FileNotFoundError, ValueError):
-        return None
-    return data.get("key") if isinstance(data, dict) else None
+        commands.append(command)
+    return commands
 
 
 def run(root: Path, base: str | None) -> None:
@@ -574,8 +439,8 @@ def run(root: Path, base: str | None) -> None:
     with (cache / "verify-plan.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         started = time.monotonic()
-        prior_key = previous_key(receipt)
         receipt.unlink(missing_ok=True)
+        initial_changes = checkout_changes(root)
         plan = build_plan(root, changed_paths(root, base))
         for note in plan.notes:
             print(note, flush=True)
@@ -585,41 +450,21 @@ def run(root: Path, base: str | None) -> None:
 
         env = {**os.environ, "CARGO_BUILD_JOBS": "2"}
         env.pop("PYTEST_ADDOPTS", None)
-        extension_command = plan.extension_command()
-        if extension_command:
-            tree_before_build = tree_digest(root)
-            build_extension(root, extension_command, env)
-        inputs = receipt_inputs(root, plan, env)
-        if extension_command:
-            if inputs["tree_sha256"] != tree_before_build:
-                raise ValueError(
-                    "Verification inputs changed during the extension build. Run it again."
-                )
-            if inputs["extension"] is None:
-                raise ValueError(
-                    "The dev build produced no importable managym extension."
-                )
-        key = json_digest(inputs)
-        reused = prior_key == key and not inputs["outside_python"]
-        if prior_key == key and not reused:
-            print(
-                "Running checks again because Python can import sources outside the Git inventory.",
-                flush=True,
+        commands = []
+        if extension_command := plan.extension_command():
+            commands.append(build_extension(root, extension_command, env))
+        commands.extend(execute_plan(root, plan, env))
+        if checkout_changes(root) != initial_changes:
+            raise ValueError(
+                "Verification inputs changed during the run. Run it again."
             )
-        if not reused:
-            execute_plan(root, plan, env)
-            current = build_plan(root, changed_paths(root, base))
-            if json_digest(receipt_inputs(root, current, env)) != key:
-                raise ValueError(
-                    "Verification inputs changed during the run. Run it again."
-                )
 
         elapsed = round(time.monotonic() - started, 3)
         result = {
-            "key": key,
-            "inputs": inputs,
+            "plan": asdict(plan),
+            "commands": commands,
+            "result": "passed",
             "elapsed_seconds": elapsed,
-            "reused": reused,
         }
         pending = receipt.with_suffix(".tmp")
         try:
@@ -627,8 +472,7 @@ def run(root: Path, base: str | None) -> None:
             pending.replace(receipt)
         finally:
             pending.unlink(missing_ok=True)
-        status = "Reused pass" if reused else "Verified"
-        print(f"{status} in {elapsed:.3f}s (.cache/verify-plan.json)")
+        print(f"Verified in {elapsed:.3f}s (.cache/verify-plan.json)")
 
 
 def main() -> int:
@@ -655,7 +499,7 @@ def main() -> int:
                             check.command(action)
                             for check in plan.rust
                             for action in (
-                                ("list", "run") if check.required_tests else ("run",)
+                                ("list", "run") if check.needs_inventory else ("run",)
                             )
                         ],
                         "python": plan.python_command() if plan.python else None,

@@ -152,8 +152,10 @@ unstaged and non-ignored untracked files.
 
 Card set files and their behavior tests select the mounted module in the card
 test target. An edited test root or set registration selects the owning binary
-and requires the exact catalog registration check. An unmounted card test also
-selects that check and prints the missing mount. Card-only plans run Rust checks.
+and requires the exact catalog registration check. An edited test root also
+requires a runnable test in every module it mounts. An unmounted card test
+selects the registration check and prints the missing mount. Card-only plans
+run Rust checks.
 [Card test roots](../managym/cards/tests/cards/README.md#test-roots)
 
 Vector changes select the vector test module, including both required slot-load
@@ -163,23 +165,18 @@ Python checks. The full suites run at the CI gate.
 
 Every plan that selects Python checks first builds a dev wheel with Maturin in
 the prepared uv environment. Cargo checks the native build's inputs, including
-embedded data, even when the diff contains only Python changes. The
-runner atomically replaces the local extension and fingerprints it before
-checking whether a receipt can be reused. It runs one Cargo command at a time
-with `CARGO_BUILD_JOBS=2` and two nextest test threads. Required Rust test names
-must appear in the selected nextest inventory, including when the plan widens
-the filter for that binary. Python tests run after Rust tests.
+embedded data, even when the diff contains only Python changes. The runner
+atomically replaces the local extension with the one from the wheel. It runs
+one Cargo command at a time with `CARGO_BUILD_JOBS=2` and two nextest test
+threads. The selected nextest inventory must include each required Rust test
+and at least one runnable test per affected card module in its owning binary.
+This applies to whole-binary and shared filters. Python tests run after Rust
+tests.
 
-`.cache/verify-plan.json` records the last passing plan, elapsed time and
-whether a result was reused. Reuse requires the same checkout, source tree,
-plan and runtime inputs. These include the extension digest and interpreter
-for Python checks, and the Rust toolchain, Cargo configuration, default
-features and test profile for Rust checks. Failed builds, failed or interrupted
-checks, and empty plans leave no passing receipt. A Python plan runs again when
-an extra import root from `PYTHONPATH` or editable install metadata can supply
-source outside the receipt's Git inventory. This includes Git-ignored companion
-directories inside the checkout. Passing runs still write a receipt for that
-worktree.
+Each invocation of `run` executes the selected checks and can benefit from
+warm builds. `.cache/verify-plan.json` records the passing run's plan, commands,
+result and elapsed time. Failed or interrupted runs, empty plans and detected
+Git-visible edits during verification leave no passing receipt.
 
 ### Targeted checks
 
