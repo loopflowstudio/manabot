@@ -117,6 +117,9 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "Effect::WinWithDistinctGates", None),
     (Variant, "Effect::ForEachTarget", None),
     (Structure, "/Effect::ForEachTarget", None),
+    (Text, "iteration instructions", None),
+    (Text, "remaining iteration subjects", None),
+    (Text, "remaining target", None),
     (Variant, "Effect::SearchLandsOpponentSplits", None),
     (Variant, "Effect::FightLastTarget", Some("Effect::Fight")),
     (

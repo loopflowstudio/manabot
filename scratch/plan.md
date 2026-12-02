@@ -142,54 +142,26 @@ and repinning Clone's rank on top (leaks a private rank into search).
 Questions 1–2 unanswered; headless, recommended "yes" taken for both
 (questions.md #9). Reproductions for each finding are in the review.
 
-## Pass 14 (next): one end-to-end pass over review 5
-
-1. **Foggy Swamp Visions** (`managym/cards/src/tla.rs:4340`): one exile
-   batch, token copies from its actual exiled arrivals (copy verb already
-   snapshots all sources, `resolution.rs:2495`), one delayed trigger
-   remembering every created token. Witness: Sol Ring watcher (one creature on
-   battlefield + creature card in graveyard) leaves opponent at 20, one
-   end-step trigger. Test one target illegal at resolution, countered
-   sacrifice trigger leaves all tokens, successful simultaneous sacrifice.
-2. **Zimone** (`zimone_paradox_sculptor`): one CounterChange batch, each
-   proposal from its own recipient's pre-action counters; keep
-   `PutCountersFrom`'s independent source for copying another object's
-   counters. Witness: page-counter sum watcher 2→4 gains no life; test
-   different kinds/amounts on two recipients (CR 608.2f, 701.10e).
-3. **Mana tap cost boundary**: `mana.rs::produce_tap` checks state triggers
-   after its tap cost like `complete_mana_upfront`, before
-   `add_produced_mana`. Witness: Forest tapped with floats on; "tapped land
-   and no unspent mana" watcher fires. Cover fixed and chosen output,
-   automatic and deliberate payment, restricted spends, receipt units. Move
-   the orphaned `mana_origin` doc line back to its function.
-4. **Placement viability per group**: the `flush_triggers` precheck ran for
-   the empty active-player group, then the inner loop published the other
-   seat's order prompt (32 Commands, still OrderTriggers). Derive forced
-   removal for the group actually prompted, including modal triggers whose
-   modes all lack targets. Keep choices where an earlier placement could
-   supply a target, declining is legal or a mode is placeable; keep the
-   spent once-each-turn control. No Command limit (CR 603.3b/d, 700.2a,
-   104.4b).
-5. **Clone rank sampling**: replace the pass-13 repin. Compute the inspected
-   group once (`inspection_slots` and `hidden_commitments` both build
-   `inspected_groups`; `rebind_commitments` writes root order back) and bind
-   unknown ranks from viewer constraints and the seed; keep public entrant,
-   top-two membership and independently known positions; exact snapshots keep
-   original order. Change `cr_603_8_the_rest_stay_on_top_until_the_entry_choices_finish`
-   to compare paired roots (Clone first/second, equal seat-1 observation)
-   across seeds, plus a viewer who knows the top card.
-6. **Predicate source through capture**: `selection_sampling.rs::capture_bindings`
-   panics "source-relative predicate needs a source" for a namesake
-   `SelectCards` + `Remember { Selected }`; `ObjectBinding` drops the
-   `Retained` source and `hidden_commitments` passes `None`. Carry the source
-   or resolved comparison into the captured constraint; test namesake and
-   excluded namesake through delayed capture, departed source, exact restore
-   and an opponent's sampled continuation.
-
-Then: one extension rebuild, pinned pilot (card programs change: record or
-confirm drift), refresh Academy fixtures, debug rules_tests + tla/observability
-roots. Teaches whether per-instruction batching closes the last target-loop
-gap and whether sampling honours viewer evidence.
+- Pass 14 (51a5a1cfd, then renames + fixtures): review 5's six findings.
+  Visions exiles `Targets` in one batch, copies `Moved`, one delayed
+  sacrifice of every copy; Zimone `double_counters(Targets)` reads each
+  recipient's own counters (`PutCountersFrom` with `from == on`);
+  `ForEachTarget` had no program left and is deleted (tokens retired in
+  `token_renames.rs`, effect-execution "iteration" labels and evidence case
+  removed). `produce_tap` checks state triggers after the tap cost.
+  `flush_triggers` skips empty groups first, then removes certainly
+  unplaceable triggers of the group about to be ordered;
+  `placement_removes` covers modal triggers (no legal mode, no
+  ability-targeting mode). `InspectedGroup` is computed once and records
+  which ranks the viewer knows; `rebind_commitments` samples the rest.
+  `capture_bindings` stores `CardPredicate::resolve_source` (source
+  relations become concrete comparisons). Witnesses fail on the old code
+  (placement, modal, Zimone verified by revert). Debug: rules_tests
+  301/301, engine lib 600/600, tla 496/496, fdn 203/203, observability
+  97/97, catalog 20/20. After the extension rebuild: the removed
+  "iteration" execution labels needed Text retirements; pinned pilot
+  passes (zero drift), effect-execution input + public API contract 18/18,
+  public API check clean, Academy fixture digests refreshed.
 
 ## Deferred findings
 

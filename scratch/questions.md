@@ -146,3 +146,13 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
    move catalog identity: check pinned pilot, refresh current fixtures, keep
    historical receipts. Alternative passed over: per-target loops, which
    publish intermediate states other abilities can see.
+
+10. **Pass 14 choices (2026-12-02).** Foggy Swamp Visions copies
+    `ObjectSelector::Moved` (the exile's arrivals) rather than filtering to
+    arrivals in exile: no replacement in the catalog redirects a graveyard
+    card's exile. A captured source-relative predicate is resolved to a
+    concrete comparison at capture (`named`, `colors_any`, `subtypes_any`)
+    instead of storing the source on `ObjectBinding`, which would have
+    changed its serialized form and interchangeability walk; a missing
+    source or entry choice names nothing (CR 201.2a). `ForEachTarget` was
+    deleted rather than kept unused. Reversible.
