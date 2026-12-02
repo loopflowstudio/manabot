@@ -29,7 +29,7 @@
   import { gameResult } from '$lib/board/result';
   import { shortName } from '$lib/opponent-name';
   import {
-    activeRibbonSeat, analysedEvidence, analysedMarks, analysisShownMoves, bottomSeat, choosingSeat, entryPosition, historyAnalysisShown, historyKeyAt, historyMoveMarks, humanSeatAt, moveAt, moveMarks, offerEvidence, perspectiveLabel, perspectiveOf, pilotSeatAt, planReviewJump, positionHeading, positionKeyForEvent, recordedFrame, replayLog, reviewTransitionBoards, seatIdentity, sinceRevision, stripMarks, swapHistoryNotes, type Perspective,
+    activeRibbonSeat, analysedEvidence, analysedMarks, analysisShownMoves, bottomSeat, choosingSeat, entryPosition, historyAnalysisShown, historyKeyAt, historyScope, historyMoveMarks, humanSeatAt, moveAt, moveMarks, offerEvidence, perspectiveLabel, perspectiveOf, pilotSeatAt, planReviewJump, positionHeading, positionKeyForEvent, recordedFrame, replayLog, reviewTransitionBoards, seatIdentity, sinceRevision, stripMarks, swapHistoryNotes, type Perspective,
   } from '$lib/board/replay';
   import { analysisStatus, byEvent, keyMoments, scoreName, type AgentLine, type Analysis, type AnalysisChoices } from '$lib/analysis';
   import { agreement, duration, estimateArc, numberRows, playOrDraw, seatColumnLabel, type GameNumbers } from '$lib/numbers';
@@ -240,6 +240,10 @@
     }
     return legacyMoveHistory(entries, { you: saidOf(heroSeat), opponent: saidOf(1 - heroSeat) }, new Map(), []);
   });
+  // The track `history` was read from: Study's and Watch's viewer tracks, the whole recording's history, or its move log.
+  const shownHistoryScope = $derived(historyScope(index?.id ?? '',
+    studying || (useTrack && index?.watch) ? { kind: 'presentation', scope: presentation.scope }
+      : useTrack ? { kind: 'recording' } : { kind: 'moves' }));
   const currentMove = $derived.by<string | null>(() => {
     if (!useTrack) return moveAt(entries, positions, replayStore.selected);
     const keys = new Set<string>();
@@ -825,7 +829,7 @@
     onact={offer => void retryStudyOffer(offer)}
     {since}
     heading={branched || !current ? null : positionHeading(current, saidAt, frame.projection.game_over, index?.winner ?? null)}
-    {history}
+    history={{ turns: history, scope: shownHistoryScope }}
     onjump={locked ? undefined : jump}
     readOnly={!studying}
     {currentMove}

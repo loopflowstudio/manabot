@@ -19,6 +19,8 @@
  * - `sinceRevision(…)`: where "since your last move" starts at a position: the
  *   chooser's previous decision, or the transition itself.
  * - `positionHeading(…)`: what the shown position is, in words.
+ * - `historyScope(…)`: which track the rail's history is read from, so a
+ *   history pin stays with that track.
  *
  * Nothing here reads a later position to describe an earlier one, and history
  * stays the acting viewer's recorded track: labels come from the index, never
@@ -788,4 +790,28 @@ export function positionHeading(
     return seat === null ? 'After a move' : `After ${possessive(seatName(seat))} move`;
   }
   return 'The latest position';
+}
+
+// ———————————————————————————————————————— History source
+
+/** Where a recording's rail reads its history, as `+page.svelte` chooses it. */
+export type HistorySource =
+  /** A viewer's presentation track: Watch's acting viewer, or a Study branch. */
+  | { kind: 'presentation'; scope: string }
+  /** The whole recording's history, the same at every position and viewer. */
+  | { kind: 'recording' }
+  /** The move log read from the index, for recordings without a track. */
+  | { kind: 'moves' };
+
+/**
+ * The identity of the history a recording's rail shows. A whole-recording
+ * history keeps one scope whichever recorded viewer acts at the shown
+ * position; a presentation track is its viewer's own.
+ */
+export function historyScope(recording: string, source: HistorySource): string {
+  switch (source.kind) {
+    case 'presentation': return source.scope;
+    case 'recording': return `replay:${recording}:history`;
+    case 'moves': return `replay:${recording}:moves`;
+  }
 }

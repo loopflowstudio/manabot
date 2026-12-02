@@ -20,6 +20,7 @@ import type {
   InteractionOffer,
   PermanentState,
   PlayerState,
+  SideboardCard,
   StackEntryView,
 } from '$lib/types';
 import { badgesOf } from './badges';
@@ -101,6 +102,8 @@ export interface TrayItem {
   /** That card's projection, for inspecting its rules text, counters and
    *  play permissions; null for a sideboard candidate. */
   card: CardState | null;
+  /** The sideboard candidate the offer names (a Lesson to learn), with its rules text. */
+  candidate: SideboardCard | null;
 }
 
 export interface BoardView {
@@ -188,12 +191,12 @@ export function inspectableCards(players: PlayerState[]): CardState[] {
 
 function trayItem(frame: ExperienceFrame, placed: PlacedOffer): TrayItem {
   const id = placed.anchor.kind === 'tray' ? placed.anchor.id : null;
-  if (id === null) return { placed, name: null, card: null };
+  if (id === null) return { placed, name: null, card: null, candidate: null };
   const players = [frame.projection.agent, frame.projection.opponent];
   const card = inspectableCards(players).find(candidate => candidate.id === id) ?? null;
-  if (card) return { placed, name: card.name, card };
-  const candidate = players.flatMap(player => player.sideboard ?? []).find(entry => entry.candidate_id === id);
-  return { placed, name: candidate?.name ?? null, card: null };
+  if (card) return { placed, name: card.name, card, candidate: null };
+  const candidate = players.flatMap(player => player.sideboard ?? []).find(entry => entry.candidate_id === id) ?? null;
+  return { placed, name: candidate?.name ?? null, card: null, candidate };
 }
 
 // ———————————————————————————————————————— Board rows

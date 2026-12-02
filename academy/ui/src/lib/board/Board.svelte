@@ -65,7 +65,7 @@
   import Field from './Field.svelte';
   import Inspect from './Inspect.svelte';
   import ManaText from './ManaText.svelte';
-  import { inspected, permissionTerms, type InspectChoice, type InspectSelection } from './inspect';
+  import { inspected, offeredCards, permissionTerms, type InspectChoice, type InspectSelection } from './inspect';
   import Lines from './Lines.svelte';
   import { animateDeathTravel, collectDeathMarks, prefersReducedMotion, settle, Travel, type DeathMark } from './motion';
   import { carriedAt, cancel as cancelGesture, dropLabel, IDLE, marqueeBounds, move as moveGesture, overlap, playable, press, promote, release, type ConnectDrag, type Gesture, type OfferTarget } from './drag';
@@ -151,8 +151,12 @@
     onpassturn?: () => void;
     /** Where "since your last move" starts, when the caller knows (a recording); else the person's last commit. */
     since?: number | null;
-    /** The history list, when the caller keeps it (a recording); else read from `presentation`. */
-    history?: HistoryTurn[];
+    /**
+     * The history list, when the caller keeps it (a recording), with the
+     * track it was read from: a history pin is kept for that track and line
+     * of play. Else read from `presentation`, scoped by its track.
+     */
+    history?: { turns: HistoryTurn[]; scope: string };
     /** Jump to the position a move names; moves are buttons when set. */
     onjump?: (id: string, boardSeq: number | null) => void;
     /** Nothing here can be answered (a recording, or a policy's line through it): the rail drops its answer buttons and empty stack. Defaults to `onjump` being set. */
@@ -668,7 +672,7 @@
   // ———————————————— History and one cursor
 
   const tellPlayers = $derived({ youSeat: projection.agent.player_index, you: players.you, opponent: players.opponent });
-  const history = $derived(historyGiven ?? buildHistory(
+  const history = $derived(historyGiven?.turns ?? buildHistory(
     presentation.events,
     index => presentation.labelsAt(index),
     tellPlayers,
@@ -1041,7 +1045,7 @@
   // or the sidebar's docked pane keeps the last thing inspected. Both keep the
   // choice (`InspectSelection`), never what it showed, and read it again from
   // what is shown now: the board drawn at the shown stop for this game and
-  // viewer, the history line on the rail, or the decision that offered a card.
+  // viewer, the history line on the rail, or the panel that offers a card.
   const INSPECT_KEY = 'academy.table.inspect';
   let sheet = $state<HTMLDetailsElement | null>(null);
   let inspectMode = $state<'float' | 'dock'>(typeof localStorage !== 'undefined' && localStorage.getItem(INSPECT_KEY) === 'dock' ? 'dock' : 'float');
@@ -1151,23 +1155,30 @@
 
   // The inspected object as it is on the drawn board, by id; nothing once it is not drawn.
   const inspectScope = $derived(`${frame.match_id}:${boardProjection.agent.player_index}`);
-  // A history name belongs to the recorded track and line of play, not the drawn seat: rotating keeps it.
-  const historyScope = $derived(`${presentation.scope}|${branch}`);
-  // The decision whose cards a panel shows; a past board shows none.
-  const shownDecision = $derived(activeCursor === null ? frame.revision : null);
+  // A history name belongs to the track the rail reads and the line of play, not the drawn seat: rotating keeps it.
+  const historyScope = $derived(`${historyGiven?.scope ?? presentation.scope}|${branch}`);
+  // The panels a decision's cards are shown in; a past board (rewound cursor) or finished game shows none.
+  const trayShown = $derived(view.tray.length > 0 && !finished && !arrangeGroup && !partitionGroup && activeCursor === null);
+  const partitionShown = $derived(partitionGroup !== null && !finished && activeCursor === null);
+  const arrangeShown = $derived(arrangeGroup !== null && activeArrangeDraft !== null && !finished && activeCursor === null);
+  // What the tray or grouped panel on screen offers beyond the drawn board; a board with no panel offers nothing.
+  const offered = $derived(offeredCards(
+    trayShown ? view.tray : [],
+    arrangeShown && arrangeGroup ? arrangeGroup.items : partitionShown && partitionGroup ? partitionGroup.items : [],
+  ));
   const permanents = $derived(new Map([...boardProjection.agent.battlefield, ...boardProjection.opponent.battlefield].map(permanent => [permanent.id, permanent])));
   const boardNames = $derived(new Map([...permanents].map(([id, permanent]) => [id, permanent.name ?? 'permanent'])));
   const cards = $derived(new Map([...inspectableCards([boardProjection.agent, boardProjection.opponent]), ...topSide.hand.map(item => item.card)].map(card => [card.id, card])));
   const shown = $derived(inspected(inspectMode === 'dock' ? docked : hovered?.selection ?? null, {
-    scope: inspectScope, stack: board.stack, permanents, cards, historyScope, history, decision: shownDecision,
+    scope: inspectScope, stack: board.stack, permanents, cards, historyScope, history, offered,
   }));
   const shownPermanent = $derived(shown?.permanent != null ? permanents.get(shown.permanent) ?? null : null);
   const shownCard = $derived(shown?.card != null ? cards.get(shown.card) ?? null : null);
 
-  function previewDecisionCard(entityId: number | null, label: string | null, element: HTMLElement | null): void {
-    if (entityId === null || label === null || !element) { show(null, null); return; }
-    // A card the decision shows but the board does not draw (a library card being arranged) inspects by its offer label.
-    show(cards.has(entityId) ? { kind: 'card', id: entityId } : { kind: 'offered', name: label, decision: frame.revision }, element);
+  function previewDecisionCard(entityId: number | null, element: HTMLElement | null): void {
+    if (entityId === null || !element) { show(null, null); return; }
+    // A card the decision shows but the board does not draw (a library card being arranged) inspects as its group item.
+    show(cards.has(entityId) ? { kind: 'card', id: entityId } : { kind: 'offered', id: entityId }, element);
   }
 
   const playerName = (id: number): string => (id === boardProjection.agent.id ? you.name : opponent.name);
@@ -1195,7 +1206,7 @@
   }
   /** A tray card inspects as itself: its rules text, counters and permissions. */
   function previewTray(item: TrayItem, element: HTMLElement | null): void {
-    if (!item.card) { show(element && item.name ? { kind: 'offered', name: item.name, decision: frame.revision } : null, element); return; }
+    if (!item.card) { show(element && item.candidate ? { kind: 'offered', id: item.candidate.candidate_id } : null, element); return; }
     point(element ? [item.placed] : null);
     show(element ? { kind: 'card', id: item.card.id } : null, element);
   }
@@ -1254,7 +1265,6 @@
   const handFull = $derived(Math.max(56, Math.min(HAND_CARD_MAX, Math.floor((handHeight - 22) * CARD_RATIO))));
   // Cards offered from outside the board (a castable card in exile, Lessons outside the game) are a size smaller than the hand's.
   const trayCard = $derived(Math.round(Math.min(handFull, 120) * 0.78));
-  const trayShown = $derived(view.tray.length > 0 && !finished && !arrangeGroup && !partitionGroup && activeCursor === null);
 
   // ———————————————— Hand ribbons
 
@@ -1789,7 +1799,7 @@
       <div class="tray" class:above-hand={!tucked && handWell > 0 && ribbonOut('opponent', topSide.hand)} role="group" aria-label="Choices from outside the board" data-testid="tray">{@render trayItems()}</div>
     {/if}
 
-    {#if partitionGroup && !finished && activeCursor === null}
+    {#if partitionGroup && partitionShown}
       <!-- Over the board, foldable so the battlefield stays readable around it. -->
       <section use:region={{ across: connection !== null }} class="partition-panel" class:folded={partitionFolded} aria-label={`${partitionSourceName}: split into two piles`} data-testid="partition-panel" data-group-kind="partition_piles">
         {#if partitionFolded}
@@ -1841,7 +1851,7 @@
                         <BoardCard name={card?.name ?? entry.label} width={104} {card} live={live && !pending} draft={pile.draft}
                           note={pile.note}
                           onactivate={() => togglePartitionCard(entry.item.entity)}
-                          onpreview={element => previewDecisionCard(element ? entry.item.entity : null, element ? entry.label : null, element)} />
+                          onpreview={element => previewDecisionCard(element ? entry.item.entity : null, element)} />
                       </div>
                     {/each}
                   </div>
@@ -1867,7 +1877,7 @@
       </div>
     {/if}
 
-    {#if arrangeGroup && activeArrangeDraft && !finished && activeCursor === null}
+    {#if arrangeGroup && activeArrangeDraft && arrangeShown}
       <ArrangePanel
         group={arrangeGroup}
         draft={activeArrangeDraft}

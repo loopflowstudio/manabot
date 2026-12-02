@@ -2,7 +2,8 @@
 import type { CardFace } from '$lib/card-faces.svelte';
 import type { CardState, ContinuousEffect, ObjectRenderId, PermanentState } from '$lib/types';
 import type { HistoryLine, HistoryTurn } from './history';
-import { stackKind, type StackItem } from './view';
+import type { DecisionCard } from '$lib/decision-group';
+import { stackKind, type StackItem, type TrayItem } from './view';
 
 export interface PtPart {
   label: string;
@@ -179,8 +180,20 @@ export type InspectChoice =
   | { kind: 'permanent' | 'card'; id: number }
   /** A card name in a shown history line, by line id and segment index: the line names its objects. */
   | { kind: 'line'; line: string; segment: number }
-  /** A card a decision offers but the board does not draw (an arranged library card), by its offer label, while that decision is shown. */
-  | { kind: 'offered'; name: string; decision: number };
+  /**
+   * A card a shown decision offers but the board does not draw (a Lesson
+   * outside the game, an arranged library card), by its tray anchor or group
+   * item id, while a shown panel offers it.
+   */
+  | { kind: 'offered'; id: number };
+
+/** A card a shown tray or grouped panel offers that the board does not draw. */
+export interface OfferedCard {
+  /** The tray anchor (sideboard candidate) or group item id the panel binds. */
+  id: number;
+  name: string;
+  text: string | null;
+}
 
 /** What an inspection reads: the shown stop's stack rows and drawn objects, its history and its decision. */
 export interface InspectBoard {
@@ -193,8 +206,20 @@ export interface InspectBoard {
   historyScope: string;
   /** The history as the rail shows it now. */
   history: readonly HistoryTurn[];
-  /** The decision whose cards are shown (the frame's revision), or null when none is. */
-  decision: number | null;
+  /** The cards the shown tray or grouped panel offers that the board does not draw; none on a board with no panel. */
+  offered: readonly OfferedCard[];
+}
+
+/**
+ * What the panels on screen offer beyond the drawn board: the tray's
+ * sideboard candidates (with their rules text) and a grouped decision's
+ * items, each by the id the panel binds. Pass only what is shown.
+ */
+export function offeredCards(tray: readonly TrayItem[], items: readonly DecisionCard[]): OfferedCard[] {
+  return [
+    ...tray.flatMap(item => item.candidate ? [{ id: item.candidate.candidate_id, name: item.candidate.name, text: item.candidate.text_box ?? null }] : []),
+    ...items.map(card => ({ id: card.item.entity, name: card.label, text: null })),
+  ];
 }
 
 /** The shown history line with this id, a move or one of its consequences. */
@@ -249,7 +274,9 @@ export function inspected(selection: InspectSelection | null, board: InspectBoar
       const card = board.cards.get(selection.id);
       return card ? { name: card.name, text: card.text_box ?? null, permanent: null, card: card.id } : null;
     }
-    case 'offered':
-      return selection.decision === board.decision ? { name: selection.name, text: null, permanent: null, card: null } : null;
+    case 'offered': {
+      const card = board.offered.find(item => item.id === selection.id);
+      return card ? { name: card.name, text: card.text, permanent: null, card: null } : null;
+    }
   }
 }

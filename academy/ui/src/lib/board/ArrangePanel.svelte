@@ -28,7 +28,7 @@
     refused: DecisionGroupRefusal | null;
     onchange: (next: ArrangeDraft) => void;
     onconfirm: () => void;
-    onpreviewcard: (entityId: number | null, label: string | null, element: HTMLElement | null) => void;
+    onpreviewcard: (entityId: number | null, element: HTMLElement | null) => void;
   }
 
   let {
@@ -85,10 +85,10 @@
 
   function hoverCard(card: DecisionCard) {
     return {
-      onmouseenter: (event: MouseEvent) => onpreviewcard(card.item.entity, card.label, event.currentTarget as HTMLElement),
-      onmouseleave: () => onpreviewcard(null, null, null),
-      onfocus: (event: FocusEvent) => onpreviewcard(card.item.entity, card.label, event.currentTarget as HTMLElement),
-      onblur: () => onpreviewcard(null, null, null),
+      onmouseenter: (event: MouseEvent) => onpreviewcard(card.item.entity, event.currentTarget as HTMLElement),
+      onmouseleave: () => onpreviewcard(null, null),
+      onfocus: (event: FocusEvent) => onpreviewcard(card.item.entity, event.currentTarget as HTMLElement),
+      onblur: () => onpreviewcard(null, null),
     };
   }
 </script>

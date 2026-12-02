@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import type { CardState, ExperienceFrame, PermanentState } from '$lib/types';
 import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, unpilePlanned, type PermanentItem, type PileShape, type BoardView } from './view';
 import { decidesBy, shortName } from '$lib/opponent-name';
-import { counterTerms, inspected, permissionTerms, type InspectBoard, type InspectSelection } from './inspect';
+import { counterTerms, inspected, offeredCards, permissionTerms, type InspectBoard, type InspectSelection } from './inspect';
+import { historyScope } from './replay';
 import { targetNamer } from './recent';
 import type { HistoryLine, HistoryTurn } from './history';
 import type { Segment } from './tell';
@@ -656,9 +657,9 @@ describe('the spell being cast', () => {
   /**
    * What Board hands inspection: the drawn stop's stack rows and objects,
    * scoped to game and viewer, plus the opponent's hand while Open hands
-   * draws it (Board's `topSide`).
+   * draws it (Board's `topSide`), and the tray the frame's offers fill.
    */
-  function inspectBoard(frame: ExperienceFrame, openHand: CardState[] = [], shown: Partial<Pick<InspectBoard, 'historyScope' | 'history' | 'decision'>> = {}): InspectBoard {
+  function inspectBoard(frame: ExperienceFrame, openHand: CardState[] = [], shown: Partial<Pick<InspectBoard, 'historyScope' | 'history'>> = {}): InspectBoard {
     const { agent, opponent } = frame.projection;
     return {
       scope: `${frame.match_id}:${agent.player_index}`,
@@ -667,7 +668,7 @@ describe('the spell being cast', () => {
       cards: new Map([...inspectableCards([agent, opponent]), ...agent.hand, ...openHand].map(card => [card.id, card])),
       historyScope: 'replay:game:viewer:0|recorded',
       history: [],
-      decision: frame.revision,
+      offered: offeredCards(boardView(frame, PLAYERS).tray, []),
       ...shown,
     };
   }
@@ -720,14 +721,44 @@ describe('the spell being cast', () => {
     expect(inspected(pinned, inspectBoard(stop, [], { history }))).toMatchObject({ name: 'Beast Token' });
   });
 
-  it('shows an offered card by its label only while the decision that offered it is shown', () => {
+  it('keeps a whole-recording history pin when the recorded viewer changes', () => {
     const { stop } = countered();
-    const offered: InspectSelection = { kind: 'offered', name: 'Hill Giant', decision: stop.revision, scope: `${stop.match_id}:0` };
-    expect(inspected(offered, inspectBoard(stop))).toEqual({ name: 'Hill Giant', text: null, permanent: null, card: null });
-    // A past board (rewound cursor) shows no decision; the next decision is another.
-    expect(inspected(offered, inspectBoard(stop, [], { decision: null }))).toBeNull();
-    expect(inspected(offered, inspectBoard(stop, [], { decision: stop.revision + 1 }))).toBeNull();
-    expect(inspected(offered, inspectBoard(stop))).toMatchObject({ name: 'Hill Giant' });
+    // A non-Watch recording's rail reads one history at every position; the acting viewer alternates.
+    const history = turnOf(line('seq-12', 'played', 'Island', 61));
+    const scope = `${historyScope('game', { kind: 'recording' })}|recorded`;
+    const pinned: InspectSelection = { kind: 'line', line: 'seq-12', segment: 1, scope };
+    const other = structuredClone(stop);
+    [other.projection.agent, other.projection.opponent] = structuredClone([stop.projection.opponent, stop.projection.agent]);
+    for (const frame of [stop, other, stop]) {
+      expect(inspected(pinned, inspectBoard(frame, [], { history, historyScope: scope }))).toMatchObject({ name: 'Island' });
+    }
+    // Watch's viewer tracks are each viewer's own.
+    const watch = (seat: number): string => historyScope('game', { kind: 'presentation', scope: `replay:game:viewer:${seat}` });
+    expect(watch(0)).not.toBe(watch(1));
+    expect(watch(0)).not.toBe(historyScope('game', { kind: 'recording' }));
+  });
+
+  it('shows a pinned Lesson with its rules text while the tray offers it, gone on a rewound board and back on returning', () => {
+    const learn = navigation.LEARN.frame;
+    const scope = `${learn.match_id}:0`;
+    const lessons: InspectSelection[] = [{ kind: 'offered', id: 83, scope }, { kind: 'offered', id: 84, scope }];
+    const atLearn = inspectBoard(learn);
+    expect(lessons.map(pin => inspected(pin, atLearn)?.name)).toEqual(['Accumulate Wisdom', 'Firebending Lesson']);
+    expect(inspected(lessons[1], atLearn)?.text).toMatch(/^Kicker \{4\}/);
+    // The position before it, at the same revision: no prompt and no offers, so no tray.
+    const before = { ...learn, offers: [], prompt: null };
+    expect(before.revision).toBe(learn.revision);
+    expect(lessons.map(pin => inspected(pin, inspectBoard(before)))).toEqual([null, null]);
+    // Forward again: the same decision offers them, text included.
+    expect(inspected(lessons[0], inspectBoard(learn))).toMatchObject({ name: 'Accumulate Wisdom', text: expect.stringMatching(/^Look at the top three/) });
+  });
+
+  it('shows an arranged card by its group label while its group is shown', () => {
+    const { stop } = countered();
+    const pinned: InspectSelection = { kind: 'offered', id: 501, scope: `${stop.match_id}:0` };
+    const items = [{ item: { entity: 501, incarnation: 0 }, label: 'Hill Giant' }];
+    expect(inspected(pinned, { ...inspectBoard(stop), offered: offeredCards([], items) })).toEqual({ name: 'Hill Giant', text: null, permanent: null, card: null });
+    expect(inspected(pinned, inspectBoard(stop))).toBeNull();
   });
 
   it('reads a pinned stack row again from each shown board until its entry leaves', () => {
