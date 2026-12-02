@@ -242,20 +242,18 @@ cards, one Swamp), lib `day_night_rows_leave_policy_rows_unchanged`,
 `capture_history_records_day_night_changes`, Python text render and
 `test_interning_freezes_rows_once_and_shares_them`.
 
-### Slice 16 — graveyard-exile mana abilities (R2), then release check
-`state/src/card.rs::mana_parts` conflates "is a mana ability" (CR 605.1a,
-by output) with "costs the mana-upfront path can pay". Split them: classify
-by output; the mana activation path (`flow/mana.rs::activate_mana_ability`,
-`flow/decision.rs::ManaUpfrontActivation`) pays a graveyard-exile choice
-before output (reserving cards like `graveyard_exile_objects`, never the
-parent payment's reservations); the payment model's sources
-(`flow/mana.rs:3534`, `mana/coupled.rs:183`) leave such abilities out of
-automatic plans (the cards are the player's pick, like delve). `count: 0`
-normalizes to no cost. Keep `mana/tests.rs` installed-card classification
-test and Wolfrider on the stack, Weaver immediate. Then the release check:
-extension rebuild, `scripts/refresh_academy_fixtures.py`, public API, pinned
-pilot, schemas, vow root and touched suites in debug; R6 moves capture
-digests for day/night games.
+### Slice 16 — graveyard-exile mana abilities (R2): built (`38c575e6d`)
+`mana_parts` keeps graveyard-exile abilities as mana abilities; ManaUpfront
+chooses the cards (`exiled`, reserved against every pending payment) and
+exiles them with counter costs; planner never plans them
+(`permanent_mana_activations(.., graveyard)`), offers come from
+`graveyard_mana_ability_actions`. Engine lib (604) and vow root pass in debug.
+
+### Slice 17 — release check
+Extension rebuild (Slices 14–16 native changes unbuilt in the `.so`),
+`scripts/refresh_academy_fixtures.py`, public API check, pinned pilot,
+protocol schemas (ManaUpfront gained `exiled`; check schema tests), vow root
+and touched suites in debug; R6 moves capture digests for day/night games.
 
 ## Deferred findings
 - §5 stress states (card-perf, `managym/examples/bench_states.rs`), including
