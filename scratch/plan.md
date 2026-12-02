@@ -116,54 +116,90 @@ effect), CR 603.4 (intervening if), CR 704.4.
   Deferred: tome/ogre release bench with the mana check (no release build
   here) and Python checks that read the stop-mode tokens (need a rebuild).
 
-## Concept review 4 (`scratch/concept-review.html`, reviewed `483457af4`)
-
-Reviews 1–3 are settled by passes 4–12. Review 4 asks which game states the
-players actually pass through between choosing a resolving effect's subjects
-and placing its waiting triggers. It keeps the stack lifetime, placement order,
-occurrence identity, mana/life checks and the v11 `is_copy` column, and finds
-one instruction that still publishes two board states, two sampled-fork gaps,
-a placement loop and two projection mistakes. Questions 1–2 unanswered;
-headless, the recommended "yes" is taken (questions.md MTG-611 #7). Each
-finding's reproduction is in the review; all are queued in pass 13.
-
-## Remaining passes
-
 - Passes 11–12 (d4c40e9bf, a9a5563f7, a97548c73, 483457af4): sampled worlds
   keep waiting discard/look/search/bottom picks; activated copies set
-  `is_copy`; Academy pending line per kind-7 frame; one rebuild, pinned pilot
-  zero drift, authored parity 143/143, release tome/ogre 1.5–2.2× (unchanged).
+  `is_copy`; Academy pending line per kind-7 frame; pinned pilot zero drift,
+  authored parity 143/143, release tome/ogre 1.5–2.2× (unchanged).
 
-- Pass 13 (aef0a1e9e, 1a8607e1a, this commit): Elemental Teachings commits
-  both destinations in one Shuffle batch (watcher stays at 20; exact fork
-  after pick one finishes the same move); Crashing Wave, Fancy Footwork,
-  Earth Kingdom Soldier, Jet, Appa, Fire Lord Sozin, Appeal to Eirdu and
-  Secret Tunnel use `ObjectSelector::Targets` (Zimone's per-target
-  `PutCountersFrom` and Foggy Swamp Visions' exile-then-copy pairing keep
-  `ForEachTarget`); retained selections carry the asking frame's source
-  (`Retained`), so namesake and excluded-namesake picks sample without a
-  panic; triggers placement certainly removes (CR 603.3d) leave before the
-  ordering prompt, so two target-less copies draw (CR 104.4b) and a
-  placeable trigger beside a spent once-each-turn one stacks; granted
-  pending and stacked triggers name their grant's event
-  (`granted_trigger_event`), waiting text is filled with its frame in
-  `describe_effect_execution`; copy docs name activated abilities; a
-  look-and-select's entrants and rest form one inspected group that sampled
-  worlds bind and repin on top (`inspected_groups`). Witnesses checked
-  against the review's reproductions; the Clone witness fails with the
-  repin disabled. Debug: rules_tests 294/294, engine lib 602/602, tla
-  495/495, observability 97/97, d_g appeal, state-hash/search contracts,
-  protocol schema tests. One extension rebuild: pinned pilot zero drift,
-  text observation + learn contract 137/137, public API check; Academy
-  fixture digests refreshed (card programs changed; labels unchanged).
+- Pass 13 (aef0a1e9e, 1a8607e1a, 0a20ddb3a): Elemental Teachings one Shuffle
+  batch; Crashing Wave, Fancy Footwork, Earth Kingdom Soldier, Jet, Appa,
+  Sozin, Appeal to Eirdu, Secret Tunnel act over `ObjectSelector::Targets`;
+  `Retained` carries the asking source; triggers placement certainly removes
+  (CR 603.3d) leave before the order prompt (`placement_removes`); granted
+  triggers named by `granted_trigger_event`; look-and-select entrants and
+  rest form one `inspected_groups` entry. Debug: rules_tests 294/294, engine
+  lib 602/602, tla 495/495, observability 97/97; pinned pilot zero drift,
+  text + learn contract 137/137, public API check; Academy fixture digests
+  refreshed.
 
-All planned passes are built.
+## Concept review 5 (`scratch/concept-review.html`, reviewed `a2cc8f041`, range 4433cd324..0a20ddb3a)
+
+Keeps: completed-action checks, source + printed ability/grant identity,
+`FrameCompletion::Ability` lifetime, kind-7 pending projection, v11 `is_copy`,
+Teachings/Crashing Wave group commits, Sozin recovery. Review 5 rejects two
+pass-13 choices: keeping `ForEachTarget` for Visions/Zimone (questions.md #8)
+and repinning Clone's rank on top (leaks a private rank into search).
+Questions 1–2 unanswered; headless, recommended "yes" taken for both
+(questions.md #9). Reproductions for each finding are in the review.
+
+## Pass 14 (next): one end-to-end pass over review 5
+
+1. **Foggy Swamp Visions** (`managym/cards/src/tla.rs:4340`): one exile
+   batch, token copies from its actual exiled arrivals (copy verb already
+   snapshots all sources, `resolution.rs:2495`), one delayed trigger
+   remembering every created token. Witness: Sol Ring watcher (one creature on
+   battlefield + creature card in graveyard) leaves opponent at 20, one
+   end-step trigger. Test one target illegal at resolution, countered
+   sacrifice trigger leaves all tokens, successful simultaneous sacrifice.
+2. **Zimone** (`zimone_paradox_sculptor`): one CounterChange batch, each
+   proposal from its own recipient's pre-action counters; keep
+   `PutCountersFrom`'s independent source for copying another object's
+   counters. Witness: page-counter sum watcher 2→4 gains no life; test
+   different kinds/amounts on two recipients (CR 608.2f, 701.10e).
+3. **Mana tap cost boundary**: `mana.rs::produce_tap` checks state triggers
+   after its tap cost like `complete_mana_upfront`, before
+   `add_produced_mana`. Witness: Forest tapped with floats on; "tapped land
+   and no unspent mana" watcher fires. Cover fixed and chosen output,
+   automatic and deliberate payment, restricted spends, receipt units. Move
+   the orphaned `mana_origin` doc line back to its function.
+4. **Placement viability per group**: the `flush_triggers` precheck ran for
+   the empty active-player group, then the inner loop published the other
+   seat's order prompt (32 Commands, still OrderTriggers). Derive forced
+   removal for the group actually prompted, including modal triggers whose
+   modes all lack targets. Keep choices where an earlier placement could
+   supply a target, declining is legal or a mode is placeable; keep the
+   spent once-each-turn control. No Command limit (CR 603.3b/d, 700.2a,
+   104.4b).
+5. **Clone rank sampling**: replace the pass-13 repin. Compute the inspected
+   group once (`inspection_slots` and `hidden_commitments` both build
+   `inspected_groups`; `rebind_commitments` writes root order back) and bind
+   unknown ranks from viewer constraints and the seed; keep public entrant,
+   top-two membership and independently known positions; exact snapshots keep
+   original order. Change `cr_603_8_the_rest_stay_on_top_until_the_entry_choices_finish`
+   to compare paired roots (Clone first/second, equal seat-1 observation)
+   across seeds, plus a viewer who knows the top card.
+6. **Predicate source through capture**: `selection_sampling.rs::capture_bindings`
+   panics "source-relative predicate needs a source" for a namesake
+   `SelectCards` + `Remember { Selected }`; `ObjectBinding` drops the
+   `Retained` source and `hidden_commitments` passes `None`. Carry the source
+   or resolved comparison into the captured constraint; test namesake and
+   excluded namesake through delayed capture, departed source, exact restore
+   and an opponent's sampled continuation.
+
+Then: one extension rebuild, pinned pilot (card programs change: record or
+confirm drift), refresh Academy fixtures, debug rules_tests + tla/observability
+roots. Teaches whether per-instruction batching closes the last target-loop
+gap and whether sampling honours viewer evidence.
 
 ## Deferred findings
 
-- Paired base/branch state-check measurement on identical states, adding a
-  large graveyard with no state source and one eligible graveyard source
-  (review 3; separate outcome; CI Engine Budget gates >10%).
+- Paired base/branch state-check measurement on identical board and
+  graveyard shapes (zero or one eligible graveyard source, plus fixed mana
+  activations), paired samples with dispersion and checked outcomes (reviews
+  3 and 5; separate outcome; CI Engine Budget gates >10%). Review 5: the
+  recorded 2.2× compares different boards; a positive prefilter can evaluate
+  the state predicate twice. Not grounds for a shared mutable cache or new
+  observation capacity.
 
 ## Checks left to CI
 

@@ -133,3 +133,16 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
    card); every other per-target program now acts once over its targets.
    Reversible.
 
+
+9. **Concept review 5 questions 1–2 (2026-12-02, at `a2cc8f041`)**
+   unanswered; recommended "yes" taken for both, reversing #8's Visions and
+   Zimone exceptions and pass 13's Clone repin: each printed instruction
+   finishes across all its subjects and its result feeds the next
+   (Visions: exile together, copy together, one delayed sacrifice; Zimone:
+   one counter batch from each recipient's own pre-action counters); a
+   sampled inspection fixes only positions the viewer's evidence justifies
+   (public entrant and inspection size constrain the deal; unknown ranks
+   are sampled; exact replay keeps original order). Card-program changes
+   move catalog identity: check pinned pilot, refresh current fixtures, keep
+   historical receipts. Alternative passed over: per-target loops, which
+   publish intermediate states other abilities can see.
