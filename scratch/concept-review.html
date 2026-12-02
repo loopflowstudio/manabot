@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>What does a token’s name tell the player?</title>
+<title>Can a player tell whose ability will resolve?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,193 +848,149 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>What does a token’s name tell the player?</h1>
-<p>I reviewed token creation, copying, and the Academy views that use the resulting name to explain a decision. The rules name is correct across the catalog. The biggest mismatch appears when an opponent’s Clone copies a token. The board correctly shows the copied name, then the deck tracker claims the opponent showed a deck card with that name.</p>
-<p>MTG-612 at <code>263184924</code>, against <code>4433cd324</code> on origin/main.</p>
+<h1>Can a player tell whose ability will resolve?</h1>
+<p>I reviewed a token’s name from creation to the decision to respond to its ability, including what Academy can reconstruct at a recorded stop. The engine gets the name right. The largest mismatch is at priority. When the opponent sacrifices a Food Token, the responding player gets a button that reads <samp>Resolve You gain 3 life</samp>. Passing gives the opponent the life.</p>
+<p>MTG-612 at <code>1d46c5a86</code>, reviewed against <code>4433cd324</code>, the current origin/main.</p>
 
-<h2>Cast Clone with decklists closed</h2>
-<p>At first-main priority on seed 23, start both players with 20 Islands and 20 Clones. Use journaled edits to put four Islands and a Beast token with trample on the acting player’s battlefield. Cast Clone and copy the Beast. Inspect the game from the other seat, then restore the snapshot from replay JSON. Repeat with the named Ajani’s Pridemate token.</p>
-<table><thead><tr><th>What the opponent copied</th><th>Board shows</th><th>Closed tracker counts</th><th>Native deck evidence, live and restored</th></tr></thead><tbody>
-<tr><td>4/4 Beast with trample</td><td>Beast Token</td><td>1 Beast Token, 4 Island</td><td>1 Clone, 4 Island</td></tr>
-<tr><td>Ajani’s Pridemate</td><td>Ajani’s Pridemate</td><td>1 Ajani’s Pridemate, 4 Island</td><td>1 Clone, 4 Island</td></tr>
-</tbody></table>
-<p>The second case matters because the wrong answer looks plausible. Academy can fetch the {1}{W} Pridemate deck card and display its face beside a deck-tracker row for a printing the opponent never played.</p>
+<h2>Sacrifice a Food Token, then reconnect</h2>
+<p>Start a closed-deck game at seed 23 with 40 Plains per seat. At first-main priority, use journaled edits to put two Plains, a Food Token and an Ajani’s Pridemate token under seat 0’s control. Activate Food, pay and pass to seat 1. Food has left the battlefield. Its ability is still on the stack. A fresh restore from replay JSON produces the same viewer projection as the live position.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>Count the battlefield label</h3>
-<p><code>buildOpponentTracker</code> discards token permanents and reads the name on everything else. Clone passes that test because the physical permanent is a card. The face request then treats that effective name as a deck entry.</p>
-<div class="lf-codeblock" data-path="academy/ui/src/lib/board/deck-tracker.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/deck-tracker.ts:247-263</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>  const seenCounts = new Map&lt;string, number&gt;();</td></tr>
-<tr class="lf-code-row" data-line="248"><td class="lf-ln lf-ln-single">248</td><td>  const add = (name: string | null | undefined): void =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="249"><td class="lf-ln lf-ln-single">249</td><td>    if (!name) return;</td></tr>
-<tr class="lf-code-row" data-line="250"><td class="lf-ln lf-ln-single">250</td><td>    seenCounts.set(name, (seenCounts.get(name) ?? 0) + 1);</td></tr>
-<tr class="lf-code-row" data-line="251"><td class="lf-ln lf-ln-single">251</td><td>  };</td></tr>
-<tr class="lf-code-row" data-line="252"><td class="lf-ln lf-ln-single">252</td><td>  for (const perm of opponent.battlefield) {</td></tr>
-<tr class="lf-code-row" data-line="253"><td class="lf-ln lf-ln-single">253</td><td>    if (!perm.is_token) add(perm.name);</td></tr>
-<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td>  }</td></tr>
-<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>  for (const card of opponent.graveyard) add(card.name);</td></tr>
-<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>  for (const card of opponent.exile) add(card.name);</td></tr>
-<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>  for (const card of opponent.hand) add(card.name);</td></tr>
-<tr class="lf-code-row" data-line="258"><td class="lf-ln lf-ln-single">258</td><td>  for (const item of opponent.stack) add(item.name);</td></tr>
-<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td></td></tr>
-<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>  const rows: TrackerRow[] = [];</td></tr>
-<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>  let totalSeen = 0;</td></tr>
-<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>  for (const [name, seen] of seenCounts.entries()) {</td></tr>
-<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>    totalSeen += seen;</td></tr>
+    <h3>What seat 1 reads today</h3>
+<p><samp>You gain 3 life is on the stack. Respond, or Space to let it resolve</samp></p>
+<p><code>StackEntryView.label</code> carries rules text from the ability controller’s perspective. The Rail shows the controller under the row. The priority prompt and its accessible button use that text as the name of the thing seat 1 can respond to.</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/prompt.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/prompt.ts:35-42</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -36,7 +36,7 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="36" data-line="36"><td class="lf-ln lf-ln-old">36</td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign"> </td><td>  const context = frame.projection.decision_context;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="37" data-line="37"><td class="lf-ln lf-ln-old">37</td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign"> </td><td>  const creature = askedCreature(frame, view);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="38" data-line="38"><td class="lf-ln lf-ln-old">38</td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign"> </td><td>  const source = context?.source?.label ?? null;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="39"><td class="lf-ln lf-ln-old">39</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>  const top = view.stack[0] ? stackName(view.stack[0].entry) : null;</td></tr>
+<tr class="lf-add lf-code-row" data-line="39"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign">+</td><td>  const top = view.stack[0] ? stackName(view.stack[0]) : null;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="40" data-line="40"><td class="lf-ln lf-ln-old">40</td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign"> </td><td>  switch (frame.action_space) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="41" data-line="41"><td class="lf-ln lf-ln-old">41</td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign"> </td><td>    case &#39;PRIORITY&#39;:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="42" data-line="42"><td class="lf-ln lf-ln-old">42</td><td class="lf-ln lf-ln-new">42</td><td class="lf-sign"> </td><td>      if (top) return `${top} is on the stack. Respond, or ${keys ? &#39;Space to &#39; : &#39;&#39;}let it resolve`;</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="academy/ui/src/lib/board/deck-tracker.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/deck-tracker.ts:298-305</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -304,6 +298,8 @@ export async function loadTrackerCardFaces(names: readonly string[]): Promise&lt;Re</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="304" data-line="298"><td class="lf-ln lf-ln-old">304</td><td class="lf-ln lf-ln-new">298</td><td class="lf-sign"> </td><td>    try {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="305" data-line="299"><td class="lf-ln lf-ln-old">305</td><td class="lf-ln lf-ln-new">299</td><td class="lf-sign"> </td><td>      const params = new URLSearchParams();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="306" data-line="300"><td class="lf-ln lf-ln-old">306</td><td class="lf-ln lf-ln-new">300</td><td class="lf-sign"> </td><td>      for (const name of missing.slice(0, 256)) params.append(&#39;names&#39;, name);</td></tr>
-<tr class="lf-add lf-code-row" data-line="301"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">301</td><td class="lf-sign">+</td><td>      // Deck entries are cards; a token sharing a card&#39;s name never answers.</td></tr>
-<tr class="lf-add lf-code-row" data-line="302"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">302</td><td class="lf-sign">+</td><td>      params.set(&#39;of&#39;, &#39;card&#39;);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="307" data-line="303"><td class="lf-ln lf-ln-old">307</td><td class="lf-ln lf-ln-new">303</td><td class="lf-sign"> </td><td>      const response = await fetch(`/api/card-faces?${params.toString()}`);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="308" data-line="304"><td class="lf-ln lf-ln-old">308</td><td class="lf-ln lf-ln-new">304</td><td class="lf-sign"> </td><td>      if (response.ok) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="309" data-line="305"><td class="lf-ln lf-ln-old">309</td><td class="lf-ln lf-ln-new">305</td><td class="lf-sign"> </td><td>        const fetched = (await response.json()) as Record&lt;string, TrackerCardFace&gt;;</td></tr>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/prompt.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/prompt.ts:203-206</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="203"><td class="lf-ln lf-ln-single">203</td><td>  const top = view.stack[0] ? stackName(view.stack[0]) : null;</td></tr>
+<tr class="lf-code-row" data-line="204"><td class="lf-ln lf-ln-single">204</td><td>  // A card name is never cut: when it does not fit beside the verb, the</td></tr>
+<tr class="lf-code-row" data-line="205"><td class="lf-ln lf-ln-single">205</td><td>  // button says the verb and the prompt line above names what resolves.</td></tr>
+<tr class="lf-code-row" data-line="206"><td class="lf-ln lf-ln-single">206</td><td>  if (top) return { text: `Resolve ${top}`.length &lt;= PRIMARY_CHARS ? `Resolve ${top}` : &#39;Resolve&#39;, description: `${offer}: let ${top} resolve` };</td></tr>
 </tbody></table></div></div>
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>Count what the viewer learned about the deck</h3>
-<p>Keep the copied name on the board. Derive the closed tracker’s visible-card counts where managym can identify the physical cards and check what this viewer saw. The native deck-evidence reader already distinguishes them. Preserve the panel’s current time horizon by selecting the components visible at that stop. The full known-deck report can also contain cards seen earlier.</p>
-<div class="lf-codeblock" data-path="managym/src/known_decklist/tests.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/known_decklist/tests.rs:701-708</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="701"><td class="lf-ln lf-ln-single">701</td><td>    game.run_frame(frame);</td></tr>
-<tr class="lf-code-row" data-line="702"><td class="lf-ln lf-ln-single">702</td><td>    game.tick().unwrap();</td></tr>
-<tr class="lf-code-row" data-line="703"><td class="lf-ln lf-ln-single">703</td><td>    choose(&amp;mut game, |act| matches!(act, Action::ChooseTarget { .. }));</td></tr>
-<tr class="lf-code-row" data-line="704"><td class="lf-ln lf-ln-single">704</td><td>    let object = game.state.object_of(card);</td></tr>
-<tr class="lf-code-row" data-line="705"><td class="lf-ln lf-ln-single">705</td><td>    assert!(game.state[object].name.is_empty());</td></tr>
-<tr class="lf-code-row" data-line="706"><td class="lf-ln lf-ln-single">706</td><td>    assert!(!game.state[object].is_face_down());</td></tr>
-<tr class="lf-code-row" data-line="707"><td class="lf-ln lf-ln-single">707</td><td>    assert_eq!(main(&amp;game), counts(&amp;[(&quot;Clone&quot;, 1)]));</td></tr>
-<tr class="lf-code-row" data-line="708"><td class="lf-ln lf-ln-single">708</td><td>}</td></tr>
+    <h3>What seat 1 needs to decide</h3>
+<p><samp>Your opponent’s activated ability is on the stack.</samp> Keep <samp>You gain 3 life</samp> as quoted ability text under its controller. The action can say <samp>Pass priority</samp>. The responding player can pass even when a later response prevents the ability from resolving.</p>
+<p>This wording needs the entry’s kind, its controller and the viewing seat. All three survive reconnect. It also works for a sacrificed source. Trying to conjugate every occurrence of “you” in Magic rules text would require understanding costs, targets and quotations.</p>
+<div class="lf-codeblock" data-path="managym/src/experience.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/experience.rs:736-753</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="736"><td class="lf-ln lf-ln-single">736</td><td>pub struct StackEntryView {</td></tr>
+<tr class="lf-code-row" data-line="737"><td class="lf-ln lf-ln-single">737</td><td>    #[serde(default, skip_serializing_if = &quot;crate::state::is_zero&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="738"><td class="lf-ln lf-ln-single">738</td><td>    pub mana_spent: u32,</td></tr>
+<tr class="lf-code-row" data-line="739"><td class="lf-ln lf-ln-single">739</td><td>    #[serde(default, skip_serializing_if = &quot;Vec::is_empty&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="740"><td class="lf-ln lf-ln-single">740</td><td>    pub combat_damage_to_players: Vec&lt;u8&gt;,</td></tr>
+<tr class="lf-code-row" data-line="741"><td class="lf-ln lf-ln-single">741</td><td>    #[serde(default, skip_serializing_if = &quot;crate::state::is_zero&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="742"><td class="lf-ln lf-ln-single">742</td><td>    pub ability_resolutions: u32,</td></tr>
+<tr class="lf-code-row" data-line="743"><td class="lf-ln lf-ln-single">743</td><td>    pub id: u64,</td></tr>
+<tr class="lf-code-row" data-line="744"><td class="lf-ln lf-ln-single">744</td><td>    pub kind: String,</td></tr>
+<tr class="lf-code-row" data-line="745"><td class="lf-ln lf-ln-single">745</td><td>    pub controller: u8,</td></tr>
+<tr class="lf-code-row" data-line="746"><td class="lf-ln lf-ln-single">746</td><td>    pub label: String,</td></tr>
+<tr class="lf-code-row" data-line="747"><td class="lf-ln lf-ln-single">747</td><td>    /// A spell&#39;s object id: the `id` of its card in the owner&#39;s `stack` list.</td></tr>
+<tr class="lf-code-row" data-line="748"><td class="lf-ln lf-ln-single">748</td><td>    /// Omitted for abilities and in frames recorded before it was carried.</td></tr>
+<tr class="lf-code-row" data-line="749"><td class="lf-ln lf-ln-single">749</td><td>    #[serde(default, skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="750"><td class="lf-ln lf-ln-single">750</td><td>    pub object_id: Option&lt;u32&gt;,</td></tr>
+<tr class="lf-code-row" data-line="751"><td class="lf-ln lf-ln-single">751</td><td>    #[serde(default, skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="752"><td class="lf-ln lf-ln-single">752</td><td>    pub source_permanent: Option&lt;u32&gt;,</td></tr>
+<tr class="lf-code-row" data-line="753"><td class="lf-ln lf-ln-single">753</td><td>    #[serde(default, skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
 </tbody></table></div></div>
-<p>For older frames, a visible copy with unknown backing can contribute no deck printing. Proving a card’s name at a later stop supplies no evidence for an earlier viewer track.</p>
+<p>After both players passed, seat 0 went from 20 to 23 and seat 1 stayed at 20. That is the acceptance check for the prompt from both seats.</p>
   </div>
 </div>
 
 
-<h2>Do the player’s concepts and the code’s concepts line up?</h2>
-<table><thead><tr><th>Player action</th><th>Code that owns it</th><th>Match</th></tr></thead><tbody>
-<tr><td>Create a Dwarf Berserker, create Boo, or copy Cadet</td><td><code>face</code>, <code>named_face</code>, <code>PrintedCharacteristics</code>, <code>CopiableValues</code></td><td>Yes. Dwarven Reinforcements produces Dwarf Berserker Token. Minsc creates Boo, and Rite of Replication copies Cadet’s name. Deriving the default once lets name and subtype change independently afterward. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">CR 111.4 and 707.2</a></td></tr>
-<tr><td>Choose which replacement applies first</td><td><code>ProposedEvent::CreateTokens</code>, <code>EventBinding::Created</code>, <code>DecisionContextView.pending</code></td><td>No. The paused event knows that Suki’s Allies will attack. The sentence is only told whether a defender has already been chosen.</td></tr>
-<tr><td>Inspect a Beast on the board or focus a creation in history</td><td>Viewer projection, <code>Segment.subjects</code>, <code>subjectInspection</code></td><td>Yes for a matching subject at the shown stop. A grouped creation with conflicting text or a departed Beast falls back to the name. A label-only recording can still open.</td></tr>
-<tr><td>Inspect a spell or the source of a triggered ability</td><td><code>StackObject</code>, <code>StackEntryView</code>, <code>stackItems</code>, Rail focus</td><td>No. Presentation labels can describe an effect or name several spells. Both uses break a join on name.</td></tr>
-<tr><td>Read the opponent’s visible deck cards</td><td>Native deck evidence and <code>buildOpponentTracker</code></td><td>No. The browser constructs a second account of the opponent’s cards from effective names.</td></tr>
-<tr><td>Open an old pilot or look up a retained token label</td><td>Native rename records, checkpoint rebinding, <code>name_match</code>, immutable pack manifests</td><td>Yes. A writer’s existing row takes precedence. The rename ledger seeds a missing name-text row. Faces, art and credits resolve through one definition-to-printing index. Old “Ally” can still resolve with its recorded spelling.</td></tr>
+<h2>Do the players’ concepts and the code’s concepts line up?</h2>
+<table><thead><tr><th>What the player knows or does</th><th>Where it lives</th><th>Match</th></tr></thead><tbody>
+<tr><td>Create a Dwarf Berserker, create Boo, copy Cadet</td><td><code>face</code>, <code>named_face</code>, <code>CopiableValues</code></td><td>Yes. Dwarven Reinforcements creates Dwarf Berserker Tokens. Minsc specifies Boo. Rite of Replication copies Cadet’s name. The default is derived at catalog construction. Later subtype changes and copy exceptions act on separate characteristics.</td></tr>
+<tr><td>Choose which token replacement applies first</td><td><code>ProposedEvent::CreateTokens</code>, <code>EventBinding::Created</code>, <code>ZoneEntry</code></td><td>Yes. At replacement order, both Suki’s Ally and Fire Navy Trebuchet’s Ballistic Boulder are described as tapped and attacking. Their defenders can be chosen at entry.</td></tr>
+<tr><td>Recognize a token by its recorded name and inspect its face</td><td><code>Segment.subjects</code>, <code>subjectInspection</code>, <code>name_match</code>, printing ID</td><td>Yes within the recorded evidence. “Beast Token” applies to several faces. A name-only link can show shared fields. A known historical “Ally” can resolve to its printing while retaining the recorded spelling.</td></tr>
+<tr><td>Respond to another player’s ability</td><td><code>StackEntryView.controller</code>, <code>stackName</code>, <code>promptLine</code>, <code>primaryLabel</code></td><td>No. The priority controls put controller-relative rules text in a sentence addressed to the other seat.</td></tr>
+<tr><td>Inspect the public source of an activation</td><td><code>StackItem.source</code>, <code>stackSubjectName</code></td><td>No. Academy looks only on the battlefield. Unearth and Reassembling Skeleton can have an exact source still visible in the graveyard.</td></tr>
+<tr><td>Point Counterspell at either of two Opts</td><td>Stack entry ID, viewer-visible <code>object_id</code>, native offer and Command</td><td>Yes in new frames. The two Opt rows carried distinct target offers. Submitting each on its own restored fork targeted stack entry 129 or 128 as selected.</td></tr>
+<tr><td>Reopen a recording with one spell on the stack</td><td><code>spellCard</code> and the fallback loop in <code>stackItems</code></td><td>No for older frames with annotated labels. A legal single Biogenic Upgrade produces two rows.</td></tr>
+<tr><td>Read the opponent’s visible deck cards</td><td><code>buildOpponentTracker</code> and native physical-card evidence</td><td>No. A Clone can be counted under the token name it copied. This needs a separate change to the closed tracker’s evidence.</td></tr>
+<tr><td>Load a pilot trained on the previous catalog</td><td>Native rename records and <code>rebind_program_tokens</code></td><td>Yes. The old subtype text can retain its learned row while seeding the new token-name text. Saved programs retain their bindings.</td></tr>
 </tbody></table>
+<p>The catalog has 55 derived names and nine specified or copied names. The official examples distinguish Dwarf Berserker Token, Boo and a copy. Heartwood is a predefined artifact subtype and empower Jace specifies a planeswalker subtype. Both receive the default name. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 111.4, 111.10x, 701.71a and 707.2</a>.</p>
 
-<p>Names derive at catalog construction for 55 of 64 token definitions. Nine carry specified or copied names. Search branches share the printed characteristics. Joining stack entries and looking up faces belong in the viewer projection and Academy. A deck-evidence read should run when its result is needed for the viewer. A scan of every hidden deck for each policy row would add work to a different path.</p>
-<p>I rebuilt the CPython 3.13 extension and checked the changed card tests in debug, directed rules, conformance and scenarios, the pinned pilot, learned-row binding, LLM observation coverage, Academy fixture/schema parity, and the public API snapshot. I also passed restored native frames through the actual TypeScript board and tracker functions. These were deterministic counterexamples. Browser gestures and throughput were outside those measurements.</p>
+<h2>Evidence from restored positions</h2>
+<ul>
+<li><strong>Creation.</strong> Attack with Suki, or attack with Gray Ogre beside Fire Navy Trebuchet. Control two Doubling Seasons in both games. After restoring at replacement order, choosing either replacement first yielded four tapped attackers. Their names were <samp>Ally Token</samp> and <samp>Ballistic Boulder</samp> respectively.</li>
+<li><strong>Independent spell choices.</strong> Give both seats Islands, Opts and Counterspells. Cast Opt, respond with the other seat’s Opt, then announce Counterspell. Academy placed the top offer on card 99, entry 129, and the lower offer on card 22, entry 128. Each fork’s resulting Counterspell recorded the matching stack target. In an older-format projection the two Opts remain two entries and the retained offers remain available separately.</li>
+<li><strong>Historical recovery.</strong> Cast Biogenic Upgrade and assign two counters to Gray Ogre and one to Hill Giant. The restored frame pairs entry 122 with card 2. Remove only its optional <code>object_id</code> to exercise the previous wire shape. The same board code now shows entry 122 with the division text and synthetic entry −3 named Biogenic Upgrade. There was only one spell.</li>
+</ul>
+<p>The checks used a rebuilt CPython 3.13 extension, directed debug Rust card, rules, scenario and conformance suites, the pinned pilot, LLM observations, Academy fixture and schema checks, and the public API snapshot. The Chromium Precision test exercised Treasure payment, reload and duplicate Command recovery. The other interaction witnesses used native games and Academy’s projection and TypeScript functions. These are deterministic examples. Throughput belongs to the later performance step.</p>
+<p>Names belong to shared definitions. Restore reconstructs the same catalog and paused event. The optional spell ID comes from the viewer’s existing observation. A board can index its visible objects once per frame, so fixing inspection needs no shared mutable cache, native policy-row scan or new search state. Forge also keeps a spell ability’s host and stack description separate, and a token’s name and image key separate. Those distinctions fit the existing viewer projection. <a href="https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/spellability/SpellAbility.java">Forge SpellAbility</a> · <a href="https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/card/token/TokenInfo.java">Forge TokenInfo</a>.</p>
 
 <h2>Findings</h2>
 <ol>
-<li><p><strong>This work · Count the proven deck card.</strong> Use both Clone positions above in <code>deck-tracker.ts::buildOpponentTracker</code> and at the viewer-projection boundary. Replace the effective-name tally for copies with counts from visible physical-card evidence. Include a face-down object with unknown backing and a spell copy with no physical card. Keep the old-frame fallback conservative and keep spectator information out of these counts.</p></li>
-
-<li><p><strong>This work · Preserve the card belonging to each stacked spell.</strong> On seed 23 give each player 20 Opts and 20 Islands. Move one Island from each library into play, cast Opt and respond with the other player’s Opt. Native stack entries 85 and 84 refer to cards 73 and 23, respectively. On the same live and restored frames, <code>boardView</code> pairs 85 with 23 and 84 with 73. <code>stackItems</code> concatenates the two seats’ spell cards and takes the first unused matching name. That card also supplies its object-anchored offers to the row.</p>
-<p>Carry the spell’s viewer-visible <code>object_id</code> from <code>decision_surface_view</code> into an optional Academy stack-entry field, then join by ID. Keep the native stack ID for stack-target offers. For older frames, use only unambiguous associations and retain the original stack entries and legal offers. Also exercise Biogenic Upgrade with divided counters. Its label includes target shares, so even a single spell need not equal its printed name. Check both the selected row and the Command’s actual target.</p>
-<div class="lf-codeblock" data-path="academy/ui/src/lib/board/view.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/view.ts:291-311</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="291"><td class="lf-ln lf-ln-single">291</td><td>function stackItems(frame: ExperienceFrame, offersAt: (anchor: Anchor) =&gt; PlacedOffer[]): StackItem[] {</td></tr>
-<tr class="lf-code-row" data-line="292"><td class="lf-ln lf-ln-single">292</td><td>  const cards = [...frame.projection.agent.stack, ...frame.projection.opponent.stack];</td></tr>
-<tr class="lf-code-row" data-line="293"><td class="lf-ln lf-ln-single">293</td><td>  const used = new Set&lt;number&gt;();</td></tr>
-<tr class="lf-code-row" data-line="294"><td class="lf-ln lf-ln-single">294</td><td>  // `projection.stack_objects` is already top-first (managym observation.rs iterates stack_objects.rev()).</td></tr>
-<tr class="lf-code-row" data-line="295"><td class="lf-ln lf-ln-single">295</td><td>  const entries = frame.projection.stack_objects ?? [];</td></tr>
-<tr class="lf-code-row" data-line="296"><td class="lf-ln lf-ln-single">296</td><td>  const items: StackItem[] = entries.map(entry =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="297"><td class="lf-ln lf-ln-single">297</td><td>    const card = entry.kind === &#39;spell&#39;</td></tr>
-<tr class="lf-code-row" data-line="298"><td class="lf-ln lf-ln-single">298</td><td>      ? cards.find(candidate =&gt; !used.has(candidate.id) &amp;&amp; candidate.name === entry.label) ?? null</td></tr>
-<tr class="lf-code-row" data-line="299"><td class="lf-ln lf-ln-single">299</td><td>      : null;</td></tr>
-<tr class="lf-code-row" data-line="300"><td class="lf-ln lf-ln-single">300</td><td>    if (card) used.add(card.id);</td></tr>
-<tr class="lf-code-row" data-line="301"><td class="lf-ln lf-ln-single">301</td><td>    const offers = [...offersAt({ kind: &#39;stack&#39;, id: entry.id }), ...(card ? offersAt({ kind: &#39;object&#39;, id: card.id }) : [])];</td></tr>
-<tr class="lf-code-row" data-line="302"><td class="lf-ln lf-ln-single">302</td><td>    return { entry, card, offers };</td></tr>
-<tr class="lf-code-row" data-line="303"><td class="lf-ln lf-ln-single">303</td><td>  });</td></tr>
-<tr class="lf-code-row" data-line="304"><td class="lf-ln lf-ln-single">304</td><td>  // Spells the projection lists without a stack entry (historical frames).</td></tr>
-<tr class="lf-code-row" data-line="305"><td class="lf-ln lf-ln-single">305</td><td>  const fallbackSpells: StackItem[] = [];</td></tr>
-<tr class="lf-code-row" data-line="306"><td class="lf-ln lf-ln-single">306</td><td>  for (const card of cards) {</td></tr>
-<tr class="lf-code-row" data-line="307"><td class="lf-ln lf-ln-single">307</td><td>    if (used.has(card.id)) continue;</td></tr>
-<tr class="lf-code-row" data-line="308"><td class="lf-ln lf-ln-single">308</td><td>    fallbackSpells.push({ entry: { id: -card.id - 1, kind: &#39;spell&#39;, controller: card.owner_id, label: card.name }, card,</td></tr>
-<tr class="lf-code-row" data-line="309"><td class="lf-ln lf-ln-single">309</td><td>      offers: offersAt({ kind: &#39;object&#39;, id: card.id }) });</td></tr>
-<tr class="lf-code-row" data-line="310"><td class="lf-ln lf-ln-single">310</td><td>  }</td></tr>
-<tr class="lf-code-row" data-line="311"><td class="lf-ln lf-ln-single">311</td><td>  if (fallbackSpells.length) items.push(...fallbackSpells.reverse());</td></tr>
+<li><p><strong>Fix here · Give the priority prompt a viewer-relative subject.</strong> Use the Food position above in <code>promptLine</code> and <code>primaryLabel</code>. A spell can use its name. An ability can use its kind and controller, with its text attributed on the row. Check visible wording and the accessible label from both seats, including after the source leaves. Preserve the pass-priority Command.</p></li>
+<li><p><strong>Fix here · Resolve the ability’s visible source in its actual zone.</strong> With seed 23 and 15 Reassembling Skeletons and 25 Swamps per deck, move one Skeleton from the library to the battlefield and then to the graveyard. Activate it using two Swamps. The restored projection has graveyard card 16 and entry 85 naming source 16. <code>stackSubjectName</code> returns null. Cityscape Leveler reproduces this with eight Swamps, graveyard card 16 and entry 91. Both sources are still there while their abilities wait.</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/view.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/view.ts:308-320</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -287,41 +291,54 @@ function alignCombatRows(a: SideView, b: SideView): void {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="291" data-line="308"><td class="lf-ln lf-ln-old">291</td><td class="lf-ln lf-ln-new">308</td><td class="lf-sign"> </td><td>function stackItems(frame: ExperienceFrame, offersAt: (anchor: Anchor) =&gt; PlacedOffer[]): StackItem[] {</td></tr>
+<tr class="lf-add lf-code-row" data-line="309"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">309</td><td class="lf-sign">+</td><td>  const { agent, opponent } = frame.projection;</td></tr>
+<tr class="lf-add lf-code-row" data-line="310"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">310</td><td class="lf-sign">+</td><td>  const cards = [...agent.stack, ...opponent.stack];</td></tr>
+<tr class="lf-add lf-code-row" data-line="311"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">311</td><td class="lf-sign">+</td><td>  const battlefield = [...agent.battlefield, ...opponent.battlefield];</td></tr>
+<tr class="lf-add lf-code-row" data-line="312"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">312</td><td class="lf-sign">+</td><td>  const sourceOf = (entry: StackEntryView): PermanentState | null =&gt; entry.kind === &#39;spell&#39; || entry.source_permanent === undefined</td></tr>
+<tr class="lf-add lf-code-row" data-line="313"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">313</td><td class="lf-sign">+</td><td>    ? null</td></tr>
+<tr class="lf-add lf-code-row" data-line="314"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">314</td><td class="lf-sign">+</td><td>    : battlefield.find(permanent =&gt; permanent.id === entry.source_permanent) ?? null;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="294" data-line="315"><td class="lf-ln lf-ln-old">294</td><td class="lf-ln lf-ln-new">315</td><td class="lf-sign"> </td><td>  // `projection.stack_objects` is already top-first (managym observation.rs iterates stack_objects.rev()).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="295" data-line="316"><td class="lf-ln lf-ln-old">295</td><td class="lf-ln lf-ln-new">316</td><td class="lf-sign"> </td><td>  const entries = frame.projection.stack_objects ?? [];</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="296" data-line="317"><td class="lf-ln lf-ln-old">296</td><td class="lf-ln lf-ln-new">317</td><td class="lf-sign"> </td><td>  const items: StackItem[] = entries.map(entry =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="318"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">318</td><td class="lf-sign">+</td><td>    const card = spellCard(entry, entries, cards);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="301" data-line="319"><td class="lf-ln lf-ln-old">301</td><td class="lf-ln lf-ln-new">319</td><td class="lf-sign"> </td><td>    const offers = [...offersAt({ kind: &#39;stack&#39;, id: entry.id }), ...(card ? offersAt({ kind: &#39;object&#39;, id: card.id }) : [])];</td></tr>
+<tr class="lf-add lf-code-row" data-line="320"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">320</td><td class="lf-sign">+</td><td>    return { entry, card, source: sourceOf(entry), offers };</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="308" data-line="329"><td class="lf-ln lf-ln-old">308</td><td class="lf-ln lf-ln-new">329</td><td class="lf-sign"> </td><td>    fallbackSpells.push({ entry: { id: -card.id - 1, kind: &#39;spell&#39;, controller: card.owner_id, label: card.name }, card,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="309"><td class="lf-ln lf-ln-old">309</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>      offers: offersAt({ kind: &#39;object&#39;, id: card.id }) });</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="310" data-line="331"><td class="lf-ln lf-ln-old">310</td><td class="lf-ln lf-ln-new">331</td><td class="lf-sign"> </td><td>  }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="311" data-line="332"><td class="lf-ln lf-ln-old">311</td><td class="lf-ln lf-ln-new">332</td><td class="lf-sign"> </td><td>  if (fallbackSpells.length) items.push(...fallbackSpells.reverse());</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="312" data-line="333"><td class="lf-ln lf-ln-old">312</td><td class="lf-ln lf-ln-new">333</td><td class="lf-sign"> </td><td>  const announced = announcement(frame);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="313" data-line="334"><td class="lf-ln lf-ln-old">313</td><td class="lf-ln lf-ln-new">334</td><td class="lf-sign"> </td><td>  if (announced) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="314" data-line="335"><td class="lf-ln lf-ln-old">314</td><td class="lf-ln lf-ln-new">335</td><td class="lf-sign"> </td><td>    const { source, kind } = announced;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="315" data-line="336"><td class="lf-ln lf-ln-old">315</td><td class="lf-ln lf-ln-new">336</td><td class="lf-sign"> </td><td>    // A spell&#39;s card is drawn here rather than in its zone (hand, graveyard, exile); an ability&#39;s source stays on the battlefield.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="316"><td class="lf-ln lf-ln-old">316</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    const players = [frame.projection.agent, frame.projection.opponent];</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="317" data-line="338"><td class="lf-ln lf-ln-old">317</td><td class="lf-ln lf-ln-new">338</td><td class="lf-sign"> </td><td>    const card = kind === &#39;spell&#39; ? inspectableCards(players).find(candidate =&gt; candidate.id === source.display_id) ?? null : null;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="318"><td class="lf-ln lf-ln-old">318</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    items.unshift({</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="319"><td class="lf-ln lf-ln-old">319</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>      entry: { id: -source.display_id - 1, kind, controller: frame.projection.decision_context!.actor, label: source.label,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="320"><td class="lf-ln lf-ln-old">320</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        ...(kind === &#39;activated_ability&#39; ? { source_permanent: source.display_id } : {}) },</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/experience_projection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/experience_projection.py:125-134</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="125"><td class="lf-ln lf-ln-single">125</td><td>def _serialize_object(card: managym.Card | managym.StackObject) -&gt; dict[str, Any]:</td></tr>
-<tr class="lf-code-row" data-line="126"><td class="lf-ln lf-ln-single">126</td><td>    characteristics = card.characteristics</td></tr>
-<tr class="lf-code-row" data-line="127"><td class="lf-ln lf-ln-single">127</td><td>    assert characteristics is not None</td></tr>
-<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>    details: dict[str, Any] = {}</td></tr>
-<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>    if isinstance(card, managym.StackObject):</td></tr>
-<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>        identity, owner = card.object_id, card.owner_id</td></tr>
-<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>        assert identity is not None and owner is not None</td></tr>
-<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>        definition = card.source_card_registry_key</td></tr>
-<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>        zone = &quot;STACK&quot;</td></tr>
-<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>        announced_x = card.announced_x</td></tr>
+<p>Let the viewer projection identify the exact source if it is still visible at the shown stop. Use one such subject for hover, keyboard focus and thumbnail, including while announcing. Keep the spell card and ability source distinct so that source inspection never relocates a graveyard card or acquires its offers. Check a sacrificed Food, an object that left and returned, and an opponent’s hidden card. Joining the physical card’s numeric ID across zone changes can pick a successor. Publish only evidence the viewer has at this stop. An exported identity cannot be taken back.</p></li>
+<li><p><strong>Fix here · Give the recorded stack one owner for row count and order.</strong> Use the legacy Biogenic Upgrade position above in <code>stackItems</code>. When a recording contains the stack entries, draw those rows in native order. A viewer-safe association may enrich an entry. Render the per-seat spell lists as standalone rows for recordings that only carry those lists. Retain unresolved object-target offers in the tray and recorded list. Test a label with divided shares, two Opts and a cards-only recording. Parsing the English prefix or guessing by controller would tie recovery to presentation wording or fail under control changes.</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/view.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/view.ts:322-332</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="322"><td class="lf-ln lf-ln-single">322</td><td>  // Spells the projection lists without a stack entry (historical frames).</td></tr>
+<tr class="lf-code-row" data-line="323"><td class="lf-ln lf-ln-single">323</td><td>  // A card an entry stands for, joined or not, is never listed twice.</td></tr>
+<tr class="lf-code-row" data-line="324"><td class="lf-ln lf-ln-single">324</td><td>  const used = new Set(items.flatMap(item =&gt; (item.card ? [item.card.id] : [])));</td></tr>
+<tr class="lf-code-row" data-line="325"><td class="lf-ln lf-ln-single">325</td><td>  const entryNames = new Set(entries.filter(entry =&gt; entry.kind === &#39;spell&#39;).map(entry =&gt; entry.label));</td></tr>
+<tr class="lf-code-row" data-line="326"><td class="lf-ln lf-ln-single">326</td><td>  const fallbackSpells: StackItem[] = [];</td></tr>
+<tr class="lf-code-row" data-line="327"><td class="lf-ln lf-ln-single">327</td><td>  for (const card of cards) {</td></tr>
+<tr class="lf-code-row" data-line="328"><td class="lf-ln lf-ln-single">328</td><td>    if (used.has(card.id) || entryNames.has(card.name)) continue;</td></tr>
+<tr class="lf-code-row" data-line="329"><td class="lf-ln lf-ln-single">329</td><td>    fallbackSpells.push({ entry: { id: -card.id - 1, kind: &#39;spell&#39;, controller: card.owner_id, label: card.name }, card,</td></tr>
+<tr class="lf-code-row" data-line="330"><td class="lf-ln lf-ln-single">330</td><td>      source: null, offers: offersAt({ kind: &#39;object&#39;, id: card.id }) });</td></tr>
+<tr class="lf-code-row" data-line="331"><td class="lf-ln lf-ln-single">331</td><td>  }</td></tr>
+<tr class="lf-code-row" data-line="332"><td class="lf-ln lf-ln-single">332</td><td>  if (fallbackSpells.length) items.push(...fallbackSpells.reverse());</td></tr>
 </tbody></table></div></div></li>
-
-<li><p><strong>This work · Inspect the source of an ability by its reference.</strong> At seed 23, create Food Token 83 and Ajani’s Pridemate token 85 with two Plains. Activate Food and pass priority. Food is gone when its ability is on the stack. After life gain, the Pridemate trigger identifies source 85, which is still visible. Replay restores that reference and its rules text. Rail passes the complete trigger sentence to <code>subjectInspection</code>, whose name-equality check returns null for both text and permanent. The thumbnail also asks for art using the sentence. The Food activation exposes the same distinction in the row title. Given “You gain 3 life”, <code>stackName</code> appends a possessive and “ability” to the effect itself.</p>
-<p>Keep the ability description on the row. Resolve the visible source once for keyboard focus, hover and thumbnail. Use the ability description alone when the source has gone. This avoids parsing names from sentences and preserves the stricter name check used for historical links.</p>
-<div class="lf-codeblock" data-path="academy/ui/src/lib/board/Rail.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/Rail.svelte:344-349</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -337,7 +344,7 @@</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="337" data-line="344"><td class="lf-ln lf-ln-old">337</td><td class="lf-ln lf-ln-new">344</td><td class="lf-sign"> </td><td>                data-travel-name={item.card?.name ?? item.entry.label.split(&#39; — &#39;)[0]}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="338" data-line="345"><td class="lf-ln lf-ln-old">338</td><td class="lf-ln lf-ln-new">345</td><td class="lf-sign"> </td><td>                aria-label={`${item.entry.label}${provenance.map(tag =&gt; `, ${tag}`).join(&#39;&#39;)}${targets.length ? `, targeting ${targets.join(&#39; and &#39;)}` : &#39;&#39;}${damageHistory ? `. ${damageHistory}` : &#39;&#39;}, ${mine(item.entry.controller) ? &#39;yours&#39; : opponentName + &quot;&#39;s&quot;}${item.offers.length ? ` — ${item.offers.map(placed =&gt; placed.offer.label).join(&#39;; &#39;)}` : &#39;&#39;}`}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="339" data-line="346"><td class="lf-ln lf-ln-old">339</td><td class="lf-ln lf-ln-new">346</td><td class="lf-sign"> </td><td>                onclick={event =&gt; onstack(item, event.currentTarget)}</td></tr>
-<tr class="lf-add lf-code-row" data-line="347"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">347</td><td class="lf-sign">+</td><td>                {...hover(item.card?.name ?? item.entry.label, stackSubjects(item))}&gt;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="341" data-line="348"><td class="lf-ln lf-ln-old">341</td><td class="lf-ln lf-ln-new">348</td><td class="lf-sign"> </td><td>                &lt;Thumb name={item.card?.name ?? item.entry.label} /&gt;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="342" data-line="349"><td class="lf-ln lf-ln-old">342</td><td class="lf-ln lf-ln-new">349</td><td class="lf-sign"> </td><td>                &lt;span class=&quot;entry-text&quot;&gt;</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="academy/ui/src/lib/board/inspect.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/inspect.ts:147-153</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="147"><td class="lf-ln lf-ln-single">147</td><td>  const found = subjects.map(subject =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="148"><td class="lf-ln lf-ln-single">148</td><td>    if (subject.incarnation !== 0) return null;</td></tr>
-<tr class="lf-code-row" data-line="149"><td class="lf-ln lf-ln-single">149</td><td>    const permanent = permanents.get(subject.entity);</td></tr>
-<tr class="lf-code-row" data-line="150"><td class="lf-ln lf-ln-single">150</td><td>    if (permanent) return permanent.name === name ? { text: permanent.text_box ?? null, permanent: permanent.id, card: null } : null;</td></tr>
-<tr class="lf-code-row" data-line="151"><td class="lf-ln lf-ln-single">151</td><td>    const card = cards.get(subject.entity);</td></tr>
-<tr class="lf-code-row" data-line="152"><td class="lf-ln lf-ln-single">152</td><td>    return card?.name === name ? { text: card.text_box ?? null, permanent: null, card: card.id } : null;</td></tr>
-<tr class="lf-code-row" data-line="153"><td class="lf-ln lf-ln-single">153</td><td>  });</td></tr>
-</tbody></table></div></div></li>
-
-<li><p><strong>This work · Say “attacking” before the defender is chosen.</strong> Attack with Suki, Kyoshi Warrior while controlling two Doubling Seasons. At replacement order the engine reports <samp>Pending: create 1 tapped Ally token.</samp> Restoring the paused game and selecting either order produced four Ally Tokens, each tapped and attacking. Attacking with Gray Ogre beside Fire Navy Trebuchet reproduced the same omission for Ballistic Boulder.</p>
-<p><code>Projection::batch</code> has the creation binding. Pass its attack instruction to <code>pending_tokens_description</code> while it describes the creation. <code>enter_attacking_choice</code> assigns the defender later, on the zone move. Leave that choice at entry. The policy projection already encodes the binding. Use Revenge of the Rats as the tapped-only control. Check the pending sentence as well as the final attackers in each fork.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:2537-2552</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2537"><td class="lf-ln lf-ln-single">2537</td><td>            } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="2538"><td class="lf-ln lf-ln-single">2538</td><td>                let count = self.effect_value(count, frame).max(0);</td></tr>
-<tr class="lf-code-row" data-line="2539"><td class="lf-ln lf-ln-single">2539</td><td>                frame.batch = Some(self.event_batch(</td></tr>
-<tr class="lf-code-row" data-line="2540"><td class="lf-ln lf-ln-single">2540</td><td>                    EventBinding::Created {</td></tr>
-<tr class="lf-code-row" data-line="2541"><td class="lf-ln lf-ln-single">2541</td><td>                        attacking: *tapped_and_attacking,</td></tr>
-<tr class="lf-code-row" data-line="2542"><td class="lf-ln lf-ln-single">2542</td><td>                    },</td></tr>
-<tr class="lf-code-row" data-line="2543"><td class="lf-ln lf-ln-single">2543</td><td>                    [ProposedEvent::CreateTokens {</td></tr>
-<tr class="lf-code-row" data-line="2544"><td class="lf-ln lf-ln-single">2544</td><td>                        definition: Box::new(TokenSource::Registered(token.clone())),</td></tr>
-<tr class="lf-code-row" data-line="2545"><td class="lf-ln lf-ln-single">2545</td><td>                        controller: frame.controller,</td></tr>
-<tr class="lf-code-row" data-line="2546"><td class="lf-ln lf-ln-single">2546</td><td>                        count,</td></tr>
-<tr class="lf-code-row" data-line="2547"><td class="lf-ln lf-ln-single">2547</td><td>                        entry: ZoneEntry {</td></tr>
-<tr class="lf-code-row" data-line="2548"><td class="lf-ln lf-ln-single">2548</td><td>                            tapped: *tapped || *tapped_and_attacking,</td></tr>
-<tr class="lf-code-row" data-line="2549"><td class="lf-ln lf-ln-single">2549</td><td>                            ..Default::default()</td></tr>
-<tr class="lf-code-row" data-line="2550"><td class="lf-ln lf-ln-single">2550</td><td>                        },</td></tr>
-<tr class="lf-code-row" data-line="2551"><td class="lf-ln lf-ln-single">2551</td><td>                    }],</td></tr>
-<tr class="lf-code-row" data-line="2552"><td class="lf-ln lf-ln-single">2552</td><td>                ));</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/agent/effect_execution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/effect_execution.rs:2035-2045</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -2013,6 +2029,43 @@ pub(crate) fn project_decision(</td></tr>
-<tr class="lf-add lf-code-row" data-line="2035"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2035</td><td class="lf-sign">+</td><td>fn pending_tokens_description(count: i32, noun: &amp;str, entry: &amp;ZoneEntry) -&gt; String {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2036"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2036</td><td class="lf-sign">+</td><td>    let plural = count != 1;</td></tr>
-<tr class="lf-add lf-code-row" data-line="2037"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2037</td><td class="lf-sign">+</td><td>    let mut text = format!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="2038"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2038</td><td class="lf-sign">+</td><td>        &quot;create {count} {}{noun}{}&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2039"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2039</td><td class="lf-sign">+</td><td>        if entry.tapped { &quot;tapped &quot; } else { &quot;&quot; },</td></tr>
-<tr class="lf-add lf-code-row" data-line="2040"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2040</td><td class="lf-sign">+</td><td>        if plural { &quot;s&quot; } else { &quot;&quot; },</td></tr>
-<tr class="lf-add lf-code-row" data-line="2041"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2041</td><td class="lf-sign">+</td><td>    );</td></tr>
-<tr class="lf-add lf-code-row" data-line="2042"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2042</td><td class="lf-sign">+</td><td>    if entry.attack_target.is_some() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2043"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2043</td><td class="lf-sign">+</td><td>        text.push_str(&quot; attacking&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2044"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2044</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2045"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2045</td><td class="lf-sign">+</td><td>    let counters: Vec&lt;String&gt; = entry</td></tr>
-</tbody></table></div></div></li>
+<li><p><strong>Cleanup here · Remove unrelated formatting hunks.</strong> Compare <code>agent/heuristic/choices.rs::shared_mana_tap</code>, <code>flow/mana/autotapper.rs::authority</code>, <code>agent/env.rs</code> and <code>python/vector_env_bindings.rs</code> against the base. The call wrapping and indentation edits there can drop out of this rules change.</p></li>
 </ol>
-
-<p><strong>Separate outcome · Retry a failed face lookup after reconnect.</strong> With <code>cardFace('Ally Token')</code>, make the first fetch fail, restore connectivity, and inspect again. The client made one request in total and still returned null. A successful lookup with an absent name and a transport failure share a permanent cache entry. <code>card-faces.svelte.ts::load</code> can retain definitive misses and retry failed batches on subsequent demand with a bounded delay. This also affects ordinary cards on main.</p>
-<p><strong>Separate outcome · Exact art for a historical namesake.</strong> A unique printing for a particular Beast needs a stable reference to the face this viewer was authorized to see at this stop. A name-only recording supports the common face fields. Copy exceptions and face-down objects make a raw backing ID unsafe to export. Disclosure in an exported recording is irreversible. Forge likewise keeps a token’s name and image key as separate values. <a href="https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/card/token/TokenInfo.java">Forge TokenInfo</a></p>
+<p><strong>Separate outcome · Count physical deck evidence.</strong> The previous review reproduced an opponent’s Clone copying a 4/4 Beast or Ajani’s Pridemate. The board label is correct in both positions. The closed tracker counts one Beast Token or one Pridemate, while native deck evidence counts one Clone. Derive the count from physical cards visible at the selected stop in <code>deck-tracker.ts::buildOpponentTracker</code>. Unknown backing contributes no printing.</p>
+<p><strong>Separate outcome · Recover face lookups after transport failure.</strong> Fail the first fetch for Ally Token, reconnect and inspect again. <code>card-faces.svelte.ts::load</code> caches the failure as a miss. Retry failures on subsequent demand with bounded delay. Retain successful, definitive misses.</p>
+<p><strong>Separate outcome · Preserve exact historical faces where authorized.</strong> Inspect one of the three Beast Token definitions in an old name-only recording. Exact art requires a stable reference to the shown face in that catalog for that viewer. A representative printing can assign false abilities or art credit. Keep common fields for older recordings and account for copy exceptions and face-down objects before persisting such a reference.</p>
 
 <h2>Questions</h2>
-<div data-question="q1" data-label="1. Closed deck tracker"><p>1. Should the closed tracker count only cards visible at the selected stop? I recommend preserving that contract. Showing every printing learned so far could use the full native known-deck report, but would change the meaning of “visible cards” after a shuffle.</p><textarea></textarea></div>
-<div data-question="q2" data-label="2. Stack recordings"><p>2. Should new Academy frames carry the optional public card ID for a stacked spell? I recommend it. Guessing from the controller and printed name still fails for spell copies and control changes. Keep historical frames readable when the link is absent.</p><textarea></textarea></div>
+<div data-question="q1" data-label="1. Passing priority"><p>1. Should the button use “Pass priority” for an ability while the prompt names its controller and the row quotes its effect? I recommend that wording because it describes the action the Command commits.</p><textarea></textarea></div>
+<div data-question="q2" data-label="2. Historical stack rows"><p>2. Should a recorded stack-entry list own its rows even where an old record cannot associate a spell card? I recommend one row per entry, with independent access to every recorded offer. That preserves the order of resolution and the number of spells the player saw.</p><textarea></textarea></div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-612"},"directory":"/Users/jack/src/manabot.mtg-612-derive-unnamed-token","base":"origin/main","head":"263184924","path":"scratch/concept-review.html","build_id":"f95c246b007a07a9","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-612"},"directory":"/Users/jack/src/manabot.mtg-612-derive-unnamed-token","base":"4433cd324","head":"1d46c5a86","path":"scratch/concept-review.html","build_id":"19f4ab058b1de3a7","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
