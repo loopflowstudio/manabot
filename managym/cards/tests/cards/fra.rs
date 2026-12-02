@@ -1,4 +1,4 @@
-use crate::cast_prepared_insets;
+use crate::{cast_prepared_insets, support::game::Scenario};
 
 #[test]
 fn prepared_insets_cast_from_exile() {
@@ -6170,7 +6170,7 @@ fn craterclaw_colossus_counts_itself_and_locks_the_bonus_at_resolution() {
     cast(&mut s, "Craterclaw Colossus");
     settle(&mut s);
     let colossus = s.battlefield_permanents_named(0, "Craterclaw Colossus")[0];
-    let power = |s: &crate::Scenario, id| s.game().characteristics(id).power;
+    let power = |s: &Scenario, id| s.game().characteristics(id).power;
     assert_eq!((power(&s, ogre), power(&s, colossus)), (4, 7));
     assert!(keywords(&s, ogre).has(Keyword::Trample));
     assert!(keywords(&s, colossus).has(Keyword::Haste));
@@ -6565,7 +6565,7 @@ fn charge_the_sanctum_pumps_the_team_or_empowers_one_creature() {
     cast(&mut team, "Charge the Sanctum");
     choose_mode(&mut team, 0);
     settle(&mut team);
-    let power = |s: &crate::Scenario, id| s.game().characteristics(id).power;
+    let power = |s: &Scenario, id| s.game().characteristics(id).power;
     assert_eq!(
         (power(&team, ogre), power(&team, gecko), power(&team, enemy)),
         (4, 7, 2)
@@ -7544,7 +7544,7 @@ fn traxos_stays_tapped_and_untaps_once_per_artifact_or_creature_spell() {
         "Murmuring Volume",
     ]);
     let traxos = s.force_permanent_on_battlefield(0, "Traxos, Scourge Eternal");
-    let tap = |s: &mut crate::Scenario| {
+    let tap = |s: &mut Scenario| {
         s.game_mut().state.permanents[traxos]
             .as_mut()
             .unwrap()
