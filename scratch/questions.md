@@ -127,3 +127,12 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
 29. Object clause operands pool eligible targets. A player clause operand
     uses the first eligible player, in resolution order. The operand keeps
     role 5 and its selector token identifies which rule it follows.
+
+30. Review `ebe08cd60` (pass 12): text renders an ability target by
+    `ClauseTarget.stack_object_id`'s stack alias, falling back to the source
+    reference for witnessless captures. Alternative passed over: derive the
+    alias from the permanent and ability index (ambiguous for two activations).
+31. Stack association completeness moves into native `stack_associations`
+    so JSON recovery, packed preparation and text share one admission.
+    Alternative passed over: fill missing frame IDs by position (ambiguous
+    under valid reorders).
