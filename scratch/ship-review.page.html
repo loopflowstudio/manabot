@@ -1,0 +1,123 @@
+<h1>Card predicates with an explicit asker</h1>
+<p>MTG-624 · Published as <a href="https://github.com/loopflowstudio/manabot/pull/699">PR #699</a></p>
+
+<h2>1. What was built</h2>
+<p>Card authors use <code>and_not</code> for each exclusion and <code>with_source</code> for a comparison against the ability's source. Valkyrie's Call excludes both tokens and Angels. Banner of Kinship reads the type chosen as it enters, including when it counts the fellowship counters it enters with. Engine callers name the asker on every match, so a future authored card with a misplaced source relation produces a diagnostic in debug builds.</p>
+<pre>test predicate::tests::predicate_negates_atoms_and_conjunctions_inside_alternatives ... ok
+test predicate::tests::rules_predicate_checks_source_in_exclusion - should panic ... ok
+test predicate::tests::rules_predicate_checks_source_in_later_alternative - should panic ... ok
+test fdn::banner_of_kinship_offers_every_type_and_counts_changelings ... ok</pre>
+<p>The description test renders <samp>nontoken non-Angel creature</samp>, <samp>nonbasic land</samp>, and <samp>creature without flying</samp>. Across 1,000 seeded QA games, the two engines agreed on legal offers, game lengths and outcomes. The pinned v11 pilot replayed all 109 decisions with the same legal offers and policy probabilities within the existing tolerance. The fresh semantic-conformance receipt preserved the command counts and outcomes for the frozen games, including <code>ur-vs-gw-5eed</code> at 123 commands and a terminal outcome.</p>
+<p>The publishing pass synced to <code>ea3c1fffa</code>, extended the source audit to meld results and controller-only rules paths, and named the single-child exclusion constructor <code>excluding</code>. The published head passed the focused debug and release predicate tests and the paired Engine Budget check.</p>
+<p><strong>How to try it</strong> <code>cargo test --manifest-path managym/Cargo.toml -p managym-state predicate &amp;&amp; cargo test --manifest-path managym/Cargo.toml -p managym-cards --test fdn banner_of_kinship</code></p>
+<p><a href="https://github.com/loopflowstudio/manabot/blob/fc89adaae53cc81c31bf06ad720b7045de43775c/scratch/qa.page.html">Seeded QA method, outputs and differences</a></p>
+
+<h2>2. How it works</h2>
+<h3>Author the filter</h3>
+<lf-diff path="managym/cards/src/fdn.rs" lines="3886-3898">
+  <lf-note line="3893">Each exclusion is its own predicate. Either a token or an Angel disqualifies the creature.</lf-note>
+</lf-diff>
+<lf-diff path="managym/cards/src/fdn.rs" lines="5023-5027"></lf-diff>
+
+<h3>Resolve the asker and evaluate</h3>
+<lf-diff path="managym/src/flow/statics.rs" lines="1183-1238">
+  <lf-note line="1219">A prospective choice travels with the entering source. An already-departed source can contribute its last known name.</lf-note>
+</lf-diff>
+<lf-diff path="managym/state/src/predicate.rs" lines="269-326">
+  <lf-note line="303">Validate the entire predicate tree before field checks or boolean short-circuiting. A missing source inside a negation still invalidates the whole match.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="2376-2391">
+  <lf-note line="2387">Banner's own replacement can see its prospective choice. A replacement from a different ability gets that ability's source.</lf-note>
+</lf-diff>
+
+<h3>Keep dependent checks in agreement</h3>
+<lf-diff path="managym/src/flow/layers.rs" lines="382-415">
+  <lf-note line="412">A field read in an exclusion participates in ordering continuous effects, just as a field read in an alternative does.</lf-note>
+</lf-diff>
+<lf-diff path="managym/cards/tests/cards/definitions.rs" lines="293-331">
+  <lf-note line="305">The catalog audit reports a card and a JSON pointer even when the relation is nested. For example, the synthetic exile-choice witness points to <code>/spell_effects/0/EachPlayerChoosesToExile/predicate/none_of/0/source_relation</code>.</lf-note>
+</lf-diff>
+
+<h2>3. Key data structures and APIs</h2>
+<table>
+  <thead><tr><th>Type or entry point</th><th>Contract</th></tr></thead>
+  <tbody>
+    <tr><td><code>CardPredicate</code></td><td>Populated fields form a conjunction. A nonempty <code>any_of</code> needs one matching child. <code>none_of</code> requires every child to fail. Group fields in one child to negate their conjunction. <code>token: true</code> requires a token.</td></tr>
+    <tr><td><code>SourceRelation</code></td><td><code>Namesake</code>, <code>ChosenColor</code>, <code>ChosenSubtype</code> and <code>ChosenName</code> use one optional field per predicate node. The enum and field spellings become learning tokens.</td></tr>
+    <tr><td><code>Asker</code> and <code>PredicateSource</code></td><td><code>Source</code> binds an exact object, <code>Entering</code> adds its prospective entry choice, and <code>Frame</code> uses the resolving effect's source. <code>SourceNotKept</code> marks an audited authored slot. <code>Rules</code> marks an engine-built filter. The evaluator borrows the source's name and optional entry choice.</td></tr>
+    <tr><td><code>object_matches_predicate</code>, <code>permanent_matches_predicate</code>, <code>spell_matches_predicate</code>, and related verbs</td><td>Each takes an <code>Asker</code>. The candidate kind determines whether matching reads the effective battlefield view, the retained printing, the cast face, or departure information.</td></tr>
+    <tr><td><code>GraveyardArrival</code></td><td>Two booleans describe the candidate's current graveyard appearance. Nested filters can read the same arrival history.</td></tr>
+  </tbody>
+</table>
+<lf-diff path="managym/src/flow/statics.rs" lines="35-64"></lf-diff>
+
+<h2>4. Trade-offs and invariants going forward</h2>
+<ul>
+  <li>A vector of exclusions gives common card text a direct spelling. A single boxed negation would require an extra disjunction to express “neither a token nor an Angel.” Keep the flat fields and empty lists cheap.</li>
+  <li>Keep debug assertions and a release failure of the whole match when a required source is missing. A blanket release panic would stop a rollout on this authoring fault and would also abort an Academy game. A present source with no chosen value is a normal game state. A departed source supplies its last known name. Entry choices are available while live or prospective.</li>
+  <li>Source identity now follows the candidate across off-battlefield matches, resolution counts and a trigger's earlier recorded casts. Graveyard-arrival predicates now compose in alternatives and exclusions. The heuristic separately preserves unknown facts under negation.</li>
+  <li>The catalog digest changed, so the branch records fresh replay and Academy opening witnesses. Retired field names stay in the token ledger for released checkpoint loading. The pinned pilot never reached a predicate-bearing shared effect. QA saw Jace's Machinations' effect program go from 18 tokens to 15 when the empty <code>not_card_types</code> field was removed. This changes policy input at those positions. Probability parity there was unmeasured.</li>
+  <li>Hidden-zone sampling now explicitly uses <code>SourceNotKept</code> when reapplying stored selection constraints. That path affects which hidden deals are compatible with the viewer's evidence. Run <code>lf security-review</code> before delivery to check that boundary.</li>
+</ul>
+<lf-diff path="managym/src/cards/token_renames.rs" lines="219-227"></lf-diff>
+
+<h3>Engine Budget</h3>
+<p>The final PR head and the budget reference <code>b612847b7</code> ran in both orders on the same GitHub-hosted AMD EPYC 9V74 runner. All three timing changes fit the 10% budget.</p>
+<table>
+  <thead><tr><th>Measurement</th><th>Reference</th><th>PR head</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td>Headless throughput</td><td>27,463.3 steps/s</td><td>26,873.1 steps/s</td><td>−2.15%</td></tr>
+    <tr><td>Search-64 total across three seeds</td><td>74.855 s</td><td>77.962 s</td><td>+4.15%</td></tr>
+    <tr><td>Worst search reply</td><td>1.994 s</td><td>2.078 s</td><td>+4.25%</td></tr>
+  </tbody>
+</table>
+<p>All four digests match the recorded baseline. Headless replay took 119,453 steps across 512 games on both builds. The steps digest was <code>9897414478134187774</code>. The three search digests were <code>16432375288198849020</code>, <code>12945150739141146268</code> and <code>200128212830785895</code>.</p>
+<p>Search-64 scores each legal action across 16 possible hidden deals and four rollouts per deal. All raw samples agreed on offer counts at every decision, full score digests, simulations, and zero capped rollouts. The worst reply came at seed 3, decision 15, with seven offers on both builds.</p>
+<table>
+  <thead><tr><th>Search seed</th><th>Simulations</th><th>Reference ms/sim</th><th>PR head ms/sim</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>6,208</td><td>4.843</td><td>5.019</td><td>+3.63%</td></tr>
+    <tr><td>2</td><td>7,424</td><td>2.920</td><td>3.049</td><td>+4.42%</td></tr>
+    <tr><td>3</td><td>6,976</td><td>3.314</td><td>3.465</td><td>+4.57%</td></tr>
+  </tbody>
+</table>
+<p>The slowdown persists after normalizing by simulations and matches the rise in sampled CPU time. The observed search trajectory and output stayed stable. The predicate change adds a recursive availability check when lookup yields no source and evaluates populated exclusions as child predicates. It also moves source lookup outside battlefield scan loops, replaces a color-count set with a bitset, and removes a predicate clone from graveyard-history checks. The budget reference predates other engine changes on main. This run measures their combined runtime cost against the reference and gives no isolated timing for the predicate code.</p>
+<lf-diff path="managym/src/flow/statics.rs" lines="418-431"></lf-diff>
+<p><a href="https://github.com/loopflowstudio/manabot/actions/runs/46806375456/job/143205434010">Paired Engine Budget job</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46806375456/artifacts/15568109586">Raw and aggregated measurements</a></p>
+
+<h2>5. Findings</h2>
+<lf-component name="decision" id="granted-static-text" title="Describe Sakashima's granted static ability" recommendation="File Task">
+  <p>QA reproduced the same raw Rust struct on both engines. Sakashima of a Thousand Faces grants “The legend rule doesn't apply to permanents you control” when it copies another creature. The shared description path currently shows this in Academy and LLM text:</p>
+  <pre>This gains a static ability: StateBasedActionDoesntApply { action: LegendRule, scope: YouControl(CardPredicate { … }) }</pre>
+  <lf-file path="managym/src/agent/ability_description.rs" lines="1968-1970"></lf-file>
+  <p>Filed in the engine Wave. The shared formatter needs idiomatic text and a viewer-facing witness, with effect vocabulary checked alongside it. <a href="https://linear.app/loopflow/issue/MTG-646/describe-granted-static-abilities-in-academy-and-llm-text">MTG-646 · Describe granted static abilities in Academy and LLM text</a></p>
+</lf-component>
+
+<lf-component name="decision" id="linked-exile" title="Resolve linked exile from the asking object" recommendation="File Task">
+  <p>Already tracked in MTG-578. Circle of Confinement compares a cast Vampire's name to a card that Circle exiled. The relation needs the source object's linked-exile state beyond its borrowed name and entry choice. Resolve it from the asker in the VOW card work. <a href="https://linear.app/loopflow/issue/MTG-578">MTG-578 · VOW 2: Blood tokens and Vampires</a></p>
+</lf-component>
+
+<lf-component name="decision" id="retained-source" title="Carry sources into retained predicates when a card needs one" recommendation="Drop">
+  <p>The catalog audit and <code>SourceNotKept</code> call sites are maintained by hand. Stored loyalty permissions, attacker checks, zone selections, and pending decisions can lose source identity. Retaining it everywhere would change recorded decisions and digests. File against the first card that needs a relation there. Apply the same test to retaining an entry choice after the source leaves.</p>
+</lf-component>
+
+<lf-component name="decision" id="shorter-program" title="Broaden released-policy parity to cover predicate-bearing effects" recommendation="Drop">
+  <p>The program shortening is a consequence of the intended field retirement. The pinned pilot establishes admission and unchanged probabilities on its own replay. Matching the old probabilities on these other positions would require measuring them and, if they differ, deciding whether to preserve the old token sequence for released policies.</p>
+</lf-component>
+
+<lf-component name="decision" id="qa-reach" title="Additional browser and deck-corpus QA" recommendation="Drop">
+  <p>QA compared the Academy server's card details directly. Browser interaction and the TLA pool corpus remain unverified. The edited-card and whole-pool seeded games exercised the engine migration. Workspace formatting and strict Clippy also report existing issues. Changed Rust files passed formatting.</p>
+</lf-component>
+
+<h2>6. Questions</h2>
+<p>The headless decision advances to delivery with the implemented behavior. These are the remaining choices for future work.</p>
+<div data-choice="q1" data-label="1. Missing source in release">
+  <p>1. If a future catalog error escapes debug checks, what should release do?</p>
+  <button data-value="a">a. Keep failing the whole match, as shipped</button>
+  <button data-value="b">b. Favor an immediate panic, including during Academy games and rollouts</button>
+</div>
+<div data-choice="q2" data-label="2. Policy parity coverage">
+  <p>2. Is the pinned pilot the right probability parity boundary for this refactor?</p>
+  <button data-value="a">a. Keep the existing pilot coverage and document the changed inputs, as shipped</button>
+  <button data-value="b">b. Scope a follow-up to measure released policies on active predicate-bearing effects</button>
+</div>

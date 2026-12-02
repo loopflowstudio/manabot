@@ -1,23 +1,25 @@
-at: 03ad1efbe114ec79f901ffe0208aed49435582a0
+at: fc89adaae53cc81c31bf06ad720b7045de43775c
 first:
   - path: docs/engine.md
-    why: How to author exclusions and choose a source
+    why: Author an exclusion and choose the asker
   - path: managym/state/src/predicate.rs
     why: Shared boolean evaluation and required source checks
   - path: managym/cards/src/fdn.rs
-    why: Valkyrie's Call exclusions and Banner's chosen subtype
+    why: Valkyrie's Call exclusions and Banner's chosen type
   - path: managym/src/flow/statics.rs
-    why: Asker, source identity and matching battlefield permanents
+    why: Asker, source identity and candidate matching
   - path: managym/src/flow/layers.rs
-    why: Effective characteristics, layer dependencies and departed sources
-  - path: managym/src/flow/resolution.rs
-    why: Resolution frames and prospective entry choices
+    why: Effective characteristics, dependencies and departed sources
   - path: managym/src/flow/proposed_event.rs
-    why: Entry counters use the replacement source and prospective choice
+    why: Entry counters see the source's prospective choice
+  - path: managym/src/flow/resolution.rs
+    why: Resolution frames carry ability sources
   - path: managym/src/flow/triggers.rs
     why: Live triggers and historical spell casts
   - path: managym/src/flow/mana.rs
     why: Mana abilities and pending payments
+  - path: managym/src/flow/selection_sampling.rs
+    why: Hidden selection constraints declare their available context
   - path: managym/src/agent/ability_description.rs
     why: Magic wording for simple and compound exclusions
   - path: managym/src/agent/heuristic/impact.rs
@@ -28,6 +30,8 @@ first:
     why: Catalog audit for slots that discard their source
   - path: managym/src/flow/resolution_tests.rs
     why: Source identity across zones and suspended choices
+  - path: managym/src/flow/target_authority_tests.rs
+    why: Source-relative history of casts that already resolved
   - path: conformance/README.md
     why: Authored match and replay evidence
   - path: managym/tests/semantic_conformance_tests.rs

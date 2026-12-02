@@ -1,0 +1,3252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card predicates with an explicit asker</title>
+<style>
+/* Default review page theme tokens (light and dark).
+ * Override per repository in `.lf/theme.css` (CSS custom properties only). */
+:root {
+  --lf-bg: #faf8f5;
+  --lf-surface: #fffdf9;
+  --lf-surface-muted: #f3eee7;
+  --lf-surface-element: #ece6dd;
+  --lf-border: #e6dfd6;
+  --lf-border-strong: #d6ccc0;
+  --lf-text: #2a2624;
+  --lf-text-secondary: #5f5752;
+  --lf-text-tertiary: #65605d;
+  --lf-accent: #722f37;
+  --lf-accent-hover: #5e2630;
+  --lf-accent-text: #faf8f5;
+  --lf-working-ink: #2f629f;
+  --lf-working-fill: #d5dde6;
+  --lf-warning-ink: #7f5a19;
+  --lf-warning-fill: #e4dccd;
+  --lf-failure-ink: #a64038;
+  --lf-failure-fill: #ecd9d5;
+  --lf-success-ink: #386c48;
+  --lf-success-fill: #d7dfd6;
+  --lf-highlight: rgba(114, 47, 55, 0.14);
+  --lf-highlight-active: rgba(114, 47, 55, 0.28);
+  --lf-highlight-line: rgba(114, 47, 55, 0.45);
+  --lf-shadow: 0 8px 26px rgba(42, 38, 36, 0.14);
+  --lf-shadow-sm: 0 3px 12px rgba(42, 38, 36, 0.08);
+  --lf-bubble-bg: #24201e;
+  --lf-bubble-text: #faf8f5;
+  --lf-bubble-border: #3a3430;
+  --lf-font-serif: "Old Standard TT", Georgia, "Times New Roman", serif;
+  --lf-font-sans: "Atkinson Hyperlegible Next", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --lf-font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --lf-bg: #181615;
+    --lf-surface: #201d1b;
+    --lf-surface-muted: #282422;
+    --lf-surface-element: #312c29;
+    --lf-border: #38322e;
+    --lf-border-strong: #4a423d;
+    --lf-text: #efeae4;
+    --lf-text-secondary: #b9afa6;
+    --lf-text-tertiary: #8f857d;
+    --lf-accent: #c96b76;
+    --lf-accent-hover: #d8838d;
+    --lf-accent-text: #181615;
+    --lf-working-ink: #7eb2f0;
+    --lf-working-fill: #203147;
+    --lf-warning-ink: #e0b25c;
+    --lf-warning-fill: #3d311c;
+    --lf-failure-ink: #e67c73;
+    --lf-failure-fill: #452422;
+    --lf-success-ink: #7cc490;
+    --lf-success-fill: #213828;
+    --lf-highlight: rgba(201, 107, 118, 0.22);
+    --lf-highlight-active: rgba(201, 107, 118, 0.38);
+    --lf-highlight-line: rgba(201, 107, 118, 0.65);
+    --lf-shadow: 0 10px 30px rgba(0, 0, 0, 0.44);
+    --lf-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.30);
+    --lf-bubble-bg: #efeae4;
+    --lf-bubble-text: #181615;
+    --lf-bubble-border: #d6ccc0;
+  }
+}
+
+/* Base layout and component styles for compiled Loopflow review pages. */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--lf-bg);
+  color: var(--lf-text);
+  font-family: var(--lf-font-sans);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+main.lf-page {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 44px 24px max(168px, var(--lf-dock-room, 0px));
+}
+
+h1 {
+  font-family: var(--lf-font-serif);
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  font-variant-ligatures: no-common-ligatures;
+  margin: 0 0 12px;
+}
+
+h2 {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 32px 0 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--lf-border);
+}
+
+h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 20px 0 8px;
+}
+
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 12px; padding-left: 22px; }
+li { margin-bottom: 4px; }
+
+code, pre {
+  font-family: var(--lf-font-mono);
+  font-size: 12.5px;
+}
+
+code {
+  background: var(--lf-surface-muted);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+pre {
+  background: var(--lf-surface);
+  border: 1px solid var(--lf-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 12px 0;
+}
+
+pre code {
+  background: none;
+  padding: 0;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0 16px;
+  font-size: 14px;
+}
+
+th, td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--lf-border);
+  vertical-align: top;
+}
+
+th {
+  color: var(--lf-text-secondary);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+/* Meta bar & server status banner */
+.lf-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  color: var(--lf-text-secondary);
+  font-size: 12.5px;
+  margin-bottom: 24px;
+}
+
+.lf-meta code { font-size: 12px; }
+
+.lf-banner {
+  background: var(--lf-warning-fill);
+  color: var(--lf-warning-ink);
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  font-size: 13.5px;
+}
+
+/* Diff and File blocks */
+.lf-codeblock {
+  border: 1px solid var(--lf-border);
+  border-radius: 8px;
+  background: var(--lf-surface);
+  margin: 14px 0;
+  overflow: hidden;
+}
+
+.lf-codeblock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  background: var(--lf-surface-muted);
+  border-bottom: 1px solid var(--lf-border);
+  font-size: 12.5px;
+}
+
+.lf-codeblock-path {
+  font-family: var(--lf-font-mono);
+  color: var(--lf-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lf-codeblock-scroll { overflow-x: auto; }
+
+.lf-code-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0;
+  font-family: var(--lf-font-mono);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.lf-code-table td {
+  border: 0;
+  padding: 0 8px;
+  white-space: pre;
+}
+
+.lf-code-table td.lf-ln {
+  width: 1%;
+  min-width: 38px;
+  text-align: right;
+  color: var(--lf-text-tertiary);
+  user-select: none;
+  border-right: 1px solid var(--lf-border);
+  font-variant-numeric: tabular-nums;
+  position: relative;
+}
+
+.lf-code-table tr.lf-code-row td.lf-ln { cursor: pointer; }
+
+.lf-code-table tr.lf-code-row td.lf-ln-old,
+.lf-code-table tr.lf-code-row td.lf-ln-single {
+  min-width: 52px;
+  padding-left: 24px;
+}
+
+.lf-code-table .lf-gutter-plus {
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border-radius: 4px;
+  border: none;
+  background: var(--lf-accent);
+  color: var(--lf-accent-text);
+  font-family: var(--lf-font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.lf-code-table tr.lf-code-row:hover .lf-gutter-plus,
+.lf-code-table .lf-gutter-plus:focus-visible {
+  opacity: 1;
+}
+
+/* A noted row keeps its diff tint; only the gutter carries the note. */
+.lf-code-table tr.lf-code-row.lf-row-has-note td.lf-ln { background: var(--lf-highlight-active); }
+
+.lf-code-table tr.lf-code-row.lf-row-has-note td.lf-ln:first-child {
+  box-shadow: inset 3px 0 0 var(--lf-accent);
+}
+
+.lf-code-table tr.lf-code-row.lf-row-selecting td { background: var(--lf-working-fill); }
+
+.lf-code-table td.lf-sign {
+  width: 18px;
+  text-align: center;
+  user-select: none;
+  padding: 0 2px;
+}
+
+.lf-code-table tr.lf-add { background: var(--lf-success-fill); }
+.lf-code-table tr.lf-add td.lf-sign { color: var(--lf-success-ink); }
+.lf-code-table tr.lf-del { background: var(--lf-failure-fill); }
+.lf-code-table tr.lf-del td.lf-sign { color: var(--lf-failure-ink); }
+.lf-code-table tr.lf-hunk td {
+  background: var(--lf-surface-muted);
+  color: var(--lf-text-secondary);
+  padding: 3px 10px;
+}
+
+.lf-code-table tr.lf-line-note td {
+  white-space: normal;
+  font-family: var(--lf-font-sans);
+  font-size: 13px;
+  background: var(--lf-surface-element);
+  color: var(--lf-text);
+  padding: 6px 12px;
+  border-top: 1px solid var(--lf-border);
+  border-bottom: 1px solid var(--lf-border);
+}
+
+.lf-codeblock.lf-notes-hidden tr.lf-line-note { display: none; }
+
+/* Builtin components */
+.lf-decision {
+  border: 1px solid var(--lf-border);
+  border-radius: 8px;
+  background: var(--lf-surface);
+  padding: 14px 16px;
+  margin: 14px 0;
+}
+
+.lf-decision-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.lf-decision-title {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.lf-decision-rec {
+  font-size: 12px;
+  color: var(--lf-text-secondary);
+}
+
+.lf-before-after {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.lf-before-after-pane {
+  border: 1px solid var(--lf-border);
+  border-radius: 8px;
+  background: var(--lf-surface);
+  padding: 12px 14px;
+}
+
+.lf-before-after-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lf-text-secondary);
+  margin-bottom: 8px;
+}
+
+/* Controls: choices, questions, direct actions */
+[data-choice], [data-multiselect] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* Draw `data-label` as a heading only when the control has no selectable prompt child;
+   a decision card shows its title instead. */
+:is([data-choice], [data-multiselect], [data-question])[data-label]:not(:has(> p, > label, > h3, > h4, > legend))::before {
+  content: attr(data-label);
+  display: block;
+  flex-basis: 100%;
+  margin: 10px 0 2px;
+  font-weight: 600;
+}
+
+:is([data-choice], [data-multiselect]) > :is(p, label, h3, h4, legend) {
+  flex-basis: 100%;
+  margin: 10px 0 2px;
+}
+
+.lf-decision [data-choice][data-label]::before { content: none; }
+
+button {
+  appearance: none;
+  font-family: var(--lf-font-sans);
+  font-size: 13px;
+  line-height: 1.2;
+  padding: 6px 11px;
+  border-radius: 4px;
+  border: 1px solid var(--lf-border-strong);
+  background: var(--lf-surface);
+  color: var(--lf-text);
+  cursor: pointer;
+}
+
+button:hover { background: var(--lf-surface-muted); }
+
+button.is-selected,
+button[aria-pressed="true"],
+button.lf-btn-accent {
+  background: var(--lf-accent);
+  border-color: var(--lf-accent);
+  color: var(--lf-accent-text);
+}
+
+button.lf-btn-accent:hover {
+  background: var(--lf-accent-hover);
+  border-color: var(--lf-accent-hover);
+}
+
+button.lf-btn-quiet {
+  font-size: 12px;
+  padding: 3px 8px;
+  border-color: var(--lf-border);
+  color: var(--lf-text-secondary);
+}
+
+button.lf-btn-quiet.is-selected,
+button.lf-btn-quiet[aria-pressed="true"] {
+  background: var(--lf-accent);
+  border-color: var(--lf-accent);
+  color: var(--lf-accent-text);
+}
+
+[data-question] { margin: 14px 0; }
+
+[data-question] textarea, [data-question] input[type="text"] {
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 10px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 4px;
+  background: var(--lf-surface);
+  color: var(--lf-text);
+  font-family: var(--lf-font-sans);
+  font-size: 14px;
+  resize: vertical;
+}
+
+/* Direct action confirmation & receipt */
+.lf-action-confirm,
+.lf-action-receipt,
+.lf-action-error {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  border-radius: 4px;
+}
+
+.lf-action-confirm,
+.lf-action-error {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lf-action-confirm {
+  padding: 6px 10px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 6px;
+  background: var(--lf-surface-muted);
+}
+
+.lf-action-summary {
+  font-family: var(--lf-font-mono);
+  font-size: 12px;
+  color: var(--lf-text-secondary);
+}
+
+.lf-action-receipt {
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--lf-success-fill);
+  color: var(--lf-success-ink);
+  font-weight: 600;
+}
+
+.lf-action-error {
+  padding: 5px 10px;
+  background: var(--lf-failure-fill);
+  color: var(--lf-failure-ink);
+}
+
+/* Warm-underlined cross-element note highlights */
+.lf-hl {
+  background: var(--lf-highlight);
+  border-bottom: 2px solid var(--lf-highlight-line, var(--lf-accent));
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.lf-hl:hover { background: var(--lf-highlight-active, var(--lf-highlight)); }
+
+.lf-pulse-ring {
+  outline: 2px solid var(--lf-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* Notion-style floating selection bubble */
+.lf-float-pill {
+  position: fixed;
+  z-index: 960;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border-radius: 8px;
+  background: var(--lf-bubble-bg, var(--lf-text));
+  color: var(--lf-bubble-text, var(--lf-bg));
+  border: 1px solid var(--lf-bubble-border, var(--lf-border-strong));
+  box-shadow: var(--lf-shadow, 0 8px 26px rgba(0, 0, 0, 0.2));
+  font-size: 12px;
+}
+
+.lf-float-pill button {
+  background: transparent;
+  border: none;
+  color: var(--lf-bubble-text, var(--lf-bg));
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.lf-float-pill button:hover { background: rgba(128, 128, 128, 0.24); }
+
+.lf-float-pill-sep {
+  width: 1px;
+  height: 14px;
+  background: rgba(128, 128, 128, 0.35);
+}
+
+/* Floating comment composer & hover cards */
+.lf-float-composer,
+.lf-hover-card {
+  position: fixed;
+  background: var(--lf-surface);
+  border: 1px solid var(--lf-border-strong);
+  box-shadow: var(--lf-shadow, 0 8px 26px rgba(0, 0, 0, 0.18));
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.lf-float-composer {
+  z-index: 970;
+  width: min(320px, calc(100vw - 16px));
+  padding: 10px;
+  border-radius: 9px;
+}
+
+.lf-hover-card {
+  z-index: 950;
+  width: min(290px, calc(100vw - 16px));
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+
+.lf-anchor-quote {
+  font-size: 11.5px;
+  color: var(--lf-text-secondary);
+  border-left: 2px solid var(--lf-border-strong);
+  padding-left: 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lf-card-body {
+  color: var(--lf-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.lf-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.lf-float-composer textarea,
+.lf-sidebar-item textarea {
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 8px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 5px;
+  background: var(--lf-bg);
+  color: var(--lf-text);
+  font-family: var(--lf-font-sans);
+  font-size: 13px;
+  resize: vertical;
+}
+
+.lf-sidebar-item textarea { background: var(--lf-surface); }
+
+/* Top-right Comments toggle + collapsible slide-over sidebar */
+.lf-comments-toggle {
+  position: fixed;
+  top: 12px;
+  right: 16px;
+  z-index: 920;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--lf-border-strong);
+  background: var(--lf-surface);
+  color: var(--lf-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: var(--lf-shadow-sm, 0 3px 12px rgba(0, 0, 0, 0.08));
+}
+
+.lf-comments-toggle.has-notes { border-color: var(--lf-accent); }
+
+.lf-comments-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--lf-accent);
+  color: var(--lf-accent-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.lf-comments-count[hidden] { display: none; }
+
+.lf-sidebar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(340px, 92vw);
+  z-index: 940;
+  background: var(--lf-surface);
+  border-left: 1px solid var(--lf-border-strong);
+  box-shadow: var(--lf-shadow, 0 8px 26px rgba(0, 0, 0, 0.18));
+  display: flex;
+  flex-direction: column;
+  transform: translateX(104%);
+  transition: transform 0.18s ease;
+}
+
+.lf-sidebar.is-open { transform: translateX(0); }
+
+.lf-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--lf-border);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.lf-sidebar-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lf-sidebar-empty {
+  font-size: 13px;
+  color: var(--lf-text-tertiary);
+  padding: 6px 2px;
+}
+
+.lf-sidebar-item {
+  padding: 9px 11px;
+  border: 1px solid var(--lf-border);
+  border-radius: 7px;
+  background: var(--lf-bg);
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lf-sidebar-item:hover { border-color: var(--lf-accent); }
+
+/* Fixed T3 Code-style attached-chip composer dock (hidden in Loopflow Desktop) */
+.lf-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  width: min(820px, calc(100vw - 24px));
+  padding: 9px 12px;
+  background: var(--lf-surface);
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 11px;
+  box-shadow: var(--lf-shadow, 0 8px 28px rgba(0, 0, 0, 0.16));
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lf-dock-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-height: 92px;
+  overflow-y: auto;
+}
+
+.lf-dock[hidden],
+.lf-dock-chips[hidden] { display: none; }
+
+.lf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--lf-border-strong);
+  background: var(--lf-bg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lf-chip:hover { border-color: var(--lf-accent); }
+
+.lf-chip-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--lf-surface-element);
+  color: var(--lf-text-secondary);
+  flex-shrink: 0;
+}
+
+.lf-chip-tag.tag-note { background: var(--lf-highlight); color: var(--lf-accent); }
+.lf-chip-tag.tag-lines { background: var(--lf-working-fill); color: var(--lf-working-ink); }
+.lf-chip-tag.tag-choice { background: var(--lf-success-fill); color: var(--lf-success-ink); }
+.lf-chip-tag.tag-answer { background: var(--lf-warning-fill); color: var(--lf-warning-ink); }
+.lf-chip-tag.tag-run { background: var(--lf-failure-fill); color: var(--lf-failure-ink); }
+
+.lf-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+.lf-chip-x {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--lf-text-tertiary);
+}
+
+.lf-chip-x:hover {
+  background: transparent;
+  color: var(--lf-failure-ink);
+}
+
+.lf-dock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lf-dock-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 6px;
+  background: var(--lf-bg);
+  color: var(--lf-text);
+  font-family: var(--lf-font-sans);
+  font-size: 13.5px;
+}
+
+.lf-dock-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.lf-dock-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.lf-dock-preview {
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--lf-bg);
+  border: 1px solid var(--lf-border);
+  font-family: var(--lf-font-mono);
+  font-size: 11.5px;
+  color: var(--lf-text-secondary);
+  word-break: break-word;
+  max-height: 84px;
+  overflow-y: auto;
+}
+
+.lf-dock-status {
+  font-size: 12.5px;
+  color: var(--lf-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lf-dock-status.is-error { color: var(--lf-failure-ink); }
+.lf-dock-status.is-ok { color: var(--lf-success-ink); }
+
+</style>
+</head>
+<body>
+<main class="lf-page">
+<h1>Card predicates with an explicit asker</h1>
+<p>MTG-624 · Published as <a href="https://github.com/loopflowstudio/manabot/pull/699">PR #699</a></p>
+
+<h2>1. What was built</h2>
+<p>Card authors use <code>and_not</code> for each exclusion and <code>with_source</code> for a comparison against the ability's source. Valkyrie's Call excludes both tokens and Angels. Banner of Kinship reads the type chosen as it enters, including when it counts the fellowship counters it enters with. Engine callers name the asker on every match, so a future authored card with a misplaced source relation produces a diagnostic in debug builds.</p>
+<pre>test predicate::tests::predicate_negates_atoms_and_conjunctions_inside_alternatives ... ok
+test predicate::tests::rules_predicate_checks_source_in_exclusion - should panic ... ok
+test predicate::tests::rules_predicate_checks_source_in_later_alternative - should panic ... ok
+test fdn::banner_of_kinship_offers_every_type_and_counts_changelings ... ok</pre>
+<p>The description test renders <samp>nontoken non-Angel creature</samp>, <samp>nonbasic land</samp>, and <samp>creature without flying</samp>. Across 1,000 seeded QA games, the two engines agreed on legal offers, game lengths and outcomes. The pinned v11 pilot replayed all 109 decisions with the same legal offers and policy probabilities within the existing tolerance. The fresh semantic-conformance receipt preserved the command counts and outcomes for the frozen games, including <code>ur-vs-gw-5eed</code> at 123 commands and a terminal outcome.</p>
+<p>The publishing pass synced to <code>ea3c1fffa</code>, extended the source audit to meld results and controller-only rules paths, and named the single-child exclusion constructor <code>excluding</code>. The published head passed the focused debug and release predicate tests and the paired Engine Budget check.</p>
+<p><strong>How to try it</strong> <code>cargo test --manifest-path managym/Cargo.toml -p managym-state predicate &amp;&amp; cargo test --manifest-path managym/Cargo.toml -p managym-cards --test fdn banner_of_kinship</code></p>
+<p><a href="https://github.com/loopflowstudio/manabot/blob/fc89adaae53cc81c31bf06ad720b7045de43775c/scratch/qa.page.html">Seeded QA method, outputs and differences</a></p>
+
+<h2>2. How it works</h2>
+<h3>Author the filter</h3>
+<div class="lf-codeblock" data-path="managym/cards/src/fdn.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/fdn.rs:3886-3898</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -3903,11 +3886,11 @@ fn valkyrie_s_call() -&gt; CardDefinition {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3903" data-line="3886"><td class="lf-ln lf-ln-old">3903</td><td class="lf-ln lf-ln-new">3886</td><td class="lf-sign"> </td><td>            types: CardTypes::new([CardType::Enchantment]),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3904" data-line="3887"><td class="lf-ln lf-ln-old">3904</td><td class="lf-ln lf-ln-new">3887</td><td class="lf-sign"> </td><td>            abilities: vec![Ability::Triggered {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3905" data-line="3888"><td class="lf-ln lf-ln-old">3905</td><td class="lf-ln lf-ln-new">3888</td><td class="lf-sign"> </td><td>                condition: TriggerCondition::Dies {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3889"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3889</td><td class="lf-sign">+</td><td>                    subject: TriggerSubject::you_control(</td></tr>
+<tr class="lf-add lf-code-row" data-line="3890"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3890</td><td class="lf-sign">+</td><td>                        CardPredicate::creature()</td></tr>
+<tr class="lf-add lf-code-row" data-line="3891"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3891</td><td class="lf-sign">+</td><td>                            .and_not(CardPredicate::token())</td></tr>
+<tr class="lf-add lf-code-row" data-line="3892"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3892</td><td class="lf-sign">+</td><td>                            .and_not(CardPredicate::subtype(&quot;Angel&quot;)),</td></tr>
+<tr class="lf-add lf-code-row" data-line="3893"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3893</td><td class="lf-sign">+</td><td>                    ),</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Each exclusion is its own predicate. Either a token or an Angel disqualifies the creature.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3911" data-line="3894"><td class="lf-ln lf-ln-old">3911</td><td class="lf-ln lf-ln-new">3894</td><td class="lf-sign"> </td><td>                },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3912" data-line="3895"><td class="lf-ln lf-ln-old">3912</td><td class="lf-ln lf-ln-new">3895</td><td class="lf-sign"> </td><td>                intervening_if: None,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3913" data-line="3896"><td class="lf-ln lf-ln-old">3913</td><td class="lf-ln lf-ln-new">3896</td><td class="lf-sign"> </td><td>                effects: vec![</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/cards/src/fdn.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/fdn.rs:5023-5027</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -5026,7 +5002,7 @@ fn abyssal_harvester() -&gt; CardDefinition {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5026" data-line="5002"><td class="lf-ln lf-ln-old">5026</td><td class="lf-ln lf-ln-new">5002</td><td class="lf-sign"> </td><td>                    Effect::exile(ObjectSelector::Each {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5027" data-line="5003"><td class="lf-ln lf-ln-old">5027</td><td class="lf-ln lf-ln-new">5003</td><td class="lf-sign"> </td><td>                        of: Scope::YouControl,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -5046,10 +5022,7 @@ fn abyssal_harvester() -&gt; CardDefinition {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5047" data-line="5023"><td class="lf-ln lf-ln-old">5047</td><td class="lf-ln lf-ln-new">5023</td><td class="lf-sign"> </td><td>fn banner_of_kinship() -&gt; CardDefinition {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5048" data-line="5024"><td class="lf-ln lf-ln-old">5048</td><td class="lf-ln lf-ln-new">5024</td><td class="lf-sign"> </td><td>    let text_box = &quot;As this artifact enters, choose a creature type. This artifact enters with a fellowship counter on it for each creature you control of the chosen type.\nCreatures you control of the chosen type get +1/+1 for each fellowship counter on this artifact.&quot;;</td></tr>
+<tr class="lf-add lf-code-row" data-line="5025"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5025</td><td class="lf-sign">+</td><td>    let chosen = CardPredicate::creature().with_source(SourceRelation::ChosenSubtype);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5053" data-line="5026"><td class="lf-ln lf-ln-old">5053</td><td class="lf-ln lf-ln-new">5026</td><td class="lf-sign"> </td><td>    let bonus = LayerValue::count(LayerCount::SourceCounters(CounterKind::Fellowship));</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5054" data-line="5027"><td class="lf-ln lf-ln-old">5054</td><td class="lf-ln lf-ln-new">5027</td><td class="lf-sign"> </td><td>    CardDefinition {</td></tr>
+</tbody></table></div></div>
+
+<h3>Resolve the asker and evaluate</h3>
+<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:1183-1238</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1133,118 +1182,126 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1134" data-line="1183"><td class="lf-ln lf-ln-old">1134</td><td class="lf-ln lf-ln-new">1183</td><td class="lf-sign"> </td><td>    pub(crate) fn object_matches_predicate(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1135" data-line="1184"><td class="lf-ln lf-ln-old">1135</td><td class="lf-ln lf-ln-new">1184</td><td class="lf-sign"> </td><td>        &amp;self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1185</td><td class="lf-sign">+</td><td>        object: ObjectId,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1137" data-line="1186"><td class="lf-ln lf-ln-old">1137</td><td class="lf-ln lf-ln-new">1186</td><td class="lf-sign"> </td><td>        predicate: &amp;CardPredicate,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1187</td><td class="lf-sign">+</td><td>        asker: Asker&lt;&#39;_&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1138" data-line="1188"><td class="lf-ln lf-ln-old">1138</td><td class="lf-ln lf-ln-new">1188</td><td class="lf-sign"> </td><td>    ) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1189"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1189</td><td class="lf-sign">+</td><td>        if let Some(id) = self.state.permanent_of(object) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1190</td><td class="lf-sign">+</td><td>            return self.permanent_matches_predicate(id, predicate, asker);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1191</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1192</td><td class="lf-sign">+</td><td>        self.with_predicate_source(asker, predicate, |source| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1193</td><td class="lf-sign">+</td><td>            self.off_battlefield_matches(object, predicate, || self.object_pt(object).0, source)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1194</td><td class="lf-sign">+</td><td>        })</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1140" data-line="1195"><td class="lf-ln lf-ln-old">1140</td><td class="lf-ln lf-ln-new">1195</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1141" data-line="1196"><td class="lf-ln lf-ln-old">1141</td><td class="lf-ln lf-ln-new">1196</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1197</td><td class="lf-sign">+</td><td>    /// Supply the source&#39;s effective name and entry choice for this appearance.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1198"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1198</td><td class="lf-sign">+</td><td>    /// Layer computation supplies its current view instead of reading the final board.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1199"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1199</td><td class="lf-sign">+</td><td>    pub(super) fn object_predicate_source&lt;&#39;a&gt;(</td></tr>
+<tr class="lf-add lf-code-row" data-line="1200"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1200</td><td class="lf-sign">+</td><td>        &amp;&#39;a self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1201"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1201</td><td class="lf-sign">+</td><td>        asker: Asker&lt;&#39;a&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1145" data-line="1202"><td class="lf-ln lf-ln-old">1145</td><td class="lf-ln lf-ln-new">1202</td><td class="lf-sign"> </td><td>        predicate: &amp;CardPredicate,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1203"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1203</td><td class="lf-sign">+</td><td>        view: impl FnOnce(PermanentId) -&gt; Option&lt;&amp;&#39;a Characteristics&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1204</td><td class="lf-sign">+</td><td>    ) -&gt; Option&lt;PredicateSource&lt;&#39;a&gt;&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1205</td><td class="lf-sign">+</td><td>        let object = asker.object()?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1206</td><td class="lf-sign">+</td><td>        if !predicate.reads_source() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1207"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1207</td><td class="lf-sign">+</td><td>            return None;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1150" data-line="1208"><td class="lf-ln lf-ln-old">1150</td><td class="lf-ln lf-ln-new">1208</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1209</td><td class="lf-sign">+</td><td>        let permanent = self.state.permanent_of(object);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1210</td><td class="lf-sign">+</td><td>        let name = permanent</td></tr>
+<tr class="lf-add lf-code-row" data-line="1211"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1211</td><td class="lf-sign">+</td><td>            .and_then(view)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1212"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1212</td><td class="lf-sign">+</td><td>            .map(|view| view.name.as_str())</td></tr>
+<tr class="lf-add lf-code-row" data-line="1213"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1213</td><td class="lf-sign">+</td><td>            .or_else(|| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1214</td><td class="lf-sign">+</td><td>                self.object_lki(object)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1215</td><td class="lf-sign">+</td><td>                    .map(|lki| lki.battlefield.name.as_str())</td></tr>
+<tr class="lf-add lf-code-row" data-line="1216"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1216</td><td class="lf-sign">+</td><td>            })</td></tr>
+<tr class="lf-add lf-code-row" data-line="1217"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1217</td><td class="lf-sign">+</td><td>            .unwrap_or_else(|| self.state.source_base(object).1.name.as_str());</td></tr>
+<tr class="lf-add lf-code-row" data-line="1218"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1218</td><td class="lf-sign">+</td><td>        let chosen = match asker {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1219"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1219</td><td class="lf-sign">+</td><td>            Asker::Entering(_, chosen) =&gt; Some(chosen),</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">A prospective choice travels with the entering source. An already-departed source can contribute its last known name.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1220"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1220</td><td class="lf-sign">+</td><td>            _ =&gt; permanent.and_then(|id| self.live_permanent(id).chosen.as_deref()),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1221"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1221</td><td class="lf-sign">+</td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="1222"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1222</td><td class="lf-sign">+</td><td>        Some(PredicateSource { name, chosen })</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1159" data-line="1223"><td class="lf-ln lf-ln-old">1159</td><td class="lf-ln lf-ln-new">1223</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1160" data-line="1224"><td class="lf-ln lf-ln-old">1160</td><td class="lf-ln lf-ln-new">1224</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1225</td><td class="lf-sign">+</td><td>    /// Keep the live source&#39;s layer view borrowed for this match. The lookup</td></tr>
+<tr class="lf-add lf-code-row" data-line="1226"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1226</td><td class="lf-sign">+</td><td>    /// runs only when the predicate needs it, outside partial layer evaluation.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1227"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1227</td><td class="lf-sign">+</td><td>    pub(super) fn with_predicate_source(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1163" data-line="1228"><td class="lf-ln lf-ln-old">1163</td><td class="lf-ln lf-ln-new">1228</td><td class="lf-sign"> </td><td>        &amp;self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1229"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1229</td><td class="lf-sign">+</td><td>        asker: Asker&lt;&#39;_&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1165" data-line="1230"><td class="lf-ln lf-ln-old">1165</td><td class="lf-ln lf-ln-new">1230</td><td class="lf-sign"> </td><td>        predicate: &amp;CardPredicate,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1231"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1231</td><td class="lf-sign">+</td><td>        matches: impl FnOnce(Option&lt;PredicateSource&lt;&#39;_&gt;&gt;) -&gt; bool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1167" data-line="1232"><td class="lf-ln lf-ln-old">1167</td><td class="lf-ln lf-ln-new">1232</td><td class="lf-sign"> </td><td>    ) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1233"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1233</td><td class="lf-sign">+</td><td>        let mut view = None;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1234"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1234</td><td class="lf-sign">+</td><td>        let source = self.object_predicate_source(asker, predicate, |id| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1235"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1235</td><td class="lf-sign">+</td><td>            Some(view.insert(self.layer_view(id)))</td></tr>
+<tr class="lf-add lf-code-row" data-line="1236"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1236</td><td class="lf-sign">+</td><td>        });</td></tr>
+<tr class="lf-add lf-code-row" data-line="1237"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1237</td><td class="lf-sign">+</td><td>        matches(source)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1169" data-line="1238"><td class="lf-ln lf-ln-old">1169</td><td class="lf-ln lf-ln-new">1238</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1183"><td class="lf-ln lf-ln-old">1183</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                &amp;&amp; !self.state.turn.in_graveyard_from_battlefield(object))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1184"><td class="lf-ln lf-ln-old">1184</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            || (predicate.put_into_graveyard_this_turn</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1185"><td class="lf-ln lf-ln-old">1185</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                &amp;&amp; !self.state.turn.in_graveyard_this_turn(object))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1186" data-line="1243"><td class="lf-ln lf-ln-old">1186</td><td class="lf-ln lf-ln-new">1243</td><td class="lf-sign"> </td><td>        {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1187"><td class="lf-ln lf-ln-old">1187</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return None;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1188" data-line="1250"><td class="lf-ln lf-ln-old">1188</td><td class="lf-ln lf-ln-new">1250</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1189"><td class="lf-ln lf-ln-old">1189</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        Some(std::borrow::Cow::Owned(CardPredicate {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1190"><td class="lf-ln lf-ln-old">1190</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            from_battlefield_this_turn: false,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1191"><td class="lf-ln lf-ln-old">1191</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            put_into_graveyard_this_turn: false,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1192"><td class="lf-ln lf-ln-old">1192</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            ..predicate.clone()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1193"><td class="lf-ln lf-ln-old">1193</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1194" data-line="1251"><td class="lf-ln lf-ln-old">1194</td><td class="lf-ln lf-ln-new">1251</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1195" data-line="1252"><td class="lf-ln lf-ln-old">1195</td><td class="lf-ln lf-ln-new">1252</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1196"><td class="lf-ln lf-ln-old">1196</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    fn off_battlefield_matches_choice(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1197" data-line="1255"><td class="lf-ln lf-ln-old">1197</td><td class="lf-ln lf-ln-new">1255</td><td class="lf-sign"> </td><td>        &amp;self,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1198" data-line="1256"><td class="lf-ln lf-ln-old">1198</td><td class="lf-ln lf-ln-new">1256</td><td class="lf-sign"> </td><td>        object_id: ObjectId,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1199" data-line="1257"><td class="lf-ln lf-ln-old">1199</td><td class="lf-ln lf-ln-new">1257</td><td class="lf-sign"> </td><td>        predicate: &amp;CardPredicate,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1200" data-line="1258"><td class="lf-ln lf-ln-old">1200</td><td class="lf-ln lf-ln-new">1258</td><td class="lf-sign"> </td><td>        power: impl FnOnce() -&gt; i32,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1201"><td class="lf-ln lf-ln-old">1201</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        chosen: Option&lt;&amp;crate::state::permanent::EntryChoice&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1202" data-line="1260"><td class="lf-ln lf-ln-old">1202</td><td class="lf-ln lf-ln-new">1260</td><td class="lf-sign"> </td><td>    ) -&gt; bool {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1203"><td class="lf-ln lf-ln-old">1203</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let Some(predicate) = self.strip_graveyard_arrival(object_id, predicate) else {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1204"><td class="lf-ln lf-ln-old">1204</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return false;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1205"><td class="lf-ln lf-ln-old">1205</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        };</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1206" data-line="1261"><td class="lf-ln lf-ln-old">1206</td><td class="lf-ln lf-ln-new">1261</td><td class="lf-sign"> </td><td>        let object = &amp;self.state[object_id];</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1207"><td class="lf-ln lf-ln-old">1207</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        predicate.matches_printing_with_choice(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1208" data-line="1263"><td class="lf-ln lf-ln-old">1208</td><td class="lf-ln lf-ln-new">1263</td><td class="lf-sign"> </td><td>            object,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1209" data-line="1264"><td class="lf-ln lf-ln-old">1209</td><td class="lf-ln lf-ln-new">1264</td><td class="lf-sign"> </td><td>            object.kind(),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1210" data-line="1265"><td class="lf-ln lf-ln-old">1210</td><td class="lf-ln lf-ln-new">1265</td><td class="lf-sign"> </td><td>            self.object_mana_value(object_id),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1211" data-line="1266"><td class="lf-ln lf-ln-old">1211</td><td class="lf-ln lf-ln-new">1266</td><td class="lf-sign"> </td><td>            if predicate.reads_power() { power() } else { 0 },</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1212"><td class="lf-ln lf-ln-old">1212</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &amp;[],</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1213"><td class="lf-ln lf-ln-old">1213</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            chosen,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1214" data-line="1269"><td class="lf-ln lf-ln-old">1214</td><td class="lf-ln lf-ln-new">1269</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1215" data-line="1270"><td class="lf-ln lf-ln-old">1215</td><td class="lf-ln lf-ln-new">1270</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1216" data-line="1271"><td class="lf-ln lf-ln-old">1216</td><td class="lf-ln lf-ln-new">1271</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1217"><td class="lf-ln lf-ln-old">1217</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub(crate) fn lki_matches_predicate(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1218" data-line="1273"><td class="lf-ln lf-ln-old">1218</td><td class="lf-ln lf-ln-new">1273</td><td class="lf-sign"> </td><td>        &amp;self,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1219" data-line="1274"><td class="lf-ln lf-ln-old">1219</td><td class="lf-ln lf-ln-new">1274</td><td class="lf-sign"> </td><td>        lki: &amp;crate::state::game_object::ObjectLki,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1220" data-line="1275"><td class="lf-ln lf-ln-old">1220</td><td class="lf-ln lf-ln-new">1275</td><td class="lf-sign"> </td><td>        predicate: &amp;CardPredicate,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1221" data-line="1277"><td class="lf-ln lf-ln-old">1221</td><td class="lf-ln lf-ln-new">1277</td><td class="lf-sign"> </td><td>    ) -&gt; bool {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1222"><td class="lf-ln lf-ln-old">1222</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        super::layers::matches_departure(lki, predicate)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1223" data-line="1281"><td class="lf-ln lf-ln-old">1223</td><td class="lf-ln lf-ln-new">1281</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1224" data-line="1282"><td class="lf-ln lf-ln-old">1224</td><td class="lf-ln lf-ln-new">1282</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1225" data-line="1283"><td class="lf-ln lf-ln-old">1225</td><td class="lf-ln lf-ln-new">1283</td><td class="lf-sign"> </td><td>    /// A recorded event can still ask what its departed card was. Read the</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1226"><td class="lf-ln lf-ln-old">1226</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// retained base and LKI, never the later appearance occupying its slot.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1227"><td class="lf-ln lf-ln-old">1227</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub(crate) fn recorded_object_matches_predicate(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1228" data-line="1286"><td class="lf-ln lf-ln-old">1228</td><td class="lf-ln lf-ln-new">1286</td><td class="lf-sign"> </td><td>        &amp;self,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1229" data-line="1287"><td class="lf-ln lf-ln-old">1229</td><td class="lf-ln lf-ln-new">1287</td><td class="lf-sign"> </td><td>        object: ObjectId,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1230" data-line="1288"><td class="lf-ln lf-ln-old">1230</td><td class="lf-ln lf-ln-new">1288</td><td class="lf-sign"> </td><td>        predicate: &amp;CardPredicate,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1231" data-line="1290"><td class="lf-ln lf-ln-old">1231</td><td class="lf-ln lf-ln-new">1290</td><td class="lf-sign"> </td><td>    ) -&gt; bool {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1232" data-line="1291"><td class="lf-ln lf-ln-old">1232</td><td class="lf-ln lf-ln-new">1291</td><td class="lf-sign"> </td><td>        if self.state.live(object).is_some() {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1233"><td class="lf-ln lf-ln-old">1233</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return self.object_matches_predicate(object, predicate);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1234" data-line="1293"><td class="lf-ln lf-ln-old">1234</td><td class="lf-ln lf-ln-new">1293</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1235" data-line="1294"><td class="lf-ln lf-ln-old">1235</td><td class="lf-ln lf-ln-new">1294</td><td class="lf-sign"> </td><td>        if let Some(lki) = self.object_lki(object) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1236"><td class="lf-ln lf-ln-old">1236</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return super::layers::matches_departure(lki, predicate);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1237" data-line="1296"><td class="lf-ln lf-ln-old">1237</td><td class="lf-ln lf-ln-new">1296</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1238"><td class="lf-ln lf-ln-old">1238</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.printing_matches_predicate(object, predicate)</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/state/src/predicate.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/predicate.rs:269-326</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -188,35 +215,115 @@ impl CardPredicate {</td></tr>
+<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>    fn children(&amp;self) -&gt; impl Iterator&lt;Item = &amp;Self&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign">+</td><td>        self.any_of.iter().chain(&amp;self.none_of)</td></tr>
+<tr class="lf-add lf-code-row" data-line="271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="272"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="273"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">273</td><td class="lf-sign">+</td><td>    /// Whether matching needs the asking ability&#39;s source object.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="192" data-line="274"><td class="lf-ln lf-ln-old">192</td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign"> </td><td>    pub fn reads_source(&amp;self) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="275"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign">+</td><td>        self.source_relation.is_some() || self.children().any(Self::reads_source)</td></tr>
+<tr class="lf-add lf-code-row" data-line="276"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="277"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">277</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="278"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">278</td><td class="lf-sign">+</td><td>    /// Whether matching compares power, here or in a nested predicate.</td></tr>
+<tr class="lf-add lf-code-row" data-line="279"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">279</td><td class="lf-sign">+</td><td>    pub fn reads_power(&amp;self) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="280"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign">+</td><td>        self.min_power.is_some()</td></tr>
+<tr class="lf-add lf-code-row" data-line="281"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">281</td><td class="lf-sign">+</td><td>            || self.max_power.is_some()</td></tr>
+<tr class="lf-add lf-code-row" data-line="282"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">282</td><td class="lf-sign">+</td><td>            || self.children().any(Self::reads_power)</td></tr>
+<tr class="lf-add lf-code-row" data-line="283"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">283</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">284</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign">+</td><td>    pub fn reads_graveyard_arrival(&amp;self) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="286"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">286</td><td class="lf-sign">+</td><td>        self.from_battlefield_this_turn</td></tr>
+<tr class="lf-add lf-code-row" data-line="287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">287</td><td class="lf-sign">+</td><td>            || self.put_into_graveyard_this_turn</td></tr>
+<tr class="lf-add lf-code-row" data-line="288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">288</td><td class="lf-sign">+</td><td>            || self.children().any(Self::reads_graveyard_arrival)</td></tr>
+<tr class="lf-add lf-code-row" data-line="289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">289</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">290</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">291</td><td class="lf-sign">+</td><td>    fn source_available(&amp;self, source: Option&lt;PredicateSource&lt;&#39;_&gt;&gt;) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="292"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">292</td><td class="lf-sign">+</td><td>        source.is_some() || !self.reads_source()</td></tr>
+<tr class="lf-add lf-code-row" data-line="293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">293</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">294</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">295</td><td class="lf-sign">+</td><td>    /// Check the source before short-circuiting. An unavailable source must</td></tr>
+<tr class="lf-add lf-code-row" data-line="296"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">296</td><td class="lf-sign">+</td><td>    /// fail the whole expression, even when only an excluded child needs it.</td></tr>
+<tr class="lf-add lf-code-row" data-line="297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">297</td><td class="lf-sign">+</td><td>    pub fn matches(</td></tr>
+<tr class="lf-add lf-code-row" data-line="298"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">298</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="299"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">299</td><td class="lf-sign">+</td><td>        source: Option&lt;PredicateSource&lt;&#39;_&gt;&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="300"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">300</td><td class="lf-sign">+</td><td>        matches_fields: impl Fn(&amp;Self) -&gt; bool,</td></tr>
+<tr class="lf-add lf-code-row" data-line="301"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">301</td><td class="lf-sign">+</td><td>    ) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="302"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">302</td><td class="lf-sign">+</td><td>        let available = self.source_available(source);</td></tr>
+<tr class="lf-add lf-code-row" data-line="303"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">303</td><td class="lf-sign">+</td><td>        debug_assert!(</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Validate the entire predicate tree before field checks or boolean short-circuiting. A missing source inside a negation still invalidates the whole match.</td></tr>
+<tr class="lf-add lf-code-row" data-line="304"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">304</td><td class="lf-sign">+</td><td>            available,</td></tr>
+<tr class="lf-add lf-code-row" data-line="305"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">305</td><td class="lf-sign">+</td><td>            &quot;source-relative predicate needs a source: {self:?}&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="306"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">306</td><td class="lf-sign">+</td><td>        );</td></tr>
+<tr class="lf-add lf-code-row" data-line="307"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">307</td><td class="lf-sign">+</td><td>        available &amp;&amp; self.matches_node(&amp;matches_fields)</td></tr>
+<tr class="lf-add lf-code-row" data-line="308"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">308</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="309"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">309</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="310"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">310</td><td class="lf-sign">+</td><td>    fn matches_node(&amp;self, matches_fields: &amp;impl Fn(&amp;Self) -&gt; bool) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="311"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">311</td><td class="lf-sign">+</td><td>        let matches = |child: &amp;Self| child.matches_node(matches_fields);</td></tr>
+<tr class="lf-add lf-code-row" data-line="312"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">312</td><td class="lf-sign">+</td><td>        matches_fields(self)</td></tr>
+<tr class="lf-add lf-code-row" data-line="313"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">313</td><td class="lf-sign">+</td><td>            &amp;&amp; (self.any_of.is_empty() || self.any_of.iter().any(matches))</td></tr>
+<tr class="lf-add lf-code-row" data-line="314"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">314</td><td class="lf-sign">+</td><td>            &amp;&amp; !self.none_of.iter().any(matches)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="198" data-line="315"><td class="lf-ln lf-ln-old">198</td><td class="lf-ln lf-ln-new">315</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="199" data-line="316"><td class="lf-ln lf-ln-old">199</td><td class="lf-ln lf-ln-new">316</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="317"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">317</td><td class="lf-sign">+</td><td>    pub fn matches_source_relation(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="202" data-line="318"><td class="lf-ln lf-ln-old">202</td><td class="lf-ln lf-ln-new">318</td><td class="lf-sign"> </td><td>        &amp;self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="319"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">319</td><td class="lf-sign">+</td><td>        source: Option&lt;PredicateSource&lt;&#39;_&gt;&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="204" data-line="320"><td class="lf-ln lf-ln-old">204</td><td class="lf-ln lf-ln-new">320</td><td class="lf-sign"> </td><td>        name: &amp;str,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="205" data-line="321"><td class="lf-ln lf-ln-old">205</td><td class="lf-ln lf-ln-new">321</td><td class="lf-sign"> </td><td>        has_color: impl FnOnce(Color) -&gt; bool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="206" data-line="322"><td class="lf-ln lf-ln-old">206</td><td class="lf-ln lf-ln-new">322</td><td class="lf-sign"> </td><td>        has_subtype: impl FnOnce(&amp;str) -&gt; bool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="207" data-line="323"><td class="lf-ln lf-ln-old">207</td><td class="lf-ln lf-ln-new">323</td><td class="lf-sign"> </td><td>    ) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="324"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">324</td><td class="lf-sign">+</td><td>        self.source_relation.is_none_or(|relation| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="325"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">325</td><td class="lf-sign">+</td><td>            source.is_some_and(|source| relation.matches(source, name, has_color, has_subtype))</td></tr>
+<tr class="lf-add lf-code-row" data-line="326"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">326</td><td class="lf-sign">+</td><td>        })</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -226,157 +333,204 @@ impl CardPredicate {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="269"><td class="lf-ln lf-ln-old">269</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            |s| object.has_subtype(s),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="270"><td class="lf-ln lf-ln-old">270</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        ) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="271"><td class="lf-ln lf-ln-old">271</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return false;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="272"><td class="lf-ln lf-ln-old">272</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="273"><td class="lf-ln lf-ln-old">273</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let has_type = |ty| object.types.types.contains(&amp;ty) || added_types.contains(&amp;ty);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="274"><td class="lf-ln lf-ln-old">274</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if self.namesake</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="275"><td class="lf-ln lf-ln-old">275</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            || self.with_counter</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="276"><td class="lf-ln lf-ln-old">276</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            || self.attacking</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="277"><td class="lf-ln lf-ln-old">277</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            || self.tapped</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="278"><td class="lf-ln lf-ln-old">278</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            || self.from_battlefield_this_turn</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="279"><td class="lf-ln lf-ln-old">279</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            || self.put_into_graveyard_this_turn</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="280"><td class="lf-ln lf-ln-old">280</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            || self.keyword.is_some_and(|k| !object.keywords.has(k))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="281"><td class="lf-ln lf-ln-old">281</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            || (self.not_flying &amp;&amp; object.keywords.has(Keyword::Flying))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="282"><td class="lf-ln lf-ln-old">282</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            || self</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="283"><td class="lf-ln lf-ln-old">283</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .min_toughness</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="284"><td class="lf-ln lf-ln-old">284</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .is_some_and(|min| object.toughness.unwrap_or(0) &lt; i32::from(min))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="285"><td class="lf-ln lf-ln-old">285</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="286"><td class="lf-ln lf-ln-old">286</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return false;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="287"><td class="lf-ln lf-ln-old">287</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="288"><td class="lf-ln lf-ln-old">288</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if !self.accepts_name(&amp;object.name) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="289"><td class="lf-ln lf-ln-old">289</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return false;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="290"><td class="lf-ln lf-ln-old">290</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="291"><td class="lf-ln lf-ln-old">291</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if self</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="292"><td class="lf-ln lf-ln-old">292</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .token</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="293"><td class="lf-ln lf-ln-old">293</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .is_some_and(|token| token != (kind == ObjectKind::Token))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="294"><td class="lf-ln lf-ln-old">294</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="295"><td class="lf-ln lf-ln-old">295</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return false;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="296"><td class="lf-ln lf-ln-old">296</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="297"><td class="lf-ln lf-ln-old">297</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if !self.subtypes_any.is_empty() &amp;&amp; !self.subtypes_any.iter().any(|s| object.has_subtype(s))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="298"><td class="lf-ln lf-ln-old">298</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="299"><td class="lf-ln lf-ln-old">299</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return false;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="300"><td class="lf-ln lf-ln-old">300</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="301"><td class="lf-ln lf-ln-old">301</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if !self.colors_any.is_empty() {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="302"><td class="lf-ln lf-ln-old">302</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            let colors = object.color_bits();</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="303"><td class="lf-ln lf-ln-old">303</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            if !self</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="304"><td class="lf-ln lf-ln-old">304</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .colors_any</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="305"><td class="lf-ln lf-ln-old">305</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .iter()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="306"><td class="lf-ln lf-ln-old">306</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .any(|color| colors &amp; color.bit() != 0)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="307"><td class="lf-ln lf-ln-old">307</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="308"><td class="lf-ln lf-ln-old">308</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                return false;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="309"><td class="lf-ln lf-ln-old">309</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="310"><td class="lf-ln lf-ln-old">310</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="311"><td class="lf-ln lf-ln-old">311</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if !self.any_of.is_empty()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="312"><td class="lf-ln lf-ln-old">312</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &amp;&amp; !self.any_of.iter().any(|alternative| {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="313"><td class="lf-ln lf-ln-old">313</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                alternative.matches_printing_with_choice(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="314"><td class="lf-ln lf-ln-old">314</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    object,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="315"><td class="lf-ln lf-ln-old">315</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    kind,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="316"><td class="lf-ln lf-ln-old">316</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    mana_value,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="317"><td class="lf-ln lf-ln-old">317</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    power,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="318"><td class="lf-ln lf-ln-old">318</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    added_types,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="319"><td class="lf-ln lf-ln-old">319</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    choice,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="320"><td class="lf-ln lf-ln-old">320</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="321" data-line="431"><td class="lf-ln lf-ln-old">321</td><td class="lf-ln lf-ln-new">431</td><td class="lf-sign"> </td><td>            })</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="322"><td class="lf-ln lf-ln-old">322</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="323"><td class="lf-ln lf-ln-old">323</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return false;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="324"><td class="lf-ln lf-ln-old">324</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="325"><td class="lf-ln lf-ln-old">325</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if self.not_subtypes.iter().any(|s| object.has_subtype(s)) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="326"><td class="lf-ln lf-ln-old">326</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return false;</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/proposed_event.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/proposed_event.rs:2376-2391</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -2338,12 +2379,15 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2338" data-line="2379"><td class="lf-ln lf-ln-old">2338</td><td class="lf-ln lf-ln-new">2379</td><td class="lf-sign"> </td><td>                },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2339" data-line="2380"><td class="lf-ln lf-ln-old">2339</td><td class="lf-ln lf-ln-new">2380</td><td class="lf-sign"> </td><td>                ReplacementEffect::EntersWithCounters { kind, count, .. },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2340" data-line="2381"><td class="lf-ln lf-ln-old">2340</td><td class="lf-ln lf-ln-new">2381</td><td class="lf-sign"> </td><td>            ) =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2382"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2382</td><td class="lf-sign">+</td><td>                let source = candidate.source();</td></tr>
+<tr class="lf-add lf-code-row" data-line="2383"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2383</td><td class="lf-sign">+</td><td>                let frame =</td></tr>
+<tr class="lf-add lf-code-row" data-line="2384"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2384</td><td class="lf-sign">+</td><td>                    entry.replacement_frame(self.entry_controller(*object_id, entry), source);</td></tr>
+<tr class="lf-add lf-code-row" data-line="2385"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2385</td><td class="lf-sign">+</td><td>                // Only the entering object&#39;s own replacement reads its prospective choice.</td></tr>
+<tr class="lf-add lf-code-row" data-line="2386"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2386</td><td class="lf-sign">+</td><td>                let asker = match &amp;entry.chosen {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2387"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2387</td><td class="lf-sign">+</td><td>                    Some(chosen) if source == *object_id =&gt; Asker::Entering(source, chosen),</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Banner's own replacement can see its prospective choice. A replacement from a different ability gets that ability's source.</td></tr>
+<tr class="lf-add lf-code-row" data-line="2388"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2388</td><td class="lf-sign">+</td><td>                    _ =&gt; Asker::Frame(&amp;frame),</td></tr>
+<tr class="lf-add lf-code-row" data-line="2389"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2389</td><td class="lf-sign">+</td><td>                };</td></tr>
+<tr class="lf-add lf-code-row" data-line="2390"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2390</td><td class="lf-sign">+</td><td>                let amount = self.effect_value_in(count, &amp;frame, None, asker);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2347" data-line="2391"><td class="lf-ln lf-ln-old">2347</td><td class="lf-ln lf-ln-new">2391</td><td class="lf-sign"> </td><td>                entry.counters.change(*kind, amount.max(0));</td></tr>
+</tbody></table></div></div>
+
+<h3>Keep dependent checks in agreement</h3>
+<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:382-415</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -380,26 +380,28 @@ struct ReadSet {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="382" data-line="382"><td class="lf-ln lf-ln-old">382</td><td class="lf-ln lf-ln-new">382</td><td class="lf-sign"> </td><td>    fn predicate(&amp;mut self, p: &amp;CardPredicate) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="383"><td class="lf-ln lf-ln-old">383</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if p.chosen_name || p.namesake || p.named.is_some() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="383"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">383</td><td class="lf-sign">+</td><td>        self.fields |= match p.source_relation {</td></tr>
+<tr class="lf-add lf-code-row" data-line="384"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">384</td><td class="lf-sign">+</td><td>            Some(SourceRelation::Namesake | SourceRelation::ChosenName) =&gt; NAME,</td></tr>
+<tr class="lf-add lf-code-row" data-line="385"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">385</td><td class="lf-sign">+</td><td>            Some(SourceRelation::ChosenSubtype) =&gt; SUBTYPES,</td></tr>
+<tr class="lf-add lf-code-row" data-line="386"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">386</td><td class="lf-sign">+</td><td>            Some(SourceRelation::ChosenColor) =&gt; COLORS,</td></tr>
+<tr class="lf-add lf-code-row" data-line="387"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">387</td><td class="lf-sign">+</td><td>            None =&gt; 0,</td></tr>
+<tr class="lf-add lf-code-row" data-line="388"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">388</td><td class="lf-sign">+</td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="389"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">389</td><td class="lf-sign">+</td><td>        if p.named.is_some() {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="384" data-line="390"><td class="lf-ln lf-ln-old">384</td><td class="lf-ln lf-ln-new">390</td><td class="lf-sign"> </td><td>            self.fields |= NAME;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="385" data-line="391"><td class="lf-ln lf-ln-old">385</td><td class="lf-ln lf-ln-new">391</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="386"><td class="lf-ln lf-ln-old">386</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if p.card_type.is_some() || !p.card_types_any.is_empty() || !p.not_card_types.is_empty() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="392"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">392</td><td class="lf-sign">+</td><td>        if p.card_type.is_some() || !p.card_types_any.is_empty() {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="387" data-line="393"><td class="lf-ln lf-ln-old">387</td><td class="lf-ln lf-ln-new">393</td><td class="lf-sign"> </td><td>            self.fields |= CARD_TYPES;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="388" data-line="394"><td class="lf-ln lf-ln-old">388</td><td class="lf-ln lf-ln-new">394</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="389"><td class="lf-ln lf-ln-old">389</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if p.chosen_subtype</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="390"><td class="lf-ln lf-ln-old">390</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            || p.subtype.is_some()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="391"><td class="lf-ln lf-ln-old">391</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            || !p.subtypes_any.is_empty()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="392"><td class="lf-ln lf-ln-old">392</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            || !p.not_subtypes.is_empty()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="393"><td class="lf-ln lf-ln-old">393</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        {</td></tr>
+<tr class="lf-add lf-code-row" data-line="395"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">395</td><td class="lf-sign">+</td><td>        if p.subtype.is_some() || !p.subtypes_any.is_empty() {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="394" data-line="396"><td class="lf-ln lf-ln-old">394</td><td class="lf-ln lf-ln-new">396</td><td class="lf-sign"> </td><td>            self.fields |= SUBTYPES;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="395" data-line="397"><td class="lf-ln lf-ln-old">395</td><td class="lf-ln lf-ln-new">397</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="396" data-line="398"><td class="lf-ln lf-ln-old">396</td><td class="lf-ln lf-ln-new">398</td><td class="lf-sign"> </td><td>        if p.supertype.is_some() {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="397" data-line="399"><td class="lf-ln lf-ln-old">397</td><td class="lf-ln lf-ln-new">399</td><td class="lf-sign"> </td><td>            self.fields |= SUPERTYPES;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="398" data-line="400"><td class="lf-ln lf-ln-old">398</td><td class="lf-ln lf-ln-new">400</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="399"><td class="lf-ln lf-ln-old">399</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if p.chosen_color || !p.colors_any.is_empty() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="401"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">401</td><td class="lf-sign">+</td><td>        if !p.colors_any.is_empty() {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="400" data-line="402"><td class="lf-ln lf-ln-old">400</td><td class="lf-ln lf-ln-new">402</td><td class="lf-sign"> </td><td>            self.fields |= COLORS;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="401" data-line="403"><td class="lf-ln lf-ln-old">401</td><td class="lf-ln lf-ln-new">403</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="402"><td class="lf-ln lf-ln-old">402</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if p.keyword.is_some() || p.not_flying {</td></tr>
+<tr class="lf-add lf-code-row" data-line="404"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">404</td><td class="lf-sign">+</td><td>        if p.keyword.is_some() {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="403" data-line="405"><td class="lf-ln lf-ln-old">403</td><td class="lf-ln lf-ln-new">405</td><td class="lf-sign"> </td><td>            self.fields |= KEYWORDS;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="404" data-line="406"><td class="lf-ln lf-ln-old">404</td><td class="lf-ln lf-ln-new">406</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="405" data-line="407"><td class="lf-ln lf-ln-old">405</td><td class="lf-ln lf-ln-new">407</td><td class="lf-sign"> </td><td>        if p.min_power.is_some() || p.max_power.is_some() || p.min_toughness.is_some() {</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -407,8 +409,8 @@ impl ReadSet {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="407" data-line="409"><td class="lf-ln lf-ln-old">407</td><td class="lf-ln lf-ln-new">409</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="408" data-line="410"><td class="lf-ln lf-ln-old">408</td><td class="lf-ln lf-ln-new">410</td><td class="lf-sign"> </td><td>        self.state.tapped |= p.tapped;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="409" data-line="411"><td class="lf-ln lf-ln-old">409</td><td class="lf-ln lf-ln-new">411</td><td class="lf-sign"> </td><td>        self.state.counters |= p.no_counters || p.with_counter;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="410"><td class="lf-ln lf-ln-old">410</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        for alternative in &amp;p.any_of {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="411"><td class="lf-ln lf-ln-old">411</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            self.predicate(alternative);</td></tr>
+<tr class="lf-add lf-code-row" data-line="412"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">412</td><td class="lf-sign">+</td><td>        for child in p.any_of.iter().chain(&amp;p.none_of) {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">A field read in an exclusion participates in ordering continuous effects, just as a field read in an alternative does.</td></tr>
+<tr class="lf-add lf-code-row" data-line="413"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">413</td><td class="lf-sign">+</td><td>            self.predicate(child);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="412" data-line="414"><td class="lf-ln lf-ln-old">412</td><td class="lf-ln lf-ln-new">414</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="413" data-line="415"><td class="lf-ln lf-ln-old">413</td><td class="lf-ln lf-ln-new">415</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="414" data-line="416"><td class="lf-ln lf-ln-old">414</td><td class="lf-ln lf-ln-new">416</td><td class="lf-sign"> </td><td></td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/definitions.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/definitions.rs:293-331</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -217,6 +223,228 @@ fn walk(value: &amp;Value, path: String, place: Place, found: &amp;mut Vec&lt;String&gt;) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">293</td><td class="lf-sign">+</td><td>            Value::Object(fields) =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">294</td><td class="lf-sign">+</td><td>                for (key, child) in fields {</td></tr>
+<tr class="lf-add lf-code-row" data-line="295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">295</td><td class="lf-sign">+</td><td>                    let sourceless = sourceless || sourceless_predicate_slot(path, key, value, cda);</td></tr>
+<tr class="lf-add lf-code-row" data-line="296"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">296</td><td class="lf-sign">+</td><td>                    path.push(key.clone());</td></tr>
+<tr class="lf-add lf-code-row" data-line="297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">297</td><td class="lf-sign">+</td><td>                    let cda = if key == &quot;Continuous&quot; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="298"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">298</td><td class="lf-sign">+</td><td>                        child</td></tr>
+<tr class="lf-add lf-code-row" data-line="299"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">299</td><td class="lf-sign">+</td><td>                            .get(&quot;characteristic_defining&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="300"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">300</td><td class="lf-sign">+</td><td>                            .and_then(Value::as_bool)</td></tr>
+<tr class="lf-add lf-code-row" data-line="301"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">301</td><td class="lf-sign">+</td><td>                            == Some(true)</td></tr>
+<tr class="lf-add lf-code-row" data-line="302"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">302</td><td class="lf-sign">+</td><td>                    } else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="303"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">303</td><td class="lf-sign">+</td><td>                        cda</td></tr>
+<tr class="lf-add lf-code-row" data-line="304"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">304</td><td class="lf-sign">+</td><td>                    };</td></tr>
+<tr class="lf-add lf-code-row" data-line="305"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">305</td><td class="lf-sign">+</td><td>                    if sourceless &amp;&amp; key == &quot;source_relation&quot; {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">The catalog audit reports a card and a JSON pointer even when the relation is nested. For example, the synthetic exile-choice witness points to <code>/spell_effects/0/EachPlayerChoosesToExile/predicate/none_of/0/source_relation</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="306"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">306</td><td class="lf-sign">+</td><td>                        found.push(format!(&quot;/{}&quot;, path.join(&quot;/&quot;)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="307"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">307</td><td class="lf-sign">+</td><td>                    } else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="308"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">308</td><td class="lf-sign">+</td><td>                        visit(child, path, sourceless, cda, found);</td></tr>
+<tr class="lf-add lf-code-row" data-line="309"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">309</td><td class="lf-sign">+</td><td>                    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="310"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">310</td><td class="lf-sign">+</td><td>                    path.pop();</td></tr>
+<tr class="lf-add lf-code-row" data-line="311"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">311</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="312"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">312</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="313"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">313</td><td class="lf-sign">+</td><td>            _ =&gt; {}</td></tr>
+<tr class="lf-add lf-code-row" data-line="314"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">314</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="315"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">315</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="316"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">316</td><td class="lf-sign">+</td><td>    let value = serde_json::to_value(definition).expect(&quot;definitions serialize&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="317"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">317</td><td class="lf-sign">+</td><td>    let mut found = Vec::new();</td></tr>
+<tr class="lf-add lf-code-row" data-line="318"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">318</td><td class="lf-sign">+</td><td>    visit(&amp;value, &amp;mut Vec::new(), false, false, &amp;mut found);</td></tr>
+<tr class="lf-add lf-code-row" data-line="319"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">319</td><td class="lf-sign">+</td><td>    found</td></tr>
+<tr class="lf-add lf-code-row" data-line="320"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">320</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="321"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">321</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="322"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">322</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="323"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">323</td><td class="lf-sign">+</td><td>fn authored_predicates_only_read_source_where_available() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="324"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">324</td><td class="lf-sign">+</td><td>    let check = |definition: &amp;PrintedCharacteristics| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="325"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">325</td><td class="lf-sign">+</td><td>        let misplaced = misplaced_source_relations(definition);</td></tr>
+<tr class="lf-add lf-code-row" data-line="326"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">326</td><td class="lf-sign">+</td><td>        assert!(misplaced.is_empty(), &quot;{}: {misplaced:?}&quot;, definition.name);</td></tr>
+<tr class="lf-add lf-code-row" data-line="327"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">327</td><td class="lf-sign">+</td><td>    };</td></tr>
+<tr class="lf-add lf-code-row" data-line="328"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">328</td><td class="lf-sign">+</td><td>    authored_definitions().for_each(check);</td></tr>
+<tr class="lf-add lf-code-row" data-line="329"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">329</td><td class="lf-sign">+</td><td>    for meld in (managym_card_sets().meld_results)() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="330"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">330</td><td class="lf-sign">+</td><td>        check(&amp;meld.printed);</td></tr>
+<tr class="lf-add lf-code-row" data-line="331"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">331</td><td class="lf-sign">+</td><td>    }</td></tr>
+</tbody></table></div></div>
+
+<h2>3. Key data structures and APIs</h2>
+<table>
+  <thead><tr><th>Type or entry point</th><th>Contract</th></tr></thead>
+  <tbody>
+    <tr><td><code>CardPredicate</code></td><td>Populated fields form a conjunction. A nonempty <code>any_of</code> needs one matching child. <code>none_of</code> requires every child to fail. Group fields in one child to negate their conjunction. <code>token: true</code> requires a token.</td></tr>
+    <tr><td><code>SourceRelation</code></td><td><code>Namesake</code>, <code>ChosenColor</code>, <code>ChosenSubtype</code> and <code>ChosenName</code> use one optional field per predicate node. The enum and field spellings become learning tokens.</td></tr>
+    <tr><td><code>Asker</code> and <code>PredicateSource</code></td><td><code>Source</code> binds an exact object, <code>Entering</code> adds its prospective entry choice, and <code>Frame</code> uses the resolving effect's source. <code>SourceNotKept</code> marks an audited authored slot. <code>Rules</code> marks an engine-built filter. The evaluator borrows the source's name and optional entry choice.</td></tr>
+    <tr><td><code>object_matches_predicate</code>, <code>permanent_matches_predicate</code>, <code>spell_matches_predicate</code>, and related verbs</td><td>Each takes an <code>Asker</code>. The candidate kind determines whether matching reads the effective battlefield view, the retained printing, the cast face, or departure information.</td></tr>
+    <tr><td><code>GraveyardArrival</code></td><td>Two booleans describe the candidate's current graveyard appearance. Nested filters can read the same arrival history.</td></tr>
+  </tbody>
+</table>
+<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:35-64</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -32,6 +32,38 @@ use std::{</td></tr>
+<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>/// The ability or rules operation asking whether a candidate matches.</td></tr>
+<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>#[derive(Clone, Copy)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="37"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign">+</td><td>pub(crate) enum Asker&lt;&#39;a&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="38"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign">+</td><td>    /// An ability of this exact object appearance, live or departed.</td></tr>
+<tr class="lf-add lf-code-row" data-line="39"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign">+</td><td>    Source(ObjectId),</td></tr>
+<tr class="lf-add lf-code-row" data-line="40"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign">+</td><td>    /// An ability of an entering object with its prospective entry choice.</td></tr>
+<tr class="lf-add lf-code-row" data-line="41"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign">+</td><td>    Entering(ObjectId, &amp;&#39;a EntryChoice),</td></tr>
+<tr class="lf-add lf-code-row" data-line="42"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">42</td><td class="lf-sign">+</td><td>    /// A resolving frame. A frame made by the rules can have no source.</td></tr>
+<tr class="lf-add lf-code-row" data-line="43"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">43</td><td class="lf-sign">+</td><td>    Frame(&amp;&#39;a EffectFrame),</td></tr>
+<tr class="lf-add lf-code-row" data-line="44"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign">+</td><td>    /// An ability predicate evaluated without a retained source.</td></tr>
+<tr class="lf-add lf-code-row" data-line="45"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">45</td><td class="lf-sign">+</td><td>    /// The catalog audit rejects source relations in this authored slot.</td></tr>
+<tr class="lf-add lf-code-row" data-line="46"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">46</td><td class="lf-sign">+</td><td>    SourceNotKept,</td></tr>
+<tr class="lf-add lf-code-row" data-line="47"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign">+</td><td>    /// An engine-built predicate that never reads an ability source.</td></tr>
+<tr class="lf-add lf-code-row" data-line="48"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign">+</td><td>    Rules,</td></tr>
+<tr class="lf-add lf-code-row" data-line="49"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="50"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="51"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign">+</td><td>impl Asker&lt;&#39;_&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="52"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign">+</td><td>    /// Use the ability&#39;s exact object when available. The slot is audited</td></tr>
+<tr class="lf-add lf-code-row" data-line="53"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign">+</td><td>    /// because the evaluator can run without that object, such as after it leaves.</td></tr>
+<tr class="lf-add lf-code-row" data-line="54"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign">+</td><td>    pub(crate) fn if_present(source: Option&lt;ObjectId&gt;) -&gt; Self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="55"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign">+</td><td>        source.map_or(Self::SourceNotKept, Self::Source)</td></tr>
+<tr class="lf-add lf-code-row" data-line="56"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="57"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td>    fn object(self) -&gt; Option&lt;ObjectId&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="59"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign">+</td><td>        match self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="60"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign">+</td><td>            Self::Source(object) | Self::Entering(object, _) =&gt; Some(object),</td></tr>
+<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>            Self::Frame(frame) =&gt; frame.source(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td>            Self::SourceNotKept | Self::Rules =&gt; None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="63"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="64"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="35" data-line="67"><td class="lf-ln lf-ln-old">35</td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign"> </td><td>/// Stop as soon as the threshold is met. Ordinary counts never read a name.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="36" data-line="68"><td class="lf-ln lf-ln-old">36</td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign"> </td><td>pub(super) fn controlled_threshold&lt;T, N: AsRef&lt;str&gt; + Ord&gt;(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="37" data-line="69"><td class="lf-ln lf-ln-old">37</td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign"> </td><td>    matching: impl Iterator&lt;Item = T&gt;,</td></tr>
+</tbody></table></div></div>
+
+<h2>4. Trade-offs and invariants going forward</h2>
+<ul>
+  <li>A vector of exclusions gives common card text a direct spelling. A single boxed negation would require an extra disjunction to express “neither a token nor an Angel.” Keep the flat fields and empty lists cheap.</li>
+  <li>Keep debug assertions and a release failure of the whole match when a required source is missing. A blanket release panic would stop a rollout on this authoring fault and would also abort an Academy game. A present source with no chosen value is a normal game state. A departed source supplies its last known name. Entry choices are available while live or prospective.</li>
+  <li>Source identity now follows the candidate across off-battlefield matches, resolution counts and a trigger's earlier recorded casts. Graveyard-arrival predicates now compose in alternatives and exclusions. The heuristic separately preserves unknown facts under negation.</li>
+  <li>The catalog digest changed, so the branch records fresh replay and Academy opening witnesses. Retired field names stay in the token ledger for released checkpoint loading. The pinned pilot never reached a predicate-bearing shared effect. QA saw Jace's Machinations' effect program go from 18 tokens to 15 when the empty <code>not_card_types</code> field was removed. This changes policy input at those positions. Probability parity there was unmeasured.</li>
+  <li>Hidden-zone sampling now explicitly uses <code>SourceNotKept</code> when reapplying stored selection constraints. That path affects which hidden deals are compatible with the viewer's evidence. Run <code>lf security-review</code> before delivery to check that boundary.</li>
+</ul>
+<div class="lf-codeblock" data-path="managym/src/cards/token_renames.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/cards/token_renames.rs:219-227</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -216,6 +216,15 @@ pub const TOKENS: &amp;[(TokenKind, &amp;str, Option&lt;&amp;str&gt;)] = &amp;[</td></tr>
+<tr class="lf-add lf-code-row" data-line="219"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">219</td><td class="lf-sign">+</td><td>    // Source relations and composed exclusions replace these predicate fields.</td></tr>
+<tr class="lf-add lf-code-row" data-line="220"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">220</td><td class="lf-sign">+</td><td>    (Field, &quot;namesake&quot;, None),</td></tr>
+<tr class="lf-add lf-code-row" data-line="221"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign">+</td><td>    (Field, &quot;chosen_subtype&quot;, None),</td></tr>
+<tr class="lf-add lf-code-row" data-line="222"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">222</td><td class="lf-sign">+</td><td>    (Field, &quot;chosen_name&quot;, None),</td></tr>
+<tr class="lf-add lf-code-row" data-line="223"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign">+</td><td>    (Field, &quot;not_flying&quot;, None),</td></tr>
+<tr class="lf-add lf-code-row" data-line="224"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">224</td><td class="lf-sign">+</td><td>    (Field, &quot;not_subtypes&quot;, None),</td></tr>
+<tr class="lf-add lf-code-row" data-line="225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">225</td><td class="lf-sign">+</td><td>    (Field, &quot;not_card_types&quot;, None),</td></tr>
+<tr class="lf-add lf-code-row" data-line="226"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">226</td><td class="lf-sign">+</td><td>    (Field, &quot;nonbasic&quot;, None),</td></tr>
+<tr class="lf-add lf-code-row" data-line="227"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">227</td><td class="lf-sign">+</td><td>    (Field, &quot;nonlegendary&quot;, None),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="219" data-line="228"><td class="lf-ln lf-ln-old">219</td><td class="lf-ln lf-ln-new">228</td><td class="lf-sign"> </td><td>];</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="220" data-line="229"><td class="lf-ln lf-ln-old">220</td><td class="lf-ln lf-ln-new">229</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="221" data-line="230"><td class="lf-ln lf-ln-old">221</td><td class="lf-ln lf-ln-new">230</td><td class="lf-sign"> </td><td>pub const RECORDS: &amp;[(&amp;str, &amp;str, Option&lt;&amp;str&gt;)] =</td></tr>
+</tbody></table></div></div>
+
+<h3>Engine Budget</h3>
+<p>The final PR head and the budget reference <code>b612847b7</code> ran in both orders on the same GitHub-hosted AMD EPYC 9V74 runner. All three timing changes fit the 10% budget.</p>
+<table>
+  <thead><tr><th>Measurement</th><th>Reference</th><th>PR head</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td>Headless throughput</td><td>27,463.3 steps/s</td><td>26,873.1 steps/s</td><td>−2.15%</td></tr>
+    <tr><td>Search-64 total across three seeds</td><td>74.855 s</td><td>77.962 s</td><td>+4.15%</td></tr>
+    <tr><td>Worst search reply</td><td>1.994 s</td><td>2.078 s</td><td>+4.25%</td></tr>
+  </tbody>
+</table>
+<p>All four digests match the recorded baseline. Headless replay took 119,453 steps across 512 games on both builds. The steps digest was <code>9897414478134187774</code>. The three search digests were <code>16432375288198849020</code>, <code>12945150739141146268</code> and <code>200128212830785895</code>.</p>
+<p>Search-64 scores each legal action across 16 possible hidden deals and four rollouts per deal. All raw samples agreed on offer counts at every decision, full score digests, simulations, and zero capped rollouts. The worst reply came at seed 3, decision 15, with seven offers on both builds.</p>
+<table>
+  <thead><tr><th>Search seed</th><th>Simulations</th><th>Reference ms/sim</th><th>PR head ms/sim</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>6,208</td><td>4.843</td><td>5.019</td><td>+3.63%</td></tr>
+    <tr><td>2</td><td>7,424</td><td>2.920</td><td>3.049</td><td>+4.42%</td></tr>
+    <tr><td>3</td><td>6,976</td><td>3.314</td><td>3.465</td><td>+4.57%</td></tr>
+  </tbody>
+</table>
+<p>The slowdown persists after normalizing by simulations and matches the rise in sampled CPU time. The observed search trajectory and output stayed stable. The predicate change adds a recursive availability check when lookup yields no source and evaluates populated exclusions as child predicates. It also moves source lookup outside battlefield scan loops, replaces a color-count set with a bitset, and removes a predicate clone from graveyard-history checks. The budget reference predates other engine changes on main. This run measures their combined runtime cost against the reference and gives no isolated timing for the predicate code.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:418-431</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -383,6 +415,20 @@ impl LayerBoard {</td></tr>
+<tr class="lf-add lf-code-row" data-line="418"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">418</td><td class="lf-sign">+</td><td>    /// Resolve the asking source against this board once for the whole scan.</td></tr>
+<tr class="lf-add lf-code-row" data-line="419"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">419</td><td class="lf-sign">+</td><td>    pub(super) fn matching_permanents&lt;&#39;a&gt;(</td></tr>
+<tr class="lf-add lf-code-row" data-line="420"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">420</td><td class="lf-sign">+</td><td>        &amp;&#39;a self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="421"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">421</td><td class="lf-sign">+</td><td>        game: &amp;&#39;a Game,</td></tr>
+<tr class="lf-add lf-code-row" data-line="422"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">422</td><td class="lf-sign">+</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-add lf-code-row" data-line="423"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">423</td><td class="lf-sign">+</td><td>        predicate: &amp;&#39;a CardPredicate,</td></tr>
+<tr class="lf-add lf-code-row" data-line="424"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">424</td><td class="lf-sign">+</td><td>        asker: Asker&lt;&#39;a&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="425"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">425</td><td class="lf-sign">+</td><td>    ) -&gt; impl Iterator&lt;Item = (PermanentId, &amp;&#39;a Characteristics)&gt; + &#39;a {</td></tr>
+<tr class="lf-add lf-code-row" data-line="426"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">426</td><td class="lf-sign">+</td><td>        let source = game.object_predicate_source(asker, predicate, |id| Some(self.view(id)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="427"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">427</td><td class="lf-sign">+</td><td>        game.iter_battlefield_permanents(player)</td></tr>
+<tr class="lf-add lf-code-row" data-line="428"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">428</td><td class="lf-sign">+</td><td>            .filter_map(|id| self.get(id).map(|view| (id, view)))</td></tr>
+<tr class="lf-add lf-code-row" data-line="429"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">429</td><td class="lf-sign">+</td><td>            .filter(move |&amp;(id, view)| matches_view(game, id, predicate, view, source))</td></tr>
+<tr class="lf-add lf-code-row" data-line="430"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">430</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="431"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">431</td><td class="lf-sign">+</td><td></td></tr>
+</tbody></table></div></div>
+<p><a href="https://github.com/loopflowstudio/manabot/actions/runs/46806375456/job/143205434010">Paired Engine Budget job</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46806375456/artifacts/15568109586">Raw and aggregated measurements</a></p>
+
+<h2>5. Findings</h2>
+<div class="lf-decision" data-decision-id="granted-static-text">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Describe Sakashima&#39;s granted static ability</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>QA reproduced the same raw Rust struct on both engines. Sakashima of a Thousand Faces grants “The legend rule doesn't apply to permanents you control” when it copies another creature. The shared description path currently shows this in Academy and LLM text:</p>
+  <pre>This gains a static ability: StateBasedActionDoesntApply { action: LegendRule, scope: YouControl(CardPredicate { … }) }</pre>
+  <div class="lf-codeblock" data-path="managym/src/agent/ability_description.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/ability_description.rs:1968-1970</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1968"><td class="lf-ln lf-ln-single">1968</td><td>        Modification::GrantStatic(ability) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1969"><td class="lf-ln lf-ln-single">1969</td><td>            format!(&quot;{subject} gains a static ability: {ability:?}{until}&quot;)</td></tr>
+<tr class="lf-code-row" data-line="1970"><td class="lf-ln lf-ln-single">1970</td><td>        }</td></tr>
+</tbody></table></div></div>
+  <p>Filed in the engine Wave. The shared formatter needs idiomatic text and a viewer-facing witness, with effect vocabulary checked alongside it. <a href="https://linear.app/loopflow/issue/MTG-646/describe-granted-static-abilities-in-academy-and-llm-text">MTG-646 · Describe granted static abilities in Academy and LLM text</a></p>
+</div>
+  <div data-choice="granted-static-text" data-label="Describe Sakashima&#39;s granted static ability">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="linked-exile">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Resolve linked exile from the asking object</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>Already tracked in MTG-578. Circle of Confinement compares a cast Vampire's name to a card that Circle exiled. The relation needs the source object's linked-exile state beyond its borrowed name and entry choice. Resolve it from the asker in the VOW card work. <a href="https://linear.app/loopflow/issue/MTG-578">MTG-578 · VOW 2: Blood tokens and Vampires</a></p>
+</div>
+  <div data-choice="linked-exile" data-label="Resolve linked exile from the asking object">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="retained-source">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Carry sources into retained predicates when a card needs one</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>The catalog audit and <code>SourceNotKept</code> call sites are maintained by hand. Stored loyalty permissions, attacker checks, zone selections, and pending decisions can lose source identity. Retaining it everywhere would change recorded decisions and digests. File against the first card that needs a relation there. Apply the same test to retaining an entry choice after the source leaves.</p>
+</div>
+  <div data-choice="retained-source" data-label="Carry sources into retained predicates when a card needs one">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="shorter-program">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Broaden released-policy parity to cover predicate-bearing effects</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>The program shortening is a consequence of the intended field retirement. The pinned pilot establishes admission and unchanged probabilities on its own replay. Matching the old probabilities on these other positions would require measuring them and, if they differ, deciding whether to preserve the old token sequence for released policies.</p>
+</div>
+  <div data-choice="shorter-program" data-label="Broaden released-policy parity to cover predicate-bearing effects">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="qa-reach">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Additional browser and deck-corpus QA</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>QA compared the Academy server's card details directly. Browser interaction and the TLA pool corpus remain unverified. The edited-card and whole-pool seeded games exercised the engine migration. Workspace formatting and strict Clippy also report existing issues. Changed Rust files passed formatting.</p>
+</div>
+  <div data-choice="qa-reach" data-label="Additional browser and deck-corpus QA">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<h2>6. Questions</h2>
+<p>The headless decision advances to delivery with the implemented behavior. These are the remaining choices for future work.</p>
+<div data-choice="q1" data-label="1. Missing source in release">
+  <p>1. If a future catalog error escapes debug checks, what should release do?</p>
+  <button data-value="a">a. Keep failing the whole match, as shipped</button>
+  <button data-value="b">b. Favor an immediate panic, including during Academy games and rollouts</button>
+</div>
+<div data-choice="q2" data-label="2. Policy parity coverage">
+  <p>2. Is the pinned pilot the right probability parity boundary for this refactor?</p>
+  <button data-value="a">a. Keep the existing pilot coverage and document the changed inputs, as shipped</button>
+  <button data-value="b">b. Scope a follow-up to measure released policies on active predicate-bearing effects</button>
+</div>
+</main>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-624"},"directory":"/Users/jack/src/manabot.mtg-624-make-cardpredicate-source","base":"ea3c1fffa34fb20b82400d397e9af70cb30fa532","head":"fc89adaae","path":"scratch/ship-review.html","build_id":"02a738c9e598998f","protocol":{"revision":11,"min_revision":10}}</script>
+<script>
+(function () {
+  "use strict";
+
+  const stampEl = document.getElementById("lf-page");
+  if (!stampEl) return;
+  let stamp;
+  try {
+    stamp = JSON.parse(stampEl.textContent || "{}");
+  } catch (_) {
+    return;
+  }
+
+  const pagePath = String(stamp.path || "scratch/page.html");
+  const buildId = String(stamp.build_id || "0");
+  const work = stamp.work || { kind: "repository" };
+  const directory = String(stamp.directory || "");
+  const protocol =
+    stamp.protocol && typeof stamp.protocol === "object" ? stamp.protocol : null;
+  const protocolRevision = Number(protocol && protocol.revision);
+  const protocolMinRevision = Number(protocol && protocol.min_revision);
+  const storageKey = "lf-page:" + pagePath + ":" + buildId;
+  const mainEl =
+    document.querySelector("main.lf-page") || document.querySelector("main") || document.body;
+
+  const desktopHandler =
+    window.webkit &&
+    window.webkit.messageHandlers &&
+    window.webkit.messageHandlers.loopflow;
+
+  let hostMode = desktopHandler ? "desktop" : "clipboard";
+  let socket = null;
+  let nextReqId = 1;
+  const pending = new Map();
+  const cancelledAction = Symbol("cancelled action");
+  let serverDisconnected = false;
+  let sendingReply = false;
+
+  // Draft & receipt state.
+  // Notes (prose & diff/file lines), choices, multiselects, questions, offline actions,
+  // and optional browser overall direction enter the reply queue.
+  // Executed direct `data-lf` receipts stay separate and only ride as a suffix on ⌘↩.
+  function emptyState() {
+    return {
+      notes: [],
+      choices: {},
+      multiselects: {},
+      questions: {},
+      offlineActions: [],
+      overall: "",
+      receipts: [],
+    };
+  }
+
+  let state = emptyState();
+
+  function oneLine(text) {
+    return String(text || "")
+      .replace(/[\r\n\t\x00-\x1f]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function buttonValue(btn) {
+    return btn.getAttribute("data-value") || oneLine(btn.textContent);
+  }
+
+  function resultTaskId(result) {
+    return result && ((result.task && result.task.identifier) || result.identifier);
+  }
+
+  function errorMessage(err) {
+    return String(err && err.message ? err.message : err);
+  }
+
+  function el(tag, opts, ...children) {
+    const node = document.createElement(tag);
+    if (typeof opts === "string") {
+      if (opts) node.className = opts;
+    } else if (opts) {
+      for (const [k, v] of Object.entries(opts)) {
+        if (v == null || v === false) continue;
+        if (k === "cls") node.className = v;
+        else if (k === "text") node.textContent = v;
+        else if (k === "on") {
+          for (const [ev, fn] of Object.entries(v)) node.addEventListener(ev, fn);
+        } else if (k === "attrs") {
+          for (const [ak, av] of Object.entries(v)) node.setAttribute(ak, av);
+        } else {
+          node[k] = v;
+        }
+      }
+    }
+    for (const child of children) {
+      if (child != null && child !== false) node.append(child);
+    }
+    return node;
+  }
+
+  function makeButton(label, onClick, className) {
+    return el("button", { type: "button", cls: className || "", text: label, on: { click: onClick } });
+  }
+
+  function setPressed(btn, active) {
+    btn.classList.toggle("is-selected", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  }
+
+  function focusEnd(ta) {
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+
+  function clearSelection() {
+    try {
+      window.getSelection().removeAllRanges();
+    } catch (_) {}
+  }
+
+  function randomId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    return "lf-" + Math.random().toString(16).slice(2) + "-" + Date.now().toString(16);
+  }
+
+  function shortPath(path) {
+    const parts = String(path || "").split("/");
+    return parts[parts.length - 1] || path;
+  }
+
+  function truncate(text, max) {
+    const s = oneLine(text);
+    return s.length > max ? s.slice(0, max - 1) + "…" : s;
+  }
+
+  function nearestSection(node) {
+    let cur = node && node.nodeType === 1 ? node : node && node.parentElement;
+    while (cur && cur !== document.body) {
+      let prev = cur.previousElementSibling;
+      while (prev) {
+        if (/^H[1-4]$/.test(prev.tagName)) return oneLine(prev.textContent);
+        prev = prev.previousElementSibling;
+      }
+      cur = cur.parentElement;
+    }
+    const h1 = document.querySelector("h1");
+    return h1 ? oneLine(h1.textContent) : "Top";
+  }
+
+  function formatLineSpan(note) {
+    const start = Number(note.lineStart);
+    const end = Number(note.lineEnd || note.lineStart);
+    const span = start === end ? String(start) : start + "–" + end;
+    return note.side === "old" ? "old:" + span : span;
+  }
+
+  function formatLineAnchor(note) {
+    return oneLine(note.path) + ":" + formatLineSpan(note);
+  }
+
+  function formatNoteAnchorLabel(note) {
+    if (note.kind === "line") return formatLineAnchor(note);
+    return "§ " + oneLine(note.section) + ' · "' + truncate(note.quote, 46) + '"';
+  }
+
+  function pulseElement(target) {
+    if (!target) return;
+    try {
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    } catch (_) {}
+    target.classList.add("lf-pulse-ring");
+    setTimeout(() => target.classList.remove("lf-pulse-ring"), 950);
+  }
+
+  function rowsForLineNote(note) {
+    const matched = [];
+    const attr = note.side === "old" ? "data-old-line" : "data-line";
+    const start = Number(note.lineStart);
+    const end = Number(note.lineEnd || note.lineStart);
+    for (const block of mainEl.querySelectorAll(".lf-codeblock[data-path]")) {
+      if (block.getAttribute("data-path") !== note.path) continue;
+      block.querySelectorAll("tr.lf-code-row[" + attr + "]").forEach((tr) => {
+        const ln = Number(tr.getAttribute(attr));
+        if (ln >= start && ln <= end) matched.push(tr);
+      });
+    }
+    return matched;
+  }
+
+  function noteAnchorElement(note) {
+    if (note.kind === "line") return rowsForLineNote(note)[0] || null;
+    return mainEl.querySelector('.lf-hl[data-lf-note-id="' + CSS.escape(note.id) + '"]');
+  }
+
+  function notesInDocumentOrder() {
+    if (state.notes.length <= 1) return state.notes.slice();
+    return state.notes
+      .map((note, idx) => ({ note, idx, el: noteAnchorElement(note) }))
+      .sort((a, b) => {
+        if (a.el && b.el && a.el !== b.el) {
+          const pos = a.el.compareDocumentPosition(b.el);
+          if (pos & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
+          if (pos & Node.DOCUMENT_POSITION_PRECEDING) return 1;
+        }
+        if (a.el !== b.el) return a.el ? -1 : 1;
+        return a.idx - b.idx;
+      })
+      .map((entry) => entry.note);
+  }
+
+  function deleteNote(id) {
+    state.notes = state.notes.filter((n) => n.id !== id);
+    if (sidebarEditingId === id) sidebarEditingId = null;
+    hideHoverCard();
+    refresh(true);
+  }
+
+  function editNote(id, text) {
+    state.notes = state.notes.map((note) => note.id === id ? { ...note, text } : note);
+    sidebarEditingId = null;
+    refresh(true);
+  }
+
+  function queueEntries() {
+    const entries = [];
+    for (const note of notesInDocumentOrder()) {
+      const text = oneLine(note.text);
+      const jump = () => pulseElement(noteAnchorElement(note));
+      const remove = () => deleteNote(note.id);
+      if (note.kind === "line") {
+        const anchor = formatLineAnchor(note);
+        entries.push({
+          tag: "lines",
+          summary: shortPath(note.path) + ":" + formatLineSpan(note) + " — " + text,
+          title: anchor + " — " + text,
+          ref: "`" + pagePath + "` § " + anchor + " — " + text,
+          jump,
+          remove,
+        });
+      } else {
+        const section = oneLine(note.section);
+        const quote = oneLine(note.quote);
+        entries.push({
+          tag: "note",
+          summary: '"' + truncate(quote, 26) + '" — ' + text,
+          title: section + ' › "' + quote + '" — ' + text,
+          ref: "`" + pagePath + "` § " + section + ' › "' + quote + '" ' + text,
+          jump,
+          remove,
+        });
+      }
+    }
+
+    function pushControl(tag, attr, key, label, val, remove) {
+      const summary = label + ": " + val;
+      entries.push({
+        tag,
+        summary,
+        title: summary,
+        ref: "`" + pagePath + "` § " + summary,
+        jump: () => pulseElement(document.querySelector("[" + attr + '="' + CSS.escape(key) + '"]')),
+        remove: () => {
+          remove();
+          refresh(true);
+        },
+      });
+    }
+
+    for (const [group, entry] of Object.entries(state.choices)) {
+      if (!entry || !entry.value) continue;
+      pushControl(
+        "choice",
+        "data-choice",
+        group,
+        oneLine(entry.label || group),
+        oneLine(entry.value),
+        () => delete state.choices[group]
+      );
+    }
+    for (const [group, entry] of Object.entries(state.multiselects)) {
+      if (!entry || !Array.isArray(entry.values) || entry.values.length === 0) continue;
+      pushControl(
+        "choice",
+        "data-multiselect",
+        group,
+        oneLine(entry.label || group),
+        entry.values.map(oneLine).join(", "),
+        () => delete state.multiselects[group]
+      );
+    }
+    for (const [qid, entry] of Object.entries(state.questions)) {
+      const ans = entry && oneLine(entry.answer);
+      if (!ans) continue;
+      pushControl(
+        "answer",
+        "data-question",
+        qid,
+        oneLine(entry.label || qid),
+        ans,
+        () => delete state.questions[qid]
+      );
+    }
+    for (const act of state.offlineActions) {
+      const summary = oneLine(act.summary);
+      entries.push({
+        tag: "run",
+        summary,
+        title: "Run: " + summary,
+        ref: "`" + pagePath + "` Run: " + summary,
+        jump: () => {
+          const found = actions.find((a) => a.key === act.key);
+          if (found) pulseElement(found.slot);
+        },
+        remove: () => {
+          state.offlineActions = state.offlineActions.filter((a) => a.id !== act.id);
+          refresh(true);
+        },
+      });
+    }
+    return entries;
+  }
+
+  function queueItems(entries) {
+    const items = (entries || queueEntries()).map((e) => e.ref);
+    const overall = oneLine(state.overall);
+    if (!desktopHandler && overall) {
+      items.push("`" + pagePath + "` Overall: " + overall);
+    }
+    return items;
+  }
+
+  function formatReplyMessage(items) {
+    if (!items.length) return "";
+    let message = items.map((ref, idx) => "(" + (idx + 1) + ") " + oneLine(ref)).join(" ");
+    const unreported = state.receipts.filter((r) => !r.reported);
+    if (unreported.length > 0) {
+      const ran = unreported
+        .map((r) => oneLine(r.kind + (r.summary ? " → " + r.summary : "")))
+        .join("; ");
+      message += " [already ran: " + ran + "]";
+    }
+    return oneLine(message);
+  }
+
+  function saveState() {
+    if (desktopHandler) {
+      try {
+        desktopHandler.postMessage({
+          type: "sync",
+          build_id: buildId,
+          state,
+          items: queueItems(),
+        });
+      } catch (_) {}
+      return;
+    }
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(state));
+    } catch (_) {}
+  }
+
+  function loadBrowserState() {
+    if (desktopHandler) return;
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") applyState(parsed);
+    } catch (_) {}
+  }
+
+  // `persist` marks an edit: the last send's sentence no longer describes the queue.
+  function refresh(persist) {
+    if (persist) setStatus("", "");
+    syncControlsFromState();
+    renderHighlights();
+    renderSidebar();
+    if (persist) saveState();
+    renderDock();
+  }
+
+  function applyState(loaded) {
+    if (!loaded || typeof loaded !== "object") {
+      state = emptyState();
+    } else {
+      state = {
+        notes: Array.isArray(loaded.notes) ? loaded.notes : [],
+        choices: loaded.choices && typeof loaded.choices === "object" ? loaded.choices : {},
+        multiselects:
+          loaded.multiselects && typeof loaded.multiselects === "object" ? loaded.multiselects : {},
+        questions: loaded.questions && typeof loaded.questions === "object" ? loaded.questions : {},
+        offlineActions: Array.isArray(loaded.offlineActions) ? loaded.offlineActions : [],
+        overall: typeof loaded.overall === "string" ? loaded.overall : "",
+        receipts: Array.isArray(loaded.receipts) ? loaded.receipts : [],
+      };
+    }
+    refresh(false);
+  }
+
+  // Desktop calls this with `null` after `ReviewComments.insert(into:)` sends the page's items;
+  // Swift has already updated its stored page state, so don't echo a redundant `sync` back.
+  window.__lfDesktopApplyState = function (loaded) {
+    if (loaded) applyState(loaded);
+    else clearDrafts({ markReported: true, persist: false });
+  };
+
+  // --- Loopback WebSocket carrier ---
+
+  function loopbackWsUrl() {
+    if (window.location.protocol !== "http:" || window.location.hostname !== "127.0.0.1") return null;
+    const parts = window.location.pathname.split("/").filter(Boolean);
+    if (parts.length < 3 || parts[1] !== "f" || !/^[A-Za-z0-9_-]{43}$/.test(parts[0])) return null;
+    return "ws://" + window.location.host + "/" + parts[0] + "/machine";
+  }
+
+  function markDisconnected(reason) {
+    hostMode = "clipboard";
+    serverDisconnected = true;
+    showBanner(reason || "Loopflow server disconnected — run lf page open " + pagePath);
+    renderDock();
+  }
+
+  function connectLoopback() {
+    if (desktopHandler) return;
+    const url = loopbackWsUrl();
+    if (!url) return;
+    if (!Number.isInteger(protocolRevision) || !Number.isInteger(protocolMinRevision)) {
+      markDisconnected("Review page is missing server protocol version — rebuild with lf page build");
+      return;
+    }
+    let ws;
+    try {
+      ws = new WebSocket(url);
+    } catch (_) {
+      markDisconnected("");
+      return;
+    }
+    let handshakeError = "";
+    let closingForUnload = false;
+    ws.addEventListener("open", () => {
+      ws.send(
+        JSON.stringify({
+          type: "hello",
+          revision: protocolRevision,
+          min_revision: protocolMinRevision,
+          client: { kind: "page", platform: "browser", name: "review-page", version: "1" },
+        })
+      );
+    });
+    ws.addEventListener("message", (event) => {
+      let msg;
+      try {
+        msg = JSON.parse(event.data);
+      } catch (_) {
+        return;
+      }
+      if (msg.type === "welcome") {
+        socket = ws;
+        hostMode = "loopback";
+        serverDisconnected = false;
+        hideBanner();
+        renderDock();
+        return;
+      }
+      if (msg.type === "error" && !msg.id) {
+        handshakeError = msg.message || msg.code || "Loopflow server rejected connection";
+        showBanner(handshakeError);
+        return;
+      }
+      if ((msg.type === "response" || msg.type === "error") && msg.id && pending.has(msg.id)) {
+        const entry = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.type === "response") entry.resolve(msg.result);
+        else entry.reject(new Error(msg.message || msg.code || "Server error"));
+      }
+    });
+    ws.addEventListener("close", () => {
+      if (socket === ws) socket = null;
+      for (const [, entry] of pending) entry.reject(new Error("Connection closed"));
+      pending.clear();
+      if (!closingForUnload) markDisconnected(handshakeError);
+    });
+    window.addEventListener("pagehide", () => {
+      closingForUnload = true;
+      try {
+        ws.close();
+      } catch (_) {}
+    });
+  }
+
+  function sendOperation(operation, requestId) {
+    if (desktopHandler) {
+      try {
+        return Promise.resolve(
+          desktopHandler.postMessage({
+            type: "operation",
+            operation,
+            request_id: requestId || null,
+          })
+        ).then((result) => {
+          if (result && result.error) throw new Error(result.error);
+          if (result && result.cancelled) return cancelledAction;
+          return result && result.result !== undefined ? result.result : result;
+        });
+      } catch (err) {
+        return Promise.reject(err);
+      }
+    }
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new Error("Loopflow server is not connected"));
+    }
+    return new Promise((resolve, reject) => {
+      const id = "req-" + nextReqId++;
+      pending.set(id, { resolve, reject });
+      try {
+        socket.send(JSON.stringify({
+          type: "request",
+          id,
+          operation,
+          select: null,
+          sender: null,
+          request_id: requestId || null,
+        }));
+      } catch (error) {
+        pending.delete(id);
+        reject(error);
+      }
+    });
+  }
+
+  // --- Banner ---
+
+  let bannerEl = null;
+  function showBanner(text) {
+    if (!bannerEl) {
+      bannerEl = el("div", "lf-banner");
+      mainEl.insertBefore(bannerEl, mainEl.firstChild);
+    }
+    bannerEl.textContent = text;
+    bannerEl.hidden = false;
+  }
+
+  function hideBanner() {
+    if (bannerEl) bannerEl.hidden = true;
+  }
+
+  // --- Controls & direct `data-lf` actions ---
+
+  // Each `data-lf` button and the element now standing in its place.
+  const actions = [];
+
+  function showInSlot(action, node) {
+    if (action.slot !== node) action.slot.replaceWith(node);
+    action.slot = node;
+  }
+
+  function wireControls() {
+    document.querySelectorAll("[data-notes-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const block = btn.closest(".lf-codeblock");
+        if (!block) return;
+        const hidden = block.classList.toggle("lf-notes-hidden");
+        btn.textContent = hidden ? "Show line notes" : "Hide line notes";
+      });
+    });
+
+    document.querySelectorAll("[data-choice]").forEach((groupEl) => {
+      const group = groupEl.getAttribute("data-choice");
+      const label = groupEl.getAttribute("data-label") || group;
+      groupEl.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const value = buttonValue(btn);
+          if (state.choices[group] && state.choices[group].value === value) {
+            delete state.choices[group];
+          } else {
+            state.choices[group] = { label, value };
+          }
+          refresh(true);
+        });
+      });
+    });
+
+    document.querySelectorAll("[data-multiselect]").forEach((groupEl) => {
+      const group = groupEl.getAttribute("data-multiselect");
+      const label = groupEl.getAttribute("data-label") || group;
+      groupEl.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const value = buttonValue(btn);
+          const current = (state.multiselects[group] && state.multiselects[group].values) || [];
+          const next = current.includes(value)
+            ? current.filter((v) => v !== value)
+            : current.concat([value]);
+          if (next.length === 0) delete state.multiselects[group];
+          else state.multiselects[group] = { label, values: next };
+          refresh(true);
+        });
+      });
+    });
+
+    document.querySelectorAll("[data-question]").forEach((box) => {
+      const qid = box.getAttribute("data-question");
+      const label = box.getAttribute("data-label") || qid;
+      let input = box.querySelector("textarea, input");
+      if (!input) {
+        input = el("textarea", { rows: 2 });
+        box.append(input);
+      }
+      input.addEventListener("input", () => {
+        const answer = input.value;
+        if (!oneLine(answer)) delete state.questions[qid];
+        else state.questions[qid] = { label, answer };
+        setStatus("", "");
+        saveState();
+        renderDock();
+      });
+    });
+
+    document.querySelectorAll("[data-lf]").forEach((btn, idx) => {
+      let template;
+      try {
+        template = JSON.parse(btn.getAttribute("data-lf") || "{}");
+      } catch (_) {
+        return;
+      }
+      const action = {
+        key: btn.getAttribute("data-lf-id") || "action-" + idx,
+        btn,
+        template,
+        slot: btn,
+      };
+      actions.push(action);
+      btn.addEventListener("click", (event) => {
+        if (event.isTrusted) openActionConfirm(action);
+      });
+    });
+  }
+
+  // Receipts and offline-queued actions outlive reloads; an action with neither shows its button.
+  function syncActionsFromState() {
+    for (const action of actions) {
+      const receipt = state.receipts.find((r) => r.key === action.key);
+      const offline = state.offlineActions.find((a) => a.key === action.key);
+      if (receipt) {
+        showInSlot(action, el("span", { cls: "lf-action-receipt", text: receipt.text || receipt.summary }));
+      } else if (offline) {
+        showInSlot(action, el("span", { cls: "lf-action-summary", text: "Offline — added to reply" }));
+      } else if (
+        action.slot.classList.contains("lf-action-receipt") ||
+        action.slot.classList.contains("lf-action-summary")
+      ) {
+        showInSlot(action, action.btn);
+      }
+    }
+  }
+
+  function syncControlsFromState() {
+    syncActionsFromState();
+    document.querySelectorAll("[data-choice]").forEach((groupEl) => {
+      const selected =
+        state.choices[groupEl.getAttribute("data-choice")] &&
+        state.choices[groupEl.getAttribute("data-choice")].value;
+      groupEl.querySelectorAll("button").forEach((btn) => setPressed(btn, selected === buttonValue(btn)));
+    });
+    document.querySelectorAll("[data-multiselect]").forEach((groupEl) => {
+      const entry = state.multiselects[groupEl.getAttribute("data-multiselect")];
+      const values = (entry && entry.values) || [];
+      groupEl.querySelectorAll("button").forEach((btn) => setPressed(btn, values.includes(buttonValue(btn))));
+    });
+    document.querySelectorAll("[data-question]").forEach((box) => {
+      let input = box.querySelector("textarea, input");
+      if (!input) {
+        input = el("textarea", { rows: 2 });
+        box.append(input);
+      }
+      const entry = state.questions[box.getAttribute("data-question")];
+      const saved = entry ? entry.answer : "";
+      if (input.value !== saved) input.value = saved;
+    });
+  }
+
+  function summarizeOperation(op) {
+    const parts = [op.kind || "operation"];
+    for (const [k, v] of Object.entries(op)) {
+      if (k === "kind" || k === "directory" || k === "request_id" || v === null || v === false || v === "") {
+        continue;
+      }
+      if (Array.isArray(v) && v.length === 0) continue;
+      parts.push(k + "=" + (typeof v === "string" ? v : JSON.stringify(v)));
+    }
+    return parts.join(" ");
+  }
+
+  function materializeOperation(template, requestId) {
+    const copy = JSON.parse(JSON.stringify(template));
+    if (copy.request_id === "__LF_REQUEST_ID__") copy.request_id = requestId;
+    return copy;
+  }
+
+  function formatReceipt(kind, result) {
+    if (result && typeof result === "object") {
+      const taskId = resultTaskId(result);
+      if (kind === "task.create" && taskId) return "Filed " + taskId;
+      if (result.delivery && result.delivery.sentence) return result.delivery.sentence;
+      if (taskId) return kind + " → " + taskId;
+      if (result.sentence) return result.sentence;
+    }
+    return "Ran " + kind;
+  }
+
+  function openActionConfirm(action) {
+    const template = action.template;
+    if (hostMode === "clipboard") {
+      state.offlineActions.push({ id: randomId(), key: action.key, summary: summarizeOperation(template) });
+      refresh(true);
+      return;
+    }
+
+    const requestId = randomId();
+    if (desktopHandler) execute();
+    else {
+      showInSlot(action, el(
+        "span",
+        "lf-action-confirm",
+        el("span", { cls: "lf-action-summary", text: summarizeOperation(template) }),
+        makeButton("Run", execute, "lf-btn-accent"),
+        makeButton("Cancel", () => showInSlot(action, action.btn))
+      ));
+    }
+
+    function execute(event) {
+      if (event && !event.isTrusted) return;
+      showInSlot(action, el("span", { cls: "lf-action-confirm", text: "Running…" }));
+      const op = materializeOperation(template, requestId);
+      sendOperation(op, requestId).then(
+        (result) => {
+          if (result === cancelledAction) {
+            showInSlot(action, action.btn);
+            return;
+          }
+          const text = formatReceipt(op.kind, result);
+          state.receipts.push({ key: action.key, kind: op.kind, summary: resultTaskId(result) || text, text });
+          refresh(true);
+        },
+        (err) => {
+          showInSlot(
+            action,
+            el("span", "lf-action-error", el("span", { text: errorMessage(err) }), makeButton("Retry", execute))
+          );
+        }
+      );
+    }
+  }
+
+  // --- Cross-element prose highlight anchoring ---
+
+  const EXCLUDED_TEXT_SELECTOR =
+    "button, textarea, input, script, style, .lf-gutter-plus, .lf-ln, .lf-sign, " +
+    ".lf-float-pill, .lf-float-composer, .lf-hover-card, .lf-sidebar, .lf-dock, " +
+    ".lf-comments-toggle, .lf-banner, .lf-action-confirm, .lf-action-receipt, .lf-action-error";
+
+  const BLOCK_TAGS = new Set([
+    "P", "DIV", "LI", "TR", "TD", "TH", "H1", "H2", "H3", "H4", "H5", "H6",
+    "PRE", "BLOCKQUOTE", "SECTION", "ARTICLE", "ASIDE", "HEADER", "FOOTER", "DT", "DD",
+  ]);
+
+  function nearestBlock(node) {
+    let cur = node && node.nodeType === 1 ? node : node && node.parentElement;
+    while (cur && cur !== mainEl) {
+      if (BLOCK_TAGS.has(cur.tagName)) return cur;
+      cur = cur.parentElement;
+    }
+    return mainEl;
+  }
+
+  function isExcludedTextNode(node) {
+    const parent = node.parentElement;
+    return (
+      !parent ||
+      Boolean(parent.closest(EXCLUDED_TEXT_SELECTOR)) ||
+      Boolean(parent.closest("[hidden]")) ||
+      Boolean(parent.closest(".lf-notes-hidden .lf-line-note"))
+    );
+  }
+
+  function buildNormalizedIndex(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let flat = "";
+    const positions = [];
+    let lastWasSpace = true;
+    let lastBlock = null;
+    let node;
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue || isExcludedTextNode(node)) continue;
+      const block = nearestBlock(node);
+      if (lastBlock && block !== lastBlock && !lastWasSpace) {
+        flat += " ";
+        positions.push(null);
+        lastWasSpace = true;
+      }
+      lastBlock = block;
+      const val = node.nodeValue;
+      for (let i = 0; i < val.length; i++) {
+        const ch = val[i];
+        if (/\s/.test(ch)) {
+          if (!lastWasSpace) {
+            flat += " ";
+            positions.push({ node, offset: i });
+            lastWasSpace = true;
+          }
+        } else {
+          flat += ch;
+          positions.push({ node, offset: i });
+          lastWasSpace = false;
+        }
+      }
+    }
+    if (flat.endsWith(" ")) {
+      flat = flat.slice(0, -1);
+      positions.pop();
+    }
+    return { flat, positions };
+  }
+
+  function findOccurrenceForRange(range, needle) {
+    if (!needle) return 0;
+    const index = buildNormalizedIndex(mainEl);
+    let rangeFlatPos = -1;
+    for (let i = 0; i < index.positions.length; i++) {
+      const p = index.positions[i];
+      if (!p) continue;
+      try {
+        if (range.comparePoint(p.node, p.offset) === 0) {
+          rangeFlatPos = i;
+          break;
+        }
+      } catch (_) {}
+    }
+    if (rangeFlatPos < 0) return 0;
+    let count = 0;
+    let from = 0;
+    while (from < rangeFlatPos) {
+      const hit = index.flat.indexOf(needle, from);
+      if (hit < 0 || hit >= rangeFlatPos) break;
+      count++;
+      from = hit + 1;
+    }
+    return count;
+  }
+
+  function findNormalizedRange(needle, occurrence) {
+    if (!needle) return null;
+    const index = buildNormalizedIndex(mainEl);
+    let hit = -1;
+    let from = 0;
+    const targetOcc = Math.max(0, Number(occurrence) || 0);
+    for (let occ = 0; occ <= targetOcc; occ++) {
+      const next = index.flat.indexOf(needle, from);
+      if (next < 0) break;
+      hit = next;
+      from = next + 1;
+    }
+    if (hit < 0) return null;
+    let s = hit;
+    let e = hit + needle.length - 1;
+    while (s <= e && !index.positions[s]) s++;
+    while (e >= s && !index.positions[e]) e--;
+    if (s > e || !index.positions[s] || !index.positions[e]) return null;
+    try {
+      const range = document.createRange();
+      range.setStart(index.positions[s].node, index.positions[s].offset);
+      range.setEnd(index.positions[e].node, index.positions[e].offset + 1);
+      return range;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function wrapRange(range, noteId) {
+    const walker = document.createTreeWalker(mainEl, NodeFilter.SHOW_TEXT);
+    const hits = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue || isExcludedTextNode(node)) continue;
+      try {
+        if (!range.intersectsNode(node)) continue;
+      } catch (_) {
+        continue;
+      }
+      const start = node === range.startContainer ? range.startOffset : 0;
+      const end = node === range.endContainer ? range.endOffset : node.nodeValue.length;
+      if (end > start && node.nodeValue.slice(start, end).trim()) {
+        hits.push({ node, start, end });
+      }
+    }
+    for (let i = hits.length - 1; i >= 0; i--) {
+      const { node: tn, start, end } = hits[i];
+      const text = tn.nodeValue;
+      const frag = document.createDocumentFragment();
+      if (start > 0) frag.append(text.slice(0, start));
+      frag.append(el("span", { cls: "lf-hl", text: text.slice(start, end), attrs: { "data-lf-note-id": noteId } }));
+      if (end < text.length) frag.append(text.slice(end));
+      if (tn.parentNode) tn.parentNode.replaceChild(frag, tn);
+    }
+  }
+
+  function unwrapAllHighlights() {
+    const spans = Array.from(mainEl.querySelectorAll("span.lf-hl[data-lf-note-id]"));
+    const parents = new Set();
+    for (let i = spans.length - 1; i >= 0; i--) {
+      const span = spans[i];
+      const parent = span.parentNode;
+      if (!parent) continue;
+      parents.add(parent);
+      while (span.firstChild) parent.insertBefore(span.firstChild, span);
+      parent.removeChild(span);
+    }
+    for (const parent of parents) {
+      if (parent.isConnected) parent.normalize();
+    }
+  }
+
+  let lastHighlightSig = "";
+
+  function renderHighlights() {
+    const sig = JSON.stringify(
+      state.notes.map((n) =>
+        n.kind === "line"
+          ? [n.id, "line", n.path, n.side, n.lineStart, n.lineEnd]
+          : [n.id, "prose", n.match || n.quote, n.occurrence || 0]
+      )
+    );
+    if (sig === lastHighlightSig) return;
+    lastHighlightSig = sig;
+
+    unwrapAllHighlights();
+    mainEl.querySelectorAll("tr.lf-code-row.lf-row-has-note").forEach((tr) => {
+      tr.classList.remove("lf-row-has-note");
+      tr.removeAttribute("data-lf-line-note-ids");
+    });
+
+    for (const note of state.notes) {
+      if (note.kind === "line") {
+        for (const tr of rowsForLineNote(note)) {
+          tr.classList.add("lf-row-has-note");
+          const existing = tr.getAttribute("data-lf-line-note-ids");
+          const list = existing ? existing.split(",") : [];
+          if (!list.includes(note.id)) list.push(note.id);
+          tr.setAttribute("data-lf-line-note-ids", list.join(","));
+        }
+      } else {
+        const range = findNormalizedRange(oneLine(note.match || note.quote), note.occurrence || 0);
+        if (range) wrapRange(range, note.id);
+      }
+    }
+  }
+
+  // --- Floating selection pill, composer, and hover cards (1c) ---
+
+  let floatPill = null;
+  let floatComposer = null;
+  let pendingSelection = null; // { range, rect, section, quote, match }
+  let hoverCardEl = null;
+  let hoverHideTimer = null;
+
+  function dismissFloatPill() {
+    if (floatPill) {
+      floatPill.remove();
+      floatPill = null;
+    }
+  }
+
+  function clearPendingSelection() {
+    pendingSelection = null;
+    dismissFloatPill();
+  }
+
+  function dismissFloatComposer() {
+    if (floatComposer) {
+      floatComposer.remove();
+      floatComposer = null;
+    }
+    mainEl.querySelectorAll("tr.lf-code-row.lf-row-selecting").forEach((tr) => {
+      tr.classList.remove("lf-row-selecting");
+    });
+  }
+
+  function dismissFloats() {
+    dismissFloatPill();
+    dismissFloatComposer();
+  }
+
+  function hideHoverCard() {
+    clearTimeout(hoverHideTimer);
+    if (hoverCardEl) {
+      hoverCardEl.remove();
+      hoverCardEl = null;
+    }
+  }
+
+  function clampFixedBox(box, rect, preferAbove) {
+    const w = box.offsetWidth;
+    const h = box.offsetHeight;
+    const dockAllowance = desktopHandler ? 12 : 96;
+    let top;
+    if (preferAbove) {
+      top = rect.top - h - 8;
+      if (top < 8) top = Math.min(window.innerHeight - h - dockAllowance, rect.bottom + 8);
+    } else {
+      top = rect.bottom + 8;
+      if (top + h > window.innerHeight - dockAllowance) {
+        top = Math.max(8, rect.top - h - 8);
+      }
+    }
+    top = Math.max(8, Math.min(window.innerHeight - h - 8, top));
+    const centered = preferAbove ? rect.left + rect.width / 2 - w / 2 : rect.left;
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, centered));
+    box.style.top = top + "px";
+    box.style.left = left + "px";
+  }
+
+  function buildNoteEditor({ initialText, placeholder, rows, onSave, onCancel, stopProp }) {
+    const ta = el("textarea", { rows: rows || 2, placeholder, value: initialText || "" });
+    const commit = () => {
+      const val = oneLine(ta.value);
+      if (val) onSave(val);
+    };
+    ta.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        commit();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      }
+    });
+    const wrap = (fn) => (e) => {
+      if (stopProp) e.stopPropagation();
+      fn();
+    };
+    const actionsEl = el(
+      "div",
+      "lf-card-actions",
+      makeButton("Cancel", wrap(onCancel), "lf-btn-quiet"),
+      makeButton("Save ⌘↩", wrap(commit), "lf-btn-accent")
+    );
+    return { ta, actionsEl };
+  }
+
+  function showFloatPill(rect, buttons) {
+    dismissFloatPill();
+    floatPill = el("div", "lf-float-pill");
+    buttons.forEach((b, idx) => {
+      if (idx > 0) floatPill.append(el("span", "lf-float-pill-sep"));
+      floatPill.append(
+        el("button", {
+          type: "button",
+          text: b.label,
+          on: {
+            mousedown: (e) => e.preventDefault(),
+            click: () => {
+              dismissFloatPill();
+              b.onClick();
+            },
+          },
+        })
+      );
+    });
+    document.body.append(floatPill);
+    clampFixedBox(floatPill, rect, true);
+  }
+
+  function saveProseNote(selInfo, text) {
+    const needle = selInfo.match;
+    state.notes.push({
+      id: randomId(),
+      kind: "prose",
+      section: selInfo.section,
+      quote: selInfo.quote.slice(0, 140),
+      match: needle,
+      occurrence: findOccurrenceForRange(selInfo.range, needle),
+      text: oneLine(text),
+    });
+    pendingSelection = null;
+    clearSelection();
+    refresh(true);
+  }
+
+  function openProseComposer(selInfo) {
+    openFloatingComposer(selInfo.rect, {
+      anchorLabel: formatNoteAnchorLabel({ kind: "prose", section: selInfo.section, quote: selInfo.quote }),
+      onSave: (val) => saveProseNote(selInfo, val),
+    });
+  }
+
+  function openFloatingComposer(rect, opts) {
+    dismissFloats();
+    hideHoverCard();
+
+    if (opts.selectedRows) {
+      for (const tr of opts.selectedRows) tr.classList.add("lf-row-selecting");
+    }
+
+    const { ta, actionsEl } = buildNoteEditor({
+      initialText: opts.initialText,
+      placeholder: opts.placeholder || "Add comment… (⌘↩ to save)",
+      onSave: (val) => {
+        dismissFloatComposer();
+        opts.onSave(val);
+      },
+      onCancel: dismissFloatComposer,
+    });
+
+    floatComposer = el(
+      "div",
+      "lf-float-composer",
+      el("div", { cls: "lf-anchor-quote", text: opts.anchorLabel }),
+      ta,
+      actionsEl
+    );
+    document.body.append(floatComposer);
+    clampFixedBox(floatComposer, rect, false);
+    focusEnd(ta);
+  }
+
+  function showHoverCard(targetEl, note) {
+    if (floatComposer) return;
+    hideHoverCard();
+
+    const editBtn = makeButton("Edit", () => {
+      const r = targetEl.getBoundingClientRect();
+      hideHoverCard();
+      openFloatingComposer(r, {
+        anchorLabel: formatNoteAnchorLabel(note),
+        initialText: note.text,
+        onSave: (val) => editNote(note.id, val),
+      });
+    }, "lf-btn-quiet");
+
+    hoverCardEl = el(
+      "div",
+      {
+        cls: "lf-hover-card",
+        on: {
+          mouseenter: () => clearTimeout(hoverHideTimer),
+          mouseleave: () => {
+            hoverHideTimer = setTimeout(hideHoverCard, 200);
+          },
+        },
+      },
+      el("div", { cls: "lf-anchor-quote", text: formatNoteAnchorLabel(note) }),
+      el("div", { cls: "lf-card-body", text: note.text }),
+      el("div", "lf-card-actions", editBtn, makeButton("Delete", () => deleteNote(note.id), "lf-btn-quiet"))
+    );
+    document.body.append(hoverCardEl);
+    clampFixedBox(hoverCardEl, targetEl.getBoundingClientRect(), false);
+  }
+
+  function wireSelectionNotes() {
+    document.addEventListener("mouseup", (event) => {
+      if (
+        event.target.closest(
+          ".lf-float-pill, .lf-float-composer, .lf-hover-card, .lf-sidebar, .lf-dock, .lf-comments-toggle, button, textarea, input, .lf-action-confirm, td.lf-ln"
+        )
+      ) {
+        return;
+      }
+
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) return clearPendingSelection();
+      const quote = oneLine(sel.toString());
+      if (!quote) return clearPendingSelection();
+
+      const range = sel.getRangeAt(0).cloneRange();
+      const containerEl =
+        range.commonAncestorContainer.nodeType === 1
+          ? range.commonAncestorContainer
+          : range.commonAncestorContainer.parentElement;
+      if (!containerEl || !mainEl.contains(containerEl)) return clearPendingSelection();
+
+      const selInfo = {
+        range,
+        rect: range.getBoundingClientRect(),
+        section: nearestSection(containerEl),
+        quote: quote.slice(0, 140),
+        match: quote.slice(0, 240),
+      };
+      pendingSelection = selInfo;
+
+      showFloatPill(selInfo.rect, [
+        { label: "Comment (c)", onClick: () => openProseComposer(selInfo) },
+        { label: "Flag", onClick: () => saveProseNote(selInfo, "Flagged for follow-up") },
+        {
+          label: "Copy",
+          onClick: () => {
+            copyText(quote).catch(() => {});
+            pendingSelection = null;
+            clearSelection();
+          },
+        },
+      ]);
+    });
+
+    document.addEventListener("mousedown", (event) => {
+      if (
+        floatComposer &&
+        !floatComposer.contains(event.target) &&
+        !event.target.closest(".lf-float-pill, .lf-gutter-plus, td.lf-ln")
+      ) {
+        dismissFloatComposer();
+      }
+    });
+
+    mainEl.addEventListener("mouseover", (event) => {
+      const hl = event.target.closest(".lf-hl[data-lf-note-id]");
+      if (hl) {
+        const note = state.notes.find((n) => n.id === hl.getAttribute("data-lf-note-id"));
+        if (note) showHoverCard(hl, note);
+        return;
+      }
+      const lnCell = event.target.closest("tr.lf-code-row.lf-row-has-note td.lf-ln");
+      if (lnCell) {
+        const tr = lnCell.closest("tr.lf-code-row");
+        const firstId = (tr.getAttribute("data-lf-line-note-ids") || "").split(",")[0];
+        const note = firstId ? state.notes.find((n) => n.id === firstId) : null;
+        if (note) showHoverCard(lnCell, note);
+      }
+    });
+
+    mainEl.addEventListener("mouseout", (event) => {
+      if (event.target.closest(".lf-hl[data-lf-note-id], tr.lf-code-row.lf-row-has-note td.lf-ln")) {
+        hoverHideTimer = setTimeout(hideHoverCard, 220);
+      }
+    });
+
+    mainEl.addEventListener("click", (event) => {
+      const hl = event.target.closest(".lf-hl[data-lf-note-id]");
+      if (!hl) return;
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) return;
+      openSidebar(hl.getAttribute("data-lf-note-id"));
+    });
+  }
+
+  // --- Diff & file gutter `+` and Shift+click line ranges (2a) ---
+
+  let lastGutterAnchor = null; // { block, newLine, oldLine }
+
+  function rowLineInfo(tr) {
+    const n = tr.getAttribute("data-line");
+    const o = tr.getAttribute("data-old-line");
+    const newLine = n !== null && n !== "" ? Number(n) : null;
+    const oldLine = o !== null && o !== "" ? Number(o) : null;
+    return newLine !== null || oldLine !== null ? { newLine, oldLine } : null;
+  }
+
+  function wireCodeBlocks() {
+    mainEl.querySelectorAll(".lf-codeblock[data-path]").forEach((block) => {
+      const path = block.getAttribute("data-path") || "";
+      if (!path) return;
+
+      block.querySelectorAll("tr.lf-code-row").forEach((tr) => {
+        const info = rowLineInfo(tr);
+        if (!info) return;
+        const firstLn = tr.querySelector("td.lf-ln");
+        if (!firstLn || firstLn.querySelector(".lf-gutter-plus")) return;
+        const label = info.newLine !== null ? "line " + info.newLine : "old line " + info.oldLine;
+        firstLn.insertBefore(
+          el("button", {
+            type: "button",
+            cls: "lf-gutter-plus",
+            text: "+",
+            title: "Comment on " + label + " (Shift+click for range)",
+            attrs: { "aria-label": "Comment on " + path + " " + label },
+          }),
+          firstLn.firstChild
+        );
+      });
+
+      block.addEventListener("mousedown", (event) => {
+        if (event.shiftKey && event.target.closest("td.lf-ln")) event.preventDefault();
+      });
+
+      block.addEventListener("click", (event) => {
+        const trigger = event.target.closest(".lf-gutter-plus, td.lf-ln");
+        if (!trigger) return;
+        const tr = trigger.closest("tr.lf-code-row");
+        const info = tr && rowLineInfo(tr);
+        if (!info) return;
+        event.preventDefault();
+        dismissFloatPill();
+        hideHoverCard();
+
+        let rangeSide = info.newLine !== null ? "new" : "old";
+        let lineStart = info.newLine !== null ? info.newLine : info.oldLine;
+        let lineEnd = lineStart;
+
+        if (event.shiftKey && lastGutterAnchor && lastGutterAnchor.block === block) {
+          if (lastGutterAnchor.newLine !== null && info.newLine !== null) {
+            rangeSide = "new";
+            lineStart = Math.min(lastGutterAnchor.newLine, info.newLine);
+            lineEnd = Math.max(lastGutterAnchor.newLine, info.newLine);
+          } else if (lastGutterAnchor.oldLine !== null && info.oldLine !== null) {
+            rangeSide = "old";
+            lineStart = Math.min(lastGutterAnchor.oldLine, info.oldLine);
+            lineEnd = Math.max(lastGutterAnchor.oldLine, info.oldLine);
+          }
+        }
+        lastGutterAnchor = { block, newLine: info.newLine, oldLine: info.oldLine };
+
+        const previewNote = { kind: "line", path, side: rangeSide, lineStart, lineEnd };
+        const selectedRows = rowsForLineNote(previewNote);
+        // Span the whole range so a composer that flips above it never covers it.
+        const firstRect = (selectedRows[0] || tr).getBoundingClientRect();
+        const anchorRow = selectedRows[selectedRows.length - 1] || tr;
+        const rowRect = anchorRow.getBoundingClientRect();
+        const codeCell = anchorRow.lastElementChild;
+        const codeLeft = codeCell ? codeCell.getBoundingClientRect().left : rowRect.left + 110;
+        const composerRect = {
+          top: firstRect.top,
+          bottom: rowRect.bottom,
+          left: codeLeft + 12,
+          right: rowRect.right,
+          width: Math.max(0, rowRect.right - codeLeft - 12),
+        };
+
+        openFloatingComposer(composerRect, {
+          anchorLabel: formatLineAnchor(previewNote),
+          placeholder:
+            lineStart === lineEnd
+              ? "Add comment… (Shift+click another line for range, ⌘↩ to save)"
+              : "Add comment… (⌘↩ to save)",
+          selectedRows: selectedRows.length ? selectedRows : [tr],
+          onSave: (val) => {
+            state.notes.push({
+              id: randomId(),
+              kind: "line",
+              path,
+              side: rangeSide,
+              lineStart,
+              lineEnd,
+              text: val,
+            });
+            refresh(true);
+          },
+        });
+      });
+    });
+  }
+
+  // --- Collapsible slide-over Comments sidebar (1c) ---
+
+  let commentsToggleBtn = null;
+  let commentsCountEl = null;
+  let sidebarEl = null;
+  let sidebarTitleEl = null;
+  let sidebarListEl = null;
+  let sidebarOpen = false;
+  let sidebarEditingId = null;
+
+  function closeSidebar() {
+    sidebarOpen = false;
+    sidebarEditingId = null;
+    renderSidebar();
+  }
+
+  function ensureSidebar() {
+    if (sidebarEl) return;
+
+    commentsCountEl = el("span", { cls: "lf-comments-count", hidden: true });
+    commentsToggleBtn = el(
+      "button",
+      {
+        type: "button",
+        cls: "lf-comments-toggle",
+        on: {
+          click: () => {
+            sidebarOpen = !sidebarOpen;
+            renderSidebar();
+          },
+        },
+      },
+      el("span", { text: "Comments" }),
+      commentsCountEl
+    );
+
+    sidebarTitleEl = el("span");
+    sidebarListEl = el("div", "lf-sidebar-list");
+    sidebarEl = el(
+      "aside",
+      { cls: "lf-sidebar", attrs: { "aria-label": "Comments sidebar" } },
+      el("div", "lf-sidebar-head", sidebarTitleEl, makeButton("Close", closeSidebar, "lf-btn-quiet")),
+      sidebarListEl
+    );
+    document.body.append(commentsToggleBtn, sidebarEl);
+  }
+
+  function openSidebar(focusNoteId) {
+    ensureSidebar();
+    sidebarOpen = true;
+    renderSidebar();
+    if (focusNoteId && sidebarListEl) {
+      const card = sidebarListEl.querySelector('[data-lf-sidebar-note="' + CSS.escape(focusNoteId) + '"]');
+      if (card) pulseElement(card);
+    }
+  }
+
+  function renderSidebar() {
+    ensureSidebar();
+    const ordered = notesInDocumentOrder();
+    const count = ordered.length;
+
+    commentsCountEl.textContent = String(count);
+    commentsCountEl.hidden = count === 0;
+    commentsToggleBtn.classList.toggle("has-notes", count > 0);
+    commentsToggleBtn.setAttribute("aria-expanded", sidebarOpen ? "true" : "false");
+
+    sidebarEl.classList.toggle("is-open", sidebarOpen);
+    sidebarTitleEl.textContent = count > 0 ? "Comments (" + count + ")" : "Comments";
+
+    sidebarListEl.innerHTML = "";
+    if (!count) {
+      sidebarListEl.append(
+        el("div", {
+          cls: "lf-sidebar-empty",
+          text: "No comments yet. Drag across text or click + on a code line to leave one.",
+        })
+      );
+      return;
+    }
+
+    for (const note of ordered) {
+      const item = el(
+        "div",
+        {
+          cls: "lf-sidebar-item",
+          attrs: { "data-lf-sidebar-note": note.id },
+          on: {
+            click: (e) => {
+              if (!e.target.closest("button, textarea")) pulseElement(noteAnchorElement(note));
+            },
+          },
+        },
+        el("div", { cls: "lf-anchor-quote", text: formatNoteAnchorLabel(note) })
+      );
+
+      if (sidebarEditingId === note.id) {
+        const { ta, actionsEl } = buildNoteEditor({
+          initialText: note.text,
+          placeholder: "Edit comment… (⌘↩ to save)",
+          stopProp: true,
+          onSave: (val) => editNote(note.id, val),
+          onCancel: () => {
+            sidebarEditingId = null;
+            renderSidebar();
+          },
+        });
+        item.append(ta, actionsEl);
+        setTimeout(() => focusEnd(ta), 0);
+      } else {
+        item.append(
+          el("div", { cls: "lf-card-body", text: note.text }),
+          el(
+            "div",
+            "lf-card-actions",
+            makeButton(
+              "Edit",
+              (e) => {
+                e.stopPropagation();
+                sidebarEditingId = note.id;
+                renderSidebar();
+              },
+              "lf-btn-quiet"
+            ),
+            makeButton(
+              "Delete",
+              (e) => {
+                e.stopPropagation();
+                deleteNote(note.id);
+              },
+              "lf-btn-quiet"
+            )
+          )
+        );
+      }
+      sidebarListEl.append(item);
+    }
+  }
+
+  // --- Browser T3 Code attached-chip composer dock (3b; hidden in Desktop) ---
+
+  let dockEl = null;
+  let dockChipsEl = null;
+  let dockPreviewEl = null;
+  let dockStatusEl = null;
+  let dockOverallInput = null;
+  let dockPreviewBtn = null;
+  let dockClearBtn = null;
+  let dockSendBtn = null;
+  let dockPreviewOpen = false;
+  let statusText = "";
+  let statusKind = "";
+
+  function setStatus(text, kind) {
+    statusText = text;
+    statusKind = kind || "";
+  }
+
+  function steerTargetLabel() {
+    if (work.kind === "task" && work.issue) return work.issue;
+    if (work.kind === "wave" && work.wave) return "wave " + work.wave;
+    if (work.kind === "session" && work.session) return "session";
+    return "repository";
+  }
+
+  function buildSteerOperation(message) {
+    if (work.kind === "task" && work.issue) {
+      return { kind: "task.steer", directory, issue: work.issue, message };
+    }
+    return {
+      kind: "session.steer",
+      directory,
+      session: work.kind === "session" ? work.session || null : null,
+      wave: work.kind === "wave" ? work.wave || null : null,
+      message,
+    };
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise((resolve, reject) => {
+      const ta = el("textarea", { value: text });
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.append(ta);
+      ta.select();
+      try {
+        if (document.execCommand("copy")) resolve();
+        else reject(new Error("Clipboard is unavailable"));
+      } catch (err) {
+        reject(err);
+      } finally {
+        ta.remove();
+      }
+    });
+  }
+
+  // Drop unsent drafts while keeping rendered receipts; mark receipts reported only after a reply is sent.
+  function clearDrafts(options) {
+    const markReported = Boolean(options && options.markReported);
+    const persist = !options || options.persist !== false;
+    const receipts = markReported
+      ? state.receipts.map((r) => Object.assign({}, r, { reported: true }))
+      : state.receipts.slice();
+    state = emptyState();
+    state.receipts = receipts;
+    sidebarEditingId = null;
+    hideHoverCard();
+    refresh(persist);
+  }
+
+  function submitReply() {
+    if (desktopHandler || sendingReply) return;
+    const items = queueItems();
+    if (!items.length) return;
+    const message = formatReplyMessage(items);
+
+    if (hostMode === "loopback") {
+      // Retain edits made after the send, including receipts from actions
+      // that finish while the steer is in flight.
+      const sent = {
+        notes: new Set(state.notes),
+        choices: { ...state.choices },
+        multiselects: { ...state.multiselects },
+        questions: { ...state.questions },
+        offlineActions: new Set(state.offlineActions),
+        overall: state.overall,
+        receipts: new Set(state.receipts),
+      };
+      sendingReply = true;
+      setStatus("Sending…", "");
+      renderDock();
+      sendOperation(buildSteerOperation(message), randomId()).then(
+        (result) => {
+          sendingReply = false;
+          state.notes = state.notes.filter((note) => !sent.notes.has(note));
+          state.offlineActions = state.offlineActions.filter((action) => !sent.offlineActions.has(action));
+          for (const group of ["choices", "multiselects", "questions"]) {
+            for (const [key, value] of Object.entries(sent[group])) {
+              if (state[group][key] === value) delete state[group][key];
+            }
+          }
+          if (state.overall === sent.overall) state.overall = "";
+          for (const receipt of state.receipts) {
+            if (sent.receipts.has(receipt)) receipt.reported = true;
+          }
+          setStatus(result?.delivery?.sentence || "Steer saved.", "ok");
+          saveState();
+          refresh(false);
+        },
+        (err) => {
+          sendingReply = false;
+          setStatus(errorMessage(err), "error");
+          renderDock();
+        }
+      );
+      return;
+    }
+
+    copyText(message).then(
+      () => {
+        setStatus(serverDisconnected ? "Copied reply (server disconnected)" : "Copied reply", "ok");
+        renderDock();
+      },
+      (err) => {
+        setStatus("Copy failed: " + errorMessage(err), "error");
+        renderDock();
+      }
+    );
+  }
+
+  function ensureDock() {
+    if (desktopHandler || dockEl) return;
+
+    dockChipsEl = el("div", "lf-dock-chips");
+    dockPreviewEl = el("div", { cls: "lf-dock-preview", hidden: true });
+    dockStatusEl = el("div", { cls: "lf-dock-status", hidden: true });
+
+    dockOverallInput = el("input", {
+      type: "text",
+      cls: "lf-dock-input",
+      placeholder: "Overall direction (optional)…",
+      attrs: { "aria-label": "Overall direction" },
+      on: {
+        input: () => {
+          state.overall = dockOverallInput.value;
+          setStatus("", "");
+          saveState();
+          updateDockMeta();
+        },
+      },
+    });
+
+    dockPreviewBtn = makeButton("Preview", () => {
+      dockPreviewOpen = !dockPreviewOpen;
+      updateDockMeta();
+    }, "lf-btn-quiet");
+    dockClearBtn = makeButton("Clear", () => clearDrafts({ markReported: false }), "lf-btn-quiet");
+    dockSendBtn = makeButton("", submitReply, "lf-btn-accent");
+
+    dockEl = el(
+      "div",
+      "lf-dock",
+      dockChipsEl,
+      dockPreviewEl,
+      dockStatusEl,
+      el("div", "lf-dock-row", dockOverallInput, el("div", "lf-dock-actions", dockPreviewBtn, dockClearBtn, dockSendBtn))
+    );
+    document.body.append(dockEl);
+    // Reserve the dock's height below the page so the last control stays reachable.
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty("--lf-dock-room", dockEl.offsetHeight + 40 + "px");
+    }).observe(dockEl);
+  }
+
+  function updateDockMeta(entries) {
+    if (desktopHandler || !dockEl) return;
+    const items = queueItems(entries);
+    const hasItems = items.length > 0;
+
+    if (dockOverallInput.value !== state.overall) dockOverallInput.value = state.overall;
+
+    dockPreviewBtn.hidden = !hasItems;
+    setPressed(dockPreviewBtn, dockPreviewOpen && hasItems);
+    dockClearBtn.hidden = !hasItems;
+
+    dockSendBtn.disabled = !hasItems || sendingReply;
+    dockSendBtn.textContent =
+      hostMode === "loopback" ? "Steer " + steerTargetLabel() + " ⌘↩" : "Copy reply ⌘↩";
+
+    dockPreviewEl.hidden = !(dockPreviewOpen && hasItems);
+    if (dockPreviewOpen && hasItems) dockPreviewEl.textContent = formatReplyMessage(items);
+
+    dockStatusEl.hidden = !statusText;
+    if (statusText) {
+      dockStatusEl.textContent = statusText;
+      dockStatusEl.className =
+        "lf-dock-status" + (statusKind === "error" ? " is-error" : statusKind === "ok" ? " is-ok" : "");
+    }
+  }
+
+  function renderDock() {
+    if (desktopHandler) return;
+    ensureDock();
+
+    const entries = queueEntries();
+    dockChipsEl.innerHTML = "";
+    dockChipsEl.hidden = entries.length === 0;
+    for (const entry of entries) {
+      dockChipsEl.append(
+        el(
+          "span",
+          { cls: "lf-chip", title: entry.title, on: { click: () => entry.jump() } },
+          el("span", { cls: "lf-chip-tag tag-" + entry.tag, text: entry.tag[0].toUpperCase() + entry.tag.slice(1) }),
+          el("span", { cls: "lf-chip-text", text: entry.summary }),
+          el("button", {
+            type: "button",
+            cls: "lf-chip-x",
+            text: "×",
+            title: "Remove",
+            attrs: { "aria-label": "Remove " + entry.tag },
+            on: {
+              click: (e) => {
+                e.stopPropagation();
+                entry.remove();
+              },
+            },
+          })
+        )
+      );
+    }
+
+    updateDockMeta(entries);
+  }
+
+  // --- Global keyboard shortcuts ---
+
+  document.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      if (floatComposer && floatComposer.contains(document.activeElement)) return;
+      if (sidebarEl && sidebarEl.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") {
+        return;
+      }
+      if (!desktopHandler && queueItems().length > 0) {
+        event.preventDefault();
+        submitReply();
+      }
+      return;
+    }
+
+    if (event.key === "Escape") {
+      if (floatComposer || floatPill || hoverCardEl) {
+        dismissFloats();
+        hideHoverCard();
+      } else if (sidebarOpen) {
+        closeSidebar();
+      }
+      return;
+    }
+
+    if (
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === "c" &&
+      pendingSelection &&
+      !(document.activeElement && document.activeElement.closest("input, textarea"))
+    ) {
+      event.preventDefault();
+      const selInfo = pendingSelection;
+      dismissFloatPill();
+      openProseComposer(selInfo);
+    }
+  });
+
+  wireControls();
+  wireCodeBlocks();
+  wireSelectionNotes();
+  renderSidebar();
+
+  if (desktopHandler) {
+    try {
+      const reply = desktopHandler.postMessage({
+        type: "ready",
+        build_id: buildId,
+      });
+      if (reply && typeof reply.then === "function") {
+        reply.then((loaded) => applyState(loaded), () => {});
+      }
+    } catch (_) {}
+  } else {
+    renderDock();
+    loadBrowserState();
+    connectLoopback();
+  }
+})();
+
+</script>
+</body>
+</html>
