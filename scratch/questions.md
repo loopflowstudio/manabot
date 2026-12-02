@@ -132,3 +132,7 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 
 37. **An open zone stays open when the shown stop has zero cards** (review 12 Q1, recommended), within the same game, viewer and branch; stepping forward restores its rows. Alternative: close every dialog on a revision change, which loses valid open zones and misses distinct boards sharing a revision (Learn `after:60`). The dialog predates this branch but feeds the inspection path changed here, so it is fixed in pass 15.
 38. **A spell label titles the preview when the exact card join fails** (review 12 Q2, recommended); object-specific text and ids stay absent. Alternative: guess the card by order, which attaches another object's state.
+
+## Realign after concept review 13 (2026-12-02)
+
+39. **An empty open-zone list says "No cards visible at this stop"** (review 13 Q1, recommended); the plate keeps the public count. Alternative: a count-aware message inside the dialog, which makes both surfaces read the zone total.
