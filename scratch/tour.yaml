@@ -1,4 +1,4 @@
-at: 67729d5155a04164bd86aa689153811276917871
+at: 9d5e14f55428a6c746086ed12527779fd7d85f1a
 first:
   - path: docs/development.md
     why: Worktree setup, scoped verification and CI report downloads
@@ -13,27 +13,27 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Benchmark inputs, focused routes and required JUnit passes
+    why: Cargo example discovery, focused routes and required JUnit passes
   - path: .github/workflows/ci.yml
     why: Combined benchmark gate and suite-only card ownership
   - path: managym/.config/nextest.toml
     why: Shared nextest policy and relative JUnit path
   - path: managym/Cargo.toml
-    why: Extension target and benchmark feature forwarding
+    why: Extension target, tested examples and feature forwarding
   - path: managym/src/Cargo.toml
     why: Engine benchmark feature and fixture dependency
   - path: scripts/card_tests.py
-    why: Shared nextest selection policy and card witnesses
+    why: Shared Cargo inventory, nextest policy and card witnesses
   - path: scripts/bench_card_rebuild.py
     why: Compare seeded and cold targets on the same edit
   - path: tests/infra/test_verify_plan.py
-    why: Both verifier entry points reject hidden benchmark failures
+    why: Local and CI example failures and fresh receipts
   - path: tests/infra/test_bench_card_rebuild.py
     why: Pair the same edit and reject incompatible Cargo targets
   - path: .github/ci/select-tests.sh
-    why: Shared check changes select their CI jobs
+    why: Benchmark example edits select the Rust gate
   - path: tests/infra/test_ci_selection.py
-    why: Tool routing, Rust report sharing and Python provisioning
+    why: Cargo inventory checks routing and Rust report sharing
   - path: .lf/skills/implement.md
     why: Focused verification during each implementation pass
   - path: managym/src/extension.rs

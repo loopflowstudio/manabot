@@ -1,8 +1,8 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–33 are built; Pass 34 (review 30: Cargo tested
-examples in verifier and gate) is next. Ubuntu Rust Tests last passed in 461 s.
-The released hook check stays with LOO-1142.
+Status 2026-12-02. Passes 1–34 are built. Ubuntu Rust Tests passed on the
+Pass 34 code head in 574 s, exceeding its 480 s budget. The released hook
+check stays with LOO-1142.
 Choices are marked **[review]**.
 
 ## Done when
@@ -158,27 +158,23 @@ Choices are marked **[review]**.
   226 s, 2,703 tests 137 s, benchmark step 68 s).
   [Pass 33 job](https://github.com/loopflowstudio/manabot/actions/runs/46864167005/job/143401335255)
 
-### Pass 34 — Next (review 30, `47c3306d0`)
-Delivers: Cargo's tested examples reach the verifier and the Rust gate.
-- Review found `bench_states` and `bench_layers` (`managym/Cargo.toml:66,79`,
-  `test = true`, `required-features = benchmark`) run nowhere: a source-only edit
-  gets fallback checks locally and only Engine Budget in CI; a broken states
-  witness in a fixture exited 0 under today's feature command.
-- Q1 → 1a **[review]**: derive tested example targets, source paths and required
-  features from `cargo metadata` in `scripts/verify_plan.py`; keep the exact
-  allocation/footprint `required_tests` and declared shared inputs. Benchmark-feature
-  examples join the existing single feature invocation (one build, two JUnit
-  artifacts keep their roles); examples needing no feature stay in the ordinary
-  suite; `test = false` examples stay out. *Passed over* 1b (extend the fixed list):
-  each future example needs hand edits in Cargo, verifier and CI routing.
-- An example's own source selects its target locally and triggers Rust Tests in the
-  CI path selector; a test checks the selector against the Cargo inventory.
-- Proof: an example-only edit selects Rust Tests; a broken `bench_states` witness
-  fails locally and at the gate (exit 100, no receipt), repair writes a receipt;
-  a `test = false` example in the fixture stays out.
-- Teaches: whether the larger feature invocation keeps the complete Ubuntu Rust
-  Tests job under 480 s (current margin 19 s). Time the whole job on the code head;
-  don't push scratch-only commits while it runs.
+### Pass 34 — Done (review 30, `47c3306d0`)
+- `9d5e14f55`: Cargo metadata supplies tested example sources and features
+  **[review]**. Rust Tests batches feature examples and allocation in one
+  nextest invocation. The ordinary suite includes `bench_search`. The shell
+  selector is checked against Cargo's tested example inventory.
+- A broken `bench_states` fixture exits 100 locally and at the CI entry point,
+  with no passing receipt. Ignoring its only test fails the feature check.
+  Repair writes a receipt. The `test = false` fixture appears in neither JUnit
+  report. Locally, the real feature command passed six tests across four
+  binaries in 5.93 wall s (9.02 CPU-s, one-minute load 17.41 → 18.66).
+- Ubuntu Rust Tests passed in **574 s** (11:05:15–11:14:49 UTC), 94 s over the
+  480 s budget. The ordinary step took 457 s (2,703 tests, 159.886 s nextest);
+  the feature step took 92 s (6 tests, 4.200 s nextest). Both JUnit reports
+  matched the planned example split. Pass 33 took 461 s with a 363 s ordinary
+  step and a 68 s feature step. The ordinary step accounts for 94 s of the
+  113 s measured job difference. Python Unit Tests passed.
+  [Pass 34 job](https://github.com/loopflowstudio/manabot/actions/runs/46867576909/job/143413230614)
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

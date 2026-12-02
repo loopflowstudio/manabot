@@ -247,4 +247,5 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 
 ## Review 30 (47c3306d0), taken headless
 - Q1 which benchmark examples run as tests → 1a: Cargo metadata's tested example targets, keeping exact allocation/footprint witnesses. Passed over 1b (fixed list plus states and layers): every future example needs three hand edits. Reversible. Pass 34.
+- Pass 34 routes `managym/examples/bench_*.rs` to Rust Tests in the shell selector. This keeps Detect Changes independent of Cargo and routes an edit to a measurement-only benchmark to Rust Tests as well. Cargo controls which examples the two Rust suites run.
 - Finding 2 (released hook) stays with LOO-1142; finding 3 (Academy resume, fails on main) stays Deferred, File Task.
