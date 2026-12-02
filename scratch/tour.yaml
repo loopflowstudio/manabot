@@ -1,9 +1,13 @@
-at: 7e5fa966f4a6cdc9d9a780d9adb7932bccadebda
+at: 0a3dd1f95983165da19b209766838689e4bb5777
 first:
+  - path: scratch/ship-review.page.html
+    why: Outcome, engine budget, and deferred findings
   - path: managym/README.md
     why: Ledger statuses, test paths and guard commands
   - path: scratch/report.md
     why: Coverage, first failures, search budget and follow-ons
+  - path: scratch/qa.page.html
+    why: Academy walkthrough and final sampling correction
   - path: docs/engine.md
     why: Library-top visibility, rules boundaries and appearance lifetime
   - path: managym/tests/fixtures/cr_examples.jsonl
@@ -29,7 +33,7 @@ first:
   - path: managym/src/flow/proposed_event.rs
     why: Replacement reveals expire at shuffle
   - path: managym/src/flow/selection_sampling.rs
-    why: Viewer evidence constrains both hidden-world samplers
+    why: Preserve inspection slots from the original decision
   - path: managym/src/state/hash.rs
     why: Hashing concealment of changed tops
   - path: managym/src/flow/statics.rs
@@ -39,7 +43,7 @@ first:
   - path: managym/src/flow/play.rs
     why: Cast admission, loyalty cost adjustment and X bounds
   - path: managym/src/flow/action.rs
-    why: Priority offers reuse admitted casts and their costs
+    why: Reused cast costs and explicit Adventure recast labels
   - path: managym/src/flow/payment.rs
     why: Locked loyalty and counter payments produce cost events
   - path: managym/src/flow/mana.rs
@@ -64,6 +68,8 @@ first:
     why: Yue casts Altar's Reap through the rules operation
   - path: managym/cards/tests/cards/dgm.rs
     why: Shuffle, reorder, exact fork and payment visibility witnesses
+  - path: managym/src/flow/resolution_tests.rs
+    why: Hidden library sampling with pending inspections
   - path: managym/cards/tests/cards/bfz.rs
     why: Void Winnower matches blocker offers and Academy details
   - path: managym/cards/tests/cards/mh2.rs
@@ -72,6 +78,8 @@ first:
     why: Block trigger counts and bound creatures
   - path: managym/tests/rules/cr_704_sba.rs
     why: Maro survival and the tracked state-trigger failure
+  - path: tests/semantic/test_casting_profiles.py
+    why: Adventure recasts identify how the creature can return
   - path: conformance/README.md
     why: Current replay corpus and receipt commands
 hide:

@@ -150,3 +150,12 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
 32. **Compression scope.** Use `bbf0d6740` as the previous pass. Follow
     MTG-588 edits and their callers across the intervening main merges.
     The eighth review's library findings stay with the follow-on Task.
+33. **Second ship review.** Advance to delivery. The completed paired Linux
+    run at `5cbf69c3c` meets the existing budget with matching digests and
+    20,608 simulations. Check the exact published head in delivery. Group
+    instruction reveals and shuffle exclusion in
+    [MTG-651](https://linear.app/loopflow/issue/MTG-651/preserve-reveal-and-shuffle-boundaries-within-library-instructions).
+    File effect-produced block occurrences independently in
+    [MTG-652](https://linear.app/loopflow/issue/MTG-652/emit-block-triggers-when-effects-add-blockers).
+    Keep the missing-mechanic groups as proposals. The review records the
+    remaining questions on coverage and library-work priority.
