@@ -72,19 +72,20 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
-            DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, Except,
-            KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector, PaymentCost,
-            Per, PlayWindow, PlayerSelector, Scope, SpellTargetFilter, TargetRelation,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+            Ability, Actor, Aggregate, AttackSize, Condition, DamageKind, DamageRecipientFilter,
+            DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue,
+            Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectProperty,
+            ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope, SpellTargetFilter,
+            TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+            TurnStep,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
-            CardType, Keyword, Keywords, LayerCount, LayerValue, ObjectDefinition,
-            PrintedCharacteristics, Restriction, SacrificeCost, SetCharacteristics,
-            SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticLandType,
-            StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
-            TargetCostReduction, TriggeredManaAbility, TriggeredManaOutput,
+            CardType, Keyword, Keywords, ObjectDefinition, PrintedCharacteristics, Restriction,
+            SacrificeCost, SetCharacteristics, SpellCostReduction, StaticAbility,
+            StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
+            StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction, TriggeredManaAbility,
+            TriggeredManaOutput,
         },
         mana::{Mana, ManaCost},
         payment::How,
@@ -561,11 +562,13 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Chosen { .. } => "ObjectSelector::Chosen",
         ObjectSelector::Each { .. } => "ObjectSelector::Each",
         ObjectSelector::ZoneMatching { .. } => "ObjectSelector::ZoneMatching",
+        ObjectSelector::Affected => "ObjectSelector::Affected",
     }
 }
 
-fn selector_witnesses() -> [ObjectSelector; 28] {
+fn selector_witnesses() -> [ObjectSelector; 29] {
     [
+        ObjectSelector::Affected,
         ObjectSelector::ExactSource,
         ObjectSelector::This,
         ObjectSelector::Target(TargetSpec::Creature),
@@ -2200,8 +2203,8 @@ fn static_witnesses() -> Vec<StaticAbility> {
             condition: None,
             characteristic_defining: false,
             modifications: vec![Modification::ModifyPt {
-                power: managym::state::card::LayerValue::Fixed(2),
-                toughness: managym::state::card::LayerValue::Fixed(2),
+                power: EffectValue::Fixed(2),
+                toughness: EffectValue::Fixed(2),
             }],
         }),
         StaticAbility::CastFromHandWithoutManaCost { max_mv: None },
@@ -6393,7 +6396,7 @@ fn off_battlefield_cda_power_reaches_card_tensor_and_learning_tokens() {
     let row = listed_card_row(&observation, suki.id).unwrap();
     assert_eq!(row[8], 0.2);
     let tokens = tokens_of(&card_definition("Suki, Kyoshi Warrior"));
-    assert!(tokens.contains(&(TokenKind::Variant, name_value("LayerCount::YouControl"))));
+    assert!(tokens.contains(&(TokenKind::Variant, name_value("EffectValue::Objects"))));
 }
 
 #[test]
@@ -7024,7 +7027,10 @@ fn counted_bonuses_read_counters_on_the_source() {
     let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let recipient = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = card_of(&s, source);
-    let bonus = LayerValue::count(LayerCount::SourceCounters(CounterKind::Charge));
+    let bonus = ObjectSelector::This.property(
+        ObjectProperty::Counters(CounterKind::Charge),
+        Aggregate::Sum,
+    );
     s.game_mut().state[card]
         .statics
         .push(StaticAbility::continuous(

@@ -12,11 +12,13 @@ use crate::{
         turn::RecordedCast,
     },
     state::{
-        ability::{AbilityOrigin, Aggregate, Condition, EffectValue, ObjectProperty, PaymentCost},
+        ability::{
+            AbilityOrigin, Aggregate, Condition, EffectValue, ObjectProperty, ObjectSelector,
+            PaymentCost, PropertyValue, Scope,
+        },
         card::{
-            ActivatedAbilityDefinition, CardTypes, Keyword, Keywords, LayerCount, LayerValue,
-            PrintedCharacteristics, Restriction, SpellProfile, StaticAbility, StaticRestriction,
-            StaticScope,
+            ActivatedAbilityDefinition, CardTypes, Keyword, Keywords, PrintedCharacteristics,
+            Restriction, SpellProfile, StaticAbility, StaticRestriction, StaticScope,
         },
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
@@ -28,7 +30,7 @@ use crate::{
     },
 };
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     ops::Deref,
     sync::{Arc, OnceLock},
 };
@@ -1649,75 +1651,64 @@ impl Game {
         )
     }
 
-    pub(super) fn graveyard_card_types(&self) -> i32 {
-        (0..self.state.players.len())
-            .map(PlayerId)
-            .flat_map(|player| self.state.zone_cards(ZoneType::Graveyard, player))
-            .flat_map(|card| self.state[self.state.object_of(card)].types.types.iter())
-            .collect::<BTreeSet<_>>()
-            .len() as i32
-    }
-
+    /// A static amount read for a card off the battlefield, whose own
+    /// characteristic-defining ability applies in every zone (CR 604.3).
+    /// `printing` is the affected object; amounts with no reading here
+    /// resolve as `controller`'s.
     fn off_battlefield_layer_value(
         &self,
-        value: &LayerValue,
+        value: &EffectValue,
         printing: &PrintedCharacteristics,
         controller: PlayerId,
     ) -> i32 {
         // A retained printing has no bound asking appearance.
         let asker = Asker::SourceNotKept;
+        let read = |value| self.off_battlefield_layer_value(value, printing, controller);
         match value {
-            LayerValue::Fixed(n) => *n,
-            LayerValue::ManaValue => i32::from(
-                printing
-                    .mana_cost
-                    .as_ref()
-                    .map_or(0, |cost| cost.mana_value),
-            ),
-            LayerValue::GraveyardCardTypes { offset } => self.graveyard_card_types() + offset,
-            LayerValue::Scaled {
+            EffectValue::Fixed(n) => *n,
+            EffectValue::Scaled {
                 factor,
                 divisor,
                 value,
-            } => EffectValue::scale(
-                self.off_battlefield_layer_value(value, printing, controller),
-                *factor,
-                *divisor,
-            ),
-            LayerValue::Count(count) => match count.as_ref() {
-                LayerCount::Distinct {
-                    predicate,
-                    property: ObjectProperty::Colors,
-                } => self
-                    .colors_among_permanents(controller, predicate, asker)
-                    .count_ones() as i32,
-                LayerCount::Distinct {
-                    predicate,
-                    property,
-                } => self.with_layer_board(|board| {
-                    Aggregate::Distinct.properties(
+            } => EffectValue::scale(read(value), *factor, *divisor),
+            EffectValue::Sum(values) => values.iter().map(read).sum(),
+            EffectValue::Min(values) => values.iter().map(read).min().unwrap_or(0),
+            EffectValue::Property {
+                of,
+                property,
+                aggregate,
+            } if **of == ObjectSelector::Affected => {
+                aggregate.properties(std::iter::once(printed_property(printing, *property)))
+            }
+            // Off the battlefield the source has no counters or board view.
+            EffectValue::Property { of, .. } if **of == ObjectSelector::This => 0,
+            EffectValue::Property {
+                of,
+                property,
+                aggregate,
+            } => match (each_you_control(of), property, aggregate) {
+                (Some(predicate), ObjectProperty::Colors, Aggregate::Distinct) => {
+                    self.colors_among_permanents(controller, predicate, asker)
+                        .count_ones() as i32
+                }
+                (Some(predicate), property, aggregate) => self.with_layer_board(|board| {
+                    aggregate.properties(
                         board
                             .matching_permanents(self, controller, predicate, asker)
                             .map(|(id, view)| self.permanent_property(id, *property, || view)),
                     )
                 }),
-                LayerCount::CardsInHand => self.hand_size(controller),
-                LayerCount::YouControl(predicate) => {
-                    self.count_battlefield_matching(controller, predicate, asker) as i32
-                }
-                LayerCount::Graveyard { who, predicate } => (0..self.state.players.len())
-                    .map(PlayerId)
-                    .filter(|player| who.includes(controller, *player))
-                    .map(|player| self.count_graveyard_matching(player, predicate, asker) as i32)
-                    .sum(),
-                LayerCount::CountersOn { kind, predicate } => self.with_layer_board(|board| {
-                    board
-                        .matching_permanents(self, controller, predicate, asker)
-                        .map(|(id, _)| self.live_permanent(id).counter_count(*kind))
-                        .sum()
-                }),
-                LayerCount::CreatureTypes { .. } | LayerCount::SourceCounters(_) => 0,
+                (None, ..) => self.controller_value(value, controller),
             },
+            EffectValue::Objects {
+                of,
+                predicate: None,
+                in_zone: None,
+            } if each_you_control(of).is_some() => {
+                let predicate = each_you_control(of).expect("guarded");
+                self.count_battlefield_matching(controller, predicate, asker) as i32
+            }
+            value => self.controller_value(value, controller),
         }
     }
 
@@ -2374,12 +2365,53 @@ impl Game {
     }
 }
 
+/// The predicate of "each [predicate] you control", the board count a
+/// static amount reads off the battlefield.
+fn each_you_control(of: &ObjectSelector) -> Option<&CardPredicate> {
+    match of {
+        ObjectSelector::Each {
+            of: Scope::YouControl,
+            predicate,
+            except: None,
+            max_mana_value: None,
+            exact_mana_value: None,
+        } => Some(predicate),
+        _ => None,
+    }
+}
+
+/// A printed characteristic, before any continuous effect. Power and
+/// toughness read as printed so a characteristic-defining ability never
+/// reads itself.
+fn printed_property(printing: &PrintedCharacteristics, property: ObjectProperty) -> PropertyValue {
+    match property {
+        ObjectProperty::Power => PropertyValue::Number(printing.power.unwrap_or(0)),
+        ObjectProperty::Toughness => PropertyValue::Number(printing.toughness.unwrap_or(0)),
+        ObjectProperty::ManaValue => PropertyValue::Number(
+            printing
+                .mana_cost
+                .as_ref()
+                .map_or(0, |cost| i32::from(cost.mana_value)),
+        ),
+        ObjectProperty::Colors => PropertyValue::colors(&printing.colors()),
+        ObjectProperty::BasicLandTypes => PropertyValue::basic_land_types(&printing.subtypes),
+        ObjectProperty::Subtypes(category) => PropertyValue::subtypes(
+            category,
+            &printing.subtypes,
+            printing.has_all_creature_types(),
+        ),
+        ObjectProperty::Counters(_) => PropertyValue::Number(0),
+        ObjectProperty::CardTypes => PropertyValue::card_types(&printing.types),
+    }
+}
+
 #[cfg(test)]
 mod cache_tests {
     use super::*;
     use crate::state::{
+        ability::EffectValue,
         ability::{Effect, PaymentCost},
-        card::{LayerValue, StaticContinuous},
+        card::StaticContinuous,
         effect::{EffectDuration, Modification},
         mana::Mana,
         payment::How,
@@ -2403,8 +2435,8 @@ mod cache_tests {
                 condition,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(bonus),
-                    toughness: LayerValue::Fixed(bonus),
+                    power: EffectValue::Fixed(bonus),
+                    toughness: EffectValue::Fixed(bonus),
                 }],
             }))),
             EffectDuration::Indefinite,
@@ -2706,8 +2738,8 @@ mod cache_tests {
                 }])),
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(2),
-                    toughness: LayerValue::Fixed(2),
+                    power: EffectValue::Fixed(2),
+                    toughness: EffectValue::Fixed(2),
                 }],
             }))),
             EffectDuration::Indefinite,
@@ -2756,8 +2788,8 @@ mod cache_tests {
                 )),
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(1),
-                    toughness: LayerValue::Fixed(0),
+                    power: EffectValue::Fixed(1),
+                    toughness: EffectValue::Fixed(0),
                 }],
             }))),
             EffectDuration::Indefinite,
@@ -2869,8 +2901,8 @@ mod cache_tests {
                         .then(|| Condition::AnyOf(vec![Condition::SourceMatches(tapped)])),
                     characteristic_defining: false,
                     modifications: vec![Modification::ModifyPt {
-                        power: LayerValue::Fixed(2),
-                        toughness: LayerValue::Fixed(2),
+                        power: EffectValue::Fixed(2),
+                        toughness: EffectValue::Fixed(2),
                     }],
                 }))),
                 EffectDuration::Indefinite,
@@ -3065,7 +3097,7 @@ mod cache_tests {
 
     #[test]
     fn static_source_index_scales_and_checks_command_zone_predicates() {
-        use crate::state::card::{CardType, LayerValue};
+        use crate::state::{ability::EffectValue, card::CardType};
 
         let mut game = Game::new(
             vec![
@@ -3100,8 +3132,8 @@ mod cache_tests {
                 distinct_names: false,
             }),
             vec![Modification::ModifyPt {
-                power: LayerValue::Fixed(1),
-                toughness: LayerValue::Fixed(1),
+                power: EffectValue::Fixed(1),
+                toughness: EffectValue::Fixed(1),
             }],
         )];
         let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", PlayerId(0));
@@ -3113,8 +3145,8 @@ mod cache_tests {
                 CardPredicate::namesake(),
             ))),
             vec![Modification::ModifyPt {
-                power: LayerValue::Fixed(0),
-                toughness: LayerValue::Fixed(1),
+                power: EffectValue::Fixed(0),
+                toughness: EffectValue::Fixed(1),
             }],
         )];
 

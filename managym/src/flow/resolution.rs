@@ -320,6 +320,7 @@ impl Game {
                     .as_ref()
                     .map_or(0, |permanent| permanent.counter_count(kind)),
             ),
+            ObjectProperty::CardTypes => PropertyValue::card_types(&view().types),
         }
     }
 
@@ -340,10 +341,15 @@ impl Game {
                 lki.creature_types.is_all(),
             ),
             ObjectProperty::Counters(kind) => PropertyValue::Number(lki.counters.get(kind)),
+            ObjectProperty::CardTypes => PropertyValue::card_types(&lki.battlefield.types),
         }
     }
 
-    fn card_property(&self, object: ObjectId, property: ObjectProperty) -> Option<PropertyValue> {
+    pub(super) fn card_property(
+        &self,
+        object: ObjectId,
+        property: ObjectProperty,
+    ) -> Option<PropertyValue> {
         self.state.card_of(object)?;
         let card = &self.state[object];
         Some(match property {
@@ -358,6 +364,7 @@ impl Game {
             ObjectProperty::Power => PropertyValue::Number(self.object_pt(object).0),
             ObjectProperty::Toughness => PropertyValue::Number(self.object_pt(object).1),
             ObjectProperty::Counters(_) => PropertyValue::Number(0),
+            ObjectProperty::CardTypes => PropertyValue::card_types(&card.types),
         })
     }
 
@@ -540,6 +547,15 @@ impl Game {
                 *divisor,
             ),
             EffectValue::Fixed(value) => *value,
+            EffectValue::Sum(values) => values
+                .iter()
+                .map(|value| self.effect_value_in(value, frame, slot, asker))
+                .sum(),
+            EffectValue::Min(values) => values
+                .iter()
+                .map(|value| self.effect_value_in(value, frame, slot, asker))
+                .min()
+                .unwrap_or(0),
             EffectValue::CreaturesDiedThisTurn => self
                 .state
                 .turn
@@ -3669,7 +3685,9 @@ impl Game {
                     .filter_map(|card| self.state.live(self.state.object_of(card)))
                     .collect()
             }
-            ObjectSelector::You | ObjectSelector::NextSpellYouCast => Vec::new(),
+            ObjectSelector::You | ObjectSelector::NextSpellYouCast | ObjectSelector::Affected => {
+                Vec::new()
+            }
             ObjectSelector::Chosen { .. } => {
                 debug_assert!(frame.chosen.is_some(), "a Chosen selector is chosen first");
                 frame

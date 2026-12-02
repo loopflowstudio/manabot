@@ -1086,6 +1086,7 @@ fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> S
     match selector {
         ObjectSelector::ClauseTarget(index) => format!("the targets of clause {}", index + 1),
         ObjectSelector::ExactSource => "this object".into(),
+        ObjectSelector::Affected => "it".into(),
         ObjectSelector::This => "this".into(),
         ObjectSelector::Target(target) => target_description(target),
         ObjectSelector::Targets(target) => format!("each chosen {}", target_description(target)),
@@ -1275,8 +1276,16 @@ fn move_description(
 }
 
 fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
+    let each = |values: &[EffectValue]| {
+        values
+            .iter()
+            .map(|value| value_description(triggering, value))
+            .collect::<Vec<_>>()
+    };
     match value {
         EffectValue::Fixed(value) => value.to_string(),
+        EffectValue::Sum(values) => each(values).join(" plus "),
+        EffectValue::Min(values) => format!("the least of {}", each(values).join(" and ")),
         EffectValue::NegativeX => {
             format!("minus {}", value_description(triggering, &EffectValue::X))
         }
@@ -1300,10 +1309,12 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::Counters(kind) => {
                     format!("number of {} counters", counter_description(*kind))
                 }
+                ObjectProperty::CardTypes => "card types".into(),
             };
             if *aggregate == Aggregate::Distinct {
                 let property = match property {
                     ObjectProperty::Colors => "colors".into(),
+                    ObjectProperty::CardTypes => "card types".into(),
                     _ => format!("different {noun} values"),
                 };
                 return format!(

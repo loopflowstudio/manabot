@@ -8,16 +8,36 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
-    (
-        Variant,
-        "LayerCount::ColorsAmong",
-        Some("LayerCount::Distinct"),
-    ),
+    (Variant, "LayerCount::ColorsAmong", None),
+    (Structure, "/LayerCount::ColorsAmong", None),
+    // Static amounts are `EffectValue`s read in their layer; counts are
+    // `Objects`/`Property` over a selector, so only same-meaning leaves rename.
+    (Variant, "LayerValue::Fixed", Some("EffectValue::Fixed")),
+    (Variant, "LayerValue::Scaled", Some("EffectValue::Scaled")),
     (
         Structure,
-        "/LayerCount::ColorsAmong",
-        Some("/LayerCount::Distinct"),
+        "/LayerValue::Scaled",
+        Some("/EffectValue::Scaled"),
     ),
+    (Variant, "LayerValue::ManaValue", None),
+    (Variant, "LayerValue::GraveyardCardTypes", None),
+    (Structure, "/LayerValue::GraveyardCardTypes", None),
+    (Variant, "LayerValue::Count", None),
+    (
+        Variant,
+        "LayerCount::CardsInHand",
+        Some("EffectValue::CardsInHand"),
+    ),
+    (Variant, "LayerCount::YouControl", None),
+    (Variant, "LayerCount::Graveyard", None),
+    (Structure, "/LayerCount::Graveyard", None),
+    (Variant, "LayerCount::Distinct", None),
+    (Structure, "/LayerCount::Distinct", None),
+    (Variant, "LayerCount::CreatureTypes", None),
+    (Structure, "/LayerCount::CreatureTypes", None),
+    (Variant, "LayerCount::SourceCounters", None),
+    (Variant, "LayerCount::CountersOn", None),
+    (Structure, "/LayerCount::CountersOn", None),
     (
         Variant,
         "ReplacementEffect::EntersTappedUnlessControls",

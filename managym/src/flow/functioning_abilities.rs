@@ -510,12 +510,12 @@ mod tests {
         },
         state::{
             ability::{
-                Ability, AbilitySet, Actor, Effect, GrantKey, LinkedExile, ObjectSelector,
-                TriggerSubject,
+                Ability, AbilitySet, Actor, Effect, EffectValue, GrantKey, LinkedExile,
+                ObjectSelector, TriggerSubject,
             },
             card::{
                 ActivatedAbilityDefinition, DamageRecipient, DamageSource, DamageTransform,
-                LayerCount, LayerValue, StaticScope,
+                StaticScope,
             },
             effect::{EffectDuration, Modification},
             player::PlayerConfig,
@@ -565,8 +565,8 @@ mod tests {
             StaticScope::YouControl(CardPredicate::creature()),
             None,
             vec![Modification::ModifyPt {
-                power: LayerValue::Fixed(pt_bonus),
-                toughness: LayerValue::Fixed(pt_bonus),
+                power: EffectValue::Fixed(pt_bonus),
+                toughness: EffectValue::Fixed(pt_bonus),
             }],
         )];
         if block_life_gain {
@@ -752,7 +752,7 @@ mod tests {
             .unwrap();
 
         // 1. CDA functions in every zone (Hand, Graveyard, Exile, Library, Stack).
-        let count = LayerValue::count(LayerCount::YouControl(CardPredicate::creature()));
+        let count = ObjectSelector::each_you_control(CardPredicate::creature()).count();
         let cda_static = StaticAbility::cda(vec![Modification::SetBasePt {
             power: Some(count.clone()),
             toughness: Some(count),

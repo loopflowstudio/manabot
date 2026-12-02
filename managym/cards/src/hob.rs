@@ -6,8 +6,8 @@ use managym_state::{
         TurnStep,
     },
     card::{
-        CardDefinition, CardType, CardTypes, InsetSpell, Keyword, Keywords, LayerValue,
-        PrintedCharacteristics, StaticAbility, StaticContinuous, StaticScope,
+        CardDefinition, CardType, CardTypes, InsetSpell, Keyword, Keywords, PrintedCharacteristics,
+        StaticAbility, StaticContinuous, StaticScope,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -56,8 +56,8 @@ fn beorn_the_fierce() -> CardDefinition {
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(2),
-                    toughness: LayerValue::Fixed(2),
+                    power: EffectValue::Fixed(2),
+                    toughness: EffectValue::Fixed(2),
                 }],
             })],
             abilities: vec![Ability::Triggered {
@@ -453,8 +453,8 @@ fn the_arkenstone() -> CardDefinition {
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(1),
-                    toughness: LayerValue::Fixed(1),
+                    power: EffectValue::Fixed(1),
+                    toughness: EffectValue::Fixed(1),
                 }],
             })],
             abilities: vec![Ability::Triggered {
@@ -562,8 +562,8 @@ fn most_decrepit_old_bird() -> CardDefinition {
                 }),
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(1),
-                    toughness: LayerValue::Fixed(1),
+                    power: EffectValue::Fixed(1),
+                    toughness: EffectValue::Fixed(1),
                 }],
             })],
             inset: Some(InsetSpell::Adventure(inset.into())),
@@ -610,8 +610,8 @@ fn thranduil_sindarin_liege() -> CardDefinition {
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(1),
-                    toughness: LayerValue::Fixed(1),
+                    power: EffectValue::Fixed(1),
+                    toughness: EffectValue::Fixed(1),
                 }],
             })],
             abilities: vec![Ability::Triggered {

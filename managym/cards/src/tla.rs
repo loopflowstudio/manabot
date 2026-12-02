@@ -1,5 +1,6 @@
 //! Current TLA cards.
 //! Each card is one function returning its engine `CardDefinition`.
+use managym_state::subtype::SubtypeCategory;
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, Condition, DelayedEvent, DelayedExpiry,
@@ -11,11 +12,11 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
-        DamageTransform, EntryScope, Keyword, Keywords, LayerCount, LayerValue, ManaAbility,
-        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics,
-        SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticLandType, StaticRestriction,
-        StaticScope, StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction,
-        TriggeredManaAbility, TriggeredManaOutput,
+        DamageTransform, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics, SpellCostReduction,
+        StaticAbility, StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
+        StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction, TriggeredManaAbility,
+        TriggeredManaOutput,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -1172,10 +1173,7 @@ fn avatar_aang() -> CardDefinition {
 
 fn avatar_destiny() -> CardDefinition {
     let text_box = "Enchant creature you control\nEnchanted creature gets +1/+1 for each creature card in your graveyard and is an Avatar in addition to its other types.\nWhen enchanted creature dies, mill cards equal to its power. Return this card to its owner's hand and up to one creature card milled this way to the battlefield under your control.";
-    let bonus = LayerValue::count(LayerCount::Graveyard {
-        who: Actor::You,
-        predicate: CardPredicate::creature(),
-    });
+    let bonus = ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count();
 
     CardDefinition {
         key: "tla.avatar_destiny",
@@ -2820,7 +2818,13 @@ fn destined_confrontation() -> CardDefinition {
 
 fn diligent_zookeeper() -> CardDefinition {
     let text_box = "Each non-Human creature you control gets +1/+1 for each of its creature types, to a maximum of 10.";
-    let bonus = LayerValue::count(LayerCount::CreatureTypes { max: 10 });
+    let bonus = EffectValue::Min(vec![
+        ObjectSelector::Affected.property(
+            ObjectProperty::Subtypes(SubtypeCategory::Creature),
+            Aggregate::Sum,
+        ),
+        EffectValue::Fixed(10),
+    ]);
 
     CardDefinition {
         key: "tla.diligent_zookeeper",
@@ -2878,16 +2882,19 @@ fn dragonfly_swarm() -> CardDefinition {
             statics: vec![
                 StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{1}"))),
                 StaticAbility::cda(vec![Modification::SetBasePt {
-                    power: Some(LayerValue::count(LayerCount::Graveyard {
-                        who: Actor::You,
-                        predicate: CardPredicate {
-                            none_of: vec![
-                                CardPredicate::card_type(CardType::Creature),
-                                CardPredicate::card_type(CardType::Land),
-                            ],
-                            ..Default::default()
-                        },
-                    })),
+                    power: Some(
+                        ObjectSelector::graveyard(
+                            Actor::You,
+                            CardPredicate {
+                                none_of: vec![
+                                    CardPredicate::card_type(CardType::Creature),
+                                    CardPredicate::card_type(CardType::Land),
+                                ],
+                                ..Default::default()
+                            },
+                        )
+                        .count(),
+                    ),
                     toughness: None,
                 }]),
             ],
@@ -3348,14 +3355,12 @@ fn earthen_ally() -> CardDefinition {
                 StaticScope::This,
                 None,
                 vec![Modification::ModifyPt {
-                    power: LayerValue::count(LayerCount::Distinct {
-                        predicate: CardPredicate {
-                            subtype: Some("Ally".into()),
-                            ..Default::default()
-                        },
-                        property: ObjectProperty::Colors,
-                    }),
-                    toughness: LayerValue::Fixed(0),
+                    power: ObjectSelector::each_you_control(CardPredicate {
+                        subtype: Some("Ally".into()),
+                        ..Default::default()
+                    })
+                    .property(ObjectProperty::Colors, Aggregate::Distinct),
+                    toughness: EffectValue::Fixed(0),
                 }],
             )],
             text_box: text_box.into(),
@@ -8828,9 +8833,7 @@ fn suki_kyoshi_warrior() -> CardDefinition {
                 }],
             }],
             statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
-                power: Some(LayerValue::count(LayerCount::YouControl(
-                    CardPredicate::creature(),
-                ))),
+                power: Some(ObjectSelector::each_you_control(CardPredicate::creature()).count()),
                 toughness: None,
             }])],
             text_box: text_box.into(),
@@ -10044,13 +10047,16 @@ fn toph_the_blind_bandit() -> CardDefinition {
                 }],
             }],
             statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
-                power: Some(LayerValue::count(LayerCount::CountersOn {
-                    kind: CounterKind::PlusOnePlusOne,
-                    predicate: CardPredicate {
+                power: Some(
+                    ObjectSelector::each_you_control(CardPredicate {
                         card_type: Some(CardType::Land),
                         ..Default::default()
-                    },
-                })),
+                    })
+                    .property(
+                        ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                        Aggregate::Sum,
+                    ),
+                ),
                 toughness: None,
             }])],
             text_box: text_box.into(),

@@ -1,5 +1,6 @@
 //! Mirage.
 
+use managym_state::ability::EffectValue;
 use managym_state::{
     ability::{Effect, TargetSpec},
     card::{
@@ -37,10 +38,7 @@ fn pacifism() -> CardDefinition {
 }
 
 fn maro() -> CardDefinition {
-    use managym_state::{
-        card::{LayerCount, LayerValue},
-        effect::Modification,
-    };
+    use managym_state::effect::Modification;
 
     CardDefinition {
         key: "mir.maro",
@@ -53,8 +51,8 @@ fn maro() -> CardDefinition {
             power: Some(0),
             toughness: Some(0),
             statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
-                power: Some(LayerValue::count(LayerCount::CardsInHand)),
-                toughness: Some(LayerValue::count(LayerCount::CardsInHand)),
+                power: Some(EffectValue::CardsInHand),
+                toughness: Some(EffectValue::CardsInHand),
             }])],
             text_box:
                 "Maro's power and toughness are each equal to the number of cards in your hand."

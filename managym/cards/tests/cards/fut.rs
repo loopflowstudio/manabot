@@ -329,7 +329,7 @@ fn cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects() {
     assert_eq!(s.game().characteristics(bear).pt(), (4, 4));
     for (modification, pt) in [
         (
-            Modification::<managym::state::card::LayerValue>::AddKeywords(Keywords::of(&[
+            Modification::<managym::state::ability::EffectValue>::AddKeywords(Keywords::of(&[
                 Keyword::Flying,
             ])),
             (2, 2),

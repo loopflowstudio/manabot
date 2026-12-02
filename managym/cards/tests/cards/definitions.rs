@@ -17,12 +17,10 @@ use std::{
 
 use managym::state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, TriggerCondition, TurnStep,
+        Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectSelector,
+        TriggerCondition, TurnStep,
     },
-    card::{
-        CardType, LayerCount, LayerValue, PrintedCharacteristics, StaticAbility, StaticScope,
-        StaticTypeGrant,
-    },
+    card::{CardType, PrintedCharacteristics, StaticAbility, StaticScope, StaticTypeGrant},
     effect::Modification,
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -436,15 +434,17 @@ fn cost_reduction_can_read_its_source_but_retained_cda_cannot() {
     definition
         .statics
         .push(StaticAbility::cda(vec![Modification::SetBasePt {
-            power: Some(LayerValue::Count(Box::new(LayerCount::Distinct {
-                predicate: CardPredicate::namesake(),
-                property: managym::state::ability::ObjectProperty::Colors,
-            }))),
+            power: Some(
+                ObjectSelector::each_you_control(CardPredicate::namesake()).property(
+                    managym::state::ability::ObjectProperty::Colors,
+                    Aggregate::Distinct,
+                ),
+            ),
             toughness: None,
         }]));
     assert_eq!(
         misplaced_source_relations(&definition),
-        ["/statics/1/Continuous/modifications/0/SetBasePt/power/Count/Distinct/predicate/source_relation"]
+        ["/statics/1/Continuous/modifications/0/SetBasePt/power/Property/of/Each/predicate/source_relation"]
     );
 }
 

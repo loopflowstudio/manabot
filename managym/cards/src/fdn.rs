@@ -8,10 +8,9 @@ use managym_state::ability::{
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
     CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
-    EntryChoiceKind, EntryScope, Keyword, Keywords, LayerCount, LayerValue, ManaAbility,
-    PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SourceQuality,
-    SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
-    TargetCostReduction,
+    EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+    ReplacementEffect, Restriction, SacrificeCost, SourceQuality, SpellCostReduction,
+    StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TargetCostReduction,
 };
 use managym_state::effect::{CopyException, Modification};
 use managym_state::mana::{Color, Mana, ManaCost};
@@ -5031,7 +5030,10 @@ fn abyssal_harvester() -> CardDefinition {
 fn banner_of_kinship() -> CardDefinition {
     let text_box = "As this artifact enters, choose a creature type. This artifact enters with a fellowship counter on it for each creature you control of the chosen type.\nCreatures you control of the chosen type get +1/+1 for each fellowship counter on this artifact.";
     let chosen = CardPredicate::creature().with_source(SourceRelation::ChosenSubtype);
-    let bonus = LayerValue::count(LayerCount::SourceCounters(CounterKind::Fellowship));
+    let bonus = ObjectSelector::This.property(
+        ObjectProperty::Counters(CounterKind::Fellowship),
+        Aggregate::Sum,
+    );
     CardDefinition {
         key: "fdn.banner_of_kinship",
         scryfall_id: "a14c16c0-4053-46b0-8fa6-be8b4a7a1c8a",

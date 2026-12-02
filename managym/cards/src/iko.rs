@@ -7,8 +7,7 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-        Keyword, Keywords, LayerCount, LayerValue, PrintedCharacteristics, SacrificeCost,
-        StaticAbility, StaticScope,
+        Keyword, Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::ManaCost,
@@ -29,10 +28,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 fn fiend_artisan() -> CardDefinition {
     let text_box = "This creature gets +1/+1 for each creature card in your graveyard.\n{X}{B/G}, {T}, Sacrifice another creature: Search your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle. Activate only as a sorcery.";
-    let bonus = LayerValue::count(LayerCount::Graveyard {
-        who: Actor::You,
-        predicate: CardPredicate::creature(),
-    });
+    let bonus = ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count();
     CardDefinition {
         key: "iko.fiend_artisan",
         scryfall_id: "6cd9d800-6d31-42e2-87d2-772db0ff95ed",

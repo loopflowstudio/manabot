@@ -1,14 +1,14 @@
 //! Printed objects and printed shapes used in more than one set file.
 
-use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
+use managym_state::predicate::CardPredicate;
 use managym_state::{
     ability::{
-        Ability, Effect, ObjectSelector, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject,
+        Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        PaymentCost, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, InsetSpell, LayerValue,
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, InsetSpell,
         PrintedCharacteristics, ReplacementEffect, StaticAbility,
     },
     effect::Modification,
@@ -106,14 +106,16 @@ pub fn lightning_bolt_printed() -> PrintedCharacteristics {
 
 /// Disa's named token uses the card's Oracle characteristics (CR 111.11).
 pub fn tarmogoyf_printed() -> PrintedCharacteristics {
+    let card_types = ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::default())
+        .property(ObjectProperty::CardTypes, Aggregate::Distinct);
     PrintedCharacteristics {
         name: "Tarmogoyf".into(),
         mana_cost: Some(ManaCost::parse("{1}{G}")),
         types: CardTypes::new([CardType::Creature]),
         subtypes: vec!["Lhurgoyf".into()],
         statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
-            power: Some(LayerValue::GraveyardCardTypes { offset: 0 }),
-            toughness: Some(LayerValue::GraveyardCardTypes { offset: 1 }),
+            power: Some(card_types.clone()),
+            toughness: Some(EffectValue::Sum(vec![card_types, EffectValue::Fixed(1)])),
         }])],
         text_box: "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.".into(),
         ..Default::default()

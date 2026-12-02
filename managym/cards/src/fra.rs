@@ -12,10 +12,9 @@ use managym_state::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         CardDefinition, CardType, CardTypes, CombatRule, DamageRecipient, DamageSource,
         DamageTransform, EntryChoiceKind, EntryScope, EntryUnless, InsetSpell, Keyword, Keywords,
-        LayerCount, LayerValue, LoyaltyCost, ManaAbility, PrintedCharacteristics, ProhibitedAction,
-        ReplacementEffect, Restriction, SacrificeCost, SpellCostReduction, StateBasedAction,
-        StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
-        TargetCostReduction,
+        LoyaltyCost, ManaAbility, PrintedCharacteristics, ProhibitedAction, ReplacementEffect,
+        Restriction, SacrificeCost, SpellCostReduction, StateBasedAction, StaticAbility,
+        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope, TargetCostReduction,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -676,8 +675,8 @@ fn theorix_metamage() -> CardDefinition {
                 characteristic_defining: false,
                 modifications: vec![
                     Modification::ModifyPt {
-                        power: LayerValue::Fixed(1),
-                        toughness: LayerValue::Fixed(0),
+                        power: EffectValue::Fixed(1),
+                        toughness: EffectValue::Fixed(0),
                     },
                     Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
                 ],
@@ -737,8 +736,8 @@ fn void_extrapolator() -> CardDefinition {
                 }),
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(1),
-                    toughness: LayerValue::Fixed(1),
+                    power: EffectValue::Fixed(1),
+                    toughness: EffectValue::Fixed(1),
                 }],
             })],
             ..enters_prepared(omit_variables())
@@ -3083,11 +3082,12 @@ fn winter_tormented_loner() -> CardDefinition {
                 StaticScope::This,
                 None,
                 vec![Modification::ModifyPt {
-                    power: LayerValue::count(LayerCount::Graveyard {
-                        who: Actor::You,
-                        predicate: CardPredicate::creature_or_planeswalker(),
-                    }),
-                    toughness: LayerValue::Fixed(0),
+                    power: ObjectSelector::graveyard(
+                        Actor::You,
+                        CardPredicate::creature_or_planeswalker(),
+                    )
+                    .count(),
+                    toughness: EffectValue::Fixed(0),
                 }],
             )],
             text_box: text_box.into(),
@@ -3360,8 +3360,8 @@ fn lichs_relic() -> CardDefinition {
                 StaticScope::Attached,
                 None,
                 vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(2),
-                    toughness: LayerValue::Fixed(1),
+                    power: EffectValue::Fixed(2),
+                    toughness: EffectValue::Fixed(1),
                 }],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
@@ -3573,8 +3573,8 @@ fn warriors_blades() -> CardDefinition {
                 StaticScope::Attached,
                 None,
                 vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(2),
-                    toughness: LayerValue::Fixed(1),
+                    power: EffectValue::Fixed(2),
+                    toughness: EffectValue::Fixed(1),
                 }],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -3684,7 +3684,7 @@ fn gideons_memorial() -> CardDefinition {
                 StaticScope::YouControl(CardPredicate { token: true, ..CardPredicate::creature() }),
                 None,
                 vec![
-                    Modification::ModifyPt { power: LayerValue::Fixed(1), toughness: LayerValue::Fixed(0) },
+                    Modification::ModifyPt { power: EffectValue::Fixed(1), toughness: EffectValue::Fixed(0) },
                     Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
                 ],
             )],
@@ -4698,16 +4698,13 @@ fn dark_matter_manipulator() -> CardDefinition {
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Scaled {
+                    power: EffectValue::Scaled {
                         factor: 2,
                         divisor: None,
-                        value: Box::new(LayerValue::Scaled {
+                        value: Box::new(EffectValue::Scaled {
                             factor: 1,
                             divisor: std::num::NonZeroU16::new(7),
-                            value: Box::new(LayerValue::count(LayerCount::Graveyard {
-                                who: Actor::You,
-                                predicate: CardPredicate::default(),
-                            })),
+                            value: Box::new(ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count()),
                         }),
                     },
                     toughness: 0.into(),
@@ -4741,10 +4738,7 @@ fn fblthp_knows_the_way() -> CardDefinition {
                 condition: None,
                 characteristic_defining: true,
                 modifications: vec![Modification::SetBasePt {
-                    power: Some(LayerValue::count(LayerCount::Distinct {
-                        predicate: CardPredicate::card_type(CardType::Land),
-                        property: ObjectProperty::BasicLandTypes,
-                    })),
+                    power: Some(ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land)).property(ObjectProperty::BasicLandTypes, Aggregate::Distinct)),
                     toughness: None,
                 }],
             })],

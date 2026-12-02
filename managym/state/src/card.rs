@@ -1364,63 +1364,6 @@ fn fixed_as_number<S: serde::Serializer>(
     }
 }
 
-/// A counted quantity read in layer 7 (characteristic-defining or static P/T).
-#[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum LayerCount {
-    Distinct {
-        predicate: CardPredicate,
-        property: crate::ability::ObjectProperty,
-    },
-    /// Cards in the hand of the source's controller (CR 109.5).
-    CardsInHand,
-    YouControl(CardPredicate),
-    Graveyard {
-        who: crate::ability::Actor,
-        predicate: CardPredicate,
-    },
-    CreatureTypes {
-        max: i32,
-    },
-    SourceCounters(CounterKind),
-    CountersOn {
-        kind: CounterKind,
-        predicate: CardPredicate,
-    },
-}
-
-/// A P/T amount read from the current layer context for an affected object.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum LayerValue {
-    Fixed(i32),
-    /// The affected object's mana value (Opalescence, March of the Machines).
-    ManaValue,
-    /// Distinct card types among cards in all graveyards (Tarmogoyf).
-    GraveyardCardTypes {
-        offset: i32,
-    },
-    /// A battlefield, graveyard or counter count read in the current layer context.
-    Count(Box<LayerCount>),
-    Scaled {
-        factor: i32,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        divisor: Option<std::num::NonZeroU16>,
-        value: Box<LayerValue>,
-    },
-}
-
-impl LayerValue {
-    pub fn count(count: LayerCount) -> Self {
-        Self::Count(Box::new(count))
-    }
-}
-
-impl From<i32> for LayerValue {
-    fn from(value: i32) -> Self {
-        Self::Fixed(value)
-    }
-}
-
 /// One static effect: once its first part applies, later layers retain its
 /// affected objects even if its generating ability disappears (CR 613.6).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1428,7 +1371,7 @@ pub struct StaticContinuous {
     pub scope: StaticScope,
     pub condition: Option<Condition>,
     pub characteristic_defining: bool,
-    pub modifications: Vec<crate::effect::Modification<LayerValue>>,
+    pub modifications: Vec<crate::effect::Modification<EffectValue>>,
 }
 
 /// The quality named by protection or "hexproof from" (CR 702.11, 702.16).
@@ -1763,7 +1706,7 @@ impl StaticAbility {
     pub fn continuous(
         scope: StaticScope,
         condition: Option<Condition>,
-        modifications: Vec<crate::effect::Modification<LayerValue>>,
+        modifications: Vec<crate::effect::Modification<EffectValue>>,
     ) -> Self {
         Self::Continuous(StaticContinuous {
             scope,
@@ -1774,7 +1717,7 @@ impl StaticAbility {
     }
 
     /// A characteristic-defining ability (CR 604.3, layer 7a) on this object.
-    pub fn cda(modifications: Vec<crate::effect::Modification<LayerValue>>) -> Self {
+    pub fn cda(modifications: Vec<crate::effect::Modification<EffectValue>>) -> Self {
         Self::Continuous(StaticContinuous {
             scope: StaticScope::This,
             condition: None,
@@ -2453,7 +2396,7 @@ impl PrintedCharacteristics {
     }
 
     /// Characteristic-defining base power and/or toughness (CR 604.3).
-    pub fn pt_cda(&self) -> Option<(Option<&LayerValue>, Option<&LayerValue>)> {
+    pub fn pt_cda(&self) -> Option<(Option<&EffectValue>, Option<&EffectValue>)> {
         self.statics.iter().find_map(|ability| match ability {
             StaticAbility::Continuous(effect) if effect.characteristic_defining => {
                 effect.modifications.iter().find_map(|m| match m {

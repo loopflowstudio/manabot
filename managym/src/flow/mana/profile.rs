@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::flow::layers::StateReads;
-use crate::state::card::{LayerValue, StaticAbility};
+use crate::state::{ability::EffectValue, card::StaticAbility};
 use crate::state::{effect::Modification, predicate::CardPredicate};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,11 +55,11 @@ impl BoardArithmeticProfile {
                     matches!(
                         part,
                         Modification::ModifyPt {
-                            power: LayerValue::Fixed(_),
-                            toughness: LayerValue::Fixed(_)
+                            power: EffectValue::Fixed(_),
+                            toughness: EffectValue::Fixed(_)
                         } | Modification::SetBasePt {
-                            power: None | Some(LayerValue::Fixed(_)),
-                            toughness: None | Some(LayerValue::Fixed(_)),
+                            power: None | Some(EffectValue::Fixed(_)),
+                            toughness: None | Some(EffectValue::Fixed(_)),
                         } | Modification::SwitchPt
                     )
                 });

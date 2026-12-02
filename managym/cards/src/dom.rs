@@ -1,12 +1,13 @@
 //! Dominaria.
+use managym_state::ability::EffectValue;
 use managym_state::{
     ability::{
         Ability, Condition, Effect, ObjectSelector, TargetRequirement, TargetSpec, TriggerSubject,
     },
     card::{
-        AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerCount,
-        LayerValue, PrintedCharacteristics, Restriction, SourceQuality, StaticAbility,
-        StaticRestriction, StaticScope,
+        AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords,
+        PrintedCharacteristics, Restriction, SourceQuality, StaticAbility, StaticRestriction,
+        StaticScope,
     },
     effect::Modification,
     mana::{Color, ManaCost},
@@ -305,11 +306,12 @@ fn tempest_djinn() -> CardDefinition {
                 StaticScope::This,
                 None,
                 vec![Modification::ModifyPt {
-                    power: LayerValue::count(LayerCount::YouControl(CardPredicate {
+                    power: ObjectSelector::each_you_control(CardPredicate {
                         subtype: Some("Island".into()),
                         ..CardPredicate::basic_land()
-                    })),
-                    toughness: LayerValue::Fixed(0),
+                    })
+                    .count(),
+                    toughness: EffectValue::Fixed(0),
                 }],
             )],
             text_box: text_box.into(),

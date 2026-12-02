@@ -1066,6 +1066,9 @@ pub enum ObjectProperty {
     /// How many counters of this kind are on it ("the number of soul
     /// counters on this artifact").
     Counters(CounterKind),
+    /// Its card types (CR 205.2a): "card types among cards in all
+    /// graveyards" counts their distinct union.
+    CardTypes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1088,6 +1091,15 @@ pub enum PropertyValue {
 impl PropertyValue {
     pub fn colors(colors: &crate::mana::Colors) -> Self {
         Self::from_bits(u32::from(crate::mana::Color::bits(colors)))
+    }
+
+    pub fn card_types(types: &crate::card::CardTypes) -> Self {
+        Self::from_bits(
+            types
+                .types
+                .iter()
+                .fold(0u32, |bits, card_type| bits | 1 << *card_type as u32),
+        )
     }
 
     pub fn basic_land_types(subtypes: &[String]) -> Self {
@@ -1270,6 +1282,10 @@ pub enum EffectValue {
         divisor: Option<std::num::NonZeroU16>,
         value: Box<EffectValue>,
     },
+    /// The sum of the values ("that number plus 1").
+    Sum(Vec<EffectValue>),
+    /// The least of the values ("to a maximum of 10").
+    Min(Vec<EffectValue>),
     /// The greatest power among creatures `controller` controls that match
     /// [predicate] ("non-Human creatures you control"); 0 with none.
     GreatestPowerYouControl {
@@ -1689,6 +1705,10 @@ pub enum ObjectSelector {
         owner: Actor,
         predicate: CardPredicate,
     },
+    /// The object a static ability's continuous effect is applying to
+    /// (CR 613.1: "its mana value", "each of its creature types"). Nothing
+    /// outside the layer system.
+    Affected,
 }
 
 /// Whose battlefield permanents an [`ObjectSelector::Each`] ranges over.
@@ -1744,6 +1764,17 @@ impl ObjectSelector {
             of: Box::new(self),
             predicate: None,
             in_zone: None,
+        }
+    }
+
+    /// Every [predicate] card in graveyards `owner` names ("cards in your
+    /// graveyard", "in all graveyards").
+    pub fn graveyard(owner: Actor, predicate: CardPredicate) -> Self {
+        Self::ZoneMatching {
+            except: None,
+            zone: ZoneType::Graveyard,
+            owner,
+            predicate,
         }
     }
 
@@ -1821,7 +1852,8 @@ impl ObjectSelector {
             | Self::NextSpellYouCast
             | Self::Chosen { .. }
             | Self::Each { .. }
-            | Self::ZoneMatching { .. } => None,
+            | Self::ZoneMatching { .. }
+            | Self::Affected => None,
         }
     }
 
@@ -3865,6 +3897,7 @@ impl EffectValue {
             | Self::TriggeringManaValue
             | Self::SpellsCastBeforeTriggering(_) => read == ContextRead::TriggeringObject,
             Self::Scaled { value: inner, .. } => inner.reads(read),
+            Self::Sum(values) | Self::Min(values) => values.iter().any(|value| value.reads(read)),
             Self::Property { of, .. }
             | Self::Objects { of, .. }
             | Self::SpellManaValue(of)
@@ -3877,6 +3910,7 @@ impl EffectValue {
         match self {
             Self::SourcePower => true,
             Self::Scaled { value: inner, .. } => inner.reads_source(),
+            Self::Sum(values) | Self::Min(values) => values.iter().any(Self::reads_source),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.reads_source(),
             _ => false,
         }
@@ -3884,6 +3918,7 @@ impl EffectValue {
     pub fn is_resolution_only(&self) -> bool {
         match self {
             Self::Scaled { value: inner, .. } => inner.is_resolution_only(),
+            Self::Sum(values) | Self::Min(values) => values.iter().any(Self::is_resolution_only),
             Self::LifeTotal(who)
             | Self::LifeLostThisTurn(who)
             | Self::LifeGainedThisTurn(who)
@@ -3892,7 +3927,10 @@ impl EffectValue {
                 !matches!(who, PlayerSelector::You | PlayerSelector::EachOpponent)
             }
             Self::Property { of, .. } | Self::Objects { of, .. } => match of.as_ref() {
-                ObjectSelector::This | ObjectSelector::Triggering => false,
+                ObjectSelector::This
+                | ObjectSelector::Triggering
+                | ObjectSelector::Affected
+                | ObjectSelector::ZoneMatching { except: None, .. } => false,
                 ObjectSelector::Each {
                     of: Scope::YouControl | Scope::OpponentsControl | Scope::Battlefield,
                     except,

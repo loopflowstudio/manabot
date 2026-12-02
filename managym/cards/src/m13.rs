@@ -5,7 +5,7 @@ use managym_state::{
     ability::{Effect, EffectValue, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        LayerCount, LayerValue, PrintedCharacteristics, StaticAbility,
+        PrintedCharacteristics, StaticAbility,
     },
     effect::Modification,
     mana::ManaCost,
@@ -74,7 +74,7 @@ fn ajani_caller_of_the_pride() -> CardDefinition {
 
 fn crusader_of_odric() -> CardDefinition {
     let text_box = "Crusader of Odric's power and toughness are each equal to the number of creatures you control.";
-    let count = LayerValue::count(LayerCount::YouControl(CardPredicate::creature()));
+    let count = ObjectSelector::each_you_control(CardPredicate::creature()).count();
     CardDefinition {
         key: "m13.crusader_of_odric",
         scryfall_id: "295096bb-1857-4224-bc7b-307b38cfd338",

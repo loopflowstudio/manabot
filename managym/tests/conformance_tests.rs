@@ -25,8 +25,9 @@
 use std::collections::{BTreeSet, HashMap};
 
 use managym::cards::content_pack::{default_content_pack, DefinitionKind};
+use managym::state::ability::EffectValue;
 use managym::state::card::{
-    AdditionalCost, CardType, Keyword, LayerValue, PrintedCharacteristics, StaticAbility,
+    AdditionalCost, CardType, Keyword, PrintedCharacteristics, StaticAbility,
 };
 use managym::state::mana::{Color, ManaCost};
 
@@ -194,11 +195,8 @@ fn scryfall_pt(value: Option<&String>) -> Option<String> {
     })
 }
 
-fn engine_pt(printed: Option<i32>, cda: Option<&LayerValue>) -> Option<String> {
+fn engine_pt(printed: Option<i32>, cda: Option<&EffectValue>) -> Option<String> {
     match cda {
-        Some(LayerValue::GraveyardCardTypes { offset }) if *offset != 0 => {
-            Some(format!("{offset}+*"))
-        }
         Some(_) => Some("*".to_string()),
         None => printed.map(|v| v.to_string()),
     }

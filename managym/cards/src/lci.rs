@@ -1,8 +1,9 @@
 //! The Lost Caverns of Ixalan.
+use managym_state::ability::EffectValue;
 use managym_state::{
     ability::{Ability, Effect, ObjectSelector, TargetRequirement, TargetSpec, TriggerSubject},
     card::{
-        CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerValue, PrintedCharacteristics,
+        CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
         StaticAbility, StaticScope,
     },
     effect::Modification,
@@ -74,8 +75,8 @@ fn eaten_by_piranhas() -> CardDefinition {
                     Modification::SetColors([Color::Black].into_iter().collect()),
                     Modification::LoseAllAbilities,
                     Modification::SetBasePt {
-                        power: Some(LayerValue::Fixed(1)),
-                        toughness: Some(LayerValue::Fixed(1)),
+                        power: Some(EffectValue::Fixed(1)),
+                        toughness: Some(EffectValue::Fixed(1)),
                     },
                 ],
             )],

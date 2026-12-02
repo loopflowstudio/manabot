@@ -30,8 +30,9 @@ use super::{
 };
 
 /// What a continuous effect changes. `N` is the type of its P/T amounts:
-/// `LayerValue` for a static ability, `EffectValue` for a resolving instruction,
-/// and `i32` for the resulting record.
+/// `EffectValue` for a static ability (read in its layer, CR 613.4) or a
+/// resolving instruction (locked as it resolves, CR 608.2h), and `i32` for
+/// the resulting record.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Modification<N = i32> {
     /// Layer 1 copy values fixed when the effect resolves (CR 707.2).
