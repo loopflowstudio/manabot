@@ -239,3 +239,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 ## Review 28 (f9315f9ae), taken headless
 - Q1 where benchmark target's required names live → 1a: one `BenchmarkTarget` per Cargo target holding selector, paths and required-name tuple. Passed over 1b (group per-test records at check time): each record repeats target and routing paths and needs a merge rule for differing paths. Reversible. Pass 32.
 - Finding 2 (released hook) stays with LOO-1142.
+
+## Review 29 (4e17c5c53), taken headless
+- Q1 which verifier commands bypass the profile default filter → 1a: every planned Rust check, keeping explicit selection. Passed over 1b (benchmark targets only): a profile filter could hide a case in a diff-selected card module. Reversible. Pass 33.
+- Q2 benchmark-only file routing → 2a: declared on its `BenchmarkTarget` beside shared inputs. Passed over 2b (separate planner exception): two classifications per new source. Reversible. Pass 33.
+- Finding 3 (complete Rust job at code head) → Pass 33; finding 4 (released hook) stays with LOO-1142; finding 5 (Academy resume, fails on main too) → Deferred, File Task.

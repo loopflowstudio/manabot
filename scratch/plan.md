@@ -1,7 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–32 are built. Pass 32 met the Ubuntu Rust Tests
-budget on PR #696. The released hook check stays with LOO-1142.
+Status 2026-12-02. Passes 1–32 are built; Pass 33 (review 29) is next. Pass 32's
+Rust job took 599 s and 419 s at one revision. The released hook check stays with LOO-1142.
 Choices are marked **[review]**.
 
 ## Done when
@@ -146,115 +146,52 @@ Choices are marked **[review]**.
   medians 59.75 s cold vs. 52.11 s seeded (saving 4.24 wall s, 2.32 CPU-s).
   [Report](../docs/benchmarks/worktree-seeding.md)
 
-### Pass 28 — Done
+### Passes 28–31 — Done
+- `1bdee5612`, `4f089ac30`, `501ddd263`, `528413a38`, `e47e5dd67`: full CI suite
+  bypasses the profile default filter; allocation and footprint run as whole
+  benchmark targets in one nextest invocation publishing `rust-benchmark-junit`
+  (reviews 25–27, 1a **[review]**). Each change checked with a broken fixture
+  (exit 100, no receipt) and a repair. Ubuntu Rust Tests: 467 s, 630 s (restore-key
+  hit), 436 s (main 444 s at `4433cd324`), 461 s.
 
-- `1bdee5612` runs the full CI suite with `--ignore-default-filter` and uses
-  `execute_rust_check` to create the store and read the configured JUnit path
-  for both runners. The workflow fixture ran a broken profile-filtered replay,
-  exited 100 and preserved its failure report. The repaired replay passed in
-  a fresh renamed report that the ownership step accepted. The local verifier
-  accepted the same rename and rejected an out-of-store report without writing
-  a receipt. The local filter and timeout regressions still passed. Twenty-three
-  focused pytest cases, Ruff, Actionlint and Ubuntu Python Unit passed.
-- Ubuntu Rust Tests passed in **467 s** at `1bdee5612`, 13 s under the 480 s
-  budget. The full nextest step took 364 s, the allocation check 82 s, the
-  footprint example 1 s and the ownership check 0 s at GitHub's one-second
-  resolution. JUnit upload took 1 s. The downloaded report contained 2,643
-  passes, including 20 semantic conformance passes. Earlier canceled runs
-  supplied no complete job timing with this step layout.
-  [Run 46845060963](https://github.com/loopflowstudio/manabot/actions/runs/46845060963/job/143335408659)
+### Pass 32 — Done (review 28)
+- `d4f9726ed`: one `BenchmarkTarget` per Cargo selector holds affected paths and
+  every required test name (1a **[review]**); ignoring either of two required
+  footprint tests fails local and CI. Verifier 121 tests, 68.76 wall s.
+- Ubuntu Rust Tests at `d4f9726ed`: attempt 1 **599 s** (build 290 s, tests 198 s,
+  benchmark 84 s), attempt 2 **419 s** (210/110/61 s), same image and exact cache
+  key — a 180 s spread at one revision. [Attempt 1](https://github.com/loopflowstudio/manabot/actions/runs/46858358789/job/143381063906) ·
+  [Attempt 2](https://github.com/loopflowstudio/manabot/actions/runs/46858358789/job/143387611230)
+- Academy UI fails `academy/ui/e2e/game-history.spec.ts:98` on this branch and on
+  main at `4433cd324` (see Deferred).
 
-### Pass 29 — Done
-- `4f089ac30`: allocation failures publish `rust-allocation-junit` via the shared
-  publisher (review 25 1a **[review]**); broken fixture exited 100 with a failure
-  report, repair published a fresh pass. PR #696 Ubuntu Rust Tests passed in
-  **630 s** (suite 497 s: build 296 s, tests 198 s; allocation 102 s) against
-  480 s, on a restore-key cache hit with main parent `4433cd324` and 60 more
-  tests than Pass 28's 467 s run. Main at that parent took 445 s (build 235 s,
-  tests 118 s, combined benchmark 67 s). Nothing isolates the workflow's cost.
-  [Run 46848134049](https://github.com/loopflowstudio/manabot/actions/runs/46848134049/job/143345888796)
-
-### Pass 30 — Done (review 26)
-
-- `501ddd263`, `528413a38` run both exact benchmark witnesses in one nextest
-  invocation (Q1 → 1a **[review]**) and publish `rust-benchmark-junit`. Local
-  footprint edits select the footprint witness, shared build-policy edits
-  select both, and local Cargo builds keep the two-job cap. The broken
-  footprint fixture exited 100 with its failure and the allocation pass. With
-  the footprint ignored, nextest passed allocation and the verifier exited 1
-  for the missing footprint pass. Both fixtures left no local receipt. A repair
-  produced two passes in a fresh report and a local receipt. The real local
-  benchmark check passed in 40.77 wall s (218.71 CPU-s, one-minute load
-  10.07–16.95). Twenty-five focused pytest cases, Ruff, Actionlint and Ubuntu
-  Python Unit passed.
-- Ubuntu Rust Tests passed in **436 s** at `528413a38`, 44 s under the 480 s
-  budget. The main rerun at the synced parent `4433cd324` passed in **444 s**.
-  Both used Ubuntu runner image `20261122.9.1` and exact Rust cache hits for
-  their own keys. Cargo and nextest log times are rounded below. The uploaded
-  PR benchmark report contains the two required passes (0.012 s footprint,
-  0.080 s allocation). [PR run](https://github.com/loopflowstudio/manabot/actions/runs/46852209998/job/143359873811) ·
-  [Main rerun](https://github.com/loopflowstudio/manabot/actions/runs/46847974222/job/143359224022)
-
-  | Ubuntu Rust Tests | Main | PR |
-  |---|---:|---:|
-  | Suite build | 222 s | 234 s |
-  | Suite tests | 135 s | 110 s |
-  | Benchmark build | 64 s | 67 s |
-  | Benchmark tests | 0.07 s | 0.08 s |
-  | Whole job | 444 s | 436 s |
-
-  The benchmark build fell from Pass 29's 102 s to 67 s. Pass 29 used a
-  restore-key cache hit, so the difference cannot isolate the job-cap change.
-
-### Pass 31 — Done (review 27)
-
-- `e47e5dd67` selects whole benchmark targets locally and in CI
-  (Q1 → 1a **[review]**), retains the required JUnit passes and has both CI
-  commands bypass the `ci` profile's default filter. The prior local verifier
-  wrote a passing receipt with a broken second footprint test. With the fix,
-  the added test exits 100 on both paths, even when the CI profile would filter
-  it out. The repair reports all three passes, and ignoring the required
-  footprint test still rejects the run and clears the local receipt.
-- The pass-scoped verifier passed 142 tests in 113.44 wall s (305.16 CPU-s,
-  one-minute load 15.16–26.05). The real benchmark check passed both tests in
-  2.53 wall s (2.92 CPU-s, one-minute load 26.13 at both boundaries). Ruff and
-  `git diff --check` passed. Ubuntu Python Unit Tests passed in 174 s.
-- Ubuntu Rust Tests passed in **461 s**, 19 s under the 480 s budget, against
-  the same main parent `4433cd324` as Pass 30 (436 s PR, 444 s main). The runner
-  used image `20261122.9.1` and restored the exact Rust cache key. The main
-  suite took 371 s and ran 2,703 passing tests. The benchmark step took 69 s
-  compared with 68 s in Pass 30. Both expected passes were present in the
-  downloaded `rust-benchmark-junit` report.
-  [PR run 46855382042](https://github.com/loopflowstudio/manabot/actions/runs/46855382042/job/143370809480)
-
-### Pass 32 — Done (review 28, `f9315f9ae`)
-
-- `d4f9726ed` declares one `BenchmarkTarget` per Cargo selector, with affected
-  paths and every required test name (Q1 → 1a **[review]**). Local and CI share
-  the same assembly of selectors and JUnit requirements. Review 28 reproduced
-  the former overwrite by adding a second required footprint test while the
-  first was ignored.
-- The nextest fixture declares two required footprint tests. The local preview
-  lists both with one Cargo selector. Ignoring either test fails both entry
-  points while the other passes. The repair produces a fresh CI report and a
-  local receipt. The fixture still checks that a failing additional test
-  surfaces in both entry points, including under the CI default filter.
-- The pass-scoped verifier passed 121 tests in 68.76 wall s (88.15 CPU-s).
-  Ruff lint, format and `git diff --check` passed.
-- Ubuntu Rust Tests attempt 1 passed in **599 s**, 119 s over budget. It had
-  the same main parent, runner image and exact Rust cache key as Pass 31. Its
-  main suite built in 290 s and ran 2,703 passing tests in 198 s, compared
-  with 232 s and 137 s in Pass 31. The benchmark step took 84 s for two
-  passing tests, compared with 69 s in Pass 31. Ubuntu Python Unit passed
-  in 231 s. [Attempt 1](https://github.com/loopflowstudio/manabot/actions/runs/46858358789/job/143381063906)
-- Ubuntu Rust Tests attempt 2 passed in **419 s**, 61 s under budget at the
-  same commit, runner image and exact cache key. The main suite built in
-  210 s and ran the same 2,703 passing tests in 110 s. The benchmark step
-  took 61 s and both required tests passed. The two attempts show a 180 s
-  spread for the same revision. [Attempt 2](https://github.com/loopflowstudio/manabot/actions/runs/46858358789/job/143387611230)
-- The Academy UI job failed the game-history resume assertion at
-  `academy/ui/e2e/game-history.spec.ts:98`, as it did on Pass 31. The aggregate
-  CI check is red. Academy diagnosis remains for review.
+### Pass 33 — Next (review 29, `4e17c5c53`)
+Delivers: the local verifier runs exactly the scope it plans, and benchmark
+routing is declared once. Teaches: whether the Rust job meets 480 s at the code head.
+1. **Every planned Rust command bypasses the profile default filter** (Q1 → 1a
+   **[review]**; passed over 1b, benchmark targets only, because a profile filter
+   could still hide a case in a diff-selected card module). Put
+   `--ignore-default-filter` in the commands `verify_plan.py` plans, previews and
+   runs, keeping explicit test/binary filters, `ci` timeouts, features and required
+   JUnit passes; any card inventory that stands in for execution uses the same
+   scope. Review reproduction: a disposable workspace whose `ci` profile filtered
+   out an extra failing footprint case — local verifier exit 0 with a passing
+   receipt, CI command exit 100. Regression test: same fixture and profile on both
+   entry points; preview shows the policy, both fail, repair yields fresh reports
+   and a local receipt. Keep the ignored-required-case check. Update the profile-
+   filter text in `docs/development.md`.
+2. **Benchmark routing from the declaration** (Q2 → 2a **[review]**; passed over 2b,
+   a separate ordinary-planner exception, because each new benchmark-only source
+   is then classified twice). `BenchmarkTarget` distinguishes exclusive inputs
+   (footprint harness and its implementation: feature target only) from shared
+   engine inputs (`flow/game.rs`: allocation plus ordinary rules/card coverage);
+   derive the ordinary-path exclusion in `build_plan`/`is_rules_input` from it.
+   Review reproduction: a third declared target produced both a feature and a
+   default-feature command for the same benchmark-only file. Cargo stays the
+   authority on which targets exist.
+3. **Time a complete Ubuntu Rust Tests job at the code head** after 1–2, reporting
+   suite build, suite tests and benchmark step; no scheduling change before that.
+   Hold scratch-only pushes until it completes.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
@@ -333,6 +270,12 @@ machines, or modify `mini-heart`.
 - **Further PyO3 / agent extraction** (reviews 2 and 3, finding 5 Drop, choice 3a): only
   after a paired test-to-Maturin transition and a measured agent edit shape; keep wheel
   source paths and frozen identity algorithms stable.
+- **Academy game-history resume** (review 29, File Task): after resuming from
+  History and submitting one decision, navigating to `/` leaves `data-game` empty
+  (`academy/ui/e2e/game-history.spec.ts:98`). Fails identically on main at
+  `4433cd324`; this diff touches no Academy code. Needs diagnosis of whether the
+  remembered game is cleared or fails to reopen, proved at `/` and on reload.
+  The aggregate CI check stays red until it is fixed upstream.
 - **sccache cap**: if Pass 1 hit rates show eviction, file the cap change against Loopflow.
 
 ## Open questions (headless; recommended answers taken)
