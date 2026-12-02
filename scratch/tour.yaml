@@ -1,21 +1,23 @@
-at: e571a11ad34c744b603d93eb245b01ce5edec06d
+at: bcf31679043e03e3b81bc134d3639247f8ee5f27
 first:
   - path: docs/belief-and-memory.md
     why: Public history contract and planned hand prediction
   - path: managym/src/agent/public_facts.rs
-    why: Commit boards, public commitments and receipt-based roles
+    why: Vector storage, commit boards and receipt-based roles
   - path: managym/src/agent/observation.rs
     why: Allowlisted board projection from public game state
   - path: managym/src/agent/public_facts/groups.rs
-    why: Cursor slices, pass folding and tail closure
+    why: Cursor slices, pass folding and live board projection
+  - path: managym/src/python/observation_batch.rs
+    why: Named group columns and packed v11 boards
+  - path: managym/src/flow/card_capture.rs
+    why: Rollback snapshots retain facts and their shared boards
   - path: managym/src/flow/tick.rs
     why: Shared priority pass and combat commitment hooks
-  - path: managym/src/python/observation_batch.rs
-    why: Private Python reader with packed v11 boards
   - path: manabot/belief/deck_gameplay.py
     why: Dispatch-independent evidence for the current deck predictor
   - path: managym/src/agent/public_facts/tests.rs
-    why: Viewer invariance, payment parity and cursor boundaries
+    why: Viewer invariance, wide declarations and cursor boundaries
   - path: tests/belief/test_public_facts.py
     why: Scalar Python export and viewer-relative role joins
   - path: scratch/plan.md

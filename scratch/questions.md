@@ -101,3 +101,6 @@
 
 - Took 1a (f1 read shape, f2 role cap, f3 `Journal<T>` → `Vec`), skipped f4 naming. Alternative: 1b all four.
 - Kept `tail_closed` (2a). Alternative: 2b cut until PR 3 confirms the latent/delta reading.
+- Capture starts with an empty log. The reader already supplies the live board
+  before any facts, so storing a board at enable time would leave an unreferenced
+  row when the first commitment changes the position.
