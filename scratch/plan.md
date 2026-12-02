@@ -1,6 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–12 are built. Release acceptance and PR CI follow.
+Status 2026-12-01: Passes 1–12 are built. The ninth concept review (`e01ba644c`)
+queues Pass 13; release acceptance and PR CI follow it.
 Choices are marked **[review]**.
 
 ## Done when
@@ -124,63 +125,45 @@ Choices are marked **[review]**.
 - `00e8ade0a`, `b6ce2316c`, `70e0d286d`, `7d7023665`: documented the hook prerequisite and cold fallback, moved the extension entry point into retained source, and consolidated slot loading and benchmark timing. The installed evaluation check exposed a stale read of the retired pilot fingerprint, which the last commit removes.
 - Cargo selected `managym/src/extension.rs` from the unpacked sdist. The macOS arm64 CPython 3.13 dev wheel and both sdists passed release validation with the manabot wheel, and the installed evaluation source hash included the extension entry point. Passed 35 vector Rust tests, the Python-feature and Engine Budget example checks, focused Python infra, conformance and evaluation tests, and the capacity and order regressions against the rebuilt extension. The LOO-1142 reinstall and Ubuntu CI budget remain deferred.
 
-### Pass 6 — Done
-- `278dacc93`, `a95d01e00`: admission owns and drops scratch rows before publication, both bindings import `PyPlayerConfig` from its owner, and `scripts/verify_plan.py` plans and reuses focused checks. The dev wheel rebuilt in 39.30 wall s (170.13 CPU-s), and capacity rejection and retry passed with one and two workers. The pass scoped to these changes ran 2 Rust and 101 Python tests in 9.013 s and reused the receipt in 0.272 s. The receipt tests cover extension replacement, source and environment edits, failed and interrupted checks, and input drift during a check. The developer guide calls for rerunning Engine Budget on the integrated head after a sibling sync.
+### Passes 6–12 — Done
+- `278dacc93`, `a95d01e00` (6), `c8af33df6`, `6a62d1a42` (7), `7d47b14c7` (8),
+  `333a6d42f` (9), `0421301a3`, `3c6a83580` (10), `adcc70ef1` (11), `14c98f983`
+  (12): admission drops scratch rows before publication; `scripts/verify_plan.py`
+  builds the dev extension for Python selections, validates exact Rust names and
+  card-module inventory, runs every selected check and records base, HEAD,
+  checkout digest and per-file pytest outcomes **[review]**; card module names
+  come from the catalog's mount path grammar **[review]**; the implement skill
+  scopes evidence with `--base`. Last real runs: 47 Python tests with a dev
+  wheel in 59.78 wall s (246.34 CPU-s, load 46.22–41.66); a gated LEA test-root
+  edit failed at inventory naming `lea` (2.10 wall s); restored, all 72 `h_l`
+  tests passed (2.31 wall s). Pass 6–11 timings are in git history.
 
-### Pass 7 — Done
-- `c8af33df6`, `6a62d1a42`: the runner builds and atomically publishes the dev
-  extension before receipt lookup, validates each exact name against nextest,
-  and supplies per-pass evidence in the implement skill. Passed 21 runner tests,
-  workflow validation and both real slot tests. Substituting a missing slot
-  test failed at inventory with its name.
-- A disposable macOS arm64 CPython 3.13 checkout with a prebuilt extension
-  failed on `compile_error!` before pytest, preserved the extension, and left
-  no receipt (36.20 wall s, 150.20 CPU-s). The comment-only repair rebuilt the
-  binding and passed 60 tests in 11.541 s (34.89 CPU-s). A warm repeat reused
-  the receipt in 1.027 s (1.00 CPU-s, Cargo 0.03 s). One-minute load was
-  90.88–129.96. Pass 6's 9.013 s / 0.272 s used the prebuilt extension and a
-  different test selection. The disposable checkout was removed.
-
-### Pass 8 — Done
-- `7d47b14c7`: every Python selection builds the dev extension before receipt lookup; widened vector filter keeps both required names. 26 verifier tests passed; real build 46.657 s, warm reuse 1.075 s (single observations, different selections).
-
-### Pass 9 — Done
-- `333a6d42f`: card changes run their mounted test modules, vector checks require both slot regressions, and Python plans rerun for external import roots. The real verifier rebuilt the dev extension and passed 39 tests in 14.123 s. Nextest passed all 11 LEA tests in one `h_l` run and all 35 vector tests after inventory. The catalog guard rejected a temporary unmounted test and passed after removal. The Python fixture detected a companion-only edit despite the unchanged receipt key.
-
-### Pass 10 — Done
-- `0421301a3`, `3c6a83580`: registration edits require the exact catalog guard, Git-ignored companion roots disable Python reuse, and the implement skill checks from the pass's starting commit.
-- The verifier passed 46 Python tests in 7.973 s (8.02 wall s, 7.29 CPU-s, one-minute load 20.01). Changing the ignored companion's value from 1 to 200 reran pytest and failed as expected. Removing only the LEA mount failed with `tests/cards/lea.rs must be mounted by tests/h_l.rs` and left no receipt (1.73 wall s, 1.34 CPU-s). Restoring the mount passed the catalog guard and 72 `h_l` tests (2.18 wall s, 2.44 CPU-s, one-minute load 14.74–15.50).
-- Workflow validation passed. The full Pass 10 preview selected three Rust checks and five Python files because the skill edit widens the plan. The whole-branch preview selected five Rust checks and eleven Python files. The implementation-only run and workflow validator supplied the focused evidence.
-
-### Pass 11 — Done
-- `adcc70ef1` runs every selected check, records its execution and requires a
-  runnable test per affected card module. The scoped Python verifier built a
-  dev wheel and passed 45 tests in 13.119 s (13.16 wall s, 35.15 CPU-s,
-  one-minute load 37.53–37.51). Workflow validation passed.
-- Gating LEA in the real `h_l` root passed the catalog guard but failed at
-  inventory naming `lea` (2.07 wall s, 2.26 CPU-s, no receipt). After restoring
-  the mount, two warm runs of the same selection each ran the guard and all 72
-  `h_l` tests in 1.105 and 1.112 verifier seconds (1.14/1.15 wall s, 1.41/1.40
-  CPU-s, one-minute load 21.43). Pass 7's 1.027 s receipt reuse had a different
-  Python selection.
-- In a disposable Rust workspace, changing only an ignored `include_str!`
-  fixture from `1` to `200` failed the same verifier command and cleared its
-  receipt. Restoring it passed. The fixture was removed.
-
-### Pass 12 — Done
-- `14c98f983` derives module names from the catalog's mount path grammar
-  **[review]**, records the resolved base, HEAD and checkout digest, and reports
-  skipped and empty Python files on passing runs **[review]**. The scoped
-  verifier built the dev wheel and passed 47 tests (59.78 wall s, 246.34 CPU-s,
-  one-minute load 46.22–41.66). The mixed pytest fixture reported a module-level
-  skip and an empty file separately. Ruff checks passed.
-- With a comment before the gated LEA declaration, the previous verifier
-  passed the catalog guard and 61 neighbouring tests (45.31 wall s, 215.96
-  CPU-s, one-minute load 23.50–30.08). The fixed verifier failed at inventory
-  naming `lea` (2.10 wall s, 2.07 CPU-s) and cleared the receipt. Restoring the
-  declaration with the comment kept passed the guard and all 72 tests,
-  including Ancestral Recall (2.31 wall s, 3.48 CPU-s). Both fixed probes ran
-  at one-minute load 37.99. The probe edit was removed.
+### Pass 13 — Next (ninth concept review `e01ba644c`, all Fix here)
+1. **Set-registration edits require mounted modules (1a).** In
+   `scripts/verify_plan.py` card routing (~lines 205–235), an edit to
+   `managym/cards/sets/<set>/src/lib.rs` whose set has `tests/<set>.rs` must add
+   that root's mounted modules to `modules[target]`, exactly as a test-root edit
+   does; route both through one branch. Keep the exact catalog registration guard
+   and one run of the binary. Test in `tests/infra/test_verify_plan.py`: a
+   registration-only diff with `#[cfg(any())]` on the LEA mount and a passing
+   neighbour fails at inventory naming `lea` and leaves no receipt. Reproduction
+   (review): disabled LEA + registration-only edit exited 0 with a receipt.
+   *Passed over:* 1b, deriving modules from changed registration lines (needs Rust
+   diff parsing; misses shared registration edits).
+2. **Preview shows requirements (2a).** `plan` JSON emits, per Rust check, its
+   commands plus `required_tests` and `required_modules` (the same values the
+   receipt records), not commands alone. Update the docs example in
+   `docs/development.md` if it shows plan output. *Passed over:* 2b.
+3. **Slot load is all-or-nothing on writer failure (3a).**
+   `managym/src/agent/vector_env/slots.rs` `load_slots` (~line 195): run every
+   `write` over the prepared replacements (same write order) before installing
+   any env, setup, slot state or next seed; then install all; results keep
+   request order. Directed Rust test: admission succeeds, the second write errors,
+   and the vector's games, setups and seeds equal the originals; a retry with a
+   passing writer then loads. Preserve staged row publication with the writer.
+   *Passed over:* 3b, reporting per-slot partial success (changes the load contract).
+4. Evidence: scoped verifier run with `--base` at the pass's start, the vector
+   tests including the new one, and the two `verify_plan` fixtures above.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
@@ -206,7 +189,7 @@ reserve, remove disposable worktrees at once. Don't change the sccache cap, rent
 machines, or modify `mini-heart`.
 
 ## Deferred findings
-- **Release check** after Pass 12: acceptance commands above, then CI on PR #696.
+- **Release check** after Pass 13: acceptance commands above, then CI on PR #696.
 - **Split 2 `managym-agent`** (own stacked Task after Pass 3 is measured): extract
   upper `agent/` (`env`, `vector_env`, `rollout_pool`, `heuristic`,
   `observation_{encoder,layout,json,rows,limits,extents}`, `effect_execution`, ~21k
@@ -219,7 +202,7 @@ machines, or modify `mini-heart`.
 - **PyO3 feature transition** (review Q3 → 3a, deferred): before any Split 1 step 2,
   measure a paired test-to-`maturin develop` workload that rebuilds the engine's
   Python feature variant. Own Task if wanted.
-- **LOO-1142** (review 3 finding 4, File Task; unstarted when checked) owns nested target discovery, a multi-workspace `status` schema and
+- **LOO-1142** (reviews 3–9, File Task; status unverifiable locally at review 9) owns nested target discovery, a multi-workspace `status` schema and
   target overrides. After it merges, reinstall the hook and check `status --json`
   for `seed.target == "managym/target"` and Cargo reuse on a fresh checkout.
 - **Ubuntu `Rust Tests` 480 s budget**: CI on PR #696 (preflight pending at

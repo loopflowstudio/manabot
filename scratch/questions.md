@@ -95,3 +95,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     LOO-1142. All three are Pass 12.
 26. **Pass 12 Python evidence**: use pytest's xUnit 1 file paths to report
     collection skips. A file with at least one passing test reports `passed`.
+27. **Ninth concept review** (`e01ba644c`): set-registration edits require every
+    module their test root mounts (1a, not parsing changed registration lines);
+    `plan` shows each check's required tests and modules (2a); a slot writer error
+    leaves every game, setup and seed unchanged (3a, not per-slot partial success).
+    All three are Pass 13.
