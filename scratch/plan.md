@@ -1,8 +1,8 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
 Status 2026-12-02. Passes 1–35 are built. Ubuntu Rust Tests passed on the
-Pass 35 code head in 380 s against its 480 s budget. The released hook check
-stays with LOO-1142.
+Pass 35 code head in 380 s against its 480 s budget. Review 32 (`0384094d3`)
+leaves one fix: Pass 36. The released hook check stays with LOO-1142.
 Choices are marked **[review]**.
 
 ## Done when
@@ -195,6 +195,21 @@ Choices are marked **[review]**.
   contains three `bench_states` passes and one each for `bench_layers`,
   `bench_footprint` and allocation. Card test ownership and Python Unit Tests
   passed. [Pass 35 Rust Tests](https://github.com/loopflowstudio/manabot/actions/runs/46871032354/job/143425268677)
+
+### Pass 36 — Next (review 32, `0384094d3`)
+- Gap: a helper-only edit to `managym/src/benchmark_payments.rs` or
+  `managym/src/benchmark_layers.rs` previews the card batch and four Python
+  files with zero example checks, so a broken Kuruk setup (`prepare_kuruk`,
+  20-source offer boundary in `bench_states`) passes locally; only CI catches it.
+- Fix (choice 1a **[review]**; passed over 1b, whole feature suite per helper
+  edit: slows card edits): in `scripts/verify_plan.py::tested_examples`, add
+  `benchmark_payments.rs` to `bench_states` inputs and `benchmark_layers.rs` to
+  `bench_states` and `bench_layers` inputs, as `benchmark_footprint.rs` and
+  the curated directory already are. Feature examples share one nextest run.
+- Proof: helper-only preview selects those examples with `benchmark`; a broken
+  setup assertion exits 100 with no receipt, repair writes one; a mixed
+  card+helper edit keeps the card's checks; a pure card edit keeps its scope.
+  Run `tests/infra/test_verify_plan*.py` / CI selection tests only.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

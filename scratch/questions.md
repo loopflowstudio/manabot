@@ -255,3 +255,7 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 - The verifier treats the curated directory as benchmark-only input on both targets. The allocation target's shared engine inputs still select rules and card checks alongside the allocation witness.
 - Q2 ordinary example proof → 2a: per-binary passes in the existing ordinary JUnit. Passed over 2b (extra nextest run): duplicate builds. Reversible. Pass 35.
 - Finding 3 (job timing) → Pass 35 measurement; finding 4 (released hook) stays with LOO-1142; finding 5 (Academy resume, fails on main) stays Deferred, File Task.
+
+## Review 32 (0384094d3), taken headless
+- Q1 feature-only helper edit → 1a: record `benchmark_payments.rs` on `bench_states` and `benchmark_layers.rs` on `bench_states` + `bench_layers` input records. Passed over 1b (whole benchmark-feature suite per helper edit): slows card edits. Reversible. Pass 36.
+- Finding 2 (released hook) stays with LOO-1142; finding 3 (Academy resume, fails on main) stays Deferred, File Task.
