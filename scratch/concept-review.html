@@ -849,81 +849,95 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <h1>Standing TLA recipes and verification evidence</h1>
-<p>This review covers the standing TLA trophy workflow because the <code>tla-v3</code> promotion changes both what trains by default and how the next trial can verify it. It reviews <code>eb076b3c2</code> against <code>origin/main</code> at <code>8a44f87b9</code>.</p>
+<p>This review covers standing TLA trophy training and verification, where a recipe becomes a claim about playing strength. It reviews <code>a018375dd</code> against <code>origin/main</code> at <code>8a44f87b9</code>.</p>
 
 <h2>Do the concepts line up?</h2>
 <table>
   <thead><tr><th scope="col">What a researcher does</th><th scope="col">What the code and records use</th><th scope="col">Fits?</th></tr></thead>
   <tbody>
-    <tr><td>Train the standing hero</td><td><code>tla_trophy.settings()</code> builds one-epoch <code>w384l8</code> with QK-RMSNorm and policy logit z-loss. Backend and device select training precision.</td><td><strong>Yes.</strong> The ledger records the exploratory evidence for direct promotion and leaves the direct head-to-head and full-run guards pending.</td></tr>
-    <tr><td>Choose the opponents and the kickstart teacher</td><td>The trial's literal <code>COMPARISON = "tla-v2"</code> selects a frozen <code>Cohort</code>. The recipe names the teacher checkpoint separately.</td><td><strong>Yes.</strong> The recipe, teacher and comparison have independent lifetimes. A matched training arm measures an isolated factor.</td></tr>
-    <tr><td>Declare the candidate seeds to verify</td><td><code>TrainingJob.seeds</code> drives launch and endpoint coverage. <code>control_evaluations()</code> selects any observed line with the same launch name.</td><td><strong>No.</strong> Evaluation can spend time and money scoring a seed the verification readout excludes.</td></tr>
-    <tr><td>Find one candidate per seed after an interruption</td><td>Etude groups continuations under a learner line. <code>endpoint_results()</code> takes the last saved line in Etude's line order for each seed.</td><td><strong>No.</strong> Two independent attempts for one seed both qualify for scheduling. Their names determine which one supplies the readout.</td></tr>
-    <tr><td>Compare at equal updates or equal active training time</td><td>The scheduler seats fixed update pins or the nearest eligible time pin per control. A completed learner line gets more deals at its overlap endpoint.</td><td><strong>Yes.</strong> Families can reuse match evidence. Equal-time claims require matching training conditions. A solo LARGE run against a packed control is diagnostic.</td></tr>
-    <tr><td>Follow the same control while a candidate continues training</td><td><code>EndpointResult</code> holds a <code>ControlRun</code> and an optional <code>CheckpointPlayer</code>. The seed and control run identify the row.</td><td><strong>Yes.</strong> A missing row keeps its identity when a continuation makes a time-selected pin eligible.</td></tr>
-    <tr><td>Recover an incomplete held-out deal</td><td><code>held_out_pairing()</code> resolves positions in the verified corpus. <code>EndpointDeal</code> carries the exact match and its supplying run.</td><td><strong>Yes.</strong> Four valid legs supply one scored deal. Replaying the match in a fresh run preserves the original partial delivery and can supply a complete deal under the same key.</td></tr>
-    <tr><td>Identify the scorer and the execution that supplied a result</td><td>The environment names scoring sources, corpus and card digest. The score and the receipt come from one Etude delivery.</td><td><strong>Yes for provenance. No for worker admission.</strong> The batch callback cannot compare its runtime to the declared environment before scoring.</td></tr>
-    <tr><td>See how the controls performed against the heuristic</td><td>The archive registry records evaluated jobs, tournaments and scoring precision. The report labels whole-tournament context and names omitted sources.</td><td><strong>No.</strong> Etude can show extra seeds and can drop a colliding learner line or tournament across experiments.</td></tr>
-    <tr><td>Recover the earlier promotion trial</td><td>The ledger names the recorded revision and both Etude runs and corrects the archived declaration's inference precision in the prose.</td><td><strong>Yes.</strong> The archived trial is recoverable at its own revision with float32 scoring. <a href="https://github.com/loopflowstudio/manabot/blob/68810557954e32f5028d2eb3bb906e0b5b38556f/experiments/tla_w384l8_promotion.py">Archived declaration</a></td></tr>
+    <tr><td>Train the standing hero</td><td><code>tla_trophy.settings()</code> builds one-epoch <code>w384l8</code> with QK-RMSNorm and logit z-loss. The backend and device determine training precision.</td><td><strong>Yes.</strong> The ledger attributes the promotion to exploratory studies and marks direct scores and full-run guards as pending.</td></tr>
+    <tr><td>Choose fixed opponents and a kickstart teacher</td><td>The trial pins <code>COMPARISON = "tla-v2"</code> to select a frozen <code>Cohort</code>. The recipe names its teacher checkpoint separately.</td><td><strong>Yes.</strong> Recipe, comparison and teacher can change on their own schedules. A retained-control matchup measures the full candidate recipe. A matched baseline measures an isolated change.</td></tr>
+    <tr><td>Verify the training job declared in the trial</td><td><code>TrainingJob</code> specifies the config, revision and seeds. Both scheduling and endpoint coverage use <code>candidate_roster()</code>, which admits runs by launch name and seed.</td><td><strong>No.</strong> An older config with the same name and seed can stand in for a candidate that never trained. A second root can also hide evidence already scored for the intended candidate.</td></tr>
+    <tr><td>Continue an interrupted candidate</td><td>Etude joins checkpoint records by learner root. <code>EndpointResult</code> keeps the candidate seed and frozen control run as the row's identity.</td><td><strong>Yes for a linked continuation.</strong> Its new checkpoints can fill the existing row. Independent attempts need a binding to the intended root.</td></tr>
+    <tr><td>Compare at equal active training time</td><td><code>TimeComparison</code> selects one candidate checkpoint and a nearby pin per control. An ended line gets more deals at its overlap endpoint.</td><td><strong>Yes.</strong> A strength claim requires matching machine class and process packing. A solo LARGE run against a packed control yields a diagnostic.</td></tr>
+    <tr><td>Compare one final-update candidate per seed</td><td>The scheduler expands all final-update saves in equal updates, heuristic top-up and anchors. <code>seed_endpoint()</code> selects the last final save for the equal-update row.</td><td><strong>No.</strong> Two saves can each be charged and plotted as endpoints while only one supplies the written score.</td></tr>
+    <tr><td>Recover a partially played deal</td><td><code>held_out_pairing()</code> resolves pool positions in the pinned corpus. <code>EndpointDeal</code> uses the same match and supplying run for the score and receipt.</td><td><strong>Yes.</strong> Four valid legs supply one scored deal. An explicit replay can complete the same match key in a fresh run. The earlier delivery stays inspectable.</td></tr>
+    <tr><td>Verify which scorer supplied a result</td><td>The <code>Environment</code> identifies the corpus, card catalog and scoring sources. The worker emits the loaded engine fingerprint and selected inference target.</td><td><strong>Yes for provenance.</strong> <strong>No for admission.</strong> Etude's batch callback lacks the expected environment for a preflight check.</td></tr>
+    <tr><td>See the frozen controls' heuristic results</td><td>The archive registry names each source tournament, evaluated job and inference precision. The chart labels its whole-tournament context.</td><td><strong>No.</strong> A source tournament can contain extra seeds. Collisions in Etude's report selection and placement can also lose a tournament or learner line.</td></tr>
+    <tr><td>Recover an earlier trial</td><td>The ledger names the revision and both Etude runs. The archived declaration fixes the scoring configuration.</td><td><strong>Yes.</strong> The earlier promotion trial trained in bf16 on CUDA and scheduled float32 evaluation. <a href="https://github.com/loopflowstudio/manabot/blob/68810557954e32f5028d2eb3bb906e0b5b38556f/experiments/tla_w384l8_promotion.py">Archived declaration</a></td></tr>
   </tbody>
 </table>
 
-<h2>One declaration should define which candidates get verified</h2>
-<p>Declare the training job once. Launch, evaluation and endpoint coverage use its seed roster. Each declared seed keeps one row per frozen control run. An Etude continuation fills that seed's existing row. When the store holds two independent learner lines for the same seed, show their identities and resolve the ambiguity before either line supplies a verification result.</p>
-
+<h2>Bind verification to the training run it claims to measure</h2>
+<p>A researcher should be able to declare a candidate and reopen the same evidence after a continuation or an independent retry. The durable link is the candidate's Etude launch and learner root. The launch name labels the arm, and the seed names a row within it.</p>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>Observed lines determine who plays</h3>
-    <div class="lf-codeblock" data-path="experiments/tla_trial_template.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_trial_template.py:57-62</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -47,8 +55,8 @@ def training_jobs(revision: str | None = None) -&gt; list[TrainingJob[Config]]:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="49" data-line="57"><td class="lf-ln lf-ln-old">49</td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign"> </td><td>def eval_jobs(state: ExperimentState) -&gt; list[EvalJob]:</td></tr>
-<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td>    return control_evaluations(state, name=NAME, preset=PRESET, version=COMPARISON)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="51" data-line="59"><td class="lf-ln lf-ln-old">51</td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="52" data-line="60"><td class="lf-ln lf-ln-old">52</td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="53" data-line="61"><td class="lf-ln lf-ln-old">53</td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign"> </td><td>def report() -&gt; Report:</td></tr>
-<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td>    return control_report(NAME, PRESET, version=COMPARISON)</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:188-210</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -197,57 +147,104 @@ def deal_name(tag: str, index: int) -&gt; str:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="197" data-line="147"><td class="lf-ln lf-ln-old">197</td><td class="lf-ln lf-ln-new">147</td><td class="lf-sign"> </td><td>    return f&quot;{tag}-deal-{index + 1}&quot;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="198" data-line="148"><td class="lf-ln lf-ln-old">198</td><td class="lf-ln lf-ln-new">148</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="199" data-line="149"><td class="lf-ln lf-ln-old">199</td><td class="lf-ln lf-ln-new">149</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="200" data-line="188"><td class="lf-ln lf-ln-old">200</td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign"> </td><td>def control_evaluations(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="201" data-line="189"><td class="lf-ln lf-ln-old">201</td><td class="lf-ln lf-ln-new">189</td><td class="lf-sign"> </td><td>    state: ExperimentState,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="202" data-line="190"><td class="lf-ln lf-ln-old">202</td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign"> </td><td>    *,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="203" data-line="191"><td class="lf-ln lf-ln-old">203</td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign"> </td><td>    name: str,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="204" data-line="192"><td class="lf-ln lf-ln-old">204</td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign"> </td><td>    preset: Preset,</td></tr>
+    <h3>A name and seed select the candidate</h3>
+    <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:169-211</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -197,57 +148,134 @@ def deal_name(tag: str, index: int) -&gt; str:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="197" data-line="148"><td class="lf-ln lf-ln-old">197</td><td class="lf-ln lf-ln-new">148</td><td class="lf-sign"> </td><td>    return f&quot;{tag}-deal-{index + 1}&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="198" data-line="149"><td class="lf-ln lf-ln-old">198</td><td class="lf-ln lf-ln-new">149</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="199" data-line="150"><td class="lf-ln lf-ln-old">199</td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="200"><td class="lf-ln lf-ln-old">200</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>def control_evaluations(</td></tr>
+<tr class="lf-add lf-code-row" data-line="169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign">+</td><td>def candidate_roster[C: BaseModel](</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="201" data-line="170"><td class="lf-ln lf-ln-old">201</td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign"> </td><td>    state: ExperimentState,</td></tr>
+<tr class="lf-add lf-code-row" data-line="171"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign">+</td><td>    lines: Sequence[Line],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="202" data-line="172"><td class="lf-ln lf-ln-old">202</td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign"> </td><td>    *,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="203"><td class="lf-ln lf-ln-old">203</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    name: str,</td></tr>
+<tr class="lf-add lf-code-row" data-line="173"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">173</td><td class="lf-sign">+</td><td>    training: TrainingJob[C],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="204" data-line="174"><td class="lf-ln lf-ln-old">204</td><td class="lf-ln lf-ln-new">174</td><td class="lf-sign"> </td><td>    preset: Preset,</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="205"><td class="lf-ln lf-ln-old">205</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    version: str = RECIPE_VERSION,</td></tr>
-<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>    version: str,</td></tr>
-<tr class="lf-add lf-code-row" data-line="194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign">+</td><td>    endpoint: EndpointFamily | None = None,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="206" data-line="195"><td class="lf-ln lf-ln-old">206</td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign"> </td><td>) -&gt; list[EvalJob]:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="206"><td class="lf-ln lf-ln-old">206</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>) -&gt; list[EvalJob]:</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="207"><td class="lf-ln lf-ln-old">207</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    &quot;&quot;&quot;Seat a job&#39;s learner lines against the cohort for its declared preset.&quot;&quot;&quot;</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="208"><td class="lf-ln lf-ln-old">208</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    from etude.jobs import EvalJob</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="209"><td class="lf-ln lf-ln-old">209</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Seat the comparison cohort, or select one family&#39;s endpoint checkpoints.&quot;&quot;&quot;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="210" data-line="197"><td class="lf-ln lf-ln-old">210</td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign"> </td><td>    selected = cohort(version)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="211" data-line="198"><td class="lf-ln lf-ln-old">211</td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign"> </td><td>    controls = selected.controls(preset)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="213" data-line="199"><td class="lf-ln lf-ln-old">213</td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign"> </td><td>    lines = state.lines</td></tr>
-<tr class="lf-add lf-code-row" data-line="200"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">200</td><td class="lf-sign">+</td><td>    candidates = candidate_checkpoints(</td></tr>
-<tr class="lf-add lf-code-row" data-line="201"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">201</td><td class="lf-sign">+</td><td>        state, lines, name=name, preset=preset, controls=controls, endpoint=endpoint</td></tr>
-<tr class="lf-add lf-code-row" data-line="202"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="203"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign">+</td><td>    return comparison_jobs(</td></tr>
-<tr class="lf-add lf-code-row" data-line="204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign">+</td><td>        lines,</td></tr>
-<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td>        candidates,</td></tr>
-<tr class="lf-add lf-code-row" data-line="206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign">+</td><td>        name=name,</td></tr>
-<tr class="lf-add lf-code-row" data-line="207"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign">+</td><td>        preset=preset,</td></tr>
-<tr class="lf-add lf-code-row" data-line="208"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign">+</td><td>        selected=selected,</td></tr>
-<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>        endpoint=endpoint,</td></tr>
-<tr class="lf-add lf-code-row" data-line="210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign">+</td><td>    )</td></tr>
+<tr class="lf-add lf-code-row" data-line="175"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">175</td><td class="lf-sign">+</td><td>    controls: Sequence[ControlRun],</td></tr>
+<tr class="lf-add lf-code-row" data-line="176"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">176</td><td class="lf-sign">+</td><td>    endpoint: EndpointFamily | None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="177"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">177</td><td class="lf-sign">+</td><td>) -&gt; CandidateRoster:</td></tr>
+<tr class="lf-add lf-code-row" data-line="178"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">178</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Select checkpoints for declared seeds with a single learner root.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="179"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">179</td><td class="lf-sign">+</td><td>    by_seed: dict[int, list[Line]] = defaultdict(list)</td></tr>
+<tr class="lf-add lf-code-row" data-line="180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">180</td><td class="lf-sign">+</td><td>    seeds = set(training.seeds)</td></tr>
+<tr class="lf-add lf-code-row" data-line="181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">181</td><td class="lf-sign">+</td><td>    for line in lines:</td></tr>
+<tr class="lf-add lf-code-row" data-line="182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign">+</td><td>        seed = line.seed</td></tr>
+<tr class="lf-add lf-code-row" data-line="183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign">+</td><td>        if seed is not None and seed in seeds and line.launch == training.name:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">The eligibility check reads only the launch name and seed from the declared job.</td></tr>
+<tr class="lf-add lf-code-row" data-line="184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign">+</td><td>            by_seed[seed].append(line)</td></tr>
+<tr class="lf-add lf-code-row" data-line="185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign">+</td><td>    competing_lines: dict[int, tuple[str, ...]] = {}</td></tr>
+<tr class="lf-add lf-code-row" data-line="187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign">+</td><td>    admitted: list[Line] = []</td></tr>
+<tr class="lf-add lf-code-row" data-line="188"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign">+</td><td>    for seed, seed_lines in by_seed.items():</td></tr>
+<tr class="lf-add lf-code-row" data-line="189"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">189</td><td class="lf-sign">+</td><td>        # Etude names each role of a root separately and joins its continuations.</td></tr>
+<tr class="lf-add lf-code-row" data-line="190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign">+</td><td>        roots = tuple(</td></tr>
+<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td>            sorted(</td></tr>
+<tr class="lf-add lf-code-row" data-line="192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign">+</td><td>                {line.name.removesuffix(in_role(&quot;&quot;, line.role)) for line in seed_lines}</td></tr>
+<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign">+</td><td>        if len(roots) &gt; 1:</td></tr>
+<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>            competing_lines[seed] = roots</td></tr>
+<tr class="lf-add lf-code-row" data-line="197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign">+</td><td>        else:</td></tr>
+<tr class="lf-add lf-code-row" data-line="198"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign">+</td><td>            admitted.extend(seed_lines)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="209" data-line="199"><td class="lf-ln lf-ln-old">209</td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="200"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">200</td><td class="lf-sign">+</td><td>    records = {c.key: c for run in state.runs for c in run.checkpoints}</td></tr>
+<tr class="lf-add lf-code-row" data-line="201"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">201</td><td class="lf-sign">+</td><td>    candidates = []</td></tr>
+<tr class="lf-add lf-code-row" data-line="202"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign">+</td><td>    for line in admitted:</td></tr>
+<tr class="lf-add lf-code-row" data-line="203"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign">+</td><td>        saved = tuple(records[ref.key] for ref in line.checkpoints)</td></tr>
+<tr class="lf-add lf-code-row" data-line="204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign">+</td><td>        final = tuple(c for c in saved if c.at.get(&quot;updates&quot;) == preset.updates)</td></tr>
+<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td>        timed = (</td></tr>
+<tr class="lf-add lf-code-row" data-line="206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign">+</td><td>            ()</td></tr>
+<tr class="lf-add lf-code-row" data-line="207"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign">+</td><td>            if endpoint == &quot;equal-updates&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="208"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign">+</td><td>            else tuple(time_comparisons(saved, controls, ended=line.ended))</td></tr>
+<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign">+</td><td>        candidates.append(CandidateCheckpoints(line, saved, final, timed))</td></tr>
+<tr class="lf-add lf-code-row" data-line="211"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign">+</td><td>    return CandidateRoster(candidates, competing_lines)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="210" data-line="223"><td class="lf-ln lf-ln-old">210</td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign"> </td><td>    selected = cohort(version)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="211" data-line="224"><td class="lf-ln lf-ln-old">211</td><td class="lf-ln lf-ln-new">224</td><td class="lf-sign"> </td><td>    controls = selected.controls(preset)</td></tr>
 </tbody></table></div></div>
-    <p>A synthetic verification declares <code>40901</code>, <code>40903</code> and <code>40904</code>. The store has <code>40901</code>, <code>40903</code> and an earlier <code>40902</code> from the same launch name. With four deals per control, each endpoint family schedules 24 matches. The readout lists 16 and reports <code>40904</code> missing. The other eight scheduled matches belong to <code>40902</code>.</p>
+    <p>A temporary Etude store held one finished <code>epochs-2@40901</code> line whose recorded config had <code>epochs=1</code>. With the template declaring <code>epochs=2</code>, the old line was seated in all four families. Its equal-update readout returned a candidate and 160 scheduled deals against each control.</p>
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>The declared job determines who plays</h3>
-    <p>Proposed. Pass the same <code>TrainingJob</code> into <code>control_evaluations()</code> and <code>endpoint_results()</code>. Resolve candidate learner lines by its launch and seeds in one place. The unfiltered Etude lines still supply the slot quota and resolve checkpoints. Only admitted candidate lines supply checkpoints to seat. Keep existing match keys for admitted lines so scored deals remain reusable.</p>
-    <div class="lf-codeblock" data-path="experiments/tla_trial_template.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_trial_template.py:44-54</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+    <h3>The recorded launch identifies the candidate</h3>
+    <div class="lf-codeblock" data-path="experiments/tla_trial_template.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_trial_template.py:44-61</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="44"><td class="lf-ln lf-ln-single">44</td><td>def training_jobs(revision: str | None = None) -&gt; list[TrainingJob[Config]]:</td></tr>
 <tr class="lf-code-row" data-line="45"><td class="lf-ln lf-ln-single">45</td><td>    return [</td></tr>
 <tr class="lf-code-row" data-line="46"><td class="lf-ln lf-ln-single">46</td><td>        tla_trophy.training_job(</td></tr>
@@ -935,75 +949,70 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td>            revision=revision,</td></tr>
 <tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td>        )</td></tr>
 <tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>    ]</td></tr>
+<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td></td></tr>
+<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td></td></tr>
+<tr class="lf-code-row" data-line="57"><td class="lf-ln lf-ln-single">57</td><td>def eval_jobs(state: ExperimentState) -&gt; list[EvalJob]:</td></tr>
+<tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>    (training,) = training_jobs()</td></tr>
+<tr class="lf-code-row" data-line="59"><td class="lf-ln lf-ln-single">59</td><td>    return control_evaluations(</td></tr>
+<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>        state, training=training, preset=PRESET, version=COMPARISON</td></tr>
+<tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td>    )</td></tr>
 </tbody></table></div></div>
-    <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:224-232</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="224"><td class="lf-ln lf-ln-single">224</td><td>    scopes = {(c.line.job, c.line.role) for c in candidates if c.saved}</td></tr>
-<tr class="lf-code-row" data-line="225"><td class="lf-ln lf-ln-single">225</td><td>    if not scopes:</td></tr>
-<tr class="lf-code-row" data-line="226"><td class="lf-ln lf-ln-single">226</td><td>        return []</td></tr>
-<tr class="lf-code-row" data-line="227"><td class="lf-ln lf-ln-single">227</td><td>    if len(scopes) != 1:</td></tr>
-<tr class="lf-code-row" data-line="228"><td class="lf-ln lf-ln-single">228</td><td>        raise ValueError(f&quot;{name}: select candidate checkpoints from one job and role&quot;)</td></tr>
-<tr class="lf-code-row" data-line="229"><td class="lf-ln lf-ln-single">229</td><td>    (scope,) = scopes</td></tr>
-<tr class="lf-code-row" data-line="230"><td class="lf-ln lf-ln-single">230</td><td>    # Etude divides each slot&#39;s games across the whole job and role, including</td></tr>
-<tr class="lf-code-row" data-line="231"><td class="lf-ln lf-ln-single">231</td><td>    # seed lines that have yet to save a checkpoint.</td></tr>
-<tr class="lf-code-row" data-line="232"><td class="lf-ln lf-ln-single">232</td><td>    games = sum((line.job, line.role) == scope for line in lines)</td></tr>
-</tbody></table></div></div>
-    <p>The job already carries the declaration. A new verification record would duplicate it. Reading the roster from the store would lose a seed that never launched. Filtering only the readout leaves excluded seeds eligible for scheduling and live curves. Existing curves remain historical progress evidence. For an endpoint claim, read the declared roster from the trial's recorded revision.</p>
+    <p>Proposed. Bind each declared seed to the matching Etude launch and learner root before scoring. Use the recorded launch identity when available, with the declared config and source revision to establish compatibility. Use the same binding for scheduling and readout. Keep the smoke config eligible on the smoke path. Follow Etude continuations of the bound root and keep the selected checkpoints' existing match keys.</p>
+    <p>Reuse Etude's run provenance before adding another persisted record. If two compatible roots lack a recorded binding, keep the ambiguity visible. A seed chosen after scores are visible needs a disclosed exploratory readout or a fresh verification. Latest-save and best-score rules would let later attempts change the claim.</p>
   </div>
 </div>
 
 
 <h2>Launch, failure and recovery</h2>
 <ol>
-  <li><strong>Launch.</strong> Freeze the job, comparison and revision. Train <code>40901</code>, <code>40903</code> and <code>40904</code> and score their checkpoints against the retained <code>tla-v2</code> pins. Etude persists the learner lines and checkpoints. Use the declared seed list for coverage even with an empty store.</li>
-  <li><strong>Recover training.</strong> A never-started <code>40904</code> has a missing row in each family. Launch that declared seed or continue its existing learner line. The seed and control-run pair stays fixed as a checkpoint and a time pin become eligible. A failed run may already have an equal-time overlap while it lacks a final update.</li>
-  <li><strong>Resolve competing attempts.</strong> In a temporary Etude store, <code>epochs-2@40901</code> saved <code>u400</code> and an independent <code>epochs-2@40901-retry</code> saved only <code>u350</code>. Etude scheduled eight equal-update matches at <code>u400</code>. The readout selected the retry for equal time and returned <code>no-final-update</code> for equal updates. An ambiguous seed needs an explicit learner line. A genuine continuation already gives Etude that relationship.</li>
-  <li><strong>Recover scoring.</strong> Inspect the original supplying run when one of the four legs failed. Replay its exact match under a fresh Etude run in the recorded scoring environment. Once all four legs finish, the readout uses the score and receipt from that delivery. The original failure remains inspectable. A new scorer or corpus changes the scoring identity.</li>
+  <li><strong>Launch.</strong> Freeze the two-epoch candidate declaration, its seeds, the <code>tla-v2</code> comparison and the scoring revision. An eligible root for <code>40901</code> supplies checkpoints. An absent <code>40902</code> keeps an empty row per control.</li>
+  <li><strong>Recover training.</strong> Continue the interrupted root at its saved checkpoint. A late independent retry keeps its records. The existing binding lets the original candidate retain its score and lets its continuation supply the next eligible checkpoint. An older one-epoch root under the same name leaves the declared two-epoch row empty.</li>
+  <li><strong>Resolve the endpoint.</strong> Choose the final-update checkpoint once from the bound line. If a later save supersedes an endpoint already scored, use the newly selected checkpoint for future evaluation and keep the older score linked to its original match. Distinct checkpoint keys continue to identify distinct games.</li>
+  <li><strong>Recover scoring.</strong> If a deal delivers only three valid legs, inspect that supplying run and replay the same match from the recorded scoring revision. Etude credits the latest delivered result under the same environment. The readout counts it after all four legs score and uses that delivery's execution receipt.</li>
 </ol>
 
 <h2>Findings</h2>
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Use the declared seed roster in scheduling and readout</span>
+    <span class="lf-decision-title">Bind each seed to the declared training launch and learner root</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>The branch added the declared-job filter to the endpoint helper and changed the standing trial's scheduling entry point. Use one candidate selection across the heuristic, equal-time, equal-update and anchor families. Extend the endpoint fixture to assert that an omitted seed with a saved checkpoint gets zero new scheduled deals and that admitted seeds retain their scheduled keys. Keep the full job and role line count for Etude's slot quota.</p>
-  <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:454-484</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -343,39 +348,274 @@ def control_evaluations(</td></tr>
-<tr class="lf-add lf-code-row" data-line="454"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">454</td><td class="lf-sign">+</td><td>def endpoint_results[C: BaseModel](</td></tr>
-<tr class="lf-add lf-code-row" data-line="455"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">455</td><td class="lf-sign">+</td><td>    state: ExperimentState,</td></tr>
-<tr class="lf-add lf-code-row" data-line="456"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">456</td><td class="lf-sign">+</td><td>    *,</td></tr>
-<tr class="lf-add lf-code-row" data-line="457"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">457</td><td class="lf-sign">+</td><td>    training: TrainingJob[C],</td></tr>
-<tr class="lf-add lf-code-row" data-line="458"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">458</td><td class="lf-sign">+</td><td>    preset: Preset,</td></tr>
-<tr class="lf-add lf-code-row" data-line="459"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">459</td><td class="lf-sign">+</td><td>    version: str,</td></tr>
-<tr class="lf-add lf-code-row" data-line="460"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">460</td><td class="lf-sign">+</td><td>    family: EndpointFamily = &quot;equal-time&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="461"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">461</td><td class="lf-sign">+</td><td>    source: Storage | Path | str | None = None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="462"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">462</td><td class="lf-sign">+</td><td>) -&gt; list[EndpointResult]:</td></tr>
-<tr class="lf-add lf-code-row" data-line="463"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">463</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Read one row per declared training seed and frozen control run.</td></tr>
-<tr class="lf-add lf-code-row" data-line="464"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">464</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="465"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">465</td><td class="lf-sign">+</td><td>    Missing endpoints have no candidate checkpoint or control pin. Every</td></tr>
-<tr class="lf-add lf-code-row" data-line="466"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">466</td><td class="lf-sign">+</td><td>    scheduled deal keeps its original match and, if delivered, supplying run.</td></tr>
-<tr class="lf-add lf-code-row" data-line="467"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">467</td><td class="lf-sign">+</td><td>    A score and its execution receipt require all four valid scored legs. Read</td></tr>
-<tr class="lf-add lf-code-row" data-line="468"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">468</td><td class="lf-sign">+</td><td>    from the trial&#39;s scoring revision and the same source as its state.</td></tr>
-<tr class="lf-add lf-code-row" data-line="469"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">469</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="470"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">470</td><td class="lf-sign">+</td><td>    name = training.name</td></tr>
-<tr class="lf-add lf-code-row" data-line="471"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">471</td><td class="lf-sign">+</td><td>    selected = cohort(version)</td></tr>
-<tr class="lf-add lf-code-row" data-line="472"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">472</td><td class="lf-sign">+</td><td>    controls = selected.controls(preset)</td></tr>
-<tr class="lf-add lf-code-row" data-line="473"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">473</td><td class="lf-sign">+</td><td>    lines = state.lines</td></tr>
-<tr class="lf-add lf-code-row" data-line="474"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">474</td><td class="lf-sign">+</td><td>    candidates = candidate_checkpoints(</td></tr>
-<tr class="lf-add lf-code-row" data-line="475"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">475</td><td class="lf-sign">+</td><td>        state,</td></tr>
-<tr class="lf-add lf-code-row" data-line="476"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">476</td><td class="lf-sign">+</td><td>        [line for line in lines if line.seed in training.seeds],</td></tr>
-<tr class="lf-add lf-code-row" data-line="477"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">477</td><td class="lf-sign">+</td><td>        name=name,</td></tr>
-<tr class="lf-add lf-code-row" data-line="478"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">478</td><td class="lf-sign">+</td><td>        preset=preset,</td></tr>
-<tr class="lf-add lf-code-row" data-line="479"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">479</td><td class="lf-sign">+</td><td>        controls=controls,</td></tr>
-<tr class="lf-add lf-code-row" data-line="480"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">480</td><td class="lf-sign">+</td><td>        endpoint=family,</td></tr>
-<tr class="lf-add lf-code-row" data-line="481"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">481</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="482"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">482</td><td class="lf-sign">+</td><td>    jobs = comparison_jobs(</td></tr>
-<tr class="lf-add lf-code-row" data-line="483"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">483</td><td class="lf-sign">+</td><td>        lines, candidates, name=name, preset=preset, selected=selected, endpoint=family</td></tr>
-<tr class="lf-add lf-code-row" data-line="484"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">484</td><td class="lf-sign">+</td><td>    )</td></tr>
+  <p>The branch owns candidate admission in both scheduling and readout. One foreign config can fill a declared row. A second root can make a previously scored row unusable: the competing-roots fixture finds the original score by key, while the endpoint API returns no candidate or deals. Use a shared binding, then keep the existing slot quota and match keys. Exercise the wrong-config case with no valid root, a later intended launch, an independent retry and a genuine continuation.</p>
+  <div class="lf-codeblock" data-path="tests/eval/test_tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/eval/test_tla_control.py:1401-1430</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1401"><td class="lf-ln lf-ln-single">1401</td><td>    delivery = tla_control.endpoint_deliveries(</td></tr>
+<tr class="lf-code-row" data-line="1402"><td class="lf-ln lf-ln-single">1402</td><td>        {original_match.key: original_match},</td></tr>
+<tr class="lf-code-row" data-line="1403"><td class="lf-ln lf-ln-single">1403</td><td>        experiment=EXPERIMENT,</td></tr>
+<tr class="lf-code-row" data-line="1404"><td class="lf-ln lf-ln-single">1404</td><td>        environment=job.tournament.environment,</td></tr>
+<tr class="lf-code-row" data-line="1405"><td class="lf-ln lf-ln-single">1405</td><td>        source=trial_records,</td></tr>
+<tr class="lf-code-row" data-line="1406"><td class="lf-ln lf-ln-single">1406</td><td>    )[original_match.key]</td></tr>
+<tr class="lf-code-row" data-line="1407"><td class="lf-ln lf-ln-single">1407</td><td>    assert (delivery.run, delivery.score) == (&quot;original-attempt-eval&quot;, 1)</td></tr>
+<tr class="lf-code-row" data-line="1408"><td class="lf-ln lf-ln-single">1408</td><td></td></tr>
+<tr class="lf-code-row" data-line="1409"><td class="lf-ln lf-ln-single">1409</td><td>    (training,) = tla_trial_template.training_jobs()</td></tr>
+<tr class="lf-code-row" data-line="1410"><td class="lf-ln lf-ln-single">1410</td><td>    for family in (&quot;equal-time&quot;, &quot;equal-updates&quot;):</td></tr>
+<tr class="lf-code-row" data-line="1411"><td class="lf-ln lf-ln-single">1411</td><td>        rows = tla_control.endpoint_results(</td></tr>
+<tr class="lf-code-row" data-line="1412"><td class="lf-ln lf-ln-single">1412</td><td>            after,</td></tr>
+<tr class="lf-code-row" data-line="1413"><td class="lf-ln lf-ln-single">1413</td><td>            training=training,</td></tr>
+<tr class="lf-code-row" data-line="1414"><td class="lf-ln lf-ln-single">1414</td><td>            preset=MEDIUM,</td></tr>
+<tr class="lf-code-row" data-line="1415"><td class="lf-ln lf-ln-single">1415</td><td>            version=COMPARISON,</td></tr>
+<tr class="lf-code-row" data-line="1416"><td class="lf-ln lf-ln-single">1416</td><td>            family=family,</td></tr>
+<tr class="lf-code-row" data-line="1417"><td class="lf-ln lf-ln-single">1417</td><td>            source=trial_records,</td></tr>
+<tr class="lf-code-row" data-line="1418"><td class="lf-ln lf-ln-single">1418</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="1419"><td class="lf-ln lf-ln-single">1419</td><td>        assert [(row.seed, row.control) for row in rows] == [</td></tr>
+<tr class="lf-code-row" data-line="1420"><td class="lf-ln lf-ln-single">1420</td><td>            (seed, control)</td></tr>
+<tr class="lf-code-row" data-line="1421"><td class="lf-ln lf-ln-single">1421</td><td>            for seed in (first.seed, second.seed)</td></tr>
+<tr class="lf-code-row" data-line="1422"><td class="lf-ln lf-ln-single">1422</td><td>            for control in (first, second)</td></tr>
+<tr class="lf-code-row" data-line="1423"><td class="lf-ln lf-ln-single">1423</td><td>        ]</td></tr>
+<tr class="lf-code-row" data-line="1424"><td class="lf-ln lf-ln-single">1424</td><td>        for row in rows[:2]:</td></tr>
+<tr class="lf-code-row" data-line="1425"><td class="lf-ln lf-ln-single">1425</td><td>            assert row.missing == &quot;ambiguous-training-line&quot;</td></tr>
+<tr class="lf-code-row" data-line="1426"><td class="lf-ln lf-ln-single">1426</td><td>            assert row.competing_lines == (primary.name, retry.name)</td></tr>
+<tr class="lf-code-row" data-line="1427"><td class="lf-ln lf-ln-single">1427</td><td>            assert (row.candidate, row.control_pin, row.deals, row.score) == (</td></tr>
+<tr class="lf-code-row" data-line="1428"><td class="lf-ln lf-ln-single">1428</td><td>                None,</td></tr>
+<tr class="lf-code-row" data-line="1429"><td class="lf-ln lf-ln-single">1429</td><td>                None,</td></tr>
+<tr class="lf-code-row" data-line="1430"><td class="lf-ln lf-ln-single">1430</td><td>                (),</td></tr>
 </tbody></table></div></div>
 </div>
-  <div data-choice="f1" data-label="Use the declared seed roster in scheduling and readout">
+  <div data-choice="f1" data-label="Bind each seed to the declared training launch and learner root">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1012,32 +1021,57 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Surface multiple learner lines for a declared seed</span>
+    <span class="lf-decision-title">Choose the final-update checkpoint once</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>The branch adds seed-level endpoint selection. Resolve each seed to its Etude learner line before scheduling or reading an endpoint. For independent attempts sharing a seed, report the ambiguity with both line identities and use the explicitly selected line. A newest-run or last-saved rule can silently change which attempt counts after scoring. Keep both attempts and their matches. Cover competing roots and a linked continuation in the same fixture.</p>
-  <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:490-505</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -343,39 +348,274 @@ def control_evaluations(</td></tr>
-<tr class="lf-add lf-code-row" data-line="490"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">490</td><td class="lf-sign">+</td><td>    by_seed = {c.line.seed: c for c in candidates}</td></tr>
-<tr class="lf-add lf-code-row" data-line="491"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">491</td><td class="lf-sign">+</td><td>    by_seed.update((c.line.seed, c) for c in candidates if c.saved)</td></tr>
-<tr class="lf-add lf-code-row" data-line="492"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">492</td><td class="lf-sign">+</td><td>    pairs: dict[tuple[str, str], list[Match]] = defaultdict(list)</td></tr>
-<tr class="lf-add lf-code-row" data-line="493"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">493</td><td class="lf-sign">+</td><td>    for job in jobs:</td></tr>
-<tr class="lf-add lf-code-row" data-line="494"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">494</td><td class="lf-sign">+</td><td>        resolved, _ = assemble([job.recorded()]).resolve(</td></tr>
-<tr class="lf-add lf-code-row" data-line="495"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">495</td><td class="lf-sign">+</td><td>            lines, experiment=state.experiment</td></tr>
-<tr class="lf-add lf-code-row" data-line="496"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">496</td><td class="lf-sign">+</td><td>        )</td></tr>
-<tr class="lf-add lf-code-row" data-line="497"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">497</td><td class="lf-sign">+</td><td>        for scheduled in resolved.schedule():</td></tr>
-<tr class="lf-add lf-code-row" data-line="498"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">498</td><td class="lf-sign">+</td><td>            candidate, control = scheduled.match.players</td></tr>
-<tr class="lf-add lf-code-row" data-line="499"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">499</td><td class="lf-sign">+</td><td>            assert isinstance(candidate, CheckpointPlayer) and isinstance(</td></tr>
-<tr class="lf-add lf-code-row" data-line="500"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">500</td><td class="lf-sign">+</td><td>                control, CheckpointPlayer</td></tr>
-<tr class="lf-add lf-code-row" data-line="501"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">501</td><td class="lf-sign">+</td><td>            )</td></tr>
-<tr class="lf-add lf-code-row" data-line="502"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">502</td><td class="lf-sign">+</td><td>            pairs[candidate.checkpoint.key, control.key].append(scheduled.match)</td></tr>
-<tr class="lf-add lf-code-row" data-line="503"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">503</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="504"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">504</td><td class="lf-sign">+</td><td>    results = []</td></tr>
-<tr class="lf-add lf-code-row" data-line="505"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">505</td><td class="lf-sign">+</td><td>    for seed in training.seeds:</td></tr>
+  <p>The branch edits both final-update scheduling and endpoint readout. With two distinct <code>u400</code> saves, two controls and four deals per control, the schedule offers eight equal-update matches for each save. The endpoint rows expose only the eight for the later save. Carry the existing last-save rule into candidate checkpoint selection once, so equal-update full deals, heuristic top-up and anchors use the same final-update checkpoint. Keep the ordinary checkpoint grid for progress and retain all previously delivered matches.</p>
+  <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:200-211</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -197,57 +148,134 @@ def deal_name(tag: str, index: int) -&gt; str:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="200"><td class="lf-ln lf-ln-old">200</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>def control_evaluations(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="201" data-line="170"><td class="lf-ln lf-ln-old">201</td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign"> </td><td>    state: ExperimentState,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="202" data-line="172"><td class="lf-ln lf-ln-old">202</td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign"> </td><td>    *,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="203"><td class="lf-ln lf-ln-old">203</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    name: str,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="204" data-line="174"><td class="lf-ln lf-ln-old">204</td><td class="lf-ln lf-ln-new">174</td><td class="lf-sign"> </td><td>    preset: Preset,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="205"><td class="lf-ln lf-ln-old">205</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    version: str = RECIPE_VERSION,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="206"><td class="lf-ln lf-ln-old">206</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>) -&gt; list[EvalJob]:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="207"><td class="lf-ln lf-ln-old">207</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    &quot;&quot;&quot;Seat a job&#39;s learner lines against the cohort for its declared preset.&quot;&quot;&quot;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="208"><td class="lf-ln lf-ln-old">208</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    from etude.jobs import EvalJob</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="209" data-line="199"><td class="lf-ln lf-ln-old">209</td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="200"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">200</td><td class="lf-sign">+</td><td>    records = {c.key: c for run in state.runs for c in run.checkpoints}</td></tr>
+<tr class="lf-add lf-code-row" data-line="201"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">201</td><td class="lf-sign">+</td><td>    candidates = []</td></tr>
+<tr class="lf-add lf-code-row" data-line="202"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign">+</td><td>    for line in admitted:</td></tr>
+<tr class="lf-add lf-code-row" data-line="203"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign">+</td><td>        saved = tuple(records[ref.key] for ref in line.checkpoints)</td></tr>
+<tr class="lf-add lf-code-row" data-line="204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign">+</td><td>        final = tuple(c for c in saved if c.at.get(&quot;updates&quot;) == preset.updates)</td></tr>
+<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td>        timed = (</td></tr>
+<tr class="lf-add lf-code-row" data-line="206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign">+</td><td>            ()</td></tr>
+<tr class="lf-add lf-code-row" data-line="207"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign">+</td><td>            if endpoint == &quot;equal-updates&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="208"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign">+</td><td>            else tuple(time_comparisons(saved, controls, ended=line.ended))</td></tr>
+<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign">+</td><td>        candidates.append(CandidateCheckpoints(line, saved, final, timed))</td></tr>
+<tr class="lf-add lf-code-row" data-line="211"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign">+</td><td>    return CandidateRoster(candidates, competing_lines)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="210" data-line="223"><td class="lf-ln lf-ln-old">210</td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign"> </td><td>    selected = cohort(version)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="211" data-line="224"><td class="lf-ln lf-ln-old">211</td><td class="lf-ln lf-ln-new">224</td><td class="lf-sign"> </td><td>    controls = selected.controls(preset)</td></tr>
+</tbody></table></div></div>
+  <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:469-483</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="469"><td class="lf-ln lf-ln-single">469</td><td>def seed_endpoint(</td></tr>
+<tr class="lf-code-row" data-line="470"><td class="lf-ln lf-ln-single">470</td><td>    candidate: CandidateCheckpoints | None, family: EndpointFamily</td></tr>
+<tr class="lf-code-row" data-line="471"><td class="lf-ln lf-ln-single">471</td><td>) -&gt; CheckpointRecord | TimeComparison | EndpointMissing:</td></tr>
+<tr class="lf-code-row" data-line="472"><td class="lf-ln lf-ln-single">472</td><td>    if candidate is None:</td></tr>
+<tr class="lf-code-row" data-line="473"><td class="lf-ln lf-ln-single">473</td><td>        return &quot;no-training-line&quot;</td></tr>
+<tr class="lf-code-row" data-line="474"><td class="lf-ln lf-ln-single">474</td><td>    if not candidate.saved:</td></tr>
+<tr class="lf-code-row" data-line="475"><td class="lf-ln lf-ln-single">475</td><td>        return &quot;no-saved-checkpoint&quot;</td></tr>
+<tr class="lf-code-row" data-line="476"><td class="lf-ln lf-ln-single">476</td><td>    if family == &quot;equal-updates&quot;:</td></tr>
+<tr class="lf-code-row" data-line="477"><td class="lf-ln lf-ln-single">477</td><td>        return candidate.final[-1] if candidate.final else &quot;no-final-update&quot;</td></tr>
+<tr class="lf-code-row" data-line="478"><td class="lf-ln lf-ln-single">478</td><td>    if not candidate.line.ended:</td></tr>
+<tr class="lf-code-row" data-line="479"><td class="lf-ln lf-ln-single">479</td><td>        return &quot;training-in-progress&quot;</td></tr>
+<tr class="lf-code-row" data-line="480"><td class="lf-ln lf-ln-single">480</td><td>    for pair in candidate.timed:</td></tr>
+<tr class="lf-code-row" data-line="481"><td class="lf-ln lf-ln-single">481</td><td>        if pair.endpoint:</td></tr>
+<tr class="lf-code-row" data-line="482"><td class="lf-ln lf-ln-single">482</td><td>            return pair</td></tr>
+<tr class="lf-code-row" data-line="483"><td class="lf-ln lf-ln-single">483</td><td>    return &quot;no-comparable-time&quot;</td></tr>
 </tbody></table></div></div>
 </div>
-  <div data-choice="f2" data-label="Surface multiple learner lines for a declared seed">
+  <div data-choice="f2" data-label="Choose the final-update checkpoint once">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1050,7 +1084,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p>The Etude batch callback signature and dispatch are outside this diff. Pass the declared environment so the worker can admit the corpus, scoring sources, loaded catalog and rules provenance before playing. Exercise rejection of a same-catalog stale-rules build and retry the same pending match with the corrected worker. Keep native extension hashes as execution evidence so scoring identity can travel across platforms.</p>
+  <p>Etude owns the callback signature and dispatch outside this diff. Pass the declaration through so a worker can verify the source bundle, corpus, loaded catalog and rules provenance before play. Exercise a same-catalog stale-rules worker and recover with the correct worker under the original pending key. Keep the loaded extension hash in the receipt so builds for different platforms can share a scoring identity.</p>
   <div class="lf-codeblock" data-path="manabot/eval/tla_trophy_deals.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_trophy_deals.py:124-144</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="124"><td class="lf-ln lf-ln-single">124</td><td>def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -&gt; None:</td></tr>
 <tr class="lf-code-row" data-line="125"><td class="lf-ln lf-ln-single">125</td><td>    path = corpus_path()</td></tr>
@@ -1084,36 +1118,41 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Scope archived tournaments and learner lines to their experiment</span>
+    <span class="lf-decision-title">Scope archived tournament and learner selections to their experiment</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p>Etude's training merge, placement keys and match selectors are outside this diff. A prior probe stored two scores for <code>screen-ep2@40901</code> at <code>u100</code> in separate experiments. The compiled data held one training line and drew zero curve marks. Carry experiment identity through selection and placement so the standing report can select its pinned learner lines and keep colliding tournaments distinct.</p>
-  <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:574-593</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -343,39 +348,274 @@ def control_evaluations(</td></tr>
-<tr class="lf-add lf-code-row" data-line="574"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">574</td><td class="lf-sign">+</td><td>    heuristic_tag = family_tag(version, preset, name, &quot;heuristic&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="575"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">575</td><td class="lf-sign">+</td><td>    selected_tournaments = {heuristic_tag, endpoint_tournament(heuristic_tag)}</td></tr>
-<tr class="lf-add lf-code-row" data-line="576"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">576</td><td class="lf-sign">+</td><td>    include: list[Include] = []</td></tr>
-<tr class="lf-add lf-code-row" data-line="577"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">577</td><td class="lf-sign">+</td><td>    collisions: list[str] = []</td></tr>
-<tr class="lf-add lf-code-row" data-line="578"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">578</td><td class="lf-sign">+</td><td>    archive_precisions: set[EvalPrecision] = set()</td></tr>
-<tr class="lf-add lf-code-row" data-line="579"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">579</td><td class="lf-sign">+</td><td>    for experiment, control_jobs in jobs_by_experiment.items():</td></tr>
-<tr class="lf-add lf-code-row" data-line="580"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">580</td><td class="lf-sign">+</td><td>        tournaments = archive[experiment]</td></tr>
-<tr class="lf-add lf-code-row" data-line="581"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">581</td><td class="lf-sign">+</td><td>        included = sorted(tournaments.keys() - selected_tournaments)</td></tr>
-<tr class="lf-add lf-code-row" data-line="582"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">582</td><td class="lf-sign">+</td><td>        archive_precisions.update(tournaments[name].precision for name in included)</td></tr>
-<tr class="lf-add lf-code-row" data-line="583"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">583</td><td class="lf-sign">+</td><td>        collisions.extend(</td></tr>
-<tr class="lf-add lf-code-row" data-line="584"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">584</td><td class="lf-sign">+</td><td>            f&quot;{experiment}/{name}&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="585"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">585</td><td class="lf-sign">+</td><td>            for name in sorted(tournaments.keys() &amp; selected_tournaments)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="369" data-line="586"><td class="lf-ln lf-ln-old">369</td><td class="lf-ln lf-ln-new">586</td><td class="lf-sign"> </td><td>        )</td></tr>
-<tr class="lf-add lf-code-row" data-line="587"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">587</td><td class="lf-sign">+</td><td>        selected_tournaments.update(tournaments)</td></tr>
-<tr class="lf-add lf-code-row" data-line="588"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">588</td><td class="lf-sign">+</td><td>        jobs = control_jobs | {tournaments[name].job for name in included}</td></tr>
-<tr class="lf-add lf-code-row" data-line="589"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">589</td><td class="lf-sign">+</td><td>        if not jobs:</td></tr>
-<tr class="lf-add lf-code-row" data-line="590"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">590</td><td class="lf-sign">+</td><td>            continue</td></tr>
-<tr class="lf-add lf-code-row" data-line="591"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">591</td><td class="lf-sign">+</td><td>        include.append(</td></tr>
-<tr class="lf-add lf-code-row" data-line="592"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">592</td><td class="lf-sign">+</td><td>            Include(</td></tr>
-<tr class="lf-add lf-code-row" data-line="593"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">593</td><td class="lf-sign">+</td><td>                experiment=experiment,</td></tr>
+  <p>Etude owns the report selectors and placement keys outside this diff. A prior probe stored two scores for <code>screen-ep2@40901</code> at <code>u100</code> in different experiments. The compiled data held one training line and drew zero curve marks. Carry experiment identity through selection and placement so a standing report can choose its pinned learner lines and keep colliding tournaments distinct.</p>
+  <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:615-639</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -343,39 +379,285 @@ def control_evaluations(</td></tr>
+<tr class="lf-add lf-code-row" data-line="615"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">615</td><td class="lf-sign">+</td><td>    # Etude resolves tournaments by name, with the trial&#39;s own names first.</td></tr>
+<tr class="lf-add lf-code-row" data-line="616"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">616</td><td class="lf-sign">+</td><td>    heuristic_tag = family_tag(version, preset, name, &quot;heuristic&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="617"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">617</td><td class="lf-sign">+</td><td>    selected_tournaments = {heuristic_tag, endpoint_tournament(heuristic_tag)}</td></tr>
+<tr class="lf-add lf-code-row" data-line="618"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">618</td><td class="lf-sign">+</td><td>    include: list[Include] = []</td></tr>
+<tr class="lf-add lf-code-row" data-line="619"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">619</td><td class="lf-sign">+</td><td>    collisions: list[str] = []</td></tr>
+<tr class="lf-add lf-code-row" data-line="620"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">620</td><td class="lf-sign">+</td><td>    archive_precisions: set[EvalPrecision] = set()</td></tr>
+<tr class="lf-add lf-code-row" data-line="621"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">621</td><td class="lf-sign">+</td><td>    for experiment, control_jobs in jobs_by_experiment.items():</td></tr>
+<tr class="lf-add lf-code-row" data-line="622"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">622</td><td class="lf-sign">+</td><td>        tournaments = archive[experiment]</td></tr>
+<tr class="lf-add lf-code-row" data-line="623"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">623</td><td class="lf-sign">+</td><td>        included = sorted(tournaments.keys() - selected_tournaments)</td></tr>
+<tr class="lf-add lf-code-row" data-line="624"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">624</td><td class="lf-sign">+</td><td>        archive_precisions.update(tournaments[name].precision for name in included)</td></tr>
+<tr class="lf-add lf-code-row" data-line="625"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">625</td><td class="lf-sign">+</td><td>        collisions.extend(</td></tr>
+<tr class="lf-add lf-code-row" data-line="626"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">626</td><td class="lf-sign">+</td><td>            f&quot;{experiment}/{name}&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="627"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">627</td><td class="lf-sign">+</td><td>            for name in sorted(tournaments.keys() &amp; selected_tournaments)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="369" data-line="628"><td class="lf-ln lf-ln-old">369</td><td class="lf-ln lf-ln-new">628</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="629"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">629</td><td class="lf-sign">+</td><td>        selected_tournaments.update(tournaments)</td></tr>
+<tr class="lf-add lf-code-row" data-line="630"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">630</td><td class="lf-sign">+</td><td>        jobs = control_jobs | {tournaments[name].job for name in included}</td></tr>
+<tr class="lf-add lf-code-row" data-line="631"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">631</td><td class="lf-sign">+</td><td>        if not jobs:</td></tr>
+<tr class="lf-add lf-code-row" data-line="632"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">632</td><td class="lf-sign">+</td><td>            continue</td></tr>
+<tr class="lf-add lf-code-row" data-line="633"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">633</td><td class="lf-sign">+</td><td>        include.append(</td></tr>
+<tr class="lf-add lf-code-row" data-line="634"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">634</td><td class="lf-sign">+</td><td>            Include(</td></tr>
+<tr class="lf-add lf-code-row" data-line="635"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">635</td><td class="lf-sign">+</td><td>                experiment=experiment,</td></tr>
+<tr class="lf-add lf-code-row" data-line="636"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">636</td><td class="lf-sign">+</td><td>                jobs=tuple(sorted(jobs)),</td></tr>
+<tr class="lf-add lf-code-row" data-line="637"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">637</td><td class="lf-sign">+</td><td>                tournaments=tuple(included),</td></tr>
+<tr class="lf-add lf-code-row" data-line="638"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">638</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="639"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">639</td><td class="lf-sign">+</td><td>        )</td></tr>
 </tbody></table></div></div>
 </div>
-  <div data-choice="f4" data-label="Scope archived tournaments and learner lines to their experiment">
+  <div data-choice="f4" data-label="Scope archived tournament and learner selections to their experiment">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1126,7 +1165,34 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p>MTG-629 owns the changes to <code>ModelConfig</code> and <code>DampedPolicyLearning</code> defaults and the migration of their saved forms. The standing recipe declares the promoted values explicitly.</p>
+  <p>MTG-629 owns the shared <code>ModelConfig</code> and <code>DampedPolicyLearning</code> defaults and their saved forms. The standing recipe declares both promoted values explicitly.</p>
+  <div class="lf-codeblock" data-path="manabot/recipes/tla_trophy.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/recipes/tla_trophy.py:93-115</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -86,18 +89,17 @@ def teacher_input(version: str = RECIPE_VERSION, *, name: str = &quot;teacher&quot;) -&gt; In</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="92" data-line="93"><td class="lf-ln lf-ln-old">92</td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign"> </td><td>        ModelConfig(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="93" data-line="94"><td class="lf-ln lf-ln-old">93</td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign"> </td><td>            world=managym.WORLD_SETUP,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="94"><td class="lf-ln lf-ln-old">94</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            hidden_dim=160,</td></tr>
+<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td>            hidden_dim=384,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="95" data-line="96"><td class="lf-ln lf-ln-old">95</td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign"> </td><td>            attention_layers=8,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="96"><td class="lf-ln lf-ln-old">96</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            num_attention_heads=5,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="97"><td class="lf-ln lf-ln-old">97</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            attention_feedforward_dim=1280,</td></tr>
+<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>            num_attention_heads=6,</td></tr>
+<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td>            attention_feedforward_dim=1536,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="98" data-line="99"><td class="lf-ln lf-ln-old">98</td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign"> </td><td>            value_aggregation=&quot;masked_mean&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="99" data-line="100"><td class="lf-ln lf-ln-old">99</td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign"> </td><td>            focus_film=True,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="100" data-line="101"><td class="lf-ln lf-ln-old">100</td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign"> </td><td>            stream_norm=True,</td></tr>
+<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>            attention_qk_norm=True,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="101" data-line="103"><td class="lf-ln lf-ln-old">101</td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="102" data-line="104"><td class="lf-ln lf-ln-old">102</td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign"> </td><td>    )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="103" data-line="105"><td class="lf-ln lf-ln-old">103</td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign"> </td><td>    learning = move_learning(</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -109,6 +111,7 @@ def settings(config: Config) -&gt; SelfPlay:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="109" data-line="111"><td class="lf-ln lf-ln-old">109</td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign"> </td><td>            &quot;min_advantage&quot;: 0.01,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="110" data-line="112"><td class="lf-ln lf-ln-old">110</td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign"> </td><td>            &quot;minibatch_rows&quot;: DEFAULT_MINIBATCH_ROWS,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="111" data-line="113"><td class="lf-ln lf-ln-old">111</td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign"> </td><td>            &quot;epochs&quot;: DEFAULT_EPOCHS,</td></tr>
+<tr class="lf-add lf-code-row" data-line="114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign">+</td><td>            &quot;logit_z_loss&quot;: DEFAULT_LOGIT_Z_LOSS,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="112" data-line="115"><td class="lf-ln lf-ln-old">112</td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="113" data-line="116"><td class="lf-ln lf-ln-old">113</td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign"> </td><td>    )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="114" data-line="117"><td class="lf-ln lf-ln-old">114</td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign"> </td><td>    precision = recommended_training_precision(</td></tr>
+</tbody></table></div></div>
 </div>
   <div data-choice="f5" data-label="Preserve saved defaults in MTG-629">
     <button type="button" data-value="Fix here">Fix here</button>
@@ -1138,13 +1204,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <h2>Questions</h2>
 <ol>
-  <li><div data-question="q1" data-label="Incomplete deal"><p>Which interrupted-game reasons should allow an automatic retry of the same four-leg deal?</p><textarea></textarea></div></li>
-  <li><div data-question="q2" data-label="Scoring target"><p>What parity evidence would support pooling local and rented inference targets in a strength finding?</p><textarea></textarea></div></li>
-  <li><div data-question="q3" data-label="Heuristic context"><p>Once Etude supports exact learner selection, should the report keep the full archived tournament as context?</p><textarea></textarea></div></li>
+  <li><div data-question="q1" data-label="Candidate binding"><p>For existing trials with competing compatible roots, which recorded launch evidence should establish the intended candidate?</p><textarea></textarea></div></li>
+  <li><div data-question="q2" data-label="Incomplete deal"><p>Which interrupted-game reasons should allow an automatic retry of the same four-leg deal?</p><textarea></textarea></div></li>
+  <li><div data-question="q3" data-label="Scoring target"><p>What parity evidence would support pooling local and rented inference targets in a strength finding?</p><textarea></textarea></div></li>
   <li><div data-question="q4" data-label="Next comparison"><p>Should the first <code>w384l8</code> comparison use the archived two-seed trial if recovered, or a separately declared verification?</p><textarea></textarea></div></li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-628"},"directory":"/Users/jack/src/manabot.mtg-628-promote-w384l8-with","base":"origin/main","head":"eb076b3c2","path":"scratch/concept-review.html","build_id":"d53da400ebdeafb2","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-628"},"directory":"/Users/jack/src/manabot.mtg-628-promote-w384l8-with","base":"origin/main","head":"a018375dd","path":"scratch/concept-review.html","build_id":"63fc270e448af720","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
