@@ -1,143 +1,124 @@
-<h1>MTG-542 concept review after Slice 11: one turn-history value, half applied</h1>
+<h1>MTG-542 concept review after Slice 12: one threshold, three spellings of its text</h1>
 
-<p><strong>Area taken.</strong> Slice 11b (<code>dff6e1f25</code>) changed a rules type:
-<code>EffectValue::TurnHistory { who, count: TurnCount }</code> replaced six per-field values, every
-<code>PlayerTurnHistory</code> write now goes through <code>TrackedState::turn_history_mut</code>, and every
-history reader declares the <code>history</code> revision. Slice 11a (<code>d77fd33f3</code>,
-<code>7f37d6f3b</code>) boxed the extra-combat attacker restriction and listed each blocker once. This page
-reviews the whole <em>player turn history</em> area at <code>HEAD</code> (<code>ce7cfd1c1</code>): the record,
-its one writer, the values and conditions that read it, and what the policy sees of it. The discard
-concepts settled in the previous review (F1, F2, F6) are unchanged and not repeated.</p>
+<p><strong>Area taken.</strong> Slice 12 (<code>8e83472eb</code>) changed rules types: <code>TurnCount</code> gained
+<code>CardsDrawn</code> and <code>PermanentsSacrificed</code>, <code>Condition::this_turn_at_least(who, count, n)</code>
+became the one way to say "if N or more X happened this turn", and five per-field variants were retired with token
+renames. This page reviews the whole <em>player turn-history threshold</em> area at <code>HEAD</code>
+(<code>22094f3a2</code>): the value, the conditions built on it, the card sites, and the text the LLM and Academy read.
+The record, writer and revision (Slice 11b) and the discard concepts (Slices 9–10) are unchanged and not repeated.
+The merge from <code>main</code> (<code>01bb00288</code>) brought no turn-history change.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>Domain concept (what a player knows)</th><th>Code concept</th><th>Aligned?</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Code concept</th><th>Aligned?</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>"What happened this turn" for each player</td><td><code>PlayerTurnHistory</code>, written only through <code>turn_history_mut</code></td><td>yes</td><td>One record, one writer, one revision (<code>history</code>). Life gain/loss and noncombat damage moved off <code>life</code>, so a <code>LifeAtLeast</code> static no longer rebuilds on history writes and a history reader no longer misses one.</td></tr>
-<tr><td>"Life you gained / cards you discarded / creatures that died this turn" as a number</td><td><code>EffectValue::TurnHistory { who, count }</code></td><td>yes</td><td>One verb over a player selector and a count kind, as the house rule asks.</td></tr>
-<tr><td>"If <em>N or more</em> creatures died / cards were drawn / permanents were sacrificed this turn"</td><td><code>Condition::compare(TurnHistory, Ge, N)</code> <em>and</em> <code>CreatureDiedThisTurn</code>, <code>CardsDrawnAtLeast</code>, <code>SacrificedThisTurnAtLeast</code>, <code>OpponentLostLifeThisTurnAtLeast</code></td><td><strong>no</strong></td><td>One idea under two names. Darklight Phoenix spells "creatures died" as a comparison; the five FDN morbid cards spell it <code>CreatureDiedThisTurn</code>. Lyra (added in this branch) uses <code>CardsDrawnAtLeast</code>. <strong>Biggest mismatch</strong> (F9).</td></tr>
-<tr><td>"The number of cards you've drawn / permanents you've sacrificed this turn"</td><td><code>EffectValue::CardsDrawnMinus</code>, <code>EffectValue::PermanentsSacrificedThisTurn</code></td><td><strong>no</strong></td><td>The per-field value form Slice 11b retired survives for the two counts <code>TurnCount</code> left out (F9).</td></tr>
-<tr><td>"Did X happen this turn" flags (raid, landfall-this-turn, bent all four, warped, searched/scried)</td><td><code>AttackedThisTurn</code>, <code>LandEnteredThisTurn</code>, <code>BentAllFourThisTurn</code>, <code>WarpedThisTurn</code>, <code>PerformedThisTurn</code></td><td>yes</td><td>Booleans, not counts; a comparison would not make them clearer.</td></tr>
-<tr><td>"Last turn" (Ingris Stingerquill reads noncombat damage last turn)</td><td><code>DealtNoncombatDamage { who, turn: HistoryTurn }</code> over <code>TurnState::histories(LastTurn)</code>; policy column <code>noncombat_damage_taken_last_turn</code></td><td>yes</td><td>The only last-turn reader, and the policy sees exactly the field it reads. A <code>turn</code> axis on <code>TurnHistory</code> waits for the second card (question 2).</td></tr>
-<tr><td>What the policy sees of this turn</td><td><code>player_turn_state</code> columns 8–21 and player columns 64/66</td><td>yes</td><td>Every <code>PlayerTurnHistory</code> count is a column, so folding readers changes no observation.</td></tr>
+<tr><td>"The number of cards drawn / permanents sacrificed / creatures died / life gained this turn"</td><td><code>EffectValue::TurnHistory { who, count: TurnCount }</code></td><td>yes</td><td>Every <code>PlayerTurnHistory</code> count now has a <code>TurnCount</code>; Obsessive Pursuit reads its counter amount through it.</td></tr>
+<tr><td>"If N or more X happened this turn"</td><td><code>Condition::Compare(TurnHistory, Ge, N)</code>, built by <code>this_turn_at_least</code></td><td>yes in the model</td><td>One representation; the retired variants are gone from statics, layers, resolution and descriptions. F9 and F10 are closed.</td></tr>
+<tr><td>The same threshold, as written in card files</td><td><code>this_turn_at_least</code> at 15 sites; raw <code>Condition::compare</code>/<code>Condition::Compare</code> at 4</td><td><strong>no</strong></td><td>Darklight Phoenix (the card the last review used as the example), Kiora of Salt and Sand, Sanguine Indulgence and Lunar Convocation (<code>Gt 0</code>) still build the comparison by hand. Same value, different source spelling, and the description table below only recognizes the <code>Ge</code> form (F12).</td></tr>
+<tr><td>The printed wording of a threshold ("if two or more creatures died this turn")</td><td><code>this_turn_at_least_text</code>: a table keyed by <code>(who, count, n)</code></td><td><strong>no</strong></td><td>One idea, three renderings. <code>(EachPlayer, CreaturesDied, 1)</code> reads "a creature died this turn"; <code>n = 2</code> falls through to "the number of creatures that died this turn ≥ 2", and a test pins that fallback for Darklight Phoenix. Drawn reads "at least N", the others "N or more". <strong>Biggest mismatch</strong> (F13).</td></tr>
+<tr><td>"Did a creature die this turn" in the observation</td><td><code>TurnState::creature_died_this_turn()</code>, derived from <code>history[*].creatures_died</code></td><td>yes</td><td>Derived state, no second record; feeds the existing observation flag only.</td></tr>
+<tr><td>"Cards drawn this turn minus one"</td><td><code>EffectValue::CardsDrawnMinus { subtract }</code></td><td>yes (decided)</td><td>Kept as the one arithmetic special (question 1 of the last review, settled in <code>scratch/questions.md</code>).</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: <code>TurnCount</code> covers six counts, and the rest keep per-field readers</h2>
+<h2>Biggest mismatch: threshold text is a table of cards, not a template of counts</h2>
 
-<p>Slice 11b's rule is "one value reads every per-player turn count". <code>TurnCount</code> stops at six:</p>
+<p>The constructor is generic over who and what was counted:</p>
+<lf-file path="managym/state/src/ability.rs" lines="745-755"></lf-file>
 
-<lf-file path="managym/state/src/ability.rs" lines="869-886"></lf-file>
+<p>The text for it is not. Each <code>(who, count, n)</code> a card happened to use got its own phrase; anything else
+falls back to the symbolic comparison:</p>
+<lf-file path="managym/src/agent/ability_description.rs" lines="586-613"></lf-file>
 
-<p>The counts it omits are still read through one variant each, and the threshold conditions read the
-record's fields directly rather than through <code>PlayerTurnHistory::count</code>:</p>
+<p>So Darklight Phoenix's "if two or more creatures died this turn" reaches the LLM and Academy as
+"the number of creatures that died this turn ≥ 2", and the directed test records that as intended:</p>
+<lf-file path="managym/src/agent/ability_description.rs" lines="2278-2283"></lf-file>
 
-<lf-file path="managym/src/flow/statics.rs" lines="1840-1850"></lf-file>
-
-<p>So the same rules question is written two ways inside this branch. Darklight Phoenix (FRA):</p>
-
-<lf-file path="managym/cards/src/fra.rs" lines="3664-3670"></lf-file>
-
-<p>and an FDN morbid card (the end-step counter on line 1006; four more FDN cards use the same variant):</p>
-
-<lf-file path="managym/cards/src/fdn.rs" lines="1004-1008"></lf-file>
-
-<p>The next "if three or more creatures died this turn" card has two shapes to choose from, the next
-"if you've drawn N cards" card has two, and only one of each is the comparison the slice introduced.</p>
+<p>The next "if you gained 3 or more life this turn" or "if an opponent discarded a card this turn" card has no phrase
+either; making it read as printed is an engine description edit, not a card-file edit. The information is all in
+<code>TurnCount</code>: each count has one subject relation and one verb phrase.</p>
 
 <lf-component name="before-after">
 <div slot="before">
-<pre><code>enum TurnCount { LifeGained, LifeLost, LoyaltyActivations,
-                 CardsDiscarded, CardsFromLibraryToGraveyard,
-                 CreaturesDied }
-Condition::CreatureDiedThisTurn
-Condition::CardsDrawnAtLeast { count }
-Condition::SacrificedThisTurnAtLeast { count }
-Condition::OpponentLostLifeThisTurnAtLeast { amount }
-EffectValue::PermanentsSacrificedThisTurn
-EffectValue::CardsDrawnMinus { subtract }</code></pre>
+<pre><code>match (who, count, n) {
+  (EachPlayer, CreaturesDied, 1) =&gt; "a creature died this turn",
+  (You, CardsDrawn, n) =&gt; "you have drawn at least {n} cards this turn",
+  (You, PermanentsSacrificed, n) =&gt; "you have sacrificed {n} or more permanents this turn",
+  (EachOpponent, LifeLost, n) =&gt; "an opponent lost {n} or more life this turn",
+  _ =&gt; return None,   // "the number of … ≥ n"
+}</code></pre>
 </div>
 <div slot="after">
-<pre><code>enum TurnCount { ..., CardsDrawn, PermanentsSacrificed }
-// "a creature died this turn"
-Condition::compare(TurnHistory { EachPlayer, CreaturesDied }, Ge, 1)
-// "you've drawn two or more cards this turn"
-Condition::compare(TurnHistory { You, CardsDrawn }, Ge, 2)
-// "you've sacrificed three or more permanents"
-Condition::compare(TurnHistory { You, PermanentsSacrificed }, Ge, 3)
-// "an opponent lost life this turn" (two players)
-Condition::compare(TurnHistory { EachOpponent, LifeLost }, Ge, 1)
-EffectValue::TurnHistory { You, PermanentsSacrificed }
-EffectValue::CardsDrawnMinus  // kept: question 1</code></pre>
+<pre><code>// one phrase per TurnCount, filled with who and n
+fn turn_count_clause(who, count, n) -&gt; String
+  CreaturesDied (EachPlayer): "{a creature | n or more creatures} died"
+  CardsDrawn:           "{who} {has|have} drawn {n} or more cards"
+  PermanentsSacrificed: "{who} … sacrificed {n} or more permanents"
+  LifeLost / LifeGained: "{who} lost/gained {n} or more life"
+  CardsDiscarded, CardsFromLibraryToGraveyard,
+  LoyaltyActivations:   likewise
++ " this turn"
+// Gt k on integers is rendered as Ge k+1</code></pre>
 </div>
 </lf-component>
 
-<p><strong>What must survive.</strong> Every card's behaviour and description text. The policy columns
-are untouched (each count is already a column). <code>TurnState::creature_died_this_turn</code> also feeds the <code>creature_died_this_turn</code> observation flag, so it stays. The retired names need <code>token_renames.rs</code> entries, as the
-three <code>EffectValue</code> retirements in <code>dff6e1f25</code> had; that slice's pinned pilot passed
-unchanged, and this fold should be checked the same way.</p>
-<p><strong>Counterexample.</strong> <code>OpponentLostLifeThisTurnAtLeast</code> means "any <em>one</em>
-opponent lost N"; <code>TurnHistory { EachOpponent, .. }</code> sums opponents. They agree only with two
-players, which is what the engine plays (the condition already reads <code>1 - controller</code>). Fold it with
-the two-player note, or keep it if multiplayer is on the horizon (question 3).</p>
-<p><strong>Cost.</strong> Two <code>TurnCount</code> variants, four <code>Condition</code> and one
-<code>EffectValue</code> variant deleted with their description, layer read-set and evaluation arms, about
-fifteen card call sites (fdn ×5, tla ×5, mkm, zen, mid, fra), token renames and a pinned-pilot check. No
-serialized game state or observation changes.</p>
+<p><strong>What must survive.</strong> Rules behaviour and learning tokens: descriptions feed LLM text and Academy labels
+only, so no token, column or pinned-pilot input moves. Wording that changes on purpose: "at least 2 cards" becomes
+"2 or more cards" (the printed Oracle form), and Darklight Phoenix and the four raw sites read as printed.
+<strong>Counterexample.</strong> <code>EachOpponent</code> is a sum; "an opponent lost N" equals it only with two players,
+which is the engine's game (recorded on the constructor). <code>who = TargetClause(0)</code> (Mill-style readers) has no
+"if" phrasing on any card and keeps the symbolic fallback. <strong>Cost.</strong> One template function replacing the
+table, the test rewritten as one case per <code>TurnCount</code>, and an Academy fixture refresh if any recorded label
+contains this text.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f9" title="F9. Finish TurnCount: every turn-history count and threshold reads through TurnHistory" recommendation="Fix here">
-<p>This work: it is Slice 11b's own rule, left unapplied on surfaces cards still reach, and Lyra
-(<code>fra.rs:4520</code>) was written in this branch on the old form. Targets:
-<code>TurnCount</code> and <code>PlayerTurnHistory::count</code> (<code>managym/state/src/ability.rs:872</code>,
-<code>managym/src/flow/turn.rs:197</code>); delete <code>Condition::{CreatureDiedThisTurn, CardsDrawnAtLeast,
-SacrificedThisTurnAtLeast, OpponentLostLifeThisTurnAtLeast}</code> and
-<code>EffectValue::PermanentsSacrificedThisTurn</code> from <code>ability.rs</code>,
-<code>flow/statics.rs:1758-1850</code>, <code>flow/resolution.rs:528</code>, <code>flow/layers.rs:484-549</code>
-and <code>agent/ability_description.rs</code>; add token renames. Narrowest reproduction: the existing
-directed tests for Lyra, Darklight Phoenix, an FDN morbid card, Bloodchief Ascension (zen) and the TLA
-sacrifice cards must pass unchanged, with descriptions identical.</p>
+<lf-component name="decision" id="f12" title="F12. Four card sites still build turn-history thresholds by hand" recommendation="Fix here">
+<p>Nit, card-file only. Convert to <code>Condition::this_turn_at_least</code>:
+<code>managym/cards/src/fra.rs:3668</code> (Darklight Phoenix, <code>EachPlayer, CreaturesDied, 2</code>),
+<code>fra.rs:1999</code> (Kiora of Salt and Sand, <code>You, LoyaltyActivations, 1</code>),
+<code>managym/cards/src/m21.rs:119</code> (Sanguine Indulgence, <code>You, LifeGained, 3</code>) and
+<code>managym/cards/src/blb.rs:58</code> (Lunar Convocation's <code>you_did</code>: <code>Gt 0</code> becomes
+<code>at_least 1</code>). Identical <code>Condition</code> values except Lunar Convocation's operator; its existing directed
+tests must pass unchanged. Grep check: no <code>Condition::compare(EffectValue::TurnHistory</code> left in card files.</p>
 </lf-component>
 
-<lf-component name="decision" id="f10" title="F10. is_resolution_only treats EachPlayer differently for TurnHistory and LifeTotal" recommendation="Fix here">
-<p>Nit, same slice. <code>TurnHistory</code> counts <code>EachPlayer</code> as readable outside a resolution;
-<code>LifeTotal</code> and <code>LifeAboveStarting</code> still do not, though neither needs a frame for it
-(<code>managym/state/src/ability.rs</code>, <code>EffectValue::is_resolution_only</code>). Give the three one
-arm.</p>
-</lf-component>
-
-<lf-component name="decision" id="f11" title="F11. A discard shuffled into a library is marked visible" recommendation="Drop">
-<p>Carried open check: <code>CardMoved.visible</code> is set for a discard replaced into a library
-(<code>flow/zones.rs</code> near 1106); CR 701.9c leaves such a card's characteristics undefined unless
-revealed. No card in the engine both discards into a library and triggers on the discarded card's
-characteristics. Revisit when one does.</p>
+<lf-component name="decision" id="f13" title="F13. Derive threshold text from TurnCount instead of a per-card table" recommendation="Fix here">
+<p>This work: Slice 12's own rule ("one way to say N or more X this turn") stops at the text surface, and a test pins
+the fallback for a card this branch fixed. Target: replace <code>this_turn_at_least_text</code>
+(<code>managym/src/agent/ability_description.rs:588</code>) with one clause per <code>TurnCount</code> filled from
+<code>player_description(who)</code> and <code>n</code>, singular at <code>n = 1</code> where the printed card says
+"a creature"/"a card"; render <code>Gt k</code> as <code>Ge k+1</code>. Rewrite
+<code>this_turn_thresholds_keep_their_printed_wording</code> to cover every <code>TurnCount</code> and Darklight Phoenix's
+printed clause. Narrowest reproduction: <code>condition_text("permanent", &amp;this_turn_at_least(EachPlayer, CreaturesDied, 2))</code>
+must equal "two or more creatures died this turn" or "2 or more creatures died this turn" (question 1). Then refresh
+Academy fixtures if a recorded label moved.</p>
 </lf-component>
 
 <h2>Composability: the next turn-history cards</h2>
 <ul>
-<li>"Life you gained / lost this turn", "cards you discarded this turn", "creatures that died": card-file edits today.</li>
-<li>"If three or more creatures died this turn", "if you've drawn your third card this turn", "if you've sacrificed two or more permanents": card-file edits today, but each has two spellings until F9.</li>
-<li>"Spells you've cast this turn" and "mana spent to cast spells": not on <code>PlayerTurnHistory</code>'s count path (<code>SpellsCastThisTurn</code> reads recorded casts; <code>mana_spent_casting</code> has no rules reader). Outside F9.</li>
-<li>"If an opponent was dealt damage last turn" or "if you gained life last turn": needs <code>turn</code> on <code>TurnHistory</code> and the previous turn's counts in the observation (question 2).</li>
+<li>"If you've drawn / sacrificed / discarded / gained N this turn", "if N or more creatures died", "if an opponent lost life": card-file edits for the rules today; read as printed only after F13.</li>
+<li>"Spells cast this turn" and "mana spent to cast spells" stay off <code>TurnCount</code> (recorded casts and expend have their own readers); unchanged from the last review.</li>
+<li>"Last turn" readers still wait on a <code>turn</code> axis for <code>TurnHistory</code> when a second card needs one (plan, Review findings settled).</li>
 </ul>
 
 <h2>Prior art</h2>
-<p>phase-rs applies every ledger write through one typed edit, which Slice 11b adopted as
-<code>turn_history_mut</code>. Forge reads these thresholds through one generic count property compared to
-a number (an SVar such as <code>Count$YouDrewThisTurn</code> checked against a number), the
-shape F9 finishes. Nothing further to adopt.</p>
+<p>Forge writes these as a count property compared with a number and renders the card's own Oracle text, so it has no
+derived wording; XMage's watcher-backed conditions each carry a hand-written <code>toString</code>, which is the
+per-card table F13 removes. phase-rs generates condition text from the typed condition. managym derives text for the
+LLM, so the phase-rs shape (template from the type) fits. Nothing else to adopt.</p>
 
 <h2>Workspace checks</h2>
-<p>Not rerun here: host load was ~115 on 16 cores. Slice 11b recorded the debug <code>fra::</code>,
-<code>observability::</code>, <code>tla::</code>, <code>fdn::</code> and engine history/hash runs, the pinned
-pilot (unchanged), <code>public_api.py check</code>, record and effect vocabulary and the Academy fixture
-refresh at <code>dff6e1f25</code>/<code>65519e365</code>.</p>
+<p>Not rerun in this review (no venv in this checkout; host load 10–20). Slice 12 recorded debug <code>fra</code>,
+<code>fdn</code>, <code>tla</code>, <code>observability</code>, <code>mkm</code>/<code>mid</code>/<code>zen</code> and
+engine description/statics runs. Still owed, per the plan: extension rebuild, <code>tests/model/test_pinned_pilot.py</code>
+(ten retired tokens on Lyra, the morbid cards and the sacrifice cards), record and effect vocabulary,
+<code>scripts/public_api.py check</code>, and the Academy fixture refresh, which F13 would also move. <code>cargo fmt --check</code>
+over the workspace passes.</p>
 
 <h2>Questions</h2>
 <ol>
-<li><code>CardsDrawnMinus { subtract }</code> ("cards drawn this turn minus one"): keep it as the one arithmetic special (recommended), or add a generic offset value (<code>Sum</code>/<code>Offset</code>) and fold it too?</li>
-<li>When a second card reads last turn: put <code>turn: HistoryTurn</code> on <code>TurnHistory</code> and expose (a) the whole previous <code>PlayerTurnHistory</code> to the policy, or (b) only the fields a card reads?</li>
-<li>F9: fold <code>OpponentLostLifeThisTurnAtLeast</code> into the summed comparison under the two-player engine (recommended), or keep "any one opponent" as its own variant?</li>
+<li>F13 numerals: spell small thresholds as words ("two or more creatures", matching Oracle text) or keep digits ("2 or more") as the rest of the descriptions do? Recommended: digits, matching every other generated description.</li>
+<li>F12 and F13 are small enough to land as one realign slice before <code>compress</code>; or drop F13 and accept the symbolic fallback for uncommon thresholds? Recommended: fix, since the LLM reads this text as the card's rules.</li>
 </ol>
