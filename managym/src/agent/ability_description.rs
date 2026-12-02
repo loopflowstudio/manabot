@@ -603,33 +603,85 @@ fn ordinal(n: u32) -> String {
     }
 }
 
-/// The printed phrasing of a this-turn count threshold ("a creature died
-/// this turn"), where the card wording has one.
+/// A this-turn count threshold in printed form ("2 or more creatures died
+/// this turn"): one clause per `TurnCount`, with an integer `> k` read as
+/// `>= k + 1`. Thresholds that always hold, and readers without a plain
+/// subject (a chosen target), keep the symbolic comparison.
 fn this_turn_at_least_text(
     left: &EffectValue,
     op: CompareOp,
     right: &EffectValue,
 ) -> Option<String> {
-    let (EffectValue::TurnHistory { who, count }, CompareOp::Ge, EffectValue::Fixed(n)) =
-        (left, op, right)
-    else {
+    let (EffectValue::TurnHistory { who, count }, EffectValue::Fixed(k)) = (left, right) else {
         return None;
     };
-    Some(match (who, count, n) {
-        (PlayerSelector::EachPlayer, TurnCount::CreaturesDied, 1) => {
-            "a creature died this turn".into()
-        }
-        (PlayerSelector::You, TurnCount::CardsDrawn, n) => {
-            format!("you have drawn at least {n} cards this turn")
-        }
-        (PlayerSelector::You, TurnCount::PermanentsSacrificed, n) => {
-            format!("you have sacrificed {n} or more permanents this turn")
-        }
-        (PlayerSelector::EachOpponent, TurnCount::LifeLost, n) => {
-            format!("an opponent lost {n} or more life this turn")
-        }
+    let n = match op {
+        CompareOp::Ge => *k,
+        CompareOp::Gt => k.checked_add(1)?,
         _ => return None,
-    })
+    };
+    if n < 1 {
+        return None;
+    }
+    let subject = match who {
+        PlayerSelector::You => "you",
+        PlayerSelector::EachOpponent => "an opponent",
+        PlayerSelector::EachPlayer => "players",
+        PlayerSelector::TriggeringPlayer => "that player",
+        _ => return None,
+    };
+    // "a creature" at one, "2 or more creatures" above.
+    let amount = |one: &str, many: &str| {
+        if n == 1 {
+            one.to_string()
+        } else {
+            format!("{n} or more {many}")
+        }
+    };
+    // "life" at one, "2 or more life" above.
+    let life = if n == 1 {
+        "life".to_string()
+    } else {
+        format!("{n} or more life")
+    };
+    let clause = match count {
+        TurnCount::LifeGained => format!("{subject} gained {life}"),
+        TurnCount::LifeLost => format!("{subject} lost {life}"),
+        TurnCount::LoyaltyActivations => format!(
+            "{subject} activated {}",
+            amount("a loyalty ability", "loyalty abilities")
+        ),
+        TurnCount::CardsDiscarded => {
+            format!("{subject} discarded {}", amount("a card", "cards"))
+        }
+        TurnCount::CardsDrawn => format!("{subject} drew {}", amount("a card", "cards")),
+        TurnCount::PermanentsSacrificed => format!(
+            "{subject} sacrificed {}",
+            amount("a permanent", "permanents")
+        ),
+        TurnCount::CreaturesDied => {
+            let creatures = amount("a creature", "creatures");
+            match who {
+                PlayerSelector::EachPlayer => format!("{creatures} died"),
+                _ => format!("{creatures} {subject} controlled died"),
+            }
+        }
+        TurnCount::CardsFromLibraryToGraveyard => {
+            let cards = if n == 1 {
+                "a card was".to_string()
+            } else {
+                format!("{n} or more cards were")
+            };
+            let route = match who {
+                PlayerSelector::You => "your graveyard from your library",
+                PlayerSelector::EachPlayer => "graveyards from libraries",
+                PlayerSelector::EachOpponent => "an opponent's graveyard from their library",
+                _ => "that player's graveyard from their library",
+            };
+            format!("{cards} put into {route}")
+        }
+    };
+    Some(format!("{clause} this turn"))
 }
 
 pub(crate) fn condition_text(noun: &'static str, condition: &Condition) -> String {
@@ -2434,6 +2486,36 @@ mod tests {
     fn this_turn_thresholds_keep_their_printed_wording() {
         let cases = [
             (
+                PlayerSelector::You,
+                TurnCount::LifeGained,
+                3,
+                "you gained 3 or more life this turn",
+            ),
+            (
+                PlayerSelector::EachOpponent,
+                TurnCount::LifeLost,
+                2,
+                "an opponent lost 2 or more life this turn",
+            ),
+            (
+                PlayerSelector::You,
+                TurnCount::LoyaltyActivations,
+                1,
+                "you activated a loyalty ability this turn",
+            ),
+            (
+                PlayerSelector::You,
+                TurnCount::CardsDiscarded,
+                1,
+                "you discarded a card this turn",
+            ),
+            (
+                PlayerSelector::You,
+                TurnCount::CardsFromLibraryToGraveyard,
+                2,
+                "2 or more cards were put into your graveyard from your library this turn",
+            ),
+            (
                 PlayerSelector::EachPlayer,
                 TurnCount::CreaturesDied,
                 1,
@@ -2443,31 +2525,44 @@ mod tests {
                 PlayerSelector::You,
                 TurnCount::CardsDrawn,
                 2,
-                "you have drawn at least 2 cards this turn",
+                "you drew 2 or more cards this turn",
             ),
             (
                 PlayerSelector::You,
                 TurnCount::PermanentsSacrificed,
                 3,
-                "you have sacrificed 3 or more permanents this turn",
+                "you sacrificed 3 or more permanents this turn",
             ),
-            (
-                PlayerSelector::EachOpponent,
-                TurnCount::LifeLost,
-                2,
-                "an opponent lost 2 or more life this turn",
-            ),
+            // Darklight Phoenix.
             (
                 PlayerSelector::EachPlayer,
                 TurnCount::CreaturesDied,
                 2,
-                "the number of creatures that died this turn ≥ 2",
+                "2 or more creatures died this turn",
+            ),
+            (
+                PlayerSelector::TargetClause(0),
+                TurnCount::CardsDrawn,
+                2,
+                "the number of cards drawn this turn by target player ≥ 2",
             ),
         ];
         for (who, count, at_least, text) in cases {
             let condition = Condition::this_turn_at_least(who, count, at_least);
             assert_eq!(condition_text("permanent", &condition), text);
         }
+        let gained_any = Condition::Compare {
+            left: Box::new(EffectValue::TurnHistory {
+                who: PlayerSelector::You,
+                count: TurnCount::LifeGained,
+            }),
+            op: CompareOp::Gt,
+            right: Box::new(EffectValue::Fixed(0)),
+        };
+        assert_eq!(
+            condition_text("permanent", &gained_any),
+            "you gained life this turn"
+        );
         assert_eq!(
             value_description(
                 TriggerText::symbolic("permanent"),

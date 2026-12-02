@@ -2,8 +2,8 @@
 use managym_state::effect::Modification;
 use managym_state::{
     ability::{
-        Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
-        TargetSpec, TriggerCondition, TurnCount, TurnStep,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
+        TriggerCondition, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
@@ -55,14 +55,7 @@ fn bakersbane_duo() -> CardDefinition {
 }
 
 fn lunar_convocation() -> CardDefinition {
-    let you_did = |count| Condition::Compare {
-        left: Box::new(EffectValue::TurnHistory {
-            who: PlayerSelector::You,
-            count,
-        }),
-        op: CompareOp::Gt,
-        right: Box::new(EffectValue::Fixed(0)),
-    };
+    let you_did = |count| Condition::this_turn_at_least(PlayerSelector::You, count, 1);
     let gained = || you_did(TurnCount::LifeGained);
     let end_step = |condition, effect| Ability::Triggered {
         condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),

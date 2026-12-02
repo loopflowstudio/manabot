@@ -1991,12 +1991,9 @@ fn kiora_of_salt_and_sand() -> CardDefinition {
                     TriggerSubject::you_control(CardPredicate::creature()),
                     Per::Batch,
                 ),
-                intervening_if: Some(Condition::compare(
-                    EffectValue::TurnHistory {
-                        who: PlayerSelector::You,
-                        count: TurnCount::LoyaltyActivations,
-                    },
-                    CompareOp::Ge,
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::LoyaltyActivations,
                     1,
                 )),
                 effects: vec![
@@ -3660,7 +3657,7 @@ fn darklight_phoenix() -> CardDefinition {
                 condition: TriggerCondition::InGraveyard {
                     condition: Box::new(TriggerCondition::beginning_of(TurnStep::Combat, Actor::You)),
                 },
-                intervening_if: Some(Condition::compare(EffectValue::TurnHistory { who: PlayerSelector::EachPlayer, count: TurnCount::CreaturesDied }, CompareOp::Ge, 2)),
+                intervening_if: Some(Condition::this_turn_at_least(PlayerSelector::EachPlayer, TurnCount::CreaturesDied, 2)),
                 effects: vec![Effect::put_onto_battlefield(ObjectSelector::This, false)],
             }],
             text_box: "Flying, haste\nAt the beginning of combat on your turn, if two or more creatures died this turn, return this card from your graveyard to the battlefield.".into(),
