@@ -283,28 +283,39 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
         if not compatible:
             omitted.append(f"{run.experiment}/{run.run}")
 
-    include = tuple(
-        Include(
-            experiment=experiment,
-            jobs=tuple(sorted(jobs)),
-            tournaments=tuple(sorted(tournaments_by_experiment[experiment])),
+    # Etude resolves tournaments by name across included experiments.
+    include: list[Include] = []
+    selected_tournaments: set[str] = set()
+    collisions: list[str] = []
+    for experiment, jobs in jobs_by_experiment.items():
+        tournaments = tournaments_by_experiment[experiment]
+        collisions.extend(
+            f"{experiment}/{name}"
+            for name in sorted(tournaments & selected_tournaments)
         )
-        for experiment, jobs in jobs_by_experiment.items()
-    )
+        include.append(
+            Include(
+                experiment=experiment,
+                jobs=tuple(sorted(jobs)),
+                tournaments=tuple(sorted(tournaments - selected_tournaments)),
+            )
+        )
+        selected_tournaments.update(tournaments)
     heuristic_title = "Score against the heuristic"
-    if any(item.tournaments for item in include):
+    if selected_tournaments:
         heuristic_title += " (source-tournament context, all scored seeds)"
     if omitted:
         heuristic_title += (
             f" (no {HEURISTIC_VERSION} evaluation for {', '.join(omitted)})"
         )
+    if collisions:
+        heuristic_title += f" (duplicate tournament names omit {', '.join(collisions)})"
     heuristic = (
         Matches(tag=family_tag(version, preset, name, "heuristic")),
         *(
             Matches(tournament=tournament)
-            for tournament in dict.fromkeys(
-                name for item in include for name in item.tournaments
-            )
+            for item in include
+            for tournament in item.tournaments
         ),
     )
 
@@ -330,7 +341,7 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
                 matches=Matches(tag=family_tag(version, preset, name, "anchors")),
             ),
         ),
-        include=include,
+        include=tuple(include),
         perf=PERF,
         ml=ML,
     )

@@ -274,10 +274,10 @@ a baseline that matches the candidate's other settings and workload. The
 `tla-v2` recipe raised `max_facts` from 512 to 2,048 after its frozen controls
 trained.
 
-The evaluation environment fingerprints the deal worker, the shared
-pairing and batch play modules, and the pool and deck helpers. Report edits
-leave that identity stable. Moving the worker changed the fingerprint once.
-Extend scored trials from their recorded revision.
+The evaluation environment fingerprints the deal worker, vector arena,
+scoring code, native rules sources, loaded card catalog, and pool snapshot.
+Report edits leave that identity stable. Extend scored trials from their
+recorded revision.
 [Deal worker](../manabot/eval/tla_trophy_deals.py) · [Pool and deck helpers](../manabot/recipes/tla_trophy_pools.py)
 
 ### Running a trial
@@ -430,9 +430,12 @@ runs (`ControlRun.experiment` / `ControlRun.run`). The heuristic panel adds
 source-tournament context from the experiments and tournaments that scored a
 control against the current heuristic. It draws all scored seeds in the selected
 tournaments, including any seed outside the frozen cohort. The panel names
-controls without compatible evaluation records. The `tla-v2` `MEDIUM` controls
-were scored against `native-v4`. The shared `LARGE` control and the `tla-v1`
-`MEDIUM` controls were scored against `native-v3`.
+controls without compatible evaluation records. When two selected experiments
+share a tournament name, the first declared source supplies the curve for that
+tournament. The chart title lists each omitted experiment and tournament.
+The `tla-v2` `MEDIUM` controls were scored against `native-v4`. The shared
+`LARGE` control and the `tla-v1` `MEDIUM` controls were scored against
+`native-v3`.
 
 Each trial file declares one preset, and `control_report` draws one preset.
 To follow a `MEDIUM` screen through `u2000`, branch from the revision that

@@ -1041,6 +1041,8 @@ record for that schedule.
 When an offline fixture writes a tournament for another experiment's report
 to include, pass its name as `evaluating(..., run=tournament.name)`. Etude
 0.5.1 recognizes a plain tournament name or the launcher's hyphenated suffix.
+It resolves included tournaments by name across experiments. A report that
+selects the same name from several sources should name the omitted sources.
 
 Each worker owns checkpoint loading and residency through
 `manabot.eval.agents.PolicyCache` (`resident_policies()` for

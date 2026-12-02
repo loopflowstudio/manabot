@@ -276,31 +276,57 @@ def test_trial_uses_its_comparison_for_evaluations_and_report(
 def test_evaluation_environment_hashes_playing_code(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    run = candidate(cohort(COMPARISON).medium[0])
+    state = trial_state(candidate(cohort(COMPARISON).medium[0], end=100))
 
-    def environment_identity() -> str:
-        first = tla_control.control_evaluations(
-            trial_state(run), name=NAME, preset=MEDIUM, version=COMPARISON
+    def scorer_identity() -> tuple[str, str]:
+        heuristic = tla_control.control_evaluations(
+            state, name=NAME, preset=MEDIUM, version=COMPARISON
         )[0]
-        assert isinstance(first.tournament, Benchmark)
-        return first.tournament.environment.identity
+        assert isinstance(heuristic.tournament, Benchmark)
+        match = schedule(heuristic, state).schedule()[0].match
+        return heuristic.tournament.environment.identity, match.key
 
-    original = environment_identity()
+    environment, match_key = scorer_identity()
     read_bytes = Path.read_bytes
-    changed_source = Path(tla_trophy_cohort.__file__)
+    changed_source: Path
 
     def changed_bytes(path: Path) -> bytes:
         original = read_bytes(path)
         return original + b"\n# Edited source\n" if path == changed_source else original
 
     monkeypatch.setattr(Path, "read_bytes", changed_bytes)
-    assert environment_identity() == original
-    changed_source = Path(tla_control.__file__)
-    assert environment_identity() == original
-    changed_source = Path(tla_trophy_pools.__file__)
-    assert environment_identity() != original
-    changed_source = Path(tla_trophy_deals.__file__)
-    assert environment_identity() != original
+    root = tla_trophy_pools.ROOT
+    for source in (
+        "manabot/recipes/tla_trophy_cohort.py",
+        "manabot/eval/tla_control.py",
+    ):
+        changed_source = root / source
+        assert scorer_identity() == (environment, match_key), source
+    for source in (
+        "manabot/recipes/tla_trophy_pools.py",
+        "manabot/eval/tla_trophy_deals.py",
+        "manabot/eval/vector.py",
+        "manabot/eval/match.py",
+        "managym/src/flow/game.rs",
+        "managym/state/src/lib.rs",
+    ):
+        changed_source = root / source
+        changed_environment, changed_key = scorer_identity()
+        assert changed_environment != environment, source
+        assert changed_key == match_key, source
+
+
+def test_evaluation_environment_binds_the_loaded_catalog(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    corpus = tla_trophy_pools.corpus_input()
+    original = tla_trophy_deals.trophy_environment(corpus.sha256)
+    monkeypatch.setattr(
+        tla_trophy_deals.managym, "world_identity", lambda: {"card_digest": "0" * 64}
+    )
+    changed = tla_trophy_deals.trophy_environment(corpus.sha256)
+    assert changed.files == original.files
+    assert changed.identity != original.identity
 
 
 def test_equal_time_claims_shared_matches_before_equal_updates() -> None:
@@ -975,13 +1001,17 @@ def test_medium_report_keeps_played_comparisons_when_fresh_large_starts(
     trial_page(trial_records, coverage)
 
 
-def test_heuristic_context_draws_extra_seed_from_selected_source_tournament(
-    trial_records: Path,
+@pytest.mark.parametrize("select_other_source", [False, True])
+def test_heuristic_context_draws_extra_seed_and_names_colliding_source(
+    trial_records: Path, monkeypatch: pytest.MonkeyPatch, select_other_source: bool
 ) -> None:
-    first, second = cohort(COMPARISON).medium
+    selected = cohort(COMPARISON)
+    first, second = selected.medium
     (evaluation,) = first.heuristic_evaluations
     tournament = evaluation.tournaments[0]
     source_job = first.run.split("@", 1)[0]
+    other_experiment = "other-screen"
+    other_seed = 40904
 
     def store_context(experiment: str, seeds: tuple[int, ...]) -> None:
         for seed in seeds:
@@ -1004,7 +1034,21 @@ def test_heuristic_context_draws_extra_seed_from_selected_source_tournament(
         store_results(trial_records, state, [job])
 
     store_context(first.experiment, (first.seed, second.seed, 40903))
-    store_context("other-screen", (40904,))
+    store_context(other_experiment, (other_seed,))
+    controls = selected.medium
+    if select_other_source:
+        other = replace(
+            second,
+            experiment=other_experiment,
+            run=f"{source_job}@{other_seed}",
+            seed=other_seed,
+            heuristic_evaluations=(
+                HeuristicEvaluation(HEURISTIC_VERSION, (tournament,)),
+            ),
+        )
+        controls = (first, other)
+        selected = replace(selected, medium=controls)
+        monkeypatch.setitem(tla_trophy_cohort.COHORTS, COMPARISON, selected)
     record_candidate(trial_records, candidate(first), MEDIUM, (100, 400))
     state = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
     jobs = tla_trial_template.eval_jobs(state)
@@ -1013,12 +1057,18 @@ def test_heuristic_context_draws_extra_seed_from_selected_source_tournament(
             called.match.players[1].key
             for job in family_jobs(jobs, family)
             for called in schedule(job, state).schedule()
-        } == {
-            run.player(update).key for run in (first, second) for update in (100, 400)
-        }
+        } == {run.player(update).key for run in controls for update in (100, 400)}
     page = trial_page(trial_records, store_results(trial_records, state, jobs))
 
-    assert "source-tournament context, all scored seeds" in page.report.evals[0].title
+    title = page.report.evals[0].title
+    assert "source-tournament context, all scored seeds" in title
+    assert (
+        f"duplicate tournament names omit {other_experiment}/{tournament}" in title
+    ) == (select_other_source)
+    if select_other_source:
+        assert page.report.include[1] == Include(
+            experiment=other_experiment, jobs=(source_job,)
+        )
     selection = page.panel_selections[0].selection
     assert selection is not None
     (heuristic,) = (
