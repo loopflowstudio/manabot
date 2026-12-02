@@ -42,22 +42,11 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin comparison literal, teacher, ledger citations) · 3 `d1ff3452a` (helpers require a comparison) · 4 `c1b384bbd` (split ledger tables; three-control fixture under `tla-v3`).
 
-## Concept review 8bcf86c67 (of `a4fbd0bbe`)
+The latest concept review (`8bcf86c67`) confirmed passes 5–16 (`3eb8b9049` … `b33fb2971`). Pass 17 (`10112a79d`) resolves its remaining findings by reading seeds from the declared training job and keeping the frozen control run as row identity through continuation.
 
-Settled: passes 5–16 (`3eb8b9049` … `b33fb2971`; pass 16 put every `preset.seeds` seed in the readout with a `missing` reason). The review confirms recipe, comparison, teacher, equal-time qualification, held-out resolver, complete-deal scoring with supplying-run receipts and archived trial recovery. Its three File Task findings (batch-callback environment, experiment-scoped learner lines, MTG-629 saved defaults) are already under Deferred.
+## Next decision
 
-Two Fix here findings, both on `endpoint_results()` / `EndpointResult` in `manabot/eval/tla_control.py`. Both break the documented verification workflow (`docs/experiments.md#promotion-top-up-and-pruning` trains the rc on 3 `MEDIUM` seeds via `training_job(..., seeds=...)` and tops up to 3–5):
-
-- **Coverage follows `preset.seeds`, not the declared job.** Review probe: job declared 40901/40902/40903; all eight equal-update deals for 40903 delivered with four valid legs; both families returned only 40901 and 40902. A declaration omitting a default seed would also get a spurious "missing training" row.
-- **Row control identity moves.** `EndpointResult.control` is a `CheckpointPlayer`; a missing equal-time row uses the final pin (u400), and once eligible the same seed/control shows u300 or u250. The documented recovery listing prints `pair.control.name`, so the row appears to change control.
-
-## Pass 17 (next, last eval-infra pass)
-
-Delivers: `endpoint_results()` takes the trial's declared `TrainingJob` (its launch name and effective seeds) as the expected roster; the preset still supplies budget and checkpoint grid. `EndpointResult` carries the frozen control run as row identity plus an optional selected `CheckpointPlayer` set only when an endpoint selects a pin. Update callers (template, `docs/experiments.md` recovery listing and endpoint-results paragraph, ledger notes if they cite `preset.seeds`).
-
-Tests (both families, `tests/eval/test_tla_control.py`): a completed nondefault seed (40903) scores; a declared seed with no training line gets a `missing` row; a default seed the declaration omits (40902) has no row; an equal-time continuation whose eligible pins differ from final pins keeps the same control identity across the transition.
-
-Teaches: whether the readout now matches the verification workflow end to end. After pass 17, remaining evaluation-infrastructure findings go to Deferred; the next decision is the final release check (acceptance command, PR #697 body per `## Publish`).
+Review the release against the acceptance command and the PR #697 body per `## Publish`. Record any further evaluation-infrastructure findings under Deferred. CI runs the full acceptance suite.
 
 ## Source of truth
 
@@ -107,6 +96,8 @@ Results: pass 1 (`a16ff8458`) ran the full acceptance command (153 passed, one M
 Pass 15 (`152d4f27e`): 62 focused tests passed. A three-leg timeout stays inspectable and contributes no score; replaying the exact key from a fresh run supplies the complete deal; a cross-family fixture uses the latest delivery's receipt. DuckDB selected 640 endpoint deliveries from 12,800 synthetic matches in 45 ms. Standing identity `e56d32a8804110a6d7b3ad048556b053155a24fc438cd6c98c1dc44ac5ee9501`; throughput source digest `449a4a45…3328ce`, identity `e3221faa…705c47`.
 
 Pass 16 (`b33fb2971`): 45 tests passed in `tests/eval/test_tla_control.py`. Ruff lint and format checks, `git diff --check` and `etude check experiments/tla_trial_template.py` passed. The standing environment identity was `e56d32a8…5ee9501`. Full acceptance goes to CI.
+
+Pass 17 (`10112a79d`): eight endpoint readout tests passed, including complete deliveries for seed 40903 in both families, missing and omitted seeds, and equal-time rows that acquire u250 pins after continuation. The recovery listing ran against an empty local store. Ruff, `git diff --check` and `etude check experiments/tla_trial_template.py` passed. The standing environment identity remains `e56d32a8…5ee9501`.
 
 ## Done when
 
