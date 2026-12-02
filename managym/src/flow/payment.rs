@@ -599,6 +599,9 @@ impl Game {
         if payment.waterbend || payment.waterbends() {
             self.record_bending(payment.player, crate::flow::turn::Bending::Water);
         }
+        if !matches!(frame.completion, FrameCompletion::TurnFaceUp(_)) {
+            self.record_public_resolution_payment(payment.player, &payment.receipt);
+        }
         frame.prepend_effects(payment.if_paid.into_iter());
         self.run_frame(frame);
     }

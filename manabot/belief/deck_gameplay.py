@@ -28,7 +28,8 @@ from managym.recording import GameInputs, GameRecord
 BOARD_SCALAR_DIM = 20
 MAX_GAMEPLAY_EVENTS = 64
 
-# Canonical viewer-visible public commitment kinds (index 0 is padding).
+# Stable event indices for saved models. Index 0 is padding and the pass
+# index is reserved because the action reader cannot see automatic passes.
 EVENT_KINDS: tuple[str, ...] = (
     "pad",
     "play_land",
@@ -46,7 +47,6 @@ NUM_EVENT_KINDS = len(EVENT_KINDS)
 _PUBLIC_ACTION_MAP: dict[int, str] = {
     int(ActionEnum.PRIORITY_PLAY_LAND): "play_land",
     int(ActionEnum.PRIORITY_CAST_SPELL): "cast_spell",
-    int(ActionEnum.PRIORITY_PASS_PRIORITY): "pass_priority",
     int(ActionEnum.PRIORITY_ACTIVATE_ABILITY): "activate_ability",
     int(ActionEnum.DECLARE_ATTACKER): "declare_attacker",
     int(ActionEnum.DECLARE_BLOCKER): "declare_blocker",
@@ -225,20 +225,14 @@ def extract_board_features(
 
 
 def _public_card_from_action(
-    obs: managym.Observation, action_index: int, kind: str
+    obs: managym.Observation, action: managym.Action
 ) -> str | None:
-    """Resolve the publicly visible card name committed by `action_index`.
+    """Resolve the publicly visible card name committed by the action.
 
     Only called for actions whose card identity becomes public upon commitment
     (playing a land, casting a spell, activating/attacking/blocking with a
     face-up permanent). Never inspects unchosen offers.
     """
-    if kind == "pass_priority":
-        return None
-    actions = obs.action_space.actions
-    if not 0 <= action_index < len(actions):
-        return None
-    action = actions[action_index]
     focus = getattr(action, "focus", ())
     if not focus:
         return None
@@ -286,12 +280,12 @@ class PublicEventLog:
         actions = obs.action_space.actions
         if not 0 <= action_index < len(actions):
             return
-        act_type = int(actions[action_index].action_type)
-        kind_name = _PUBLIC_ACTION_MAP.get(act_type)
+        action = actions[action_index]
+        kind_name = _PUBLIC_ACTION_MAP.get(int(action.action_type))
         if kind_name is None:
             return
         acting = int(obs.agent.player_index)
-        card_name = _public_card_from_action(obs, action_index, kind_name)
+        card_name = _public_card_from_action(obs, action)
         card_idx = self.name_to_idx.get(card_name, -1) if card_name is not None else -1
         _, agent_untapped, _, _ = _count_permanents(obs.agent_permanents)
         _, opp_untapped, _, _ = _count_permanents(obs.opponent_permanents)

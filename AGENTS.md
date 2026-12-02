@@ -446,6 +446,9 @@ change already touches it; do not rewrite a module only for style. Rust in
   library, face-down exile and manifests jointly from the remaining deck copies,
   respecting each slot's constraints. Unexposed pending moves keep their source
   zones and draw their printings from that deal.
+- Face-down exile can emit `CardMoved` before the caller attaches its
+  concealed play grant. Public board capture must honor the event's
+  `face_down` marker or wait for the grant. `is_face_down_in_exile` reads grants.
 - Naming is ordinary native decisions: `Decision::NameCard` holds a
   `NameScope`; scopes over `NAME_BRANCHING` (64) names offer balanced groups of
   sorted names, and only a name choice commits. `name_candidates[A,4]` at
