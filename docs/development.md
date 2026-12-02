@@ -133,6 +133,38 @@ uv run --no-project python "$HOOK" status --json  # machine-readable status and 
 
 ## Validation by change area
 
+### Verify a diff locally
+
+From the repository root, with the development environment and
+`cargo-nextest` installed, preview or run the focused checks for the current diff.
+
+```bash
+uv run --no-sync python scripts/verify_plan.py plan
+uv run --no-sync python scripts/verify_plan.py run
+```
+
+The default base is the merge base of `HEAD` and `origin/main`. Pass
+`--base HEAD` for worktree edits or `--base <commit>` to include a specific
+committed pass. The plan includes staged, unstaged and non-ignored untracked
+files. A slot-admission change selects the Rust slot-load checks and Python
+vector snapshot and capacity tests. Lockfiles, shared types and paths outside
+the focused mappings add representative rules, conformance and Python checks.
+The full suites run at the CI gate.
+
+Rebuild the extension after native edits before running Python checks.
+The command uses the current uv environment and the extension it resolves in
+that checkout. It runs one Cargo command at a time with `CARGO_BUILD_JOBS=2`
+and two nextest test threads. Python tests run after Rust tests.
+
+`.cache/verify-plan.json` records the last passing plan, elapsed time and
+whether a result was reused. Reuse requires the same checkout, source tree,
+plan and runtime inputs. These include the extension digest and interpreter
+for Python checks, and the Rust toolchain, Cargo configuration, default
+features and test profile for Rust checks. Failed, interrupted and empty
+checks leave no passing receipt. A receipt belongs to its worktree.
+
+### Targeted checks
+
 Polish and validate only the current branch scope. **NEVER intentionally induce
 load for testing**; follow [TESTING.md](../TESTING.md) for resources and
 subprocesses, including benchmarks, debugging and demos.
@@ -630,6 +662,11 @@ same PR like any other move. For a commit that has no PR, the `measure`
 dispatch input on `ci.yml` selects only Engine Budget, benchmarks that commit
 with the dispatched ref's benchmarks and uploads the same artifact without
 comparing (`gh workflow run ci.yml --ref <branch> -f measure=<commit>`).
+
+After syncing a sibling Task, compare the candidate commit in
+`measurement.json` with `git rev-parse HEAD`. If they differ, publish the
+integrated head to the PR and wait for its Engine Budget comparison before
+acting on a regression or moving the reference.
 
 **Current reference: smart automatic payments with manual source choices.**
 Commit `657deddd8f` is adopted from

@@ -1,0 +1,418 @@
+"""Run the checkout's focused Rust and Python checks and retain a local pass."""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import asdict, dataclass
+import fcntl
+import hashlib
+from importlib.machinery import PathFinder
+from importlib.metadata import distributions
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import stat
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+from xml.etree import ElementTree
+
+
+@dataclass(frozen=True, order=True)
+class RustCheck:
+    package: str
+    target: tuple[str, ...]
+    filterset: str
+
+    def command(self) -> tuple[str, ...]:
+        return (
+            "cargo",
+            "nextest",
+            "run",
+            "--locked",
+            "--profile",
+            "ci",
+            "--cargo-profile",
+            "test",
+            "--test-threads",
+            "2",
+            "--no-tests",
+            "fail",
+            "--user-config-file",
+            "none",
+            "-p",
+            self.package,
+            *self.target,
+            "-E",
+            self.filterset,
+        )
+
+
+@dataclass(frozen=True)
+class VerificationPlan:
+    changed: tuple[str, ...]
+    wider: tuple[str, ...]
+    rust: tuple[RustCheck, ...]
+    python: tuple[str, ...]
+
+    def python_command(self) -> tuple[str, ...]:
+        return (sys.executable, "-m", "pytest", "-o", "addopts=", "-q", *self.python)
+
+
+def rust_binary(name: str, package: str = "managym") -> RustCheck:
+    return RustCheck(package, ("--test", name), f"binary(={name})")
+
+
+def engine_tests(filterset: str) -> RustCheck:
+    return RustCheck("managym-engine", ("--lib",), filterset)
+
+
+VECTOR_SLOTS = engine_tests(
+    "test(=agent::vector_env::tests::slot_load_adapters_preserve_write_and_result_order)"
+    " | test(=agent::vector_env::tests::fresh_setups_commit_only_after_admission_and_persist_on_the_slot)"
+)
+VECTOR = engine_tests("test(~agent::vector_env::tests::)")
+VECTOR_SNAPSHOTS = "tests/env/test_vector_snapshot_slots.py"
+NATIVE_CAPACITIES = "tests/verify/test_native_buffer_capacities.py"
+BROAD_RUST = (rust_binary("rules_tests"), rust_binary("conformance_tests"), VECTOR)
+BROAD_PYTHON = (
+    VECTOR_SNAPSHOTS,
+    "tests/env/test_observation.py",
+    "tests/infra/test_ci_selection.py",
+    "tests/model/test_prepare_rows.py",
+)
+
+
+def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
+    rust: set[RustCheck] = set()
+    python: set[str] = set()
+    wider = []
+    for path in changed:
+        parts = Path(path).parts
+        if path.startswith("scratch/") or path == "docs/development.md":
+            continue
+        if path in {
+            "managym/src/agent/vector_env/slots.rs",
+            "managym/src/python/vector_env_bindings.rs",
+        }:
+            rust.add(VECTOR_SLOTS)
+            python.update((VECTOR_SNAPSHOTS, NATIVE_CAPACITIES))
+        elif path == "managym/src/agent/vector_env.rs":
+            rust.add(VECTOR)
+            python.update((VECTOR_SNAPSHOTS, NATIVE_CAPACITIES))
+        elif path == "managym/src/python/bindings.rs":
+            python.update((VECTOR_SNAPSHOTS, "tests/env/test_game_snapshot.py"))
+        elif path.startswith("managym/src/agent/observation_"):
+            rust.add(engine_tests("test(~agent::observation_)"))
+            rust.add(rust_binary("observability", "managym-cards"))
+            python.update(
+                ("tests/env/test_named_observation_layout.py", NATIVE_CAPACITIES)
+            )
+        elif path == "manabot/env/observation.py":
+            python.update(
+                (
+                    "tests/env/test_observation.py",
+                    "tests/env/test_named_observation_layout.py",
+                )
+            )
+        elif path == "manabot/policy/prepare.py":
+            python.update(
+                (
+                    "tests/model/test_prepare_rows.py",
+                    "tests/model/test_policy_input_rejection.py",
+                )
+            )
+        elif path.startswith("managym/tests/rules/"):
+            rust.add(rust_binary("rules_tests"))
+        elif (
+            re.fullmatch(r"managym/(cards/)?tests/\w+\.rs", path)
+            and (root / path).is_file()
+        ):
+            package = "managym-cards" if parts[1] == "cards" else "managym"
+            rust.add(rust_binary(Path(path).stem, package))
+        elif (
+            parts[:3] == ("managym", "cards", "sets")
+            and len(parts) >= 6
+            and parts[4] == "src"
+            and (root / "managym/cards/tests" / f"{parts[3]}.rs").is_file()
+        ):
+            rust.add(rust_binary(parts[3], "managym-cards"))
+        elif path == "scripts/verify_plan.py":
+            python.add("tests/infra/test_verify_plan.py")
+        elif (
+            path.startswith("tests/")
+            and re.fullmatch(r"test_.*\.py", parts[-1])
+            and (root / path).is_file()
+        ):
+            python.add(path)
+        else:
+            # Lockfiles, shared types, deleted test roots and anything without
+            # a focused mapping get cross-layer checks.
+            wider.append(path)
+
+    if wider:
+        rust.update(BROAD_RUST)
+        python.update(BROAD_PYTHON)
+    if VECTOR in rust:
+        rust.discard(VECTOR_SLOTS)
+    return VerificationPlan(
+        changed, tuple(wider), tuple(sorted(rust)), tuple(sorted(python))
+    )
+
+
+def git(root: Path, *args: str) -> bytes:
+    return subprocess.check_output(("git", *args), cwd=root)
+
+
+def git_paths(result: bytes) -> set[str]:
+    return {os.fsdecode(path) for path in result.split(b"\0") if path}
+
+
+def changed_paths(root: Path, base: str | None) -> tuple[str, ...]:
+    if base is None:
+        base = git(root, "merge-base", "HEAD", "origin/main").decode().strip()
+    revision = git(root, "rev-parse", "--verify", "--end-of-options", base + "^{tree}")
+    changed = git_paths(
+        git(
+            root,
+            "diff",
+            "--name-only",
+            "-z",
+            "--no-renames",
+            revision.decode().strip(),
+            "--",
+        )
+    )
+    untracked = git_paths(git(root, "ls-files", "-z", "--others", "--exclude-standard"))
+    return tuple(sorted(changed | untracked))
+
+
+def file_digest(path: Path) -> str:
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def json_digest(value: object) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def tree_digest(root: Path) -> str:
+    """Digest actual checkout bytes, including new files and executable modes."""
+    paths = git_paths(
+        git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    )
+    files = []
+    for name in sorted(paths):
+        path = root / name
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(mode):
+            value = os.readlink(path)
+        elif stat.S_ISREG(mode):
+            value = file_digest(path)
+        else:
+            raise ValueError(f"Cannot fingerprint checkout path {name}")
+        files.append((name, mode, value))
+    return json_digest(files)
+
+
+def native_extension(root: Path) -> dict[str, str] | None:
+    # pytest runs with the checkout on its import path. Locate the extension
+    # without importing managym or initializing native code in the runner.
+    package = PathFinder.find_spec("managym", [str(root), *sys.path])
+    if package is not None and package.submodule_search_locations is not None:
+        extension = PathFinder.find_spec(
+            "managym._managym", package.submodule_search_locations
+        )
+        if extension is not None and extension.origin is not None:
+            path = Path(extension.origin).resolve()
+            return {"path": str(path), "sha256": file_digest(path)}
+    return None
+
+
+def rust_toolchain(root: Path, env: dict[str, str]) -> dict[str, object]:
+    compiler = env.get("RUSTC") or env.get("CARGO_BUILD_RUSTC") or "rustc"
+    cwd = root / "managym"
+    versions = [
+        subprocess.check_output(command, cwd=cwd, env=env, text=True).strip()
+        for command in (
+            ("cargo", "-vV"),
+            (compiler, "-vV"),
+            ("cargo", "nextest", "--version"),
+        )
+    ]
+    cargo_home = Path(env.get("CARGO_HOME", str(Path.home() / ".cargo")))
+    config_dirs = {cargo_home, *(path / ".cargo" for path in (cwd, *cwd.parents))}
+    configs = {
+        str(config): file_digest(config)
+        for directory in sorted(config_dirs)
+        for name in ("config", "config.toml")
+        if (config := directory / name).is_file()
+    }
+    return {
+        "versions": versions,
+        "config_sha256": configs,
+        "features": "default",
+        "cargo_profile": "test",
+        "nextest_profile": "ci",
+    }
+
+
+def receipt_inputs(
+    root: Path, plan: VerificationPlan, env: dict[str, str]
+) -> dict[str, object]:
+    # Keep environment values out of receipts. Strip shell and harness
+    # bookkeeping that changes even when two passes use the same runtime.
+    runtime_env = {
+        name: value
+        for name, value in env.items()
+        if name
+        not in {
+            "_",
+            "OLDPWD",
+            "PWD",
+            "SHLVL",
+            "OSC7577_TOKEN",
+            "UV_RUN_RECURSION_DEPTH",
+        }
+        and not name.startswith(("CODEX_", "LF_", "LOOPFLOW_", "REX_"))
+    }
+    return {
+        "worktree": str(root.resolve()),
+        "git_directory": os.fsdecode(
+            git(root, "rev-parse", "--absolute-git-dir").rstrip(b"\n")
+        ),
+        "head": git(root, "rev-parse", "HEAD").decode().strip(),
+        "tree_sha256": tree_digest(root),
+        "plan": asdict(plan),
+        "environment_sha256": json_digest(runtime_env),
+        "interpreter": {
+            "executable": sys.executable,
+            "sha256": file_digest(Path(sys.executable)),
+            "version": sys.version,
+            "prefix": sys.prefix,
+        },
+        "packages": sorted((dist.name, dist.version) for dist in distributions())
+        if plan.python
+        else [],
+        "extension": native_extension(root) if plan.python else None,
+        "rust": rust_toolchain(root, env) if plan.rust else None,
+    }
+
+
+def execute_plan(root: Path, plan: VerificationPlan, env: dict[str, str]) -> None:
+    for check in plan.rust:
+        command = check.command()
+        print(f"(cd managym && {shlex.join(command)})", flush=True)
+        subprocess.run(command, cwd=root / "managym", env=env, check=True)
+    if plan.python:
+        command = plan.python_command()
+        print(shlex.join(command), flush=True)
+        with TemporaryDirectory(prefix="verify-plan-") as temp:
+            report = Path(temp) / "pytest.xml"
+            subprocess.run(
+                (*command, "--junitxml", str(report)), cwd=root, env=env, check=True
+            )
+            tests = ElementTree.parse(report).iter("testcase")
+            if not any(
+                all(test.find(tag) is None for tag in ("failure", "error", "skipped"))
+                for test in tests
+            ):
+                raise ValueError("Python selection produced no passing tests")
+
+
+def previous_key(receipt: Path) -> object:
+    try:
+        data = json.loads(receipt.read_text())
+    except (FileNotFoundError, ValueError):
+        return None
+    return data.get("key") if isinstance(data, dict) else None
+
+
+def run(root: Path, base: str | None) -> None:
+    cache = root / ".cache"
+    cache.mkdir(exist_ok=True)
+    receipt = cache / "verify-plan.json"
+    with (cache / "verify-plan.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        started = time.monotonic()
+        prior_key = previous_key(receipt)
+        receipt.unlink(missing_ok=True)
+        plan = build_plan(root, changed_paths(root, base))
+        if not (plan.rust or plan.python):
+            print("No local checks selected.")
+            return
+
+        env = {**os.environ, "CARGO_BUILD_JOBS": "2"}
+        env.pop("PYTEST_ADDOPTS", None)
+        inputs = receipt_inputs(root, plan, env)
+        key = json_digest(inputs)
+        reused = prior_key == key
+        if not reused:
+            execute_plan(root, plan, env)
+            current = build_plan(root, changed_paths(root, base))
+            if json_digest(receipt_inputs(root, current, env)) != key:
+                raise ValueError(
+                    "Verification inputs changed during the run. Run it again."
+                )
+
+        elapsed = round(time.monotonic() - started, 3)
+        result = {
+            "key": key,
+            "inputs": inputs,
+            "elapsed_seconds": elapsed,
+            "reused": reused,
+        }
+        pending = receipt.with_suffix(".tmp")
+        try:
+            pending.write_text(json.dumps(result, indent=2) + "\n")
+            pending.replace(receipt)
+        finally:
+            pending.unlink(missing_ok=True)
+        status = "Reused pass" if reused else "Verified"
+        print(f"{status} in {elapsed:.3f}s (.cache/verify-plan.json)")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("plan", "run"))
+    parser.add_argument(
+        "--base",
+        help="Git revision to compare with (default: merge base with origin/main)",
+    )
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    try:
+        if args.action == "plan":
+            plan = build_plan(root, changed_paths(root, args.base))
+            print(
+                json.dumps(
+                    {
+                        "changed": plan.changed,
+                        "wider": plan.wider,
+                        "cargo_build_jobs": 2,
+                        "rust": [check.command() for check in plan.rust],
+                        "python": plan.python_command() if plan.python else None,
+                    },
+                    indent=2,
+                )
+            )
+        else:
+            run(root, args.base)
+    except subprocess.CalledProcessError as error:
+        return error.returncode if error.returncode > 0 else 128 - error.returncode
+    except (OSError, ValueError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
