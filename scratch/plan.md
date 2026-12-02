@@ -179,6 +179,14 @@ are starting points; Pass 1 decides them against real decisions.
   versus Surveilled), and for a replacement order the proposed event's kind,
   amount and **cause**.
 
+### Stacked rows (×N)
+
+Like Arena's "×5" token piles, rows that are indistinguishable to the viewer collapse into one row with a multiplicity `count`. Two rows are indistinguishable when their typed columns, installed badge programs and every arrow in and out are equal (a native content key computed after viewer projection). This covers identical untapped tokens, identical waiting or stacked triggers with no distinguishing target, source or "that creature", and an opponent's hidden hand cards.
+
+Collapsing is exact for attention: N equal keys with logit l receive the same total weight as one key with logit l + log N, and the N equal queries produce identical outputs. So each attention layer adds log(count) to the logit of a stacked key, and every pooled readout (value head, means) weights a stacked row by its count. Offers that differ only in which copy they name share one score with + log(count), and the native action is any copy's index. A grouped decision over copies (attack with k of 5 tokens) offers counts, not subsets. Rows split as soon as anything distinguishes them (one attacks, one gets a counter, triggers choose different targets).
+
+Pass 2 measures how much stacking shortens real TLA sequences (p50/p95 rows with and without it); stacking is built in Pass 2 if it pays. Confirm before build.
+
 ### Arrows (one row per relation, stored once)
 
 `from`, `to` (row or, when the object departed, a definition), `role`,

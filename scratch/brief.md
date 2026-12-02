@@ -45,3 +45,9 @@ So: a totally new format living in parallel with v11 (not a numbered successor b
 Jack Heart: "I also think we should just go ahead and implement the literal cards of suimee Epiphany to test it"
 Jack Heart: "why aren't the fax rows/badges here basically just yet more programming coatings?"
 Jack Heart: "but now do badges need their own separate row or do they just get directly installed on the objects which they modify?"
+
+Jack Heart (2026-12-02, verbatim): "my biggest concern is probably around the longer attention. I think it's ultimately going to be worth it and there are bigger problems, like scaling the number of tokens, that I think are more likely to be problematic than triggers on the stack (although certainly you can have lots of triggers that are on the stack too).
+
+We might have ways of wanting to duplicate those in representation. One thing to think about is the same way that on Arena you can show just 5 untapped tokens of the same type as one object with an X5. That's something we could consider representing or putting into the representation here and sort of collapsing shared triggers.
+
+I think it gets a little more complicated with triggers but basically if you have 5 died triggers all the same type, then I think you can probably collapse them."
