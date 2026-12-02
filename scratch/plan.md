@@ -1,7 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–25 are built; Pass 26 (allocation route) is next.
-Local acceptance and the PR #696 results are recorded below.
+Status 2026-12-02. Passes 1–26 are built. Local acceptance and the PR #696
+results are recorded below.
 Choices are marked **[review]**.
 
 ## Done when
@@ -199,35 +199,18 @@ Choices are marked **[review]**.
   seeded full-verifier sample and 11.87 to 5.10 s as an unedited checkout
   comparison. The build-machine section stays in the description. [PR #696](https://github.com/loopflowstudio/manabot/pull/696)
 
-### Pass 26 — Next: one route to the allocation check
+### Pass 26 — Done
 
-From concept review 22 (`scratch/concept-review.page.html`, on `8c2f85efe`).
-
-- **Fix here (finding 1, Q1 → 1a).** `scripts/verify_plan.py` selects
-  `ALLOCATION` from two branches (clone owners; regression file), and
-  `managym/src/allocator.rs`, `managym/Cargo.toml` and `managym/src/Cargo.toml`
-  fall through to broad checks without it. Give the named check one match set:
-  the regression file, `managym/src/flow/game.rs`,
-  `managym/state/src/game_object.rs`, the allocator and the two manifests that
-  wire `benchmark` to `managym-engine`. Broad checks stay where they apply; a
-  regression-file-only edit still runs the check alone; the ordinary
-  state-and-card plan is unchanged (do not add it to every broad plan — that
-  charges ordinary edits a benchmark build). Add a planner test per path.
-- **Proof.** In the real-nextest disposable fixture, drop the engine feature
-  from the top crate's `benchmark` list: ordinary tests pass, the allocation
-  command fails (review reproduced exit 101, missing function), the verifier
-  leaves no receipt; restore and rerun on the same base to write a receipt.
-- **Acceptance evidence (Q3 → 3a).** Close the Rust budget with a complete
-  Ubuntu `Rust Tests` job at the reviewed head or this fix, recording job wall s
-  beside the nextest and allocation step times. 601 s at `27f7d276c` predates
-  the standalone allocation step; `07ddabf6b`'s nextest step took 282 s before
-  cancellation. If a complete job exceeds 480 s, attribute the step costs and
-  record them under Deferred; do not change build or test layout in this Task.
-  Run 46839272105 (`8c2f85efe`) was in progress at realign.
-- Docs already fixed at realign (finding 2, Q2 → 2a; finding 3): the card test
-  guide's Cargo and nextest commands run from `managym/`; the CI selection table
-  in `docs/development.md` lists `verify_plan.py`/`card_tests.py` → Rust + Python
-  unit and `bench_card_rebuild.py` → Python unit.
+- `1e3050b09` selects the exact allocation check from one set of six paths,
+  each covered by a planner test. The ordinary state-and-card plan kept its
+  prior selection. In the real nextest fixture, removing the top manifest's
+  engine benchmark feature left the ordinary rules check green, failed the
+  allocation compile with exit 101, and left no receipt. Restoring the
+  feature wrote a passing receipt on the same base. The scoped verifier on
+  `c5b800819` passed 112 tests in 75.514 wall s end to end (88.39 CPU-s).
+  Ruff lint and format checks passed.
+- `c5b800819` runs the card guide's commands from `managym/` and records CI
+  selection for `verify_plan.py`, `card_tests.py`, and `bench_card_rebuild.py`.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
@@ -265,8 +248,14 @@ the 480 s budget by 121 s.
 Ubuntu `Rust Tests` at `41b49baeb` was canceled after 220 s, and at `3f1ecf3f5`
 after 16 s. Their elapsed times end at cancellation. [Run 46837741469](https://github.com/loopflowstudio/manabot/actions/runs/46837741469/job/143310526753) ·
 [Run 46838323625](https://github.com/loopflowstudio/manabot/actions/runs/46838323625/job/143312469622)
-The `07ddabf6b` Rust job was still in progress at the Pass 25 check.
+At `07ddabf6b`, nextest passed in 282 s and the job was canceled at 326 s,
+23 s into the allocation step.
 [Run 46838424194](https://github.com/loopflowstudio/manabot/actions/runs/46838424194/job/143312778424)
+At `8c2f85efe`, the job was canceled after 355 s, 330 s into nextest.
+[Run 46839272105](https://github.com/loopflowstudio/manabot/actions/runs/46839272105/job/143315693547)
+At `c5b800819`, nextest was still running and the allocation step was pending
+at the Pass 26 check.
+[Run 46840366854](https://github.com/loopflowstudio/manabot/actions/runs/46840366854/job/143319432767)
 
 ## Operational boundary
 No synthetic load; record 1-min load at command boundaries and report CPU-s
@@ -291,8 +280,10 @@ machines, or modify `mini-heart`.
   target overrides, including seeding a configured alternate `target-dir` (review 18). After it merges, reinstall the hook and check `status --json`
   for `seed.target == "managym/target"` and Cargo reuse on a fresh checkout.
 - **Ubuntu `Rust Tests` 480 s budget**: 601 s at `27f7d276c` (before the
-  standalone allocation step). Pass 26 records a complete job; reducing the
-  runtime, if still over, is its own Task with the step attribution.
+  standalone allocation step). CI still owes a complete job at the reviewed
+  source or the Pass 26 fix. Record total job wall time beside the nextest
+  and allocation step times. If the job exceeds 480 s, attribute the costs
+  before taking up runtime changes in a separate Task.
 - **Router coverage beyond Pass 22**: observation-adjacent paths the planner
   still sends to the fallback; CI's full suites catch them. File a Task if a
   review shows the fallback missing a promised check.

@@ -1,4 +1,4 @@
-at: 0fbd2a4058ad990b5229d14956828f2ff313ac46
+at: 1e3050b098e967d9c1557023011b4558cee91bb0
 first:
   - path: docs/development.md
     why: Worktree setup, scoped verification and workspace-local commands
@@ -13,7 +13,11 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Clone and snapshot routes with required test passes
+    why: Allocation inputs and required Rust witnesses
+  - path: managym/Cargo.toml
+    why: Extension target and benchmark feature forwarding
+  - path: managym/src/Cargo.toml
+    why: Engine benchmark feature and fixture dependency
   - path: .github/workflows/ci.yml
     why: Allocation witness and full-suite report in separate steps
   - path: scripts/card_tests.py
@@ -21,7 +25,7 @@ first:
   - path: scripts/bench_card_rebuild.py
     why: Compare seeded and cold targets on the same edit
   - path: tests/infra/test_verify_plan.py
-    why: Implementation-only clone edits and receipt admission
+    why: Planner coverage and receipt rejection for broken feature wiring
   - path: tests/infra/test_bench_card_rebuild.py
     why: Pair the same edit and reject incompatible Cargo targets
   - path: .github/ci/select-tests.sh
@@ -32,8 +36,6 @@ first:
     why: Focused verification during each implementation pass
   - path: managym/src/extension.rs
     why: Extension entry point retained in release provenance
-  - path: managym/Cargo.toml
-    why: Shared PyO3 version and the extension feature
   - path: managym/src/agent/vector_env/slots.rs
     why: Admit and stage output before installing replacement games
   - path: managym/src/agent/vector_env.rs
