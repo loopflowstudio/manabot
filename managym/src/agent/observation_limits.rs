@@ -94,6 +94,7 @@ mod python {
             impl ObservationLimits {
                 #[new]
                 #[pyo3(signature = (*, $($field=$default),+))]
+                #[allow(clippy::too_many_arguments)] // One keyword per native limit.
                 fn new($($field: usize),+) -> PyResult<Self> {
                     let limits = Self { $($field,)+ };
                     limits.validate().map_err(PyValueError::new_err)?;
