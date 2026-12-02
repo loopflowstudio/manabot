@@ -1,8 +1,8 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–38 are built. Pass 35 completed Ubuntu Rust Tests
-in 380 s against its 480 s budget. Pass 38 rechecks the whole job on PR #696.
-The released hook check stays with LOO-1142.
+Status 2026-12-02. Passes 1–38 are built. Ubuntu Rust Tests passed in 609 s on
+the Pass 38 PR head, 129 s over budget. The released hook check stays with
+LOO-1142.
 Choices are marked **[review]**.
 
 ## Done when
@@ -207,6 +207,14 @@ Choices are marked **[review]**.
 
 ### Pass 38 — Done (review 34, `f91fb5ce9`)
 - `3434dae84`: the CI selector drives Rust and Python fallbacks for unmapped paths and supplies per-path CI jobs in previews and receipts **[review]**. Rust-only, Python-only and mixed fixtures rejected failures without receipts and wrote receipts on success. Docs and frontend-only runs listed their CI jobs without a receipt.
+- Ubuntu Rust Tests at `cbb8948bb` passed in **609 s** (12:06:05–12:16:14 UTC),
+  129 s over budget. The ordinary step took 504 s, including 305 s reported
+  by Cargo and 195.329 s for 2,703 passes. The feature step took 90 s, including
+  84 s reported by Cargo and 4.753 s for six passes. The runner used
+  `ubuntu-26.04` and restored the same exact cache key as the 380 s Pass 35
+  job. Python Unit Tests and Release packages passed. Academy UI reproduced
+  the deferred game-history resume failure at line 98.
+  [Rust Tests](https://github.com/loopflowstudio/manabot/actions/runs/46877620065/job/143448187563)
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
