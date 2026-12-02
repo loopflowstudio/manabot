@@ -7,11 +7,6 @@ Record each finding, its narrow reproduction and the affected file or symbol
 on the review page for `realign`. When the inherited concept pass skips,
 run the cross-consumer checks below and rewrite the page only if one fails.
 
-For the prior-art check, verify the adopt/diverge note in `scratch/plan.md`
-against the implementation and cite it. If the note is missing or unchecked,
-inspect the relevant precedent and put a checked note in the finding for
-`realign` to carry into the plan.
-
 1. **Outward contracts and rules.** Check new or changed rules types, wire/JSON
    fields, v11 observation columns, learning tokens, Commands, offer shapes and
    Academy prompts against the Comprehensive Rules. Flag broken replay/forks,
@@ -26,22 +21,10 @@ inspect the relevant precedent and put a checked note in the finding for
    Flag card-specific engine dispatch, duplicated rules state, adapters,
    fused multi-axis variants and obsolete predecessors. The next 20 cards of
    the same kind should need only card-file edits.
-3. **Prior art in other MTG engines.** When adding or reshaping a shared
-   mechanism, inspect how [Phase (`phase-rs/phase`)](https://github.com/phase-rs/phase)
-   — Rust peer (`crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`,
-   `crates/engine/src/types/{mana,game_state_size}.rs`) — as well as
-   [Forge](https://github.com/Card-Forge/forge) and
-   [XMage](https://github.com/magefree/mage) solve the same rules problem.
-   Look for rules edge cases, interactions and scaling traps that card text
-   can miss. Check whether a clearer split of module responsibilities would
-   make primitives easier to compose and give each rule a single authority.
-   Require each borrowed pattern to fit Manabot's RL and self-play throughput,
-   fast exact search forks, compact inline `Game` and `ManaCost` layouts,
-   complete sequential offers with low branching under `skip_trivial`, and
-   learnable append-only v11 observations (skip parser, IR or storage rewrites).
-   Read the other engines' regression and edge-case tests for missed
-   interactions. Cite the source scenario and describe the expected rules
-   outcome for a directed test using managym's Rust fixtures.
+3. **Check the fit of borrowed mechanisms.** Apply the engine constraints in
+   [card-batch](card-batch.md) to the implementation. Look for missed interactions,
+   scaling costs and rules spread across owners. For a missed interaction, give
+   `realign` the source scenario and expected outcome for a directed Rust test.
 4. **Simplification and deletion.** Check the branch diff for duplicated
    helpers, dead code, unnecessary indirection, leftover scaffolding and stale
    tests, listing the deepest obsolete owner first.
