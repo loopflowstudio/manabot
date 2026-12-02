@@ -16,10 +16,10 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, Actor, AttackedKind, ContextRead,
-            DamageRecipientFilter, DelayedFrequency, Effect, EffectiveTrigger, KeywordAction, Per,
-            SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
-            TriggerRule, TriggerSubject, TurnStep,
+            effect_target_requirements, Ability, AbilitySet, Actor, AttackedKind, ContextRead,
+            DamageRecipientFilter, DelayedFrequency, Effect, EffectiveTrigger, KeywordAction,
+            LinkedAbilitySource, Per, SpellTargetFilter, TargetRelation, TargetRequirement,
+            TargetSpec, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, PrintedCharacteristics},
@@ -71,6 +71,17 @@ impl FiredDelayedTrigger {
 enum TriggerAbility<'a> {
     Printed(usize),
     Granted(&'a EffectiveTrigger),
+}
+
+/// The object whose trigger is matched against an event: its controller,
+/// whether it was present for the event, and the ability set the trigger
+/// belongs to (CR 607.5), when it has one a linked exile could share.
+#[derive(Clone, Copy)]
+struct TriggerOwner {
+    object: ObjectId,
+    controller: PlayerId,
+    present: bool,
+    set: Option<AbilitySet>,
 }
 
 /// The event member bound by a per-object ability, or the matching batch
@@ -1250,12 +1261,24 @@ impl Game {
                 let rule = ability.trigger_rule();
                 let mut copies = once.then_some(1);
                 let mut emitted = false;
+                // CR 607.2a, 607.5: the set this trigger was printed in or
+                // acquired with, which a linked exile must share.
+                let set = match origin {
+                    TriggerAbility::Printed(_) => AbilitySet::Printed(source.definition),
+                    TriggerAbility::Granted(grant) => match grant.acquired {
+                        Some(key) => AbilitySet::Acquired(key),
+                        None => AbilitySet::Printed(source.definition),
+                    },
+                };
                 self.collect_occurrences(
                     leaf,
                     event,
-                    source.object,
-                    source.controller,
-                    true,
+                    TriggerOwner {
+                        object: source.object,
+                        controller: source.controller,
+                        present: true,
+                        set: Some(set),
+                    },
                     |member| {
                         if once && emitted {
                             return;
@@ -1393,11 +1416,14 @@ impl Game {
         &self,
         condition: &TriggerCondition,
         event: &GameEvent,
-        source_object: ObjectId,
-        source_controller: PlayerId,
-        source_was_on_battlefield: bool,
+        owner: TriggerOwner,
         mut emit: impl FnMut(TriggerMember),
     ) {
+        let TriggerOwner {
+            object: source_object,
+            controller: source_controller,
+            ..
+        } = owner;
         match (condition, event) {
             (
                 TriggerCondition::Attacks {
@@ -1487,14 +1513,7 @@ impl Game {
                     }
                 }
             }
-            _ if self.trigger_condition_fires(
-                condition,
-                source_object,
-                source_controller,
-                source_was_on_battlefield,
-                event,
-            ) =>
-            {
+            _ if self.trigger_condition_fires(condition, owner, event) => {
                 debug_assert!(condition_event_kinds(condition).contains(event.kind()));
                 emit(TriggerMember::Event);
             }
@@ -1763,9 +1782,12 @@ impl Game {
                     self.collect_occurrences(
                         leaf,
                         event,
-                        source_object,
-                        trigger.controller,
-                        false,
+                        TriggerOwner {
+                            object: source_object,
+                            controller: trigger.controller,
+                            present: false,
+                            set: None,
+                        },
                         |member| {
                             fired.push(FiredDelayedTrigger {
                                 trigger: trigger.clone(),
@@ -2036,7 +2058,16 @@ impl Game {
                             .turn
                             .ability_triggers_this_turn
                             .contains_key(&key))
-                        && self.trigger_condition_fires(leaf, object, owner, source_present, event)
+                        && self.trigger_condition_fires(
+                            leaf,
+                            TriggerOwner {
+                                object,
+                                controller: owner,
+                                present: source_present,
+                                set: Some(AbilitySet::Printed(self.state[object].definition_id)),
+                            },
+                            event,
+                        )
                         && intervening_if.as_ref().is_none_or(|condition| {
                             self.check_intervening_if(condition, owner, Some(object), None)
                         })
@@ -2302,11 +2333,15 @@ impl Game {
     fn trigger_condition_fires(
         &self,
         condition: &TriggerCondition,
-        source_object: ObjectId,
-        source_controller: PlayerId,
-        source_was_on_battlefield: bool,
+        owner: TriggerOwner,
         event: &GameEvent,
     ) -> bool {
+        let TriggerOwner {
+            object: source_object,
+            controller: source_controller,
+            present: source_was_on_battlefield,
+            set,
+        } = owner;
         match (condition, event) {
             (TriggerCondition::Sacrificed { subject }, GameEvent::PermanentSacrificed { .. }) => {
                 self.subject_matches_moved_object(
@@ -2365,7 +2400,15 @@ impl Game {
                 GameEvent::ExiledCardPlayed { player, exiled },
             ) => {
                 who.includes(source_controller, *player)
-                    && self.exiled_with_this(source_object, *exiled)
+                    && set.is_some_and(|set| {
+                        self.exiled_with(
+                            LinkedAbilitySource {
+                                creator: source_object,
+                                set,
+                            },
+                            *exiled,
+                        )
+                    })
             }
             (TriggerCondition::DayNightChanges, GameEvent::DayNightChanged { from, .. }) => {
                 from.is_some()

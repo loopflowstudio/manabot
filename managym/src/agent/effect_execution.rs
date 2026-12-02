@@ -112,6 +112,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "exile instants and sorceries",
     "cast from library",
     "cast predicate",
+    "cards to exile remaining",
     "choice",
     CHOSEN_INSTRUCTION,
     "chosen object",
@@ -216,6 +217,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "normal combat damage",
     "once each turn ability",
     "once each turn source",
+    "optional",
     "ordered prefix",
     "paid activation",
     "paid announcement",
@@ -1344,19 +1346,35 @@ pub(crate) fn project_pending_payment(
     frame: &mut ContinuationFrame,
     text: bool,
 ) {
-    let remaining = match payment.owed.first() {
+    let counters = match payment.owed.first() {
         Some(CostComponent::RemoveCounters { remaining, .. }) => Some(*remaining),
         _ => None,
     };
-    if remaining.is_none() && payment.receipt.is_empty() {
+    // Chosen graveyard cards are reserved on the receipt until the payment
+    // completes; this is how many more the cost still needs.
+    let exiles = match payment.owed.first() {
+        Some(CostComponent::ExileFromGraveyard { remaining, .. }) => Some(*remaining),
+        Some(CostComponent::Forage { exiled, .. }) if *exiled > 0 => {
+            Some(crate::flow::payment::FORAGE_CARDS - exiled)
+        }
+        _ => None,
+    };
+    if counters.is_none() && exiles.is_none() && payment.receipt.is_empty() {
         return;
     }
     let mut out = Projection::new(game, viewer, text);
-    if let Some(remaining) = remaining {
+    if let Some(remaining) = counters {
         out.field("counters remaining", &remaining);
         out.summary(|| match remaining {
             1 => "1 counter left to remove.".into(),
             n => format!("{n} counters left to remove."),
+        });
+    }
+    if let Some(remaining) = exiles {
+        out.field("cards to exile remaining", &remaining);
+        out.summary(|| match remaining {
+            1 => "1 more graveyard card to choose; chosen cards are exiled together.".into(),
+            n => format!("{n} more graveyard cards to choose; chosen cards are exiled together."),
         });
     }
     out.receipt(&payment.receipt, None);
@@ -1848,8 +1866,14 @@ pub(crate) fn project_decision(
             out.field("graveyard choices remaining", &(owner, remaining));
         }
         Decision::DiscardFromRevealedHand {
-            owner, predicate, ..
-        } => out.field("discard from hand", &(owner, predicate)),
+            owner,
+            predicate,
+            optional,
+            ..
+        } => {
+            out.field("discard from hand", &(owner, predicate));
+            out.field("optional", optional);
+        }
         Decision::Modal { modes, .. } => {
             for (index, mode) in modes.iter().enumerate() {
                 out.field("mode", &index);

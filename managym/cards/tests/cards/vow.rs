@@ -8,12 +8,12 @@ use crate::support::{
         until_end_of_turn, Scenario,
     },
     inspect::{
-        can_activate, card_of, counters, hand, keywords, now, offered_cards,
-        offered_cards_with_aliases,
+        can_activate, can_activate_card, card_of, counters, hand, keywords, now, offered_cards,
+        offered_cards_with_aliases, permanent_of,
     },
     play::{
-        activate, attack_with, cast, cast_card, castable, pass_until, select_card, settle,
-        spend_colorless, target_opponent,
+        activate, attack_with, cast, cast_card, castable, choose_mode, pass_until, resolve_top,
+        select_card, settle, spend_colorless, target_opponent,
     },
 };
 use managym::flow::zones::TransformCause;
@@ -22,11 +22,17 @@ use managym::{
     experience::PresentationKind,
     flow::turn::StepKind,
     state::{
-        ability::{Ability, Actor, DayNight, Effect, TriggerCondition},
-        card::{BlockRestriction, Keyword, StaticAbility},
+        ability::{
+            Ability, Actor, DayNight, Effect, ObjectSelector, PlayerSelector, TriggerCondition,
+        },
+        card::{
+            ActivatedAbilityDefinition, ActivationZone, BlockRestriction, CardType,
+            GraveyardExileCost, Keyword, Keywords, StaticAbility,
+        },
         effect::{EffectDuration, Modification},
         game_object::PlayerId,
         game_object::{ObjectId, PermanentId, Target},
+        permanent::CounterKind,
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -468,9 +474,101 @@ fn ballista_wielder_keeps_a_damaged_creature_from_blocking() {
     s.assert_life(1, 18);
 }
 
+/// Volatile Arsonist deals its damage to its creature and player targets
+/// at once (CR 608.2c): with lifelink its controller gains 2 life in one
+/// event, so a "whenever you gain life" trigger fires once.
+#[test]
+fn volatile_arsonist_deals_its_damage_as_one_batch() {
+    let mut s = five_color_setup(&["Volatile Arsonist", "Hill Giant"]);
+    let arsonist = s.force_permanent_on_battlefield(0, "Volatile Arsonist");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    clear_summoning_sickness(&mut s, arsonist);
+    until_end_of_turn(
+        &mut s,
+        arsonist,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
+    );
+    let arsonist_object = s.game().state.permanents[arsonist].as_ref().unwrap().object;
+    inject_ability(
+        &mut s,
+        arsonist_object,
+        Ability::when_you_gain_life(Effect::put_counters(
+            ObjectSelector::This,
+            CounterKind::PlusOnePlusOne,
+            1,
+        )),
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, arsonist);
+    for _ in 0..20 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                if !s.choose_target(Target::Permanent(giant)) {
+                    target_opponent(&mut s);
+                }
+            }
+            _ if s.game().state.stack_objects.is_empty() => break,
+            _ => s.pass_priority(),
+        }
+    }
+    s.assert_life(1, 19);
+    s.assert_life(0, 22);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
+    assert_eq!(counters(&s, arsonist), 1);
+}
+
+/// Each damage instruction names only what it damaged "this way": after a
+/// creature is hit, a later instruction that damages only a player, or
+/// damages nothing, leaves no creature behind for the next instruction.
+#[test]
+fn damaged_this_way_names_only_the_latest_damage_instruction() {
+    for second in [
+        Effect::DealDamageToPlayer {
+            player: PlayerSelector::EachOpponent,
+            amount: 1.into(),
+        },
+        Effect::deal_damage(
+            1,
+            ObjectSelector::each_you_control(CardPredicate {
+                card_type: Some(CardType::Planeswalker),
+                ..Default::default()
+            }),
+        ),
+    ] {
+        let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        inject_ability(
+            &mut s,
+            ogre_object,
+            Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
+                effects: vec![
+                    Effect::deal_damage(
+                        1,
+                        ObjectSelector::each_you_control(CardPredicate::creature()),
+                    ),
+                    second,
+                    Effect::until_end_of_turn(
+                        ObjectSelector::DamagedThisWay,
+                        Modification::CantBlock,
+                    ),
+                ],
+            },
+        );
+        s.set_player_mana_pool(0, "RRRR");
+        cast(&mut s, "Hill Giant");
+        settle(&mut s);
+        assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
+        assert!(!s.game().cant_block(ogre));
+    }
+}
+
 /// Kessig Wolfrider's ability needs three cards in its controller's
-/// graveyard. Paying exiles three chosen cards one at a time, interchangeable
-/// copies folded into one offer, and makes a 3/2 red Wolf.
+/// graveyard. The three are chosen one at a time, interchangeable copies
+/// folded into one offer, reserved while the mana is paid, then exiled
+/// together; it makes a 3/2 red Wolf.
 #[test]
 fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
     let mut s = five_color_setup(&["Kessig Wolfrider", "Gray Ogre", "Hill Giant"]);
@@ -489,10 +587,15 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
     assert_eq!(offered_cards(&s).len(), 2, "the two Gray Ogres fold");
     assert_eq!(offered_cards_with_aliases(&s).len(), 3);
     select_card(&mut s, giant);
+    assert!(
+        !offered_cards_with_aliases(&s).contains(&giant),
+        "a reserved card is not offered again"
+    );
     while s.action_space().kind == ActionSpaceKind::LookAndSelect {
         let card = offered_cards(&s)[0];
         select_card(&mut s, card);
     }
+    s.assert_zone_size(0, ZoneType::Graveyard, 3);
     spend_colorless(&mut s);
     s.assert_zone_size(0, ZoneType::Graveyard, 0);
     s.assert_zone_size(0, ZoneType::Exile, 3);
@@ -506,6 +609,67 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
             .unwrap()
             .tapped
     );
+}
+
+/// The three cards Kessig Wolfrider's cost exiles leave the graveyard in
+/// one event, so "whenever one or more cards leave your graveyard" triggers
+/// once.
+#[test]
+fn kessig_wolfrider_exiles_its_three_cards_at_once() {
+    let mut s = five_color_setup(&["Kessig Wolfrider", "Gray Ogre"]);
+    let wolfrider = s.force_permanent_on_battlefield(0, "Kessig Wolfrider");
+    clear_summoning_sickness(&mut s, wolfrider);
+    let wolfrider_object = s.game().state.permanents[wolfrider]
+        .as_ref()
+        .unwrap()
+        .object;
+    inject_ability(
+        &mut s,
+        wolfrider_object,
+        Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::CardsLeaveYourGraveyard,
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
+    for _ in 0..3 {
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, wolfrider, 0);
+    while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        let card = offered_cards(&s)[0];
+        select_card(&mut s, card);
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    assert_eq!(s.battlefield_permanents_named(0, "Wolf").len(), 1);
+}
+
+/// A graveyard-exile cost is checked wherever its ability is activated
+/// from: an ability that functions from the hand is not offered while the
+/// graveyard is short of cards.
+#[test]
+fn a_graveyard_exile_cost_is_admitted_from_the_hand_too() {
+    let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.game_mut().state[ogre]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            zone: ActivationZone::Hand,
+            exile_from_graveyard: Some(GraveyardExileCost {
+                predicate: CardPredicate::default(),
+                count: 1,
+            }),
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        });
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate_card(&s, ogre));
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate_card(&s, ogre));
 }
 
 /// Resolve Voltaic Visionary's ability with `top` on top of the library and
@@ -595,6 +759,41 @@ fn voltaic_visionary_after_a_flicker_is_not_linked_to_its_exiled_card() {
     settle(&mut s);
     assert_eq!(name(&s, returned), "Voltaic Visionary");
     assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// Koh, the Face Stealer acquires Voltaic Visionary's two linked abilities
+/// together (CR 607.5): the land its acquired exile ability exiled is linked
+/// to its acquired trigger, so playing it triggers.
+#[test]
+fn koh_acquiring_voltaic_visionary_keeps_its_linked_pair() {
+    let mut s = five_color_setup(&["Koh, the Face Stealer", "Voltaic Visionary", "Mountain"]);
+    let victim = s.force_permanent_on_battlefield(1, "Voltaic Visionary");
+    let object = cast(&mut s, "Koh, the Face Stealer");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    let koh = permanent_of(&s, object).unwrap();
+    activate(&mut s, koh, 0);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    clear_summoning_sickness(&mut s, koh);
+
+    let card = pin_top(&mut s, &["Mountain"])[0];
+    activate(&mut s, koh, 1);
+    settle(&mut s);
+    let mountain = now(&s, card);
+    assert_eq!(
+        s.game().state.zones.zone_of(mountain),
+        Some(ZoneType::Exile)
+    );
+    play_exiled_land(&mut s, mountain);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the acquired trigger pairs with the acquired exile"
+    );
 }
 
 // ---------------------------------------------------------------------------

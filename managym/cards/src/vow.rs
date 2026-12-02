@@ -495,6 +495,10 @@ fn wolfkin_outcast() -> CardDefinition {
 /// "Whenever this creature attacks, it deals N damage to each of up to one
 /// target creature, up to one target player, and/or up to one target
 /// planeswalker": three independent target clauses (CR 601.2c).
+/// "It deals N damage to each of up to one target creature, up to one target
+/// player, and/or up to one target planeswalker": three independent clauses,
+/// then one simultaneous damage event over the targets still legal (CR 608.2c),
+/// so lifelink and damage triggers see one batch.
 fn arsonist_attack(amount: i32) -> Ability {
     let planeswalker = TargetSpec::Permanent {
         predicate: CardPredicate {
@@ -508,24 +512,21 @@ fn arsonist_attack(amount: i32) -> Ability {
         effects: vec![
             Effect::TargetClause {
                 requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
-                effects: vec![Effect::deal_damage(
-                    amount,
-                    ObjectSelector::Target(TargetSpec::Creature),
-                )],
+                effects: vec![],
             },
             Effect::TargetClause {
                 requirement: TargetRequirement::up_to(1, TargetSpec::Player),
-                effects: vec![Effect::DealDamageToPlayer {
-                    player: PlayerSelector::Target(Box::new(TargetSpec::Player)),
-                    amount: amount.into(),
-                }],
+                effects: vec![],
             },
             Effect::TargetClause {
-                requirement: TargetRequirement::up_to(1, planeswalker.clone()),
-                effects: vec![Effect::deal_damage(
-                    amount,
-                    ObjectSelector::Target(planeswalker),
-                )],
+                requirement: TargetRequirement::up_to(1, planeswalker),
+                effects: vec![Effect::Simultaneously {
+                    effects: (0..3)
+                        .map(|clause| {
+                            Effect::deal_damage(amount, ObjectSelector::ClauseTarget(clause))
+                        })
+                        .collect(),
+                }],
             },
         ],
     }

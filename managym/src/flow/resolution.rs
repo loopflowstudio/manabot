@@ -751,8 +751,8 @@ impl Game {
         let creator = frame.source_ref()?;
         let set = match frame.acquired {
             Some(key) => crate::state::ability::AbilitySet::Acquired(key),
-            // Only triggered-ability frames record `ability_face`; spell and
-            // activated-ability frames fall back to the source's face now.
+            // Triggered and activated frames record `ability_face`; a spell
+            // frame falls back to the source's face now.
             None => match frame.ability_face {
                 Some(face) => crate::state::ability::AbilitySet::Printed(face),
                 None => self.printed_ability_set(creator),
@@ -773,13 +773,18 @@ impl Game {
         )
     }
 
-    /// Whether `exiled` was exiled by a printed linked ability of exactly
-    /// `source` on its current face (CR 607.2a, 400.7).
-    pub(crate) fn exiled_with_this(&self, source: ObjectId, exiled: ObjectId) -> bool {
-        let set = self.printed_ability_set(source);
-        self.state.exile_links.iter().any(|link| {
-            link.source == source && link.exiled_object == exiled && link.ability_set == set
-        })
+    /// Whether `exiled` was exiled by the ability linked to `linked`: the
+    /// same exact object and the same printed face or acquiring effect
+    /// (CR 607.2a, 607.5, 400.7).
+    pub(crate) fn exiled_with(
+        &self,
+        linked: crate::state::ability::LinkedAbilitySource,
+        exiled: ObjectId,
+    ) -> bool {
+        self.state
+            .exile_links
+            .iter()
+            .any(|link| link.exiled_object == exiled && link.linked_source() == linked)
     }
 
     /// The face an ability on the stack came from: the card as it stands
@@ -837,6 +842,9 @@ impl Game {
             attached: ability.attached,
             grantor: ability.granted_by.map(|grant| grant.grantor),
             acquired: ability.acquired,
+            // The face it was activated from: a linked exile pairs with that
+            // face's abilities even if the source turns over first (CR 607.2a).
+            ability_face: Some(ability.source_definition_id),
             ..EffectFrame::for_stack(ability.controller, effects, targets)
         };
         self.run_frame(frame);
@@ -1559,6 +1567,8 @@ impl Game {
                 None
             }
             Effect::DealDamageToPlayer { player, amount } => {
+                // "Damaged this way" names only this instruction's recipients.
+                frame.damaged.clear();
                 let amount = self.effect_value(amount, frame);
                 frame.batch = Some(
                     self.event_batch(
@@ -2284,6 +2294,9 @@ impl Game {
                 None
             }
             Effect::DealDamage { amount, what, by } => {
+                // A skipped or fully prevented instruction damages nothing
+                // "this way"; the batch binding fills in what it committed.
+                frame.damaged.clear();
                 let source = match by {
                     Some(by) => self.damage_source(by, frame),
                     None => frame.source_ref(),
@@ -2368,6 +2381,7 @@ impl Game {
             Effect::Fight { first, second } => {
                 // Both exact creatures must still be present (CR 701.14b).
                 frame.excess_damage = 0;
+                frame.damaged.clear();
                 let fighter = |what| {
                     let [object] = *self.select(what, frame).as_slice() else {
                         return None;

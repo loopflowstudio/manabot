@@ -804,21 +804,7 @@ impl Game {
                     .is_err()
                     || !permanent.can_pay_counters(ability)
                     || permanent.activation_used(ability_index, ability)
-                    || (ability.discard_card
-                        && self
-                            .state
-                            .zone_cards(ZoneType::Hand, player)
-                            .next()
-                            .is_none())
-                    || ability.exile_from_graveyard.as_ref().is_some_and(|cost| {
-                        self.graveyard_exile_candidates(
-                            player,
-                            Some(permanent.object),
-                            &cost.predicate,
-                        )
-                        .len()
-                            < usize::from(cost.count)
-                    })
+                    || !self.activation_cards_available(player, ability)
                 {
                     continue;
                 }
@@ -887,6 +873,7 @@ impl Game {
                     };
                     let source = ActivationSource::Card(card);
                     if self.check_activation_terms(player, ability).is_err()
+                        || !self.activation_cards_available(player, ability)
                         || !self.activation_targets_available(
                             player,
                             source,

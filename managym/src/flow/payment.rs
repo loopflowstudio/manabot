@@ -140,15 +140,18 @@ pub enum CostComponent {
     /// second value is the part of the cost the sacrifice pays.
     Sacrifice(SacrificeCost, Toward),
     /// Forage (CR 701.61a) or pay `or_mana`: sacrifice a Food, or exile
-    /// three cards from the payer's graveyard, `exiled` of them so far. The
-    /// first card exiled commits to that branch.
+    /// three cards from the payer's graveyard, `exiled` of them chosen so
+    /// far. The first card chosen commits to that branch; the chosen cards
+    /// are reserved on the receipt and exiled together as the payment
+    /// completes.
     Forage {
         or_mana: ManaCost,
         exiled: u8,
     },
-    /// Exile `remaining` more cards matching `predicate` from the payer's
+    /// Choose `remaining` more cards matching `predicate` from the payer's
     /// graveyard (`ActivatedAbilityDefinition::exile_from_graveyard`), one
-    /// at a time; each exile commits at once.
+    /// at a time. Each choice is reserved on the receipt; the cards are
+    /// exiled together, in one event, as the payment completes.
     ExileFromGraveyard {
         predicate: CardPredicate,
         remaining: u8,
@@ -656,7 +659,9 @@ impl Game {
         let Operation::Spell(AnnouncedSpell { object: spell, .. }) = payment.operation else {
             unreachable!("forage pays for a spell")
         };
+        let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
         let mut graveyard = self.graveyard_payers(player, spell);
+        graveyard.retain(|object| !reserved.contains(object));
         graveyard.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
         if graveyard.len() >= usize::from(FORAGE_CARDS - exiled)
             && self.can_pay_with_mana_abilities(player, mana, None)
@@ -666,31 +671,46 @@ impl Game {
         objects
     }
 
-    /// The graveyard cards `player` may exile toward a graveyard-exile
-    /// activation cost: matching cards other than the ability's own source,
-    /// grouped by definition so interchangeable copies sit together.
-    pub(crate) fn graveyard_exile_candidates(
-        &self,
+    /// The cards in `player`'s graveyard matching a graveyard-exile
+    /// activation cost's `predicate`, in graveyard order.
+    fn graveyard_exile_matches<'a>(
+        &'a self,
         player: PlayerId,
-        source: Option<ObjectId>,
-        predicate: &CardPredicate,
-    ) -> Vec<ObjectId> {
-        let mut candidates: Vec<ObjectId> = self
-            .state
+        predicate: &'a CardPredicate,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        self.state
             .zones
             .zone_objects(ZoneType::Graveyard, player)
             .iter()
             .copied()
-            .filter(|object| Some(*object) != source)
             .filter(|object| self.object_matches_predicate(*object, predicate))
-            .collect();
-        candidates.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
-        candidates
     }
 
-    /// What `player` may exile next for a pending graveyard-exile cost:
-    /// nothing unless enough cards remain and the mana still owed can be
-    /// paid, since each exile commits the payment.
+    /// Whether `player` has the cards an activated ability's own costs
+    /// need beyond mana and its source: a card to discard, and enough
+    /// matching graveyard cards to exile. Shared by every activation zone.
+    pub(crate) fn activation_cards_available(
+        &self,
+        player: PlayerId,
+        ability: &ActivatedAbilityDefinition,
+    ) -> bool {
+        (!ability.discard_card
+            || self
+                .state
+                .zone_cards(ZoneType::Hand, player)
+                .next()
+                .is_some())
+            && ability.exile_from_graveyard.as_ref().is_none_or(|cost| {
+                self.graveyard_exile_matches(player, &cost.predicate)
+                    .nth(usize::from(cost.count).saturating_sub(1))
+                    .is_some()
+            })
+    }
+
+    /// What `player` may choose next for a pending graveyard-exile cost:
+    /// the matching cards not already chosen, grouped by definition so
+    /// interchangeable copies sit together; nothing unless enough remain
+    /// and the mana still owed can be paid.
     pub(crate) fn graveyard_exile_objects(
         &self,
         player: PlayerId,
@@ -703,16 +723,17 @@ impl Game {
         else {
             return Vec::new();
         };
-        let candidates = self.graveyard_exile_candidates(
-            player,
-            self.payment_source_object(&payment.operation),
-            predicate,
-        );
+        let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
+        let mut candidates: Vec<ObjectId> = self
+            .graveyard_exile_matches(player, predicate)
+            .filter(|object| !reserved.contains(object))
+            .collect();
         if candidates.len() < usize::from(*remaining)
             || !self.can_pay_with_mana_abilities(player, payment.mana().0, None)
         {
             return Vec::new();
         }
+        candidates.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
         candidates
     }
 
@@ -1278,11 +1299,9 @@ impl Game {
                         .contribute(object, How::Sacrificed, Toward::Forage);
                     payment.owed.remove(0);
                 } else {
-                    self.pending_choice = None;
-                    let card = self.move_object(object, ZoneType::Exile);
                     payment
                         .receipt
-                        .contribute(card, How::Exiled, Toward::Forage);
+                        .contribute(object, How::Exiled, Toward::Forage);
                     if exiled + 1 < FORAGE_CARDS {
                         payment.owed[0] = CostComponent::Forage {
                             or_mana,
@@ -1305,11 +1324,9 @@ impl Game {
                         "not a graveyard card this cost can exile".into(),
                     ));
                 }
-                self.pending_choice = None;
-                let card = self.move_object(object, ZoneType::Exile);
                 payment
                     .receipt
-                    .contribute(card, How::Exiled, Toward::Printed);
+                    .contribute(object, How::Exiled, Toward::Printed);
                 if remaining > 1 {
                     payment.owed[0] = CostComponent::ExileFromGraveyard {
                         predicate,
@@ -1498,13 +1515,15 @@ impl Game {
         if payment.waterbends() {
             self.record_bending(player, crate::flow::turn::Bending::Water);
         }
+        // Read before the source's own costs join the receipt.
+        let exiles = self.reserved_exile_proposals(&payment.receipt);
         let life = payment.life();
         self.pay_life_cost(player, life, &mut payment.receipt);
         let tap = payment.owes(&CostComponent::Source(How::Tapped));
         let mut frame = EffectFrame::new(player, Vec::new());
         frame.completion = match payment.operation {
             Operation::Spell(_) => {
-                frame.batch = Some(self.announced_cost_batch(&payment.receipt, []));
+                frame.batch = Some(self.announced_cost_batch(&payment.receipt, exiles));
                 FrameCompletion::Paid { player, payment }
             }
             Operation::Activation {
@@ -1602,7 +1621,10 @@ impl Game {
                         _ => {}
                     }
                 }
-                frame.batch = Some(self.announced_cost_batch(&payment.receipt, source_costs));
+                frame.batch = Some(self.announced_cost_batch(
+                    &payment.receipt,
+                    exiles.into_iter().chain(source_costs),
+                ));
                 ability.paid = payment.receipt;
                 FrameCompletion::Activated {
                     ability,
@@ -1617,6 +1639,21 @@ impl Game {
         Ok(())
     }
 
+    /// The graveyard cards a graveyard-exile cost or forage reserved, as
+    /// moves to exile; a card that has left its graveyard since is no longer
+    /// the object chosen (CR 400.7) and moves nothing.
+    fn reserved_exile_proposals(&self, receipt: &PaymentReceipt) -> Vec<ProposedEvent> {
+        reserved_graveyard_exiles(receipt)
+            .filter(|object| {
+                self.state.zones.is_latest(*object)
+                    && self.state.zones.zone_of(*object) == Some(ZoneType::Graveyard)
+            })
+            .map(|object| self.zone_move_proposal(object, ZoneType::Exile, Default::default()))
+            .collect()
+    }
+
+    /// Sacrifices and the other cost events of a completing announced
+    /// payment, as one event (CR 601.2h, 602.2b).
     fn announced_cost_batch(
         &self,
         receipt: &PaymentReceipt,
@@ -1859,7 +1896,19 @@ impl Game {
 }
 
 /// The cards forage exiles from a graveyard (CR 701.61a).
-const FORAGE_CARDS: u8 = 3;
+pub(crate) const FORAGE_CARDS: u8 = 3;
+
+/// The graveyard cards a pending graveyard-exile cost or forage has chosen;
+/// they stay in the graveyard until the payment completes.
+fn reserved_graveyard_exiles(receipt: &PaymentReceipt) -> impl Iterator<Item = ObjectId> + '_ {
+    receipt
+        .contributions()
+        .iter()
+        .filter(|paid| {
+            paid.how == How::Exiled && matches!(paid.toward, Toward::Printed | Toward::Forage)
+        })
+        .map(|paid| paid.object)
+}
 
 fn food() -> CardPredicate {
     CardPredicate {
