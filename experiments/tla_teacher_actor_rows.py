@@ -30,6 +30,7 @@ from etude.eval.source import digest_files
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.report import Crosstable, Matches, Report, Score
 from etude.spec import Input, Variable
+from etude.train.read import read
 from etude.train.tracking import track
 
 from experiments import tla_trophies as trophies
@@ -247,9 +248,14 @@ class TimedCheckpoint:
 
 
 def checkpoint_times(run: TrainingRunSummary) -> dict[int, TimedCheckpoint]:
-    if run.stored is None:
+    stored = run.stored
+    if stored is None:
         raise ValueError(f"{run.address} needs stored checkpoint timings")
-    points = run.stored.points(WALL_METRIC, clock="updates")
+    points = stored.points(WALL_METRIC, clock="updates")
+    if not len(points.x) and stored.blocks:
+        # Etude's experiment discovery retains metric block locations and clocks.
+        stored = read(stored.blocks[0].storage, stored.experiment, stored.name)
+        points = stored.points(WALL_METRIC, clock="updates")
     seconds = dict(zip(points.x.tolist(), points.y.tolist(), strict=True))
     updates = tuple(range(CHECKPOINT_EVERY, UPDATES + 1, CHECKPOINT_EVERY))
     checkpoints = run.checkpoints.at("updates", *updates)

@@ -1,7 +1,9 @@
 from pathlib import Path
 
 from etude.eval.records import CheckpointPlayer, Code
-from etude.experiment import state_of
+from etude.experiment import state_of, stored_state
+from etude.run import RunListing
+from etude.storage import DirectoryStorage
 from etude.train.read import read
 import pytest
 
@@ -43,7 +45,12 @@ def test_trial_seats_timed_raw_checkpoints_on_same_held_out_deals(
     ]
     stored = [read(tmp_path, EXPERIMENT, name) for name in runs]
     assert trial.eval_jobs(state_of(stored[:-1], EXPERIMENT, retained=())) == []
-    (job,) = trial.eval_jobs(state_of(stored, EXPERIMENT, retained=()))
+    listing = RunListing.read(DirectoryStorage(tmp_path))
+    state = stored_state(listing, EXPERIMENT)
+    assert all(
+        run.stored is not None and not run.stored.metrics() for run in state.runs
+    )
+    (job,) = trial.eval_jobs(state)
     seatings = job.tournament.seatings
     assert len(seatings) == 8 * trial.DEALS
 
