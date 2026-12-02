@@ -8,6 +8,12 @@ Read when CI fails, a test fails locally, or the change touches CI or test timin
   both seats and `search_witness_json()`: these bytes bind Academy frames,
   decision captures and search witnesses, and retained fixtures rarely cover
   live history.
+- CI's Rust job stops at the first failing test, so a red run names one
+  failure and hides the rest. Before declaring it fixed, run the workspace
+  locally in debug with `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path
+  managym/Cargo.toml --workspace --test-threads 2 --no-fail-fast` (about
+  100 s of tests after the build). `gh run view <run> --log-failed | grep -E
+  "FAIL \[|panicked at"` lists each earlier run's first failure.
 - CI workflow or test-timing changes: the user surface is hosted CI on the
   pushed branch: `gh workflow run ci.yml --ref <branch>`. Read job and step
   timestamps with `gh run view <id> --json jobs`; read logs with

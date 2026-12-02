@@ -115,10 +115,7 @@ fn steel_hellkite() -> CardDefinition {
                     once_each_turn: true,
                     effects: vec![Effect::destroy(ObjectSelector::Each {
                         of: Scope::DamagedBySourceInCombat,
-                        predicate: CardPredicate {
-                            not_card_types: vec![CardType::Land],
-                            ..Default::default()
-                        },
+                        predicate: CardPredicate::nonland(),
                         except: None,
                         max_mana_value: None,
                         exact_mana_value: Some(Box::new(EffectValue::X)),
@@ -210,10 +207,7 @@ fn mimic_vat() -> CardDefinition {
     };
 
     let text_box = "Imprint — Whenever a nontoken creature dies, you may exile that card. If you do, return each other card exiled with this artifact to its owner's graveyard.\n{3}, {T}: Create a token that's a copy of a card exiled with this artifact. It gains haste. Exile it at the beginning of the next end step.";
-    let nontoken_creature = CardPredicate {
-        token: Some(false),
-        ..CardPredicate::creature()
-    };
+    let nontoken_creature = CardPredicate::creature().and_not(CardPredicate::token());
     let imprint = Ability::Triggered {
         condition: TriggerCondition::Dies {
             subject: TriggerSubject::matching(Actor::AnyPlayer, nontoken_creature, false),

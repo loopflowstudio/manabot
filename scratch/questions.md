@@ -57,3 +57,12 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
     navigation positions. Keep the recorded navigation frames since replay
     only changed the session IDs and their frame hashes. The semantic corpus
     and authored authority also reproduced byte for byte.
+
+## Main sync (2026-12-02)
+
+14. Keep the MTG-612 plan, decisions and tour after main removed the parent
+    task's notes. Replay main's live Academy fixture Commands against the
+    combined catalog and record fresh conformance evidence under
+    `cr-examples-token-names` now that the earlier receipts are on main.
+    Retain the branch's navigation frames after comparing their values with
+    the replay, which changed their session IDs and frame hashes only.

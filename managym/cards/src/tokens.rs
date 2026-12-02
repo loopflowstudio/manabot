@@ -10,7 +10,8 @@ use managym_state::{
     },
     card::{
         default_token_name, ActivatedAbilityDefinition, BlockRestriction, CardType, CardTypes,
-        Keyword, Keywords, PrintedCharacteristics, StaticAbility, TokenDefinition,
+        Keyword, Keywords, PrintedCharacteristics, Restriction, StaticAbility, StaticRestriction,
+        StaticScope, TokenDefinition,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -353,9 +354,11 @@ fn rat() -> TokenDefinition {
         "token.rat",
         "1e0205f2-25c1-403b-b408-56e3f2d63b4d",
         PrintedCharacteristics {
-            statics: vec![StaticAbility::BlockRestriction(
-                BlockRestriction::CantBlock(CardPredicate::default()),
-            )],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                kind: Restriction::CantBlock,
+                scope: StaticScope::This,
+                unless: None,
+            })],
             ..creature(base, 1, 1, [Color::Black])
         },
     )
@@ -538,10 +541,7 @@ fn soldier() -> TokenDefinition {
 fn spirit() -> TokenDefinition {
     let text_box = "This token can't block or be blocked by non-Spirit creatures.";
     let base = face([CardType::Creature], &["Spirit"], text_box);
-    let non_spirit = || CardPredicate {
-        not_subtypes: vec!["Spirit".into()],
-        ..Default::default()
-    };
+    let non_spirit = || CardPredicate::excluding(CardPredicate::subtype("Spirit"));
     token(
         "token.spirit",
         "f59eba51-458a-40e0-b754-999f91d5d839",

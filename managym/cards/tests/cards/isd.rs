@@ -116,8 +116,9 @@ fn cr_113_2a_vampire_interloper_cannot_block() {
     use crate::support::game::clear_summoning_sickness;
     use crate::support::play::attack_with;
     use managym::flow::turn::StepKind;
-    use managym::state::card::{BlockRestriction, Keyword, StaticAbility};
-    use managym::state::predicate::CardPredicate;
+    use managym::state::card::{
+        Keyword, Restriction, StaticAbility, StaticRestriction, StaticScope,
+    };
     let mut s = five_color_setup(&["Vampire Interloper", "Gray Ogre"]);
     let interloper = s.force_permanent_on_battlefield(1, "Vampire Interloper");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -132,9 +133,11 @@ fn cr_113_2a_vampire_interloper_cannot_block() {
         .game()
         .characteristics(interloper)
         .static_abilities
-        .contains(&StaticAbility::BlockRestriction(
-            BlockRestriction::CantBlock(CardPredicate::default())
-        )));
+        .contains(&StaticAbility::Restriction(StaticRestriction {
+            kind: Restriction::CantBlock,
+            scope: StaticScope::This,
+            unless: None,
+        })));
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, attacker);
     let blocks = crate::walk_block_declaration(&mut s);

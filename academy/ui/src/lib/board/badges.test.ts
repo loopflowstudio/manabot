@@ -78,6 +78,12 @@ describe('effective battlefield state', () => {
     expect(board({ ...sparse, keyword_grants: {} })[0].printed).toBe(true);
   });
 
+  it('names the permanent imposing a blocker restriction', () => {
+    const bear = creature({ name: 'Runeclaw Bear',
+      restrictions: [{ kind: 'cant_block', source: 'Void Winnower' }] });
+    expect(board(bear).map(badgeReading)).toEqual(["Can't block · Void Winnower"]);
+  });
+
   it('names a keyword counter as the source of its keyword, on one chip', () => {
     const mai = creature({ counters: { double_strike: 1 }, keywords: ['double_strike'], keyword_grants: { double_strike: { counter: true } },
       keyword_abilities: [{ label: 'Prowess' }] });

@@ -69,3 +69,23 @@ fn foundations_5d_pacifism() {
         assert_eq!(attackers.contains(&target), allowed);
     }
 }
+
+#[test]
+fn cr_704_4_maro_reads_its_controllers_hand_in_each_zone() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::card_of,
+    };
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Maro", "Bear Cub"]);
+    let on_board = s.force_permanent_on_battlefield(0, "Maro");
+    let in_hand = move_to_hand(&mut s, "Maro");
+    assert_eq!(s.game().object_pt(in_hand), (1, 1));
+    assert_eq!(s.game().characteristics(on_board).pt(), (1, 1));
+
+    s.game_mut().draw_cards(PlayerId(0), 2);
+    assert_eq!(s.game().object_pt(in_hand), (3, 3));
+    assert_eq!(s.game().object_pt(card_of(&s, on_board)), (3, 3));
+    assert_eq!(s.game().characteristics(on_board).pt(), (3, 3));
+}

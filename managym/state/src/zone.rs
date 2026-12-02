@@ -324,6 +324,20 @@ impl ZoneManager {
         }
     }
 
+    /// Renew a revealed appearance in place (CR 401.6, 701.20d).
+    pub fn renew_library_appearance(&mut self, owner: PlayerId, object: ObjectId) -> ObjectId {
+        let entry = self.library[owner.0]
+            .iter_mut()
+            .rev()
+            .find(|entry| entry.object == object)
+            .expect("revealed library object");
+        let state = &mut self.slots.states[object.slot()];
+        state.advance_generation();
+        let renewed = ObjectId::in_slot(object.slot(), state.generation);
+        entry.object = renewed;
+        renewed
+    }
+
     /// Retire the appearance leaving a zone (CR 400.7). Its slot can back
     /// another object before its physical card next occupies a zone alone.
     fn depart(&mut self, object: ObjectId) -> Option<ObjectId> {

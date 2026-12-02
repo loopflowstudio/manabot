@@ -1,6 +1,6 @@
 //! Legal prefixes of a simultaneous block declaration (CR 509.1b–c).
 
-use super::game::Game;
+use super::{game::Game, statics::LayerBoard};
 use crate::state::{
     card::{Keyword, Restriction},
     effect::Modification,
@@ -30,10 +30,13 @@ impl BlockRequirements {
 }
 
 impl Game {
-    fn block_requirements(&self, attacker: PermanentId) -> BlockRequirements {
+    fn block_requirements(&self, board: &LayerBoard, attacker: PermanentId) -> BlockRequirements {
         let mut rules = BlockRequirements {
-            menace: self.with_layer_view(attacker, |v| v.keywords.has(Keyword::Menace)),
-            limited: self.has_restriction(attacker, Restriction::CantBeBlockedByMoreThanOne),
+            menace: board.view(attacker).keywords.has(Keyword::Menace),
+            limited: self
+                .restriction_sources(board, attacker, Restriction::CantBeBlockedByMoreThanOne)
+                .next()
+                .is_some(),
             ..Default::default()
         };
         for effect in self.effects_on(attacker) {
@@ -47,8 +50,9 @@ impl Game {
     }
 
     pub(crate) fn blocks_are_coupled(&self, attacker: PermanentId) -> bool {
-        let r = self.block_requirements(attacker);
-        r.first + r.each > 0 || r.menace || r.limited || self.has_blocking_requirements()
+        let board = self.layer_board();
+        let r = self.block_requirements(&board, attacker);
+        r.first + r.each > 0 || r.menace || r.limited || board.has_blocking_requirements()
     }
 
     pub(crate) fn block_actions(
@@ -95,13 +99,14 @@ impl Game {
         respect_declines: bool,
     ) -> Vec<Option<PermanentId>> {
         let _scan = self.board_scan();
+        let board = self.layer_board();
         let combat = self.state.combat.as_ref().expect("declaring blockers");
         let attackers: Vec<_> = combat.attackers().collect();
         let rules: Vec<_> = attackers
             .iter()
-            .map(|&id| self.block_requirements(id))
+            .map(|&id| self.block_requirements(&board, id))
             .collect();
-        let required = self.has_blocking_requirements();
+        let required = board.has_blocking_requirements();
         if !required && rules.iter().all(|r| !r.menace && r.first + r.each == 0) {
             if respect_declines && self.declined_interchangeable_blocker(blocker) {
                 return vec![None];
@@ -109,7 +114,7 @@ impl Game {
             return attackers
                 .iter()
                 .copied()
-                .filter(|&a| self.blocker_can_block_attacker(blocker, a))
+                .filter(|&a| self.blocker_can_block_attacker(&board, blocker, a))
                 .map(Some)
                 .chain([None])
                 .collect();
@@ -117,7 +122,7 @@ impl Game {
         let options: Vec<_> = attackers
             .iter()
             .enumerate()
-            .filter(|(_, &a)| self.blocker_can_block_attacker(blocker, a))
+            .filter(|(_, &a)| self.blocker_can_block_attacker(&board, blocker, a))
             .map(|(i, _)| Some(i))
             .chain([None])
             .collect();
@@ -148,7 +153,7 @@ impl Game {
                 active_remaining
                     .iter()
                     .enumerate()
-                    .filter(|(_, &b)| self.blocker_can_block_attacker(b, a))
+                    .filter(|(_, &b)| self.blocker_can_block_attacker(&board, b, a))
                     .map(|(i, _)| i)
                     .collect()
             })
@@ -176,7 +181,7 @@ impl Game {
         let general = || {
             let reward = |id| {
                 if required {
-                    self.blocker_requirements(id)
+                    self.blocker_requirements(&board, id)
                 } else {
                     0
                 }
