@@ -48,11 +48,12 @@ class ControlCheckpoint:
 
 @dataclass(frozen=True)
 class HeuristicEvaluation:
-    """Stored tournaments with one heuristic version and inference precision."""
+    """A stored tournament and its scoring settings."""
 
+    experiment: str
+    tournament: str
     version: str
     precision: EvalPrecision
-    tournaments: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -114,13 +115,12 @@ class Cohort:
                 )
 
 
-V1_MEDIUM_HEURISTIC = HeuristicEvaluation(
-    version="native-v3",
-    precision="float32",
-    tournaments=(
+V1_MEDIUM_HEURISTIC = tuple(
+    HeuristicEvaluation("tla_learning_utilization", tournament, "native-v3", "float32")
+    for tournament in (
         "tla-util-held-out-32-control",
         "tla-util-held-out-extra-128-control-u400",
-    ),
+    )
 )
 
 MEDIUM_40901 = ControlRun(
@@ -130,7 +130,7 @@ MEDIUM_40901 = ControlRun(
     commit="c7209b4711a0",
     machine="Colab L4",
     slots=2,
-    heuristic_evaluations=(V1_MEDIUM_HEURISTIC,),
+    heuristic_evaluations=V1_MEDIUM_HEURISTIC,
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -190,7 +190,7 @@ MEDIUM_40902 = ControlRun(
     commit="c7209b4711a0",
     machine="Colab L4",
     slots=2,
-    heuristic_evaluations=(V1_MEDIUM_HEURISTIC,),
+    heuristic_evaluations=V1_MEDIUM_HEURISTIC,
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -253,9 +253,10 @@ LARGE_40902 = ControlRun(
     slots=2,
     heuristic_evaluations=(
         HeuristicEvaluation(
+            experiment="tla_trophies_colab_500k_v2",
+            tournament="tla-trophies-colab-held-out-32-w160l8",
             version="native-v3",
             precision="float32",
-            tournaments=("tla-trophies-colab-held-out-32-w160l8",),
         ),
     ),
     checkpoints=(
@@ -383,13 +384,12 @@ LARGE_40902 = ControlRun(
 )
 
 
-V2_MEDIUM_HEURISTIC = HeuristicEvaluation(
-    version="native-v4",
-    precision="bf16",
-    tournaments=(
+V2_MEDIUM_HEURISTIC = tuple(
+    HeuristicEvaluation("tla_aligned_bf16", tournament, "native-v4", "bf16")
+    for tournament in (
         "tla-bf16-held-out-32-screen-ep2",
         "tla-bf16-held-out-extra-128-screen-ep2-u400",
-    ),
+    )
 )
 
 V2_MEDIUM_40901 = ControlRun(
@@ -399,7 +399,7 @@ V2_MEDIUM_40901 = ControlRun(
     commit="19cf5408d24b",
     machine="Colab L4",
     slots=2,
-    heuristic_evaluations=(V2_MEDIUM_HEURISTIC,),
+    heuristic_evaluations=V2_MEDIUM_HEURISTIC,
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -459,7 +459,7 @@ V2_MEDIUM_40902 = ControlRun(
     commit="19cf5408d24b",
     machine="Colab L4",
     slots=2,
-    heuristic_evaluations=(V2_MEDIUM_HEURISTIC,),
+    heuristic_evaluations=V2_MEDIUM_HEURISTIC,
     checkpoints=(
         ControlCheckpoint(
             50,

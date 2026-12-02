@@ -346,6 +346,9 @@ variables, corpus input, machine setup, and extras, and raises `ValueError` if
 | `MEDIUM` | 400 | 50 | `40901`, `40902` | 22 h / $3.00 | 4 | Exploratory screens (add a matched arm to isolate one factor while controls are retained) |
 | `LARGE` | 2,000 | 100 | `40902` | 80 h / $10.00 | 12 | Long-horizon verification (equal-time reading is diagnostic while 1 solo seed meets a packed control) |
 
+The `LARGE` equal-time chart calls out the diagnostic comparison between the
+default solo candidate and the retained two-slot control.
+
 All three presets keep `IterationSchedule(steps=2000, reference_steps=10_000)`,
 so `SMALL` and `MEDIUM` follow the exact rate trajectory of `LARGE`.
 
@@ -434,6 +437,8 @@ controls without compatible evaluation records. The trial reserves its own
 heuristic and endpoint tournament names. Among included sources that share a
 remaining name, the first declared source supplies the curve for that
 tournament. The chart title lists each omitted experiment and tournament.
+Controls can reference the same archived tournament. Its heuristic version and
+inference precision must agree across those references.
 Standing trials score in `float32`. The `tla-v2` `MEDIUM` controls were scored
 against `native-v4` in `bf16`, so the chart title names both precisions. The
 shared `LARGE` control and the `tla-v1` `MEDIUM` controls were scored against

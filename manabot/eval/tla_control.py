@@ -35,6 +35,7 @@ from manabot.experiment.setup import machine_setup
 from manabot.recipes.tla_trophy_cohort import (
     ControlCheckpoint,
     ControlRun,
+    HeuristicEvaluation,
     Preset,
     cohort,
 )
@@ -274,18 +275,27 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
     selected = cohort(version)
     controls = selected.controls(preset)
     jobs_by_experiment: dict[str, set[str]] = defaultdict(set)
-    tournaments_by_experiment: dict[str, dict[str, EvalPrecision]] = defaultdict(dict)
+    archive: dict[str, dict[str, HeuristicEvaluation]] = defaultdict(dict)
     omitted: list[str] = []
     for run in controls:
         jobs_by_experiment[run.experiment].add(run.run.split("@", 1)[0])
-        compatible = {
-            tournament: evaluation.precision
+        for evaluation in run.heuristic_evaluations:
+            previous = archive[evaluation.experiment].setdefault(
+                evaluation.tournament, evaluation
+            )
+            if previous != evaluation:
+                raise ValueError(
+                    "Conflicting heuristic scoring descriptions for "
+                    f"{evaluation.experiment}/{evaluation.tournament} "
+                    f"({previous.version} in {previous.precision} and "
+                    f"{evaluation.version} in {evaluation.precision})"
+                )
+            if evaluation.version == HEURISTIC_VERSION:
+                jobs_by_experiment.setdefault(evaluation.experiment, set())
+        if not any(
+            evaluation.version == HEURISTIC_VERSION
             for evaluation in run.heuristic_evaluations
-            if evaluation.version == HEURISTIC_VERSION
-            for tournament in evaluation.tournaments
-        }
-        tournaments_by_experiment[run.experiment].update(compatible)
-        if not compatible:
+        ):
             omitted.append(f"{run.experiment}/{run.run}")
 
     # Etude resolves tournaments by name, with the trial's own names first.
@@ -295,7 +305,11 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
     collisions: list[str] = []
     archive_precisions: set[EvalPrecision] = set()
     for experiment, jobs in jobs_by_experiment.items():
-        tournaments = tournaments_by_experiment[experiment]
+        tournaments = {
+            name: evaluation.precision
+            for name, evaluation in archive[experiment].items()
+            if evaluation.version == HEURISTIC_VERSION
+        }
         included = sorted(tournaments.keys() - selected_tournaments)
         archive_precisions.update(tournaments[name] for name in included)
         collisions.extend(
@@ -338,6 +352,10 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
         tag = family_tag(version, preset, name, family)
         return tuple(deal_name(tag, index) for index in range(ENDPOINT_DEALS))
 
+    time_title = "Score at equal active training time"
+    if preset.name == "large" and len(controls) == 1 and controls[0].slots == 2:
+        time_title += " (diagnostic, default solo candidate vs. two-slot control)"
+
     return Report(
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
@@ -348,7 +366,7 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
                 comparison_seatings("equal-updates"),
             ),
             head_to_head(
-                "Score at equal active training time",
+                time_title,
                 comparison_seatings("equal-time"),
             ),
             Curve(

@@ -18,6 +18,7 @@ from manabot.recipes.tla_trophy_cohort import (
     LARGE,
     MEDIUM,
     SMALL,
+    V2_MEDIUM_HEURISTIC,
     Cohort,
     ControlRun,
     cohort,
@@ -90,7 +91,10 @@ def ledger_rows(ledger: str, heading: str) -> dict[str, list[str]]:
 
 def control_label(run: ControlRun) -> str:
     evaluations = ", ".join(
-        f"`{item.version}` in `{item.precision}`" for item in run.heuristic_evaluations
+        dict.fromkeys(
+            f"`{item.version}` in `{item.precision}`"
+            for item in run.heuristic_evaluations
+        )
     )
     heuristic = evaluations or "no heuristic evaluation"
     return f"`{run.experiment}/{run.run}` (`{run.commit}`, {heuristic})"
@@ -118,6 +122,10 @@ def assert_ledger(ledger: str, cohorts: dict[str, Cohort]) -> None:
 
 
 def test_ledger_lists_recipe_versions_and_comparison_pins() -> None:
+    assert all(
+        run.heuristic_evaluations == V2_MEDIUM_HEURISTIC
+        for run in cohort("tla-v2").medium
+    )
     assert_ledger(LEDGER.read_text(), COHORTS)
 
 
