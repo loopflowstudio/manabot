@@ -1,4 +1,4 @@
-at: c774cb08d6c1faa55b145a28aab0524daa1767ff
+at: 04e78689cec5d7087d54319e2d5fa152ff0b04a3
 first:
   - path: docs/training.md
     why: Inspect a run and reconstruct its inputs

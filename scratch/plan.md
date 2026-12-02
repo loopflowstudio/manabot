@@ -383,3 +383,45 @@ Demo: `uv run etude train manabot/recipes/local.py`, then open
 - **Continued child runs.** A child inherits the records in the parent's
   `runs/<parent-address>/_training/` and writes its own after validating roots.
   A same-run resume keeps the original config bytes.
+
+## Ship-review direction (2026-12-02)
+
+Jack Heart, in ship-review: "can we make sure the historical stuff is slated to go away in 0.4.0 somehow"
+
+Asked which scope; answer chosen: "Both, refuse old ckpts (Recommended)": 0.4.0 removes the
+resume compatibility for pre-change saves, and refuses checkpoints that omit any
+field with an error naming v0.3.x as the last release that reads them (like the
+v1–v8 policy-input drop). The pinned pilot and the hosted released policy need
+re-saving before 0.4.0.
+
+Pass 12 (build):
+
+1. Tag every compatibility path this PR adds as one deletable graph removable in
+   0.4.0, using the existing comment form (`managym/src/python/layout_bindings.rs:236`):
+   - old-save resume: `TrainingInputs`, the `legacy_input` branches in
+     `continuation.py`, `legacy_readings` decoding of older saves, the null-readings
+     encoder case, the "save predates recorded learning settings" refusal,
+     `AdmittedSetup.collection` NotRequired;
+   - old-checkpoint load: the `attention_qk_norm=False` fill in
+     `ModelConfig.from_checkpoint`, `HISTORICAL_AGENT_OMISSIONS` /
+     `HISTORICAL_OBSERVATION_OMISSIONS` and `historical_omissions` in
+     `manabot/model/architecture.py`.
+   For the checkpoint graph, the 0.4.0 replacement is refusal: a checkpoint missing
+   any `ModelConfig`/`ObservationConfig` field raises a typed error naming
+   `v0.3.x` as the last release that reads it. Document that in
+   `docs/observation-and-model.md` beside the old-checkpoint paragraph and in
+   `docs/training.md` for old saves.
+2. Enforce the deadline: one machine-readable marker (e.g.
+   `# compatibility: remove in 0.4.0 (<graph name>)`) and a test that reads
+   tracked files and fails when `pyproject.toml`'s version is >= a marker's
+   version. Convert the existing `layout_bindings.rs` 0.4.0 tag to the same
+   marker so it is covered. Document the marker in `docs/development.md`
+   under "Patch-clean main".
+3. Fix CI (review finding f1): `experiments/eval_precision_profile.py` hooks
+   `nn.MultiheadAttention`, but QK-norm attention calls `attend_objects`
+   functionally, so the profile loses its `attention` bucket
+   (`tests/eval/test_eval_precision_profile.py:174`, `KeyError: 'attention'`).
+   Label the attention computation in both paths.
+
+Ship-review questions 1–4 (scope, layout, old-save refusal, receipt) and
+findings f2–f6 were not answered; keep them as built.
