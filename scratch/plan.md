@@ -42,26 +42,24 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin comparison literal, teacher, ledger citations) · 3 `d1ff3452a` (helpers require a comparison) · 4 `c1b384bbd` (split ledger tables; three-control fixture under `tla-v3`).
 
-## Concept review 910cc864d (of `9e39772e9`) — findings
+## Concept review 284ebd8a0 (of `b08febfdf`) — findings
 
-1. **Heuristic evidence on each control run** (resolved in Pass 5). The mixed roster overlays only compatible tournaments and keeps all controls in head-to-head scoring and guard panels.
-2. **Recipe-owned `RECIPE_VERSION`** (resolved in Pass 5). The recipe owns the version. The trial template selects its comparison independently.
-3. **Report recovery fixture** (resolved in Pass 5). Etude credits each scheduled comparison for the matches it reads, including shared matches stored under equal time.
-4. **PR #697 copy** (Fix at publish) — still says `tla-v2` is standing and links the removed report. Describe the one-epoch recipe, the retained `tla-v2` comparison, pending scores/guards; link archived declaration `68810557954e` and report `e699c4fc8`; the template's two-epoch example verifies nothing about the promoted default.
-5. **Legacy saved defaults** — MTG-629 (Deferred).
+Settled earlier (910cc864d): run-level heuristic evidence, recipe-owned version, shared-match recovery fixture (Pass 5 `3eb8b9049`).
 
-Review questions, resolved by recommended direction (marked for `ship-review`):
+1. **Heuristic chart loses the selected run** (Fix here, Pass 6). `control_report()` reduces `ControlRun.heuristic_evaluations` to whole tournaments; Etude 0.5.1 `Include`/`Matches` stop at experiment, tournament, seating or tag, so an unpinned seed sharing a tournament is drawn too (review's offline build: pins `screen-ep2@40901/40902`, chart also drew `@40903`). Recommended direction taken for manabot: title and docs present the overlay as **source-tournament context** ("all seeds in the controls' heuristic tournaments"), with a rendered/offline fixture holding a shared tournament with an unpinned seed and a same-name tournament in a second experiment, asserting what is drawn and that head-to-head still seats only pins. Passed over: exact learner-line selection — needs a new Etude selector (Etude is ours; Deferred). Mark for `ship-review`.
+2. **Scorer identity tied to report source** (Fix here, Pass 6). `Environment.files` hashes all of `tla_control.py` (`manabot/eval/tla_control.py:240`), so Pass 5's report edit moved the digest `3d696791…` → `d5085752…`. Move the worker (`Deal`, `held_out_deal`, `held_out_pairing`, `trophy_heuristic`, `pairing_spec`, `play_batch`, `HEURISTIC`) into its own module hashed with its playing dependencies; scheduling/report stay in `tla_control.py` outside the hash. Update `tests/eval/test_tla_control.py::test_evaluation_environment_hashes_playing_code`: report-only edit keeps identity, worker edit moves it. Etude imports callbacks by module and qualified name, so the evaluation `Code`/callback path changes; check `etude check` and the smoke-eval path still resolve. Future digest changes once more; scored trials keep their recorded checkout (docs already say so).
+3. **PR #697 copy** (Fix at publish) — describe the one-epoch `tla-v3` recipe, retained `tla-v2` comparison, pending direct score and full-run guards; link archived declaration `68810557954e` and report `e699c4fc8`, date the Colab capacity refusal; the two-epoch template and synthetic report checks verify workflow only.
+4. **Legacy saved defaults** — MTG-629 (Deferred).
 
-- Mixed-heuristic comparison: overlay the compatible controls' evaluations and name the omitted runs. Passed over: candidate-only heuristic curve whenever any control lacks one — discards usable evidence.
-- LARGE saturation ceiling: keep the comparison's `MEDIUM`-derived ceilings, labeled as such in the ledger; a long-horizon ceiling needs LARGE runs (Deferred).
+## Next pass (6, ~40 min)
 
-Pass 5 `3eb8b9049` moved heuristic evidence to each control run and the version to the recipe, verified that both report panels draw matches stored once, and labeled the `MEDIUM`-derived ceilings.
+Delivers findings 1 and 2 together: a worker module whose digest ignores report edits, and an honestly labeled heuristic context chart with a shared-tournament fixture. Teaches whether Etude callback import and `etude check`/smoke eval survive the module move. Then acceptance below plus the new test; record results here.
 
 ## Source of truth
 
 - `manabot/recipes/tla_trophy.py` — `RECIPE_VERSION` and standing settings (`DEFAULT_EPOCHS = 1`, `DEFAULT_LOGIT_Z_LOSS = 1e-4`, `w384l8` model with `attention_qk_norm=True`).
 - `manabot/recipes/tla_trophy_cohort.py` — `COHORTS`, frozen pins and per-run heuristic evidence.
-- `manabot/eval/tla_control.py` — scheduling/report helpers; hashed into the evaluator environment.
+- `manabot/eval/tla_control.py` — scheduling/report helpers; after Pass 6 only the worker module and its playing dependencies are hashed into the evaluator environment.
 - `manabot/recipes/tla_trophy.md` — ledger row, `## Guard status (tla-v3)`, `## Notes on tla-v3` (written in `write-docs`).
 
 ## User-facing docs written (`write-docs`)
@@ -138,4 +136,5 @@ Recipe defaults to stabilized `w384l8` at `tla-v3`; cohort registered once with 
 - **Dedicated `w384l8` controls.** When `w384l8` MEDIUM runs exist (e.g. harvested `tla_w384l8_promotion/w384l8-qk@4090{1,2}`), pin them under a new comparison version. Needs Colab runs and a small PR.
 - **Direct `tla-v3` vs `tla-v2` score and full-run guards** (RSS, reserved VRAM, saturation at u351–400). Needs the above runs.
 - **Long-horizon saturation ceiling** for LARGE verification — needs matching LARGE runs; until then the ledger labels ceilings MEDIUM-derived.
+- **Etude learner-line selector** — `Matches`/`Include` scoped to experiment + tournament + learner line so a comparison's heuristic chart draws only pinned runs. Etude PR, then switch `control_report()` from source-tournament context to exact pins.
 - **Template with matched baseline arm** if researchers want isolated-factor claims by default (choice 4 alternative).
