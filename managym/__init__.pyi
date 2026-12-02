@@ -1481,6 +1481,7 @@ class ClauseTarget:
     division: int
 
 class ContinuationFrame:
+    stack_object_id: int | None
     effect_execution: list[tuple[int, int]]
     effect_execution_references: list[VisibleReference]
     effect_execution_reference_positions: list[int]
@@ -1488,8 +1489,10 @@ class ContinuationFrame:
     effect_execution_summary: list[str]
     program: list[tuple[int, int]]
     program_clause_positions: list[int]
+    program_clause_reference_positions: list[int]
     program_description: str | None
     reads_own_program: bool
+    program_requires_joins: bool
     remembered: list[VisibleReference]
     inherited_from: VisibleReference | None
     attackers: str | None

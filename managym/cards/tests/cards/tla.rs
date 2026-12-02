@@ -14039,6 +14039,15 @@ fn earth_rumble_earthbends_then_your_creature_fights_theirs() {
         .program_clause_positions
         .iter()
         .all(|&position| position < frame.program.len()));
+    let operands: Vec<_> = frame
+        .program_clause_reference_positions
+        .iter()
+        .map(|&position| frame.program[position])
+        .collect();
+    assert_eq!(
+        operands,
+        [(TokenKind::Integer as u16, 0), (TokenKind::Integer as u16, 1)]
+    );
     assert!(s.choose_target(Target::Permanent(wurm)));
     let frames = s.game().continuation_frames(PlayerId(0));
     let next = frames.iter().find(|frame| frame.asks == 1).unwrap();

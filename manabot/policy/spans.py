@@ -388,6 +388,7 @@ class ObservationSpans:
                 table, schema.records[key], schema.shapes[key], self.batch.batch_size
             )
             for key, table in self.batch.tables().items()
+            if key in schema.shapes
         }
 
     def fact_payloads(self, rows: np.ndarray) -> np.ndarray:
@@ -434,7 +435,9 @@ def observation_spans(
     schema = batch_layout(layout)
     tables = batch.tables()
     capacities = {
-        key: schema.shapes[key][int(table[0])] for key, table in tables.items()
+        key: schema.shapes[key][int(table[0])]
+        for key, table in tables.items()
+        if key in schema.shapes
     }
     needs = buckets = None
     if bucketed:

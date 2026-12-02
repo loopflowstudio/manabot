@@ -12,8 +12,11 @@ import json
 from pathlib import Path
 from typing import Literal, Protocol
 
-from manabot.env.observation import ObservationSpace
+import numpy as np
+
+from manabot.env.observation import ObservationSpace, column
 from manabot.infra.config import ObservationConfig
+from manabot.policy.spans import ObservationSelection
 from manabot.semantic.decision_contract import SemanticDecisionContract
 from manabot.semantic.text_observation import capture_text_decision, render_decision
 from manabot.verify.text_observation import reset_to_first_main
@@ -73,17 +76,34 @@ class Proof:
                 source
                 == self.replay.observation_for_player(viewer).decision_memory_json()
             )
-            live = managym.encode_observation_batch([obs], self.space.layout).tables()
+            live = managym.encode_observation_batch([obs], self.space.layout)
+            live_tables = live.tables()
+            packed_tables = managym.ObservationBatch.from_bytes(
+                live.to_bytes()
+            ).tables()
+            for key in ("actions", "action_focus"):
+                assert packed_tables[key] == live_tables[key], key
+
             restored = managym.encode_observation_batch(
                 [managym.Observation.from_json(obs.toJSON())], self.space.layout
-            ).tables()
+            )
+            restored_tables = restored.tables()
             for key in (
                 "decision_records",
                 "decision_reference_details",
-                "actions",
                 "action_focus",
             ):
-                assert restored[key] == live[key], key
+                assert restored_tables[key] == live_tables[key], key
+            viewer_width = column("actions", "reads_own_program")
+            live_actions = ObservationSelection.from_batch(self.space, live).project(
+                "actions"
+            )
+            restored_actions = ObservationSelection.from_batch(
+                self.space, restored
+            ).project("actions")
+            np.testing.assert_array_equal(
+                restored_actions[..., :viewer_width], live_actions[..., :viewer_width]
+            )
             counts[str(viewer)] = len(read_records(source))
             (directory / f"viewer-{viewer}.json").write_text(source + "\n")
         text = capture_text_decision(self.env)

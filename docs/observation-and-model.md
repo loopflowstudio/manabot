@@ -297,7 +297,9 @@ this decision.**
   ordinals leaves the program encoding unchanged, while changing the referenced
   object's state or departed definition changes the encoding and propagates
   gradients back to objects and definitions. Plain numeric tokens (`kept on
-  top: 2`, `X: 1`, `frame.program` amounts) remain numeric.
+  top: 2`, `X: 1`, `frame.program` amounts) remain numeric. Source-program
+  clause references receive the mean embedding of the clause's eligible
+  targets, with a zero contribution for an empty clause.
 - **Top-down parent propagation and the asking frame.** `frame_context`
   propagates from parent to child along host-indexed `relation::PARENT` edges
   through a residual MLP per nesting depth (zero device work when frames are
@@ -315,7 +317,11 @@ this decision.**
   both tables for the lifetime of an unchanged policy. An Adventure, Omen
   or back-face spell keeps its printed profile from announcement onto the
   stack. A repriced activation keeps its printed program, including the
-  printed cost tokens. The payment frame carries the actual price.
+  printed cost tokens. The payment frame carries the actual price. Stack
+  frames join packed stack rows through the stack object's public identity.
+  Restoring separately captured frames checks that identity, the kind, source
+  definition and selectors. Historical frames without an identity keep the
+  stack row's numeric selectors.
 - **Retained programs.** Spells with different effective rules, triggers with
   inline or composed effects, and activations whose non-mana costs, effects or
   origin differ from their printed row carry the effects they run.
@@ -326,9 +332,10 @@ this decision.**
   so restored activation and cast offers read slice zero. Missed activation
   offers keep their ability number, and missed stack rows keep their ability
   and mode numbers. A numeric choice such as X or a damage amount has no
-  printed mode slice. Retained programs share the `max_facts` capacity with
-  the other facts in new captures, including when a legacy policy reads those
-  captures.
+  printed mode slice. The additional spell and inline-trigger programs live
+  in the packed `retained_programs` table. Explicit-join readers count them
+  together with the ordinary facts against `max_facts`. Legacy readers use
+  the ordinary fact stream and its existing budget.
 
 Torch and MLX support `explicit_joins=True` across float32 and bfloat16,
 `bucketed_shapes`, `live_tokens`, `PolicyInference.cache_programs()` and
@@ -1073,7 +1080,8 @@ A fresh model reads a few columns according to their role in a structured row
 (`PLACED_READINGS` in `manabot/policy/readings.py`). The `valid` flags of actions,
 relations, facts and effects read `mask`: a mask already carries them, so no projection
 receives them. The structural columns `facts.program_role`, `relations.asks`,
-`relations.reads_own_program` and `actions.reads_own_program` read `gather` and
+`relations.reads_own_program`, `relations.stack` and
+`actions.reads_own_program` read `gather` and
 contribute zero numeric input width.
 A fact's `kind` and detail words read `lookup`; its id words
 read `fact_id`, a token row for named kinds and the ordinal / 128 for frame
@@ -1120,8 +1128,8 @@ A warm start keeps the policy's readings but builds the requested
 
 ### Relations and facts
 
-The 54-column relation table has validity at column 31, `asks` at column 52
-and `reads_own_program` at column 53. Each row in the asking continuation
+The 55-column relation table has validity at column 31, `asks` at column 52,
+`reads_own_program` at column 53 and the one-based `stack` join at column 54. Each row in the asking continuation
 frame carries 1 for a general decision or 2 for a printed mode of that frame.
 Zero means the frame is inactive. `reads_own_program` marks a printed join
 miss, including an "up to" trigger that chose zero modes and has an empty
@@ -1135,12 +1143,13 @@ its context.
 The 13-column fact table has `program_role` at column 12. In continuation
 program facts (kind 14), 1 marks a source program token, 2 marks a targeting
 clause start in the source program, 3 marks an execution token, and 4 marks
-an execution reference whose integer payload names a kind-10 slot. Other
-facts carry 0. Preparation groups source and execution occurrences by frame
-and role. On `managym.ContinuationFrame`, `program_clause_positions` and
-`effect_execution_reference_positions` record zero-based token positions.
-Both lists are omitted from JSON when empty and default to empty for earlier
-v8 captures. `reads_own_program` is omitted when false.
+an execution reference whose integer payload names a kind-10 slot. Role 5
+marks a source-program reference to a zero-based targeting clause. Other facts
+carry 0. Preparation groups source and execution occurrences by frame and
+role. On `managym.ContinuationFrame`, `program_clause_positions`,
+`program_clause_reference_positions` and `effect_execution_reference_positions`
+record zero-based token positions. These lists are omitted from JSON when empty
+and default to empty for earlier v8 captures. `reads_own_program` is omitted when false.
 
 Waiting delayed abilities (frame kind 10) carry event codes independently of
 frequency and expiry. Relation row kind 9 carries frequency in column 28 (1
@@ -1416,9 +1425,10 @@ uv run --extra dev python -m manabot.verify.decision_memory --out .runs/decision
 Use a fresh output directory. It retains both viewers' logs, captures, text,
 replayed Commands, four policy checkpoints under each disclosure and a JSON
 summary. It checks a private selection followed by public revelation, a pass
-with mana open, a declined block, branch isolation, live and restored
-observations encoding alike, separate
-actor/value gradients and one ordinary CPU update with checkpoint reload.
+with mana open, a declined block, branch isolation, exact action and focus
+rows through packed recovery, viewer-JSON fields through JSON recovery,
+separate actor/value gradients and one ordinary CPU update with checkpoint
+reload.
 Controlled FiLM weights exercise memory sensitivity before training; the update
 uses ordinary initialization. This proves software connectivity and preserves
 legality and focus; CUDA admission, throughput and learning remain to be measured.

@@ -159,6 +159,7 @@ def test_archive_checks_layout_before_reading_rows(
         # In capacity, but absent from the opening player's live card prefix.
         ("action_focus", "value", 50, "live row"),
         ("actions", "continuation", 64, "frame"),
+        ("relations", "stack", 64, "stack association"),
         ("effects", "member_count", 0x7FFF_FFFF, "partition"),
         ("decision_records", "member_offset", 1, "member offset"),
         ("decision_members", "reference", 0, "member reference"),

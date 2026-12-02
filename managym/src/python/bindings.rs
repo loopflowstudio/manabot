@@ -3000,6 +3000,7 @@ impl PyObservation {
             .map_err(PyValueError::new_err)?;
         if let Some(frames) = continuation_json {
             observation.continuation = parse_continuation_frames_json(frames)?;
+            crate::agent::continuation::stack_rows(&observation).map_err(PyValueError::new_err)?;
         }
         Ok(Self::from(observation))
     }
@@ -5280,12 +5281,28 @@ fn parse_continuation_frames_json(
                     .any(|t| t.legal_at_resolution_start.is_some()))
             || frame.decision > crate::agent::continuation::MAX_DECISION_CODE
             || frame.asks > 2
+            || (frame.program_requires_joins && !frame.reads_own_program)
             || frame
                 .program_clause_positions
                 .last()
                 .is_some_and(|&position| position >= frame.program.len())
             || frame
                 .program_clause_positions
+                .windows(2)
+                .any(|pair| pair[0] >= pair[1])
+            || frame
+                .program_clause_reference_positions
+                .iter()
+                .any(|&position| {
+                    frame.program.get(position).is_none_or(|&(kind, clause)| {
+                        kind != crate::cards::tokens::TokenKind::Integer as u16 || clause < 0
+                    }) || frame
+                        .program_clause_positions
+                        .binary_search(&position)
+                        .is_ok()
+                })
+            || frame
+                .program_clause_reference_positions
                 .windows(2)
                 .any(|pair| pair[0] >= pair[1])
             || frame.parent.is_some_and(|parent| parent >= index)

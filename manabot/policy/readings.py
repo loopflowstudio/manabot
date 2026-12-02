@@ -152,6 +152,7 @@ PLACED_READINGS: Mapping[tuple[str, str], Reading] = {
     ("relations", "parent"): Reading.GATHER,
     ("relations", "asks"): Reading.GATHER,
     ("relations", "reads_own_program"): Reading.GATHER,
+    ("relations", "stack"): Reading.GATHER,
     ("relations", "valid"): Reading.MASK,
     ("facts", "kind"): Reading.LOOKUP,
     ("facts", "id_high"): Reading.FACT_ID,
@@ -298,7 +299,7 @@ def published_columns(space: "ObservationSpace") -> dict[str, list[ColumnKind]]:
             )
         ]
         for key, row in layout.items()
-        if row["columns"]
+        if key in space.shapes and row["columns"]
     }
 
 

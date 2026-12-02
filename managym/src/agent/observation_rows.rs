@@ -74,6 +74,7 @@ tables! {
     EffectMembers => effect_members,
     NameCandidates => name_candidates,
     Facts => facts,
+    RetainedPrograms => retained_programs,
     SemanticCards => semantic_cards,
     KnownHand => known_hand,
     KnownLibrary => known_library,
@@ -197,10 +198,14 @@ impl RowWriter for PackedRows {
         slot: usize,
         row: &[Cell],
     ) -> Result<(), ObservationEncodeError> {
-        let packed = self
-            .tables
-            .get_mut(table.name())
-            .expect("configured observation table");
+        let Some(packed) = self.tables.get_mut(table.name()) else {
+            if table == Table::RetainedPrograms {
+                return Err(ObservationEncodeError::Unrepresentable(
+                    "retained programs in a historical packed layout".into(),
+                ));
+            }
+            unreachable!("configured observation table");
+        };
         debug_assert_eq!(slot, packed.counts[seat] as usize);
         packed.counts[seat] = packed.counts[seat]
             .checked_add(1)

@@ -244,16 +244,16 @@ impl Projection {
             floats: batch.float_slab(),
             ..Prepared::default()
         };
-        batch.relations(&mut out)?;
-        batch.actions(&mut out)?;
         batch.facts(&mut out)?;
         // Retained clauses are known after facts. The stack keeps its
         // selectors whenever slice binding leaves a row without a program.
-        let stack_slices = self
+        let slices = self
             .explicit_joins()
             .then(|| batch.slices(&mut out))
             .transpose()?;
-        let valid = batch.objects(&mut out, stack_slices)?;
+        batch.relations(&mut out, slices.as_ref())?;
+        batch.actions(&mut out, slices.as_ref())?;
+        let valid = batch.objects(&mut out, slices.map(|binding| binding.stack))?;
         batch.knowledge(&mut out)?;
         batch.effects(&mut out)?;
         if self.history {
@@ -277,12 +277,14 @@ impl<'a> Batch<'a> {
         let effects = self.tables["effects"].len();
         // A saved fact vocabulary can omit rows. Reserve from the packed count
         // to avoid a second scan before projection.
-        let live_facts = self.tables["facts"].len();
+        let live_facts =
+            self.tables["facts"].len() + self.retained_programs().map_or(0, |table| table.len());
         let facts = match self.options.facts.as_str() {
             "live_rows" => live_facts,
             "bucketed_live_rows" => {
                 bucket(live_facts, usize::MAX, self.plan.config.min_fact_bucket)
             }
+            _ if self.retained_programs().is_some() => self.rows * self.tables["facts"].capacity,
             _ => slots("facts"),
         };
         let features = |key, extra| slots(key) * (width(key) + extra);
@@ -317,6 +319,14 @@ impl<'a> Batch<'a> {
             (2 * history, slots("events")),
             (history, self.rows),
         ])
+    }
+
+    fn retained_programs(&self) -> Option<Table<'a>> {
+        self.plan
+            .explicit_joins()
+            .then(|| self.tables.get("retained_programs").copied())
+            .flatten()
+            .filter(|table| !table.values.is_empty())
     }
 
     fn capacity(&self, key: &str) -> usize {

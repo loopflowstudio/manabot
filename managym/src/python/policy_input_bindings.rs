@@ -285,6 +285,7 @@ impl PolicyInput {
             ));
         }
         if self.projection.explicit_joins() {
+            batch.check_retained_program_capacity(py)?;
             let layout = batch.layout(py);
             let layout = layout.borrow(py);
             for (table, column) in [

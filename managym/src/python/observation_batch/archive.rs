@@ -84,11 +84,12 @@ pub(in crate::python) fn validate_column_prefixes(
 ) -> PyResult<()> {
     require(
         prefixes.iter().all(|(key, &width)| {
-            FIRST_WRITER_COLUMNS.iter().any(|&(table, raw_width)| {
-                table == key
-                    && raw_width > 0
-                    && width >= first_writer_width(table, raw_width, policy_history)
-            })
+            (key == "retained_programs" && width == 0)
+                || FIRST_WRITER_COLUMNS.iter().any(|&(table, raw_width)| {
+                    table == key
+                        && raw_width > 0
+                        && width >= first_writer_width(table, raw_width, policy_history)
+                })
         }),
         "invalid packed observation column count",
     )
@@ -112,10 +113,15 @@ fn saved_layout(
             .collect()
     });
     require(
-        saved.keys().eq(current.keys()),
+        saved.keys().eq(current
+            .keys()
+            .filter(|&key| key != "retained_programs" || saved.contains_key(key))),
         "invalid packed observation tables",
     )?;
     let mut prefixes = BTreeMap::new();
+    if !saved.contains_key("retained_programs") {
+        prefixes.insert("retained_programs".into(), 0);
+    }
     for (key, width) in saved {
         let full = current[&key];
         require(width <= full, "invalid packed observation column count")?;
@@ -485,9 +491,25 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
     let relations = &tables["relations"];
     // Frame headers are numbered consecutively from one in relation order.
     let mut last_frame = 0_i32;
+    let mut stack_frames = std::collections::BTreeSet::new();
+    let stack_rows = tables["stack"].rows(game).len();
+
     for row in relations.rows(game) {
         let frame = relations.integer(row, relation::FRAME);
         let kind = relations.integer(row, relation::KIND);
+        if relations.columns.len() > relation::STACK {
+            let stack = relations.integer(row, relation::STACK);
+            require(
+                stack == 0
+                    || (kind == 1
+                        && (1..=3).contains(&relations.integer(row, relation::FRAME_KIND))
+                        && stack > 0
+                        && stack as usize <= stack_rows
+                        && stack_frames.insert(stack)),
+                "invalid packed continuation stack association",
+            )?;
+        }
+
         if matches!(kind, 1 | 11) {
             require(
                 last_frame.checked_add(1) == Some(frame),
@@ -519,46 +541,50 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
             "invalid name group span",
         )?;
     }
-    let mut program = None;
-    let facts = &tables["facts"];
-    for row in facts.rows(game) {
-        let code = facts.integer(row, fact::KIND);
-        let kind = FactKind::ALL
-            .iter()
-            .find(|k| **k as i32 == code)
-            .ok_or_else(|| PyValueError::new_err("invalid fact kind"))?;
-        let id = facts.integer(row, fact::ID_HIGH);
-        if matches!(
-            kind,
-            FactKind::EffectProgram | FactKind::ContinuationProgram
-        ) {
-            let ordinal = facts.integer(row, fact::VALUE_2);
-            let owner = [
-                code,
-                id,
-                facts.integer(row, fact::OBJECT),
-                facts.integer(row, fact::DURATION),
-                facts.integer(row, fact::TIMESTAMP),
-                facts.integer(row, fact::SOURCE_DEFINITION),
-            ];
-            require(
-                (1..=9).contains(&facts.integer(row, fact::VALUE))
-                    && (ordinal == 0 || program == Some((owner, i64::from(ordinal)))),
-                "invalid fact program run",
-            )?;
-            program = Some((owner, i64::from(ordinal) + 1));
-        }
-        if matches!(
-            kind,
-            FactKind::CombatRestriction
-                | FactKind::ContinuationProgram
-                | FactKind::TriggeringAmount
-        ) || (*kind == FactKind::Transforms && id != 0)
-        {
-            require(
-                (1..=last_frame).contains(&id),
-                "invalid fact frame reference",
-            )?;
+    for facts in [Some(&tables["facts"]), tables.get("retained_programs")]
+        .into_iter()
+        .flatten()
+    {
+        let mut program = None;
+        for row in facts.rows(game) {
+            let code = facts.integer(row, fact::KIND);
+            let kind = FactKind::ALL
+                .iter()
+                .find(|k| **k as i32 == code)
+                .ok_or_else(|| PyValueError::new_err("invalid fact kind"))?;
+            let id = facts.integer(row, fact::ID_HIGH);
+            if matches!(
+                kind,
+                FactKind::EffectProgram | FactKind::ContinuationProgram
+            ) {
+                let ordinal = facts.integer(row, fact::VALUE_2);
+                let owner = [
+                    code,
+                    id,
+                    facts.integer(row, fact::OBJECT),
+                    facts.integer(row, fact::DURATION),
+                    facts.integer(row, fact::TIMESTAMP),
+                    facts.integer(row, fact::SOURCE_DEFINITION),
+                ];
+                require(
+                    (1..=9).contains(&facts.integer(row, fact::VALUE))
+                        && (ordinal == 0 || program == Some((owner, i64::from(ordinal)))),
+                    "invalid fact program run",
+                )?;
+                program = Some((owner, i64::from(ordinal) + 1));
+            }
+            if matches!(
+                kind,
+                FactKind::CombatRestriction
+                    | FactKind::ContinuationProgram
+                    | FactKind::TriggeringAmount
+            ) || (*kind == FactKind::Transforms && id != 0)
+            {
+                require(
+                    (1..=last_frame).contains(&id),
+                    "invalid fact frame reference",
+                )?;
+            }
         }
     }
     if policy_history {

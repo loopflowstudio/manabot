@@ -148,11 +148,17 @@ pub struct ContinuationFrame {
     /// Zero-based token positions of targeting clauses, in clause order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub program_clause_positions: Vec<usize>,
+    /// Zero-based token positions of selectors that name a targeting clause.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub program_clause_reference_positions: Vec<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program_description: Option<String>,
     /// The printed coordinates cannot recover this frame's program, which can be empty.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reads_own_program: bool,
+    /// This program is an addition to the pre-join policy's fact stream.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub program_requires_joins: bool,
     /// Effect execution tokens, a separate ordered occurrence from the source program.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effect_execution: Vec<(u16, i32)>,
@@ -196,6 +202,9 @@ pub struct ContinuationFrame {
     /// mode: 0 pending/1 active; creation order), 14 delegated decision
     /// (controller: chooser, context: player whose decision it is), 15 opening hands.
     pub kind: u8,
+    /// Public identity of the stack object represented by this frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack_object_id: Option<i32>,
     /// Kind 6: the obligation's `decision_code`. Kinds 7 and 8: trigger
     /// ordering class (1 ordinary, 2 ability-triggered). Kind 9: placement
     /// group plus one. Kind 10: delayed event code. Zero otherwise.
@@ -284,6 +293,7 @@ pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
 pub(crate) struct ProgramProjection {
     tokens: Vec<(u16, i32)>,
     clause_positions: Vec<usize>,
+    clause_references: Vec<usize>,
     description: Option<String>,
 }
 
@@ -293,6 +303,7 @@ impl ProgramProjection {
             return Self {
                 tokens: Vec::new(),
                 clause_positions: Vec::new(),
+                clause_references: Vec::new(),
                 description: None,
             };
         }
@@ -302,9 +313,11 @@ impl ProgramProjection {
         let clause_positions = writer
             .append_effect_program(effects)
             .expect("rules program tokens");
+        let (tokens, clause_references) = writer.into_program_tokens();
         Self {
-            tokens: writer.into_rules_tokens(),
+            tokens,
             clause_positions,
+            clause_references,
             description: Some(super::ability_description::effects_description(effects)),
         }
     }
@@ -334,21 +347,27 @@ impl ContinuationFrame {
                         .expect("target requirement tokens"),
                 );
             }
+            for position in &mut program.clause_references {
+                *position += clauses.len();
+            }
             clauses.append(&mut program.tokens);
             program.tokens = clauses;
         }
         self.set_program(program);
+        self.program_requires_joins = true;
     }
 
     fn set_program(&mut self, program: ProgramProjection) {
         let ProgramProjection {
             tokens,
             clause_positions,
+            clause_references,
             description,
         } = program;
         self.reads_own_program = true;
         self.program = tokens;
         self.program_clause_positions = clause_positions;
+        self.program_clause_reference_positions = clause_references;
         self.program_description = description;
     }
     fn cost(&mut self, cost: &ManaCost) {
@@ -868,6 +887,8 @@ impl Game {
                 };
                 if let Some(program) = self.pending_trigger_program(trigger) {
                     frame.own_program(&program);
+                    frame.program_requires_joins =
+                        trigger.inline_effects.is_some() && !trigger.program;
                 }
                 if can_ask && placing {
                     if self.pending_mode_rule(trigger).is_some() {
@@ -912,6 +933,7 @@ impl Game {
 
     fn stack_frame(&self, object: &StackObject, viewer: PlayerId) -> ContinuationFrame {
         let mut frame = ContinuationFrame {
+            stack_object_id: Some(object.id().0 as i32),
             controller: object.controller().0,
             ability: object.ability_index(),
             kicked: object.kicked(),
@@ -948,6 +970,8 @@ impl Game {
                 frame.kind = kind::TRIGGERED_ABILITY;
                 if let Some(program) = crate::flow::resolution::stacked_trigger_program(ability) {
                     frame.own_program(&program);
+                    frame.program_requires_joins =
+                        ability.inline_effects.is_some() && !ability.program;
                 }
                 frame.mode = crate::flow::resolution::stacked_trigger_mode(ability);
                 frame.triggering_amount = ability.triggering_amount;
@@ -1476,7 +1500,7 @@ pub fn encode_rows(
     objects: &std::collections::HashMap<i32, i32>,
 ) -> Result<Vec<[i64; RELATION_DIM]>, ObservationEncodeError> {
     let mut rows = Vec::new();
-    relation_rows(frames, viewer, objects, |row| {
+    relation_rows(frames, viewer, objects, &[], |row| {
         rows.push(*row);
         Ok(())
     })?;
@@ -1485,6 +1509,7 @@ pub fn encode_rows(
 
 pub(super) fn write_rows(
     frames: &[ContinuationFrame],
+    stack_rows: &[Option<usize>],
     viewer: usize,
     objects: &std::collections::HashMap<i32, i32>,
     capacity: usize,
@@ -1492,12 +1517,59 @@ pub(super) fn write_rows(
 ) -> Result<usize, ObservationEncodeError> {
     check_capacity("continuation relations", relation_count(frames), capacity)?;
     let mut slot = 0;
-    relation_rows(frames, viewer, objects, |row| {
+    relation_rows(frames, viewer, objects, stack_rows, |row| {
         out.write(Table::Relations, 0, slot, &row.map(Cell::Integer))?;
         slot += 1;
         Ok(())
     })?;
     Ok(slot)
+}
+
+/// Check that separately captured frames describe the same public stack.
+pub(crate) fn stack_rows(
+    obs: &super::observation::Observation,
+) -> Result<Vec<Option<usize>>, String> {
+    use super::observation::StackObjectKindData;
+    // Historical continuations have no association witness.
+    if obs
+        .continuation
+        .iter()
+        .all(|frame| frame.stack_object_id.is_none())
+    {
+        return Ok(Vec::new());
+    }
+    let mut seen = std::collections::HashSet::new();
+    obs.continuation
+        .iter()
+        .map(|frame| {
+            let Some(id) = frame.stack_object_id else {
+                return Ok(None);
+            };
+            let (slot, object) = obs
+                .stack_objects
+                .iter()
+                .enumerate()
+                .find(|(_, object)| object.stack_object_id == id)
+                .ok_or_else(|| format!("invalid continuation stack association for object {id}"))?;
+            let expected_kind = match object.kind {
+                StackObjectKindData::Spell => kind::SPELL,
+                StackObjectKindData::ActivatedAbility => kind::ACTIVATED_ABILITY,
+                StackObjectKindData::TriggeredAbility => kind::TRIGGERED_ABILITY,
+            };
+            let definition = u32::try_from(object.source_card_registry_key).ok();
+            if !seen.insert(id)
+                || frame.kind != expected_kind
+                || frame.source.definition != definition
+                || frame.ability != object.ability_index.map(|index| index as usize)
+                || frame.mode != object.chosen_mode
+            {
+                return Err(format!(
+                    "invalid continuation stack association for object {id}"
+                ));
+            }
+            Ok(Some(slot))
+        })
+        .collect()
 }
 
 fn relation_count(frames: &[ContinuationFrame]) -> usize {
@@ -1521,6 +1593,7 @@ fn relation_rows(
     frames: &[ContinuationFrame],
     viewer: usize,
     objects: &std::collections::HashMap<i32, i32>,
+    stack_rows: &[Option<usize>],
     mut emit: impl FnMut(&[i64; RELATION_DIM]) -> Result<(), ObservationEncodeError>,
 ) -> Result<(), ObservationEncodeError> {
     let link = |reference: VisibleReference| {
@@ -1566,6 +1639,11 @@ fn relation_rows(
         header[relation::DIVISION] = i64::from(frame.division_remaining);
         header[relation::ASKS] = i64::from(frame.asks);
         header[relation::READS_OWN_PROGRAM] = i64::from(frame.reads_own_program);
+        header[relation::STACK] = stack_rows
+            .get(index)
+            .copied()
+            .flatten()
+            .map_or(0, |slot| slot as i64 + 1);
         emit(&header)?;
         let mut reference_row = |kind: i64,
                                  reference: VisibleReference,
@@ -1575,6 +1653,7 @@ fn relation_rows(
                                  division: i32| {
             let mut row = header;
             row[relation::KIND] = kind;
+            row[relation::STACK] = 0;
             row[relation::LEGAL_AT_RESOLUTION_START] =
                 legal.map_or(0, |value| if value { 1 } else { 2 });
             row[relation::CLAUSE] = clause as i64 + 1;

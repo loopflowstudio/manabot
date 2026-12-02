@@ -672,7 +672,7 @@ columns! { fact {
     9: TIMESTAMP => ("timestamp", ValueLayout::TIMESTAMP),
     10: SOURCE_DEFINITION => ("source_definition", ValueLayout::DEFINITION),
     11: VALID => ("valid", ValueLayout::FLAG),
-    12: PROGRAM_ROLE => ("program_role", ValueLayout::new(ValueKind::Category { size: 4 }, "Continuation token role: 1 source program, 2 clause start, 3 execution, 4 execution reference slot", "0..4; 0 outside continuation programs")),
+    12: PROGRAM_ROLE => ("program_role", ValueLayout::new(ValueKind::Category { size: 5 }, "Continuation token role: 1 source program, 2 clause start, 3 execution, 4 execution reference slot, 5 clause reference", "0..5; 0 outside continuation programs")),
 } }
 
 pub(crate) mod fact_program_role {
@@ -680,6 +680,7 @@ pub(crate) mod fact_program_role {
     pub(crate) const CLAUSE_START: i32 = 2;
     pub(crate) const EXECUTION: i32 = 3;
     pub(crate) const REFERENCE_SLOT: i32 = 4;
+    pub(crate) const CLAUSE_REFERENCE: i32 = 5;
 }
 
 columns! { effect {
@@ -769,6 +770,7 @@ columns! { relation {
     51: DIVISION => ("division", ValueLayout::COUNT),
     52: ASKS => ("asks", ValueLayout::new(ValueKind::Category { size: 2 }, "0 inactive, 1 asking, 2 asking for a printed mode of this frame", "0..2")),
     53: READS_OWN_PROGRAM => ("reads_own_program", ValueLayout::FLAG),
+    54: STACK => ("stack", ValueLayout::new(ValueKind::Selector, "Stack row + 1 for this frame's stack object", "nonnegative integers; 0 absent")),
 } }
 
 #[derive(Clone, Debug)]
@@ -975,6 +977,12 @@ pub fn configured_arrays(
         return Err("public history v1 requires 1..32 rows".into());
     }
     let mut arrays = observation_layout(config.policy_history);
+    // The transport can preserve an arbitrarily long retained program for
+    // shared consumers. Each policy admits it against its combined fact budget.
+    let mut retained = arrays["facts"].clone();
+    retained.axes[0] = "retained_program_token";
+    retained.shape[0] = Some(i32::MAX as usize);
+    arrays.insert("retained_programs".into(), retained);
     if config.limits.decision_records > 0 {
         arrays.extend(decision_memory_layout());
     }
@@ -1199,7 +1207,7 @@ mod tests {
                     },
                     if policy_history { 12 } else { 7 },
                 ),
-                ("relations", super::super::continuation::RELATION_DIM, 54),
+                ("relations", super::super::continuation::RELATION_DIM, 55),
                 ("facts", FACT_DIM, 13),
                 ("effects", effect::WIDTH, 18),
                 ("effect_details", detail::WIDTH, 3),

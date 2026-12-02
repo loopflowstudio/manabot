@@ -179,6 +179,10 @@ impl ObservationLayout {
             self.config.policy_history,
         )?;
         for (key, &width) in &column_prefixes {
+            if key == "retained_programs" && width == 0 {
+                self.arrays.remove(key);
+                continue;
+            }
             let array = self
                 .arrays
                 .get_mut(key)
@@ -402,14 +406,25 @@ impl ObservationLayout {
     pub(super) fn accepts_layout(&self, other: &Self) -> bool {
         self.same_layout(other)
             || (self.config.policy_history == other.config.policy_history
-                && self.arrays.len() == other.arrays.len()
-                && self.arrays.iter().all(|(key, array)| {
-                    other.arrays.get(key).is_some_and(|source| {
-                        array.axes == source.axes
-                            && array.dtype == source.dtype
-                            && self.accepts_extents(array, source.shape.iter().copied(), true)
-                    })
-                }))
+                && self
+                    .arrays
+                    .keys()
+                    .filter(|key| key.as_str() != "retained_programs")
+                    .eq(other
+                        .arrays
+                        .keys()
+                        .filter(|key| key.as_str() != "retained_programs"))
+                && self
+                    .arrays
+                    .iter()
+                    .filter(|(key, _)| key.as_str() != "retained_programs")
+                    .all(|(key, array)| {
+                        other.arrays.get(key).is_some_and(|source| {
+                            array.axes == source.axes
+                                && array.dtype == source.dtype
+                                && self.accepts_extents(array, source.shape.iter().copied(), true)
+                        })
+                    }))
     }
 
     /// Whether this layout supplies the named logical feature column.
@@ -472,6 +487,9 @@ impl ObservationLayout {
     fn shapes(&self, py: Python<'_>) -> PyResult<PyObject> {
         let out = PyDict::new_bound(py);
         for (key, array) in &self.arrays {
+            if key == "retained_programs" {
+                continue;
+            }
             out.set_item(
                 key,
                 PyTuple::new_bound(py, array.shape.iter().map(|extent| extent.unwrap())),
@@ -484,6 +502,7 @@ impl ObservationLayout {
     fn dtypes(&self) -> BTreeMap<String, &str> {
         self.arrays
             .iter()
+            .filter(|(key, _)| key.as_str() != "retained_programs")
             .map(|(k, a)| (k.clone(), a.dtype))
             .collect()
     }

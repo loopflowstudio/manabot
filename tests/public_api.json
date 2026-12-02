@@ -1727,7 +1727,13 @@
           "program_clause_positions": {
             "kind": "attribute"
           },
+          "program_clause_reference_positions": {
+            "kind": "attribute"
+          },
           "program_description": {
+            "kind": "attribute"
+          },
+          "program_requires_joins": {
             "kind": "attribute"
           },
           "reads_own_program": {
@@ -1749,6 +1755,9 @@
             "kind": "attribute"
           },
           "spell_profile": {
+            "kind": "attribute"
+          },
+          "stack_object_id": {
             "kind": "attribute"
           },
           "targets": {

@@ -449,10 +449,11 @@ def catalog_programs(
 class ProgramJoins[A]:
     frame_facts: A  # [P] flat continuation program fact rows
     frames: A  # [P] flat frames
-    reference_tokens: A  # [J] program tokens with execution references
+    reference_tokens: A  # [J] program tokens with execution or clause references
     reference_objects: A  # [J] flat object rows
     reference_object_mask: A  # [J] bool, true for live objects and players
     reference_definitions: A  # [J] definition rows (0: none)
+    reference_counts: A  # [J] number of targets named by the token
 
 
 @dataclass(frozen=True)

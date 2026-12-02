@@ -25,7 +25,7 @@ from manabot.model.writer_catalog import writer_catalog
 from manabot.policy.batching import concatenate
 from manabot.policy.binding import bind_catalog, packed
 from manabot.policy.checkpoint import canonical_parameters
-from manabot.policy.prepare import reference_distribution
+from manabot.policy.prepare import Prepared, reference_distribution
 from manabot.policy.protocol import Precision, Settings, Targets
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.text_observation import priority_root
@@ -229,6 +229,113 @@ def test_repriced_activations_join_printed_abilities_and_restore_their_numbers(
             assert first_logit != second_logit
 
 
+def test_stack_programs_follow_object_identity() -> None:
+    actions = managym.ActionEnum
+    env = priority_root(
+        (), ("Kellan, Planar Trailblazer", "Mountain") + ("Mountain",) * 5
+    )
+    obs = env.scenario_refresh()
+    for ability in (0, 1):
+        offer = next(
+            i
+            for i, offer in enumerate(obs.action_space.actions)
+            if offer.action_type == actions.PRIORITY_ACTIVATE_ABILITY
+            and offer.ability_index == ability
+        )
+        obs = env.step(offer)[0]
+    assert len(obs.stack_objects) == 2
+
+    model = _model()
+    space = model.observation_space
+    frames = json.loads(obs.continuation_json())
+    assert len(frames) == 2
+    batch = encode_policy_batch(space, [obs])
+    expected = model.prepare(batch)
+    assert expected.stack_slices is not None
+    first, second = expected.stack_slices[0, :2]
+    assert 0 < first != second > 0
+
+    def restore(frames: list[dict[str, object]]) -> managym.Observation:
+        return managym.Observation.from_json(
+            obs.toJSON(), continuation_json=json.dumps(frames)
+        )
+
+    reordered = encode_policy_batch(space, [restore(frames[::-1])])
+    archived = managym.ObservationBatch.from_bytes(reordered.to_bytes())
+    recovered = model.prepare(archived)
+    np.testing.assert_array_equal(recovered.stack_slices, expected.stack_slices)
+
+    mismatched = [dict(frame) for frame in frames]
+    mismatched[0]["ability"], mismatched[1]["ability"] = (
+        mismatched[1]["ability"],
+        mismatched[0]["ability"],
+    )
+    with pytest.raises(ValueError, match="continuation stack association"):
+        restore(mismatched)
+
+
+def test_observation_rejects_a_different_spell_continuation() -> None:
+    actions = managym.ActionEnum
+
+    def stack_spell(name: str, *, modal: bool) -> managym.Observation:
+        env = priority_root((name,), ("Mountain",) * 2, opponent=("Gray Ogre",))
+        obs = _step_offer(env, env.scenario_refresh(), actions.PRIORITY_CAST_SPELL)
+        if modal:
+            obs = _step_offer(env, obs, actions.CHOOSE_MODE)
+        return _step_offer(env, obs, actions.CHOOSE_TARGET)
+
+    abrade = stack_spell("Abrade", modal=True)
+    bolt = stack_spell("Lightning Bolt", modal=False)
+    with pytest.raises(ValueError, match="continuation stack association"):
+        managym.Observation.from_json(
+            abrade.toJSON(), continuation_json=bolt.continuation_json()
+        )
+
+
+def test_legacy_fact_budget_excludes_retained_spell_programs() -> None:
+    obs = stacked_spell_positions()["prepared spell and copy"]
+    ordinary = ObservationSpace()
+    original = encode_policy_batch(ordinary, [obs])
+    tables = original.tables()
+    base_count = int(np.frombuffer(tables["facts"][1], np.int32)[-1])
+    retained_count = int(np.frombuffer(tables["retained_programs"][1], np.int32)[-1])
+    assert retained_count == 20
+    space = ObservationSpace(ObservationConfig(max_facts=max(1, base_count)))
+    constrained = encode_policy_batch(space, [obs])
+    archive = managym.ObservationBatch.from_bytes(constrained.to_bytes())
+
+    frames = json.loads(obs.continuation_json())
+    for frame in frames[:2]:
+        for field in (
+            "program",
+            "program_description",
+            "program_clause_positions",
+            "program_requires_joins",
+            "reads_own_program",
+            "stack_object_id",
+        ):
+            frame.pop(field, None)
+    base = managym.Observation.from_json(
+        obs.toJSON(), continuation_json=json.dumps(frames)
+    )
+    base_batch = encode_policy_batch(space, [base])
+    assert archive.tables()["facts"] == base_batch.tables()["facts"]
+
+    config = ModelConfig(hidden_dim=8, num_attention_heads=2, explicit_joins=False)
+    legacy = ActorCritic(space, config).eval()
+    with torch.no_grad():
+        legacy.facts.output.weight.copy_(0.1 * torch.eye(8))
+        for actual, expected in zip(
+            legacy(device_input(legacy, archive)),
+            legacy(device_input(legacy, base_batch)),
+            strict=True,
+        ):
+            torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    joined = ActorCritic(space, config.model_copy(update={"explicit_joins": True}))
+    with pytest.raises(managym.ObservationCapacity, match="facts"):
+        joined.prepare(archive)
+
+
 def test_saved_policy_reads_archived_inline_trigger(tmp_path: Path) -> None:
     env = priority_root(
         ("Earth Rumble",), ("Forest",) * 4 + ("Craw Wurm",), opponent=("Gray Ogre",)
@@ -256,6 +363,19 @@ def test_saved_policy_reads_archived_inline_trigger(tmp_path: Path) -> None:
     space = model.observation_space
     batch = encode_policy_batch(space, [obs])
     archive = managym.ObservationBatch.from_bytes(batch.to_bytes())
+
+    # Captures written before clause starts still use the numeric selector.
+    frames = json.loads(obs.continuation_json())
+    frames[index].pop("program_clause_positions")
+    historical = managym.Observation.from_json(
+        obs.toJSON(), continuation_json=json.dumps(frames)
+    )
+    before = model.prepare(encode_policy_batch(space, [historical]))
+    after = model.prepare(archive)
+    assert before.relation_clause_tokens is not None
+    assert not before.relation_clause_tokens.any()
+    assert not np.array_equal(before.relation_features, after.relation_features)
+
     path = tmp_path / "inline-trigger.safetensors"
     save_checkpoint(model, space, path, player_configs=None)
     loaded, _ = load_checkpoint(str(path))
@@ -278,6 +398,98 @@ def test_saved_policy_reads_archived_inline_trigger(tmp_path: Path) -> None:
             loaded(prepared), model(device_input(model, batch)), strict=True
         ):
             torch.testing.assert_close(saved, live)
+
+
+def _stacked_earth_rumble() -> managym.Observation:
+    actions = managym.ActionEnum
+    env = priority_root(
+        ("Earth Rumble",), ("Forest",) * 4 + ("Craw Wurm",), opponent=("Gray Ogre",)
+    )
+    obs = env.scenario_refresh()
+    for action in (
+        actions.PRIORITY_CAST_SPELL,
+        actions.CHOOSE_TARGET,
+        actions.PRIORITY_PASS_PRIORITY,
+        actions.PRIORITY_PASS_PRIORITY,
+        actions.CHOOSE_TARGET,
+        actions.CHOOSE_TARGET,
+    ):
+        obs = _step_offer(env, obs, action)
+    return obs
+
+
+def test_retained_clause_reference_reads_mean_and_ignores_operand_numbers() -> None:
+    obs = _stacked_earth_rumble()
+    frames = json.loads(obs.continuation_json())
+    frame = next(frame for frame in frames if frame["kind"] == 3)
+    positions = frame["program_clause_reference_positions"]
+    assert [frame["program"][pos][1] for pos in positions] == [0, 1]
+    assert len(frame["targets"]) == 2
+
+    model = _model()
+    space = model.observation_space
+
+    def prepare() -> Prepared[np.ndarray]:
+        source = managym.Observation.from_json(
+            obs.toJSON(), continuation_json=json.dumps(frames)
+        )
+        return model.prepare(encode_policy_batch(space, [source]))
+
+    base = prepare()
+    original = base.facts.programs
+    assert original is not None and original.joins is not None
+    assert original.joins.reference_counts.tolist() == [1, 1]
+    assert not original.numbers[original.joins.reference_tokens].any()
+    for pos in positions:
+        frame["program"][pos][1] = 1 - frame["program"][pos][1]
+    for target in frame["targets"]:
+        target["clause"] = 1 - target["clause"]
+    swapped_batch = prepare()
+    swapped = swapped_batch.facts.programs
+    assert swapped is not None and swapped.joins is not None
+    for key in ("reference_tokens", "reference_objects", "reference_counts"):
+        np.testing.assert_array_equal(
+            getattr(swapped.joins, key), getattr(original.joins, key)
+        )
+    np.testing.assert_array_equal(swapped.numbers, original.numbers)
+
+    frame["targets"][1]["clause"] = frame["targets"][0]["clause"]
+    several_batch = prepare()
+    several = several_batch.facts.programs
+    assert several is not None and several.joins is not None
+    assert several.joins.reference_counts.tolist() == [2, 2]
+    assert (
+        several.joins.reference_tokens.tolist()
+        == [original.joins.reference_tokens[0]] * 2
+    )
+    np.testing.assert_array_equal(several.numbers, original.numbers)
+    assert np.any(original.numbers != 0)
+
+    with torch.no_grad():
+        cards = model.semantic_cards
+        assert cards is not None
+        inputs = device_input(model, base)
+        assert inputs.programs is not None
+        definitions = cards.definitions(inputs.programs)
+        objects = (
+            torch.arange(inputs.validity.size(1) * 8, dtype=torch.float32).reshape(
+                1, -1, 8
+            )
+            / 100
+        )
+
+        def encode(batch: Prepared[np.ndarray]) -> torch.Tensor:
+            _, programs = model.facts(
+                device_input(model, batch).facts,
+                objects,
+                cards.token_embedding,
+                definitions,
+            )
+            assert programs is not None
+            return programs
+
+        torch.testing.assert_close(encode(swapped_batch), encode(base))
+        assert not torch.allclose(encode(several_batch), encode(base))
 
 
 def test_printed_spell_joins_offers_stack_and_target_clause(tmp_path: Path) -> None:
@@ -856,6 +1068,7 @@ def joined_policy_positions(
         modes,
         targets,
         _program_choice(fetch_choice, nested=True),
+        _stacked_earth_rumble(),
         *stacked_spell_positions().values(),
     ]
 

@@ -1523,6 +1523,7 @@ class MLXActorCritic(nn.Module):
                 )
                 program = program.at[mx.array(joins.reference_tokens)].add(
                     references.astype(program.dtype)
+                    / mx.array(joins.reference_counts, dtype=program.dtype)[:, None]
                 )
             states, _ = facts.program_sequence.run(
                 program, mx.array(schedule.gather), schedule.sizes

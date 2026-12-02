@@ -14,7 +14,7 @@ pub(crate) fn joins(key: &str, policy_history: bool) -> &'static [Join] {
     use Join::*;
     match key {
         "action_focus" => &[Objects],
-        "facts" => &[Object(fact::OBJECT, 1)],
+        "facts" | "retained_programs" => &[Object(fact::OBJECT, 1)],
         "effects" => &[Object(effect::CONTROLLER, 1), Object(effect::SOURCE, 1)],
         "effect_members" => &[Object(member::OBJECT, 1)],
         "relations" => &[Object(relation::SOURCE, 1), Object(relation::REFERENCE, 1)],

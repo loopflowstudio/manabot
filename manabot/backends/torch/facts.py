@@ -117,7 +117,10 @@ class FactEncoder(nn.Module):
                     joins.reference_object_mask.unsqueeze(-1), linked, fallback
                 )
                 tokens = tokens.index_add(
-                    0, joins.reference_tokens, references.to(tokens.dtype)
+                    0,
+                    joins.reference_tokens,
+                    references.to(tokens.dtype)
+                    / joins.reference_counts.to(tokens.dtype).unsqueeze(-1),
                 )
             packed, _ = packed_gru(
                 self.program_sequence,

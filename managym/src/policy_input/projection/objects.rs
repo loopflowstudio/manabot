@@ -269,7 +269,11 @@ impl Batch<'_> {
         Ok(())
     }
 
-    pub(super) fn relations(&mut self, out: &mut Prepared) -> Result<(), String> {
+    pub(super) fn relations(
+        &mut self,
+        out: &mut Prepared,
+        slices: Option<&super::slices::Slices>,
+    ) -> Result<(), String> {
         let cap = self.capacity("relations");
         let table = self.groups("relations", self.rows, cap)?;
         let shape = [self.rows, cap];
@@ -297,8 +301,9 @@ impl Batch<'_> {
             .plan
             .explicit_joins()
             .then(|| (schema.field("parent"), schema.field("asks")));
-        let [ability, mode, active_clause, clause] =
-            ["ability", "mode", "active_clause", "clause"].map(|name| schema.field(name));
+        let ability = schema.field("ability");
+        let [mode, active_clause, clause] =
+            ["mode", "active_clause", "clause"].map(|name| schema.field(name).offset);
         // 0.4.0 compatibility: saved policies read zero for a stacked spell's
         // profile. The profile also appears on the frame's reference rows.
         let legacy_spell_profile =
@@ -306,10 +311,12 @@ impl Batch<'_> {
         let mut levels = Vec::new();
         let mut parents = Vec::new();
         let mut decisions = Vec::new();
+        let mut headers = Vec::new();
         for row in 0..self.rows {
             let start = row * cap;
             let count = table.count(row);
             parents.clear();
+            headers.clear();
             let mut asking = -1;
             out.indexes[indexes + start + count..][..cap - count].fill(start as i64);
             for target in targets {
@@ -319,8 +326,8 @@ impl Batch<'_> {
             for (slot, record) in table.group(row).enumerate() {
                 let i = start + slot;
                 let frame_id = frame.integer(record);
+                let relation_kind = kind.integer(record);
                 let joined = if let Some((parent, asks)) = frame_links {
-                    let relation_kind = kind.integer(record);
                     let parent = parent.integer(record);
                     // Both continuation and standalone damage frames have headers.
                     // Other relations repeat their header's parent.
@@ -347,16 +354,25 @@ impl Batch<'_> {
                 };
                 let frame_type = frame_kind.integer(record) as u8;
                 let pending = matches!(frame_type, 7 | 8 | 10);
-                let rules = frame_links.is_some()
-                    && matches!(
-                        frame_type,
-                        frame_kind::SPELL
-                            | frame_kind::ACTIVATED_ABILITY
-                            | frame_kind::TRIGGERED_ABILITY
-                            | frame_kind::ANNOUNCEMENT
-                            | frame_kind::WAITING_TRIGGER
-                            | frame_kind::PLACING_TRIGGER
-                    );
+                let mut printed = false;
+                let mut active_bound = false;
+                let mut clause_bound = false;
+                if let Some(slices) = slices {
+                    if matches!(relation_kind, 1 | 11) {
+                        headers.push(i);
+                    }
+                    let header = headers[frame_id as usize - 1];
+                    let bound = |index| {
+                        out.indexes[slices.relations + index * 2 + 1] != 0
+                            || out.indexes[slices.clauses + index] != 0
+                    };
+                    printed = out.indexes[slices.relations + header * 2] != 0;
+                    active_bound = relation_kind != 9 && bound(header);
+                    clause_bound = relation_kind == 2 && bound(i);
+                }
+                let printed_mode = printed
+                    && relation_kind != 6
+                    && !(frame_type == frame_kind::ANNOUNCEMENT && ability.integer(record) > 0);
                 let at = feature + i * numeric.width;
                 numeric.read(
                     record,
@@ -368,14 +384,10 @@ impl Batch<'_> {
                             || (frame_type == frame_kind::SPELL
                                 && legacy_spell_profile == Some(offset))
                             || (joined && offset == ordinal.offset)
-                            || (frame_links.is_some()
-                                && [active_clause.offset, clause.offset].contains(&offset))
-                            || (rules && offset == ability.offset)
-                            || (rules
-                                && offset == mode.offset
-                                && !matches!(kind.integer(record), 6)
-                                && !(frame_type == frame_kind::ANNOUNCEMENT
-                                    && ability.integer(record) > 0))
+                            || (active_bound && offset == active_clause)
+                            || (clause_bound && offset == clause)
+                            || (printed && offset == ability.offset)
+                            || (printed_mode && offset == mode)
                     },
                 );
                 out.floats[valid + i] = validity.number(record);
@@ -403,7 +415,11 @@ impl Batch<'_> {
         Ok(())
     }
 
-    pub(super) fn actions(&mut self, out: &mut Prepared) -> Result<(), String> {
+    pub(super) fn actions(
+        &mut self,
+        out: &mut Prepared,
+        slices: Option<&super::slices::Slices>,
+    ) -> Result<(), String> {
         let cap = self.tables["actions"].capacity;
         let actions = self.groups("actions", self.rows, cap)?;
         let candidates = self.groups("name_candidates", self.rows, cap)?;
@@ -433,25 +449,11 @@ impl Batch<'_> {
         let names =
             ["name", "group_first", "group_last", "definition"].map(|name| candidate.field(name));
         let relation_count = self.capacity("relations");
-        let action_selectors = self.plan.explicit_joins().then(|| {
-            let r = &self.plan.schema["relations"];
-            (
-                schema.field("ability"),
-                schema.field("mode"),
-                schema.field("reads_own_program"),
-                r.field("kind"),
-                r.field("asks"),
-            )
-        });
-
+        let [ability, mode, activate, choose_mode] =
+            ["ability", "mode", "activate_ability", "choose_mode"].map(|name| schema.field(name));
         let mut i = 0;
         for row in 0..self.rows {
             let count = actions.count(row);
-            let printed_mode = action_selectors.is_some_and(|(_, _, _, kind, asks)| {
-                self.tables["relations"]
-                    .group(row)
-                    .any(|record| kind.integer(record) == 1 && asks.integer(record) == 2)
-            });
             if count != candidates.count(row) || count != focus.count(row) {
                 return Err("packed action, focus and name rows do not align".into());
             }
@@ -467,18 +469,17 @@ impl Batch<'_> {
                 out.indexes[batches + i] = row as i64;
                 out.indexes[slots + i] = slot as i64;
                 let at = features + i * numeric.width;
-                let printed_ability = action_selectors
-                    .is_some_and(|(_, _, misses, _, _)| misses.integer(action) == 0);
+                let bound = slices.is_some_and(|slices| out.indexes[slices.actions + i] != 0);
+                let printed_ability = bound && activate.integer(action) != 0;
+                let printed_mode = bound && choose_mode.integer(action) != 0;
                 numeric.read(
                     action,
                     &mut out.floats[at..at + numeric.width],
                     &self.plan.scales,
                     None,
                     |offset| {
-                        action_selectors.is_some_and(|(ability, mode, _, _, _)| {
-                            (printed_ability && offset == ability.offset)
-                                || (printed_mode && offset == mode.offset)
-                        })
+                        (printed_ability && offset == ability.offset)
+                            || (printed_mode && offset == mode.offset)
                     },
                 );
                 let frame = continuation.integer(action);

@@ -501,6 +501,7 @@ pub fn encode_rows(
     super::shared_effects::encode(obs, &objects, &ranks, limits, out)?;
     let continuation_rows = super::continuation::write_rows(
         &obs.continuation,
+        &super::continuation::stack_rows(obs).map_err(ObservationEncodeError::Unrepresentable)?,
         obs.agent.player_index as usize,
         &objects,
         limits.relations,
@@ -930,7 +931,7 @@ struct Fact {
 /// The facts `PlayerData`, `CardData` and `PermanentData` state as open
 /// vocabularies, in object order (agent, opponent, agent cards, opponent
 /// cards, agent permanents, opponent permanents).
-fn facts(obs: &Observation) -> Vec<Fact> {
+fn facts(obs: &Observation, retained: &mut Vec<Fact>) -> Vec<Fact> {
     let mut out = Vec::new();
     let mut push = |object: i32, kind: FactKind, id: i32, value: i64| {
         out.push(Fact {
@@ -1097,23 +1098,33 @@ fn facts(obs: &Observation) -> Vec<Fact> {
     }
     for (index, frame) in obs.continuation.iter().enumerate() {
         let controller = frame_controller(frame);
-        for (program, positions, role, marked_role) in [
+        for (program, positions, clause_references, role, marked_role, requires_joins) in [
             (
                 frame.program.as_slice(),
                 frame.program_clause_positions.as_slice(),
+                frame.program_clause_reference_positions.as_slice(),
                 fact_program_role::SOURCE,
                 fact_program_role::CLAUSE_START,
+                frame.program_requires_joins,
             ),
             (
                 frame.effect_execution.as_slice(),
                 frame.effect_execution_reference_positions.as_slice(),
+                &[],
                 fact_program_role::EXECUTION,
                 fact_program_role::REFERENCE_SLOT,
+                false,
             ),
         ] {
+            let rows = if requires_joins {
+                &mut *retained
+            } else {
+                &mut out
+            };
             let mut positions = positions.iter().copied().peekable();
+            let mut clause_references = clause_references.iter().copied().peekable();
             for (ordinal, &(kind, value)) in program.iter().enumerate() {
-                out.push(Fact {
+                rows.push(Fact {
                     object: controller,
                     kind: FactKind::ContinuationProgram,
                     id: (index + 1) as i32,
@@ -1122,6 +1133,8 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     effect: None,
                     program_role: if positions.next_if_eq(&ordinal).is_some() {
                         marked_role
+                    } else if clause_references.next_if_eq(&ordinal).is_some() {
+                        fact_program_role::CLAUSE_REFERENCE
                     } else {
                         role
                     },
@@ -1470,31 +1483,36 @@ fn encode_facts(
     capacity: usize,
     out: &mut impl RowWriter,
 ) -> Result<(), ObservationEncodeError> {
-    let facts = facts(obs);
+    let mut retained = Vec::new();
+    let facts = facts(obs, &mut retained);
     check_capacity("facts", facts.len(), capacity)?;
-    for (slot, fact) in facts.iter().enumerate() {
-        let mut row = [Cell::ZERO; FACT_DIM];
-        row[fact::OBJECT] = Integer(
-            object_to_index
-                .get(&fact.object)
-                .map_or(0, |index| i64::from(*index) + 1),
-        );
-        row[fact::KIND] = Integer(fact.kind as u8 as i64);
-        row[fact::ID_HIGH] = Word(fact.id);
-        row[fact::DETAIL_HIGH] = Word(fact.detail);
-        row[fact::VALUE..fact::VALUE + 2].copy_from_slice(
-            &fact
-                .values
-                .map(|n| Cell::Payload(n, fact.kind.payload_divisor())),
-        );
-        if let Some((duration, timestamp, source)) = fact.effect {
-            row[fact::DURATION] = Integer(duration);
-            row[fact::TIMESTAMP] = Integer(ranks[&timestamp]);
-            row[fact::SOURCE_DEFINITION] = Integer(source.map_or(0, |key| i64::from(key) + 1));
+    // The join reader checks the combined count against its fact budget.
+    // Retained programs have a complete occurrence in the separate span.
+    for (table, rows) in [(Table::Facts, facts), (Table::RetainedPrograms, retained)] {
+        for (slot, fact) in rows.iter().enumerate() {
+            let mut row = [Cell::ZERO; FACT_DIM];
+            row[fact::OBJECT] = Integer(
+                object_to_index
+                    .get(&fact.object)
+                    .map_or(0, |index| i64::from(*index) + 1),
+            );
+            row[fact::KIND] = Integer(fact.kind as u8 as i64);
+            row[fact::ID_HIGH] = Word(fact.id);
+            row[fact::DETAIL_HIGH] = Word(fact.detail);
+            row[fact::VALUE..fact::VALUE + 2].copy_from_slice(
+                &fact
+                    .values
+                    .map(|n| Cell::Payload(n, fact.kind.payload_divisor())),
+            );
+            if let Some((duration, timestamp, source)) = fact.effect {
+                row[fact::DURATION] = Integer(duration);
+                row[fact::TIMESTAMP] = Integer(ranks[&timestamp]);
+                row[fact::SOURCE_DEFINITION] = Integer(source.map_or(0, |key| i64::from(key) + 1));
+            }
+            row[fact::VALID] = Integer(1);
+            row[fact::PROGRAM_ROLE] = Integer(i64::from(fact.program_role));
+            out.write(table, 0, slot, &row)?;
         }
-        row[fact::VALID] = Integer(1);
-        row[fact::PROGRAM_ROLE] = Integer(i64::from(fact.program_role));
-        out.write(Table::Facts, 0, slot, &row)?;
     }
     Ok(())
 }

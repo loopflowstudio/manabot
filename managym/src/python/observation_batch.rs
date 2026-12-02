@@ -245,6 +245,31 @@ impl ObservationBatch {
         expected.accepts_layout(&self.layout.borrow(py))
     }
 
+    pub(super) fn check_retained_program_capacity(&self, py: Python<'_>) -> PyResult<()> {
+        let Some(retained) = self.tables.get("retained_programs") else {
+            return Ok(());
+        };
+        if retained.values.as_bytes(py).is_empty() {
+            return Ok(());
+        }
+        let capacity = self.layout.borrow(py).config.limits.facts;
+        let facts = self.tables["facts"].view(py, capacity);
+        let retained = retained.view(py, i32::MAX as usize);
+        if let Some(actual) = (0..self.batch_size)
+            .map(|row| facts.count(row) + retained.count(row))
+            .find(|&count| count > capacity)
+        {
+            return Err(map_encode_err(
+                crate::agent::observation_encoder::ObservationEncodeError::Capacity {
+                    field: "facts",
+                    actual,
+                    capacity,
+                },
+            ));
+        }
+        Ok(())
+    }
+
     pub(super) fn packed(&self, py: Python<'_>) -> BTreeMap<&str, Table<'_>> {
         let layout = self.layout.borrow(py);
         self.tables

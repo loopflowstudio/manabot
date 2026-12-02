@@ -436,7 +436,11 @@ impl ContentPack {
                 .map(|(_, back)| &*back.printed)
                 // The announced spell names the front row. On the stack
                 // its public definition is already the showing back row.
-                .or_else(|| self.front_face(definition).map(|_| &*row.printed)),
+                .or_else(|| {
+                    self.row(definition)
+                        .filter(|row| row.kind == DefinitionKind::BackFace)
+                        .map(|row| &*row.definition.printed)
+                }),
         }
     }
 

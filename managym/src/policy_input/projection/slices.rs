@@ -12,6 +12,14 @@ struct FrameProgram {
     key: Option<CatalogSliceKey>,
     clause: i32,
     asks: i32,
+    slice: i64,
+}
+
+pub(super) struct Slices {
+    pub stack: usize,
+    pub relations: usize,
+    pub clauses: usize,
+    pub actions: usize,
 }
 
 impl Batch<'_> {
@@ -44,19 +52,21 @@ impl Batch<'_> {
         Err("invalid action focus for printed program".into())
     }
 
-    pub(super) fn slices(&self, out: &mut Prepared) -> Result<usize, String> {
-        let relations = self.tables["relations"];
-        let actions = self.tables["actions"];
-        let focus = self.tables["action_focus"];
-        let stacks = self.tables["stack"];
+    pub(super) fn slices(&self, out: &mut Prepared) -> Result<Slices, String> {
         let relation_cap = self.capacity("relations");
         let stack_cap = self.capacity("stack");
+        let relations = self.groups("relations", self.rows, relation_cap)?;
+        let actions = self.tables["actions"];
+        let focus = self.tables["action_focus"];
+        let stacks = self.groups("stack", self.rows, stack_cap)?;
         let stack_rows = out.index("stack_slices", &[self.rows, stack_cap], 0);
         let relation_rows = out.index("relation_slices", &[self.rows, relation_cap, 2], 0);
         let clause_rows = out.index("relation_clause_tokens", &[self.rows, relation_cap], 0);
         let action_rows = out.index("action_slices", &[actions.len()], 0);
         let r = &self.plan.schema["relations"];
         let a = &self.plan.schema["actions"];
+        let stack = r.field("stack");
+        let stack_link = (stack.offset < relations.stride).then_some(stack);
         let [relation_kind, frame_kind, frame, definition, ability, mode, profile, reads_own_program, asks, active_clause, target_clause] =
             [
                 "kind",
@@ -89,7 +99,7 @@ impl Batch<'_> {
         for row in 0..self.rows {
             let mut frames = Vec::<FrameProgram>::new();
             let mut asking = None;
-            let mut stack_slot = 0;
+
             for (slot, relation) in relations.group(row).enumerate() {
                 let relation_kind = relation_kind.integer(relation);
                 let id = frame.integer(relation);
@@ -126,22 +136,25 @@ impl Batch<'_> {
                     if asks != 0 {
                         asking = Some(frames.len());
                     }
+                    let slice = key.map_or(0, |key| self.printed_slice(key));
                     frames.push(FrameProgram {
                         key,
                         clause: active_clause.integer(relation),
                         asks,
+                        slice,
                     });
-                    if matches!(
-                        frame_kind,
-                        kind::SPELL | kind::ACTIVATED_ABILITY | kind::TRIGGERED_ABILITY
-                    ) && stack_slot < stacks.count(row)
-                    {
-                        out.indexes[stack_rows + row * stack_cap + stack_slot] =
-                            key.map_or(0, |key| self.printed_slice(key));
-                        stack_slot += 1;
+                    let stack = stack_link.map_or(0, |link| link.integer(relation));
+                    if stack != 0 {
+                        if stack < 1
+                            || stack as usize > stacks.count(row)
+                            || stack as usize > stack_cap
+                        {
+                            return Err("invalid packed continuation stack association".into());
+                        }
+                        out.indexes[stack_rows + row * stack_cap + stack as usize - 1] = slice;
                     }
                 }
-                let Some(program) = frames.get((id - 1) as usize) else {
+                let Some(program) = frames.get((i64::from(id) - 1) as usize) else {
                     continue;
                 };
                 let clause = match relation_kind {
@@ -150,19 +163,19 @@ impl Batch<'_> {
                     _ => 0,
                 };
                 let index = row * relation_cap + slot;
-                if let Some(mut key) = program.key {
-                    if relation_kind == 1 {
-                        out.indexes[relation_rows + index * 2] = self.printed_slice(key);
-                    }
-                    if clause > 0 {
+                if relation_kind == 1 {
+                    out.indexes[relation_rows + index * 2] = program.slice;
+                }
+                if clause > 0 {
+                    if let Some(mut key) = program.key {
                         key[4] = clause;
                         out.indexes[relation_rows + index * 2 + 1] = self.printed_slice(key);
+                    } else {
+                        out.indexes[clause_rows + index] = clauses
+                            .and_then(|positions| positions.values().nth(clause as usize - 1))
+                            .copied()
+                            .unwrap_or(0);
                     }
-                } else if clause > 0 {
-                    out.indexes[clause_rows + index] = clauses
-                        .and_then(|positions| positions.values().nth(clause as usize - 1))
-                        .copied()
-                        .unwrap_or(0);
                 }
             }
 
@@ -187,7 +200,8 @@ impl Batch<'_> {
                         0,
                         0,
                     ])
-                } else if let Some(frame) = frames.get((continuation.integer(action) - 1) as usize)
+                } else if let Some(frame) =
+                    frames.get((i64::from(continuation.integer(action)) - 1) as usize)
                 {
                     frame.key
                 } else if let Some(frame) = asking.and_then(|at| frames.get(at)) {
@@ -209,6 +223,11 @@ impl Batch<'_> {
                     key.map_or(0, |key| self.printed_slice(key));
             }
         }
-        Ok(stack_rows)
+        Ok(Slices {
+            stack: stack_rows,
+            relations: relation_rows,
+            clauses: clause_rows,
+            actions: action_rows,
+        })
     }
 }

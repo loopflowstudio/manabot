@@ -903,6 +903,12 @@ For offline parity captures and probes, `batch.to_bytes()` serializes an
 `ObservationBatch` and `ObservationBatch.from_bytes(data)` reloads it after
 validating the layout, CSR offsets, capacities and native joins once in Rust
 (raising `ValueError` on corrupt, truncated, out-of-bounds or non-v11 bytes).
+The packed `retained_programs` table carries additional source programs for
+explicit-join policies. Its records use the fact columns. A join reader counts
+both tables against the fact budget, while a legacy reader uses the original
+fact stream. Use packed captures to recover policy-only offer fields and
+action focus exactly.
+
 Each archive records its packed tables' logical column counts. Earlier
 format-1 archives reload with their original columns.
 `batch.layout.supplies_column(key, column)` checks whether a named feature is
