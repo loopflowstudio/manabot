@@ -28,6 +28,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     (
         Variant,
+        "EffectValue::SpellsCastThisTurn",
+        Some("EffectValue::TurnHistory"),
+    ),
+    (
+        Variant,
         "EffectValue::SpellsCastLastTurn",
         Some("EffectValue::TurnHistory"),
     ),

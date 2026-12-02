@@ -1095,13 +1095,18 @@ pub enum ObjectProperty {
     Counters(CounterKind),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Aggregate {
+    #[default]
     Sum,
     Max,
 }
 
 impl Aggregate {
+    fn is_sum(&self) -> bool {
+        *self == Self::Sum
+    }
+
     pub fn evaluate(self, values: impl Iterator<Item = i32>) -> i32 {
         match self {
             Self::Sum => values.sum(),
@@ -1118,10 +1123,17 @@ pub enum TurnCount {
 }
 
 /// The turn whose completed events a condition reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum HistoryTurn {
+    #[default]
     ThisTurn,
     LastTurn,
+}
+
+impl HistoryTurn {
+    fn is_this_turn(&self) -> bool {
+        *self == Self::ThisTurn
+    }
 }
 
 /// A resolution-time quantity relative to the effect controller.
@@ -1196,13 +1208,14 @@ pub enum EffectValue {
     },
     /// Permanents `controller` has sacrificed this turn.
     PermanentsSacrificedThisTurn,
-    /// "The number of spells you've cast this turn."
-    SpellsCastThisTurn,
     /// A count over the selected players in the current or preceding turn.
+    /// Omitting the defaults preserves the two-field program's token sequence.
     TurnHistory {
         who: PlayerSelector,
         count: TurnCount,
+        #[serde(default, skip_serializing_if = "HistoryTurn::is_this_turn")]
         turn: HistoryTurn,
+        #[serde(default, skip_serializing_if = "Aggregate::is_sum")]
         aggregate: Aggregate,
     },
     /// Matching casts by the controller strictly before the triggering spell.

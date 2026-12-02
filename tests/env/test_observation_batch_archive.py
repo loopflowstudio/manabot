@@ -98,34 +98,20 @@ def test_format_one_archive_without_new_limits() -> None:
     assert loaded.tables() == batch.tables()
 
 
-@pytest.mark.parametrize(
-    "before_rules_examples, fingerprint",
-    [
-        (True, "f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7"),
-        (False, "b894ea40241ee0008a9d3554e7ce694f6c269e59b560f48bdbf9fcd10453b7b8"),
-    ],
-    ids=["before-rules-examples", "before-preceding-active-seat"],
-)
-def test_archive_reads_earlier_v11_rows(
+def test_archive_reads_pre_rules_examples_v11_rows(
     batch: managym.ObservationBatch,
-    before_rules_examples: bool,
-    fingerprint: str,
 ) -> None:
     # The stacked base at f0096d010 had these exact packed prefixes.
-    added_fields = {"player_turn_state": ("was_active_last_turn",)}
-    if before_rules_examples:
-        added_fields.update(
-            {
-                "name_candidates": ("artifact_only",),
-                "player_turn_state": (
-                    "spells_cast_last_turn",
-                    "exhaust_abilities_activated",
-                    "was_active_last_turn",
-                ),
-                "agent_permanents": ("double_faced_orientation",),
-                "opponent_permanents": ("double_faced_orientation",),
-            }
-        )
+    added_fields = {
+        "name_candidates": ("artifact_only",),
+        "player_turn_state": (
+            "spells_cast_last_turn",
+            "exhaust_abilities_activated",
+            "was_active_last_turn",
+        ),
+        "agent_permanents": ("double_faced_orientation",),
+        "opponent_permanents": ("double_faced_orientation",),
+    }
 
     def schema(*, legacy: bool) -> str:
         digest = hashlib.sha256()
@@ -141,7 +127,7 @@ def test_archive_reads_earlier_v11_rows(
                 )
                 fields = fields[:-count]
                 shape = [*shape[:-1], shape[-1] - count]
-            if legacy and before_rules_examples and key == "facts":
+            if legacy and key == "facts":
                 assert kinds.pop("chosen_opponent") == 21
             descriptor = (key, array["axes"], shape, fields, kinds)
             digest.update(
@@ -152,6 +138,7 @@ def test_archive_reads_earlier_v11_rows(
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
     assert header["schema"] == schema(legacy=False)
     header["schema"] = schema(legacy=True)
+    fingerprint = "f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7"
     assert header["schema"] == fingerprint
     payload = bytearray()
     expected = batch.tables()

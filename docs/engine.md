@@ -958,7 +958,8 @@ raises `ValueError`.
 `ObservationBatch.from_bytes(data)` validates the layout, CSR offsets,
 capacities and native joins once in Rust on load and raises `ValueError` on
 corrupt, truncated, out-of-bounds or non-v11 bytes. The reader requires the same
-packed schema and byte order as the writer. Format-1 archives keep their flat
+packed schema and byte order as the writer, with an upcast for the v11 layout
+that predates the rules example fields. Format-1 archives keep their flat
 `max_*` wire keys and record the batch's action overflow mode. Gathering rows
 encoded under either mode records `first-legal` when any selected row came from
 a batch encoded with that mode. Archives written before the relation and
@@ -1277,6 +1278,9 @@ wordings read `EffectValue::TurnHistory` from the same cast records. The front
 checks the sum across players, and the back checks the most spells any one
 player cast during the preceding turn. The cast record also identifies that
 turn's active player, including when an extra turn keeps the same player active.
+Volcanic Torrent reads the current controller's casts this turn through the
+same value. Its program stores only `who` and `count` because `ThisTurn` and
+`Sum` are the serialization defaults.
 
 - An `Effect` is a verb over an `ObjectSelector`: deal damage to a target, tap
   each creature you control, sacrifice this. New behavior is a new rules

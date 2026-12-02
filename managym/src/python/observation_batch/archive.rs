@@ -2,9 +2,8 @@
 //! offsets determine each values block's length. A final SHA-256 covers both.
 //! All indexing below follows layout-derived widths and bounds checked on borrowed bytes.
 //! Pre-rules-examples v11 rows load with unrestricted name groups, zero
-//! previous-turn casts and exhaust activations, no physical face orientation,
-//! and no chosen-opponent facts. Rows written before the preceding active seat
-//! was added load with both seats' flags clear.
+//! previous-turn casts and exhaust activations, both preceding active seat flags
+//! clear, no physical face orientation, and no chosen-opponent facts.
 use super::{FrozenTable, ObservationBatch, ObservationLayout, PackedTableLayout};
 use crate::agent::{
     observation_encoder::{ActionOverflow, FactKind},
@@ -308,18 +307,11 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
         None
     } else {
         let mut legacy = layout.clone();
-        truncate_columns(
-            &mut legacy,
-            "player_turn_state",
-            turn_state::WAS_ACTIVE_LAST_TURN,
-        );
-        if header.schema != schema(&legacy) {
-            remove_rules_examples_fields(&mut legacy);
-            require(
-                header.schema == schema(&legacy),
-                "incompatible packed observation layout",
-            )?;
-        }
+        remove_rules_examples_fields(&mut legacy);
+        require(
+            header.schema == schema(&legacy),
+            "incompatible packed observation layout",
+        )?;
         Some(legacy)
     };
     let saved = legacy.as_ref().unwrap_or(&layout);

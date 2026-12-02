@@ -1501,6 +1501,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 HistoryTurn::LastTurn => "last turn",
             };
             match (who, aggregate) {
+                (PlayerSelector::You, Aggregate::Sum) => {
+                    format!("the number of {events} you've cast {turn}")
+                }
                 (PlayerSelector::EachPlayer, Aggregate::Sum) => {
                     format!("the number of {events} cast {turn}")
                 }
@@ -1517,7 +1520,6 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ),
             }
         }
-        EffectValue::SpellsCastThisTurn => "the number of spells you've cast this turn".into(),
         EffectValue::TargetDivision => "the divided amount".into(),
     }
 }

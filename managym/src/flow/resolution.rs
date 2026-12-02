@@ -566,9 +566,6 @@ impl Game {
                         .map(|player| casts[player.0].len() as i32),
                 )
             }
-            EffectValue::SpellsCastThisTurn => {
-                self.state.turn.casts.this_turn[controller.0].len() as i32
-            }
             EffectValue::OwnedPermanentsOpponentsControl => self
                 .iter_battlefield_permanents(PlayerId(1 - controller.0))
                 .filter(|id| {
