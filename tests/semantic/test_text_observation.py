@@ -2719,6 +2719,28 @@ def test_bakersbane_duo_spell_spend_is_public_to_both_viewers() -> None:
         assert "spent 5 mana casting spells" in capture_text_decision(env).text
 
 
+def test_previous_turn_cast_count_reaches_policy_text_and_academy() -> None:
+    env = priority_root(("Gray Ogre",), ("Mountain",) * 3)
+    caster = env.current_agent_index()
+    turn = env.observation_for_player(caster).turn.turn_number
+    _choose(env, "Cast")
+    for _ in range(24):
+        if env.observation_for_player(caster).turn.turn_number > turn:
+            break
+        _choose(env, "Pass priority")
+    else:
+        pytest.fail("Next turn did not start")
+
+    space = ObservationSpace()
+    cast_column = column("player_turn_state", "spells_cast_last_turn")
+    for viewer in (0, 1):
+        rows = observation_arrays(space, env.observation_for_player(viewer))
+        assert rows["player_turn_state"][int(viewer != caster), cast_column] == 1
+        side = "agent" if viewer == caster else "opponent"
+        assert decision_surface_view(env, viewer)[side]["spells_cast_last_turn"] == 1
+    assert "Last turn: cast 1 spell." in capture_text_decision(env).text
+
+
 def test_second_draw_triggers_share_public_history_in_text_and_policy_input() -> None:
     listeners = ("Erudite Wizard", "Homunculus Horde", "Mischievous Mystic")
     env = priority_root(("Lunar Insight",), listeners + ("Island",) * 3)

@@ -576,7 +576,7 @@ fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
         Integer(i64::from(history.exhaust_abilities_activated));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
     row[turn_state::SPELLS_CAST] = Scalar(player.spells_cast as f32 / 10.0);
-    row[turn_state::SPELLS_CAST_LAST_TURN] = Scalar(player.spells_cast_last_turn as f32);
+    row[turn_state::SPELLS_CAST_LAST_TURN] = Integer(i64::from(player.spells_cast_last_turn));
     for class in player
         .restricted_mana
         .iter()
@@ -1677,6 +1677,7 @@ mod tests {
     fn packed_rows_preserve_full_signed_words_and_event_ids() {
         use crate::agent::{observation_layout::configured_arrays, observation_rows::PackedRows};
         let mut obs = sample_observation();
+        obs.opponent.spells_cast_last_turn = 2;
         obs.agent_permanents[0].characteristics.ward_program =
             vec![(4, -16_777_217), (4, i32::MIN)];
         obs.recent_events[0].source_id = 16_777_217;
@@ -1707,6 +1708,7 @@ mod tests {
         };
         assert_eq!(words("facts", "detail"), [-16_777_217, i32::MIN]);
         assert_eq!(words("events", "source_id")[0], 16_777_217);
+        assert_eq!(words("player_turn_state", "spells_cast_last_turn"), [0, 2]);
         assert_eq!(batch.tables["facts"].offsets, [0, 2]);
         assert_eq!(batch.tables["card_turn_state"].offsets, [0, 1, 2]);
         assert_eq!(batch.tables["card_turn_state"].values, [0, 0]);
