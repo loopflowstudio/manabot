@@ -1,14 +1,14 @@
 <h1>MTG-587 checkout-to-verification review</h1>
 
-<p>This review follows a card and mechanics edit from a fresh worktree to local verification, the merge gate and the build-machine decision. It covers <code>9893f2c00</code> against <code>origin/main</code> at <code>8a44f87b9</code>. The largest mismatch is that getting a fresh JUnit report also changes the nextest profile. In a disposable workspace, that change turned a required timeout failure into a pass.</p>
+<p>This review follows a card and shared-mechanic edit from a fresh worktree through the merge gate and the build-machine decision. It covers <code>4b531c498</code> against <code>origin/main</code> at <code>8a44f87b9</code>. The largest mismatch is that the Rust merge gate leaves full-suite selection to the shared nextest profile. A profile filter can skip the semantic replay corpus while every Rust gate step reports success.</p>
 
 <h2>Open, edit, verify, retry</h2>
 
 <ol>
-  <li>Open a worktree, edit a TLA card and a shared mechanic, then run <code>uv run --no-sync python scripts/verify_plan.py run --base HEAD</code> from the checkout root. When the Loopflow hook finds a compatible sibling, it seeds Cargo’s target. Otherwise Cargo builds the missing units through the same command.</li>
-  <li>The planner selects the active card binaries and the shared rules checks. Run them from <code>managym/</code> under the checked-in <code>ci</code> profile, with a fresh report for each invocation. Build the extension before running selected Python checks. A change to shared Rust test configuration should also exercise the clone-allocation witness, which runs with the separate <code>benchmark</code> feature.</li>
-  <li>Suppose a change to the nextest configuration gives the allocation witness a deadline shorter than its runtime. The ordinary card and rules checks can still pass. The named check should surface the timeout and the verifier should leave no passing receipt.</li>
-  <li>Restore the deadline and rerun with the same base. Cargo can reuse the valid build. The verifier requires the named witness in the new report before writing the checkout receipt. CI reads its own full-suite report and runs the separate allocation check under the same workspace profile.</li>
+  <li>Open a worktree, edit a TLA card and a shared mechanic, then run <code>uv run --no-sync python scripts/verify_plan.py run --base HEAD</code>. A compatible seed makes existing Cargo artifacts available. An unseeded checkout uses the same command and builds the missing units.</li>
+  <li>The local plan runs the affected card targets and representative rules checks. It starts Cargo and Maturin in <code>managym/</code>, rebuilds the extension before Python tests and issues a checkout receipt from fresh results. A shared test policy edit also runs the exact allocation witness with the <code>benchmark</code> feature.</li>
+  <li>Push the change. The Rust job should run every discovered, non-ignored test in the existing Cargo gate scope, including the recorded semantic replay corpus. It should honor the workspace timeouts and retain that run’s report. If the corpus fails, the failing test and its output should remain available.</li>
+  <li>Repair the rule, then rerun the same scope. The local verifier can reuse valid Cargo artifacts and needs fresh passes for its receipt. The merge gate needs a fresh passing report from a full run. A profile filter that narrows an ordinary local run should leave the gate’s coverage intact.</li>
 </ol>
 
 <h2>Do the concepts line up?</h2>
@@ -16,90 +16,95 @@
 <table>
   <thead><tr><th>What the developer does</th><th>What the code uses</th><th>Match</th><th>What happens</th></tr></thead>
   <tbody>
-    <tr><td>Open a usable worktree</td><td>Loopflow checkout hook, sccache registration, <code>.loopflow-seed</code> and Cargo fingerprints</td><td>Yes on the measured machine</td><td>Loopflow owns registration and seeding. The benchmark checks that the seed describes Cargo’s effective target and that the serving daemon loaded the checkout. LOO-1142 owns the released install path.</td></tr>
-    <tr><td>Use the workspace build configuration</td><td><code>Command.cwd</code>, Cargo metadata, nextest, Maturin and manual commands</td><td>Yes</td><td>The verifier, engine guide and card guide now start native commands in <code>managym/</code>. The root uv project supplies the interpreter.</td></tr>
-    <tr><td>Rebuild the parts changed by the edit</td><td>Per-set crates, <code>managym-engine</code>, the <code>managym</code> extension and Cargo profiles</td><td>Yes</td><td>A warm binding edit reuses the engine. Shared state still recompiles downstream crates. The extension uses the Python feature for bindings owned by engine types.</td></tr>
-    <tr><td>Check affected cards and shared mechanics</td><td><code>CardTestOwnership</code>, <code>CardCheck</code>, active Cargo targets and per-binary JUnit evidence</td><td>Yes</td><td>The verifier, benchmark and catalog guard resolve active test roots through Cargo. Rules and state select all active card targets. Shared observation producers select the observability target and its named effect witness.</td></tr>
-    <tr><td>Use the repository’s Rust test policy</td><td>Checked-in <code>ci</code> profile, generated <code>verify-plan</code> and <code>github-actions</code> profiles</td><td>No</td><td>The two generated profiles exist to choose report paths. With nextest 0.9.138, the generated local profile bypassed a default filter and a per-test timeout that applied when running <code>ci</code> directly.</td></tr>
-    <tr><td>Prove clones share card definitions after a clone or build change</td><td><code>GameState</code>, <code>Game::clone</code>, <code>Object</code>, the counting allocator and <code>ALLOCATION</code></td><td>No</td><td>Pass 26 covered both feature manifests and the allocator. A nextest-config-only or Cargo-lockfile-only diff still selects ordinary checks and omits the named benchmark-feature run.</td></tr>
-    <tr><td>Fix a failure and retry</td><td>Fresh JUnit, atomic extension replacement, checkout digest and staged slot loads</td><td>Yes</td><td>Checks rerun over warm artifacts. A failed wheel build leaves the previous extension available. A failed staged Python slot load preserves games, seeds and rows for retry.</td></tr>
-    <tr><td>Install Python and identify the engine that wrote evaluation evidence</td><td><code>src/extension.rs</code>, staged sdists, retained wheel sources and evaluation fingerprints</td><td>Yes for the tested distributions</td><td>The entry point is retained under <code>managym/src/</code>. The release run at <code>27f7d276c</code> tested Ubuntu and macOS installations on Python 3.12 and 3.13.</td></tr>
-    <tr><td>Know when the merge gate finishes</td><td>CI selector, full suite, named allocation check, footprint example and the eight-minute budget</td><td>No</td><td>The documented tooling routes now match the selector. The complete Ubuntu Rust timing for the current layout is pending. The earlier completed job exceeded the budget.</td></tr>
-    <tr><td>Choose where the next card edit builds</td><td>Paired directed-test receipts, full-verifier sample, Wave memory and PR summary</td><td>Yes</td><td>The M4 Max remains the default with staggered heavy builds. The mini is the first overflow candidate after preparation. Remote figures are pricing and capacity estimates.</td></tr>
+    <tr><td>Open a usable worktree</td><td>Loopflow’s checkout hook, sccache registration, <code>.loopflow-seed</code> and Cargo fingerprints</td><td>Yes</td><td>Loopflow owns seeding and registration. The measured hook used the local nested-target fix, and the benchmark checked the target Cargo actually opened and the roots loaded by sccache. The release path is tracked in LOO-1142.</td></tr>
+    <tr><td>Rebuild the layers affected by the edit</td><td>Per-set crates, <code>managym-engine</code>, the <code>managym</code> extension, Cargo features and profiles</td><td>Yes</td><td>A warm binding edit reuses the engine. Shared state edits still rebuild downstream crates. Engine-owned Python types keep their bindings with their Rust definitions.</td></tr>
+    <tr><td>Check the cards and shared rules touched by the diff</td><td><code>CardTestOwnership</code>, <code>CardCheck</code>, active Cargo targets, <code>VerificationPlan</code> and JUnit</td><td>Yes</td><td>The planner and catalog guard resolve the active card test roots through Cargo. Each required card module needs a passing test in its owning binary. Named observation, replay and vector checks require their corresponding witnesses.</td></tr>
+    <tr><td>Apply the checked-in timeout and prove clone allocations after a shared test-config edit</td><td>The <code>ci</code> profile, <code>SHARED_TEST_CONFIG</code>, <code>ALLOCATION</code> and a fresh JUnit report</td><td>Yes</td><td>Pass 27 runs the checked-in profile directly. The existing executor fixture rejects the allocation check if the policy excludes it or it times out, and a repair writes a fresh receipt.</td></tr>
+    <tr><td>Run the full merge gate</td><td><code>cargo nextest run --profile ci</code>, card ownership validation and separate feature checks</td><td>No</td><td>The default filter can remove the entire semantic replay binary. The card guard and allocation step verify their own narrower evidence.</td></tr>
+    <tr><td>Read evidence from the run that just finished</td><td>Workspace <code>junit.path</code>, temporary <code>[store]</code>, the verifier’s path and the workflow’s <code>junit</code> output</td><td>No</td><td>The verifier and workflow guess the path that nextest’s profile already declares. Renaming the report alone fails both callers after nextest has passed.</td></tr>
+    <tr><td>Fix a failure and retry</td><td>Checkout lock and digest, temporary JUnit, atomic extension replacement and staged slot loads</td><td>Yes</td><td>The verifier removes the previous receipt before checks and writes the replacement only after checking the checkout digest again. Wheel and slot-load staging preserve the previous usable state if admission fails.</td></tr>
+    <tr><td>Install the Python package and know which engine produced evaluation evidence</td><td><code>src/extension.rs</code>, staged sdists, retained wheel sources and evaluation fingerprints</td><td>Yes</td><td>Wheel source retention includes the extension entry point. The release run at <code>27f7d276c</code> exercised Ubuntu and macOS with Python 3.12 and 3.13.</td></tr>
+    <tr><td>Choose a build machine</td><td>Paired directed-test receipts, a full-verifier sample, PR write-up and Infrastructure Wave memory</td><td>Yes</td><td>The measured default is the M4 Max with staggered heavy builds. The prepared mini is the first candidate for overflow. Remote comparisons use capacity and price estimates.</td></tr>
   </tbody>
 </table>
 
-<h2>Keep the test profile when choosing where to write evidence</h2>
+<h2>Give the full suite explicit selection</h2>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p><strong>At the reviewed revision.</strong> The verifier and GitHub Actions each create a profile solely to get a fresh JUnit path. A manual command from the preview uses <code>ci</code>. The executed local command substitutes <code>verify-plan</code>, and the full CI suite uses <code>github-actions</code>.</p>
-    <lf-diff path="scripts/verify_plan.py" lines="523-547"></lf-diff>
-    <lf-diff path=".github/workflows/ci.yml" lines="93-112"></lf-diff>
+    <p><strong>At the reviewed revision.</strong> The full-suite step shares the local runner’s profile, which supplies both execution policy and a default selection. The next steps check card ownership, the allocation witness and the footprint example.</p>
+    <lf-diff path=".github/workflows/ci.yml" lines="90-117"></lf-diff>
+    <lf-file path="docs/development.md" lines="495-513"></lf-file>
   </slot>
   <slot name="after">
-    <p><strong>Proposed.</strong> Run <code>ci</code> directly on both surfaces. Keep the checked-in profile as the owner of test policy. Give each invocation a fresh absolute nextest store and derive its JUnit path from that store. The verifier checks its named tests there. CI hands the full-suite path to card ownership and the artifact upload. This is a reversible change to report placement.</p>
-    <lf-file path="managym/.config/nextest.toml" lines="1-15"></lf-file>
-    <lf-diff path=".github/workflows/ci.yml" lines="118-128"></lf-diff>
+    <p><strong>Proposed.</strong> Give the full-suite invocation its own explicit selection with <code>--ignore-default-filter</code>. Keep <code>--profile ci</code> for timeouts and keep the existing Cargo package scope, feature-specific checks and report consumers. The local verifier and the named allocation check still surface a filter that excludes required evidence.</p>
+    <lf-file path="scripts/verify_plan.py" lines="510-530"></lf-file>
+    <lf-file path="managym/.config/nextest.toml" lines="3-14"></lf-file>
   </slot>
 </lf-component>
 
-<p>A disposable Cargo workspace ran the same named test and filter with nextest 0.9.138. With a <code>ci</code> default filter excluding that test, <code>ci</code> exited 4 and the generated profile exited 0. With a per-test 20 ms timeout and a 500 ms test, <code>ci</code> exited 100 and the generated profile exited 0. Nextest documents that inherited profiles should consult the parent configuration. This observation is specific to the tested binary. <a href="https://nexte.st/docs/configuration/#profile-inheritance">Nextest configuration</a></p>
+<p>I ran the workflow’s actual shell block with nextest 0.9.138 in a disposable workspace. A failing replay test in <code>semantic_conformance_tests</code> and a profile filter excluding that binary gave the following results. The proposed flag changes selection while keeping the profile. <a href="https://nexte.st/docs/selecting/#running-a-subset-of-tests-by-default">Nextest test selection</a></p>
 
-<p>The same workspace kept <code>--profile ci</code> and supplied a temporary <code>[store]</code> directory through <code>--tool-config-file</code>. The timeout produced a fresh JUnit report without the witness pass. Repairing it produced a separate fresh report containing the witness. This preserves manual reproduction, report isolation and warm Cargo outputs. Tool settings have lower priority than repository settings. If a repository setting moves the selected report, require the expected fresh path before issuing a receipt. <a href="https://nexte.st/docs/configuration/#tool-specific-configuration">Nextest tool configuration</a></p>
+<table>
+  <thead><tr><th>Run</th><th>Exit</th><th>Evidence</th></tr></thead>
+  <tbody>
+    <tr><td>Current full-suite step with the broken replay</td><td>0</td><td>The replay binary was absent from JUnit. Card ownership, allocation and footprint all passed.</td></tr>
+    <tr><td>Explicit full selection with the broken replay</td><td>100</td><td>The replay binary was present in the fresh failure report.</td></tr>
+    <tr><td>Explicit full selection after repairing the replay, with the same profile filter</td><td>0</td><td>The repaired replay passed in a new report, and card ownership passed.</td></tr>
+    <tr><td>Explicit full selection with a 20 ms profile timeout on a 500 ms replay</td><td>100</td><td>Nextest ran the replay and recorded a timeout.</td></tr>
+  </tbody>
+</table>
 
-<p>Fix both gaps together. On the real planner, a <code>managym/.config/nextest.toml</code> edit selects all card targets and the broad checks, omitting <code>ALLOCATION</code>. A configuration-only edit excluding the witness wrote a passing receipt in the disposable fixture. With the proposed routing and report placement, the same edit exited 4 and removed the previous receipt. Restoring the filter produced a new receipt with the named check for the same base. A card-only edit still selected its ordinary card tests.</p>
+<p>A list of additional required CI witnesses would catch this example and leave other ordinary binaries filterable. Checking the unfiltered inventory would also detect the gap, but would add a second source to compare on every run. The flag makes the existing full-suite scope explicit in one place. The execution change is reversible.</p>
 
-<lf-diff path="scripts/verify_plan.py" lines="156-172"></lf-diff>
-<lf-diff path="scripts/verify_plan.py" lines="219-226"></lf-diff>
-<lf-diff path="tests/infra/test_verify_plan.py" lines="418-441"></lf-diff>
+<h2>Use one report path from the producer to its consumers</h2>
 
-<h2>What the measurements justify</h2>
+<p>In the same workspace, changing <code>junit.path</code> from <code>junit.xml</code> to <code>results.xml</code> left all selected tests passing. The workflow exited 1 after nextest wrote the fresh report, and the local named check raised <code>FileNotFoundError</code>. Both were looking for the old filename. Nextest resolves the report filename relative to the selected profile’s store. <a href="https://nexte.st/docs/machine-readable/junit/">Nextest JUnit support</a></p>
 
-<p>The nested target fix made the fresh-checkout comparison possible before the binding split. On the M4 Max, seeding saved a median 4.24 s per pair after the state and TLA edit. The arm medians were 59.75 s cold and 52.11 s seeded. All three seeded builds reused 59 Cargo units. The later cold windows also used the shared compiler cache. The 11.87 s to 5.10 s comparison covers an unedited checkout. <a href="https://github.com/loopflowstudio/manabot/pull/696">PR #696</a></p>
+<lf-diff path="scripts/verify_plan.py" lines="510-522"></lf-diff>
+<lf-file path="managym/.config/nextest.toml" lines="13-14"></lf-file>
+
+<p>Give the shared nextest execution code ownership of the fresh store and the report path it expects from the checked-in <code>ci</code> profile. The workflow can publish that path before launching nextest and pass it to the existing ownership check and artifact upload. Keep the report inside the fresh store, and fail with the expected location when an override sends nextest elsewhere. This preserves failure reports and avoids accepting a stale report from a shared target directory.</p>
+
+<h2>What the build measurements support</h2>
+
+<p>The matched state-and-TLA edit saved a median 4.24 s per pair. The arm medians were 59.75 s cold and 52.11 s seeded, and each seeded build reused 59 Cargo units. The cold arm also used the shared compiler cache. The 11.87 s to 5.10 s comparison covers an unedited checkout. <a href="https://github.com/loopflowstudio/manabot/blob/4b531c498ec9418b16613b893db6ed631b3bbc04/docs/benchmarks/worktree-seeding.md">Worktree seeding receipts</a></p>
 <lf-diff path="docs/benchmarks/worktree-seeding.md" lines="1-33"></lf-diff>
 
-<p>Retain the current test profile and the binding split. Whole-profile incrementality sped up a repeat state-and-card build and slowed first passes. The binding split reduced the warm binding rebuild from 34.90 s to 8.54 s, with the same Cargo unit count for the state-and-card test. The next crate split would need an edit whose build it can measurably avoid.</p>
-<lf-diff path="docs/benchmarks/engine-rebuild.md" lines="13-28"></lf-diff>
+<p>Retain the measured binding split and test profile. The warm binding rebuild went from 34.90 s to 8.54 s, while the state-and-card test rebuilt the same number of Cargo units. Whole-profile incrementality paid off on a repeat state-and-card edit and made fresh LEA and unedited checks slower. The measured edits supply no reason to split the engine further within this Task.</p>
 <lf-diff path="docs/benchmarks/engine-rebuild.md" lines="97-113"></lf-diff>
 
-<p>The full seeded verifier took 234.18 s in one sample. Keep the laptop and stagger overlapping heavy builds. Its measured demand puts a fourth concurrent heavy build beyond the laptop’s CPU capacity at the observed rate. The mini and rentals have no measured build throughput. Prepare the mini for one overflow build before using a price crossover to justify a rental.</p>
+<p>Keep the M4 Max as the default and stagger heavy builds. The 234.18 s seeded full-verifier receipt is one run. The fourth overlapping heavy build would demand more CPU than the laptop has at the measured serial rate. The mini and rental hosts have no measured build throughput in this Task.</p>
 <lf-diff path=".lf/wave/infra/MEMORY.md" lines="207-247"></lf-diff>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Keep the checked-in nextest profile for fresh reports" recommendation="Fix here">
-  <p>The branch owns both generated profiles. Use one report-placement mechanism behind the workspace <code>ci</code> profile. Reuse the existing test policy and preserve distinct reports for the local check and CI suite. An inherited-profile workaround or a newer binary alone would keep policy tied to report placement. Verify a timeout and repaired retry through the real executor and make sure CI uploads the report its ownership guard reads.</p>
+<lf-component name="decision" id="f1" title="1. Make coverage explicit at the full Rust gate" recommendation="Fix here">
+  <p>The branch changes the full-suite runner and its report consumers. Apply <code>--ignore-default-filter</code> there. Use the workflow entry point in a fixture with a filtered, failing replay test, then repair that test and check its pass in the fresh report. Keep the existing local filter and timeout regressions.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Check the benchmark feature when shared Rust test inputs change" recommendation="Fix here">
-  <p>Reuse the planner’s existing shared Cargo and nextest configuration classification for the card batch and the named allocation check, including <code>Cargo.lock</code>. Keep the direct clone and allocator routes. Test a configuration-only failure with ordinary checks still green, then restore the config and require the witness before writing a receipt. Adding the allocation build to every broad plan would also cover these changes and would charge ordinary state-and-card edits for a separate feature build.</p>
+<lf-component name="decision" id="f2" title="2. Give nextest report placement one owner" recommendation="Fix here">
+  <p>The branch introduces both fresh-store writers. Share the execution step and resolve the profile’s declared JUnit filename there. Cover a report rename, a failing test whose report is still collectible, and an override that puts results outside the fresh store. Replace the workflow string assertions about the filename and temporary config with evidence that the producer, guard and upload use the same path.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Record a complete Ubuntu Rust job for acceptance" recommendation="Fix here">
-  <p>The last completed passing job cited here took 601 s, with 572 s in the combined tests step. The <code>c5b800819</code> job was canceled at 251 s before allocation started. The job for <code>9893f2c00</code> was still running its main suite at the review check. Keep total job wall time and the separate test, allocation and footprint times together for a completed run. Use those measurements to attribute any remaining overage. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46831485159/job/143289629050">Completed job</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46840366854/job/143319432767">Canceled job</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46841051468/job/143321750536">Reviewed revision</a></p>
+<lf-component name="decision" id="f3" title="3. Close the Ubuntu Rust job timing with a complete run" recommendation="Fix here">
+  <p>The completed passing baseline took 601 s against a 480 s budget. The <code>9893f2c00</code> job took 363 s in nextest and was canceled during allocation. At the review check, the job at <code>4b531c498</code> was still running nextest. Record a complete job at this revision or the verification fix, with total wall time and the nextest, allocation and footprint steps. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46831485159/job/143289629050">Completed baseline</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46841051468/job/143321750536">Canceled run</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46843338866/job/143329536004">Reviewed revision</a></p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Verify the released nested-target hook" recommendation="File Task">
-  <p>LOO-1142 owns nested and alternate Cargo targets. After its release, reinstall the hook and check that a fresh worktree’s seed receipt names Cargo’s effective target, the serving daemon loads the checkout and the directed test reuses Cargo units. The paired measurements used the locally patched hook. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a></p>
+<lf-component name="decision" id="f4" title="4. Confirm seeding through the released Loopflow hook" recommendation="File Task">
+  <p>LOO-1142 owns the nested-target hook outside this diff. Confirm that the installed release reports Cargo’s effective target in a fresh worktree, the daemon loads the checkout and the directed test reuses Cargo units. The paired measurements used a locally patched hook. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a></p>
 </lf-component>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Test profile">
-  <p>Should both verification surfaces use the checked-in <code>ci</code> profile directly?</p>
-  <button data-value="a">1a. Keep ci and vary the report location (recommended)</button>
-  <button data-value="b">1b. Keep generated profiles and require proven inheritance</button>
+<div data-choice="q1" data-label="1. Full Rust gate">
+  <p>How should the full Rust job guarantee its selection?</p>
+  <button data-value="a">1a. Make full selection explicit in the job (recommended)</button>
+  <button data-value="b">1b. Validate the profile’s selection against the unfiltered inventory</button>
 </div>
 
-<div data-choice="q2" data-label="2. Shared Rust test configuration">
-  <p>Which plan should a shared Rust test configuration edit produce?</p>
-  <button data-value="a">2a. Run the card batch and named allocation check (recommended)</button>
-  <button data-value="b">2b. Leave the allocation check to the merge gate</button>
-</div>
-
-<div data-choice="q3" data-label="3. Rust job timing">
-  <p>Which measurement should close the Rust job budget?</p>
-  <button data-value="a">3a. Use a complete job at the reviewed source or its verification fix (recommended)</button>
-  <button data-value="b">3b. Carry the earlier over-budget job into acceptance</button>
+<div data-choice="q2" data-label="2. JUnit report location">
+  <p>Where should the fresh report filename come from?</p>
+  <button data-value="a">2a. Read the workspace profile through the shared runner (recommended)</button>
+  <button data-value="b">2b. Define the name in the shared runner and opt into reports there</button>
 </div>
