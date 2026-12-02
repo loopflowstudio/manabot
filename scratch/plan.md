@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01. Passes 1–23 are built; Pass 24 is next. Local acceptance and the earlier
+Status 2026-12-02. Passes 1–24 are built. Local acceptance and the earlier
 PR #696 results are recorded below.
 Choices are marked **[review]**.
 
@@ -272,33 +272,26 @@ Choices are marked **[review]**.
   All six directed tests passed. The hook chose two different seed sources
   across the three pairs. [Report and raw samples](../docs/benchmarks/worktree-seeding.md)
 
-### Pass 24 — Next (from the twentieth concept review, `3e86ccb7c` against `04ed06773`)
-Recommended answers taken: 1a, 2a, 3a, 4a.
-1. **Allocation check proves its regression (1a).** The CI gate's Python
-   adapter reconstructs `cargo test` and trusts libtest's exit code; a
-   disposable package showed exit 0 with the regression removed or ignored
-   (nextest exits 4). Give the named check its exact regression test and run
-   that one nextest selection (feature `benchmark`, same target) from both
-   `scripts/verify_plan.py` and the CI Rust job, failing on zero runnable
-   tests and requiring the named pass from a fresh JUnit at its own path;
-   delete the Cargo-only adapter path. Keep the gate's full-suite JUnit for
-   the card guard; `--no-default-features` standalone mode and the footprint
-   example stay separate. Fixtures: removed, ignored, and another-test-passes
-   cases fail in both callers; repaired regression passes in both.
-2. **Snapshot restore routing (2a).** Route `snapshot.rs` and
-   `snapshot/replay.rs` with the snapshot binding so a scoped restore edit runs
-   `tests/env/test_game_snapshot.py`. Fixture: stop rejecting an out-of-range
-   forced action → scoped run fails, no receipt; repair passes on the same
-   base. Don't widen other agent edits.
-3. **Direct commands use the workspace (3a).** `.lf/skills/implement.md:18`,
-   `.lf/skills/compress.md:13`, `AGENTS.md:652` and CLAUDE.md's card-check and
-   example commands run from `managym/` (link `docs/development.md` where
-   possible); Maturin from the workspace keeps the root uv project explicit.
-4. Done in this realign (4a): `docs/benchmarks/worktree-seeding.md` leads with
-   the paired median saving (4.24 s; CPU 2.32 CPU-s) and keeps arm medians;
-   Wave memory distinguishes the edited and unedited seeding results.
-Teaches: whether the gate's Rust job time (601 s on `27f7d276c`) moves after
-the allocation invocation change; record the next PR run's job time.
+### Pass 24 — Done
+- `5a9d30ba0` runs the exact allocation regression with `benchmark` through
+  the same nextest and fresh JUnit check in local verification and CI. Both
+  callers rejected a broken assertion, a removed, ignored or renamed witness,
+  a deleted test target, and a report with passes outside the required witness.
+  The repaired fixture passed in both callers and the actual regression passed
+  with the workflow command.
+- A temporary `snapshot.rs` edit accepted an out-of-range forced action. The
+  native replay witness passed, `test_game_snapshot.py` caught the missing
+  rejection, and the verifier left no receipt. The repaired restore and replay
+  sources passed the same base with one native test and 37 Python tests in
+  70.817 wall s. Both temporary source edits were restored.
+- The card check and Engine Budget example checks passed from `managym/` in
+  6.89 s and 8.51 s. The agent guide uses the root uv project for Maturin from
+  the workspace. The verifier tests passed all 106 in 45.49 s, CI selection
+  passed all 77 in 2.89 s, and Ruff and Actionlint passed.
+- `095ce26bf` leads the seeding report with the paired median saving for the
+  state and TLA edit (4.24 wall s and 2.32 CPU-s). The next Ubuntu PR job will
+  supply the Rust job timing for the allocation change. The prior job took
+  601 s against a 480 s budget. The hook reinstall remains with LOO-1142.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

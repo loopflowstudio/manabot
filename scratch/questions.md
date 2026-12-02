@@ -194,3 +194,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     RSS for checkout and Cargo. The earlier unedited series stays linked at its
     original commit. The ordinary hook selected this checkout for the first
     seeded sample and MTG-589 for the next two.
+
+46. **Pass 24 CI layout.** Give the allocation regression and footprint example
+    their own steps in the Rust job so the full-suite and allocation timings
+    can be read separately. The allocation step calls the verifier's named
+    check and uses its temporary JUnit path.

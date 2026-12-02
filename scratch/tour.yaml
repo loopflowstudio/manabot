@@ -1,4 +1,4 @@
-at: eff863d26338acc4bb4d61bcbe644f1e8e761b76
+at: 5a9d30ba09ea85623223423b2091c02b52ff99e4
 first:
   - path: docs/development.md
     why: Worktree setup, scoped verification and warm retry behavior
@@ -13,19 +13,19 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Snapshot routes, command directories and passing receipts
+    why: Snapshot routes and required passes from fresh reports
+  - path: .github/workflows/ci.yml
+    why: Allocation witness and full-suite report in separate steps
   - path: scripts/card_tests.py
     why: Shared Cargo metadata, nextest commands and card witnesses
   - path: scripts/bench_card_rebuild.py
     why: Compare seeded and cold targets on the same edit
   - path: tests/infra/test_verify_plan.py
-    why: Workspace, feature and snapshot witness regressions
+    why: Allocation witness failures, report isolation and snapshot routing
   - path: tests/infra/test_bench_card_rebuild.py
     why: Pair the same edit and reject incompatible Cargo targets
   - path: .github/ci/select-tests.sh
     why: Shared check changes select their CI jobs
-  - path: .github/workflows/ci.yml
-    why: Shared allocation check, footprint example and Rust reports
   - path: tests/infra/test_ci_selection.py
     why: Tool routing, Rust report sharing and Python provisioning
   - path: .lf/skills/implement.md
