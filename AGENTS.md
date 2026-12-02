@@ -490,6 +490,9 @@ change already touches it; do not rewrite a module only for style. Rust in
   Replace it atomically (write a new
   file, then rename); overwriting a mapped extension in place can trigger macOS
   code-signature termination on subsequent imports.
+- Use `cargo check -p managym --features python` from `managym/` to check the
+  bindings without linking. Maturin supplies the macOS linker flags that let
+  the extension resolve Python symbols at load time.
 - Format all Rust workspace members with `cargo fmt --manifest-path managym/Cargo.toml --all`;
   formatting only the root package skips workspace members (`src`, `state`,
   `cards`, `tests/support`).

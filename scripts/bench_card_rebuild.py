@@ -999,7 +999,9 @@ def profile_builds(
         # Match the engine features in the card test when checking artifact reuse.
         steps.append(("dev_build", [*BUILD, "--features", "fixtures"]))
     if edit.name == "agent_python":
-        steps.append(("python_dev_build", [*BUILD, "--features", "python"]))
+        steps.append(
+            ("python_dev_check", [*CHECK, "managym", "--lib", "--features", "python"])
+        )
     for step, cargo in steps:
         if step in ("first_test", "repeat_test"):
             for path in edit.paths:
@@ -1035,7 +1037,9 @@ def profile_builds(
         )
 
 
-def compare_test_profiles(repo: Path, revision: str, output: Path) -> None:
+def compare_test_profiles(
+    repo: Path, revision: str, output: Path, *, edits: tuple[TestEdit, ...] = TEST_EDITS
+) -> None:
     receipt = benchmark(repo, pinned_sccache(), {"source": revision})
     revision = receipt.revisions["source"]
     hook = checkout_hook(repo)
@@ -1043,7 +1047,7 @@ def compare_test_profiles(repo: Path, revision: str, output: Path) -> None:
     samples: list[dict[str, object]] = []
     with TemporaryDirectory(prefix="test-profile-bench-", dir=repo.parent) as tmp:
         root = Path(tmp).resolve()
-        for edit in TEST_EDITS:
+        for edit in edits:
             for cohort in range(1, 4):
                 arms = ("current", "incremental")
                 for arm in arms if cohort % 2 else reversed(arms):

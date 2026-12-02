@@ -160,12 +160,12 @@ CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_
 
 Pass every affected `--test <root>` in one invocation. Add directed rules,
 conformance or scenario tests when `state/` or `src/` changes. CI runs the
-full debug suite. The `test` profile builds incrementally per worktree (worktree
-seeds omit `incremental/`); the `dev` profile keeps `incremental = false` so
-ordinary builds reuse `sccache` entries across worktrees
-([Rust worktrees and build cache](#rust-worktrees-and-build-cache)).
+full debug suite. The `dev` and `test` profiles use `incremental = false` so
+ordinary builds reuse `sccache` entries across worktrees. The
+`managym-cards` catalog crate enables incremental compilation for tests.
 [Card test workflow and test roots](../managym/cards/tests/cards/README.md) ·
-[Rebuild measurements](benchmarks/card-rebuild.md)
+[Card rebuild measurements](benchmarks/card-rebuild.md) ·
+[Test-profile measurements](benchmarks/engine-rebuild.md)
 
 The dev profile builds at opt-level 1, keeping debug assertions and overflow
 checks while running the suite about 3x faster; release-only passes are not
