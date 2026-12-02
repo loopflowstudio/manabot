@@ -111,19 +111,19 @@ def measure(
     )
     export_elapsed = perf_counter() - started
     boards = result["boards"]
-    assert result["now"] == boards.batch_size - 1
     assert boards.batch_size - len(result["board_ids"]) in (0, 1)
     finished = env.is_game_over()
     assert result["game_over"] == finished
     assert result["won"] == (env.winner_index() == 0)
     headers = result["group_header"]
-    assert not finished or all(header[-1] for header in headers)
+    assert not (finished and headers) or result["tail_closed"]
     assert all(header[6] == 0 for header in headers if header[0] == 2)
     size = sum(
         len(offsets) + len(values) for _, offsets, values in boards.tables().values()
     )
     groups = Counter(header[0] for header in headers)
     offsets = result["role_offsets"]
+    assert all(row[0] > 0 for row in result["group_roles"])
     return {
         "steps": len(actions),
         "finished": int(finished),
@@ -134,7 +134,6 @@ def measure(
         **{name: groups[kind] for kind, name in enumerate(GROUPS, 1)},
         "passes": len(result["passes"]),
         "roles": len(result["group_roles"]),
-        "unjoined_roles": sum(row[0] == 0 for row in result["group_roles"]),
         "max_roles_per_group": max(
             end - start for start, end in zip(offsets, offsets[1:])
         ),
@@ -213,6 +212,7 @@ def main() -> None:
                         for key in (
                             "deal",
                             "leg",
+                            "facts",
                             "groups",
                             "stored_boards",
                             "exported_boards",

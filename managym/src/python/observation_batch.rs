@@ -458,19 +458,16 @@ fn _enable_public_facts(env: &PyEnv) -> PyResult<()> {
         .map_err(map_agent_err)
 }
 
-/// Read a cursor suffix. Groups carry viewer-relative actors and the raw
-/// facts retain absolute seats. To extend an open group, read again from its
-/// first fact. A slice starting inside that group describes only the suffix.
-/// `now` is the current board's batch row. It has no journal ID when appended
-/// for this read. `game_over` and `won` describe that row outside the v11 layout.
+/// Read a cursor suffix with viewer-relative groups. To extend an open group,
+/// read again from its first fact. The last batch row is the current board.
 #[pyfunction]
-#[pyo3(signature = (env, layout, viewer, since=None))]
+#[pyo3(signature = (env, layout, viewer, since=0))]
 fn _public_groups<'py>(
     py: Python<'py>,
     env: &PyEnv,
     layout: Py<ObservationLayout>,
     viewer: usize,
-    since: Option<u32>,
+    since: u32,
 ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
     let env = env
         .inner
@@ -480,17 +477,16 @@ fn _public_groups<'py>(
     let PublicGroupSlice {
         since,
         cursor,
-        facts,
         board_ids,
         boards,
         lands_played,
         game_over,
         won,
+        tail_closed,
         group_header,
         group_positions,
         role_offsets,
         group_roles,
-        role_definitions,
         pass_offsets,
         passes,
     } = env
@@ -507,24 +503,39 @@ fn _public_groups<'py>(
             }
             PublicGroupError::Encode(error) => map_encode_err(error),
         })?;
-    let facts =
-        serde_json::to_vec(&facts).map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
     drop(env);
 
     let result = pyo3::types::PyDict::new_bound(py);
     result.set_item("since", since)?;
     result.set_item("cursor", cursor)?;
-    result.set_item("now", boards.len() - 1)?;
     result.set_item("game_over", game_over)?;
     result.set_item("won", won)?;
-    result.set_item("facts", PyBytes::new_bound(py, &facts))?;
+    result.set_item("tail_closed", tail_closed)?;
     result.set_item("board_ids", board_ids)?;
     result.set_item("lands_played", lands_played)?;
-    result.set_item("group_header", group_header)?;
+    result.set_item(
+        "group_header",
+        group_header
+            .into_iter()
+            .map(|header| {
+                (
+                    header.kind,
+                    header.actor,
+                    header.passers,
+                    header.first_step,
+                    header.last_step,
+                    header.turn,
+                    header.choice,
+                    header.amount,
+                    header.amount2,
+                    header.definition,
+                )
+            })
+            .collect::<Vec<_>>(),
+    )?;
     result.set_item("group_positions", group_positions)?;
     result.set_item("role_offsets", role_offsets)?;
     result.set_item("group_roles", group_roles)?;
-    result.set_item("role_definitions", role_definitions)?;
     result.set_item("pass_offsets", pass_offsets)?;
     result.set_item("passes", passes)?;
     result.set_item(

@@ -4,8 +4,8 @@ This note records the shared architecture plan emerging from `MTG-545` (PR #666)
 and the follow-up tracks to iterate on opponent hand prediction, between-decision
 history, unified hand representations, and main-player `ActorCritic` improvements.
 
-> **Status & API policy:** Everything below beyond the `MTG-545` baseline is
-> **proposed future work**. Keep all belief, hand-prediction, and experimental
+> **Status & API policy:** The `MTG-545` baseline and Track 2's public
+> checkpoints are implemented. Keep all belief, hand-prediction, and experimental
 > memory modules **internal** (outside `PUBLIC_MODULES` and
 > `tests/public_api.json`) while iterating across these tracks. Once the
 > combined architecture settles on held-out likelihood and Elo, take one
@@ -117,28 +117,30 @@ public fact log records both kinds of priority pass, including those the
 engine handles automatically. The internal reader attaches passes to the
 preceding commitment when they share its board. Other consecutive passes
 on one board form a pass run. Both forms keep the passers in step and seat
-order. A later group or turn boundary closes the preceding group. The open
-tail can take more passes until the game ends. Turn boundaries keep land-play
-totals attributable to the correct turn.
+order. Each group before the tail is closed. The tail closes when the turn
+changes or the game ends. Turn boundaries keep land-play totals attributable
+to the correct turn.
 
-1. **Public checkpoints.** Capture the boards before and at each commitment,
-   including stack placement and completed combat declarations. Priority
-   passes share a board with their group. Consequences such as damage and
-   zone moves keep their place in the raw log. Keep private hands, library
-   order and face-down identities out of checkpoints. Read live rows
-   through the v11 observation encoder. The Rust reader shared by native
-   callers and Python ends every slice on the current public board, including
-   a resolution's result or the final position. It reuses the last checkpoint
-   on an exact match or appends a current row without a checkpoint ID. Python's
-   `now` index points to that final row. A finished game closes its tail group
-   and reports the outcome for the requesting seat. Payment roles bind actual taps.
-   Removed sources, including a mana source sacrificed at priority, join
-   the board from before payment.
-   The receipt also names sources whose mana was already floating. Public
-   mode choices, declared card names and revealed printings have their own
-   groups even when they leave the board unchanged. Scry and surveil carry
-   separate looked and moved counts. Reconstruct checkpoints by replaying
-   the game record when needed.
+1. **Public checkpoints.** Capture one board at each land play, stack
+   placement, completed combat declaration, public choice or pass. Public
+   choices cover searches, scry, surveil, keeps, mulligans, card reveals and
+   resolution costs. Scry and surveil carry separate looked and moved counts.
+   Only live objects on the commit board can carry roles. The payment receipt
+   identifies sources that paid, including sources whose mana was already
+   floating. Private hands, library order and face-down identities stay out
+   of every checkpoint. Ambient changes appear on the next checkpoint or
+   the current board. Reconstruct a stream by replaying the game record
+   with capture enabled.
+
+   The internal scalar reader `_public_groups(env, layout, viewer, since=0)`
+   takes a fact cursor and returns viewer-relative groups and packed v11
+   board rows. Each group supplies its inclusive fact range and a slice-local
+   commit board index. The last board row is always the current position.
+   That row reuses the latest checkpoint ID on an exact match and has no
+   journal ID otherwise. `tail_closed` applies to the last group in the
+   slice. Re-read from the first fact of an open group to include its
+   earlier passes. `game_over` and `won` describe the current position
+   for the requested seat.
 2. **Offline hand prediction.** Compare no history, the current delta and
    full-history compression on strong self-play. Measure overall prediction
    loss and the tactical slices where the estimate could change a play,

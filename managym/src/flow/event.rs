@@ -275,7 +275,7 @@ const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
 
 /// The variant of a `GameEvent`, which trigger conditions are indexed by
 /// (`flow/triggers.rs`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventKind {
     PermanentSacrificed,
     CardRevealed,

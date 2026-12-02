@@ -1485,7 +1485,6 @@ impl Game {
                 Some(Decision::Modal {
                     player: frame.controller,
                     modes,
-                    public_menu: false,
                 })
             }
             Effect::Destroy { what } => {
@@ -1632,12 +1631,9 @@ impl Game {
                 let max = self.effect_value(max, frame).max(0) as usize;
                 let min = (*min).min(max).min(candidates.len());
                 if *from == ObjectSelector::Zone(ZoneType::Library) {
-                    frame.complete_with_event(
-                        GameEvent::LibrarySearched {
-                            player: frame.controller,
-                        },
-                        self.public_board(),
-                    );
+                    frame.complete_with_event(GameEvent::LibrarySearched {
+                        player: frame.controller,
+                    });
                 }
                 if max == 0 || candidates.is_empty() {
                     frame.select_scope(Vec::new(), pool, None, if_declined.clone());
@@ -1764,7 +1760,7 @@ impl Game {
                         .expect("new stack copy")
                         .targets()
                         .len();
-                    self.publish_targets(frame.controller, copy, vec![target; count], true);
+                    self.publish_targets(copy, vec![target; count], true);
                 }
                 None
             }
@@ -2195,7 +2191,6 @@ impl Game {
                 Some(Decision::Modal {
                     player: self.state[object_id].owner,
                     modes,
-                    public_menu: true,
                 })
             }
             Effect::PlaceTargetInLibrary { second_from_top } => {
@@ -2606,7 +2601,6 @@ impl Game {
                         )],
                         vec![],
                     ],
-                    public_menu: true,
                 })
             }
             Effect::ChooseExiledWithSource { predicate } => {
@@ -2626,7 +2620,6 @@ impl Game {
                 (!modes.is_empty()).then_some(Decision::Modal {
                     player: frame.controller,
                     modes,
-                    public_menu: false,
                 })
             }
             Effect::HaveAbilitiesOf { definition } => {
@@ -2788,12 +2781,9 @@ impl Game {
             }
             Effect::Scry { count } => {
                 if *count > 0 {
-                    frame.complete_with_event(
-                        GameEvent::Scried {
-                            player: frame.controller,
-                        },
-                        None,
-                    );
+                    frame.complete_with_event(GameEvent::Scried {
+                        player: frame.controller,
+                    });
                 }
                 let remaining = self.library_top_objects(frame.controller, *count);
                 if remaining.is_empty() {
@@ -2851,12 +2841,9 @@ impl Game {
             }
             Effect::Surveil { count } => {
                 if *count > 0 {
-                    frame.complete_with_event(
-                        GameEvent::Surveilled {
-                            player: frame.controller,
-                        },
-                        self.public_board(),
-                    );
+                    frame.complete_with_event(GameEvent::Surveilled {
+                        player: frame.controller,
+                    });
                 }
                 let looked = self.library_top_objects(frame.controller, *count);
                 self.remember_library_objects(frame.controller, &looked);
@@ -2933,7 +2920,6 @@ impl Game {
                 Some(Decision::Modal {
                     player: frame.controller,
                     modes: modes.clone(),
-                    public_menu: true,
                 })
             }
             Effect::CounterUnlessPays { cost } => {

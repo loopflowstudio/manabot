@@ -1139,7 +1139,6 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_payment_progress(&mut self, progress: &PaymentProgress) {
         let PaymentProgress {
-            public_payment: _,
             committed: _,
             waterbend: _,
             player: _,
@@ -1288,7 +1287,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_opt_object(*source_after_cost);
             }
             FrameCompletion::Frame(frame) => self.walk_effect_frame(frame),
-            FrameCompletion::Event { event, frame, .. } => {
+            FrameCompletion::Event { event, frame } => {
                 self.walk_game_event(event);
                 self.walk_effect_frame(frame);
             }

@@ -1474,7 +1474,6 @@ impl Game {
                         vec![],
                     );
                     payment.committed = true;
-                    game.start_public_payment();
                     *game.state.suspended_decision_mut() = Some(SuspendedResolution {
                         frame,
                         decision: Decision::Payment(payment),
@@ -2083,7 +2082,6 @@ mod identity_tests {
                     }],
                     vec![Effect::create_tokens("token.food", 1)],
                 ],
-                public_menu: false,
             },
         });
         assert_eq!(

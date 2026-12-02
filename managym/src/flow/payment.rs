@@ -9,10 +9,7 @@
 use std::borrow::Borrow;
 
 use crate::{
-    agent::{
-        action::{Action, AgentError},
-        public_facts::PublicPayment,
-    },
+    agent::action::{Action, AgentError},
     flow::{
         cast_permission::PlayRoute,
         decision::{Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion},
@@ -472,8 +469,6 @@ impl<A> Payment<A> {
 /// followed or untapped.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct PaymentProgress {
-    #[serde(skip)]
-    pub(crate) public_payment: Option<PublicPayment>,
     /// Acceptance of an optional payment precedes choosing its sources in auto mode.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub committed: bool,
@@ -501,14 +496,6 @@ pub struct PaymentProgress {
 }
 
 impl PaymentProgress {
-    /// Snapshot the first committed component. Earlier optional mana taps can
-    /// still float if the player declines the payment.
-    pub(super) fn capture_public_payment(&mut self, game: &Game) {
-        if self.public_payment.is_none() {
-            self.public_payment = game.public_payment();
-        }
-    }
-
     pub fn new(
         player: PlayerId,
         owed: Vec<CostComponent>,
@@ -516,7 +503,6 @@ impl PaymentProgress {
         if_declined: Vec<Effect>,
     ) -> Self {
         Self {
-            public_payment: None,
             player,
             owed,
             receipt: PaymentReceipt::default(),
@@ -613,14 +599,8 @@ impl Game {
         if payment.waterbend || payment.waterbends() {
             self.record_bending(payment.player, crate::flow::turn::Bending::Water);
         }
-        if matches!(frame.completion, FrameCompletion::TurnFaceUp(_)) {
-            frame.spent = payment.receipt;
-        } else {
-            self.record_public_resolution_payment(
-                payment.player,
-                &payment.receipt,
-                payment.public_payment,
-            );
+        if !matches!(frame.completion, FrameCompletion::TurnFaceUp(_)) {
+            self.record_public_resolution_payment(payment.player, &payment.receipt);
         }
         frame.prepend_effects(payment.if_paid.into_iter());
         self.run_frame(frame);
@@ -950,7 +930,6 @@ impl Game {
         operation: Operation,
     ) -> Result<(), AgentError> {
         let owed = self.cost_components(player, &operation);
-        self.start_public_payment();
         self.advance_payment(
             player,
             Payment {

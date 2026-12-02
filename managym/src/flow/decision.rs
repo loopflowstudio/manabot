@@ -15,10 +15,7 @@ use crate::cards::names::NameOption;
 use crate::state::binding::{ObjectBinding, ZoneSelection};
 
 use crate::{
-    agent::{
-        action::{Action, ActionSpace, ActionSpaceKind, AgentError},
-        public_facts::PublicBoard,
-    },
+    agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     flow::{
         event::GameEvent,
         game::Game,
@@ -136,8 +133,6 @@ pub enum FrameCompletion {
     Event {
         event: GameEvent,
         frame: Box<EffectFrame>,
-        #[serde(skip)]
-        public_before: Option<Arc<PublicBoard>>,
     },
     /// Cost effects finish before the saved caller decision becomes available.
     /// Its frame, output and parent payment remain owned here across choices.
@@ -345,17 +340,12 @@ impl EffectFrame {
 
     /// Give the current instruction an isolated scope and retain its suffix.
     /// Completing the scope emits its fact exactly once through `run_frame`.
-    pub(crate) fn complete_with_event(
-        &mut self,
-        event: GameEvent,
-        public_before: Option<Arc<PublicBoard>>,
-    ) {
+    pub(crate) fn complete_with_event(&mut self, event: GameEvent) {
         let child = self.child_scope(Vec::new());
         let parent = std::mem::replace(self, child);
         self.completion = FrameCompletion::Event {
             event,
             frame: Box::new(parent),
-            public_before,
         };
     }
 
@@ -909,9 +899,6 @@ pub enum Decision {
     Modal {
         player: PlayerId,
         modes: Vec<Vec<Effect>>,
-        /// Whether the ordinal belongs to the publicly specified menu.
-        #[serde(skip)]
-        public_menu: bool,
     },
     /// Learn: retrieve a Lesson, discard then draw, or do neither.
     Learn {
@@ -1528,9 +1515,8 @@ impl Game {
                     FrameCompletion::Event {
                         event,
                         frame: parent,
-                        public_before,
                     } => {
-                        self.emit_with_public_before(event, public_before);
+                        self.emit(event);
                         // Capture eligible sources at completion, before a
                         // caller's next instruction can remove them. Matching
                         // enqueues occurrences; it does not grant priority.
@@ -1651,14 +1637,10 @@ impl Game {
                         self.record_public_activation();
                     }
                     FrameCompletion::TurnFaceUp(object) => {
-                        let turned_up = self.state.permanent_of(object).is_some()
-                            && self.turn_over(object, super::zones::FormTransition::TurnFaceUp);
+                        if self.state.permanent_of(object).is_some() {
+                            self.turn_over(object, super::zones::FormTransition::TurnFaceUp);
+                        }
                         self.complete_announcement(Announcement::TurnFaceUp);
-                        self.record_public_face_up(
-                            frame.controller,
-                            turned_up.then_some(object),
-                            &frame.spent,
-                        );
                         self.state.priority_mut().start_round(frame.controller);
                         return Ok(());
                     }
@@ -2472,7 +2454,7 @@ impl Game {
                     focus,
                 }
             }
-            Decision::Modal { player, modes, .. } => ActionSpace {
+            Decision::Modal { player, modes } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
                 actions: (0..modes.len())
@@ -2883,7 +2865,6 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("discard cost must be a card in hand".into()));
                 }
-                payment.capture_public_payment(self);
                 self.pay_discard_cost(
                     player,
                     object,
@@ -2895,7 +2876,6 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }
-                payment.capture_public_payment(self);
                 let tapped = match payment.owed.first_mut() {
                     Some(CostComponent::Mana { cost, help }) => self.resolution_help_tap(
                         payment.player,
@@ -2921,7 +2901,6 @@ impl Game {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("cannot pay life cost".into()));
                         }
-                        payment.capture_public_payment(self);
                         self.pay_life_cost(player, life, &mut payment.receipt);
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
@@ -2932,9 +2911,6 @@ impl Game {
                     Some(CostComponent::Mana { cost, .. }) => cost.clone(),
                     _ => unreachable!("unexpected resolution payment component"),
                 };
-                if !matches!(suspended.frame.completion, FrameCompletion::TurnFaceUp(_)) {
-                    payment.capture_public_payment(self);
-                }
                 if self.automatic_mana_payment(payment.player) && payment.can_decline() {
                     payment.committed = true;
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -2989,7 +2965,6 @@ impl Game {
                 if self.state.suspended_decision.is_some() {
                     return self.advance_mana_upfront();
                 }
-                self.record_public_mana_production(player);
                 self.state.priority_mut().on_non_pass_action(player);
                 if let Some(start) = start {
                     self.commit_produced_mana(player, start);
@@ -3738,7 +3713,6 @@ impl Game {
             }
             (
                 Decision::NameCard {
-                    player,
                     after,
                     names,
                     scope,
@@ -3746,30 +3720,22 @@ impl Game {
                 },
                 Action::ChooseMode { mode, .. },
             ) => {
-                let row = match scope.option(*mode) {
+                let candidate = match scope.option(*mode) {
                     Some(NameOption::Group(child)) => {
                         // Group navigation narrows the pending prompt only.
                         *scope = child;
                         *self.state.suspended_decision_mut() = Some(suspended);
                         return Ok(());
                     }
-                    Some(NameOption::Name(row)) => Some(row),
+                    Some(NameOption::Name(row)) => names.get(row),
                     None => None,
                 };
-                let Some((row, candidate)) =
-                    row.and_then(|row| names.get(row).map(|name| (row, name)))
-                else {
+                let Some(candidate) = candidate else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("name option out of range".into()));
                 };
                 match after {
                     AfterNaming::Exile { count } => {
-                        self.record_public_choice(
-                            *player,
-                            crate::agent::public_facts::PublicChoice::CardNamed,
-                            row as u32 + 1,
-                            0,
-                        );
                         suspended.frame.queue.push_front(Effect::ExileNamed {
                             name: candidate.name.clone(),
                             count: *count,
@@ -3787,26 +3753,11 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (
-                Decision::Modal {
-                    player,
-                    modes,
-                    public_menu,
-                },
-                Action::ChooseMode { mode, .. },
-            ) => {
+            (Decision::Modal { modes, .. }, Action::ChooseMode { mode, .. }) => {
                 if *mode >= modes.len() {
                     let err = AgentError("modal mode out of range".to_string());
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(err);
-                }
-                if *public_menu {
-                    self.record_public_choice(
-                        *player,
-                        crate::agent::public_facts::PublicChoice::ModeChosen,
-                        *mode as u32,
-                        0,
-                    );
                 }
                 let effects = std::mem::take(&mut modes[*mode]);
                 if effects.is_empty() {

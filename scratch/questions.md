@@ -91,3 +91,8 @@
 - Compression assumes the private Python dict and raw fact serialization are
   already consumed. Module boundaries, checkpoint lookup and payment-role
   construction can change behind those formats.
+
+## Minimal public fact log
+
+- An empty cursor slice reports `tail_closed=false` because it has no group.
+  `game_over` still describes the live position in that slice.

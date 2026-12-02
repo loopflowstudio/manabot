@@ -870,7 +870,6 @@ impl Game {
         let id = self.state.id_gen_mut().next_id();
         let targets = trigger.targets;
         self.emit_permanents_targeted(&targets, Target::StackAbility(id), trigger.controller);
-        let before = self.public_board();
         self.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
             source_face,
             triggering_amount: trigger.triggering_amount,
@@ -896,15 +895,12 @@ impl Game {
             acquired: trigger.acquired,
         }));
         self.presentation_placing(trigger.id);
-        self.emit_with_public_before(
-            GameEvent::AbilityTriggered {
-                source_object: trigger.source_identity.object(),
-                controller: trigger.controller,
-                ability: id,
-                attacker: trigger.attacker,
-            },
-            before,
-        );
+        self.emit(GameEvent::AbilityTriggered {
+            source_object: trigger.source_identity.object(),
+            controller: trigger.controller,
+            ability: id,
+            attacker: trigger.attacker,
+        });
         self.restart_priority_round();
     }
 

@@ -4116,7 +4116,6 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
         decision: Decision::Modal {
             player: viewer,
             modes: vec![vec![], vec![Effect::gain_life(2)]],
-            public_menu: false,
         },
     });
     root.publish_action_space(root.suspended_decision_action_space().unwrap());
@@ -4947,7 +4946,6 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                             GameEvent::Surveilled { player }
                         },
                         frame: Box::new(EffectFrame::new(player, vec![])),
-                        public_before: None,
                     }
                 }
                 "counter_cause" => {
@@ -4994,7 +4992,6 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                     frame.completion = FrameCompletion::Event {
                         event: GameEvent::Scried { player },
                         frame: Box::new(EffectFrame::new(player, vec![])),
-                        public_before: None,
                     };
                 }
                 _ => unreachable!(),
@@ -5004,7 +5001,6 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                 decision: Decision::Modal {
                     player,
                     modes: vec![vec![], vec![Effect::gain_life(2)]],
-                    public_menu: false,
                 },
             });
             game.publish_action_space(game.suspended_decision_action_space().unwrap());

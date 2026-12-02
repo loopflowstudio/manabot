@@ -355,18 +355,17 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `.runs/qa/<name>-pkg/` and run with `PYTHONPATH=.runs/qa/<name>-pkg:.` so
   the checkout's Python modules load beside that extension. Enable after
   `env.reset`; `clone_env()` and `snapshot().restore()` drop capture, and
-  re-enabling starts a fresh stream at the current board (no marker). Two
-  checks reach the viewer-safety claim through the real surface: play the
-  same seeded game with `skip_trivial=True` and `False`, stepping index 0 on
-  every one-action decision and drawing the RNG only on the others; the two
-  exports for each viewer (facts, headers, roles, passes and every board
-  table) must be identical. `state_digest()` differs between those two
-  games even when the play matches, so compare the end state with
-  `is_game_over()`/`winner_index()`. For hidden cards, replay one action
-  trace on closed-decklist games whose second deck differs by one card;
-  compare only pairs whose replay completed (a swapped card in hand changes
-  action counts). Facts carry ids, not names, so a name search in the facts
-  JSON does not detect a reveal.
+  re-enabling starts a fresh stream at the current board. Play the same
+  seeded game with `skip_trivial=True` and `False`, stepping index 0 on
+  every one-action decision and drawing the RNG only on the others. Compare
+  group headers, positions, roles, passes, tail status and every packed board
+  table per viewer. `state_digest()` can differ across these dispatch settings,
+  so check the outcome with `is_game_over()` and `winner_index()`. For hidden
+  cards, the native `public_facts_passes_ignore_hidden_legality_and_dispatch`
+  fixture exchanges passes with a castable instant and a dead card, keeping
+  public play fixed. The public stream must match in both cases. The last
+  board row is the current position, and one-based roles join their group's
+  commit board.
 - To check a card rebuild, add `-v` to the directed `cargo test` command in
   the [card test guide](../../managym/cards/tests/cards/README.md). Look for
   `Fresh managym-engine`, `Fresh managym-test-support` and fresh token and

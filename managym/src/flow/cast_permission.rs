@@ -254,7 +254,6 @@ impl Game {
         }
         let cost = ManaCost::parse(FORETELL_ACTION_COST);
         self.announce(Announcement::Foretell, |game| {
-            game.start_public_payment();
             game.produce_mana(player, &cost)?;
             game.begin_mana_spend(
                 player,
