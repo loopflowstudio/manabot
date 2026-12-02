@@ -1,19 +1,29 @@
-at: 834bb45dcf72d6dbf579b2e925761e710072be1a
+at: d7d6c588eb28b76c762466049ff735e158eab645
 first:
   - path: scratch/report.md
     why: Ledger totals, first runs and verified fixes
   - path: managym/tests/fixtures/cr_examples.jsonl
     why: Each rules example and its registered test
   - path: managym/state/src/ability.rs
-    why: Shared rules vocabulary for named searches
+    why: Shared rules vocabulary for spell copies and searches
+  - path: managym/state/src/payment.rs
+    why: A spell copy carries the original object contributions
+  - path: managym/src/flow/retarget.rs
+    why: Stack copy creation and legal prescribed targets
   - path: managym/src/flow/resolution.rs
-    why: Names from a chosen card or departed target
+    why: Copy target choice and resolution bindings
+  - path: managym/cards/tests/cards/j25.rs
+    why: Both legal choices for Frontline Heroism's spell copy
+  - path: managym/cards/tests/cards/shm.rs
+    why: Dawnglow Infusion copies X and spends no mana
+  - path: managym/cards/tests/cards/lea.rs
+    why: Fork keeps the mode and Copy Artifact adds enchantment
   - path: managym/src/flow/decision.rs
     why: Required graveyard matches and optional hidden matches
   - path: managym/src/flow/proposed_event.rs
     why: Fixed library positions survive simultaneous shuffles
   - path: managym/src/cards/token_renames.rs
-    why: Learning compatibility for the changed library redirect
+    why: Learning compatibility for spell copies and library redirects
   - path: managym/src/flow/effects.rs
     why: Exact source ownership of continuous effect durations
   - path: managym/src/flow/zones.rs

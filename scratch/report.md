@@ -127,3 +127,38 @@ retry used debug builds with optimization disabled for the engine and card
 crates under shared load. The normal card test target, the Python extension
 rebuild and the pinned pilot remain in Pass 4 and CI. The pilot will check
 the library redirect token rename, including its closing structure.
+
+## Pass 3b first runs
+
+The preceding sync added no test results. Pass 3b adds Fork, Emerald Charm,
+Dawnglow Infusion, Frontline Heroism, Anointed Procession and Copy Artifact.
+
+| Scope | Tested | Needs | Out of scope |
+| --- | ---: | ---: | ---: |
+| All 278 examples | 113 | 109 | 56 |
+| 144 examples for MTG-589 | 67 | 77 | 0 |
+
+- CR 707.10 #1 keeps Emerald Charm's selected mode while Fork changes the
+  copy's color and target. CR 707.10 #3 keeps Dawnglow Infusion's X and
+  gives it zero mana spent. The inherited CR 707.10 #2 scenario checks that
+  a copy of Fling still reads the sacrificed creature's last known power.
+- CR 707.10e #1 offers the two newly created Soldiers and checks the
+  outcome of choosing either. Frontline Heroism uses the same cast trigger
+  vocabulary as other cards and the same object-selection decision as
+  other effects. [Foundations release notes](https://magic.wizards.com/en/news/feature/foundations-release-notes)
+- CR 707.9b #1 checks all three of Copy Artifact's types on the first copy
+  and when a Clone copies it.
+
+The first compiles caught a missing `Color` import and the payment receipt's
+byte representation for each mana unit's color. The first executable run passed
+19 of 20 checks. Scryfall shell conformance caught the Oracle wording for
+Dawnglow Infusion. The retry passed shell conformance and the printed-ID
+check after updating that wording and registering Frontline Heroism's
+Soldier with no printed ID.
+
+All 20 selected checks passed across the runs, including the four new
+scenarios, Fling, Mirrorwing Dragon, the ledger guard, and the exhaustive
+effect and trigger token checks. The run used debug nextest with the
+registered rules and conformance targets and a temporary card target
+with the same scenario bodies and shared helpers. The full card suite,
+Python extension rebuild and pinned pilot remain for Pass 4 and CI.

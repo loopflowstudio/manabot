@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1 and 2 and the search and library slice of Pass 3 are complete. Its MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. The parent Task's follow-up review at `57d537d90:scratch/plan.md` includes the block-trigger counterpart predicates and refreshed MTG-588 receipts. See [the report](report.md) for counts and first runs.
+**Status (2026-12-01).** Concept review folded in (`scratch/concept-review.html`, commit 781b4f91f) and docs written ahead of implementation (`managym/README.md`, `managym/cards/tests/cards/README.md`, `docs/observation-and-model.md`). Passes 1, 2, 3a and 3b are complete. The MTG-588 base (PR #684) includes the catalog and consumer refresh, completed blocker-declaration triggers, and mode and target choices for inherited triggers. The parent Task's follow-up review at `57d537d90:scratch/plan.md` includes the block-trigger counterpart predicates and refreshed MTG-588 receipts. See [the report](report.md) for counts and first runs.
 
 ## User-visible outcome
 
@@ -160,16 +160,27 @@ Pass 2 (`936555477`) added 23 debut definitions and verified 21 more ledger exam
 
 Pass 3a (`834bb45dc`) added Lobotomy, Splinter, Howling Mine and Gravebane Zombie, completed the named-search and library-position primitives, and linked the inherited blocker witness.
 
+Pass 3b (`d7d6c588e`) added six debut cards and four verified ledger examples for spell-copy choices, mana spent, and copiable types. The Fling and Mirrorwing Dragon regressions passed.
+
 ### Pass 3 — Remaining shared primitives and cards
 
-Continue with the copy slice. Run the CR 707.10 #2 Fling witness alongside the new spell copy and payment cases.
-
-1. Copy: `BecomeCopy`, `CopyException::{AddTypes, SetColors, SetCreatureTypes, GrantActivated}`, `CopySpell` (+ fold of `CopyTriggeringSpellForEach`), color-narrowed `ManaSpentToCast`, `without_mana` (CR 707.10 #3), `EntersAsCopy` other-creatures scope and chained entry copy. Cards: `The Ever-Changing 'Dane` (`dmc`), `Unstable Shapeshifter` (`tmp`), `Quirion Elves` (`mir`), `Olivia Voldaren` (`isd`), `Copy Artifact` (`lea`), `Altered Ego` (`soi`), `Fork` (`lea`) + `Emerald Charm` (`vis`), `Dawnglow Infusion` (`shm`), `Frontline Heroism` (`j25`) + `Anointed Procession` (`akh`) + `token.soldier_haste`, `Croaking Counterpart` (`mid`), `Essence of the Wild` (`isd`) + `Rusted Sentinel` (`m12`).
+1. Continue with permanent copies. Build `BecomeCopy` for The Ever-Changing
+   'Dane (`dmc`), Unstable Shapeshifter (`tmp`), Quirion Elves (`mir`) and
+   Olivia Voldaren (`isd`). Bind a retained ability to the exact resolving
+   ability. A literal grant of the same authored ability recursively contains
+   its own effect. Read the entry replacements again after a copy, track the
+   entries already considered, and make Altered Ego (`soi`) lose its
+   additional entry counters when a second copy replaces the first (CR
+   707.9e). Add the compulsory external entry-copy replacement for Essence of
+   the Wild (`isd`) and Rusted Sentinel (`m12`). Croaking Counterpart (`mid`)
+   needs `CopyException::SetCreatureTypes` and uses the color and P/T exceptions
+   to test the prepared spell that Encouraging Aviator's copy produces. Check
+   CDA removal when an exception replaces color or creature types (CR 707.9d).
 2. Werewolves: `previous_spells_cast` record, `SpellsCastLastTurn { by }`, `player_turn_state` column, `Transforms` event. Cards: `Huntmaster of the Fells` (`dka`, + `token.wolf`), `Delver of Secrets` (`isd`), `Village Ironsmith`, `Instigator Gang` (`isd`), `Afflicted Deserter` (`dka`).
 3. Entry/layer/attachment: `SourceQuality::ChosenColor` (`Voice of All`, `pls`), `Condition::AttachedMatches` (`Rune of Flight`, `khm` + `Colossus Hammer`, `m20`), entry type grant + `CounterKind::Manifestation` (`Arbiter of the Ideal`, `bng`), `EntryChoiceKind::Opponent` + `LayerCount::ChosenPlayerControls` (`Lost Order of Jarkeld`, `ice`).
 4. Naming/reveal/piles: artifact filter on naming (`Dispossess`, `akh`), opponent-separates piles (`Fact or Fiction`, `inv`), `OpponentsRevealHands` + reveal-or-mana cost (`Telepathy`, `usg` + `Silvergill Adept`, `lrw`), `TargetRelation::OwnedByEarlier` (`Loaming Shaman`, `dis`). The naming filter has to preserve catalog indices in `Observation` and the policy `name_candidates` block.
 5. Combat/crew/exhaust/station: `Crews` event (`Veteran Motorist`, `kld`), `ReuseExhaustOnceEachTurn` (`Elvish Refueler` + `Loot, the Pathfinder`, `dft`), `UseToughnessIfGreater { affected }` (`Tapestry Warden`, `eoe`).
-- New modules `dmc.rs` and `j25.rs`. Each new variant is printed by its card and has a directed test (observability guard). Rows whose primitive grows stay `needs`.
+- New module `dmc.rs`. Each new variant is printed by its card and has a directed test (observability guard). Rows whose primitive grows stay `needs`.
 
 ### Pass 4 — Catalog refresh, cross-consumer check, report
 

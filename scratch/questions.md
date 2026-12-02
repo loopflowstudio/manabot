@@ -30,3 +30,14 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
     token aliases and drops the retirement for the branch-only
     `KeywordAction::Cycle`. Parent notes remain at
     `57d537d90:scratch/questions.md`.
+13. The copy work is split at the stack and battlefield boundary. The stack
+    pass also adds Copy Artifact using the existing entry-copy path. For
+    `CopyTargets::Set`, the controller uses the ordinary object-selection
+    decision when several legal objects are available.
+14. The pinned text for CR 707.9e says the second copy replacement supersedes
+    Altered Ego's additional counters. Its ledger summary now reflects that
+    outcome. The printed Croaking Counterpart is a sorcery, although the
+    example for CR 723.3c calls it an instant. Use the printing's timing.
+15. Frontline Heroism's linked Scryfall token is a plain 1/1 red Soldier.
+    The local printing snapshot has no red 1/1 Soldier with haste. Register
+    the distinct rules token with no Scryfall ID.
