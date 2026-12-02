@@ -46,12 +46,8 @@ Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin 
 
 Settled: passes 5–12 (`3eb8b9049` … `72102c221`). Review confirms recipe, comparison, teacher, equal-time qualification, archive registry, explicit archive jobs and recovery trace.
 
-### Pass 13 (next): deal identity and execution receipt in `manabot/eval/tla_trophy_deals.py`
+Pass 13 `608a6229f` resolves deals by verified held-out corpus position, checks the selected pools for card support, and records the inference target that supplied the policy cache.
 
-1. **Deals name corpus positions, not playable-list positions** (Fix here). Today `play_batch` calls `read_playable_pools(..., "held_out")` and indexes the surviving list, so a card-support change silently swaps decks under the same match key. Review probe: making the first pool unsupported moved one pending match from pools `0373fde4…`/`b75a3e49…` to `b75a3e49…`/`6c0ded60…` with the same corpus digest, environment and key. Fix: cache the digest-verified held-out split in order, resolve the two indices against it, then admit only the two selected pools in the loaded engine; an unsupported selected pool fails that match naming pool and cards. Keep `read_playable_pools` for training and frozen-revision callers. Tests: unsupported pool before the positions keeps the pair; unsupported selected pool fails before play; restored support recovers same pair and match key; real pinned corpus (873 held-out pools, all playable today) resolves the current schedule unchanged. Passed over: pool IDs on `Deal` (changes match keys) and rejecting the corpus for any unsupported pool (blocks unrelated matches). Source digest moves; record new digest/identity in the ledger.
-2. **Execution receipt names backend and device** (Fix here). `emit_result` adds only engine fingerprints; take the inference target from the same selection that opens `PolicyCache`/`resident_policies()` and add actual backend and device to `Result.execution`. Precision already comes from the `Deal`. Test: two selected targets, same declared match, receipts differ by target. Passed over: inferring device from the binary or re-running auto-selection at emit. Pooling policy across backends stays an open question.
-
-Teaches: whether deal resolution is now stable under catalog drift; after it, remaining findings are Etude-side (deferred).
 ## Source of truth
 
 - `manabot/recipes/tla_trophy.py` — `RECIPE_VERSION` and standing settings (`DEFAULT_EPOCHS = 1`, `DEFAULT_LOGIT_Z_LOSS = 1e-4`, `w384l8` model with `attention_qk_norm=True`).
@@ -161,6 +157,11 @@ Results at `72102c221`:
 
 - 49 focused tests passed across TLA comparisons, cohorts, card evidence delivery and replay, evaluation-child imports, and the Elemental declaration. The compiled archive fixture places `scored@40901` and excludes the completed `unrelated@40901` job. Etude accepted both candidate seeds. Ruff lint and format and `git diff --check` passed. The full acceptance suite goes to CI.
 - Byte changes in policy catalog admission, the learning schema, and card evidence scoring change the environment while preserving the match key. Report and card scheduling edits keep the identity. The checkout and extracted commit match for all 535 scoring files. Fresh source digest is `bff047de140c73cdd04e471aeaedb0522e7075053651f0de9099184ca9f6144b` and environment identity is `a7cabd3b7ccd43dabcf2b6a8fe3b2601cc01708c48e78e3cfed8f0668481af0b`. The ledger retains the previous values at `8ef95c2ef`.
+
+Results at `608a6229f`:
+
+- 51 focused tests passed. The worker rejected reordered corpus bytes from both checkout and delivery, kept each match's pool positions when a preceding pool was unsupported, and failed an unsupported selected pool without affecting another match. All 192 scheduled deals resolved to the same pools in the pinned 873-pool held-out split. Etude accepted both candidate seeds. Ruff lint and format and `git diff --check` passed. The full acceptance suite goes to CI.
+- The receipt fixture stored Torch/CPU and simulated MLX/MPS for the same match key. A real Etude worker played one pinned-teacher match in 29 seconds and persisted the Torch/CPU receipt and engine fingerprint. Source digest is `d74a204f10b90284c31ee9eabc9f24a4b19206824502a7488c1f3e3f16908cc0` and environment identity is `d7134ee670e349ce08d183821156168e53200f1386a54187305cca1cb19489b6` for the pinned corpus and loaded catalog.
 
 ## Done when
 
