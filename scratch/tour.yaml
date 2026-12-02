@@ -1,0 +1,8 @@
+at: 3d1d588ea49ee1e553ebcbf4abbb8c59383ebedb
+first:
+  - path: .lf/wave/academy/GOAL.md
+    why: Shows how to read Academy's stored notes.
+  - path: .lf/wave/coverage/GOAL.md
+    why: Points readers to Coverage's stored notes.
+  - path: .lf/wave/coverage/research/coverage-2026-12/tools/verify_roadmap.py
+    why: Checks links in the surviving roadmap documents.
