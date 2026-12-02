@@ -6,8 +6,8 @@ use managym_state::{
         TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        CardDefinition, CardType, CardTypes, InsetSpell, Keyword, Keywords, LayerValue,
-        PrintedCharacteristics, StaticAbility, StaticContinuous, StaticScope,
+        CardDefinition, CardType, CardTypes, InsetSpell, Keyword, Keywords, PrintedCharacteristics,
+        StaticAbility, StaticContinuous, StaticScope,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -56,8 +56,8 @@ fn beorn_the_fierce() -> CardDefinition {
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(2),
-                    toughness: LayerValue::Fixed(2),
+                    power: EffectValue::Fixed(2),
+                    toughness: EffectValue::Fixed(2),
                 }],
             })],
             abilities: vec![Ability::Triggered {
@@ -76,11 +76,11 @@ fn beorn_the_fierce() -> CardDefinition {
                             Modification::AddSubtypes(vec!["Bear".into()]),
                         ),
                         Effect::If {
-                            condition: Condition::ControlsAtLeast {
-                                distinct_names: false,
-                                count: 3,
-                                predicate: CardPredicate::subtype("Bear"),
-                            },
+                            condition: Condition::at_least(
+                                ObjectSelector::each_you_control(CardPredicate::subtype("Bear"))
+                                    .count(),
+                                3,
+                            ),
                             then: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                             otherwise: vec![],
                         },
@@ -453,8 +453,8 @@ fn the_arkenstone() -> CardDefinition {
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(1),
-                    toughness: LayerValue::Fixed(1),
+                    power: EffectValue::Fixed(1),
+                    toughness: EffectValue::Fixed(1),
                 }],
             })],
             abilities: vec![Ability::Triggered {
@@ -556,14 +556,19 @@ fn most_decrepit_old_bird() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::This,
-                condition: Some(Condition::GraveyardAtLeast {
-                    count: 7,
-                    predicate: CardPredicate::default(),
-                }),
+                condition: Some(Condition::at_least(
+                    ObjectSelector::zone_matching(
+                        ZoneType::Graveyard,
+                        Actor::You,
+                        CardPredicate::default(),
+                    )
+                    .count(),
+                    7,
+                )),
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(1),
-                    toughness: LayerValue::Fixed(1),
+                    power: EffectValue::Fixed(1),
+                    toughness: EffectValue::Fixed(1),
                 }],
             })],
             inset: Some(InsetSpell::Adventure(inset.into())),
@@ -610,8 +615,8 @@ fn thranduil_sindarin_liege() -> CardDefinition {
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(1),
-                    toughness: LayerValue::Fixed(1),
+                    power: EffectValue::Fixed(1),
+                    toughness: EffectValue::Fixed(1),
                 }],
             })],
             abilities: vec![Ability::Triggered {
@@ -779,11 +784,10 @@ fn gandalf_goblins_bane() -> CardDefinition {
                 play_lands: true,
                 flashback: false,
                 face_down: true,
-                condition: Some(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 1,
-                    predicate: CardPredicate::subtype("Wizard"),
-                }),
+                condition: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Wizard")).count(),
+                    1,
+                )),
             },
         ],
         text_box: adventure_text.into(),

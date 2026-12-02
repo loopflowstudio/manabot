@@ -1,11 +1,13 @@
 //! Future Sight.
+use managym_state::ability::{Aggregate, ObjectProperty};
+use managym_state::zone::ZoneType;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, TriggerCondition,
         TurnStep,
     },
     card::{
-        CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerValue, PrintedCharacteristics,
+        CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
         SourceQuality, StaticAbility, StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
@@ -134,6 +136,12 @@ fn thornweald_archer() -> CardDefinition {
 
 fn tarmogoyf() -> CardDefinition {
     let text_box = "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.";
+    let types = ObjectSelector::zone_matching(
+        ZoneType::Graveyard,
+        Actor::AnyPlayer,
+        CardPredicate::default(),
+    )
+    .property(ObjectProperty::CardTypes, Aggregate::Distinct);
     CardDefinition {
         key: "fut.tarmogoyf",
         scryfall_id: "b6876d9e-0908-43ac-8542-09c7aa02b5ba",
@@ -144,8 +152,8 @@ fn tarmogoyf() -> CardDefinition {
             subtypes: vec!["Lhurgoyf".into()],
             text_box: text_box.into(),
             statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
-                power: Some(LayerValue::GraveyardCardTypes { offset: 0 }),
-                toughness: Some(LayerValue::GraveyardCardTypes { offset: 1 }),
+                power: Some(types.clone()),
+                toughness: Some(types.plus(1)),
             }])],
             ..Default::default()
         },

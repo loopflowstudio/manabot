@@ -477,11 +477,7 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {
         cost_reduction_per: Some(powerful.clone()),
         tap_source: true,
         effects: vec![Effect::If {
-            condition: Condition::ControlsAtLeast {
-                count: 1,
-                distinct_names: false,
-                predicate: powerful,
-            },
+            condition: Condition::at_least(ObjectSelector::each_you_control(powerful).count(), 1),
             then: vec![Effect::add_mana(Mana::parse("GG"))],
             otherwise: vec![Effect::add_mana(Mana::parse("G"))],
         }],
@@ -1039,14 +1035,14 @@ fn mana_counter_cost_can_require_replacement_order() {
     let player = PlayerId(0);
     let fixed = Effect::add_mana(Mana::parse("G"));
     let dynamic = Effect::If {
-        condition: Condition::ControlsAtLeast {
-            count: 1,
-            distinct_names: false,
-            predicate: CardPredicate {
+        condition: Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate {
                 min_power: Some(6),
                 ..CardPredicate::creature()
-            },
-        },
+            })
+            .count(),
+            1,
+        ),
         then: vec![Effect::add_mana(Mana::parse("GG"))],
         otherwise: vec![fixed.clone()],
     };
@@ -1451,11 +1447,10 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {
         .unwrap();
     let object = game.permanent_object(source).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        condition: Some(Condition::ControlsAtLeast {
-            count: 1,
-            distinct_names: false,
-            predicate: CardPredicate::card_type(CardType::Artifact),
-        }),
+        condition: Some(Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact)).count(),
+            1,
+        )),
         tap_source: true,
         effects: vec![Effect::add_mana(Mana::parse("G"))],
         ..Default::default()

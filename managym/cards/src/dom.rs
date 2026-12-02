@@ -1,12 +1,14 @@
 //! Dominaria.
+use managym_state::ability::{Actor, EffectValue, Scope};
+use managym_state::zone::ZoneType;
 use managym_state::{
     ability::{
         Ability, Condition, Effect, ObjectSelector, TargetRequirement, TargetSpec, TriggerSubject,
     },
     card::{
-        AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerCount,
-        LayerValue, PrintedCharacteristics, Restriction, SourceQuality, StaticAbility,
-        StaticRestriction, StaticScope,
+        AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords,
+        PrintedCharacteristics, Restriction, SourceQuality, StaticAbility, StaticRestriction,
+        StaticScope,
     },
     effect::Modification,
     mana::{Color, ManaCost},
@@ -161,10 +163,15 @@ fn ghitu_lavarunner() -> CardDefinition {
             toughness: Some(2),
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::GraveyardAtLeast {
-                    count: 2,
-                    predicate: CardPredicate::instant_or_sorcery(),
-                }),
+                Some(Condition::at_least(
+                    ObjectSelector::zone_matching(
+                        ZoneType::Graveyard,
+                        Actor::You,
+                        CardPredicate::instant_or_sorcery(),
+                    )
+                    .count(),
+                    2,
+                )),
                 vec![
                     Modification::pump(1, 0),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
@@ -237,13 +244,17 @@ fn knight_of_grace() -> CardDefinition {
                 StaticAbility::HexproofFrom(SourceQuality::Color(Color::Black)),
                 StaticAbility::continuous(
                     StaticScope::This,
-                    Some(Condition::BattlefieldAtLeast {
-                        count: 1,
-                        predicate: CardPredicate {
-                            colors_any: vec![Color::Black],
-                            ..Default::default()
-                        },
-                    }),
+                    Some(Condition::at_least(
+                        ObjectSelector::each(
+                            Scope::Battlefield,
+                            CardPredicate {
+                                colors_any: vec![Color::Black],
+                                ..Default::default()
+                            },
+                        )
+                        .count(),
+                        1,
+                    )),
                     vec![Modification::pump(1, 0)],
                 ),
             ],
@@ -271,13 +282,17 @@ fn knight_of_malice() -> CardDefinition {
                 StaticAbility::HexproofFrom(SourceQuality::Color(Color::White)),
                 StaticAbility::continuous(
                     StaticScope::This,
-                    Some(Condition::BattlefieldAtLeast {
-                        count: 1,
-                        predicate: CardPredicate {
-                            colors_any: vec![Color::White],
-                            ..Default::default()
-                        },
-                    }),
+                    Some(Condition::at_least(
+                        ObjectSelector::each(
+                            Scope::Battlefield,
+                            CardPredicate {
+                                colors_any: vec![Color::White],
+                                ..Default::default()
+                            },
+                        )
+                        .count(),
+                        1,
+                    )),
                     vec![Modification::pump(1, 0)],
                 ),
             ],
@@ -305,11 +320,12 @@ fn tempest_djinn() -> CardDefinition {
                 StaticScope::This,
                 None,
                 vec![Modification::ModifyPt {
-                    power: LayerValue::count(LayerCount::YouControl(CardPredicate {
+                    power: ObjectSelector::each_you_control(CardPredicate {
                         subtype: Some("Island".into()),
                         ..CardPredicate::basic_land()
-                    })),
-                    toughness: LayerValue::Fixed(0),
+                    })
+                    .count(),
+                    toughness: EffectValue::Fixed(0),
                 }],
             )],
             text_box: text_box.into(),

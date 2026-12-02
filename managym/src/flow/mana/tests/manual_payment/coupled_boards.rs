@@ -1,6 +1,7 @@
 //! Constructed boards where one payment step changes the next step's rules.
 
 use super::{counter_replacement_mana_setup, only_card_in_main, payment_game, step_action};
+use crate::state::ability::{Aggregate, ObjectProperty, ObjectSelector, PlayerQuantity};
 use crate::{
     agent::action::Action,
     flow::{
@@ -115,14 +116,14 @@ fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
 #[test]
 fn coupled_payer_replacement_requires_the_completing_order() {
     let output = Effect::If {
-        condition: Condition::ControlsAtLeast {
-            count: 1,
-            distinct_names: false,
-            predicate: CardPredicate {
+        condition: Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate {
                 min_power: Some(6),
                 ..CardPredicate::creature()
-            },
-        },
+            })
+            .count(),
+            1,
+        ),
         then: vec![Effect::add_mana(Mana::parse("GG"))],
         otherwise: vec![Effect::add_mana(Mana::parse("G"))],
     };
@@ -233,7 +234,13 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
     .collect();
     let reader_object = game.permanent_object(reader).unwrap();
     let green_for_damage = |amount| Effect::If {
-        condition: Condition::OpponentLostLifeThisTurnAtLeast { amount },
+        condition: Condition::at_least(
+            EffectValue::player(
+                PlayerSelector::EachOpponent,
+                PlayerQuantity::LifeLostThisTurn,
+            ),
+            amount,
+        ),
         then: vec![Effect::add_mana(Mana::parse("GG"))],
         otherwise: vec![Effect::add_mana(Mana::parse("G"))],
     };
@@ -347,7 +354,10 @@ fn coupled_mana_uses_haste_before_removing_its_counter() {
         .statics
         .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
             scope: StaticScope::This,
-            condition: Some(Condition::SourceCountersAtLeast { kind, count: 1 }),
+            condition: Some(Condition::at_least(
+                ObjectSelector::This.property(ObjectProperty::Counters(kind), Aggregate::Sum),
+                1,
+            )),
             keywords: Keywords::of(&[Keyword::Haste]),
         }));
     game.state[object].activated_abilities = vec![
@@ -562,14 +572,14 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
         let object = game.live_permanent(reader).object;
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             tap_source: true,
-            condition: needs_hexproof.then_some(Condition::ControlsAtLeast {
-                count: 1,
-                distinct_names: false,
-                predicate: CardPredicate {
+            condition: needs_hexproof.then_some(Condition::at_least(
+                ObjectSelector::each_you_control(CardPredicate {
                     keyword: Some(Keyword::Hexproof),
                     ..Default::default()
-                },
-            }),
+                })
+                .count(),
+                1,
+            )),
             effects: vec![Effect::add_mana(Mana::parse("CC"))],
             ..Default::default()
         }];
@@ -761,10 +771,15 @@ fn coupled_delve_waits_for_graveyard_reading_mana() {
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             tap_source: true,
             effects: vec![Effect::If {
-                condition: Condition::GraveyardAtLeast {
-                    count: 1,
-                    predicate: CardPredicate::default(),
-                },
+                condition: Condition::at_least(
+                    ObjectSelector::zone_matching(
+                        ZoneType::Graveyard,
+                        Actor::You,
+                        CardPredicate::default(),
+                    )
+                    .count(),
+                    1,
+                ),
                 then: vec![Effect::add_mana(Mana::parse("GG"))],
                 otherwise: vec![Effect::add_mana(Mana::parse("G"))],
             }],
@@ -836,15 +851,15 @@ fn coupled_help_tap_enables_the_mana_for_a_colored_pip() {
         game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
             tap_source: true,
             effects: vec![Effect::If {
-                condition: Condition::ControlsAtLeast {
-                    count: 1,
-                    distinct_names: false,
-                    predicate: CardPredicate {
+                condition: Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
                         named: Some(helper_name.into()),
                         tapped: true,
                         ..Default::default()
-                    },
-                },
+                    })
+                    .count(),
+                    1,
+                ),
                 then: vec![Effect::add_mana(Mana::parse("G"))],
                 otherwise: vec![Effect::add_mana(Mana::parse("C"))],
             }],
@@ -936,10 +951,15 @@ fn coupled_improvise_must_tap_before_delve_removes_the_artifact_type() {
     game.state[object].mana_abilities.clear();
     game.state[object].statics = vec![StaticAbility::continuous(
         StaticScope::This,
-        Some(Condition::GraveyardAtLeast {
-            count: 1,
-            predicate: CardPredicate::default(),
-        }),
+        Some(Condition::at_least(
+            ObjectSelector::zone_matching(
+                ZoneType::Graveyard,
+                Actor::You,
+                CardPredicate::default(),
+            )
+            .count(),
+            1,
+        )),
         vec![Modification::AddTypes(vec![CardType::Artifact])],
     )];
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
@@ -1043,7 +1063,13 @@ fn coupled_sacrifice_history_counts_a_treasure_token() {
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         tap_source: true,
         effects: vec![Effect::If {
-            condition: Condition::SacrificedThisTurnAtLeast { count: 1 },
+            condition: Condition::at_least(
+                EffectValue::player(
+                    PlayerSelector::You,
+                    PlayerQuantity::PermanentsSacrificedThisTurn,
+                ),
+                1,
+            ),
             then: vec![Effect::add_mana(Mana::parse("GG"))],
             otherwise: vec![Effect::add_mana(Mana::parse("G"))],
         }],

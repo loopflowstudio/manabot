@@ -8,9 +8,9 @@ use managym_state::ability::{
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationZone, AdditionalCost, BlockRestriction, CardDefinition,
     CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
-    EntryScope, Keyword, Keywords, LayerCount, LayerValue, ManaAbility, PrintedCharacteristics,
-    ReplacementEffect, Restriction, SacrificeCost, SourceQuality, SpellCostReduction,
-    StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TargetCostReduction,
+    EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect,
+    Restriction, SacrificeCost, SourceQuality, SpellCostReduction, StaticAbility,
+    StaticKeywordGrant, StaticRestriction, StaticScope, TargetCostReduction,
 };
 use managym_state::effect::{CopyException, Modification};
 use managym_state::mana::{Color, Mana, ManaCost};
@@ -172,10 +172,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 /// graveyard", checked as the trigger would trigger and again as it
 /// resolves (CR 603.4).
 fn threshold() -> Condition {
-    Condition::GraveyardAtLeast {
-        count: 7,
-        predicate: CardPredicate::default(),
-    }
+    Condition::at_least(
+        ObjectSelector::zone_matching(ZoneType::Graveyard, Actor::You, CardPredicate::default())
+            .count(),
+        7,
+    )
 }
 
 fn kiora_the_rising_tide() -> CardDefinition {
@@ -703,10 +704,11 @@ fn fishing_pole() -> CardDefinition {
                     subject: TriggerSubject::Attached,
                 },
                 effects: vec![Effect::If {
-                    condition: Condition::SourceCountersAtLeast {
-                        kind: CounterKind::Bait,
-                        count: 1,
-                    },
+                    condition: Condition::at_least(
+                        ObjectSelector::This
+                            .property(ObjectProperty::Counters(CounterKind::Bait), Aggregate::Sum),
+                        1,
+                    ),
                     then: vec![
                         Effect::RemoveCounters {
                             from: ObjectSelector::This,
@@ -860,10 +862,10 @@ fn blasphemous_edict() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             additional_costs: vec![AdditionalCost::AlternativeMana {
                 cost: ManaCost::parse("{B}"),
-                condition: Condition::BattlefieldAtLeast {
-                    count: 13,
-                    predicate: CardPredicate::creature(),
-                },
+                condition: Condition::at_least(
+                    ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()).count(),
+                    13,
+                ),
             }],
             spell_effects: vec![Effect::EachPlayerSacrifices {
                 predicate: CardPredicate::creature(),
@@ -885,8 +887,8 @@ fn claws_out() -> CardDefinition {
             name: "Claws Out".into(),
             mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::CostsLessPerPermanent(
-                CardPredicate::subtype("Cat"),
+            statics: vec![StaticAbility::costs_less(
+                ObjectSelector::each_you_control(CardPredicate::subtype("Cat")).count(),
             )],
             spell_effects: vec![Effect::until_end_of_turn(
                 ObjectSelector::each_you_control(CardPredicate::creature()),
@@ -2636,10 +2638,15 @@ fn billowing_shriekmass() -> CardDefinition {
             )],
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::GraveyardAtLeast {
-                    count: 7,
-                    predicate: CardPredicate::default(),
-                }),
+                Some(Condition::at_least(
+                    ObjectSelector::zone_matching(
+                        ZoneType::Graveyard,
+                        Actor::You,
+                        CardPredicate::default(),
+                    )
+                    .count(),
+                    7,
+                )),
                 vec![Modification::pump(2, 1)],
             )],
             text_box: text_box.into(),
@@ -2709,10 +2716,13 @@ fn skyknight_squire() -> CardDefinition {
             )],
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::SourceCountersAtLeast {
-                    kind: CounterKind::PlusOnePlusOne,
-                    count: 3,
-                }),
+                Some(Condition::at_least(
+                    ObjectSelector::This.property(
+                        ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                        Aggregate::Sum,
+                    ),
+                    3,
+                )),
                 vec![
                     Modification::AddSubtypes(vec!["Knight".into()]),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
@@ -3954,10 +3964,13 @@ fn nine_lives_familiar() -> CardDefinition {
                 condition: TriggerCondition::Dies {
                     subject: TriggerSubject::This,
                 },
-                intervening_if: Some(Condition::SourceCountersAtLeast {
-                    kind: CounterKind::Revival,
-                    count: 1,
-                }),
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::This.property(
+                        ObjectProperty::Counters(CounterKind::Revival),
+                        Aggregate::Sum,
+                    ),
+                    1,
+                )),
                 effects: vec![Effect::at_next_end_step(
                     ObjectSelector::This,
                     vec![Effect::Move {
@@ -4694,14 +4707,14 @@ fn sylvan_scavenging() -> CardDefinition {
                             1,
                         )],
                         vec![Effect::If {
-                            condition: Condition::ControlsAtLeast {
-                                count: 1,
-                                distinct_names: false,
-                                predicate: CardPredicate {
+                            condition: Condition::at_least(
+                                ObjectSelector::each_you_control(CardPredicate {
                                     min_power: Some(4),
                                     ..CardPredicate::creature()
-                                },
-                            },
+                                })
+                                .count(),
+                                1,
+                            ),
                             then: vec![Effect::create_tokens("token.raccoon_3_3_g", 1)],
                             otherwise: vec![],
                         }],
@@ -4921,11 +4934,10 @@ fn arcane_epiphany() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             statics: vec![StaticAbility::CostsLess {
                 amount: 1.into(),
-                condition: Some(Condition::ControlsAtLeast {
-                    count: 1,
-                    distinct_names: false,
-                    predicate: CardPredicate::subtype("Wizard"),
-                }),
+                condition: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Wizard")).count(),
+                    1,
+                )),
             }],
             spell_effects: vec![Effect::draw_cards(3.into())],
             text_box: text_box.into(),
@@ -5064,7 +5076,10 @@ fn banner_of_kinship() -> CardDefinition {
         chosen_subtype: true,
         ..CardPredicate::creature()
     };
-    let bonus = LayerValue::count(LayerCount::SourceCounters(CounterKind::Fellowship));
+    let bonus = ObjectSelector::This.property(
+        ObjectProperty::Counters(CounterKind::Fellowship),
+        Aggregate::Sum,
+    );
     CardDefinition {
         key: "fdn.banner_of_kinship",
         scryfall_id: "a14c16c0-4053-46b0-8fa6-be8b4a7a1c8a",

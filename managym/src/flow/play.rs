@@ -32,9 +32,9 @@ use crate::{
         turn::{PhaseKind, StepKind},
     },
     state::{
-        ability::{Aggregate, EffectValue, ObjectProperty, ObjectSelector, TargetRequirement},
+        ability::{EffectValue, TargetRequirement},
         card::{
-            ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType, Keyword,
+            ActivatedAbilityDefinition, ActivationZone, AdditionalCost, Keyword,
             PrintedCharacteristics, ProhibitedAction, SpellProfile, StaticAbility,
             TargetCostReduction,
         },
@@ -713,18 +713,6 @@ impl Game {
         }
         for ability in self.functioning_object_statics(object) {
             let count = match ability {
-                StaticAbility::CostsLessPerPermanent(predicate) => {
-                    self.count_battlefield_matching(player, predicate)
-                }
-                StaticAbility::CostsLessPerPermanentOnBattlefield(predicate) => {
-                    [PlayerId(0), PlayerId(1)]
-                        .into_iter()
-                        .map(|controller| self.count_battlefield_matching(controller, predicate))
-                        .sum()
-                }
-                StaticAbility::CostsLessPerGraveyardCard(predicate) => {
-                    self.count_graveyard_matching(player, predicate)
-                }
                 StaticAbility::CostsLess { amount, condition } => {
                     if condition
                         .as_ref()
@@ -733,18 +721,6 @@ impl Game {
                         continue;
                     }
                     self.controller_value(amount, player).max(0) as usize
-                }
-                StaticAbility::CostsLessByGreatestPower(predicate) => {
-                    self.controller_value(
-                        &ObjectSelector::each_you_control(CardPredicate {
-                            card_type: Some(CardType::Creature),
-                            ..predicate.clone()
-                        })
-                        .property(ObjectProperty::Power, Aggregate::Max)
-                        .non_negative(),
-                        player,
-                    )
-                    .max(0) as usize
                 }
                 _ => continue,
             };

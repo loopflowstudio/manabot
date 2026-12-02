@@ -36,7 +36,7 @@ use crate::{
         },
         effect::{Affected, CopyException, EffectDuration, Modification},
         game_object::{
-            AbilitySource, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
+            AbilitySource, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId, PublicId, Target,
         },
         mana::{Color, Colors, ManaCost},
         permanent::{CounterKind, Counters, EntryChoice, Permanent},
@@ -206,6 +206,7 @@ struct GameValueEnv<'a> {
     frame: Option<&'a EffectFrame>,
     slot: Option<ResolutionTarget>,
     chosen: Option<&'a EntryChoice>,
+    affected_printing: Option<&'a PrintedCharacteristics>,
 }
 
 impl<'a> GameValueEnv<'a> {
@@ -218,7 +219,34 @@ impl<'a> GameValueEnv<'a> {
             frame: Some(frame),
             slot: None,
             chosen: frame.chosen_value.as_deref(),
+            affected_printing: None,
         }
+    }
+
+    fn affected_printing(&self) -> Option<(&PrintedCharacteristics, u8)> {
+        let printing = self.affected_printing?;
+        let mana_value = printing
+            .mana_cost
+            .as_ref()
+            .map_or(0, |cost| cost.mana_value);
+        Some((printing, mana_value))
+    }
+
+    fn matches_affected(
+        &self,
+        of: &ObjectSelector,
+        printing: &PrintedCharacteristics,
+        mana_value: u8,
+    ) -> bool {
+        super::value::matches_selection(of, &|predicate| {
+            predicate.matches_printing(
+                printing,
+                ObjectKind::Card,
+                mana_value,
+                printing.power.unwrap_or(0),
+                &[],
+            )
+        })
     }
 
     fn source_permanent(&self) -> Option<PermanentId> {
@@ -307,7 +335,7 @@ impl<'a> GameValueEnv<'a> {
                 let seats = [controller, PlayerId(1 - controller.0)];
                 let scoped;
                 let players: &[PlayerId] = match of {
-                    Scope::YouControl => &seats[..1],
+                    Scope::YouControl | Scope::YouControlOpponentsOwn => &seats[..1],
                     Scope::OpponentsControl | Scope::YouOwnOpponentsControl => &seats[1..],
                     Scope::Battlefield => &[PlayerId(0), PlayerId(1)],
                     Scope::TargetPlayerControls | Scope::DamagedBySourceInCombat => {
@@ -345,8 +373,7 @@ impl<'a> GameValueEnv<'a> {
                 for (id, view) in game.layer_views(permanents) {
                     let permanent = game.live_permanent(id);
                     let object = permanent.object;
-                    if (*of == Scope::YouOwnOpponentsControl
-                        && game.state[object].owner != controller)
+                    if !of.includes_owner(|| game.state[object].owner == controller)
                         || (matches!(except, Some(Except::This)) && self.source == Some(object))
                         || excluded
                             .as_ref()
@@ -426,6 +453,23 @@ impl ValueEnv for GameValueEnv<'_> {
         let game = self.game;
         let live_or_lki = |object| game.object_property_or_lki(object, property);
         let target = |target| game.target_property(target, property);
+        if matches!(super::value::selector_base(of), ObjectSelector::Affected) {
+            let (printing, mana_value) = self.affected_printing()?;
+            return Some(
+                aggregate.properties(
+                    self.matches_affected(of, printing, mana_value)
+                        .then(|| {
+                            Game::printing_property(
+                                printing,
+                                property,
+                                || mana_value,
+                                || (printing.power.unwrap_or(0), printing.toughness.unwrap_or(0)),
+                            )
+                        })
+                        .into_iter(),
+                ),
+            );
+        }
         match of {
             ObjectSelector::This => {
                 Some(aggregate.properties(self.source.and_then(live_or_lki).into_iter()))
@@ -484,6 +528,12 @@ impl ValueEnv for GameValueEnv<'_> {
     fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32> {
         if matches!(of, ObjectSelector::Moved) && zone.is_none() {
             return Some(self.frame?.moved.len() as i32);
+        }
+        if matches!(super::value::selector_base(of), ObjectSelector::Affected) {
+            let (printing, mana_value) = self.affected_printing()?;
+            return Some(i32::from(
+                zone.is_none() && self.matches_affected(of, printing, mana_value),
+            ));
         }
         let mut count = 0;
         self.for_each_object(of, |object, _| {
@@ -685,11 +735,22 @@ impl Game {
         pt: impl FnOnce() -> (i32, i32),
     ) -> Option<PropertyValue> {
         self.state.card_of(object)?;
-        let card = &self.state[object];
-        Some(match property {
-            ObjectProperty::ManaValue => {
-                PropertyValue::Number(i32::from(self.object_mana_value(object)))
-            }
+        Some(Self::printing_property(
+            &self.state[object],
+            property,
+            || self.object_mana_value(object),
+            pt,
+        ))
+    }
+
+    fn printing_property(
+        card: &PrintedCharacteristics,
+        property: ObjectProperty,
+        mana_value: impl FnOnce() -> u8,
+        pt: impl FnOnce() -> (i32, i32),
+    ) -> PropertyValue {
+        match property {
+            ObjectProperty::ManaValue => PropertyValue::Number(i32::from(mana_value())),
             ObjectProperty::ManaSpent => PropertyValue::Number(0),
             ObjectProperty::CardTypes => PropertyValue::card_types(&card.types),
             ObjectProperty::Keywords => PropertyValue::keywords(card.keywords),
@@ -701,7 +762,7 @@ impl Game {
             ObjectProperty::Power => PropertyValue::Number(pt().0),
             ObjectProperty::Toughness => PropertyValue::Number(pt().1),
             ObjectProperty::Counters(_) => PropertyValue::Number(0),
-        })
+        }
     }
 
     /// Resolve a quantity against the frame's targets, payments and instruction results.
@@ -815,6 +876,28 @@ impl Game {
                 frame: None,
                 slot: None,
                 chosen: None,
+                affected_printing: None,
+            },
+            value,
+        )
+    }
+
+    pub(super) fn off_battlefield_layer_value(
+        &self,
+        value: &EffectValue,
+        printing: &PrintedCharacteristics,
+        controller: PlayerId,
+    ) -> i32 {
+        evaluate_value(
+            &GameValueEnv {
+                game: self,
+                controller,
+                source: None,
+                triggering: None,
+                frame: None,
+                slot: None,
+                chosen: None,
+                affected_printing: Some(printing),
             },
             value,
         )
@@ -3853,7 +3936,7 @@ impl Game {
         target: Option<Target>,
     ) -> Vec<PlayerId> {
         match scope {
-            Scope::YouControl => vec![controller],
+            Scope::YouControl | Scope::YouControlOpponentsOwn => vec![controller],
             Scope::OpponentsControl | Scope::YouOwnOpponentsControl => {
                 vec![PlayerId(1 - controller.0)]
             }

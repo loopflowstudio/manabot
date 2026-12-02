@@ -1389,7 +1389,9 @@ graveyard restores Monica Rambeau.
     context answers only the reads meaningful there: resolution-only reads
     (`X`, `Target`, `Paid`, `Triggering`, etc.) exist during resolution, and
     `ObjectSelector::Affected` reads the modified object inside continuous
-    effects only. Querying an unavailable read in a layer or static context
+    effects only. An off-battlefield characteristic-defining ability can
+    read the affected printing while counting objects in the game.
+    Querying an unavailable read in a layer or static context
     fails a debug assertion rather than silently yielding zero. A delayed
     trigger created after its source has already left freezes the departing
     source's properties to last known information. Other terms in the expression

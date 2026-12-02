@@ -12,11 +12,10 @@ use crate::{
         turn::RecordedCast,
     },
     state::{
-        ability::{AbilityOrigin, Aggregate, Condition, EffectValue, PaymentCost},
+        ability::{AbilityOrigin, Condition, EffectValue, PaymentCost},
         card::{
-            ActivatedAbilityDefinition, CardTypes, Keyword, Keywords, LayerCount, LayerValue,
-            PrintedCharacteristics, Restriction, SpellProfile, StaticAbility, StaticRestriction,
-            StaticScope,
+            ActivatedAbilityDefinition, CardTypes, Keyword, Keywords, PrintedCharacteristics,
+            Restriction, SpellProfile, StaticAbility, StaticRestriction, StaticScope,
         },
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
@@ -32,25 +31,20 @@ use std::{
     ops::Deref,
     sync::{Arc, OnceLock},
 };
-/// Stop as soon as the threshold is met. Ordinary counts never read a name.
-pub(super) fn controlled_threshold<T, N: AsRef<str> + Ord>(
+/// Stop as soon as enough differently named objects have been found.
+pub(super) fn distinct_name_threshold<T, N: AsRef<str> + Ord>(
     matching: impl Iterator<Item = T>,
     count: usize,
-    distinct_names: bool,
     name: impl FnMut(T) -> N,
 ) -> bool {
-    if distinct_names {
-        let mut names = std::collections::BTreeSet::new();
-        matching
-            .map(name)
-            .filter(|n| !n.as_ref().is_empty())
-            .filter_map(|n| names.insert(n).then_some(()))
-            .take(count)
-            .count()
-            == count
-    } else {
-        matching.take(count).count() == count
-    }
+    let mut names = BTreeSet::new();
+    matching
+        .map(name)
+        .filter(|n| !n.as_ref().is_empty())
+        .filter_map(|n| names.insert(n).then_some(()))
+        .take(count)
+        .count()
+        == count
 }
 
 /// CoW-shared heap fields of [`Characteristics`] (identity, types, subtypes,
@@ -1127,8 +1121,7 @@ impl Game {
         debug_assert!(!matches!(
             condition,
             Condition::Compare { .. }
-                | Condition::ControlsAtLeast { .. }
-                | Condition::BattlefieldAtLeast { .. }
+                | Condition::ControlsDistinctNamesAtLeast { .. }
                 | Condition::AllOf(_)
                 | Condition::AnyOf(_)
                 | Condition::Not(_)
@@ -1424,14 +1417,6 @@ impl Game {
         predicate.matches_printing(face, kind, mana_value, power, &[])
     }
 
-    fn creature_count(&self, controller: PlayerId) -> usize {
-        self.with_layer_board(|board| {
-            self.iter_battlefield_permanents(controller)
-                .filter(|&id| board.view(id).is_creature())
-                .count()
-        })
-    }
-
     /// Power as printed, with a characteristic-defining ability evaluated
     /// for `you` (CR 604.3) instead of the printed star's placeholder.
     fn printed_power(&self, printing: &PrintedCharacteristics, you: PlayerId) -> i32 {
@@ -1439,66 +1424,6 @@ impl Game {
             || printing.power.unwrap_or(0),
             |value| self.off_battlefield_layer_value(value, printing, you),
         )
-    }
-
-    pub(super) fn graveyard_card_types(&self) -> i32 {
-        (0..self.state.players.len())
-            .map(PlayerId)
-            .flat_map(|player| self.state.zone_cards(ZoneType::Graveyard, player))
-            .flat_map(|card| self.state[self.state.object_of(card)].types.types.iter())
-            .collect::<BTreeSet<_>>()
-            .len() as i32
-    }
-
-    fn off_battlefield_layer_value(
-        &self,
-        value: &LayerValue,
-        printing: &PrintedCharacteristics,
-        controller: PlayerId,
-    ) -> i32 {
-        let controlled = |predicate| {
-            self.layer_views(self.iter_battlefield_permanents(controller))
-                .filter(move |(id, view)| matches_view(self, *id, predicate, view, None))
-        };
-        match value {
-            LayerValue::Fixed(n) => *n,
-            LayerValue::ManaValue => i32::from(
-                printing
-                    .mana_cost
-                    .as_ref()
-                    .map_or(0, |cost| cost.mana_value),
-            ),
-            LayerValue::GraveyardCardTypes { offset } => self.graveyard_card_types() + offset,
-            LayerValue::Scaled {
-                factor,
-                divisor,
-                value,
-            } => LayerValue::scale(
-                self.off_battlefield_layer_value(value, printing, controller),
-                *factor,
-                *divisor,
-            ),
-            LayerValue::Count(count) => match count.as_ref() {
-                LayerCount::Distinct {
-                    predicate,
-                    property,
-                } => Aggregate::Distinct.properties(
-                    controlled(predicate)
-                        .map(|(id, view)| self.permanent_property(id, *property, || view)),
-                ),
-                LayerCount::YouControl(predicate) => controlled(predicate).count() as i32,
-                LayerCount::Graveyard { who, predicate } => (0..self.state.players.len())
-                    .map(PlayerId)
-                    .filter(|player| who.includes(controller, *player))
-                    .map(|player| self.count_graveyard_matching(player, predicate) as i32)
-                    .sum(),
-                LayerCount::CountersOn { kind, predicate } => controlled(predicate)
-                    .filter_map(|(id, _)| self.state.permanents[id].as_ref())
-                    .map(|p| p.counter_count(*kind))
-                    .sum(),
-                LayerCount::CreatureTypes { .. } | LayerCount::SourceCounters(_) => 0,
-            },
-        }
     }
 
     pub(crate) fn spell_keywords(&self, object: ObjectId, controller: PlayerId) -> Keywords {
@@ -1767,10 +1692,6 @@ impl Game {
                     .next()
                     .is_some()
             }),
-            Condition::AtMostHalfStartingLife => {
-                let player = &self.state.players[controller.0];
-                player.life <= player.starting_life / 2
-            }
             Condition::Compare { left, op, right } => {
                 let read = |value| match frame {
                     Some(frame) => self.effect_value(value, frame),
@@ -1783,64 +1704,19 @@ impl Game {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
             }
             Condition::YourTurn => self.active_player() == controller,
-            Condition::CardsDrawnAtLeast { count } => {
-                self.state.turn.history[controller.0].cards_drawn >= *count
-            }
-            Condition::GraveyardAtLeast { count, predicate } => {
-                self.count_graveyard_matching(controller, predicate) >= *count
-            }
             Condition::AnyGraveyardAtLeast { count } => [PlayerId(0), PlayerId(1)]
                 .into_iter()
                 .any(|player| self.state.zones.size(ZoneType::Graveyard, player) >= *count),
-            Condition::ControlsAtLeast {
-                count,
-                predicate,
-                distinct_names,
-            } => self.with_layer_board(|board| {
-                let predicate_source = self.board_predicate_source(board, source_id(), predicate);
-                let matching = self.iter_battlefield_permanents(controller).filter(|&id| {
-                    matches_view(self, id, predicate, board.view(id), predicate_source)
-                });
-                controlled_threshold(matching, *count, *distinct_names, |id| {
-                    board.view(id).name.as_str()
-                })
-            }),
-            Condition::OpponentControlsMoreCreatures => {
-                self.creature_count(PlayerId(1 - controller.0)) > self.creature_count(controller)
-            }
-            Condition::BattlefieldAtLeast { count, predicate } => self.with_layer_board(|board| {
-                let predicate_source = self.board_predicate_source(board, source_id(), predicate);
-                [PlayerId(0), PlayerId(1)]
-                    .into_iter()
-                    .flat_map(|player| self.iter_battlefield_permanents(player))
-                    .filter(|&id| {
+            Condition::ControlsDistinctNamesAtLeast { count, predicate } => {
+                self.with_layer_board(|board| {
+                    let predicate_source =
+                        self.board_predicate_source(board, source_id(), predicate);
+                    let matching = self.iter_battlefield_permanents(controller).filter(|&id| {
                         matches_view(self, id, predicate, board.view(id), predicate_source)
-                    })
-                    .take(*count)
-                    .count()
-                    == *count
-            }),
-            Condition::ControlsUnownedAtLeast { count } => {
-                self.iter_battlefield_permanents(controller)
-                    .filter(|&id| {
-                        self.state.permanents[id].as_ref().is_some_and(|permanent| {
-                            self.state[permanent.object].owner != controller
-                        })
-                    })
-                    .take(*count)
-                    .count()
-                    == *count
+                    });
+                    distinct_name_threshold(matching, *count, |id| board.view(id).name.as_str())
+                })
             }
-            Condition::OpponentHasMoreCardsInHand => {
-                self.state
-                    .zones
-                    .size(ZoneType::Hand, PlayerId(1 - controller.0))
-                    > self.state.zones.size(ZoneType::Hand, controller)
-            }
-            Condition::CardsInHandAtLeast { count } => {
-                self.state.zones.size(ZoneType::Hand, controller) >= *count
-            }
-            Condition::LifeAtLeast { amount } => self.state.players[controller.0].life >= *amount,
             Condition::UnspentManaAtLeast { count } => {
                 u32::from(self.pooled_mana(controller).total()) >= *count
             }
@@ -1873,13 +1749,6 @@ impl Game {
                     .any_history(*who, controller, |history| history.warped_this_turn)
             }
             Condition::BentAllFourThisTurn => self.state.turn.history[controller.0].bent == 0b1111,
-            Condition::SacrificedThisTurnAtLeast { count } => {
-                self.state.turn.history[controller.0].permanents_sacrificed >= *count
-            }
-            // Two players: the one opponent, as `PlayerSelector::EachOpponent`.
-            Condition::OpponentLostLifeThisTurnAtLeast { amount } => {
-                self.state.turn.history[1 - controller.0].life_lost >= *amount
-            }
             Condition::CreatureDiedThisTurn => self.state.turn.creature_died_this_turn(),
             Condition::AllOf(conditions) => conditions.iter().all(|condition| {
                 self.condition_holds(condition, controller, frame, source, triggering)
@@ -1923,16 +1792,6 @@ impl Game {
                         .unwrap_or(false),
                     _ => false,
                 }),
-            // A departed source answers from its last known information
-            // (CR 603.10a; Nine-Lives Familiar's intervening-if).
-            Condition::SourceCountersAtLeast { kind, count } => source_permanent()
-                .map(|permanent| permanent.counter_count(*kind))
-                .or_else(|| {
-                    source
-                        .and_then(|object| self.object_lki(object))
-                        .map(|lki| lki.counters.get(*kind))
-                })
-                .is_some_and(|n| n >= *count),
             Condition::SourceMatches(predicate) => {
                 source.is_some_and(|object| match self.lookup_current_permanent(object) {
                     Ok(id) => self.permanent_matches_predicate(id, predicate),
@@ -1963,10 +1822,6 @@ impl Game {
                 ).unwrap_or(false))
             }
             Condition::Moved => frame.is_some_and(|frame| !frame.moved.is_empty()),
-            Condition::AttachedCountersAtLeast { kind, count } => frame
-                .and_then(|frame| self.frame_attached(frame))
-                .and_then(|id| self.state.permanents[id].as_ref())
-                .is_some_and(|permanent| permanent.counter_count(*kind) >= *count),
             Condition::TargetControlledByYou => {
                 let Some(Target::Permanent(permanent_id)) =
                     frame.and_then(EffectFrame::primary_target)
@@ -2131,8 +1986,8 @@ impl Game {
 mod cache_tests {
     use super::*;
     use crate::state::{
-        ability::Effect,
-        card::{LayerValue, StaticContinuous},
+        ability::{Effect, ObjectSelector, PlayerQuantity, PlayerSelector},
+        card::StaticContinuous,
         effect::{EffectDuration, Modification},
         mana::Mana,
         player::PlayerConfig,
@@ -2155,8 +2010,8 @@ mod cache_tests {
                 condition,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(bonus),
-                    toughness: LayerValue::Fixed(bonus),
+                    power: EffectValue::Fixed(bonus),
+                    toughness: EffectValue::Fixed(bonus),
                 }],
             }))),
             EffectDuration::Indefinite,
@@ -2172,7 +2027,6 @@ mod cache_tests {
         game.derived.borrow_mut().at(game.state.revisions()).board = Some(Arc::new(board));
     }
 
-    #[cfg(debug_assertions)]
     fn scan_fixture() -> Game {
         let deck: std::collections::BTreeMap<String, usize> = [("Mountain".into(), 40)].into();
         let mut game = Game::new(
@@ -2185,6 +2039,27 @@ mod cache_tests {
         );
         game.play().unwrap();
         game
+    }
+
+    #[test]
+    fn affected_mana_value_is_available_to_an_off_battlefield_cda() {
+        use crate::state::ability::{Aggregate, ObjectProperty, ObjectSelector};
+        use crate::state::mana::ManaCost;
+
+        let mut game = scan_fixture();
+        let player = PlayerId(0);
+        game.keep_opening_hands();
+        let object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let mana_value =
+            ObjectSelector::Affected.property(ObjectProperty::ManaValue, Aggregate::Sum);
+        game.state[object].mana_cost = Some(ManaCost::parse("{4}{R}"));
+        game.state[object].statics = vec![StaticAbility::cda(vec![Modification::SetBasePt {
+            power: Some(mana_value.clone()),
+            toughness: Some(mana_value.plus(1)),
+        }])];
+
+        assert_eq!(game.object_pt(object), (5, 6));
+        assert_eq!(game.printed_power(&game.state[object], player), 5);
     }
 
     #[cfg(debug_assertions)]
@@ -2392,8 +2267,8 @@ mod cache_tests {
                 }])),
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(2),
-                    toughness: LayerValue::Fixed(2),
+                    power: EffectValue::Fixed(2),
+                    toughness: EffectValue::Fixed(2),
                 }],
             }))),
             EffectDuration::Indefinite,
@@ -2442,8 +2317,8 @@ mod cache_tests {
                 )),
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(1),
-                    toughness: LayerValue::Fixed(0),
+                    power: EffectValue::Fixed(1),
+                    toughness: EffectValue::Fixed(0),
                 }],
             }))),
             EffectDuration::Indefinite,
@@ -2500,14 +2375,14 @@ mod cache_tests {
             Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
                 tap_source: true,
                 effects: vec![Effect::If {
-                    condition: Condition::ControlsAtLeast {
-                        distinct_names: false,
-                        count: 1,
-                        predicate: CardPredicate {
+                    condition: Condition::at_least(
+                        ObjectSelector::each_you_control(CardPredicate {
                             tapped: true,
                             ..Default::default()
-                        },
-                    },
+                        })
+                        .count(),
+                        1,
+                    ),
                     then: vec![Effect::add_mana(Mana::parse("RR"))],
                     otherwise: vec![Effect::add_mana(Mana::parse("R"))],
                 }],
@@ -2555,8 +2430,8 @@ mod cache_tests {
                         .then(|| Condition::AnyOf(vec![Condition::SourceMatches(tapped)])),
                     characteristic_defining: false,
                     modifications: vec![Modification::ModifyPt {
-                        power: LayerValue::Fixed(2),
-                        toughness: LayerValue::Fixed(2),
+                        power: EffectValue::Fixed(2),
+                        toughness: EffectValue::Fixed(2),
                     }],
                 }))),
                 EffectDuration::Indefinite,
@@ -2657,7 +2532,13 @@ mod cache_tests {
             &mut life_loss_branch,
             attacker,
             StaticScope::This,
-            Some(Condition::OpponentLostLifeThisTurnAtLeast { amount: 4 }),
+            Some(Condition::at_least(
+                EffectValue::player(
+                    PlayerSelector::EachOpponent,
+                    PlayerQuantity::LifeLostThisTurn,
+                ),
+                4,
+            )),
             2,
         );
         assert_eq!(life_loss_branch.characteristics(attacker).pt(), (2, 2));
@@ -2712,17 +2593,17 @@ mod cache_tests {
             .keywords
             .has(Keyword::Trample));
 
-        // Counter-reading statics (SourceCountersAtLeast, ObjectProperty::Counters,
-        // and no_counters) set reads.counters and evict on non-P/T counter writes.
+        // Counter-reading statics set reads.counters and evict on non-P/T counter writes.
         let mut quest_branch = game.clone();
         grant_pt_static(
             &mut quest_branch,
             attacker,
             StaticScope::This,
-            Some(Condition::SourceCountersAtLeast {
-                kind: CounterKind::Quest,
-                count: 1,
-            }),
+            Some(Condition::at_least(
+                ObjectSelector::This
+                    .property(ObjectProperty::Counters(CounterKind::Quest), Aggregate::Sum),
+                1,
+            )),
             2,
         );
         assert_eq!(quest_branch.characteristics(attacker).pt(), (3, 3));
@@ -2751,7 +2632,7 @@ mod cache_tests {
 
     #[test]
     fn static_source_index_scales_with_generators_and_is_condition_independent() {
-        use crate::state::card::{CardType, LayerValue};
+        use crate::state::card::CardType;
 
         let mut game = Game::new(
             vec![
@@ -2780,14 +2661,14 @@ mod cache_tests {
         let anthem_obj = game.permanent_object(anthem).unwrap();
         game.state[anthem_obj].statics = vec![StaticAbility::continuous(
             StaticScope::YouControl(CardPredicate::creature()),
-            Some(Condition::ControlsAtLeast {
-                count: 1,
-                predicate: CardPredicate::card_type(CardType::Artifact),
-                distinct_names: false,
-            }),
+            Some(Condition::at_least(
+                ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
+                    .count(),
+                1,
+            )),
             vec![Modification::ModifyPt {
-                power: LayerValue::Fixed(1),
-                toughness: LayerValue::Fixed(1),
+                power: EffectValue::Fixed(1),
+                toughness: EffectValue::Fixed(1),
             }],
         )];
         let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", PlayerId(0));
@@ -2795,8 +2676,8 @@ mod cache_tests {
             StaticScope::YouControl(CardPredicate::creature()),
             None,
             vec![Modification::ModifyPt {
-                power: LayerValue::Fixed(0),
-                toughness: LayerValue::Fixed(1),
+                power: EffectValue::Fixed(0),
+                toughness: EffectValue::Fixed(1),
             }],
         )];
 

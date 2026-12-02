@@ -85,10 +85,11 @@ fn mazemind_tome() -> CardDefinition {
             ],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::State(Condition::SourceCountersAtLeast {
-                    kind: CounterKind::Page,
-                    count: 4,
-                }),
+                condition: TriggerCondition::State(Condition::at_least(
+                    ObjectSelector::This
+                        .property(ObjectProperty::Counters(CounterKind::Page), Aggregate::Sum),
+                    4,
+                )),
                 effects: vec![
                     Effect::exile(ObjectSelector::This),
                     Effect::if_you_do(vec![Effect::gain_life(4)]),
@@ -230,11 +231,10 @@ fn garruks_uprising() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    intervening_if: Some(Condition::ControlsAtLeast {
-                        count: 1,
-                        predicate: powerful.clone(),
-                        distinct_names: false,
-                    }),
+                    intervening_if: Some(Condition::at_least(
+                        ObjectSelector::each_you_control(powerful.clone()).count(),
+                        1,
+                    )),
                     effects: vec![draw.clone()],
                 },
                 Ability::when_enters(TriggerSubject::you_control(powerful), vec![draw]),

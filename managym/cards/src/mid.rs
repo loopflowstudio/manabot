@@ -1,4 +1,5 @@
 //! Innistrad: Midnight Hunt.
+use managym_state::ability::PlayerQuantity;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
@@ -57,7 +58,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 /// "if an opponent lost life this turn" (CR 603.4): any loss, damage included.
 fn opponent_lost_life() -> Option<Condition> {
-    Some(Condition::OpponentLostLifeThisTurnAtLeast { amount: 1 })
+    Some(Condition::at_least(
+        EffectValue::player(
+            PlayerSelector::EachOpponent,
+            PlayerQuantity::LifeLostThisTurn,
+        ),
+        1,
+    ))
 }
 
 fn stromkirk_bloodthief() -> CardDefinition {
@@ -246,11 +253,11 @@ fn slow_land(
             name: name.into(),
             types: CardTypes::new([CardType::Land]),
             replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
-                EntryUnless::Condition(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 2,
-                    predicate: CardPredicate::card_type(CardType::Land),
-                }),
+                EntryUnless::Condition(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                        .count(),
+                    2,
+                )),
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,

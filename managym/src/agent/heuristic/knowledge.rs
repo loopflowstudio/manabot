@@ -12,7 +12,7 @@ use crate::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, InsetSpell, Keyword,
-            Keywords, LayerValue, PrintedCharacteristics, Restriction, StaticAbility, StaticScope,
+            Keywords, PrintedCharacteristics, Restriction, StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
         mana::{Color, Mana},
@@ -692,8 +692,8 @@ impl Profile {
                 for modification in &effect.modifications {
                     match modification {
                         Modification::ModifyPt {
-                            power: LayerValue::Fixed(p),
-                            toughness: LayerValue::Fixed(t),
+                            power: EffectValue::Fixed(p),
+                            toughness: EffectValue::Fixed(t),
                         } => {
                             profile.attachment.add(*p, *t);
                         }

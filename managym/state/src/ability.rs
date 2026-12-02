@@ -437,55 +437,21 @@ pub enum Condition {
         op: CompareOp,
         right: Box<EffectValue>,
     },
-    AtMostHalfStartingLife,
     OwnsMeldPair {
         partner: String,
     },
     YourTurn,
     DuringCombat,
-    OpponentControlsMoreCreatures,
-    OpponentHasMoreCardsInHand,
     Always,
-    CardsDrawnAtLeast {
-        count: u32,
-    },
-    /// "as long as there are `count` or more [predicate] cards in your
-    /// graveyard".
-    GraveyardAtLeast {
-        count: usize,
-        predicate: CardPredicate,
-    },
     /// "if a graveyard has `count` or more cards in it": any player's
     /// graveyard (Visions of Beyond).
     AnyGraveyardAtLeast {
         count: usize,
     },
-    /// "if you control `count` or more [predicate] permanents" (`count` 1:
-    /// "if you control a [predicate]").
-    ControlsAtLeast {
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        distinct_names: bool,
+    /// "if you control `count` or more [predicate] permanents with different names".
+    ControlsDistinctNamesAtLeast {
         count: usize,
         predicate: CardPredicate,
-    },
-    /// "if there are `count` or more [predicate] permanents on the
-    /// battlefield", whoever controls them.
-    BattlefieldAtLeast {
-        count: usize,
-        predicate: CardPredicate,
-    },
-    /// "if you control `count` or more permanents you don't own" (Agent of
-    /// Treachery).
-    ControlsUnownedAtLeast {
-        count: usize,
-    },
-    /// "if you have `count` or more cards in hand".
-    CardsInHandAtLeast {
-        count: usize,
-    },
-    /// "as long as you have `amount` or more life".
-    LifeAtLeast {
-        amount: i32,
     },
     /// "as long as you have `count` or more unspent mana" (both pools).
     UnspentManaAtLeast {
@@ -515,15 +481,6 @@ pub enum Condition {
     /// "if you've done all four this turn": waterbent, earthbent, firebent
     /// and airbent.
     BentAllFourThisTurn,
-    /// "if you've sacrificed `count` or more permanents this turn".
-    SacrificedThisTurnAtLeast {
-        count: u32,
-    },
-    /// "if an opponent lost `amount` or more life this turn" (Bloodchief
-    /// Ascension): any one opponent's total loss this turn.
-    OpponentLostLifeThisTurnAtLeast {
-        amount: u32,
-    },
     /// At least one alternative holds ("as long as you control a land
     /// creature or a land entered the battlefield under your control this
     /// turn").
@@ -548,20 +505,6 @@ pub enum Condition {
     /// turn, read from its last known information once it has left ("Exile
     /// target creature. If it was dealt damage this turn, ...").
     TargetDealtDamageThisTurn,
-    /// Source question: the ability's source permanent has `count` or more
-    /// `kind` counters ("Then if it has four or more quest counters on it").
-    SourceCountersAtLeast {
-        kind: CounterKind,
-        count: i32,
-    },
-    /// Resolution only: the permanent the resolving Aura or Equipment ability's
-    /// source is (or, once the source has left, was) attached to has `count`
-    /// or more `kind` counters ("Then if that creature has three or more
-    /// +1/+1 counters on it"). False once that permanent has left.
-    AttachedCountersAtLeast {
-        kind: CounterKind,
-        count: i32,
-    },
     /// Source question: the ability's source permanent is tapped ("if Katara
     /// is tapped").
     SourceTapped,
@@ -724,6 +667,34 @@ impl Condition {
         }
     }
 
+    /// A threshold over an unrestricted count of matching permanents you control.
+    pub fn control_count_threshold(&self) -> Option<(&CardPredicate, i32)> {
+        let Self::Compare {
+            left,
+            op: CompareOp::Ge,
+            right,
+        } = self
+        else {
+            return None;
+        };
+        let (EffectValue::Objects { of, in_zone: None }, EffectValue::Fixed(count)) =
+            (left.as_ref(), right.as_ref())
+        else {
+            return None;
+        };
+        let ObjectSelector::Each {
+            of: Scope::YouControl,
+            predicate,
+            except: None,
+            exact_mana_value: None,
+            max_mana_value: None,
+        } = of.as_ref()
+        else {
+            return None;
+        };
+        Some((predicate, *count))
+    }
+
     fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
@@ -745,15 +716,13 @@ impl Condition {
             Condition::ObjectsShareColor { of } => of.reads_source(),
             Condition::Kicked
             | Condition::OwnsMeldPair { .. }
-            | Condition::SourceCountersAtLeast { .. }
             | Condition::SourceUnprepared
             | Condition::SourceTapped
             | Condition::SourceSaddled
             | Condition::SourceMatches(_)
             | Condition::TriggeringHadCounters
             | Condition::TriggeringMatches(_) => true,
-            Condition::ControlsAtLeast { predicate, .. }
-            | Condition::BattlefieldAtLeast { predicate, .. } => predicate.reads_source(),
+            Condition::ControlsDistinctNamesAtLeast { predicate, .. } => predicate.reads_source(),
             Condition::AllOf(conditions) | Condition::AnyOf(conditions) => {
                 conditions.iter().any(Condition::reads_source)
             }
@@ -771,41 +740,30 @@ impl Condition {
             }
             Condition::CastFrom { .. }
             | Condition::TargetMatches(_)
-            | Condition::AtMostHalfStartingLife
             | Condition::TargetDealtDamageThisTurn
             | Condition::TargetCardExiled(_)
             | Condition::CardsThisWayMatch(_)
             | Condition::ObjectsShareColor { .. }
             | Condition::TriggeringSpellMatches(_)
             | Condition::Moved
-            | Condition::TargetControlledByYou
-            | Condition::AttachedCountersAtLeast { .. } => true,
+            | Condition::TargetControlledByYou => true,
             Condition::AllOf(conditions) | Condition::AnyOf(conditions) => {
                 conditions.iter().any(Condition::is_resolution_only)
             }
             Condition::Not(condition) => condition.is_resolution_only(),
             Condition::Kicked
             | Condition::OwnsMeldPair { .. }
-            | Condition::SourceCountersAtLeast { .. }
             | Condition::SourceUnprepared
             | Condition::SourceTapped
             | Condition::SourceSaddled
             | Condition::SourceMatches(_)
             | Condition::TriggeringHadCounters
             | Condition::TriggeringMatches(_)
-            | Condition::OpponentControlsMoreCreatures
-            | Condition::OpponentHasMoreCardsInHand
             | Condition::YourTurn
             | Condition::Always
-            | Condition::CardsDrawnAtLeast { .. }
             | Condition::DuringCombat
-            | Condition::GraveyardAtLeast { .. }
             | Condition::AnyGraveyardAtLeast { .. }
-            | Condition::ControlsAtLeast { .. }
-            | Condition::BattlefieldAtLeast { .. }
-            | Condition::ControlsUnownedAtLeast { .. }
-            | Condition::CardsInHandAtLeast { .. }
-            | Condition::LifeAtLeast { .. }
+            | Condition::ControlsDistinctNamesAtLeast { .. }
             | Condition::UnspentManaAtLeast { .. }
             | Condition::CreatureDiedThisTurn
             | Condition::WasDealtNoncombatDamageThisTurn(_)
@@ -814,9 +772,7 @@ impl Condition {
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }
             | Condition::CastThisTurn(_)
-            | Condition::BentAllFourThisTurn
-            | Condition::SacrificedThisTurnAtLeast { .. }
-            | Condition::OpponentLostLifeThisTurnAtLeast { .. } => false,
+            | Condition::BentAllFourThisTurn => false,
         }
     }
 }
@@ -1584,6 +1540,18 @@ pub enum Scope {
     DamagedBySourceInCombat,
     /// Permanents you own that an opponent controls.
     YouOwnOpponentsControl,
+    /// Permanents you control that an opponent owns.
+    YouControlOpponentsOwn,
+}
+
+impl Scope {
+    pub fn includes_owner(self, owned_by_you: impl FnOnce() -> bool) -> bool {
+        match self {
+            Self::YouOwnOpponentsControl => owned_by_you(),
+            Self::YouControlOpponentsOwn => !owned_by_you(),
+            _ => true,
+        }
+    }
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
@@ -1609,6 +1577,15 @@ pub enum Except {
 }
 
 impl ObjectSelector {
+    pub fn zone_matching(zone: ZoneType, owner: Actor, predicate: CardPredicate) -> Self {
+        Self::ZoneMatching {
+            zone,
+            owner,
+            predicate,
+            except: None,
+        }
+    }
+
     pub fn property(self, property: ObjectProperty, aggregate: Aggregate) -> EffectValue {
         EffectValue::Property {
             of: Box::new(self),
@@ -2704,7 +2681,8 @@ impl ObjectSelector {
                     Scope::YouControl
                     | Scope::OpponentsControl
                     | Scope::Battlefield
-                    | Scope::YouOwnOpponentsControl,
+                    | Scope::YouOwnOpponentsControl
+                    | Scope::YouControlOpponentsOwn,
                 except,
                 exact_mana_value,
                 max_mana_value,
@@ -3522,11 +3500,10 @@ impl Effect {
         };
         vec![
             Self::If {
-                condition: Condition::not(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 1,
-                    predicate: jace.clone(),
-                }),
+                condition: Condition::not(Condition::at_least(
+                    ObjectSelector::each_you_control(jace.clone()).count(),
+                    1,
+                )),
                 then: vec![Self::create_tokens("token.jace", 1)],
                 otherwise: Vec::new(),
             },

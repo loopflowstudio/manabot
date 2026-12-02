@@ -36,7 +36,13 @@ fn proft_s_eidetic_memory() -> CardDefinition {
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
-                    intervening_if: Some(Condition::CardsDrawnAtLeast { count: 2 }),
+                    intervening_if: Some(Condition::at_least(
+                        EffectValue::player(
+                            PlayerSelector::You,
+                            PlayerQuantity::CardsDrawnThisTurn,
+                        ),
+                        2,
+                    )),
                     effects: vec![Effect::put_counters(
                         ObjectSelector::Target(TargetSpec::CreatureYouControl),
                         CounterKind::PlusOnePlusOne,

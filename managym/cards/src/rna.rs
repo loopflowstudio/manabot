@@ -37,7 +37,9 @@ fn gate_colossus() -> CardDefinition {
             power: Some(8),
             toughness: Some(8),
             statics: vec![
-                StaticAbility::CostsLessPerPermanent(CardPredicate::subtype("Gate")),
+                StaticAbility::costs_less(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Gate")).count(),
+                ),
                 StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(CardPredicate {
                     max_power: Some(2),
                     ..CardPredicate::creature()

@@ -465,14 +465,13 @@ mod tests {
     #[test]
     fn play_grant_conditions_are_found_at_any_depth() {
         use crate::state::{
-            ability::{Condition, Effect, PlayWindow},
+            ability::{Condition, Effect, ObjectSelector, PlayWindow},
             predicate::CardPredicate,
         };
-        let wizard = Condition::ControlsAtLeast {
-            distinct_names: false,
-            count: 1,
-            predicate: CardPredicate::default(),
-        };
+        let wizard = Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate::default()).count(),
+            1,
+        );
         let nested = Effect::If {
             condition: Condition::YourTurn,
             then: vec![Effect::GrantPlay {

@@ -1455,6 +1455,12 @@ impl Game {
                     .scope_players(&scope, player, Some(object), None)
                     .into_iter()
                     .flat_map(|seat| self.iter_battlefield_permanents(seat))
+                    .filter(|&id| {
+                        scope.includes_owner(|| {
+                            let object = self.live_permanent(id).object;
+                            self.state[object].owner == player
+                        })
+                    })
                     .filter(|id| self.permanent_matches_predicate(*id, predicate))
                     .collect();
                 if !candidates.is_empty() {

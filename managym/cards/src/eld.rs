@@ -49,10 +49,13 @@ fn embercleave() -> CardDefinition {
             subtypes: vec!["Equipment".into()],
             keywords: Keywords::of(&[Keyword::Flash]),
             statics: vec![
-                StaticAbility::CostsLessPerPermanent(CardPredicate {
-                    attacking: true,
-                    ..CardPredicate::creature()
-                }),
+                StaticAbility::costs_less(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        attacking: true,
+                        ..CardPredicate::creature()
+                    })
+                    .count(),
+                ),
                 StaticAbility::continuous(
                     StaticScope::Attached,
                     None,
@@ -132,14 +135,14 @@ fn fabled_passage() -> CardDefinition {
                         Effect::put_onto_battlefield(ObjectSelector::Selected, true),
                         Effect::ShuffleLibrary,
                         Effect::If {
-                            condition: Condition::ControlsAtLeast {
-                                distinct_names: false,
-                                count: 4,
-                                predicate: CardPredicate {
+                            condition: Condition::at_least(
+                                ObjectSelector::each_you_control(CardPredicate {
                                     card_type: Some(CardType::Land),
                                     ..Default::default()
-                                },
-                            },
+                                })
+                                .count(),
+                                4,
+                            ),
                             then: vec![Effect::Untap {
                                 what: ObjectSelector::Moved,
                             }],

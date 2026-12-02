@@ -3289,7 +3289,7 @@ fn face_yourself_projects_the_sacrifice_condition_through_resolution() {
         cards::{content_pack::default_content_pack, tokens::rules_tokens},
         flow::turn::StepKind,
         state::{
-            ability::{Condition, Effect},
+            ability::{Condition, Effect, ObjectSelector},
             card::CardType,
             game_object::PlayerId,
             permanent::CounterKind,
@@ -3318,11 +3318,11 @@ fn face_yourself_projects_the_sacrifice_condition_through_resolution() {
     }
 
     let program = vec![Effect::If {
-        condition: Condition::not(Condition::ControlsAtLeast {
-            distinct_names: false,
-            count: 1,
-            predicate: CardPredicate::card_type(CardType::Planeswalker),
-        }),
+        condition: Condition::not(Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Planeswalker))
+                .count(),
+            1,
+        )),
         then: vec![Effect::sacrifice_this()],
         otherwise: Vec::new(),
     }];

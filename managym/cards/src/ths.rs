@@ -1,3 +1,4 @@
+use managym_state::ability::{Aggregate, ObjectProperty};
 use managym_state::{
     ability::{
         Ability, Condition, Effect, EffectValue, ObjectSelector, Per, TargetRequirement,
@@ -112,10 +113,13 @@ fn ordeal_of_nylea() -> CardDefinition {
                             1,
                         ),
                         Effect::If {
-                            condition: Condition::AttachedCountersAtLeast {
-                                kind: CounterKind::PlusOnePlusOne,
-                                count: 3,
-                            },
+                            condition: Condition::at_least(
+                                ObjectSelector::Attached.property(
+                                    ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                                    Aggregate::Sum,
+                                ),
+                                3,
+                            ),
                             then: vec![Effect::sacrifice_this()],
                             otherwise: Vec::new(),
                         },

@@ -545,58 +545,23 @@ pub(crate) fn condition_text(noun: &'static str, condition: &Condition) -> Strin
 }
 
 fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
+    if let Some((predicate, 1)) = condition.control_count_threshold() {
+        return format!(
+            "you control a {}",
+            predicate_description(predicate, "permanent")
+        );
+    }
     match condition {
         Condition::YourTurn => "it is your turn".into(),
         Condition::Always => "always".into(),
         Condition::DuringCombat => "during combat".into(),
-        Condition::CardsDrawnAtLeast { count } => {
-            format!("you have drawn at least {count} cards this turn")
-        }
         Condition::AnyGraveyardAtLeast { count } => {
             format!("a graveyard has {count} or more cards in it")
         }
-        Condition::GraveyardAtLeast { count, predicate } => format!(
-            "your graveyard has at least {count} {} cards",
-            predicate_description(predicate, "matching")
-        ),
-        Condition::ControlsAtLeast {
-            distinct_names: false,
-            count: 1,
-            predicate,
-        } => format!(
-            "you control a {}",
+        Condition::ControlsDistinctNamesAtLeast { count, predicate } => format!(
+            "you control {count} or more {}s with different names",
             predicate_description(predicate, "permanent")
         ),
-        Condition::ControlsAtLeast {
-            count,
-            predicate,
-            distinct_names,
-        } => format!(
-            "you control {count} or more {}s{}",
-            predicate_description(predicate, "permanent"),
-            if *distinct_names {
-                " with different names"
-            } else {
-                ""
-            }
-        ),
-        Condition::OpponentControlsMoreCreatures => {
-            "an opponent controls more creatures than you".into()
-        }
-        Condition::BattlefieldAtLeast { count, predicate } => format!(
-            "there are {count} or more {}s on the battlefield",
-            predicate_description(predicate, "permanent")
-        ),
-        Condition::ControlsUnownedAtLeast { count } => {
-            format!("you control {count} or more permanents you don't own")
-        }
-        Condition::OpponentHasMoreCardsInHand => {
-            "an opponent has more cards in hand than you".into()
-        }
-        Condition::CardsInHandAtLeast { count } => {
-            format!("you have {count} or more cards in hand")
-        }
-        Condition::LifeAtLeast { amount } => format!("you have {amount} or more life"),
         Condition::UnspentManaAtLeast { count } => {
             format!("you have {count} or more unspent mana")
         }
@@ -630,12 +595,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         }
         Condition::LandEnteredThisTurn => {
             "a land entered the battlefield under your control this turn".into()
-        }
-        Condition::SacrificedThisTurnAtLeast { count } => {
-            format!("you have sacrificed {count} or more permanents this turn")
-        }
-        Condition::OpponentLostLifeThisTurnAtLeast { amount } => {
-            format!("an opponent lost {amount} or more life this turn")
         }
         Condition::CreatureDiedThisTurn => "a creature died this turn".into(),
         Condition::Compare { left, op, right } => format!(
@@ -686,9 +645,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::OwnsMeldPair { partner } => {
             format!("you own and control this and a creature named {partner}")
         }
-        Condition::AtMostHalfStartingLife => {
-            "your life total is half your starting life total or less".into()
-        }
         Condition::TargetDealtDamageThisTurn => "that target was dealt damage this turn".into(),
         Condition::SourceMatches(predicate) => {
             format!("this is {}", predicate_description(predicate, "permanent"))
@@ -715,14 +671,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::TargetCardExiled(predicate) => format!(
             "a {} was exiled this way",
             predicate_description(predicate, "card")
-        ),
-        Condition::SourceCountersAtLeast { kind, count } => format!(
-            "this has {count} or more {} counters",
-            kind.name().replace('_', " ")
-        ),
-        Condition::AttachedCountersAtLeast { kind, count } => format!(
-            "the permanent this is attached to has {count} or more {} counters",
-            kind.name().replace('_', " ")
         ),
         Condition::Moved => "you do".into(),
         Condition::TargetControlledByYou => "you controlled that target".into(),
@@ -1112,6 +1060,7 @@ fn describe_selector(triggering: TriggerText, selector: &ObjectSelector, collect
             match of {
                 Scope::YouControl => " you control",
                 Scope::OpponentsControl => " your opponents control",
+                Scope::YouControlOpponentsOwn => " you control that your opponents own",
                 Scope::YouOwnOpponentsControl => " you own that your opponents control",
                 Scope::Battlefield => "",
                 Scope::DamagedBySourceInCombat =>
@@ -2154,10 +2103,9 @@ mod tests {
 
     #[test]
     fn distinct_name_threshold_describes_the_required_permanents() {
-        let condition = Condition::ControlsAtLeast {
+        let condition = Condition::ControlsDistinctNamesAtLeast {
             count: 10,
             predicate: CardPredicate::subtype("Gate"),
-            distinct_names: true,
         };
         assert_eq!(
             condition_text("permanent", &condition),

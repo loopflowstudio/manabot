@@ -6,8 +6,8 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryChoiceKind, Keyword,
-        Keywords, LayerValue, PrintedCharacteristics, ReplacementEffect, StaticAbility,
-        StaticContinuous, StaticScope,
+        Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticContinuous,
+        StaticScope,
     },
     effect::Modification,
     mana::ManaCost,
@@ -174,8 +174,8 @@ fn angelic_destiny() -> CardDefinition {
                 characteristic_defining: false,
                 modifications: vec![
                     Modification::ModifyPt {
-                        power: LayerValue::Fixed(4),
-                        toughness: LayerValue::Fixed(4),
+                        power: EffectValue::Fixed(4),
+                        toughness: EffectValue::Fixed(4),
                     },
                     Modification::AddKeywords(Keywords::of(&[
                         Keyword::Flying,

@@ -1,4 +1,5 @@
 //! Final Fantasy.
+use managym_state::ability::{CompareOp, PlayerQuantity};
 use managym_state::{
     ability::{
         Ability, Actor, Condition, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
@@ -55,7 +56,12 @@ fn cecil() -> CardDefinition {
                         amount: EffectValue::TriggeringAmount,
                     },
                     Effect::If {
-                        condition: Condition::AtMostHalfStartingLife,
+                        condition: Condition::compare(
+                            EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
+                            CompareOp::Le,
+                            EffectValue::player(PlayerSelector::You, PlayerQuantity::StartingLife)
+                                .div_down(2),
+                        ),
                         then: vec![
                             Effect::Untap {
                                 what: ObjectSelector::This,

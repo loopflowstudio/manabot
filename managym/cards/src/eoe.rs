@@ -31,10 +31,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 fn lumen_class_frigate() -> CardDefinition {
     let text_box = "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 12+.)\n2+ | Other creatures you control get +1/+1.\n12+ | Flying, lifelink";
     let charged = |count| {
-        Some(Condition::SourceCountersAtLeast {
-            kind: CounterKind::Charge,
+        Some(Condition::at_least(
+            ObjectSelector::This.property(
+                ObjectProperty::Counters(CounterKind::Charge),
+                Aggregate::Sum,
+            ),
             count,
-        })
+        ))
     };
     CardDefinition {
         key: "eoe.lumen_class_frigate",

@@ -12,11 +12,10 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardDefinition, CardType,
         CardTypes, CombatRule, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
-        EntryScope, EntryUnless, InsetSpell, Keyword, Keywords, LayerCount, LayerValue,
-        LoyaltyCost, ManaAbility, PrintedCharacteristics, ProhibitedAction, ReplacementEffect,
-        Restriction, SacrificeCost, SpellCostReduction, StateBasedAction, StaticAbility,
-        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope, TapCost,
-        TargetCostReduction,
+        EntryScope, EntryUnless, InsetSpell, Keyword, Keywords, LoyaltyCost, ManaAbility,
+        PrintedCharacteristics, ProhibitedAction, ReplacementEffect, Restriction, SacrificeCost,
+        SpellCostReduction, StateBasedAction, StaticAbility, StaticContinuous, StaticKeywordGrant,
+        StaticRestriction, StaticScope, TapCost, TargetCostReduction,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -679,15 +678,20 @@ fn theorix_metamage() -> CardDefinition {
             toughness: Some(3),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::This,
-                condition: Some(Condition::GraveyardAtLeast {
-                    count: 7,
-                    predicate: CardPredicate::default(),
-                }),
+                condition: Some(Condition::at_least(
+                    ObjectSelector::zone_matching(
+                        ZoneType::Graveyard,
+                        Actor::You,
+                        CardPredicate::default(),
+                    )
+                    .count(),
+                    7,
+                )),
                 characteristic_defining: false,
                 modifications: vec![
                     Modification::ModifyPt {
-                        power: LayerValue::Fixed(1),
-                        toughness: LayerValue::Fixed(0),
+                        power: EffectValue::Fixed(1),
+                        toughness: EffectValue::Fixed(0),
                     },
                     Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
                 ],
@@ -741,14 +745,19 @@ fn void_extrapolator() -> CardDefinition {
             toughness: Some(2),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::This,
-                condition: Some(Condition::GraveyardAtLeast {
-                    count: 7,
-                    predicate: CardPredicate::default(),
-                }),
+                condition: Some(Condition::at_least(
+                    ObjectSelector::zone_matching(
+                        ZoneType::Graveyard,
+                        Actor::You,
+                        CardPredicate::default(),
+                    )
+                    .count(),
+                    7,
+                )),
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(1),
-                    toughness: LayerValue::Fixed(1),
+                    power: EffectValue::Fixed(1),
+                    toughness: EffectValue::Fixed(1),
                 }],
             })],
             ..enters_prepared(omit_variables())
@@ -961,14 +970,13 @@ fn planeswalker_land(
         printed: PrintedCharacteristics {
             name: name.into(),
             types: CardTypes::new([CardType::Land]),
-            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(EntryUnless::Condition(Condition::ControlsAtLeast {
-                distinct_names: false,
-                count: 1,
-                predicate: CardPredicate {
-                    card_type: Some(CardType::Planeswalker),
-                    ..Default::default()
-                },
-            }))],
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                EntryUnless::Condition(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Planeswalker))
+                        .count(),
+                    1,
+                )),
+            )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
@@ -2650,14 +2658,14 @@ fn wrath_of_the_bloodmane() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             statics: vec![StaticAbility::CostsLess {
                 amount: 1.into(),
-                condition: Some(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 1,
-                    predicate: CardPredicate {
+                condition: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
                         supertype: Some("Legendary".into()),
                         ..CardPredicate::creature()
-                    },
-                }),
+                    })
+                    .count(),
+                    1,
+                )),
             }],
             spell_effects: vec![Effect::deal_damage(
                 4,
@@ -3083,11 +3091,13 @@ fn winter_tormented_loner() -> CardDefinition {
                 StaticScope::This,
                 None,
                 vec![Modification::ModifyPt {
-                    power: LayerValue::count(LayerCount::Graveyard {
-                        who: Actor::You,
-                        predicate: CardPredicate::creature_or_planeswalker(),
-                    }),
-                    toughness: LayerValue::Fixed(0),
+                    power: ObjectSelector::zone_matching(
+                        ZoneType::Graveyard,
+                        Actor::You,
+                        CardPredicate::creature_or_planeswalker(),
+                    )
+                    .count(),
+                    toughness: EffectValue::Fixed(0),
                 }],
             )],
             text_box: text_box.into(),
@@ -3307,15 +3317,15 @@ fn mind_meanderer() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::This,
-                condition: Some(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 1,
-                    predicate: CardPredicate {
+                condition: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
                         card_type: Some(CardType::Planeswalker),
                         subtype: Some("Jace".into()),
                         ..Default::default()
-                    },
-                }),
+                    })
+                    .count(),
+                    1,
+                )),
                 keywords: Keywords::of(&[Keyword::Vigilance]),
             })],
             abilities: vec![Ability::enters(vec![Effect::TargetClause {
@@ -3360,8 +3370,8 @@ fn lichs_relic() -> CardDefinition {
                 StaticScope::Attached,
                 None,
                 vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(2),
-                    toughness: LayerValue::Fixed(1),
+                    power: EffectValue::Fixed(2),
+                    toughness: EffectValue::Fixed(1),
                 }],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
@@ -3388,11 +3398,13 @@ fn face_yourself() -> CardDefinition {
                     CopyException::AddKeywords(Keywords::of(&[Keyword::Haste])),
                     CopyException::GrantTriggered(Box::new(Ability::Triggered {
                         condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
-                        intervening_if: Some(Condition::not(Condition::ControlsAtLeast {
-                            distinct_names: false,
-                            count: 1,
-                            predicate: CardPredicate::card_type(CardType::Planeswalker),
-                        })),
+                        intervening_if: Some(Condition::not(Condition::at_least(
+                            ObjectSelector::each_you_control(CardPredicate::card_type(
+                                CardType::Planeswalker,
+                            ))
+                            .count(),
+                            1,
+                        ))),
                         effects: vec![Effect::sacrifice_this()],
                     })),
                 ],
@@ -3573,8 +3585,8 @@ fn warriors_blades() -> CardDefinition {
                 StaticScope::Attached,
                 None,
                 vec![Modification::ModifyPt {
-                    power: LayerValue::Fixed(2),
-                    toughness: LayerValue::Fixed(1),
+                    power: EffectValue::Fixed(2),
+                    toughness: EffectValue::Fixed(1),
                 }],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -3684,7 +3696,7 @@ fn gideons_memorial() -> CardDefinition {
                 StaticScope::YouControl(CardPredicate { token: Some(true), ..CardPredicate::creature() }),
                 None,
                 vec![
-                    Modification::ModifyPt { power: LayerValue::Fixed(1), toughness: LayerValue::Fixed(0) },
+                    Modification::ModifyPt { power: EffectValue::Fixed(1), toughness: EffectValue::Fixed(0) },
                     Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
                 ],
             )],
@@ -3803,7 +3815,15 @@ fn proft_sinister_mastermind() -> CardDefinition {
             statics: vec![StaticAbility::Prohibit {
                 who: Actor::You,
                 what: ProhibitedAction::CastSource,
-                condition: Condition::not(Condition::GraveyardAtLeast { count: 7, predicate: CardPredicate::default() }),
+                condition: Condition::not(Condition::at_least(
+                    ObjectSelector::zone_matching(
+                        ZoneType::Graveyard,
+                        Actor::You,
+                        CardPredicate::default(),
+                    )
+                    .count(),
+                    7,
+                )),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
@@ -3967,7 +3987,15 @@ fn null_summoner() -> CardDefinition {
                     predicate: CardPredicate::nonland(),
                     up_to: false,
                     grant: LinkedGrant::AnyMana {
-                        condition: Box::new(Condition::GraveyardAtLeast { count: 7, predicate: CardPredicate::default() }),
+                        condition: Box::new(Condition::at_least(
+                            ObjectSelector::zone_matching(
+                                ZoneType::Graveyard,
+                                Actor::You,
+                                CardPredicate::default(),
+                            )
+                            .count(),
+                            7,
+                        )),
                     },
                 }],
             }],
@@ -4663,10 +4691,15 @@ fn loot_the_anomaly() -> CardDefinition {
                 condition: None,
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                condition: Some(Condition::GraveyardAtLeast {
-                    count: 7,
-                    predicate: CardPredicate::default(),
-                }),
+                condition: Some(Condition::at_least(
+                    ObjectSelector::zone_matching(
+                        ZoneType::Graveyard,
+                        Actor::You,
+                        CardPredicate::default(),
+                    )
+                    .count(),
+                    7,
+                )),
                 sacrifice: Some(SacrificeCost {
                     count: 1, another: true, or_mana: None,
                     predicate: CardPredicate::creature_or_planeswalker(),
@@ -4703,18 +4736,14 @@ fn dark_matter_manipulator() -> CardDefinition {
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
-                    power: LayerValue::Scaled {
-                        factor: 2,
-                        divisor: None,
-                        value: Box::new(LayerValue::Scaled {
-                            factor: 1,
-                            divisor: std::num::NonZeroU16::new(7),
-                            value: Box::new(LayerValue::count(LayerCount::Graveyard {
-                                who: Actor::You,
-                                predicate: CardPredicate::default(),
-                            })),
-                        }),
-                    },
+                    power: ObjectSelector::zone_matching(
+                        ZoneType::Graveyard,
+                        Actor::You,
+                        CardPredicate::default(),
+                    )
+                    .count()
+                    .div_down(7)
+                    .times(2),
                     toughness: 0.into(),
                 }],
             })],
@@ -4746,10 +4775,10 @@ fn fblthp_knows_the_way() -> CardDefinition {
                 condition: None,
                 characteristic_defining: true,
                 modifications: vec![Modification::SetBasePt {
-                    power: Some(LayerValue::count(LayerCount::Distinct {
-                        predicate: CardPredicate::card_type(CardType::Land),
-                        property: ObjectProperty::BasicLandTypes,
-                    })),
+                    power: Some(
+                        ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                            .property(ObjectProperty::BasicLandTypes, Aggregate::Distinct),
+                    ),
                     toughness: None,
                 }],
             })],
@@ -5267,7 +5296,11 @@ fn ghalta_the_unstoppable() -> CardDefinition {
             text_box: text_box.into(),
             keywords: Keywords::of(&[Keyword::Trample]),
             statics: vec![
-                StaticAbility::CostsLessByGreatestPower(CardPredicate::creature()),
+                StaticAbility::costs_less(
+                    ObjectSelector::each_you_control(CardPredicate::creature())
+                        .property(ObjectProperty::Power, Aggregate::Max)
+                        .non_negative(),
+                ),
                 StaticAbility::KeywordGrant(StaticKeywordGrant {
                     scope: StaticScope::OtherYouControl(CardPredicate::creature()),
                     keywords: Keywords::of(&[Keyword::Trample]),
@@ -5452,10 +5485,15 @@ fn eye_of_jace() -> CardDefinition {
                 effects: vec![
                     Effect::Surveil { count: 1 },
                     Effect::If {
-                        condition: Condition::GraveyardAtLeast {
-                            count: 7,
-                            predicate: CardPredicate::default(),
-                        },
+                        condition: Condition::at_least(
+                            ObjectSelector::zone_matching(
+                                ZoneType::Graveyard,
+                                Actor::You,
+                                CardPredicate::default(),
+                            )
+                            .count(),
+                            7,
+                        ),
                         then: vec![
                             Effect::sacrifice_this(),
                             Effect::DealDamageToPlayer {

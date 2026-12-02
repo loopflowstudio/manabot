@@ -1,4 +1,5 @@
 //! Zendikar.
+use managym_state::ability::{Aggregate, ObjectProperty, PlayerQuantity};
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
@@ -126,10 +127,11 @@ fn beastmaster_ascension() -> CardDefinition {
             }],
             statics: vec![StaticAbility::continuous(
                 StaticScope::YouControl(CardPredicate::creature()),
-                Some(Condition::SourceCountersAtLeast {
-                    kind: CounterKind::Quest,
-                    count: 7,
-                }),
+                Some(Condition::at_least(
+                    ObjectSelector::This
+                        .property(ObjectProperty::Counters(CounterKind::Quest), Aggregate::Sum),
+                    7,
+                )),
                 vec![Modification::pump(5, 5)],
             )],
             text_box: text_box.into(),
@@ -156,7 +158,13 @@ fn bloodchief_ascension() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![
                 Ability::Triggered {
-                    intervening_if: Some(Condition::OpponentLostLifeThisTurnAtLeast { amount: 2 }),
+                    intervening_if: Some(Condition::at_least(
+                        EffectValue::player(
+                            PlayerSelector::EachOpponent,
+                            PlayerQuantity::LifeLostThisTurn,
+                        ),
+                        2,
+                    )),
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
                     effects: vec![may(vec![Effect::put_counters(
                         ObjectSelector::This,
@@ -165,10 +173,11 @@ fn bloodchief_ascension() -> CardDefinition {
                     )])],
                 },
                 Ability::Triggered {
-                    intervening_if: Some(Condition::SourceCountersAtLeast {
-                        kind: CounterKind::Quest,
-                        count: 3,
-                    }),
+                    intervening_if: Some(Condition::at_least(
+                        ObjectSelector::This
+                            .property(ObjectProperty::Counters(CounterKind::Quest), Aggregate::Sum),
+                        3,
+                    )),
                     condition: TriggerCondition::PutIntoGraveyard {
                         whose: Actor::Opponent,
                         predicate: CardPredicate::default(),
@@ -203,11 +212,10 @@ fn valakut_the_molten_pinnacle() -> CardDefinition {
             }],
             abilities: vec![Ability::Triggered {
                 // The entering Mountain and at least five others.
-                intervening_if: Some(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 6,
-                    predicate: CardPredicate::subtype("Mountain"),
-                }),
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Mountain")).count(),
+                    6,
+                )),
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::another_you_control(CardPredicate::subtype(
                         "Mountain",

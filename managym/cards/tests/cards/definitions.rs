@@ -8,6 +8,7 @@
 //! overwrite), never a scoped static's
 //! condition or an `ActiveIf`.
 
+use managym::state::ability::{Aggregate, ObjectProperty, ObjectSelector};
 use managym::state::{
     ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep},
     card::{CardType, PrintedCharacteristics, StaticAbility, StaticScope, StaticTypeGrant},
@@ -206,10 +207,10 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
     };
     assert_eq!(misplaced_resolution_conditions(&source_active).len(), 1);
 
-    let fire = Condition::SourceCountersAtLeast {
-        kind: CounterKind::Fire,
-        count: 3,
-    };
+    let fire = Condition::at_least(
+        ObjectSelector::This.property(ObjectProperty::Counters(CounterKind::Fire), Aggregate::Sum),
+        3,
+    );
     let source_type_grant = PrintedCharacteristics {
         name: "Witness".into(),
         statics: vec![StaticAbility::TypeGrant(StaticTypeGrant {

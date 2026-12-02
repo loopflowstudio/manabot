@@ -230,22 +230,19 @@ fn land(board: &Board<'_>, available: &Mana) -> Option<usize> {
                 p.printed.replacement_effects.iter().any(|r| match r {
                     ReplacementEffect::EntersTapped => true,
                     ReplacementEffect::EntersTappedUnless(
-                        crate::state::card::EntryUnless::Condition(
-                            crate::state::ability::Condition::ControlsAtLeast {
-                                count,
-                                predicate: rule,
-                                distinct_names: false,
-                            },
-                        ),
-                    ) => {
-                        board
-                            .permanents(true)
-                            .iter()
-                            .filter(|p| predicate(p, rule))
-                            .take(*count)
-                            .count()
-                            < *count
-                    }
+                        crate::state::card::EntryUnless::Condition(condition),
+                    ) => condition
+                        .control_count_threshold()
+                        .is_some_and(|(rule, count)| {
+                            let count = count.max(0) as usize;
+                            board
+                                .permanents(true)
+                                .iter()
+                                .filter(|p| predicate(p, rule))
+                                .take(count)
+                                .count()
+                                < count
+                        }),
                     _ => false,
                 })
             });
