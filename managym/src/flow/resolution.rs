@@ -2330,7 +2330,7 @@ impl Game {
                     .zone_objects(ZoneType::Graveyard, player)
                     .to_vec();
                 for object_id in graveyard {
-                    self.move_object(object_id, ZoneType::Library);
+                    self.move_object_with_entry(object_id, ZoneType::Library, ZoneEntry::default());
                 }
                 self.shuffle_library(player);
                 None

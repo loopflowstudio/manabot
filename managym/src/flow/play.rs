@@ -830,7 +830,7 @@ impl Game {
                 },
             )],
         ));
-        frame.completion = FrameCompletion::Continue;
+        frame.completion = FrameCompletion::PlayLand;
         self.run_frame(frame);
         Ok(())
     }
@@ -1021,14 +1021,14 @@ impl Game {
                 values.retain(|x| usize::from(*x) <= legal);
             }
         }
-        self.with_layer_board(|board| {
-            let prohibitions = &board.play_rules[player.0].cast_prohibitions;
-            if !prohibitions.is_empty() {
-                values.retain(|&x| {
-                    !CastChoices { x, ..cast }.prohibited_by(self, object, prohibitions)
-                });
-            }
-        });
+        // An owned board handle lets each prohibition read its source's
+        // layered characteristics while matching.
+        let board = self.layer_board();
+        let prohibitions = &board.play_rules[player.0].cast_prohibitions;
+        if !prohibitions.is_empty() {
+            values
+                .retain(|&x| !CastChoices { x, ..cast }.prohibited_by(self, object, prohibitions));
+        }
         values
     }
 
@@ -1837,6 +1837,7 @@ impl Game {
             targets: targets.clone(),
         });
         self.emit_permanents_targeted(&targets, Target::StackSpell(object), player);
+        self.end_library_top_announcement();
     }
 
     /// Ward (CR 702.21) — each targeted permanent sees, once, the spell or

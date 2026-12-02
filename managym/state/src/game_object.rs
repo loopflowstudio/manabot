@@ -49,7 +49,7 @@ impl ObjectId {
         self.slot as usize
     }
 
-    /// How many zone changes preceded this appearance in its slot.
+    /// The generation of this appearance within its slot.
     #[inline]
     pub fn generation(self) -> u32 {
         self.generation
@@ -119,6 +119,12 @@ impl<T: ExactIds> ExactIds for [T] {
 impl<T: ExactIds> ExactIds for Vec<T> {
     fn serialize_exact<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.as_slice().serialize_exact(serializer)
+    }
+}
+
+impl<T: ExactIds + Ord> ExactIds for std::collections::BTreeSet<T> {
+    fn serialize_exact<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.iter().map(Exact))
     }
 }
 
@@ -529,7 +535,7 @@ impl ObjectVec<Object> {
         self.get(object.slot()).map(Object::retained_base)
     }
 
-    /// Viewer identity and ownership are stable across appearances.
+    /// Current viewer identity, ownership and kind of this storage slot.
     pub fn provenance(&self, object: ObjectId) -> Option<(PublicId, PlayerId, ObjectKind)> {
         self.get(object.slot())
             .map(|row| (row.id, row.owner, row.kind()))

@@ -106,7 +106,7 @@ fn foundations_grant_unflinching_courage() {
 fn cr_601_3e_melek_and_garruks_horde_adventure_faces() {
     use crate::support::{
         game::pin_top,
-        inspect::has_action,
+        inspect::{has_action, library_top, top_spell},
         play::{choose, spend_colorless},
     };
     use managym::{
@@ -164,8 +164,170 @@ fn cr_601_3e_melek_and_garruks_horde_adventure_faces() {
             assert!(s.choose_target(Target::Permanent(big)));
             spend_colorless(&mut s);
             assert_eq!(s.game().state.stack_objects.len(), 2, "Melek also triggers");
+        } else if s.game().state.stack_objects.is_empty() {
+            pay_rest(&mut s);
         }
+        let spell = top_spell(&s);
+        assert_eq!(spell.cast_from, ZoneType::Library);
+        assert_eq!(spell.profile, allowed);
+        assert_eq!(spell.object.slot(), tops[0].slot());
+        assert_eq!(
+            s.game().state[spell.object].name,
+            if allowed == SpellProfile::Adventure {
+                "Chop Down"
+            } else {
+                "Giant Killer"
+            },
+        );
+        assert_eq!(library_top(&s, 0), tops[1]);
+        let obs = Observation::for_player(s.game(), PlayerId(1));
+        assert_eq!(
+            obs.opponent_cards
+                .iter()
+                .filter(|card| card.zone == ZoneType::Library)
+                .map(|card| card.characteristics.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Bear Cub"],
+        );
     }
+}
+
+#[test]
+fn cr_401_6_melek_renews_a_reexposed_library_top() {
+    use crate::support::{
+        game::{move_card, pin_top},
+        inspect::{has_action, library_top},
+    };
+    use managym::{agent::observation::Observation, state::game_object::PlayerId};
+
+    let mut s = five_color_setup(&["Melek, Izzet Paragon", "Garruk's Horde", "Lightning Bolt"]);
+    let melek = s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
+    let melek = card_of(&s, melek);
+    let horde = s.force_permanent_on_battlefield(0, "Garruk's Horde");
+    let horde = card_of(&s, horde);
+    let [top] = pin_top(&mut s, &["Lightning Bolt"]).try_into().unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let view = |s: &crate::support::game::Scenario| Observation::for_player(s.game(), PlayerId(1));
+    let shown_id = |obs: Observation| {
+        obs.opponent_cards
+            .into_iter()
+            .find(|card| card.zone == ZoneType::Library)
+            .map(|card| card.id)
+    };
+    let public_id = shown_id(view(&s)).expect("continuously revealed top");
+    let definition = s.game().state[top].definition_id.0;
+    let physical = s.game().state.card_of(top).unwrap();
+
+    move_card(&mut s, horde, ZoneType::Hand);
+    assert_eq!(library_top(&s, 0), top);
+    assert_eq!(shown_id(view(&s)), Some(public_id));
+
+    let melek = move_card(&mut s, melek, ZoneType::Hand);
+    let concealed = view(&s);
+    assert_eq!(concealed.opponent.known_library.get(&0), Some(&definition));
+    assert_eq!(shown_id(concealed), None);
+
+    // Both the live game and an exact fork must renew the same appearance,
+    // including when no decision was published during the concealed interval.
+    let mut fork = s.clone();
+    let reveal = |s: &mut crate::support::game::Scenario| {
+        move_card(s, melek, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let renewed = library_top(s, 0);
+        let id = shown_id(view(s)).expect("revealed again");
+        assert_ne!(id, public_id);
+        assert_eq!(s.game().state.object_of(physical), renewed);
+        assert_eq!(renewed.slot(), top.slot());
+        assert_eq!(renewed.generation(), top.generation() + 1);
+        assert!(s.game().state.object(top).is_err());
+        assert!(has_action(
+            s,
+            |action| matches!(action, Action::CastSpell { object, .. } if *object == renewed)
+        ));
+        assert!(!has_action(
+            s,
+            |action| matches!(action, Action::CastSpell { object, .. } if *object == top)
+        ));
+        let mut hypothesis = s.game().clone();
+        hypothesis.determinize(PlayerId(1), 987).unwrap();
+        assert_eq!(
+            hypothesis.state.zones.top(ZoneType::Library, PlayerId(0)),
+            Some(renewed)
+        );
+        (renewed, id)
+    };
+    assert_eq!(reveal(&mut s), reveal(&mut fork));
+}
+
+#[test]
+fn cr_401_5_controller_only_look_keeps_the_library_top_private() {
+    use crate::support::game::pin_top;
+    use managym::{agent::observation::Observation, state::game_object::PlayerId};
+
+    let mut s = five_color_setup(&["Vizier of the Menagerie", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Vizier of the Menagerie");
+    let [top] = pin_top(&mut s, &["Bear Cub"]).try_into().unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let own = Observation::for_player(s.game(), PlayerId(0));
+    let other = Observation::for_player(s.game(), PlayerId(1));
+    assert!(own.agent_cards.iter().any(|card| {
+        card.zone == ZoneType::Library && card.id == s.game().state[top].id.0 as i32
+    }));
+    assert!(!other
+        .opponent_cards
+        .iter()
+        .any(|card| card.zone == ZoneType::Library));
+    assert!(other.opponent.known_library.is_empty());
+}
+
+#[test]
+fn cr_401_5_melek_hides_a_new_top_until_mana_activation_finishes() {
+    use crate::support::{game::pin_top, inspect::library_top, play::choose};
+    use managym::{
+        agent::observation::Observation,
+        state::{
+            ability::{Effect, EffectValue},
+            card::ActivatedAbilityDefinition,
+            game_object::PlayerId,
+        },
+    };
+
+    let mut s = five_color_setup(&["Melek, Izzet Paragon", "Darksteel Colossus", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
+    let colossus = s.force_permanent_on_battlefield(0, "Darksteel Colossus");
+    let object = card_of(&s, colossus);
+    // The printed replacement shuffles the source into the library as the
+    // sacrifice cost is paid, before the activating player names a color.
+    s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        sacrifice_source: true,
+        effects: vec![Effect::AddOneColorManaValue {
+            amount: EffectValue::Fixed(1),
+            chosen_color: false,
+            creature_purposes: Vec::new(),
+        }],
+        ..Default::default()
+    }];
+    let [old_top] = pin_top(&mut s, &["Bear Cub"]).try_into().unwrap();
+    s.allow_priority_floats();
+    choose(
+        &mut s,
+        |action| matches!(action, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == colossus),
+    );
+    let new_top = library_top(&s, 0);
+    assert_ne!(new_top, old_top);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let view = Observation::for_player(s.game(), viewer);
+        assert!(view
+            .agent_cards
+            .iter()
+            .chain(&view.opponent_cards)
+            .all(|card| card.zone != ZoneType::Library));
+    }
+    choose(&mut s, |action| matches!(action, Action::ChooseMode { .. }));
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    assert!(opponent.opponent_cards.iter().any(|card| {
+        card.zone == ZoneType::Library && card.id == s.game().state[new_top].id.0 as i32
+    }));
 }
 
 #[test]
@@ -174,24 +336,31 @@ fn melek_reveals_each_card_drawn_between_decisions() {
     use managym::{agent::observation::Observation, state::game_object::PlayerId};
 
     for revealed in [false, true] {
-        let mut s = five_color_setup(&["Melek, Izzet Paragon", "Bear Cub", "Hill Giant"]);
+        let mut s = five_color_setup(&["Melek, Izzet Paragon", "Bear Cub"]);
         if revealed {
             s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
         }
-        let cards = pin_top(&mut s, &["Bear Cub", "Hill Giant"]);
-        let definitions: Vec<_> = cards
-            .iter()
-            .map(|&card| s.game().state[card].definition_id.0)
-            .collect();
+        let [first, second, third] = pin_top(&mut s, &["Bear Cub", "Bear Cub", "Bear Cub"])
+            .try_into()
+            .unwrap();
+        assert_ne!(s.game().state[first].id, s.game().state[second].id);
+        let definition = s.game().state[first].definition_id.0;
+        let next_id = s.game().state[third].id.0 as i32;
         s.game_mut().scenario_refresh_priority().unwrap();
         s.game_mut().draw_cards(PlayerId(0), 2);
 
         let observation = Observation::for_player(s.game(), PlayerId(1));
-        for definition in definitions {
-            assert_eq!(
-                observation.opponent.known_hand.get(&definition).copied(),
-                revealed.then_some(1)
-            );
-        }
+        assert_eq!(
+            observation.opponent.known_hand.get(&definition).copied(),
+            revealed.then_some(2),
+        );
+        assert_eq!(
+            observation
+                .opponent_cards
+                .iter()
+                .find(|card| card.zone == ZoneType::Library)
+                .map(|card| card.id),
+            revealed.then_some(next_id),
+        );
     }
 }

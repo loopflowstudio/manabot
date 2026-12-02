@@ -190,6 +190,7 @@ impl Game {
             let mut rng = ChaCha8Rng::seed_from_u64(mix_seed(sample_seed, 241));
             if self.rebind_commitments(commitments, &mut rng) {
                 self.refresh_sampled_library_knowledge(perspective);
+                self.refresh_visible_library_tops();
                 self.assert_library_knowledge();
                 self.refresh_sampled_decision(perspective);
                 return Ok(());

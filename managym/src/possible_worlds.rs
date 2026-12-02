@@ -690,6 +690,7 @@ impl HiddenHandConstraints {
         }
 
         branch.refresh_sampled_library_knowledge(self.viewer);
+        branch.refresh_visible_library_tops();
         branch.assert_library_knowledge();
 
         // Fail closed: the realized hand name-multiset must equal the world.

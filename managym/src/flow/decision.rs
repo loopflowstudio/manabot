@@ -100,6 +100,8 @@ pub enum FrameCompletion {
     TurnFaceUp(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
     /// A turn action or rule batch returns to the existing tick/priority state.
     Continue,
+    /// A land play finishes after its entry choices and move commit (CR 116.2a).
+    PlayLand,
     StateBased {
         next: Box<FrameCompletion>,
     },
@@ -1201,6 +1203,7 @@ impl SuspendedResolution {
                 | FrameCompletion::EndTurn
                 | FrameCompletion::Priority
                 | FrameCompletion::TurnFaceUp(_)
+                | FrameCompletion::PlayLand
                 | FrameCompletion::Continue
                 | FrameCompletion::Spell { .. } => {}
             }
@@ -1568,6 +1571,7 @@ impl Game {
     pub(crate) fn run_payment_frame(&mut self, mut frame: EffectFrame) -> Result<(), AgentError> {
         while !self.is_game_over() {
             self.refresh_control();
+            self.refresh_visible_library_tops();
             if let Some(mut batch) = frame.batch.take() {
                 let actor = batch.binding.actor().unwrap_or(frame.controller);
                 match self.advance_event_batch(&mut batch, Some(actor)) {
@@ -1581,6 +1585,7 @@ impl Game {
                     }
                     BatchProgress::Complete { results, followups } => {
                         self.bind_event_results(&mut frame, &batch, &results);
+                        self.refresh_visible_library_tops();
                         // Cards returning as a linked exile ends are the
                         // instruction's next simultaneous event; its bound
                         // results are already its own.
@@ -1752,6 +1757,10 @@ impl Game {
                         return Ok(());
                     }
                     FrameCompletion::Continue => return Ok(()),
+                    FrameCompletion::PlayLand => {
+                        self.end_library_top_announcement();
+                        return Ok(());
+                    }
                     FrameCompletion::Spell { object, attach_to } => {
                         // A spell that exiled itself ("Exile Avatar's Wrath")
                         // has already left the stack (CR 608.2n); the entry
@@ -4403,7 +4412,9 @@ impl Game {
         objects.retain(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile));
         objects.shuffle(self.state.rng_mut());
         for object in objects {
-            let object = self.move_object(object, ZoneType::Library);
+            // The top insertion is temporary, so expose only the final order.
+            let object =
+                self.move_object_with_entry(object, ZoneType::Library, ZoneEntry::default());
             self.put_on_bottom_of_library(object);
         }
     }

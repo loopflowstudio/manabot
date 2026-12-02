@@ -147,6 +147,8 @@ impl Game {
                 disclosure,
                 zones,
                 library_order_pins: Default::default(),
+                library_top_exposure: None,
+                library_top_announcement: None,
                 turn: TurnState::new(PlayerId(0)),
                 priority: PriorityState::default(),
                 stack_objects: Vec::new(),

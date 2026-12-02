@@ -34,7 +34,7 @@ use crate::{
             CardId, CardVec, IdGenerator, ObjectId, ObjectLkiLog, ObjectLookupError, ObjectVec,
             PermanentId, PermanentVec, PlayerId, Target,
         },
-        knowledge::LibraryKnowledge,
+        knowledge::{LibraryKnowledge, LibraryTopExposure},
         mana::ManaPool,
         permanent::{CounterKind, Permanent, SpellEntry},
         stack_object::{SpellLki, StackObject},
@@ -117,6 +117,10 @@ pub struct GameState {
     /// Physical appearances whose library rank was observed or chosen since the
     /// last rules shuffle. Private branch sampling reads these, rules play does not.
     pub(crate) library_order_pins: Box<[BTreeSet<ObjectId>; 2]>,
+    pub(crate) library_top_exposure: Option<Box<[LibraryTopExposure; 2]>>,
+    /// Tops still unchanged since casting, activation, or a special action
+    /// began. A new top stays hidden until the action finishes (CR 401.5).
+    pub(crate) library_top_announcement: Option<Box<[Option<ObjectId>; 2]>>,
     pub turn: TurnState,
     pub priority: PriorityState,
     pub stack_objects: Vec<StackObject>,
@@ -740,6 +744,33 @@ impl TrackedState {
         &mut self.state.library_order_pins[owner.0]
     }
 
+    pub(super) fn library_top_exposure_mut(&mut self) -> &mut Option<Box<[LibraryTopExposure; 2]>> {
+        &mut self.state.library_top_exposure
+    }
+
+    pub(super) fn forget_library_appearance(&mut self, owner: PlayerId, object: ObjectId) {
+        if let Some(exposure) = &mut self.state.library_top_exposure {
+            let exposure = &mut exposure[owner.0];
+            exposure.revealed.remove(&object);
+            if exposure.current == Some(object) {
+                exposure.current = None;
+            }
+        }
+    }
+
+    pub(super) fn library_top_announcement_mut(
+        &mut self,
+    ) -> &mut Option<Box<[Option<ObjectId>; 2]>> {
+        &mut self.state.library_top_announcement
+    }
+
+    pub(super) fn renew_library_top(&mut self, owner: PlayerId, object: ObjectId) -> ObjectId {
+        let renewed = self.state.zones.renew_library_top(owner, object);
+        self.state.library_order_pins[owner.0].remove(&object);
+        self.state.objects[object.slot()].id = self.state.id_gen.next_id();
+        renewed
+    }
+
     pub(crate) fn priority_mut(&mut self) -> &mut PriorityState {
         &mut self.state.priority
     }
@@ -1061,6 +1092,9 @@ impl TrackedState {
         entry_copy: bool,
     ) -> ObjectId {
         let from_zone = self.state.zones.zone_of(object);
+        if from_zone == Some(ZoneType::Library) {
+            self.forget_library_appearance(self.state.objects[object.slot()].owner, object);
+        }
         if to_zone == ZoneType::Hand || from_zone == Some(ZoneType::Hand) {
             self.revisions.hand += 1;
         }

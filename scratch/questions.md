@@ -151,3 +151,9 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
 - Crew/saddle: native finish action once the threshold is met, beside further legal taps (review Q1 → a).
 - Archive: one verified upcast for the full stacked-base v11 schema with documented defaults (Q2 → a).
 - Copy for each target: collect the copy controller's order in the resolving frame, then publish (Q3 → a).
+
+- The sync through `186c0f405f` keeps MTG-589's plan, report, review and
+  tour. MTG-588's review and plan remain at
+  `186c0f405f:scratch/concept-review.page.html` and
+  `186c0f405f:scratch/plan.md`. The merged statics keep both the hand
+  visibility rule and the library-top access check.
