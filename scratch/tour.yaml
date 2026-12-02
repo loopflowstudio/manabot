@@ -1,7 +1,9 @@
-at: 4778c6c1d7d184c03a7b1d4c1a570bb2de90455e
+at: fe7775796b346095dcefeb84779510961344bd2e
 first:
   - path: scratch/plan.md
     why: Card coverage, review findings and measured payment costs
+  - path: managym/README.md
+    why: Payment queries and their cached first witnesses
   - path: managym/state/src/ability.rs
     why: Daybound/nightbound, DayNightChanges trigger, new conditions
   - path: managym/state/src/card.rs
@@ -16,7 +18,9 @@ first:
   - path: managym/src/flow/payment.rs
     why: Graveyard-exile cost for Kessig Wolfrider
   - path: managym/src/flow/mana.rs
-    why: Mana eligibility and candidate storage for graveyard costs
+    why: Shared payment model and per-card exile reservations
+  - path: managym/src/flow/mana/tests.rs
+    why: Ordered witnesses for every reserved card
   - path: managym/src/flow/mana/tests/manual_payment.rs
     why: Payability with zero, insufficient and reserved graveyard cards
   - path: managym/src/flow/resolution.rs

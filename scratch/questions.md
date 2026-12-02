@@ -216,3 +216,10 @@
 - Used the synced checkout (`ea3efa796`) for the before arm. The sync brought
   in rules changes after the profile, so the paired measurements use the same
   engine and catalog apart from the payment-source edit.
+
+## Wolfrider payment measurements
+
+I counted model constructions in the existing benchmark-only payment metrics.
+For the short first-exile step, I used the median of three instruction counts
+around the operation, following the earlier profile. Whole-process counts also
+include catalog startup, fixture traversal and output.

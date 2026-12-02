@@ -463,17 +463,7 @@ command and the two-state bounded search reproduced their respective digests
 
 1. **Built (`b26bb0d40`).** Fixed taps and activated mana abilities share one eligibility check per permanent. Curated steps retired 1.70% fewer instructions and search 2.86% fewer.
 2. **Built (`4778c6c1d`).** Only a positive exile cost stores candidates. Blossom-Clad activation saved 7/15/31 allocations at 4/8/16 producers.
-3. **Share Wolfrider's payment model within one offer.** One enumeration
-   has one payer, graveyard order, pool and unmodified source list. Build
-   those once. Delete the model rebuild and full filtered copy of the
-   candidate list for each card, representing that candidate's reservation
-   separately while proving the remaining cost. Keep the individual
-   identity and ordering of each legal pick. The coupled path must still
-   see the chosen exile before pricing mana. Check fewer than 7/15/31 model
-   constructions on the first-exile step, lower instructions at 8 and 16,
-   and the ordered witnesses, N/N−1/N−2 choices and first-exile search
-   scores. Run the Wolfrider simultaneous-exile and coupled-board
-   graveyard-payment tests.
+3. **Built (`fe7775796`).** Each Wolfrider exile offer shares one payment model and ordered candidate list. The first pick built 2 models at all three sizes and retired 16.9% and 23.8% fewer instructions at 8 and 16 cards.
 4. **Index self-transform listeners by the object that turned over.**
    Remove the scan and snapshot of every other Piper for each transformed
    permanent. Use the effective trigger index to select that object's self
@@ -543,6 +533,41 @@ was specific to the Blossom-Clad workload.
 Debug checks passed for nested graveyard costs, zero and insufficient
 exile costs, coupled payments, restricted mana funding a filter, cached
 payment witnesses and all three `bench_states` self-tests.
+
+#### Wolfrider exile offers · 2026-12-02
+
+Compared `91841cad6` with `fe7775796`. Taking the first card checks its
+legality and enumerates the next offer. The benchmark now counts model
+constructions. The earlier profile counted 7/15/31 at these sizes.
+
+| Graveyard cards | Models for first step | First-step allocations | First-step retired instructions | First-exile search retired instructions |
+|---:|---:|---:|---:|---:|
+| 4 | 7 → 2 | 235 → 211 | 193,380 → 174,778 | 13,590,309 → 13,037,507 |
+| 8 | 15 → 2 | 493 → 414 | 324,723 → 269,829 | 35,364,813 → 31,355,508 |
+| 16 | 31 → 2 | 1,030 → 824 | 674,097 → 513,991 | 116,440,397 → 92,922,634 |
+
+The instruction columns are medians of three samples from the same temporary
+`bench_states` driver linked against each release engine. It read macOS
+`ri_instructions` immediately around the operation. Both runs matched the
+`step:choice,search` digest
+`3551706344a4165a94d39d464e382ba1149bca24ab38a119b3b5ff7d84e561a2`.
+Whole-process instruction counts for those layers, including setup, rose
+10.47% at size 8 and fell 14.03% at size 16.
+
+The combined 45-row Wolfrider and Blossom-Clad allocation run retired
+1,018,907,051 → 949,152,637 instructions (−6.85%). Every previous work
+counter and payment-witness digest matched in every row. Both arms produced
+`b8f1395f36f09b3f0834e2897f16af313fdd98bef889464d2777901333eefab1`,
+covering ordered offers, states and search scores. Each size offered N, N−1
+and N−2 picks. The 512-game curated run retired 37,821,596,943 →
+37,801,922,307 instructions. Search-64 retired 667,787,544,716 →
+667,688,873,690. Both reproduced their digests, action counts, simulation
+counts and zero curated cap hits.
+
+Debug checks passed for the first witness with each card reserved, cached
+tap selections, nested graveyard payments, coupled affordability and mana
+output, and Wolfrider's three-card simultaneous exile. All three
+`bench_states` debug self-tests passed.
 
 ---
 
