@@ -168,11 +168,11 @@ it.
 - Etude report curves average runs within a job. For a per-seed readout,
   select that seed's fixed checkpoint seatings in its own panel and declare
   `Seating(seeds="one")`; otherwise other seeds can make the curve a gap.
-- Exploratory runs (calibration, throughput, capacity, pilots) need no
-  prediction, protocol or review; the report ends them. Findings (cited claims
-  about a method or playing strength) open their report with one committed
-  paragraph before scoring: question, numeric prediction, refuting result and
-  cost cap. When unsure, treat a run as exploratory.
+- Every experiment publishes its report in a PR for human review and lands
+  it on `main` through `deliver`. Exploratory runs need no prediction or
+  protocol. For a finding about a method or playing strength, commit the
+  report's opening paragraph before scoring. Give the question, numeric
+  prediction, refuting result and cost cap. When unsure, treat a run as exploratory.
 - The freeze is the commit and Etude run ID. Changes keeping the question
   (capacity, crash fix, device, retry) are dated lines in the report, never new
   protocol versions. Record the launcher's cost once; never reconstruct bills,
