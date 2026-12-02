@@ -126,6 +126,7 @@ def engine_tests(filterset: str, *, required_tests: tuple[str, ...] = ()) -> Rus
 VECTOR_SLOT_TESTS = (
     "agent::vector_env::tests::slot_load_adapters_preserve_write_and_result_order",
     "agent::vector_env::tests::fresh_setups_commit_only_after_admission_and_persist_on_the_slot",
+    "agent::vector_env::tests::slot_load_writer_failure_keeps_every_slot_available_for_retry",
 )
 VECTOR = engine_tests(
     "test(~agent::vector_env::tests::)",
@@ -187,6 +188,8 @@ def card_checks(
         is_set_source = (
             path.suffix == ".rs" and parts[:-1] == ("src",) and name in set_owners
         )
+        is_test_root = path.suffix == ".rs" and parts[:-1] == ("tests",)
+        is_set_registration = parts[:1] == ("sets",) and parts[2:] == ("src", "lib.rs")
         if is_card_test or is_set_source:
             if name in mounts:
                 for target in mounts[name]:
@@ -198,17 +201,17 @@ def card_checks(
                 notes.append(f"No card test target mounts {path}{expected}")
             else:
                 whole.add("catalog")
-        elif path.suffix == ".rs" and parts[:-1] == ("tests",):
+        elif is_test_root or is_set_registration:
             registration = True
-            if name in test_roots:
-                whole.add(name)
-                modules[name].update(test_roots[name])
+            target = name if is_test_root else parts[1]
+            if target in test_roots:
+                whole.add(target)
+                modules[target].update(test_roots[target])
+            elif is_set_registration:
+                whole.add("catalog")
         elif parts[:1] == ("sets",) and len(parts) >= 3:
             target = parts[1]
-            registration |= parts[2:] == ("src", "lib.rs")
-            whole.add(
-                target if (cards / "tests" / f"{target}.rs").is_file() else "catalog"
-            )
+            whole.add(target if target in test_roots else "catalog")
         else:
             registration |= parts == ("src", "lib.rs")
             whole.add("catalog")
@@ -550,11 +553,16 @@ def main() -> int:
                         "cargo_build_jobs": 2,
                         "build_extension": plan.extension_command(),
                         "rust": [
-                            check.command(action)
+                            {
+                                "commands": (
+                                    [check.command("list"), check.command()]
+                                    if check.needs_inventory
+                                    else [check.command()]
+                                ),
+                                "required_tests": check.required_tests,
+                                "required_modules": check.required_modules,
+                            }
                             for check in plan.rust
-                            for action in (
-                                ("list", "run") if check.needs_inventory else ("run",)
-                            )
                         ],
                         "python": plan.python_command() if plan.python else None,
                     },

@@ -152,14 +152,15 @@ unstaged and non-ignored untracked files.
 
 Card set files and their behavior tests select the mounted module in the card
 test target. An edited test root or set registration selects the owning binary
-and requires the exact catalog registration check. An edited test root also
-requires a runnable test in every module it mounts. The verifier takes the
-module name from the filename stem in each `#[path = "cards/<set>.rs"]` line.
+and requires the exact catalog registration check plus a runnable test in
+every module the root mounts. The verifier takes the module name from the
+filename stem in each `#[path = "cards/<set>.rs"]` line. The JSON preview groups
+each Rust check's commands with its required tests and modules.
 An unmounted card test selects the registration check and prints the missing
 mount. Card-only plans run Rust checks.
 [Card test roots](../managym/cards/tests/cards/README.md#test-roots)
 
-Vector changes select the vector test module, including both required slot-load
+Vector changes select the vector test module, including the required slot-load
 regressions, and Python snapshot and capacity tests. Lockfiles, shared types and
 paths outside the focused mappings add representative rules, conformance and
 Python checks. The full suites run at the CI gate.

@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 from types import SimpleNamespace
 from zipfile import ZipFile
 
@@ -114,6 +115,7 @@ def test_extension_build_follows_python_selection(
 CARD_SOURCE = "managym/cards/src/lea.rs"
 CARD_TEST = "managym/cards/tests/cards/lea.rs"
 CARD_TARGET = "managym/cards/tests/h_l.rs"
+SET_REGISTRATION = "managym/cards/sets/h_l/src/lib.rs"
 CATALOG_GUARD = verify_plan.RustCheck(
     "managym-cards",
     ("--test", "catalog"),
@@ -155,7 +157,7 @@ def test_card_edits_run_the_mounted_target(
     (
         (CARD_TARGET,),
         (CARD_SOURCE, CARD_TEST, CARD_TARGET),
-        ("managym/cards/sets/h_l/src/lib.rs",),
+        (SET_REGISTRATION,),
     ),
 )
 def test_card_mount_owners_run_their_binary_and_registration_guard(
@@ -169,8 +171,46 @@ def test_card_mount_owners_run_their_binary_and_registration_guard(
     assert guard == CATALOG_GUARD
     assert target.target == ("--test", "h_l")
     assert target.filterset == "binary(=h_l)"
-    assert ("lea" in target.required_modules) == (CARD_TARGET in paths)
+    assert {"ice", "lea"} <= set(target.required_modules)
     assert plan.wider == plan.notes == plan.python == ()
+
+
+def test_plan_preview_shows_commands_and_rust_requirements(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = checkout / CARD_TARGET
+    target.parent.mkdir(parents=True)
+    target.write_text('#[path = "cards/lea.rs"]\nmod lea;\n')
+    rules = checkout / "managym/tests/rules_tests.rs"
+    rules.parent.mkdir(parents=True)
+    rules.touch()
+    monkeypatch.setattr(
+        verify_plan, "__file__", str(checkout / "scripts/verify_plan.py")
+    )
+    monkeypatch.setattr(sys, "argv", ["verify_plan.py", "plan", "--base", "HEAD"])
+
+    assert verify_plan.main() == 0
+    preview = json.loads(capsys.readouterr().out)
+    rules_check, guard, card = verify_plan.build_plan(
+        checkout, (CARD_TARGET, str(rules.relative_to(checkout)))
+    ).rust
+    assert preview["rust"] == [
+        {
+            "commands": [list(rules_check.command())],
+            "required_tests": [],
+            "required_modules": [],
+        },
+        {
+            "commands": [list(guard.command("list")), list(guard.command())],
+            "required_tests": [verify_plan.CARD_REGISTRATION],
+            "required_modules": [],
+        },
+        {
+            "commands": [list(card.command("list")), list(card.command())],
+            "required_tests": [],
+            "required_modules": ["lea"],
+        },
+    ]
 
 
 def test_removing_a_card_mount_checks_registration_without_editing_the_module(
@@ -326,8 +366,8 @@ def test_required_rust_tests_are_checked_in_the_selected_inventory(
         if check.package == "managym-engine" and check.target == ("--lib",)
     )
     plan = verify_plan.VerificationPlan(paths, (), (slots,), ())
-    first, second = verify_plan.VECTOR_SLOT_TESTS
-    selected = [first] if missing_slot else [first, second]
+    selected = list(verify_plan.VECTOR_SLOT_TESTS)
+    missing = selected.pop() if missing_slot else None
     selected.append("agent::vector_env::tests::another_vector_test")
     commands: list[tuple[str, ...]] = []
 
@@ -359,7 +399,7 @@ def test_required_rust_tests_are_checked_in_the_selected_inventory(
     monkeypatch.setattr(subprocess, "check_output", list_tests)
     monkeypatch.setattr(subprocess, "run", run_tests)
     if missing_slot:
-        with pytest.raises(ValueError, match=f"Missing exact Rust tests.*{second}"):
+        with pytest.raises(ValueError, match=f"Missing exact Rust tests.*{missing}"):
             verify_plan.execute_plan(tmp_path, plan, {})
         assert commands == [slots.command("list")]
     else:
@@ -368,7 +408,14 @@ def test_required_rust_tests_are_checked_in_the_selected_inventory(
 
 
 @pytest.mark.parametrize(
-    "edit", ("shared_filter", "cfg_before_path", "cfg_after_path", "comment_before_cfg")
+    "edit",
+    (
+        "shared_filter",
+        "cfg_before_path",
+        "cfg_after_path",
+        "comment_before_cfg",
+        "registration_only",
+    ),
 )
 def test_each_affected_card_module_must_have_a_runnable_test(
     checkout: Path, monkeypatch: pytest.MonkeyPatch, edit: str
@@ -379,7 +426,14 @@ def test_each_affected_card_module_must_have_a_runnable_test(
     ice = lea.with_name("ice.rs")
     lea.parent.mkdir(parents=True)
     mounts = '#[path = "cards/ice.rs"]\nmod ice;\n#[path = "cards/lea.rs"]\nmod lea;\n'
-    target.write_text(mounts)
+    gated_mounts = mounts.replace("mod lea;", "#[cfg(any())]\nmod lea;")
+    registration = checkout / SET_REGISTRATION
+    if edit == "registration_only":
+        target.write_text(gated_mounts)
+        registration.parent.mkdir(parents=True)
+        registration.write_text('#[path = "../../../src/lea.rs"]\nmod lea;\n')
+    else:
+        target.write_text(mounts)
     lea.write_text("#[test]\nfn card_test() {}\n")
     ice.write_text(lea.read_text())
     verify_plan.git(checkout, "add", ".")
@@ -397,7 +451,9 @@ def test_each_affected_card_module_must_have_a_runnable_test(
         mounts = mounts.replace("mod lea;", "// LEA behavior tests\nmod lea;")
         target.write_text(mounts.replace("mod lea;", "#[cfg(any())]\nmod lea;"))
     elif edit == "cfg_after_path":
-        target.write_text(mounts.replace("mod lea;", "#[cfg(any())]\nmod lea;"))
+        target.write_text(gated_mounts)
+    elif edit == "registration_only":
+        registration.write_text(registration.read_text() + "// edit\n")
     else:
         ice.write_text(ice.read_text() + "// edit\n")
         lea.write_text("#[ignore]\n" + lea.read_text())
@@ -441,11 +497,12 @@ def test_each_affected_card_module_must_have_a_runnable_test(
     ) -> None:
         commands.append(command)
 
+    changed = verify_plan.changed_paths(checkout, "HEAD")
+    if edit == "registration_only":
+        assert changed == (SET_REGISTRATION,)
     (card_check,) = (
         check
-        for check in verify_plan.build_plan(
-            checkout, verify_plan.changed_paths(checkout, "HEAD")
-        ).rust
+        for check in verify_plan.build_plan(checkout, changed).rust
         if check.target == ("--test", "h_l")
     )
     guard_commands = (
