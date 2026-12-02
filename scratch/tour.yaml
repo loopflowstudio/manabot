@@ -1,4 +1,4 @@
-at: 940d679c00c184023a6f4216dfd8379450e78e71
+at: ed4ab54f3a0879d70cbd83cb34045a5a92127376
 first:
   - path: docs/engine.md
     why: Authoring syntax and source requirements
@@ -7,13 +7,15 @@ first:
   - path: managym/state/src/predicate.rs
     why: Predicate shape and shared source checks
   - path: managym/src/flow/statics.rs
-    why: Asker variants, matching verbs and activation discounts
+    why: Asker contracts, matching verbs and frameless conditions
   - path: managym/src/flow/layers.rs
     why: Source answers from the current layer context
   - path: managym/src/flow/resolution.rs
     why: Exact and prospective sources in resolution
   - path: managym/src/flow/mana.rs
     why: Sources for mana colors and pending payment
+  - path: managym/src/flow/payment.rs
+    why: Optional source identity during pending payment
   - path: managym/src/flow/triggers.rs
     why: Source identity in live and recorded trigger checks
   - path: managym/src/agent/ability_description.rs
@@ -25,7 +27,7 @@ first:
   - path: managym/cards/src/fdn.rs
     why: Valkyrie's Call and Banner of Kinship migrations
   - path: managym/cards/tests/cards/definitions.rs
-    why: Catalog admission when the source is unavailable
+    why: Catalog audit and frameless cost condition regression
   - path: managym/src/flow/resolution_tests.rs
     why: Source identity across zones, quantities and suspended choices
   - path: managym/tests/semantic_conformance_tests.rs

@@ -33,9 +33,9 @@ Run the directed predicate contract tests and the card-set tests for the migrate
 
 ```bash
 cargo test --manifest-path managym/Cargo.toml -p managym-state predicate
-cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards definitions
-cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards valkyries_call
-cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards tla::zhao_taps_nonbasic_lands_and_makes_them_mountains_once_he_conquers
+cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog definitions
+cargo test --manifest-path managym/Cargo.toml -p managym-cards --test fdn valkyries_call
+cargo test --manifest-path managym/Cargo.toml -p managym-cards --test tla tla::zhao_taps_nonbasic_lands_and_makes_them_mountains_once_he_conquers
 ```
 
 The output shows:
@@ -152,6 +152,7 @@ Steer from Jack Heart: *"Refactor on the code graph, based on main."* Because ki
 - **Pass 2** (`230c49f84`, `f742897ba`): eight retired field tokens classified; departed ability source kept in resolution predicates.
 - **Pass 3** (`2e2c481db`..`ab25049ca`): release wheel; 29 model tests incl. all 109 pinned-pilot decisions; Academy openings, authored-match authority/parity (174 offers, 1,050 projections) and semantic conformance (14 cases, 3,161 Commands) unchanged; 14 focused debug engine tests; all four Engine Budget digests matched.
 - **Pass 4** (`940d679c0`): require an `Asker` at each matching verb, pass the source for activation discounts and live mana-color counts, and audit stored predicates and retained-printing CDA counts. 144 focused debug engine tests, seven debug state predicate tests and the five predicate catalog tests passed. The CPython 3.13 wheel passed the pinned pilot's 109 decisions. Its native libraries passed the release missing-source probe, all nine definition tests and all 20 semantic conformance tests, including the 14 frozen games. Engine Budget reproduced the steps digest across 119,453 steps and all three 40-decision search digests.
+- **Pass 5** (`ed4ab54f3`): document each `Asker`, centralize optional source selection, require an exact source for the intervening-if check, and cover the frameless `CostsLess` condition in the catalog audit. Seven debug state predicate tests, 11 catalog definition tests, 93 payment tests and the directed intervening-if rules test passed. Changed-file formatting passed.
 
 ## Done when
 
@@ -170,7 +171,7 @@ Steer from Jack Heart: *"Refactor on the code graph, based on main."* Because ki
 
 - Plan-stage concept review (settled): kept `none_of`, `token: bool`, graveyard arrival as arguments, Kleene logic in `impact.rs`, one `object_predicate_source`; required-source verbs; `source_relation: Option<SourceRelation>`; explicit latent-fix tests.
 - Code-stage concept review (settled): Q1 → (a) one verb per candidate kind taking `Asker`, built in Pass 4; Q2 → (a) audit-and-stop (deferred above). Q3 (release panic vs fail-the-predicate) stays open in `scratch/questions.md`; current choice stands.
-- Post-Pass-4 concept review (`scratch/concept-review.html`, at `c91e83444`): concepts line up; read from source, nothing run. Three label fixes queued as Pass 5; findings 4 (audit matched by hand) and 5 (`PredicateSource` precomputed answers) are the two deferred findings above. Passed over by the review: merging `Rules` and `SourceNotKept` (loses the greppable audit list) and `SourceNotKept(Slot)` (a slot enum that exists only for a test).
+- Post-Pass-4 concept review (`scratch/concept-review.html`, at `c91e83444`): concepts line up. Pass 5 implements its three label fixes. Findings 4 (audit matched by hand) and 5 (`PredicateSource` precomputed answers) remain deferred. The review passed over merging `Rules` and `SourceNotKept` and adding a slot enum used only by the audit.
 
 ## Docs
 
@@ -179,12 +180,8 @@ Steer from Jack Heart: *"Refactor on the code graph, based on main."* Because ki
 
 ## Next
 
-**Pass 5 — Asker labels (from the post-Pass-4 review; no gameplay change).** In `managym/src/flow/statics.rs` and callers:
-
-1. Doc comment on each `Asker` variant stating what a caller promises: `Source` (an ability of this exact appearance, live or departed), `Entering`, `Frame` (a rules-made frame has no source), `SourceNotKept` (an ability's predicate read from a store with no source; every use is a slot `definitions.rs` denies), `Rules` (a predicate the engine built itself; never reads a source).
-2. Add `Asker::if_present(Option<ObjectId>)` (`Source` or `SourceNotKept`, documented as "the source left during the game; slot audited") and use it at the seven run-time sites (`payment.rs:612-615` and `:1076`, `mana.rs:3760` and `:5470`, `mana/coupled.rs:678`, `layers.rs:2362`, plus any other `map_or(Asker::SourceNotKept, Asker::Source)`). Bare `SourceNotKept` stays only at stores with no source field. Put the "shares one answer per predicate across sources" reason on `tap_bonuses` (`mana.rs:~5600`) too.
-3. `condition_holds` (`statics.rs:1808-1810`): no `Rules` fallback for an ability's condition. Make `check_intervening_if`'s source an `ObjectId` (all four callers pass `Some`); label what remains of the no-frame `check_condition` fallback `SourceNotKept` via `if_present`, and add any reachable `Condition` predicate slots to `sourceless_predicate_slot` in `managym/cards/tests/cards/definitions.rs`. After this, `Asker::Rules` appears only beside an engine-built predicate literal.
-
-Checks: `cargo fmt` on changed files, focused debug tests (`-p managym-state predicate`, `-p managym-cards --test cards definitions`, the engine tests covering intervening-if and payment), clippy on the engine crate. Gameplay is unchanged, so no digest, pilot or conformance rerun unless the build changes behavior. It teaches whether any authored `Condition` slot is evaluated without its source.
-
-Then review using `scratch/tour.yaml`. The full debug suite, all-target clippy and paired Engine Budget timing remain for CI. The workspace formatting check still reports differences in 11 untouched files.
+Review using `scratch/tour.yaml`. Strict Clippy reported five existing
+diagnostics in `managym-state` and 12 in the engine with `--no-deps`. The
+directed rules target also reported nine existing unused import warnings.
+The full debug suite, all-target Clippy and paired Engine Budget timing
+remain for CI.
