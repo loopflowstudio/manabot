@@ -1744,6 +1744,7 @@ impl<'a> ReferenceCensus<'a> {
                 looked,
                 next: _,
                 face_up,
+                public: _,
             } => {
                 for &object in looked.iter().chain(face_up) {
                     self.mark_object(object);
@@ -1754,6 +1755,7 @@ impl<'a> ReferenceCensus<'a> {
                 owner: _,
                 looked,
                 face_up,
+                public: _,
             } => {
                 for &object in looked.iter().chain(face_up) {
                     self.mark_object(object);

@@ -681,7 +681,11 @@ impl EntryQuestion {
         Decision::ChooseEntryValue {
             player,
             question: self,
-            scope: NameScope { start: 0, end },
+            scope: NameScope {
+                start: 0,
+                end,
+                artifact_only: false,
+            },
         }
     }
 }

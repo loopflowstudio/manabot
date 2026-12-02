@@ -736,7 +736,7 @@ dtypes).
 | `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |
 | `known_library` | 2 × 20 × 2 | Exact library facts: definition + 1, position from top + 1 |
 | `decklists`, `known_hand`, `semantic_cards` | 2 × 60 × 5, 2 × 60 × 2, 2 × 60 (`cards_per_player`) | Disclosed lists, known-hand minima, definition joins |
-| `actions`, `action_focus`, `name_candidates` | 512 × 31, 512 × 2, 512 × 4 (`actions`; `focus_objects` column width) | Legal actions, the objects each names, name choices |
+| `actions`, `action_focus`, `name_candidates` | 512 × 31, 512 × 2, 512 × 5 (`actions`; `focus_objects` column width) | Legal actions, the objects each names, name choices |
 | `events` | 32 × 7, or 32 × 12 with recent events (`events`) | Public events |
 
 ### Observation limits and compatibility
@@ -1110,9 +1110,9 @@ with the `benchmark` feature also reports Rust allocation counts.
 
 Naming a card is a sequence of ordinary native decisions. A prompt over at most
 `managym.NAME_BRANCHING` (64) names offers those names; a larger prompt offers a
-deterministic, balanced, complete partition of its sorted names into at most 64
-contiguous groups, recursively. With 928 names that is 15 groups of 61 or 62,
-then one name prompt; the installed 344-name catalog uses 6 groups. Choosing a
+deterministic, balanced, complete partition of its eligible names, in sorted
+order, into at most 64 groups recursively. With 928 names that is 15 groups
+of 61 or 62, then one name prompt. Choosing a
 group narrows the pending prompt and commits nothing: no search, inspection or
 exile. Only choosing a name resumes the effect. Each prompt is one learner
 transition through the ordinary policy, value estimate, rollout and learner,
@@ -1122,10 +1122,11 @@ equal one flat choice over every name. Single-option prompts follow the native
 trivial-decision skip. Reconnect, replay and forks restore the actual current
 prompt; Commands bound to an earlier prompt are stale.
 
-`name_candidates[A,4]` at the ordinary action capacity `A = max_actions` holds
+`name_candidates[A,5]` at the ordinary action capacity `A = max_actions` holds
 a one-based public name row, an optional one-based definition reference, then
-the one-based first and last name rows of a group choice (zero means absent).
-Sorted names make the span a viewer-safe identity of every member. No
+the one-based first and last name rows of a group choice (zero means absent),
+and an artifact-only flag. Group bounds always use catalog rows. With the flag
+set, only printed artifact names within the span belong to the group. No
 card/permanent row is fabricated for a name or group. These rows suppress the
 positional mode feature, so identity comes from categorical joins, never from
 magnitude.
@@ -1133,8 +1134,9 @@ magnitude.
 The policy adds a trainable vector per name and, where present, the
 definition's learning-program embedding from the table used by game objects. A
 group's vector is the mean of its members' name vectors, computed exactly from
-a prefix sum over the name table: every member receives the group's gradient,
-and no member programs are encoded for a group prompt. Name vectors score
+a prefix sum over either the full name table or its artifact subsequence. Every
+member receives the group's gradient. Only a leaf name offer joins a
+definition program. Name vectors score
 NameCard candidates only: a card, permanent, known-hand or decklist token's
 definition is its rules program. A unit-variance name vector added onto every
 definition outweighed the rest of an object token at initialization (on

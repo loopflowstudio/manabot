@@ -9703,7 +9703,10 @@ fn the_rise_of_sozin() -> CardDefinition {
                     2,
                     vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::Opponent),
-                        effects: vec![Effect::NameAndExileFromTargetPlayer { count: 4 }],
+                        effects: vec![Effect::NameAndExileFromTargetPlayer {
+                            count: Some(4),
+                            artifact_only: false,
+                        }],
                     }],
                 ),
                 Ability::chapter(3, Effect::exile_and_return_transformed(None, None)),

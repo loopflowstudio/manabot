@@ -1125,9 +1125,11 @@ impl Game {
                 owner,
                 name,
                 remaining,
+                any_number,
                 ..
             } => {
-                frame.can_decline = self.can_stop_named_search(*owner, name.as_deref(), *remaining);
+                frame.can_decline =
+                    self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number);
                 frame.mode = *remaining;
                 frame.context = Some(self.target_reference(Target::Player(*owner), viewer));
             }
@@ -1593,7 +1595,11 @@ mod tests {
             Decision::ChooseEntryValue {
                 player,
                 question,
-                scope: crate::cards::names::NameScope { start: 0, end: 5 },
+                scope: crate::cards::names::NameScope {
+                    start: 0,
+                    end: 5,
+                    artifact_only: false,
+                },
             },
             Decision::OrderMeldedCards {
                 player,
@@ -1628,6 +1634,7 @@ mod tests {
                 owner: player,
                 name: Some("Gray Ogre".into()),
                 remaining: Some(4),
+                any_number: false,
             },
             Decision::Payment(PaymentProgress::new(
                 player,
@@ -1746,12 +1753,14 @@ mod tests {
                 looked: vec![],
                 next: 0,
                 face_up: vec![],
+                public: false,
             },
             Decision::ChoosePile {
                 player,
                 owner: player,
                 looked: vec![],
                 face_up: vec![],
+                public: false,
             },
             Decision::OpponentSplitsRevealed {
                 player,

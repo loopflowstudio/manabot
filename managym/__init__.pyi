@@ -1348,6 +1348,7 @@ class Action:
     name_index: int | None
     # First and last vocabulary rows of a naming group choice.
     name_group: tuple[int, int] | None
+    name_group_artifact_only: bool
     ability_index: int | None
     continuation_index: int | None
     # The tap pays part of the cost itself (convoke, improvise, waterbend)

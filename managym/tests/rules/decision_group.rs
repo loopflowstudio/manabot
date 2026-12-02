@@ -1187,7 +1187,10 @@ fn single_decision_offers_have_readable_labels_sources_and_unchanged_fingerprint
 fn partition_piles_full_mid_group_threshold_refusal_and_choose_pile_transition() {
     let (mut s, pinned) = setup_library_effect(
         &["Gray Ogre", "Forest", "Mountain", "Island", "Swamp"],
-        vec![Effect::SeparatePiles { look: 5 }],
+        vec![Effect::SeparatePiles {
+            look: 5,
+            public: false,
+        }],
         true,
     );
     let ids: Vec<_> = pinned
@@ -1202,6 +1205,7 @@ fn partition_piles_full_mid_group_threshold_refusal_and_choose_pile_transition()
     match &d.spec {
         DecisionSpec::PartitionPiles {
             items,
+            public: false,
             committed_face_up,
             committed_face_down,
         } => {
@@ -1308,6 +1312,7 @@ fn partition_piles_full_mid_group_threshold_refusal_and_choose_pile_transition()
     assert_eq!(
         mid_decision.spec,
         DecisionSpec::PartitionPiles {
+            public: false,
             items: vec![
                 DecisionCard {
                     item: ids[2],

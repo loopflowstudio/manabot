@@ -1077,7 +1077,10 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Scry { count: 1 },
         Effect::ManifestDread,
-        Effect::SeparatePiles { look: 5 },
+        Effect::SeparatePiles {
+            look: 5,
+            public: false,
+        },
         Effect::Surveil { count: 1 },
         Effect::LookAndSelect {
             max_mana_value: None,
@@ -1261,7 +1264,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::EachPlayerChoosesToExile {
             predicate: CardPredicate::creature(),
         },
-        Effect::NameAndExileFromTargetPlayer { count: 4 },
+        Effect::NameAndExileFromTargetPlayer {
+            count: Some(4),
+            artifact_only: false,
+        },
         Effect::SearchAndExileNamed {
             player: PlayerSelector::TargetController,
             named: ObjectSelector::Target(TargetSpec::Permanent {
@@ -1270,7 +1276,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::ExileNamed {
             name: "Gray Ogre".into(),
-            count: 4,
+            count: Some(4),
         },
         Effect::OptionalManaPaymentX {
             if_paid: vec![Effect::discard()],
@@ -4088,6 +4094,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         name_definition => [Rows("name_candidates columns 0-1")],
         name_index => [Rows("name_candidates columns 0-1")],
         name_group => [Rows("name_candidates columns 2-3")],
+        name_group_artifact_only => [Rows("name_candidates column 4")],
         ability_index => [column(Action, action::ABILITY)],
         continuation_index => [column(Action, action::CONTINUATION)],
         pays_directly => [column(Action, action::PAYS_DIRECTLY)],

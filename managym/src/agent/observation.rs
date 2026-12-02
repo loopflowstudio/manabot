@@ -1052,10 +1052,12 @@ pub struct ActionOption {
     /// Vocabulary row, independent of executable definitions and physical objects.
     #[serde(default)]
     pub name_index: Option<usize>,
-    /// First and last vocabulary rows of a naming group choice. Rows are sorted
-    /// public names, so the pair identifies every member without hidden state.
+    /// Inclusive catalog bounds of a naming group, in sorted name order.
     #[serde(default)]
     pub name_group: Option<[usize; 2]>,
+    /// Within the bounds, only printed artifact names belong to this group.
+    #[serde(default)]
+    pub name_group_artifact_only: bool,
     pub ability_index: Option<usize>,
     /// Decision-local continuation frame; occurrence IDs never enter policy features.
     pub continuation_index: Option<usize>,
@@ -1201,16 +1203,16 @@ impl Observation {
                         .actions
                         .iter()
                         .map(|action| {
-                            let (name_index, name_definition, name_group) = match (
+                            let (name_index, name_definition, name_group, name_group_artifact_only) = match (
                                 action,
                                 game.state.suspended_decision.as_ref().map(|s| &s.decision),
                             ) {
                                 (
                                     Action::ChooseMode { mode, .. },
                                     Some(Decision::NameCard { names, scope, .. }),
-                                ) => match scope.option(*mode) {
+                                ) => match names.option(*scope, *mode) {
                                     Some(NameOption::Group(group)) => {
-                                        (None, None, Some([group.start, group.end - 1]))
+                                        (None, None, Some(names.bounds(group)), group.artifact_only)
                                     }
                                     Some(NameOption::Name(row)) => (
                                         Some(row),
@@ -1219,10 +1221,11 @@ impl Observation {
                                             .and_then(|candidate| candidate.definition)
                                             .map(|id| id.0),
                                         None,
+                                        false,
                                     ),
-                                    None => (None, None, None),
+                                    None => (None, None, None, false),
                                 },
-                                _ => (None, None, None),
+                                _ => (None, None, None, false),
                             };
                             let profile = action.spell_profile();
                             let route = game.resolved_play_route(action);
@@ -1290,6 +1293,7 @@ impl Observation {
                                 name_index,
                                 name_definition,
                                 name_group,
+                                name_group_artifact_only,
                                 mode_index,
                                 ability_index: match action {
                                     Action::ActivateAbility { ability_index, .. }
@@ -1667,6 +1671,15 @@ impl Observation {
                     .iter()
                 {
                     add_object(object, ZoneType::Hand);
+                }
+            }
+            if let Some(suspended) = &game.state.suspended_decision {
+                for object in suspended
+                    .decisions()
+                    .flat_map(|decision| decision.public_pile_objects())
+                    .filter(|&&object| game.state[object].owner == perspective)
+                {
+                    add_object(*object, ZoneType::Library);
                 }
             }
             if !game.shares_information(agent_player, perspective) {
@@ -3162,6 +3175,7 @@ mod characteristics_tests {
             name_definition: None,
             name_index: None,
             name_group: None,
+            name_group_artifact_only: false,
             ability_index: None,
             continuation_index: None,
             pays_directly: false,

@@ -6,7 +6,7 @@
 //! their digest, so witness generation never copies the whole vocabulary.
 
 use crate::state::card::CardDefId;
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[cfg_attr(feature = "python", pyo3::pyclass(frozen))]
@@ -20,12 +20,21 @@ pub struct NameVocabulary {
     digest: String,
     #[serde(skip)]
     entries: Vec<NameCandidate>,
+    #[serde(skip)]
+    artifacts: Vec<usize>,
 }
 
 impl NameVocabulary {
     /// Bind an already validated source. This enforces representation invariants,
     /// not Oracle legality; provenance and the accepted universe belong to callers.
-    pub fn new(mut entries: Vec<NameCandidate>) -> Arc<Self> {
+    pub fn new(entries: Vec<NameCandidate>) -> Arc<Self> {
+        Self::with_artifacts(entries, &BTreeSet::new())
+    }
+
+    pub(super) fn with_artifacts(
+        mut entries: Vec<NameCandidate>,
+        artifact_names: &BTreeSet<&str>,
+    ) -> Arc<Self> {
         entries.sort_by(|a, b| a.name.cmp(&b.name));
         assert!(!entries.is_empty(), "empty naming vocabulary");
         assert!(
@@ -39,7 +48,16 @@ impl NameVocabulary {
         let digest = blake3::hash(&serde_json::to_vec(&entries).expect("names serialize"))
             .to_hex()
             .to_string();
-        Arc::new(Self { digest, entries })
+        let artifacts = entries
+            .iter()
+            .enumerate()
+            .filter_map(|(row, entry)| artifact_names.contains(entry.name.as_str()).then_some(row))
+            .collect();
+        Arc::new(Self {
+            digest,
+            entries,
+            artifacts,
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -65,13 +83,14 @@ impl NameVocabulary {
 /// Most options a naming prompt offers. Larger scopes publish groups first.
 pub const NAME_BRANCHING: usize = 64;
 
-/// A contiguous span of vocabulary rows, `start..end` in sorted name order.
-/// Sorting makes every span a public, viewer-safe set: its first and last names
-/// identify all members.
+/// A span of eligible names in sorted order. Artifact scopes index the
+/// catalog's artifact subset while published offers use global catalog rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct NameScope {
     pub start: usize,
     pub end: usize,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub artifact_only: bool,
 }
 
 /// One option of a naming prompt: a narrower group, or a vocabulary row.
@@ -136,6 +155,7 @@ impl NameScope {
             NameOption::Group(NameScope {
                 start: self.start + index * len / count,
                 end: self.start + (index + 1) * len / count,
+                artifact_only: self.artifact_only,
             })
         })
     }
@@ -147,6 +167,42 @@ impl NameVocabulary {
         NameScope {
             start: 0,
             end: self.len(),
+            artifact_only: false,
         }
+    }
+
+    pub(crate) fn artifact_scope(&self) -> NameScope {
+        NameScope {
+            start: 0,
+            end: self.artifacts.len(),
+            artifact_only: true,
+        }
+    }
+
+    #[cfg(feature = "python")]
+    pub(crate) fn artifact_rows(&self) -> &[usize] {
+        &self.artifacts
+    }
+
+    fn catalog_row(&self, scope: NameScope, row: usize) -> usize {
+        if scope.artifact_only {
+            self.artifacts[row]
+        } else {
+            row
+        }
+    }
+
+    pub(crate) fn option(&self, scope: NameScope, index: usize) -> Option<NameOption> {
+        Some(match scope.option(index)? {
+            NameOption::Name(row) => NameOption::Name(self.catalog_row(scope, row)),
+            group => group,
+        })
+    }
+
+    pub(crate) fn bounds(&self, scope: NameScope) -> [usize; 2] {
+        [
+            self.catalog_row(scope, scope.start),
+            self.catalog_row(scope, scope.end - 1),
+        ]
     }
 }

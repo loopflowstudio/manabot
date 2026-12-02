@@ -604,7 +604,8 @@ pub enum SelectionOrigin {
 #[serde(untagged)]
 pub enum AfterNaming {
     Exile {
-        count: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        count: Option<usize>,
     },
     Entry {
         question: super::proposed_event::EntryQuestion,
@@ -618,6 +619,17 @@ pub enum KeepLimit {
         predicate: Box<CardPredicate>,
         count: usize,
     },
+}
+
+pub(crate) fn pile_members<'a>(
+    looked: &'a [ObjectId],
+    first: &'a [ObjectId],
+    mode: usize,
+) -> impl Iterator<Item = ObjectId> + 'a {
+    looked
+        .iter()
+        .copied()
+        .filter(move |object| first.contains(object) == (mode == 0))
 }
 
 impl KeepLimit {
@@ -693,14 +705,16 @@ pub enum Decision {
         player: PlayerId,
         if_paid: Vec<Effect>,
     },
-    /// Search for cards of a named identity. A bound permits choosing any
-    /// number up to that limit. Without a bound, public matches are mandatory
-    /// (CR 701.23b). Stopping or reaching the bound shuffles the library.
+    /// Search for a named identity, with an optional bound. Public matches
+    /// are mandatory when the instruction searches for all copies (CR 701.23b).
+    /// Stopping or reaching the bound shuffles the library.
     SearchNamed {
         player: PlayerId,
         owner: PlayerId,
         name: Option<String>,
         remaining: Option<usize>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        any_number: bool,
     },
     Payment(PaymentProgress),
     /// Spend one exact mana unit. Every option preserves saved obligations.
@@ -842,19 +856,24 @@ pub enum Decision {
         owner: PlayerId,
         predicate: CardPredicate,
     },
-    /// During the private split, the next unanswered card is looked[next].
+    /// The next unanswered card is looked[next]. The owner splits private
+    /// piles, and the owner's opponent splits public piles.
     PartitionPiles {
         player: PlayerId,
         looked: Vec<ObjectId>,
         next: usize,
         face_up: Vec<ObjectId>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        public: bool,
     },
-    /// The owner knows the inspected prefix. The chooser sees only face_up.
+    /// The owner knows the whole prefix; a private-pile chooser sees face_up.
     ChoosePile {
         player: PlayerId,
         owner: PlayerId,
         looked: Vec<ObjectId>,
         face_up: Vec<ObjectId>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        public: bool,
     },
     /// An opponent chooses `remaining` more of `owner`'s `revealed` library
     /// cards for the graveyard; the rest enter tapped, then `owner` shuffles.
@@ -985,6 +1004,22 @@ impl Decision {
         }
     }
 
+    pub(crate) fn public_pile_objects(&self) -> &[ObjectId] {
+        match self {
+            Self::PartitionPiles {
+                looked,
+                public: true,
+                ..
+            }
+            | Self::ChoosePile {
+                looked,
+                public: true,
+                ..
+            } => looked,
+            _ => &[],
+        }
+    }
+
     /// Every library card this decision's chooser has looked at, including
     /// cards an `OrderLibrary` has already placed on the bottom.
     pub(crate) fn inspected_library_objects(&self) -> Option<(PlayerId, &[ObjectId])> {
@@ -1000,6 +1035,12 @@ impl Decision {
     /// offers over an entire zone have a different membership authority.
     pub(crate) fn library_inspection(&self) -> Option<(PlayerId, &[ObjectId])> {
         match self {
+            Self::PartitionPiles {
+                player,
+                looked,
+                public: true,
+                ..
+            } => Some((PlayerId(1 - player.0), looked)),
             Self::PartitionPiles { player, looked, .. }
             | Self::ChoosePile {
                 owner: player,
@@ -1055,6 +1096,11 @@ impl Decision {
             | Decision::Retarget { .. }
             | Decision::DistributeCounters { .. } => &[],
             Decision::PartitionPiles { looked, .. } => looked,
+            Decision::ChoosePile {
+                looked,
+                public: true,
+                ..
+            } => looked,
             Decision::ChoosePile { face_up, .. } => face_up,
             Decision::Scry { looked, .. } => looked,
             Decision::OrderLibrary {
@@ -1407,8 +1453,10 @@ impl Game {
         owner: PlayerId,
         name: Option<&str>,
         remaining: Option<usize>,
+        any_number: bool,
     ) -> bool {
-        remaining.is_some()
+        any_number
+            || remaining.is_some()
             || !self
                 .state
                 .zones
@@ -2020,6 +2068,7 @@ impl Game {
                 owner,
                 name,
                 remaining,
+                any_number,
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::LookAndSelect,
@@ -2028,7 +2077,7 @@ impl Game {
                     self.named_search_objects(*owner).filter(|&object| {
                         *remaining != Some(0) && self.named_search_match(object, name.as_deref())
                     }),
-                    self.can_stop_named_search(*owner, name.as_deref(), *remaining),
+                    self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number),
                 ),
                 focus: source_focus,
             },
@@ -2881,10 +2930,11 @@ impl Game {
                     owner,
                     name,
                     remaining,
+                    any_number,
                     ..
                 },
                 Action::Decline { .. },
-            ) if self.can_stop_named_search(*owner, name.as_deref(), *remaining) => {
+            ) if self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number) => {
                 self.shuffle_library(*owner);
                 self.run_frame(suspended.frame);
                 Ok(())
@@ -3576,6 +3626,7 @@ impl Game {
                     looked,
                     next,
                     face_up,
+                    public,
                 },
                 Action::ChooseMode { mode, .. },
             ) if *mode < 2 => {
@@ -3584,19 +3635,17 @@ impl Game {
                 }
                 *next += 1;
                 if *next == looked.len() {
-                    let owner = *player;
-                    // The choice reveals membership, never the original library order.
+                    let chooser = self.next_player(*player);
+                    let owner = if *public { chooser } else { *player };
+                    // A private split reveals membership without revealing library order.
                     face_up.sort_unstable_by_key(|id| (self.state[*id].definition_id, *id));
-                    self.remember_decklist(owner, face_up);
-                    for object in face_up.iter() {
-                        self.emit(GameEvent::CardRevealed {
-                            owner,
-                            definition: self.state[*object].definition_id,
-                        });
+                    if !*public {
+                        self.reveal_cards(face_up);
                     }
                     suspended.decision = Decision::ChoosePile {
-                        player: self.next_player(owner),
+                        player: chooser,
                         owner,
+                        public: *public,
                         looked: std::mem::take(looked),
                         face_up: std::mem::take(face_up),
                     };
@@ -3606,7 +3655,10 @@ impl Game {
             }
             (
                 Decision::ChoosePile {
-                    looked, face_up, ..
+                    looked,
+                    face_up,
+                    public,
+                    ..
                 },
                 Action::ChooseMode { mode, .. },
             ) if *mode < 2 => {
@@ -3631,7 +3683,7 @@ impl Game {
                         linked: None,
                         shuffle: false,
                         library_end: None,
-                        reveal: take_face_up,
+                        reveal: !*public && take_face_up,
                     },
                     events,
                 ));
@@ -3749,7 +3801,7 @@ impl Game {
                 },
                 Action::ChooseMode { mode, .. },
             ) => {
-                let candidate = match scope.option(*mode) {
+                let candidate = match names.option(*scope, *mode) {
                     Some(NameOption::Group(child)) => {
                         // Group navigation narrows the pending prompt only.
                         *scope = child;

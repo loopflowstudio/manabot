@@ -259,6 +259,13 @@ pub fn encode_rows(
         check_capacity(field, actual, capacity)?;
     }
     for action in obs.action_space.actions.iter().take(action_count) {
+        if action.name_group_artifact_only
+            && (action.name_group.is_none() || action.name_index.is_some())
+        {
+            return Err(ObservationEncodeError::InvalidName(
+                "artifact scope requires a name group",
+            ));
+        }
         if let Some(definition) = action.name_definition {
             if action.name_index.is_none() || definition as usize > MAX_ACTION_SELECTOR {
                 return Err(ObservationEncodeError::InvalidName(
@@ -1517,6 +1524,7 @@ fn encode_actions(
             (_, Some([first, last])) => {
                 name_row[name::GROUP_FIRST] = Integer(first as i64 + 1);
                 name_row[name::GROUP_LAST] = Integer(last as i64 + 1);
+                name_row[name::ARTIFACT_ONLY] = flag(action.name_group_artifact_only);
             }
             _ => {
                 row[action::MODE] = Integer(action.mode_index.map_or(0, |index| index as i64 + 1));
@@ -1757,6 +1765,7 @@ mod tests {
                         name_definition: None,
                         name_index: None,
                         name_group: None,
+                        name_group_artifact_only: false,
                         ability_index: None,
                         continuation_index: None,
                         pays_directly: false,
@@ -1777,6 +1786,7 @@ mod tests {
                         name_definition: None,
                         name_index: None,
                         name_group: None,
+                        name_group_artifact_only: false,
                         ability_index: None,
                         continuation_index: None,
                         pays_directly: false,
@@ -1797,6 +1807,7 @@ mod tests {
                         name_definition: None,
                         name_index: None,
                         name_group: None,
+                        name_group_artifact_only: false,
                         ability_index: None,
                         continuation_index: None,
                         pays_directly: false,
@@ -1954,6 +1965,7 @@ mod tests {
                 name_definition: None,
                 name_index: None,
                 name_group: None,
+                name_group_artifact_only: false,
                 ability_index: None,
                 continuation_index: None,
                 pays_directly: false,
@@ -2232,6 +2244,7 @@ mod tests {
                 name_definition: None,
                 name_index: None,
                 name_group: None,
+                name_group_artifact_only: false,
                 ability_index: None,
                 continuation_index: None,
                 pays_directly: false,

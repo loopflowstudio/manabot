@@ -85,6 +85,43 @@ def test_format_one_archive_without_new_limits() -> None:
     assert loaded.tables() == batch.tables()
 
 
+def test_archive_reads_name_rows_before_the_artifact_flag(
+    batch: managym.ObservationBatch,
+) -> None:
+    def schema(*, legacy_names: bool) -> str:
+        digest = hashlib.sha256()
+        packed = batch.layout.csr_fields
+        for key, array in sorted(batch.layout.arrays.items()):
+            fields = packed.get(key, [("value", "uint8", 0)])
+            shape = array["shape"]
+            if legacy_names and key == "name_candidates":
+                fields = fields[:-1]
+                shape = [*shape[:-1], len(fields)]
+            descriptor = (key, array["axes"], shape, fields, array["row_kind_names"])
+            digest.update(
+                json.dumps(descriptor, separators=(",", ":"), sort_keys=True).encode()
+            )
+        return digest.hexdigest()
+
+    header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
+    assert header["schema"] == schema(legacy_names=False)
+    header["schema"] = schema(legacy_names=True)
+    payload = bytearray()
+    for key, (_, offsets, values) in sorted(batch.tables().items()):
+        payload.extend(offsets)
+        if key == "name_candidates":
+            fields = batch.layout.csr_fields[key]
+            stride = sum(np.dtype(dtype).itemsize for _, dtype, _ in fields)
+            rows = np.frombuffer(values, np.uint8).reshape(-1, stride)
+            assert not rows[:, -1].any()
+            values = rows[:, :-1].tobytes()
+        payload.extend(values)
+    restored = managym.ObservationBatch.from_bytes(
+        seal(json.dumps(header).encode(), payload)
+    )
+    assert restored.tables() == batch.tables()
+
+
 def test_archive_keeps_the_batch_action_overflow_mode() -> None:
     env = managym.Env(seed=17)
     obs, _ = env.reset(Match().to_rust())

@@ -21,7 +21,7 @@ use crate::{
         tokens::{name_value, TokenKind, TokenWriter},
     },
     flow::{
-        decision::{Decision, EffectFrame, FrameCompletion, SpendCompletion},
+        decision::{pile_members, Decision, EffectFrame, FrameCompletion, SpendCompletion},
         event::GameEvent,
         game::{ActivationSource, CastChoices, Game},
         payment::{AnnouncedSpell, CostComponent, Operation, Payment},
@@ -171,6 +171,9 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "grant index",
     "grantor",
     "face-up pile",
+    "first pile",
+    "second pile",
+    "revealed library cards",
     "face-down pile size",
     "graveyard choices remaining",
     "if declined",
@@ -1817,6 +1820,7 @@ pub(crate) fn project_decision(
             owner,
             name,
             remaining,
+            any_number,
             ..
         } => {
             let known = name
@@ -1827,6 +1831,9 @@ pub(crate) fn project_decision(
             out.note(|| match remaining {
                 Some(limit) => {
                     format!("named search: {name} (seat {}, up to {limit})", owner.0 + 1)
+                }
+                None if *any_number => {
+                    format!("named search: {name} (seat {}, any number)", owner.0 + 1)
                 }
                 None => format!("named search: {name} (seat {}, all matches)", owner.0 + 1),
             });
@@ -1846,18 +1853,37 @@ pub(crate) fn project_decision(
             looked,
             next,
             face_up,
+            public,
         } => {
-            if game.shares_information(viewer, *player) {
+            if *public {
+                out.object_ids("revealed library cards", &looked[*next..]);
+                out.object_ids("first pile", face_up);
+                out.object_ids(
+                    "second pile",
+                    &pile_members(&looked[..*next], face_up, 1).collect::<Vec<_>>(),
+                );
+            } else if game.shares_information(viewer, *player) {
                 out.object_ids("inspected", looked);
                 out.object_ids("face-up pile", face_up);
                 out.field("ordered prefix", next);
             }
         }
         Decision::ChoosePile {
-            looked, face_up, ..
+            looked,
+            face_up,
+            public,
+            ..
         } => {
-            out.object_ids("face-up pile", face_up);
-            out.field("face-down pile size", &(looked.len() - face_up.len()));
+            if *public {
+                out.object_ids("first pile", face_up);
+                out.object_ids(
+                    "second pile",
+                    &pile_members(looked, face_up, 1).collect::<Vec<_>>(),
+                );
+            } else {
+                out.object_ids("face-up pile", face_up);
+                out.field("face-down pile size", &(looked.len() - face_up.len()));
+            }
         }
         Decision::OpponentSplitsRevealed {
             owner,
@@ -2121,7 +2147,7 @@ mod tests {
                 Effect::Scry { count: 1 },
                 Effect::ExileNamed {
                     name: name.into(),
-                    count: 1,
+                    count: Some(1),
                 },
             ];
             game.run_frame(EffectFrame {

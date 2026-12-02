@@ -143,6 +143,9 @@ impl Serialize for ActionJson<'_> {
         if let Some(name_group) = &value.name_group {
             map.serialize_entry("name_group", name_group)?;
         }
+        if value.name_group_artifact_only {
+            map.serialize_entry("name_group_artifact_only", &true)?;
+        }
         if let Some(name_index) = &value.name_index {
             map.serialize_entry("name_index", name_index)?;
         }

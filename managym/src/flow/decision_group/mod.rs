@@ -168,6 +168,8 @@ pub enum DecisionSpec {
     },
     PartitionPiles {
         items: Vec<DecisionCard>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        public: bool,
         committed_face_up: Vec<DecisionCard>,
         committed_face_down: Vec<DecisionCard>,
     },

@@ -275,22 +275,29 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
         focus_objects: header.config.max_focus_objects,
         limits: header.config.limits,
     })?;
-    require(
-        header.schema == schema(&layout),
-        "incompatible packed observation layout",
-    )?;
+    // Format 1 originally packed four name fields. Read its stride first,
+    // then append the unrestricted flag to each row in the returned batch.
+    let legacy = if header.schema == schema(&layout) {
+        None
+    } else {
+        let mut legacy = layout.clone();
+        let names = legacy.arrays.get_mut("name_candidates").unwrap();
+        names.columns.pop();
+        *names.shape.last_mut().unwrap() = Some(name::ARTIFACT_ONLY);
+        legacy.packed.get_mut("name_candidates").unwrap().stride -= Storage::Uint8.bytes();
+        require(
+            header.schema == schema(&legacy),
+            "incompatible packed observation layout",
+        )?;
+        Some(legacy)
+    };
+    let saved = legacy.as_ref().unwrap_or(&layout);
     let mut input = &body[boundary + 1..];
     let mut tables = BTreeMap::new();
-    for (key, &spec) in &layout.packed {
+    for (key, &spec) in &saved.packed {
         tables.insert(
             key.as_str(),
-            Table::read(
-                &mut input,
-                key,
-                &layout.arrays[key],
-                spec,
-                header.batch_size,
-            )?,
+            Table::read(&mut input, key, &saved.arrays[key], spec, header.batch_size)?,
         );
     }
     require(input.is_empty(), "trailing observation batch data")?;
@@ -300,12 +307,23 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
     let tables = tables
         .into_iter()
         .map(|(key, table)| {
+            let stride = layout.packed[key].stride;
+            let values = if stride == table.stride {
+                PyBytes::new_bound(py, table.values)
+            } else {
+                let mut values = Vec::with_capacity(table.values.len() / table.stride * stride);
+                for row in table.values.chunks_exact(table.stride) {
+                    values.extend_from_slice(row);
+                    values.push(0);
+                }
+                PyBytes::new_bound(py, &values)
+            };
             (
                 key.to_owned(),
                 FrozenTable {
                     offsets: PyBytes::new_bound(py, table.offsets).unbind(),
-                    values: PyBytes::new_bound(py, table.values).unbind(),
-                    stride: table.stride,
+                    values: values.unbind(),
+                    stride,
                     seat_axis: table.seat_axis,
                 },
             )
@@ -415,6 +433,14 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
     for row in names.rows(game) {
         let first = names.integer(row, name::GROUP_FIRST);
         let last = names.integer(row, name::GROUP_LAST);
+        let artifact_only = names
+            .columns
+            .get(name::ARTIFACT_ONLY)
+            .is_some_and(|&offset| row[offset] != 0);
+        require(
+            !artifact_only || (first > 0 && names.integer(row, name::NAME) == 0),
+            "invalid artifact naming group",
+        )?;
         require(
             first >= 0 && last >= first && (first == 0) == (last == 0),
             "invalid name group span",

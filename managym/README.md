@@ -300,13 +300,14 @@ The catalog builds sorted names once, including printed card faces and meld
 results. It also retains the fixture back faces Kelp Warden and Tidal Haven to
 preserve recorded name-choice indices. Decisions and forks share that
 allocation, and canonical state records its digest. A decision holds a
-`NameScope`. A scope over
-`NAME_BRANCHING` (64) names offers a deterministic balanced partition into
-contiguous groups, and choosing one only narrows the scope. Selecting a name
-constructs one `ExileNamed` effect, then enters the existing private search
-continuation. Public names and optional learning definition references are not
-in-game card objects or deck admission. The policy input carries name joins and
-group spans in `name_candidates[A,4]` at ordinary action capacity.
+`NameScope` over all names or the printed artifact names for Dispossess. A
+scope over `NAME_BRANCHING` (64) names offers a deterministic balanced
+partition of its eligible names. Choosing a group only narrows the scope.
+Dispossess and The Rise of Sozin then search the target player's zones when
+the player commits a name. Public names and optional learning definition
+references are separate from in-game objects and deck admission. The policy
+input carries name joins, group spans, and the artifact flag in
+`name_candidates[A,5]` at ordinary action capacity.
 See [policy inputs](../docs/observation-and-model.md#catalog-naming-input).
 
 Spell-level modes are announced before targets and payment. Independent target
@@ -1535,7 +1536,7 @@ Supported `Decision` kinds and grouped activation thresholds:
 | `scry` | `>= 2` remaining cards | `items` (`DecisionCard`), `committed_top` (`DecisionCard`), `committed_bottom` (`DecisionCard`) | `ScryChoice(top, bottom)` | `top`, `bottom` |
 | `surveil` | `>= 2` remaining cards | `items` (`DecisionCard`), `committed_graveyard` (`DecisionCard`) | `SurveilChoice(graveyard)` | `graveyard`, `kept` |
 | `order_library` | `>= 2` remaining cards | `end` (`"top"` or `"bottom"`), `items` (`DecisionCard`), `committed` (`DecisionCard`) | `OrderLibraryChoice(order)` | `end`, `order` |
-| `partition_piles` | `>= 2` remaining cards | `items` (`DecisionCard`), `committed_face_up` (`DecisionCard`), `committed_face_down` (`DecisionCard`) | `PartitionPilesChoice(face_up)` | `face_up`, `face_down` |
+| `partition_piles` | `>= 2` remaining cards | `items` (`DecisionCard`), `committed_face_up` (`DecisionCard`), `committed_face_down` (`DecisionCard`), `public` (when both piles are revealed) | `PartitionPilesChoice(face_up)` | `face_up`, `face_down` |
 
 - **`env.decision(viewer=None)`** returns the active `Decision` for `viewer`
   (defaulting to the current acting player), or `None` when the game is over or

@@ -2340,6 +2340,8 @@ pub struct PyAction {
     #[pyo3(get, set)]
     pub name_group: Option<[usize; 2]>,
     #[pyo3(get, set)]
+    pub name_group_artifact_only: bool,
+    #[pyo3(get, set)]
     pub ability_index: Option<usize>,
     #[pyo3(get)]
     pub continuation_index: Option<usize>,
@@ -2476,6 +2478,7 @@ impl From<ActionOption> for PyAction {
             name_definition: value.name_definition,
             name_index: value.name_index,
             name_group: value.name_group,
+            name_group_artifact_only: value.name_group_artifact_only,
             ability_index: value.ability_index,
             continuation_index: value.continuation_index,
             pays_directly: value.pays_directly,
@@ -2502,6 +2505,7 @@ impl From<PyAction> for ActionOption {
             name_definition: value.name_definition,
             name_index: value.name_index,
             name_group: value.name_group,
+            name_group_artifact_only: value.name_group_artifact_only,
             ability_index: value.ability_index,
             continuation_index: value.continuation_index,
             pays_directly: value.pays_directly,

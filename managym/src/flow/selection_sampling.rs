@@ -443,6 +443,7 @@ impl Game {
         if let Some(suspended) = &self.state.suspended_decision {
             exposed.extend(self.pending_public_entries());
             for decision in suspended.decisions() {
+                exposed.extend(decision.public_pile_objects());
                 if self.shares_information(viewer, decision.player()) {
                     exposed.extend(decision.revealed_objects());
                     if matches!(decision, Decision::SearchDistinctNames { .. }) {

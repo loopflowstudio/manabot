@@ -2522,6 +2522,7 @@ fn retained_search_permission_preserves_decision_membership_until_caller_finishe
                 owner: opponent,
                 name: Some("Mountain".into()),
                 remaining: Some(1),
+                any_number: false,
             },
         };
         game.run_before_decision(EffectFrame::new(opponent, vec![pause()]), caller);

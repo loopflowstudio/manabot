@@ -4234,7 +4234,7 @@ fn curator_of_destinies() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
                 intervening_if: None,
-                effects: vec![Effect::SeparatePiles { look: 5 }],
+                effects: vec![Effect::SeparatePiles { look: 5, public: false }],
             }],
             text_box: "This spell can't be countered.\nFlying\nWhen this creature enters, look at the top five cards of your library and separate them into a face-down pile and a face-up pile. An opponent chooses one of those piles. Put that pile into your hand and the other into your graveyard.".into(),
             ..Default::default()

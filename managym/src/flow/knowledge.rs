@@ -113,7 +113,17 @@ impl Game {
         Some(object)
     }
 
-    /// Both seats learn the positions of revealed library cards (Genesis Wave).
+    pub(super) fn reveal_cards(&mut self, objects: &[ObjectId]) {
+        self.remember_revealed_decklists(objects);
+        for &object in objects {
+            self.emit(crate::flow::event::GameEvent::CardRevealed {
+                owner: self.state[object].owner,
+                definition: self.state[object].definition_id,
+            });
+        }
+    }
+
+    /// Both seats learn the positions of revealed library cards.
     pub(crate) fn reveal_library_objects(&mut self, owner: PlayerId, objects: &[ObjectId]) {
         self.state.library_order_pins_mut(owner).extend(objects);
         let facts = self.library_positions_of(owner, objects);

@@ -33,7 +33,7 @@
 {"rule":"123.6c","n":2,"status":"out-of-scope","reason":"unmodeled casual variant","summary":"A copy still has the sticker inserted at its stored word position."}
 {"rule":"123.6c","n":3,"status":"out-of-scope","reason":"unmodeled casual variant","summary":"A later Witness Protection name change supersedes an earlier name sticker."}
 {"rule":"201.2b","n":1,"status":"tested","test":"cards::m19::cr_201_2b_contract_excludes_a_nameless_demon","summary":"An unnamed Demon cannot provide the fourth distinct name for Liliana's Contract."}
-{"rule":"201.4a","n":1,"status":"needs","needs":["artifact-card-naming"],"summary":"Dispossess accepts an artifact card name regardless of format legality or effects on battlefield objects."}
+{"rule":"201.4a","n":1,"status":"tested","test":"cards::akh::cr_201_4a_dispossess_names_printed_artifacts","summary":"Dispossess accepts an artifact card name regardless of format legality or effects on battlefield objects."}
 {"rule":"201.5a","n":1,"status":"needs","needs":["creator-linked-token-cda"],"summary":"A Gutter Grime token counts counters only on the enchantment that made it."}
 {"rule":"201.5b","n":1,"status":"needs","needs":["regeneration","infect"],"summary":"A gained self-referencing regeneration ability refers to Quicksilver Elemental."}
 {"rule":"201.5b","n":2,"status":"needs","needs":["splice"],"summary":"Damage from a spliced Glacial Ray comes from the spell carrying it."}
@@ -140,7 +140,7 @@
 {"rule":"616.1g","n":1,"status":"tested","test":"cards::pls::cr_616_1g_doubling_season_doubles_voice_before_either_entry_choice","summary":"Voice of All token copies created by a doubler each make an entry choice."}
 {"rule":"616.2","n":1,"status":"needs","needs":["draw-replacement","life-gain-replacement"],"summary":"Successive replacements can turn life gain into returning a card to hand."}
 {"rule":"700.1","n":1,"status":"tested","test":"rules::cr_509_blockers::cr_509_3_becomes_blocked_distinguishes_plain_and_per_blocker_triggers","summary":"An attacker blocked twice supplies one blocked event and two blocker-specific matches."}
-{"rule":"700.3c","n":1,"status":"needs","needs":["opponent-partitions-piles"],"summary":"Fact or Fiction keeps revealed cards in the library until the piles are moved."}
+{"rule":"700.3c","n":1,"status":"tested","test":"cards::inv::cr_700_3c_fact_or_fiction_piles_remain_in_the_library","summary":"Fact or Fiction keeps revealed cards in the library until the piles are moved."}
 {"rule":"700.5a","n":1,"status":"needs","needs":["devotion"],"summary":"Altar of the Pantheon increases devotion before Purphoros's creature type is evaluated."}
 {"rule":"700.7","n":1,"status":"tested","test":"rules::cr_700_general::cr_700_7_delayed_destruction_finds_a_subject_that_stopped_being_a_creature","summary":"Delayed destruction can still find the subject after it loses creature type."}
 {"rule":"700.14","n":1,"status":"tested","test":"cards::blb::cr_700_14_bark_knuckle_boxer_expends_across_spells","summary":"Bark-Knuckle Boxer counts mana spent on multiple spells toward expend."}

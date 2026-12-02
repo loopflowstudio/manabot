@@ -1851,18 +1851,19 @@ pub enum Effect {
     EachPlayerChoosesToExile {
         predicate: CardPredicate,
     },
-    /// "Choose a card name. Search [the target player]'s graveyard, hand and
-    /// library for up to `count` cards with that name and exile them. Then
-    /// that player shuffles." The name is a resolution choice among the
-    /// world's card names (one mode each, `ExileNamed`).
+    /// Name a card, then search the target player's graveyard, hand and
+    /// library for cards with that name to exile. An absent bound means all.
     NameAndExileFromTargetPlayer {
-        count: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        count: Option<usize>,
+        #[serde(default, skip_serializing_if = "crate::is_zero")]
+        artifact_only: bool,
     },
-    /// Privately search the target player's graveyard, hand and library,
-    /// choosing zero through `count` cards named `name` to exile; then shuffle.
+    /// The named search continuation after choosing a name.
     ExileNamed {
         name: String,
-        count: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        count: Option<usize>,
     },
     /// Search a player's graveyard, hand and library for all cards sharing
     /// the name of the selected object. A departed target uses its last
@@ -2192,10 +2193,13 @@ pub enum Effect {
         count: usize,
     },
     ManifestDread,
-    /// Separate inspected cards into face-up and face-down piles. An opponent
-    /// chooses one for the controller's hand; the rest go to the graveyard.
+    /// The controller privately splits their library prefix, or reveals it
+    /// for an opponent to split. The other player chooses a pile for the
+    /// controller's hand. The rest go to the controller's graveyard.
     SeparatePiles {
         look: usize,
+        #[serde(default, skip_serializing_if = "crate::is_zero")]
+        public: bool,
     },
     /// Surveil `count` (CR 701.25): look at the top cards and put any
     /// number of them into the graveyard, then order the kept cards on top.

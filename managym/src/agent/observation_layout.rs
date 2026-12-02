@@ -507,6 +507,7 @@ columns! { name {
     1: DEFINITION => ("definition", ValueLayout::DEFINITION),
     2: GROUP_FIRST => ("group_first", ValueLayout::new(ValueKind::Reference, "Inclusive naming_catalog row + 1; 0 absent", "nonnegative integers; 0 absent")),
     3: GROUP_LAST => ("group_last", ValueLayout::new(ValueKind::Reference, "Inclusive naming_catalog row + 1; 0 absent", "nonnegative integers; 0 absent")),
+    4: ARTIFACT_ONLY => ("artifact_only", ValueLayout::FLAG),
 } }
 
 columns! { known_library {
@@ -1196,7 +1197,7 @@ mod tests {
                 ("effects", effect::WIDTH, 18),
                 ("effect_details", detail::WIDTH, 3),
                 ("effect_members", member::WIDTH, 2),
-                ("name_candidates", name::WIDTH, 4),
+                ("name_candidates", name::WIDTH, 5),
                 ("decklists", decklist::WIDTH, 5),
                 ("known_hand", known_hand::WIDTH, 2),
             ] {

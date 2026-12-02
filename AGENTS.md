@@ -444,9 +444,10 @@ change already touches it; do not rewrite a module only for style. Rust in
   zones and draw their printings from that deal.
 - Naming is ordinary native decisions: `Decision::NameCard` holds a
   `NameScope`; scopes over `NAME_BRANCHING` (64) names offer balanced groups of
-  sorted names, and only a name choice commits. `name_candidates[A,4]` at
+  eligible names, and only a name choice commits. `name_candidates[A,5]` at
   ordinary action capacity holds the name row, an optional definition
-  reference, then a group's first and last name rows, all one-based. Names are
+  reference, then a group's first and last name rows, all one-based, and an
+  artifact-only flag. Policy group means use the eligible name rows. Names are
   not game objects; do not use card slots or invent definitions for them.
 - Fact and shared-effect ids read the card encoder's token rows
   (`ModelConfig.record_vocabulary="catalog"`, the fresh default, omitted from

@@ -1,5 +1,7 @@
 //! Amonkhet.
-use managym_state::ability::{Ability, Actor, Effect, TriggerSubject};
+use managym_state::ability::{
+    Ability, Actor, Effect, TargetRequirement, TargetSpec, TriggerSubject,
+};
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerCount, LayerValue,
     PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
@@ -14,6 +16,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         regal_caracal(),
         vizier_of_the_menagerie(),
         anointed_procession(),
+        dispossess(),
     ]
 }
 
@@ -110,6 +113,27 @@ fn vizier_of_the_menagerie() -> CardDefinition {
                 StaticAbility::SpendAnyManaToCast(CardPredicate::creature()),
             ],
             text_box: "You may look at the top card of your library any time.\nYou may cast creature spells from the top of your library.\nYou can spend mana of any type to cast creature spells.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dispossess() -> CardDefinition {
+    let text_box = "Choose an artifact card name. Search target opponent's graveyard, hand, and library for any number of cards with the chosen name and exile them. Then that player shuffles.";
+    CardDefinition {
+        key: "akh.dispossess",
+        scryfall_id: "4eb88be3-f790-45d7-a6d1-c78f6ba00208",
+        printed: PrintedCharacteristics {
+            name: "Dispossess".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::NameAndExileFromTargetPlayer {
+                count: None,
+                artifact_only: true,
+            }],
+            targeting: vec![TargetRequirement::one(TargetSpec::Opponent)],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

@@ -1114,6 +1114,7 @@ impl Game {
         owner: PlayerId,
         name: Option<String>,
         remaining: Option<usize>,
+        any_number: bool,
     ) -> Option<Decision> {
         self.remember_hand(owner);
         self.emit(GameEvent::LibrarySearched { player: owner });
@@ -1122,6 +1123,7 @@ impl Game {
             owner,
             name: name.filter(|name| !name.is_empty()),
             remaining,
+            any_number,
         })
     }
 
@@ -2248,13 +2250,7 @@ impl Game {
                     return None;
                 }
                 let objects = self.select(what, frame);
-                self.remember_revealed_decklists(&objects);
-                for &object in &objects {
-                    self.emit(GameEvent::CardRevealed {
-                        owner: self.state[object].owner,
-                        definition: self.state[object].definition_id,
-                    });
-                }
+                self.reveal_cards(&objects);
                 if matches!(what, ObjectSelector::LibraryTop(_)) {
                     self.reveal_library_objects(frame.controller, &objects);
                 }
@@ -2799,10 +2795,17 @@ impl Game {
                     });
                 None
             }
-            Effect::NameAndExileFromTargetPlayer { count } => {
+            Effect::NameAndExileFromTargetPlayer {
+                count,
+                artifact_only,
+            } => {
                 let names = default_content_pack().name_candidates();
                 Some(Decision::NameCard {
-                    scope: names.root(),
+                    scope: if *artifact_only {
+                        names.artifact_scope()
+                    } else {
+                        names.root()
+                    },
                     names,
                     player: frame.controller,
                     after: super::decision::AfterNaming::Exile { count: *count },
@@ -2816,7 +2819,8 @@ impl Game {
                     frame.controller,
                     player,
                     Some(name.clone()),
-                    Some(*count),
+                    *count,
+                    count.is_none(),
                 )
             }
             Effect::SearchAndExileNamed { player, named } => {
@@ -2836,7 +2840,7 @@ impl Game {
                             .map(|lki| lki.battlefield.name.clone()),
                         _ => None,
                     });
-                self.search_and_exile_named(frame.controller, owner, name, None)
+                self.search_and_exile_named(frame.controller, owner, name, None, false)
             }
             Effect::OptionalManaPaymentX { if_paid } => Some(Decision::ChoosePaymentX {
                 player: frame.controller,
@@ -2988,23 +2992,31 @@ impl Game {
                     _ => Some(Decision::ManifestDread { player, looked }),
                 }
             }
-            Effect::SeparatePiles { look } => {
-                let player = frame.controller;
-                let looked = self.library_top_objects(player, *look);
-                self.remember_library_objects(player, &looked);
+            Effect::SeparatePiles { look, public } => {
+                let owner = frame.controller;
+                let looked = self.library_top_objects(owner, *look);
+                let opponent = self.next_player(owner);
+                if *public {
+                    self.reveal_cards(&looked);
+                    self.reveal_library_objects(owner, &looked);
+                } else {
+                    self.remember_library_objects(owner, &looked);
+                }
                 Some(if looked.is_empty() {
                     Decision::ChoosePile {
-                        player: self.next_player(player),
-                        owner: player,
+                        player: if *public { owner } else { opponent },
+                        owner,
                         looked,
                         face_up: Vec::new(),
+                        public: *public,
                     }
                 } else {
                     Decision::PartitionPiles {
-                        player,
+                        player: if *public { opponent } else { owner },
                         looked,
                         next: 0,
                         face_up: Vec::new(),
+                        public: *public,
                     }
                 })
             }

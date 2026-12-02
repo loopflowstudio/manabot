@@ -479,12 +479,38 @@ impl Game {
                 Some(format!("Assign {mode} to {target_name} ({rest} remaining)"))
             }
             _ if self.announces_x() => Some(format!("X = {mode}")),
-            Some(Decision::PartitionPiles { looked, next, .. }) => {
-                let pile = ["face-up", "face-down"].get(mode)?;
+            Some(Decision::PartitionPiles {
+                looked,
+                next,
+                public,
+                ..
+            }) => {
+                let labels = if *public {
+                    ["first", "second"]
+                } else {
+                    ["face-up", "face-down"]
+                };
+                let pile = labels.get(mode)?;
                 Some(format!(
                     "Put {} in the {pile} pile",
                     self.observed_object_name(looked[*next])
                 ))
+            }
+            Some(Decision::ChoosePile {
+                looked,
+                face_up,
+                public: true,
+                ..
+            }) => {
+                let pile = ["first", "second"].get(mode)?;
+                let names = super::decision::pile_members(looked, face_up, mode)
+                    .map(|object| self.observed_object_name(object))
+                    .collect::<Vec<_>>();
+                Some(if names.is_empty() {
+                    format!("Choose empty {pile} pile")
+                } else {
+                    format!("Choose {pile} pile ({})", names.join(", "))
+                })
             }
             Some(Decision::ChoosePile {
                 looked, face_up, ..
@@ -554,12 +580,20 @@ impl Game {
                     _ => return None,
                 })
             }
-            Some(Decision::NameCard { names, scope, .. }) => match scope.option(mode)? {
-                NameOption::Group(group) => Some(format!(
-                    "Names {} through {}",
-                    names.get(group.start)?.name,
-                    names.get(group.end - 1)?.name
-                )),
+            Some(Decision::NameCard { names, scope, .. }) => match names.option(*scope, mode)? {
+                NameOption::Group(group) => {
+                    let [first, last] = names.bounds(group);
+                    let label = if group.artifact_only {
+                        "Artifact names"
+                    } else {
+                        "Names"
+                    };
+                    Some(format!(
+                        "{label} {} through {}",
+                        names.get(first)?.name,
+                        names.get(last)?.name
+                    ))
+                }
                 NameOption::Name(row) => Some(format!("Name {}", names.get(row)?.name)),
             },
             Some(Decision::ManaSpend { player, cost, .. }) => {

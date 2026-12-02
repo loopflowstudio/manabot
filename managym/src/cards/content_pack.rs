@@ -162,6 +162,7 @@ impl ContentPack {
     pub fn name_candidates(&self) -> Arc<NameVocabulary> {
         Arc::clone(self.names.get_or_init(|| {
             let mut names = BTreeMap::new();
+            let mut artifacts = BTreeSet::new();
             for (id, row) in self.rows() {
                 let nameable = match row.kind {
                     // Retain fixture back faces to preserve recorded name-choice indices.
@@ -174,17 +175,23 @@ impl ContentPack {
                 }
                 let card = &row.definition;
                 names.insert(card.name.clone(), Some(id));
+                if !row.fixture && card.types.is_artifact() {
+                    artifacts.insert(card.name.as_str());
+                }
                 if let Some(inset) = &card.inset {
-                    names
-                        .entry(inset.characteristics().name.clone())
-                        .or_insert(None);
+                    let face = inset.characteristics();
+                    names.entry(face.name.clone()).or_insert(None);
+                    if !row.fixture && face.types.is_artifact() {
+                        artifacts.insert(face.name.as_str());
+                    }
                 }
             }
-            NameVocabulary::new(
+            NameVocabulary::with_artifacts(
                 names
                     .into_iter()
                     .map(|(name, definition)| NameCandidate { name, definition })
                     .collect(),
+                &artifacts,
             )
         }))
     }

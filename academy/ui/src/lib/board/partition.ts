@@ -64,6 +64,12 @@ export function partitionWords(
   const downCount = group.items.length - upCount;
   const committedCount = group.committed_face_up.length + group.committed_face_down.length;
   const verb = committedCount > 0 ? 'Confirm rest' : 'Confirm split';
+  if (group.public) {
+    return {
+      text: `${verb} (${upCount} / ${downCount})`,
+      plan: `First pile ${upCount} · Second pile ${downCount}`,
+    };
+  }
   const text = `${verb} (${upCount} up, ${downCount} down)`;
   if (upCount === 0) return { text, plan: `0 face-up · ${downCount} face-down` };
   if (downCount === 0) return { text, plan: `All ${upCount} face-up · 0 face-down` };
