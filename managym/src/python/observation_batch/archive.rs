@@ -4,7 +4,7 @@
 use super::{FrozenTable, ObservationBatch, ObservationLayout, PackedTableLayout};
 use crate::agent::{
     continuation::{
-        is_spell_resolution_link, is_stack_ability, kind as frame_kind,
+        is_spell_resolution_link, is_stack_ability, is_stack_object_source, kind as frame_kind,
         require_complete_stack_association, stack_frame_kind,
     },
     observation_encoder::{ActionOverflow, FactKind},
@@ -498,6 +498,7 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
     let mut stack_frames = std::collections::BTreeSet::new();
     let mut has_spell_resolution = false;
     let stack = &tables["stack"];
+    let stack_start = objects.last().expect("stack object range").start;
     let stack_count = stack.rows(game).len();
     let stack_row = |slot: i32| stack.rows(game).nth((i64::from(slot) - 1) as usize);
     let stack_kind = |row: &[u8]| {
@@ -525,20 +526,26 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
                                 stack_kind(object),
                                 relations.integer(row, relation::PARENT),
                                 relations.integer(row, relation::SOURCE),
-                                objects.last().expect("stack object range").start,
+                                stack_start,
                                 slot,
                             )
                         }
                         1 => {
-                            stack_kind(object) != 0
-                                && stack_kind(object)
-                                    == relations.integer(row, relation::FRAME_KIND)
+                            let kind = stack_kind(object);
+                            kind != 0
+                                && kind == relations.integer(row, relation::FRAME_KIND)
                                 && stack.integer(object, stack::DEFINITION)
                                     == relations.integer(row, relation::SOURCE_DEFINITION)
                                 && stack.integer(object, stack::ABILITY)
                                     == relations.integer(row, relation::ABILITY)
                                 && stack.integer(object, stack::MODE)
                                     == relations.integer(row, relation::MODE)
+                                && (kind != i32::from(frame_kind::SPELL)
+                                    || is_stack_object_source(
+                                        relations.integer(row, relation::SOURCE),
+                                        stack_start,
+                                        slot,
+                                    ))
                                 && stack_frames.insert(slot)
                         }
                         2 => is_stack_ability(stack_kind(object)),

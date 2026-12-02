@@ -378,7 +378,7 @@ def test_resolving_spell_inherits_its_stack_program(retained: bool) -> None:
     frames_json = obs.continuation_json()
     viewer_json = obs.toJSON()
     restored = managym.Observation.from_json(viewer_json, continuation_json=frames_json)
-    model = _model().eval()
+    model = _model(bucketed_shapes=True).eval()
     space = model.observation_space
     batch = encode_policy_batch(space, [obs])
     archive = managym.ObservationBatch.from_bytes(batch.gather([(batch, 0)]).to_bytes())
@@ -450,6 +450,16 @@ def test_resolving_spell_inherits_its_stack_program(retained: bool) -> None:
             torch.testing.assert_close(actual, expected, rtol=0, atol=0)
 
     if not retained:
+        swapped_frames = json.loads(frames_json)
+        swapped_frames[0]["stack_object_id"], swapped_frames[1]["stack_object_id"] = (
+            swapped_frames[1]["stack_object_id"],
+            swapped_frames[0]["stack_object_id"],
+        )
+        with pytest.raises(ValueError, match="continuation stack association"):
+            managym.Observation.from_json(
+                viewer_json, continuation_json=json.dumps(swapped_frames)
+            )
+
         historical_frames[root]["stack_object_id"] = obs.stack_objects[
             1
         ].stack_object_id
@@ -461,27 +471,33 @@ def test_resolving_spell_inherits_its_stack_program(retained: bool) -> None:
             "relations", "kind", "frame", "stack", "valid"
         )
         relations = observation_arrays(space, obs)["relations"][None]
-        header = (relations[..., relation_kind] == 1) & (
-            relations[..., frame] == root + 1
-        )
-        assert relations[..., stack][header].tolist() == [1]
-        relations[..., stack][header] = 2
-        mismatched = packed_batch(
-            batch,
-            {
-                "relations": pack_rows(
-                    space, "relations", relations, relations[..., valid] == 1
-                )
-            },
-        )
-        with pytest.raises(
-            ValueError, match="invalid packed continuation stack association"
-        ):
-            model.prepare(mismatched)
-        with pytest.raises(
-            ValueError, match="invalid packed continuation stack association"
-        ):
-            managym.ObservationBatch.from_bytes(mismatched.to_bytes())
+        headers = relations[..., relation_kind] == 1
+        spell_headers = headers & np.isin(relations[..., frame], [1, 2])
+        root_header = headers & (relations[..., frame] == root + 1)
+        assert relations[..., stack][spell_headers].tolist() == [1, 2]
+        assert relations[..., stack][root_header].tolist() == [1]
+        for mask, links in ((spell_headers, [2, 1]), (root_header, [2])):
+            mismatched_relations = relations.copy()
+            mismatched_relations[..., stack][mask] = links
+            mismatched = packed_batch(
+                batch,
+                {
+                    "relations": pack_rows(
+                        space,
+                        "relations",
+                        mismatched_relations,
+                        relations[..., valid] == 1,
+                    )
+                },
+            )
+            with pytest.raises(
+                ValueError, match="invalid packed continuation stack association"
+            ):
+                model.prepare(mismatched)
+            with pytest.raises(
+                ValueError, match="invalid packed continuation stack association"
+            ):
+                managym.ObservationBatch.from_bytes(mismatched.to_bytes())
 
 
 def test_observation_rejects_a_different_spell_continuation() -> None:

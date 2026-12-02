@@ -2,7 +2,8 @@
 
 use super::{Batch, Prepared, OBJECTS};
 use crate::agent::continuation::{
-    is_spell_resolution_link, kind, require_complete_stack_association, stack_frame_kind,
+    is_spell_resolution_link, is_stack_object_source, kind, require_complete_stack_association,
+    stack_frame_kind,
 };
 use crate::cards::tokens::printed_programs::{
     CatalogSliceKey, ACTIVATION_SLICE, SPELL_SLICE, TRIGGER_SLICE,
@@ -68,6 +69,7 @@ impl Batch<'_> {
         let actions = self.tables["actions"];
         let focus = self.tables["action_focus"];
         let stacks = self.groups("stack", self.rows, stack_cap)?;
+        let stack_start = self.original_objects - stacks.capacity;
         let stack_rows = out.index("stack_slices", &[self.rows, stack_cap], 0);
         let relation_rows = out.index("relation_slices", &[self.rows, relation_cap, 2], 0);
         let clause_rows = out.index("relation_clause_tokens", &[self.rows, relation_cap], 0);
@@ -215,7 +217,7 @@ impl Batch<'_> {
                                 stack_kind,
                                 parent.integer(relation),
                                 source.integer(relation),
-                                self.objects - stack_cap,
+                                stack_start,
                                 stack,
                             ) {
                                 return Err("invalid packed continuation stack association".into());
@@ -228,6 +230,12 @@ impl Batch<'_> {
                                 || stack_definition.integer(object) != source_definition
                                 || stack_ability.integer(object) != ability
                                 || stack_mode.integer(object) != mode
+                                || (stack_kind == i32::from(kind::SPELL)
+                                    && !is_stack_object_source(
+                                        source.integer(relation),
+                                        stack_start,
+                                        stack,
+                                    ))
                                 || stack_frames[index] != 0
                             {
                                 return Err("invalid packed continuation stack association".into());

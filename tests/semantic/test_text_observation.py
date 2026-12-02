@@ -493,24 +493,27 @@ def _redigest(payload: dict[str, object]) -> str:
     return json.dumps(payload)
 
 
-def test_text_stack_uses_captured_frame_identity() -> None:
+@pytest.mark.parametrize("first_spell", ["Abrade", "Lightning Bolt"])
+def test_text_stack_uses_captured_frame_identity(first_spell: str) -> None:
     env = priority_root(
-        ("Abrade", "Lightning Bolt"), ("Mountain",) * 3, opponent=("Gray Ogre",)
+        (first_spell, "Lightning Bolt"),
+        ("Mountain",) * 3,
+        opponent=("Gray Ogre", "Llanowar Elves"),
     )
     actions = managym.ActionEnum
     obs = env.scenario_refresh()
+    mode = [(actions.CHOOSE_MODE, None)] if first_spell == "Abrade" else []
     for kind, focus in (
-        (actions.PRIORITY_CAST_SPELL, "Abrade"),
-        (actions.CHOOSE_MODE, None),
+        (actions.PRIORITY_CAST_SPELL, first_spell),
+        *mode,
         (actions.CHOOSE_TARGET, "Gray Ogre"),
         (actions.PRIORITY_CAST_SPELL, "Lightning Bolt"),
-        (actions.CHOOSE_TARGET, "Opponent"),
+        (actions.CHOOSE_TARGET, "Llanowar Elves"),
     ):
         names = {
             row.id: row.characteristics.name
             for row in obs.agent_cards + obs.opponent_permanents
         }
-        names[obs.opponent.id] = "Opponent"
         offer = next(
             index
             for index, action in enumerate(obs.action_space.actions)
@@ -522,8 +525,13 @@ def test_text_stack_uses_captured_frame_identity() -> None:
     payload = json.loads(live.capture_json)
     frames = payload["frames"]
     assert len(frames) == 2
-    assert "targets clause 1: Opponent" in live.text
-    assert "targets clause 1: P" in live.text
+    stack = "Stack (native order, top to bottom):\n"
+    stack_text = live.text.split(stack)[1].split("\n\n")[0]
+    top, bottom = [
+        line for line in stack_text.splitlines() if "targets clause 1:" in line
+    ]
+    assert "(Llanowar Elves)" in top
+    assert "(Gray Ogre)" in bottom
 
     for frame in frames:
         frame.pop("stack_object_id")
@@ -531,19 +539,15 @@ def test_text_stack_uses_captured_frame_identity() -> None:
 
     payload = json.loads(live.capture_json)
     payload["frames"].reverse()
-    stack = "Stack (native order, top to bottom):\n"
     recovered = render_decision(_redigest(payload))
-    assert (
-        recovered.text.split(stack)[1].split("\n\n")[0]
-        == (live.text.split(stack)[1].split("\n\n")[0])
-    )
+    assert recovered.text.split(stack)[1].split("\n\n")[0] == stack_text
     frames = payload["frames"]
     frames[0]["stack_object_id"], frames[1]["stack_object_id"] = (
         frames[1]["stack_object_id"],
         frames[0]["stack_object_id"],
     )
     with pytest.raises(ValueError, match="continuation stack association"):
-        DecisionInput.model_validate_json(_redigest(payload))
+        render_decision(_redigest(payload))
 
 
 def test_effect_derived_characteristics_appear_only_when_present() -> None:

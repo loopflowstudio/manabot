@@ -1672,6 +1672,11 @@ pub(crate) fn is_stack_ability(kind: i32) -> bool {
 }
 
 #[cfg(feature = "python")]
+pub(crate) fn is_stack_object_source(source: i32, stack_start: usize, slot: i32) -> bool {
+    i64::from(source) == stack_start as i64 + i64::from(slot)
+}
+
+#[cfg(feature = "python")]
 pub(crate) fn is_spell_resolution_link(
     stack_kind: i32,
     parent: i32,
@@ -1681,7 +1686,7 @@ pub(crate) fn is_spell_resolution_link(
 ) -> bool {
     stack_kind == i32::from(kind::SPELL)
         && parent == 0
-        && i64::from(source) == stack_start as i64 + i64::from(slot)
+        && is_stack_object_source(source, stack_start, slot)
 }
 
 /// Check that separately captured frames describe the same public stack.
@@ -1757,12 +1762,16 @@ pub(crate) fn stack_associations(
                 .enumerate()
                 .find(|(_, object)| object.stack_object_id == id)
                 .ok_or_else(|| format!("invalid continuation stack association for object {id}"))?;
+            let owns_spell = || {
+                object
+                    .spell
+                    .as_ref()
+                    .is_some_and(|spell| frame.source.object == Some(spell.object_id))
+            };
             if frame.kind == kind::RESOLUTION {
                 if frame.parent.is_some()
-                    || !object
-                        .spell
-                        .as_ref()
-                        .is_some_and(|spell| frame.source.object == Some(spell.object_id))
+                    || object.kind != StackObjectKindData::Spell
+                    || !owns_spell()
                 {
                     return Err(format!(
                         "invalid continuation stack association for object {id}"
@@ -1782,6 +1791,7 @@ pub(crate) fn stack_associations(
                 || frame.source.definition != definition
                 || frame.ability != object.ability_index.map(|index| index as usize)
                 || frame.mode != object.chosen_mode
+                || (object.kind == StackObjectKindData::Spell && !owns_spell())
             {
                 return Err(format!(
                     "invalid continuation stack association for object {id}"

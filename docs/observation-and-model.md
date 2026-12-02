@@ -325,7 +325,8 @@ this decision.**
   frames join packed stack rows through the stack object's public identity.
   A capture with frame identities must associate every stack entry exactly
   once. Viewer JSON recovery checks the identity, kind, source definition and
-  selectors. Packed preparation and archive recovery check the same program
+  selectors. A spell frame's source must be the spell it names. Packed
+  preparation and archive recovery check the same source join, program
   coordinates and coverage. Text capture recovery uses the association in
   public stack order. Target relations and text name the particular stack
   entry, including copies or repeated activations on the same source.

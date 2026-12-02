@@ -834,7 +834,8 @@ stateless policy observation, use
 `Observation.from_json(viewer_json, continuation_json=frames_json)`; the frames
 pass through the same canonical validator as retained decision captures. A
 capture with stack frame identities must associate every stack entry exactly
-once. A spell's resolution root can also name that spell's stack identity.
+once. Each spell frame's source must name its own spell object. A spell's
+resolution root can also name that spell's stack identity.
 The public stack frame remains the program owner. Text uses those frames to
 render the public stack and preserves frame order for parent references.
 Neither input creates an executable decision binding.
