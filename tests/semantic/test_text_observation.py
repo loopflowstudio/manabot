@@ -1902,7 +1902,8 @@ def test_joo_dee_surveil_and_copy_play_through_the_text_decision() -> None:
     assert "; copy of D" in text
     assert (
         "This turn: sacrificed 1 permanent; had 1 creature they controlled die; "
-        "had 1 permanent they controlled leave the battlefield (1 nonland)." in text
+        "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled."
+        in text
     )
 
 
@@ -2626,7 +2627,6 @@ def test_curated_long_game_decision_memory_preserves_distinct_snapshots() -> Non
         ).read_text()
     )
     matchup = manifest["matchup"]
-    # A seed whose uniformly random game is still live after 600 steps.
     env = managym.Env(seed=14, decision_memory=True)
     raw, _ = env.reset(
         [
@@ -2635,13 +2635,39 @@ def test_curated_long_game_decision_memory_preserves_distinct_snapshots() -> Non
         ]
     )
     keep_opening_hands(env, raw)
-    rng = random.Random(14)
-    for _ in range(600):
-        env.step(rng.randrange(env.action_count()))
-    memory = read_records(
-        env.observation_for_player(env.current_agent_index()).decision_memory_json()
-    )
-    assert len(memory) == 421
+    action_type = managym.ActionEnum
+    for step in range(1000):
+        actor = env.current_agent_index()
+        assert actor is not None, "curated game ended before the memory check"
+        obs = env.observation_for_player(actor)
+        if step % 25 == 0:
+            memory = read_records(obs.decision_memory_json())
+            if len(memory) >= 400:
+                break
+        # Develop both boards and keep the game live by declining attacks.
+        actions = obs.action_space.actions
+        develop = [
+            i
+            for i, action in enumerate(actions)
+            if action.action_type == action_type.PRIORITY_PLAY_LAND
+            or (
+                action.action_type == action_type.PRIORITY_CAST_SPELL
+                and len(obs.agent_permanents) < 16
+            )
+        ]
+        peaceful = [
+            i
+            for i, action in enumerate(actions)
+            if action.action_type
+            in (action_type.PRIORITY_PASS_PRIORITY, action_type.LEARN_TAKE_LESSON)
+            or (
+                action.action_type == action_type.DECLARE_ATTACKER
+                and action.declared is False
+            )
+        ]
+        env.step((develop or peaceful or [0])[0])
+    else:
+        pytest.fail("curated game did not build a 400-record history")
     decision = capture_text_decision(env)
     _assert_memory_contexts(decision.text, memory)
     assert len({r.context.model_dump_json() for r in memory}) > 250
