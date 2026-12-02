@@ -35,7 +35,9 @@ Stacked on MTG-588. Outcome: an unnamed token's name is its subtypes plus "Token
 
 - Pass 15 (`8404cc587`, review 12 / questions.md #37, #38): open zone lists keep `view.ts::ZoneSelection` (player, zone, game:viewer scope) and read cards each stop via `openZoneCards`/`zoneCards` (Plate shares them); empty zone stays open ("No cards here at this stop"); scope or branch change closes it; unjoined spells preview by recorded label (`stackInspection`). Passing: vitest view/inspect (Learn empty-stop round trip, viewer change drops owner-only exile, twoOpts name-only and exact-id, departed-source ability), svelte-check. Not run: mounted Board (no component-mount harness). All planned passes built.
 
-- Pass 16 (review 13, questions.md #39): open zone list with no visible cards reads `view.ts::NO_VISIBLE_ZONE_CARDS` ("No cards visible at this stop") in Board; `openZoneCards` comment says empty = none visible. Passing: vitest view (hidden-only exile ↔ face-up Mountain round trip), svelte-check. All planned passes built.
+- Pass 16 (`2ce88dd64`, review 13, questions.md #39): open zone list with no visible cards reads `view.ts::NO_VISIBLE_ZONE_CARDS` ("No cards visible at this stop") in Board; `openZoneCards` comment says empty = none visible. Passing: vitest view (hidden-only exile ↔ face-up Mountain round trip), svelte-check. All planned passes built.
+
+Decision pass 14 (realign after pass 16): review 13 (`0b4054f7a`, against `2512b1208`) had one finding — the empty-list wording — and pass 16 settles it; every other row of that review matched. No implementation work remains; advance to ship-review with the deferred findings below.
 
 ## Remaining (review/CI)
 
