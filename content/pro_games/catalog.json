@@ -1,0 +1,33 @@
+{
+  "events": [
+    {
+      "slug": "pt-phyrexia-2023",
+      "name": "Pro Tour Phyrexia",
+      "source": "https://magic.gg/events/pro-tour-phyrexia",
+      "matches": [
+        {
+          "round": "qf",
+          "date": "2023-02-19",
+          "format": "Pioneer",
+          "players": [
+            {"slug": "duke", "name": "Reid Duke", "decklist": "https://www.mtgtop8.com/event?d=507835&e=41446&f=PI"},
+            {"slug": "steuer", "name": "Nathan Steuer", "decklist": "https://www.mtgtop8.com/event?d=507975&e=41446&f=PI"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "eFBR-fFpV5g", "start_s": 0, "end_s": 1559}]},
+            {"number": 2, "sources": [{"video": "eFBR-fFpV5g", "start_s": 1559, "end_s": 2748}]},
+            {"number": 3, "sources": [{"video": "eFBR-fFpV5g", "start_s": 2748, "end_s": 3600}]},
+            {"number": 4, "sources": [{"video": "eFBR-fFpV5g", "start_s": 3600, "end_s": 4820}]},
+            {"number": 5, "sources": [{"video": "eFBR-fFpV5g", "start_s": 4820, "end_s": 5919}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/pro-tour-phyrexia-top-8-highlights", "topic": "The official recap singles out Duke's mid-match sideboard pivot and reverse sweep."}
+          ]
+        }
+      ]
+    }
+  ],
+  "selected": [
+    {"game_id": "pt-phyrexia-2023/qf/duke-steuer/g5", "reason": "The deciding game tests Duke's sideboard pivot and the race between Creativity and Dragonlord Dromoka."}
+  ]
+}

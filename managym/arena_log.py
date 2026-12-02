@@ -36,6 +36,12 @@ class ArenaObject:
     zone_id: int
     controller_seat: ArenaSeat | None = None
     tapped: bool | None = None
+    overlay_grp_id: int | None = None
+    card_types: tuple[str, ...] = ()
+    is_token: bool = False
+    power: int | None = None
+    toughness: int | None = None
+    attacking: bool = False
 
 
 @dataclass(frozen=True)
@@ -85,9 +91,11 @@ def state_message(
     objects: list[JsonValue] = []
     for card in state.objects:
         row: dict[str, JsonValue] = {
-            "type": "GameObjectType_Card",
+            "type": "GameObjectType_Token" if card.is_token else "GameObjectType_Card",
             "instanceId": card.instance_id,
-            "overlayGrpId": card.grp_id,
+            "overlayGrpId": card.grp_id
+            if card.overlay_grp_id is None
+            else card.overlay_grp_id,
             "ownerSeatId": card.owner_seat,
             "zoneId": card.zone_id,
         }
@@ -95,6 +103,16 @@ def state_message(
             row["controllerSeatId"] = card.controller_seat
         if card.tapped is not None:
             row["isTapped"] = card.tapped
+        if card.overlay_grp_id is not None:
+            row["grpId"] = card.grp_id
+        if card.card_types:
+            row["cardTypes"] = [f"CardType_{kind}" for kind in card.card_types]
+        if card.power is not None:
+            row["power"] = card.power
+        if card.toughness is not None:
+            row["toughness"] = card.toughness
+        if card.attacking:
+            row["attackState"] = "AttackState_Attacking"
         objects.append(row)
     zones: list[JsonValue] = []
     for zone in state.zones:

@@ -27,75 +27,44 @@ uv run python -m manabot.pro_games compile --out .runs/pro-games
 uv run python -m manabot.pro_games report
 ```
 
-```text
-Pro-game corpus report (content/pro_games)
-  Cataloged: 42 events, 118 matches, 314 games (64 chatter items)
-  Selected:  38 games  |  Transcribed: 38 games (38 distinct)
+The [corpus index](../content/pro_games/INDEX.md) links to the reviewed pilot,
+Reid Duke vs. Nathan Steuer in Game 5 of the Pro Tour Phyrexia quarterfinal.
+Head-to-head games count toward both players' totals and once in the distinct
+count.
 
-  Player                        Transcribed  Cataloged matches
-  Jean-Emmanuel Depraz (JED)              5                 16
-  Nathan Steuer                           6                 14
-  Javier Domínguez                        5                 18
-  Seth Manfield                           5                 17
-  Stefan Schütz                           5                 11
-  Simon Nielsen                           5                 13
-  Ken Yukuhiro                            5                 12
-  Reid Duke                               6                 19
-  Arne Huschenbeth                        5                 10
-  Eli Kassis                              5                 11
-
-  Transitions: 1,420 states, 3,184 plays, 11 camera gaps (0 unexplained)
-```
-
-Head-to-head games between two players on the roster count toward both players'
-totals; the distinct total is reported alongside them.
-
-### Catalog and transcribe from VODs
-
-Refreshing the catalog or transcribing a game fetches public metadata,
-captions, decklists, and 720p keyframes, and calls the `claude` CLI for frame
-and transcript extraction:
+### Transcribe a cataloged game
 
 ```bash
-# Refresh premiere on-camera appearances, decklist links, and community chatter
-uv run python -m manabot.pro_games catalog
-
-# Transcribe one game by domain id
 uv run python -m manabot.pro_games transcribe pt-phyrexia-2023/qf/duke-steuer/g5
-
-# Transcribe every game in catalog.json's selected list (resumable from cache)
-uv run python -m manabot.pro_games transcribe --selected
 ```
 
-```text
-Transcribing pt-phyrexia-2023/qf/duke-steuer/g5 (Reid Duke vs. Nathan Steuer)
-  Decklists:  mtgtop8 (75 + 75 cards, 28 unique; 28 Arena ids, 0 negative ids)
-  VOD:        eFBR-fFpV5g [3210s–4485s] — 46 keyframes, auto-captions loaded
-  Extraction: 48 states, 112 plays, 1 gap (1 refinement pass, 0 unexplained)
-  Wrote:      content/pro_games/transcripts/pt-phyrexia-2023/qf/duke-steuer/g5.json
-```
+This prepares a draft using English captions and 720p keyframes. It needs
+`yt-dlp` and `ffmpeg` on `PATH` and an authenticated `claude` CLI. The draft
+uses a paid model call. Source extracts and model responses are cached under
+`.runs/pro-games/cache/`. Structural validation checks placement and the
+observed changes explained by the narration. Review the draft against the VOD
+for missed actions, incorrect identities and commentary about hypothetical
+plays. The pilot used that review to recover actions the automated draft missed.
+The cached reply under `extractions/` contains the named draft in
+`structured_output`, including when an admission check fails.
 
-**Prerequisites for `catalog` and `transcribe`:**
-
-- `yt-dlp` and `ffmpeg` on `PATH` for YouTube metadata, chapters, comments,
-  auto-captions, and 720p keyframe extraction.
-- An authenticated `claude` CLI on `PATH` (`claude -p`) for `transcribe`.
-  Vision extraction incurs Anthropic model usage; responses, HTTP fetches,
-  and extracted frames are cached under `.runs/pro-games/cache/` (override
-  with `--cache <dir>`) so re-runs do not re-fetch or re-bill unchanged work.
+Use `--observations <path>` to import a reviewed GameTrack JSON of card names.
+It has the transcript structure below, with `starting_seat`, `winner_seat`,
+`result`, `states`, and `plays`. The command adds the catalog source and both
+registered decklists, resolves card names and writes validated files. To draft
+each selection in `catalog.json`, use `transcribe --selected`.
 
 ## CLI commands
 
 Every subcommand accepts `--corpus <dir>` (default `content/pro_games`) and
 `--cache <dir>` (default `.runs/pro-games/cache`).
 
-| Command | Network / LLM | What it does |
+| Command | Inputs | What it does |
 |---|---|---|
-| `catalog [--player <slug>] [--skip-chatter]` | Network (`yt-dlp`, MTGTop8, Arctic Shift) | Enumerates premiere on-camera appearances for the 10-player roster, resolves MTGTop8 decklist links, collects Reddit and YouTube chatter, and writes `catalog.json`. |
-| `transcribe <game_id>... \| --selected` | Network + `claude -p` | Fetches captions and keyframes, resolves Scryfall card IDs into `cards.json`, extracts observed states and plays, runs one bounded refinement pass on flagged unexplained differences, and writes `transcripts/<game_id>.json`. |
-| `compile [game_id...] [--out <dir>] [--logs-only]` | Offline | Compiles transcripts via `managym.arena_log` to `<out>/<game_id>.arena.log` (default `--out .runs/pro-games`) and regenerates `readable/<game_id>.md` and `INDEX.md`. Pass `--logs-only` to skip Markdown generation. |
-| `validate [game_id...]` | Offline | Validates schemas, catalog references, `cards.json`, cross-state object identity matching, and that every difference between consecutive states is explained by plays or a marked gap. Exits non-zero on errors; coverage counts are reported by `report`, not treated as invalidity. |
-| `report` | Offline | Prints per-player catalog and transcription counts, distinct game total, chatter counts, and gap/evidence totals. |
+| `transcribe <game_id>... \| --selected` | VOD and model, or `--observations <file>` | Resolves named cards, pulls MTGTop8 decklists and writes `transcripts/<game_id>.json`. |
+| `compile [game_id...] [--out <dir>] [--logs-only]` | Offline | Writes `<out>/<game_id>.arena.log` and regenerates the play-by-play and index. |
+| `validate [game_id...]` | Offline | Checks catalog references, card IDs, state order and transition coverage. Reports ambiguous copy joins. |
+| `report` | Offline | Counts catalog coverage, transcripts per player, distinct games and gaps. |
 
 ## Roster (2016–2026)
 
@@ -160,17 +129,20 @@ One table maps every integer card ID written into compiled Arena logs:
 
 When opening a compiled `.arena.log` in a viewer that displays cards outside
 Arena's catalog, pass `content/pro_games/cards.json` alongside the log so
-negative IDs resolve to card names and metadata.
+negative IDs resolve to card names and metadata. Both registered decklists
+stay in the transcript. The Arena `ConnectResp` carries the primary seat's
+list.
 
 ### Transcript model (`transcripts/<game_id>.json`)
 
 Observed board states are the authoritative record, not a replayed event list:
 
 - **`states[]`**: one snapshot per observed moment (`at_s` VOD offset, frame
-  reference, turn, phase/step, life totals, and zones with visible objects;
-  unseen cards are counted per zone and never fabricated).
+  reference within the chosen video, turn, phase/step, life totals and zones.
+  Known zone totals include unseen cards. An omitted zone has unknown contents
+  and count).
 - **`plays[]`**: narration between consecutive states (`after_state`, `kind`,
-  card, targets, text, and `evidence`: `"frame"`, `"caption"`, `"both"`, or
+  timestamp, card, targets, affected zones or life totals, text, and `evidence`: `"frame"`, `"caption"`, `"both"`, or
   `"inferred"`).
 - **Gaps**: when a broadcast cuts away to another table or skips turns, the
   transition between neighbouring states carries an explicit gap marker and no

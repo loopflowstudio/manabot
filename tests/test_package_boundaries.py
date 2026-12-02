@@ -262,6 +262,7 @@ _TORCH_FREE_MODULES = (
         if path.stem != "__init__"
     ),
     "manabot.verify.games",
+    "manabot.pro_games.__main__",
 )
 
 

@@ -37,7 +37,6 @@ game = ArenaGame(
             turn=1,
             active_seat=1,
             phase="Phase_Main1",
-            step="Step_Main1",
             timestamp=datetime(2023, 2, 19, 12, 14, 32, tzinfo=timezone.utc),
             life={1: 20, 2: 20},
             zones=(
@@ -63,6 +62,10 @@ log_text = write_log(game)
 [UnityCrossThreadLogger]{"matchGameRoomStateChangedEvent":{"gameRoomInfo":{"finalMatchResult":{...}}}}
 ```
 
+Use `format_line(envelope, timestamp=..., label=...)` when the source already
+carries complete client or server envelopes. It returns one line without a
+newline and leaves the envelope fields intact.
+
 Format conventions shared across all callers:
 
 - **Synthetic header.** Line 1 marks the log as synthetic so it is never
@@ -74,8 +77,9 @@ Format conventions shared across all callers:
   `write_log` never emits synthetic `UIMessage` or chat entries.
 - **Viewer visibility.** `viewer_seats` (`(1,)` for a single-seat engine
   export, `(1, 2)` for a broadcast with both hands visible) sets
-  `systemSeatIds`. Hidden cards are counted in `ArenaZone.object_count` and
-  omitted from `objects`.
+  `systemSeatIds`. When the total is observed, `ArenaZone.object_count`
+  includes both visible and unseen cards. The primary viewer's registered deck
+  is in `ConnectResp` and both names are in the room envelope.
 - **Card identities (`grp_id` / `overlayGrpId`).**
   - `> 0`: real MTG Arena printing ID (Scryfall `arena_id`).
   - `< 0`: stable corpus-local ID for a known card without an Arena printing,
