@@ -188,3 +188,9 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     the native and Python snapshot witnesses (3a, not the fallback); seeded/cold pairs
     use the state+TLA edit with the same directed test (4a, not full-verifier pairs).
     All Pass 23. LOO-1142 stays deferred.
+
+45. **Pass 23 benchmark timing.** Wall time includes applying the identical
+    state and TLA edits within each pair. The receipt reports CPU time and peak
+    RSS for checkout and Cargo. The earlier unedited series stays linked at its
+    original commit. The ordinary hook selected this checkout for the first
+    seeded sample and MTG-589 for the next two.

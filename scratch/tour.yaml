@@ -1,4 +1,4 @@
-at: 5982ba50f989a2bc69fa8c9fca1dede2ddddf224
+at: eff863d26338acc4bb4d61bcbe644f1e8e761b76
 first:
   - path: docs/development.md
     why: Worktree setup, scoped verification and warm retry behavior
@@ -9,23 +9,23 @@ first:
   - path: docs/benchmarks/engine-rebuild.md
     why: Build comparisons and paired warm verifier timings
   - path: docs/benchmarks/worktree-seeding.md
-    why: Timings, registration checks and reproduction
+    why: Paired state and TLA edit measurements
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: Diff routing, Cargo features, and passing receipts
+    why: Snapshot routes, command directories and passing receipts
   - path: scripts/card_tests.py
     why: Shared Cargo metadata, nextest commands and card witnesses
   - path: scripts/bench_card_rebuild.py
-    why: Time builds in the Cargo workspace and validate seeds
+    why: Compare seeded and cold targets on the same edit
   - path: tests/infra/test_verify_plan.py
-    why: Feature-gated regressions, focused routes and exact witness receipts
+    why: Workspace, feature and snapshot witness regressions
   - path: tests/infra/test_bench_card_rebuild.py
-    why: Reject incompatible targets before timing any seeded build
+    why: Pair the same edit and reject incompatible Cargo targets
   - path: .github/ci/select-tests.sh
-    why: Developer tools select their Python Unit tests
+    why: Shared check changes select their CI jobs
   - path: .github/workflows/ci.yml
-    why: Rust report sharing and nextest setup in Python Unit
+    why: Shared allocation check, footprint example and Rust reports
   - path: tests/infra/test_ci_selection.py
     why: Tool routing, Rust report sharing and Python provisioning
   - path: .lf/skills/implement.md
