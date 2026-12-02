@@ -59,6 +59,23 @@ MTG-485 comparative prior-art scope.
   record, not a mechanism note per stress case. Verified:
   `check_loopflow_workflows.py` passes; `lf help card-perf` names the section.
 
+- **Slice 5 — One home for a card-only workload** — **next**. Concept review
+  at `2ddc163a5` (finding 1): `.lf/skills/card-implement.md` lines 10–13 ask for
+  the workload "in the mechanism's note" whenever the slice changes what
+  executes, while the next paragraph sends a card-only large board to
+  `## Stress shapes`. A new Food life-gain listener built from existing
+  triggers would get a needless design note (and a prior-art citation and
+  directed test for a shared rule that did not change). Fix: record a
+  large-board workload under `## Stress shapes`; a changed shared mechanism's
+  note references the applicable shape; keep "claim a speedup only when
+  measured". Check that card-batch, concept-review and card-perf wording agree
+  (recover a missing design citation only for a changed shared rule). Review
+  choice (headless, reversible): the stress-shape line suffices for card-only
+  workloads, per the review's recommendation; passed over a design note per
+  workload because it duplicates the board description and extends prior-art
+  review to ordinary card authoring. Verify with
+  `check_loopflow_workflows.py` and `lf help card-implement`.
+
 ## Card / engine / performance surfaces
 
 - **Touched surfaces:** `.lf/skills/*.md` (now including `card-perf.md` in slice 4) and `scratch/plan.md` only.
