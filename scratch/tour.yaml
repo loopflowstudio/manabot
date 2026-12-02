@@ -1,4 +1,4 @@
-at: eae6c8b0a495b3201931f41f86e6ac281f36a822
+at: af050eb51068d7871132c23aa07b27e48d432377
 first:
   - path: scratch/report.md
     why: Final coverage, first runs, and follow-on proposals
@@ -14,6 +14,8 @@ first:
     why: Shared selector, cost, and effect vocabulary
   - path: managym/src/flow/retarget.rs
     why: Copy spells and preserve their legal choices
+  - path: managym/src/flow/payment.rs
+    why: Keep paying crew and saddle after the threshold
   - path: managym/src/flow/proposed_event.rs
     why: Order and reevaluate entry replacements
   - path: managym/src/flow/resolution.rs
@@ -21,17 +23,23 @@ first:
   - path: managym/src/flow/turn.rs
     why: Retain the preceding turn and exhaust history
   - path: managym/src/flow/decision.rs
-    why: Name and split through shared player decisions
+    why: Name, split, and order copies through shared decisions
   - path: managym/src/flow/knowledge.rs
     why: Preserve reveal evidence before objects move
   - path: managym/src/agent/observation_encoder.rs
     why: Pack turn counts, orientation, and naming scope
   - path: managym/src/cards/token_renames.rs
     why: Keep compatible names for established learning tokens
+  - path: managym/src/python/observation_batch/archive.rs
+    why: Expand packed rows from the stacked-base layout
+  - path: managym/cards/tests/cards/kld.rs
+    why: Check one and two Motorists crewing the Caravan
+  - path: managym/cards/tests/cards/emn.rs
+    why: Resolve Mirrorwing copies in both chosen orders
   - path: tests/model/test_catalog_naming.py
     why: Score artifact groups over their legal names
   - path: tests/env/test_observation_batch_archive.py
-    why: Read archives that predate the artifact flag
+    why: Read and gather the full preceding layout
   - path: tests/semantic/test_text_observation.py
     why: Compare live history across policy and viewers
   - path: conformance/README.md

@@ -473,6 +473,41 @@ passed rustfmt. The workspace format check flagged existing lines in
 eleven other files. Full Rust and Python suites and workspace Clippy
 remain for CI and review.
 
+## Pass 5 crew, copy order, and archives
+
+CR 208.3a now exercises both Motorist branches. Finish after one tap for
+a 6/6 Caravan, or tap both for a 7/7. Both lines preserve the tapped
+creatures in the crew receipt and resolve the bonuses before the Vehicle
+becomes a creature. The shared payment tests cover saddle and signed power,
+including a negative-power creature whose inclusion makes the cost
+unpayable. The finish offer reuses the native pay action and completes
+automatically once no further legal tap remains.
+
+Mirrorwing Dragon lets the caster choose which copy resolves first.
+Both orders preserve the original spell while the choice is pending.
+The two copies and targeting events publish when the order completes.
+The witnesses reject early finish, duplicate copy recipients, and
+stale Commands, and replay the committed choices on restored forks.
+
+The archive fixture reconstructs and pins the full packed schema from
+stacked base `f0096d010`. The reader restores absent fields as zeros,
+validates the older fact kinds, and gathers restored rows with live
+rows. Unknown layouts and truncated archives still fail admission.
+
+The first Rust run passed 304 of 306 cases. The two crew fixtures assumed
+identical untapped creatures had distinct offers. Selecting the actual
+published Motorist and using two distinct positive-power creatures
+corrected the fixtures. Both retries passed. The first Python run exposed
+a nonzero cast count in the archive source and used a printed crew label
+to find the priority offer. The tests now compare against zero-filled
+columns and select the published activation. Both retries passed.
+
+The rebuilt CPython 3.13 extension passed 20 focused archive, text, and
+pinned-pilot tests, plus the public API check. Ten Academy fixture,
+navigation, and authored parity tests passed. All four demos reached their
+pinned decisions. Regenerating the 14 semantic-kernel cases and 3,161
+Commands produced a byte-identical v37 receipt. Full suites remain for CI.
+
 ## Remaining mechanics
 
 The 84 `needs` rows reference 70 mechanics. The 52 MTG-589 rows reference
