@@ -1,35 +1,45 @@
-at: cf827f2c818828aeb2455fd05453253ccbd40716
+at: 1f51ce0d53f97b5c8504eda409645ae31f72714d
 first:
   - path: scratch/report.md
-    why: Ledger totals, first runs and verified fixes
+    why: Coverage totals, first runs and verified fixes
   - path: docs/engine.md
-    why: What entry copies and battlefield copies preserve
+    why: What copies preserve during entry and on the battlefield
   - path: managym/tests/fixtures/cr_examples.jsonl
     why: Each example's classification and registered scenario
   - path: managym/state/src/ability.rs
     why: Rules vocabulary for copying, retaining abilities and searching
+  - path: managym/state/src/card.rs
+    why: Own and external entry-copy replacements
+  - path: managym/state/src/effect.rs
+    why: Characteristic-defining abilities omitted by copy exceptions
   - path: managym/state/src/game_object.rs
-    why: Copiable definitions, ordered exceptions and physical backing
-  - path: managym/src/flow/play.rs
-    why: Captures the entire announced activated ability before payment
-  - path: managym/src/flow/resolution.rs
-    why: Resolves retained abilities against exact objects and last-known values
-  - path: managym/src/flow/retarget.rs
-    why: Stack copy creation and legal prescribed targets
+    why: Copiable values, physical backing and face-down display
   - path: managym/src/flow/proposed_event.rs
-    why: Fixed library positions survive simultaneous shuffles
+    why: Choose replacements, resolve copy chains, then place counters
+  - path: managym/src/flow/zones.rs
+    why: Commit the copy with its physical entry state
+  - path: managym/src/flow/play.rs
+    why: Capture the announced activation before payment
+  - path: managym/src/flow/resolution.rs
+    why: Resolve retained abilities with exact identity and last-known values
+  - path: managym/src/flow/retarget.rs
+    why: Stack copies and legal prescribed targets
   - path: managym/src/cards/token_renames.rs
     why: Learning compatibility for spell copies and library redirects
+  - path: managym/cards/tests/cards/soi.rs
+    why: Altered Ego through direct, accepted and declined copies
+  - path: managym/cards/tests/cards/isd.rs
+    why: Untapped Sentinel, hidden manifests, meld, counters and retained Olivia
+  - path: managym/cards/tests/cards/mid.rs
+    why: The Frog prepares and casts the blue Jump
   - path: managym/cards/tests/cards/dmc.rs
     why: Dane activates twice through successive name changes
   - path: managym/cards/tests/cards/tmp.rs
     why: Shapeshifter retains Giant Growth and passes its trigger on
-  - path: managym/cards/tests/cards/isd.rs
-    why: Olivia's copied activation survives another copy change
   - path: managym/cards/tests/cards/j25.rs
     why: Both legal choices for Frontline Heroism's spell copy
   - path: managym/cards/tests/cards/lea.rs
     why: Fork keeps the mode and Copy Artifact adds enchantment
   - path: managym/tests/rules/cr_509_blockers.rs
-    why: Plain and counterpart-qualified block triggers used by CR 700.1
+    why: Block triggers used by CR 700.1
 hide: []

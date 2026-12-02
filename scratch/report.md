@@ -191,6 +191,43 @@ exhaustive effect-token witness passed on retry. The permanent catalog refresh,
 Python extension rebuild, pinned pilot, and broad acceptance checks remain
 for Pass 4 and CI.
 
+## Pass 3d chained entry copies
+
+The four debut definitions are Altered Ego, Essence of the Wild, Rusted
+Sentinel, and Croaking Counterpart.
+
+| Scope | Tested | Needs | Out of scope |
+| --- | ---: | ---: | ---: |
+| All 278 examples | 120 | 102 | 56 |
+| 144 examples for MTG-589 | 74 | 70 | 0 |
+
+- CR 707.9e #1 gives Altered Ego three outcomes. A direct copy gets its X
+  counters, declining Clone's new offer keeps those counters, and accepting
+  that offer replaces them. The second prompt exercises the Command and fork
+  contracts.
+- CR 616.1f #2 uses Essence of the Wild to replace Rusted Sentinel before
+  its tapped entry applies. Further tests cover competing copy replacements,
+  face-down manifest costs and visibility, meld components, and the difference
+  between intrinsic lore and the finality supplied by Esper Origins.
+- CR 723.3c #1 follows the Frog token through an attack and casts its blue
+  Jump. It also exercises the original spell's flashback and non-Frog target
+  restriction. The pinned example calls Croaking Counterpart an instant.
+  The card uses the sorcery timing of its printing.
+  [Innistrad: Midnight Hunt release notes](https://magic.wizards.com/en/news/feature/innistrad-midnight-hunt-release-notes)
+
+The first compile caught a stale `PendingEvent.copy_chosen` destructure in
+the reference census. The census now reads the fields that hold object
+references. The next compile caught two scenario assertions using the wrong
+action and object-kind API names. A temporary Scryfall overlay includes the
+verified debut rows while keeping the committed fixture's other rows
+authoritative.
+
+All 34 focused checks passed in debug nextest. These include the three CR
+examples, six new regressions, the ledger guard, catalog registration,
+Scryfall shell conformance with the temporary overlay, and effect and static
+token coverage. The catalog refresh, semantic receipts, Python extension,
+and pinned pilot remain in Pass 4.
+
 ## MTG-588 split card targets
 
 The first post-sync compile found that the False Demise, Otherworldly Journey,
