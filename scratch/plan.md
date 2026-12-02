@@ -42,14 +42,19 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin comparison literal, teacher, ledger citations) · 3 `d1ff3452a` (helpers require a comparison) · 4 `c1b384bbd` (split ledger tables; three-control fixture under `tla-v3`).
 
-## Concept review 284ebd8a0 (of `b08febfdf`) — findings
+## Concept review 3c41058d0 (of `bd61a4e5f`) — findings
 
-Settled earlier (910cc864d): run-level heuristic evidence, recipe-owned version, shared-match recovery fixture (Pass 5 `3eb8b9049`).
+Settled earlier: run-level heuristic evidence, recipe-owned version, shared-match recovery (Pass 5 `3eb8b9049`); source-tournament label and worker/report split (Pass 6 `209d2efee`).
 
-Pass 6 `209d2efee` addressed findings 1 and 2. The heuristic chart labels whole tournaments as source-tournament context. The deal worker owns the scoring source digest and `tla_control.py` owns scheduling and report assembly. Review the chart scope at `ship-review`.
+1. **Arena identity stops before the code that plays games** (Fix here, Pass 7). `trophy_environment()` (`manabot/eval/tla_trophy_deals.py:90-103`) hashes the worker, `pairing.py`, `batch_play.py`, `tla_trophy_pools.py`. An offline probe showed a vector-arena source change keeps the same environment and match key, so new games can mix with old ones. Fix: one shared arena fingerprint for fresh trophy scoring covering the worker, `manabot/eval/vector.py` and the scoring path it reaches, plus native rules/content identity (reuse existing source/runtime identity machinery); computed once per declaration; scheduling and report modules stay out. Keep `experiments/tla_trophies.py`'s fixed historical `ENVIRONMENT_FILES` digest for frozen scoring. Extend `tests/eval/test_tla_control.py:288-303` to edit vector/rules source bytes and assert a new environment with an unchanged match key; preserve equal-time/equal-update pooling inside one environment. Passed over: whole-revision hash (report edits would split identical scoring).
+2. **Colliding tournament names silently drop a source** (Fix here, Pass 7). Etude 0.5.1 keeps only the first included source when two selected experiments share a tournament name. In `control_report()` (`manabot/eval/tla_control.py:274-309`), detect names shared across selected experiments and name the dropped sources as explicit omissions in the heuristic chart title (keep other context and all pinned head-to-heads). Add a fixture with two *selected* experiments reusing a tournament name. Passed over: requiring unique archive names.
+3. **Archived trial precision** — done in this realign: dated correction in `manabot/recipes/tla_trophy.md` (archived report says bf16; declaration `68810557954e` scores `float32`).
+4. **PR #697 copy** (Fix at publish) — describe the one-epoch `tla-v3` recipe, retained `tla-v2` comparison, pending direct score and full-run guards; link archived declaration `68810557954e` and dated capacity report `e699c4fc8`, plus the precision correction; the two-epoch template and synthetic report checks verify workflow only; keep the brief's completed `l4_depth_stabilizers` figures attributed to the brief (PR #691 shows the interim result).
+5. **Exact learner-line selection in Etude** and **MTG-629 saved defaults** — Deferred.
 
-3. **PR #697 copy** (Fix at publish) — describe the one-epoch `tla-v3` recipe, retained `tla-v2` comparison, pending direct score and full-run guards; link archived declaration `68810557954e` and report `e699c4fc8`, date the Colab capacity refusal; the two-epoch template and synthetic report checks verify workflow only.
-4. **Legacy saved defaults** — MTG-629 (Deferred).
+## Next pass (7)
+
+Findings 1 and 2 together. Delivers: a trophy environment that changes when the arena or rules change and stays fixed for report edits; heuristic charts that name sources dropped by tournament-name collisions. Teaches whether existing runtime identity machinery covers native rules without a new mechanism. Record the new evaluator source digest; scored trials extend from their recorded revision.
 
 ## Source of truth
 
@@ -140,5 +145,5 @@ Recipe defaults to stabilized `w384l8` at `tla-v3`; cohort registered once with 
 - **Dedicated `w384l8` controls.** When `w384l8` MEDIUM runs exist (e.g. harvested `tla_w384l8_promotion/w384l8-qk@4090{1,2}`), pin them under a new comparison version. Needs Colab runs and a small PR.
 - **Direct `tla-v3` vs `tla-v2` score and full-run guards** (RSS, reserved VRAM, saturation at u351–400). Needs the above runs.
 - **Long-horizon saturation ceiling** for LARGE verification — needs matching LARGE runs; until then the ledger labels ceilings MEDIUM-derived.
-- **Etude learner-line selector** — `Matches`/`Include` scoped to experiment + tournament + learner line so a comparison's heuristic chart draws only pinned runs. Etude 0.5.1 also keeps the first tournament when two included sources share a name. Scope selections by experiment to preserve both sources, then switch `control_report()` to exact pins.
+- **Etude learner-line selector** (File Task; review 3c41058d0 finding 5) — `Matches`/`Include` scoped to experiment + tournament + learner line so a comparison's heuristic chart draws only pinned runs. Etude 0.5.1 also keeps the first tournament when two included sources share a name. Scope selections by experiment to preserve both sources, then switch `control_report()` to exact pins.
 - **Template with matched baseline arm** if researchers want isolated-factor claims by default (choice 4 alternative).
