@@ -16,6 +16,8 @@ mod m19;
 mod m20;
 #[path = "../../../src/m21.rs"]
 mod m21;
+#[path = "../../../src/m3c.rs"]
+mod m3c;
 #[path = "../../../src/mbs.rs"]
 mod mbs;
 #[path = "../../../src/mh1.rs"]
@@ -52,6 +54,7 @@ pub fn cards() -> Vec<CardDefinition> {
         m19::cards(),
         m20::cards(),
         m21::cards(),
+        m3c::cards(),
         mbs::cards(),
         mh1::cards(),
         mh2::cards(),

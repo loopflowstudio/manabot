@@ -26,7 +26,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use managym::cards::content_pack::{default_content_pack, DefinitionKind};
 use managym::state::card::{
-    AdditionalCost, CardType, Keyword, PrintedCharacteristics, StaticAbility,
+    AdditionalCost, CardType, Keyword, LayerValue, PrintedCharacteristics, StaticAbility,
 };
 use managym::state::mana::{Color, ManaCost};
 
@@ -183,11 +183,13 @@ fn scryfall_pt(value: Option<&String>) -> Option<String> {
     value.map(|v| v.to_string())
 }
 
-fn engine_pt(printed: Option<i32>, cda: bool) -> Option<String> {
-    if cda {
-        Some("*".to_string())
-    } else {
-        printed.map(|v| v.to_string())
+fn engine_pt(printed: Option<i32>, cda: Option<&LayerValue>) -> Option<String> {
+    match cda {
+        Some(LayerValue::GraveyardCardTypes { offset }) if *offset != 0 => {
+            Some(format!("{offset}+*"))
+        }
+        Some(_) => Some("*".to_string()),
+        None => printed.map(|v| v.to_string()),
     }
 }
 
@@ -266,17 +268,14 @@ fn every_registered_real_card_matches_scryfall() {
 
         // Printed power/toughness ("*" = CDA).
         let cda = def.pt_cda();
-        let power = engine_pt(def.power, cda.is_some_and(|(power, _)| power.is_some()));
+        let power = engine_pt(def.power, cda.and_then(|(power, _)| power));
         if power != scryfall_pt(fx.power.as_ref()) {
             failures.push(format!(
                 "{name}: power {power:?} != Scryfall {:?}",
                 fx.power
             ));
         }
-        let toughness = engine_pt(
-            def.toughness,
-            cda.is_some_and(|(_, toughness)| toughness.is_some()),
-        );
+        let toughness = engine_pt(def.toughness, cda.and_then(|(_, toughness)| toughness));
         if toughness != scryfall_pt(fx.toughness.as_ref()) {
             failures.push(format!(
                 "{name}: toughness {toughness:?} != Scryfall {:?}",

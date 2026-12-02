@@ -70,3 +70,83 @@ fn cr_508_1_decline_attack_keeps_creature_not_attacking() {
         .expect("permanent should exist");
     assert!(!perm.attacking);
 }
+
+#[test]
+fn cr_508_2a_recoloring_an_attacker_does_not_retroactively_trigger() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, inject_ability, until_end_of_turn},
+        inspect::card_of,
+        play::{attack_with, resolve_top},
+    };
+    use managym::state::{
+        ability::{Ability, Actor, Effect, ObjectSelector, Per, TriggerCondition, TriggerSubject},
+        effect::Modification,
+        mana::Color,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&["Wall of Tears", "Bear Cub"]);
+    let source = s.force_permanent_on_battlefield(1, "Wall of Tears");
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let source_card = card_of(&s, source);
+    let bear_card = card_of(&s, bear);
+    inject_ability(
+        &mut s,
+        source_card,
+        Ability::Triggered {
+            condition: TriggerCondition::attacks(
+                TriggerSubject::matching(
+                    Actor::AnyPlayer,
+                    CardPredicate {
+                        colors_any: vec![Color::Green],
+                        ..CardPredicate::creature()
+                    },
+                    false,
+                ),
+                Per::Object,
+            ),
+            intervening_if: None,
+            effects: vec![Effect::at_end_of_combat(
+                ObjectSelector::Triggering,
+                vec![Effect::destroy(ObjectSelector::Remembered)],
+            )],
+        },
+    );
+    clear_summoning_sickness(&mut s, bear);
+    for color in [Color::Blue, Color::Green] {
+        let mut branch = s.clone();
+        until_end_of_turn(&mut branch, bear, Modification::SetColors([color].into()));
+        branch.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut branch, bear);
+        assert_eq!(
+            branch.game().state.stack_objects.len(),
+            usize::from(color == Color::Green)
+        );
+        until_end_of_turn(
+            &mut branch,
+            bear,
+            Modification::SetColors([Color::Green].into()),
+        );
+        if color == Color::Green {
+            resolve_top(&mut branch);
+        }
+        branch.advance_to_step(StepKind::DeclareBlockers);
+        branch.decline_block();
+        branch.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(
+            branch.game().state.stack_objects.len(),
+            usize::from(color == Color::Green)
+        );
+        if color == Color::Green {
+            resolve_top(&mut branch);
+        }
+        assert_eq!(
+            crate::support::inspect::zone_of(&branch, bear_card),
+            Some(if color == Color::Green {
+                managym::state::zone::ZoneType::Graveyard
+            } else {
+                managym::state::zone::ZoneType::Battlefield
+            })
+        );
+    }
+}

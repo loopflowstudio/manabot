@@ -225,10 +225,13 @@ are in the [README](../README.md#contracts-the-code-enforces).
    `mod.rs` owns the card axis and shared rule, `limited.rs` provides `CardPool`,
    `Limited` and `LimitedBuild`, and `constructed.rs` provides `Constructed`
 6. **`src/infra/`**: Logging and profiler infrastructure
-7. **`src/python/`**: PyO3 bindings and Rust→Python conversions
-8. **`extension.rs`** (root `Cargo.toml`): the thin `managym` crate (`cdylib` +
+7. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
    `rlib`), binaries, examples and integration tests that re-export `managym-engine`
-   and link `managym-cards`
+   and link `managym-cards`. The `python` feature builds the extension and
+   private policy input in place from **`src/python/`** and **`src/policy_input/`**.
+   This preserves wheel source paths under `managym/src/`. PyO3 classes and
+   methods on engine-owned types stay in the engine behind its `python`
+   feature, including **`src/python/deck_bindings.rs`**.
 
 Each card is a function in the file of its first printing's set under
 `cards/src/`, returning the engine's own `CardDefinition` (key, Scryfall id and
@@ -260,9 +263,11 @@ tracked as Tasks without revoking playability. Keep
 decklist data separate from card behavior; see
 [the content contract](../content/semantic/README.md).
 
-Dependencies flow inside `managym-engine`: python → agent → flow → state/infra.
+Dependencies flow inside `managym-engine` from agent to flow to state/infra.
 Across crates, `managym` depends on both `managym-engine` (`src/`) and
 `managym-cards` (`cards/`), and both depend on `managym-state` (`state/`).
+Editing `src/python/bindings.rs` therefore recompiles `managym` without
+rebuilding `managym-engine` or `managym-cards`.
 The engine uses the catalog as a dev-dependency for its unit tests. Card tests
 link `managym` and share `managym-test-support` with rules tests. The support
 crate depends only on the engine, so card edits leave it fresh.
@@ -389,8 +394,11 @@ Public hand knowledge is a minimum multiset of `CardDefId` counts on `Player`,
 not a set of revealed physical cards. Exact library positions are retained
 per viewer in `Player.known_library`, and projected as `PlayerData.known_library`
 ([library knowledge](../docs/engine.md#remembered-library-positions)).
-Private moves discard uncertain locations; both world samplers preserve the
-remaining facts. Search forks by full clone: clone the
+Private moves discard uncertain locations and both world samplers preserve the
+remaining facts. Under CR 401.5, a top card that changes during a cast,
+activation or special action stays concealed through costs and nested mana
+abilities. The engine reveals it when the enclosing operation commits if a
+rule grants that access. Search forks by full clone: clone the
 `Game` before a normal Command `apply` and compare `search_state::witness` to
 check that the source is unchanged. Exercise nested choices through Commands,
 not by direct calls to resolution helpers.
@@ -425,17 +433,18 @@ change, record a new versioned conformance corpus and update the CI/test root
 without rewriting earlier receipts. The current corpus is
 [semantic-kernel-w17-v2](../conformance/semantic-kernel-w17-v2/).
 
-After changing Rust, rebuild the Python extension into the uv-managed venv:
+For an edit limited to `src/python/bindings.rs`, type-check the top crate from
+`managym/` before rebuilding the extension (set `PYO3_PYTHON=../.venv/bin/python`
+if the default `python3` is newer than PyO3 supports):
 
 ```bash
-uv run --extra play maturin develop --release \
-  --manifest-path managym/Cargo.toml --features python
+cargo check -p managym --features python
 ```
 
-Run this from the repository root with its CPython 3.13 development environment.
-For a 3.12 compatibility check, use a separate environment and rebuild for that
-interpreter; a `cp313` extension cannot be reused by `cp312`. Follow
-[AGENTS.md](../AGENTS.md#commands) when replacing an already loaded extension.
+After changing Rust, build the Python wheel from `managym/` with the root uv
+project and install the matching extension atomically. For a 3.12 compatibility
+check, build for that interpreter in a separate environment.
+[Extension rebuild instructions](../AGENTS.md#commands)
 
 The [pinned Comprehensive Rules audit](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/audit-2026-10/README.md)
 inventories every numbered entry, with explicit unknowns and scoped evidence.
@@ -454,23 +463,69 @@ payment rules. See the audit's
 [ownership review](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/audit-2026-10/unification.md)
 before using its historical Task attribution.
 
+### Comprehensive Rules example ledger
+
+The ledger tracks all 278 worked examples in the Comprehensive Rules effective
+2026-11-06. Each JSON line records the rule, its one-based example number
+`n`, a one-line paraphrase and a status. Rows follow rules order.
+[Example ledger](tests/fixtures/cr_examples.jsonl) · [Wizards rules edition](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+
+```json
+{"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"Elvish Regrower can allocate all four damage among its two blockers in any split."}
+```
+
+| Status | Required fields and meaning |
+| --- | --- |
+| `tested` | `test` names an active, unconditional Rust test. Several examples may share one test. |
+| `bug` | `test` names a faithful reproduction with `#[ignore = "MTG-<number>: <reason>"]`. Record the issue ID on the test. Change the row to `tested` when the fix removes the ignore. |
+| `needs` | `needs` lists the missing mechanic or subsystem slugs, such as `["multi-kicker", "regeneration"]`. |
+| `out-of-scope` | `reason` explains why the example falls outside modeled two-player play. Current reasons are `multiplayer`, `table procedure` and `unmodeled casual variant`. |
+| `unreviewed` | The example awaits review. This status is valid only outside the guard’s reviewed sections. |
+
+Put generic and multi-card scenarios in `tests/rules/cr_<section>_*.rs`
+with references of the form `rules::<module>::<function>`. Single-card
+scenarios go in `cards/tests/cards/<set>.rs` as `cards::<set>::<function>`.
+Define a missing card in its first-printing set when existing mechanics or
+a small shared primitive support the full card. Otherwise record what it needs.
+Keep the scenario faithful when it fails. Fix a small general engine bug
+in the same change, or file the bug and mark its row.
+
+Run the guard from the repository root. It checks the edition count, row order,
+ordinals, summaries, status fields and referenced tests. When a section is
+fully reviewed, add its number to the guard. [Ledger guard](tests/rules/cr_examples_ledger.rs)
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(cr_examples)' --test-threads 2
+```
+
+To run one example, filter by function in the rules target or by set and
+function in its card test target. Use `--run-ignored all` to reproduce a
+tracked bug. [Card test roots](cards/tests/cards/README.md#test-roots)
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(cr_510_1c_elvish_regrower_damage_split)' --test-threads 2
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  -p managym-cards --test h_l -E 'test(khm::cr_111_4_dwarven_reinforcements_unnamed_token_name)' --test-threads 2
+```
+
 ### Native allocator
 
 Native builds use `mimalloc` by default (`default = ["mimalloc"]`). Pass
-`--no-default-features` to Cargo to select the system allocator instead. For a
-Python build, run the following commands from the repository root to build and
-measure native four-thread collection.
+`--no-default-features` to Cargo to select the system allocator. Build and
+install the matching extension from `managym/`, then measure native four-thread
+collection from the repository root.
+[Extension rebuild instructions](../AGENTS.md#commands)
 
 ```bash
-uv run --extra play maturin develop --release \
-  --manifest-path managym/Cargo.toml --features python
 uv run --no-sync python scripts/bench_sharded_collection.py --expect-allocator mimalloc
 ```
 
-For the system comparison, pass `--no-default-features --features python` and
-`--expect-allocator system`. `--no-sync` preserves the local build. The
-benchmark checks the loaded extension's `managym.NATIVE_ALLOCATOR` before
-timing. The separate Cargo feature `benchmark` counts Rust allocation requests
+For the system comparison, pass `--no-default-features --features python` to
+Maturin and `--expect-allocator system` to the benchmark. `--no-sync` preserves
+the local build. The benchmark checks `managym.NATIVE_ALLOCATOR` before timing.
+The separate Cargo feature `benchmark` counts Rust allocation requests
 on either allocator and sets `managym.ALLOCATION_COUNTING` to true. Use it for
 footprint diagnostics. Collection timings require counting to be disabled.
 
@@ -871,8 +926,10 @@ ordinary buffered reset, replacement and step methods. After reset,
 `observation_rows()` returns one `(batch, index)` per stream in slot order,
 with all rows in one owned batch. Masked steps preserve parked slots and
 publish the successful active rows together. Isolated stepping reports the failed slot and keeps every
-successful sibling's observation. A failed snapshot load leaves the prior
-roots and observations available.
+successful sibling's observation. A rejected slot load preserves the prior
+games, packed observations, step outcomes and fresh seed schedules.
+Rust callers using `load_slots_into` own any side effects their write callback
+made before it returned an error.
 
 `observations_for_players(players)` freezes the requested viewers at their
 current decisions. Pass one seat or `None` per stream. The result contains the
@@ -1505,6 +1562,8 @@ Supported `Decision` kinds and grouped activation thresholds:
 - **Scry bottom order:** `ScryChoice.bottom` uses top-to-bottom reading order
   (`bottom[0]` is drawn first among bottomed cards and `bottom[-1]` sits on the
   very bottom of the library), matching `OrderLibraryChoice` with `end="bottom"`.
+- Each `OrderLibrary` choice records the next card in the order. The engine
+  places all the ordered cards after the final choice.
 - **Purity boundary:** A grouped choice covers consecutive steps of one decision
   by one player. Between step `i` and step `i+1` (while the group is still
   active), the compiler verifies that no `CardDrawn` or `CardRevealed` event

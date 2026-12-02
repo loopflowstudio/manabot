@@ -113,6 +113,12 @@ pub struct CardPredicate {
     /// characteristics are now (layer 5).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub colors_any: Vec<Color>,
+    /// Has no abilities after continuous effects are applied (CR 113.12, 613.1f).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_abilities: bool,
+    /// Even mana value includes zero and uses the chosen X on the stack (CR 202.3e).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub even_mana_value: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supertype: Option<String>,
     /// At least one alternative must match ("artifact or Lesson").
@@ -282,6 +288,10 @@ impl CardPredicate {
             || self.children().any(Self::reads_power)
     }
 
+    pub fn reads_abilities(&self) -> bool {
+        self.no_abilities || self.children().any(Self::reads_abilities)
+    }
+
     pub fn reads_graveyard_arrival(&self) -> bool {
         self.from_battlefield_this_turn
             || self.put_into_graveyard_this_turn
@@ -369,6 +379,8 @@ impl CardPredicate {
                 && !p.tapped
                 && (!p.from_battlefield_this_turn || arrival.from_battlefield_this_turn)
                 && (!p.put_into_graveyard_this_turn || arrival.put_into_graveyard_this_turn)
+                && (!p.no_abilities || !object.has_abilities())
+                && (!p.even_mana_value || mana_value.is_multiple_of(2))
                 && p.keyword.is_none_or(|k| object.keywords.has(k))
                 && p.min_toughness
                     .is_none_or(|min| object.toughness.unwrap_or(0) >= i32::from(min))

@@ -3,12 +3,13 @@
    * Untapped.gg-inspired in-game deck tracker panel for either seat.
    * Renders only viewer-safe counts (`main_counts` / `unseen_counts` / seen cards).
    */
-  import type { DeckTrackerView, TrackerCardFace, TrackerRow } from './deck-tracker';
+  import type { CardFace } from '$lib/card-faces.svelte';
+  import type { DeckTrackerView, TrackerRow } from './deck-tracker';
 
   interface Props {
     title: string;
     view: DeckTrackerView;
-    faces: Readonly<Record<string, TrackerCardFace>>;
+    faces: Readonly<Record<string, CardFace>>;
     side: 'you' | 'opponent';
     onclose: () => void;
   }
@@ -101,8 +102,8 @@
         {#if inspectedFace?.cost}<span class="cost">{inspectedFace.cost.replaceAll('{', '').replaceAll('}', '')}</span>{/if}
       </div>
       {#if inspectedFace}
-        <p class="type-caption text-ink-2">{inspectedFace.type_line}{#if inspectedFace.power !== null && inspectedFace.toughness !== null}{' · '}{inspectedFace.power}/{inspectedFace.toughness}{/if}</p>
-        {#if inspectedFace.keywords.length > 0}
+        <p class="type-caption text-ink-2">{inspectedFace.type_line ?? ''}{#if inspectedFace.power !== null && inspectedFace.toughness !== null}{' · '}{inspectedFace.power}/{inspectedFace.toughness}{/if}</p>
+        {#if inspectedFace.keywords?.length}
           <p class="type-caption text-ink-3">{inspectedFace.keywords.join(', ')}</p>
         {/if}
       {/if}

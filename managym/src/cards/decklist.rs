@@ -490,7 +490,7 @@ mod tests {
     #[test]
     fn unknown_unsupported_and_ambiguous_entries_name_their_lines() {
         let mut pool = world_pool().clone();
-        let source = "10 Forest\n1 Definitely Not A Card\nSideboard\n1 Crossroads of Destiny\n2 Crossroads of Destiny\nMain\n1 Crossroads of Destiny\n1 Ally\nSideboard\n1 Ally\n";
+        let source = "10 Forest\n1 Definitely Not A Card\nSideboard\n1 Crossroads of Destiny\n2 Crossroads of Destiny\nMain\n1 Crossroads of Destiny\n1 Ally Token\nSideboard\n1 Ally Token\n";
         let rejected = admit_with_world(&parse_decklist(source, "x"), &pool).unwrap_err();
         assert_eq!(rejected.source, source);
         for expected in [
@@ -531,7 +531,7 @@ mod tests {
             ..ally
         });
         let rejected =
-            admit_with_world(&parse_decklist("10 Forest\n1 Ally", "x"), &pool).unwrap_err();
+            admit_with_world(&parse_decklist("10 Forest\n1 Ally Token", "x"), &pool).unwrap_err();
         assert_eq!(lines(&rejected), [(Some(2), "unsupported")]);
     }
 

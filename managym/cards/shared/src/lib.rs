@@ -6,9 +6,10 @@ use managym_state::{
         TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, InsetSpell,
-        PrintedCharacteristics, ReplacementEffect,
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, InsetSpell, LayerValue,
+        PrintedCharacteristics, ReplacementEffect, StaticAbility,
     },
+    effect::Modification,
     mana::{Mana, ManaCost},
 };
 
@@ -97,6 +98,22 @@ pub fn lightning_bolt_printed() -> PrintedCharacteristics {
         )],
         targeting: vec![TargetRequirement::one(TargetSpec::AnyTarget)],
         text_box: text_box.into(),
+        ..Default::default()
+    }
+}
+
+/// Disa's named token uses the card's Oracle characteristics (CR 111.11).
+pub fn tarmogoyf_printed() -> PrintedCharacteristics {
+    PrintedCharacteristics {
+        name: "Tarmogoyf".into(),
+        mana_cost: Some(ManaCost::parse("{1}{G}")),
+        types: CardTypes::new([CardType::Creature]),
+        subtypes: vec!["Lhurgoyf".into()],
+        statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+            power: Some(LayerValue::GraveyardCardTypes { offset: 0 }),
+            toughness: Some(LayerValue::GraveyardCardTypes { offset: 1 }),
+        }])],
+        text_box: "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.".into(),
         ..Default::default()
     }
 }

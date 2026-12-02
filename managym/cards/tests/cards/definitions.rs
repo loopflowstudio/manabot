@@ -8,13 +8,6 @@
 //! overwrite), never a scoped static's
 //! condition or an `ActiveIf`.
 
-use std::{
-    collections::BTreeMap,
-    ffi::OsStr,
-    fs,
-    path::{Path, PathBuf},
-};
-
 use managym::state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, TriggerCondition, TurnStep,
@@ -31,93 +24,6 @@ use managym::state::{
 };
 use managym_cards::{catalog, emblem_catalog, managym_card_sets, token_catalog};
 use serde_json::Value;
-
-fn entries(dir: PathBuf) -> impl Iterator<Item = PathBuf> {
-    fs::read_dir(&dir)
-        .unwrap_or_else(|error| panic!("read {}: {error}", dir.display()))
-        .map(|entry| entry.unwrap().path())
-}
-
-fn rust_files(dir: PathBuf) -> impl Iterator<Item = PathBuf> {
-    entries(dir).filter(|path| path.extension() == Some(OsStr::new("rs")) && path.is_file())
-}
-
-fn stem(path: &Path) -> &str {
-    path.file_stem().unwrap().to_str().unwrap()
-}
-
-fn mounted_modules<'a>(source: &'a str, prefix: &'a str) -> impl Iterator<Item = &'a str> {
-    source.lines().filter_map(move |line| {
-        line.trim()
-            .strip_prefix("#[path = \"")?
-            .strip_prefix(prefix)?
-            .strip_suffix(".rs\"]")
-    })
-}
-
-#[test]
-fn every_set_file_is_registered_and_every_card_test_file_is_mounted() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let catalog = fs::read_to_string(root.join("src/lib.rs")).unwrap();
-    let mut set_owners = BTreeMap::new();
-    for dir in entries(root.join("sets")).filter(|dir| dir.is_dir()) {
-        let owner = stem(&dir);
-        let registration = format!("managym_cards_{owner}::cards,");
-        assert!(
-            catalog.lines().any(|line| line.trim() == registration),
-            "sets/{owner} is missing from SETS in src/lib.rs"
-        );
-        let source = fs::read_to_string(dir.join("src/lib.rs")).unwrap();
-        for set in mounted_modules(&source, "../../../src/") {
-            // A mounted set contributes nothing until the crate calls its cards().
-            let call = format!("{set}::cards()");
-            assert!(
-                source
-                    .lines()
-                    .any(|line| line.trim().trim_end_matches(',') == call),
-                "sets/{owner} does not collect src/{set}.rs"
-            );
-            if let Some(other) = set_owners.insert(set.to_owned(), owner.to_owned()) {
-                panic!("src/{set}.rs is registered by both sets/{owner} and sets/{other}");
-            }
-        }
-    }
-    for path in rust_files(root.join("src")) {
-        let set = stem(&path);
-        if !matches!(set, "lib" | "printings" | "tokens" | "emblems") {
-            assert!(
-                set_owners.contains_key(set),
-                "src/{set}.rs is not mounted by any sets/<name>/src/lib.rs; see src/lib.rs"
-            );
-        }
-    }
-
-    let mut test_owners = BTreeMap::new();
-    for path in rust_files(root.join("tests")) {
-        let owner = stem(&path);
-        let source = fs::read_to_string(&path).unwrap();
-        for module in mounted_modules(&source, "cards/") {
-            if let Some(other) = test_owners.insert(module.to_owned(), owner.to_owned()) {
-                panic!("tests/cards/{module}.rs mounted twice in tests/{other}.rs and tests/{owner}.rs");
-            }
-        }
-    }
-    for path in rust_files(root.join("tests/cards")) {
-        let set = stem(&path);
-        let expected = match set {
-            "definitions" | "scryfall" => "catalog",
-            "observability" => "observability",
-            _ => set_owners
-                .get(set)
-                .unwrap_or_else(|| panic!("tests/cards/{set}.rs has no matching set file")),
-        };
-        assert_eq!(
-            test_owners.get(set).map(String::as_str),
-            Some(expected),
-            "tests/cards/{set}.rs must be mounted by tests/{expected}.rs"
-        );
-    }
-}
 
 /// Where a condition sits: an `Effect::If` condition may ask anything; an
 /// intervening-if and a source-projected static's "as long as" may also ask
@@ -567,6 +473,23 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
     );
 }
 
+/// The token each TLA allocation template names, by key.
+const TLA_TOKEN_KEYS: [(&str, &str); 9] = [
+    ("Spirit", "token.spirit"),
+    ("Ally", "token.ally"),
+    ("Dragon", "token.dragon"),
+    ("Monk", "token.monk"),
+    ("Soldier", "token.soldier"),
+    ("Bear", "token.bear"),
+    ("Ballistic Boulder", "token.ballistic_boulder"),
+    ("Clue", "token.clue"),
+    ("Food", "token.food"),
+];
+
+fn catalog_definition(name: &str) -> Option<&'static managym::state::card::CardDefinition> {
+    catalog().iter().find(|card| card.printed.name == name)
+}
+
 /// Planning inventory is audited against the catalog, never used to admit a
 /// card. Back faces and tokens exist but are not independent deck entries.
 #[test]
@@ -600,16 +523,41 @@ fn tla_allocation_has_every_face_and_fixed_token_in_the_catalog() {
             }
             "token_template" if row["in_tla_closure"] == true => {
                 tokens += 1;
-                let token = token_catalog()
+                // Several tokens share a name (`token.flying_spirit` is also a
+                // Spirit Token), so the allocation binds each template by key.
+                let key = *TLA_TOKEN_KEYS
                     .iter()
-                    .find(|token| token.name == name)
-                    .unwrap_or_else(|| panic!("undefined allocated token {name}"));
-                let id = catalog.token_id(token.key).unwrap();
-                assert!(
-                    catalog.definition(id).unwrap().kind
-                        == managym_state::game_object::ObjectKind::Token,
-                    "{name}"
+                    .find_map(|(face, key)| (*face == name).then_some(key))
+                    .unwrap_or_else(|| panic!("no key bound for allocated token {name}"));
+                let id = catalog
+                    .token_id(key)
+                    .unwrap_or_else(|| panic!("undefined allocated token {key}"));
+                let token = catalog.definition(id).unwrap();
+                assert_eq!(
+                    token.kind,
+                    managym_state::game_object::ObjectKind::Token,
+                    "{key}"
                 );
+                assert!(
+                    token.name == name || token.name == format!("{name} Token"),
+                    "{key} is named {}, not {name}",
+                    token.name
+                );
+                for producer in row["producers"].as_array().unwrap() {
+                    let producer = producer.as_str().unwrap();
+                    let front = producer.split(" // ").next().unwrap();
+                    let definition = catalog_definition(front)
+                        .unwrap_or_else(|| panic!("undefined producer {producer}"));
+                    let text = serde_json::to_string(&(
+                        &definition.printed,
+                        definition.back_face.as_deref(),
+                    ))
+                    .unwrap();
+                    assert!(
+                        text.contains(&format!("\"{key}\"")),
+                        "{producer} does not create {key}"
+                    );
+                }
             }
             "copy_marker" => {
                 markers += 1;

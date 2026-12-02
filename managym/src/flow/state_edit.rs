@@ -45,7 +45,7 @@ pub enum SourceZone {
 }
 
 impl SourceZone {
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Library => "library",
             Self::Hand => "hand",
@@ -115,7 +115,7 @@ fn edit_player(player: usize, seats: usize) -> Result<PlayerId, AgentError> {
     Ok(PlayerId(player))
 }
 
-pub(crate) fn validate_edit_token(key: &str) -> Result<(), AgentError> {
+pub fn validate_edit_token(key: &str) -> Result<(), AgentError> {
     if default_content_pack().token_id(key).is_none() {
         return Err(AgentError(format!(
             "game state edits: unknown token key {key:?}"
@@ -124,7 +124,7 @@ pub(crate) fn validate_edit_token(key: &str) -> Result<(), AgentError> {
     Ok(())
 }
 
-pub(crate) fn validate_edit_card(
+pub fn validate_edit_card(
     pack: &ContentPack,
     name: &str,
     attached_to: Option<i32>,
@@ -194,6 +194,7 @@ impl Game {
         edited.assert_stack_consistent();
         edited.refresh_control();
         edited.check_added_auras(self.state.permanents.len())?;
+        edited.refresh_visible_library_tops();
         edited.assert_library_knowledge();
         if let Some((role, player, focal)) = declaration {
             let completed = self

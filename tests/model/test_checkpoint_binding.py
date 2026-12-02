@@ -14,7 +14,7 @@ from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256
 from manabot.model.catalog import inspect_checkpoint
-from manabot.policy.binding import packed
+from manabot.policy.binding import packed, rebind_program_tokens
 from manabot.policy.catalog import catalog_tables
 from manabot.policy.checkpoint import read_container, write_container
 from manabot.policy.prepare import RecordNamespace
@@ -86,6 +86,19 @@ def test_checkpoint_keeps_vectors_after_vocabulary_keys_retire(
     old = key(6, "kept creature")
     tokens[old] = tokens.pop(key(6, "kept permanent"))
     names[key(RecordNamespace.TOKEN, "execution/6/kept creature")] = tokens[old]
+    # Unnamed tokens were once named for their bare subtypes (CR 111.4).
+    renamed_names = {
+        key(RecordNamespace.NAME, new): names[key(RecordNamespace.NAME, new)]
+        for new in ("Ally Token", "Elf Warrior Token")
+    }
+    names[key(RecordNamespace.NAME, "Ally")] = names.pop(
+        key(RecordNamespace.NAME, "Ally Token")
+    )
+    names[key(RecordNamespace.NAME, "Elf Warrior")] = names.pop(
+        key(RecordNamespace.NAME, "Elf Warrior Token")
+    )
+    renamed_text = tokens.pop(key(6, "Elf Warrior Token"))
+    tokens[key(6, "Elf Warrior")] = renamed_text
 
     for family, table in (("name", names), ("token", tokens)):
         keys = sorted(table)
@@ -99,6 +112,17 @@ def test_checkpoint_keeps_vectors_after_vocabulary_keys_retire(
     torch.testing.assert_close(
         restored.state_dict()[weights], state[weights], atol=0, rtol=0
     )
+    restored_state = restored.state_dict()
+
+    def restored_rows(family: str) -> dict[int, int]:
+        keys = restored_state[f"semantic_cards.record_{family}_keys"]
+        rows = restored_state[f"semantic_cards.record_{family}_rows"]
+        return dict(zip(keys.tolist(), rows.tolist(), strict=True))
+
+    restored_names = restored_rows("name")
+    for renamed, row in renamed_names.items():
+        assert restored_names[renamed] == row
+    assert restored_rows("token")[key(6, "Elf Warrior Token")] == renamed_text
     env = managym.Env(seed=17, decision_memory_include_own=True)
     env.reset(players)
     for _ in range(4):
@@ -389,3 +413,45 @@ def test_setup_policy_keeps_its_pre_x_action_scores(
     actual = loaded.evaluate(loaded.prepare(batch))
     for before, after in zip(expected, actual, strict=True):
         np.testing.assert_array_equal(before, after)
+
+
+def test_new_token_name_text_starts_from_its_old_spelling() -> None:
+    """A writer from before CR 111.4 names learned `Ally` only; its row seeds
+    the running `Ally Token` text and still serves the live subtype `Ally`."""
+
+    def text(name: str) -> int:
+        return packed(6, managym.catalog_token_value(name))
+
+    current = ["Ally", "Ally Token", "Elf Warrior Token"]
+    buffers = {
+        "record_token_keys": np.array([text(n) for n in current], dtype=np.int64),
+        "record_token_rows": np.array([1, 2, 3], dtype=np.int64),
+        "tokens": np.zeros((1, 1), dtype=np.int64),
+        "lengths": np.zeros(1, dtype=np.int64),
+    }
+
+    def bind(learned: list[str]) -> tuple[np.ndarray, int]:
+        weights = np.arange(1 + len(learned), dtype=np.float32)[:, None] * [1.0, 2.0]
+        old = {
+            "record_token_keys": np.array([text(n) for n in learned], dtype=np.int64),
+            "record_token_rows": np.arange(1, 1 + len(learned), dtype=np.int64),
+            "tokens": np.array([[1]], dtype=np.int64),  # The writer's Ally subtype.
+            "lengths": np.array([1], dtype=np.int64),
+        }
+        running = buffers.copy()
+        table, binding = rebind_program_tokens(
+            weights, old, running, 4, [(0, 0)], lambda value: value
+        )
+        assert running["tokens"][0, 0] == 1
+        return table, binding.new_tokens
+
+    # Historical writer: bare `Ally`, and `Elf Warrior` before its text rename.
+    table, new = bind(["Ally", "Elf Warrior"])
+    np.testing.assert_array_equal(table[1], [1.0, 2.0])
+    np.testing.assert_array_equal(table[2], table[1])
+    np.testing.assert_array_equal(table[3], [2.0, 4.0])
+    assert new == 0
+    # A writer that learned both spellings keeps both vectors.
+    table, new = bind(["Ally", "Ally Token", "Elf Warrior Token"])
+    np.testing.assert_array_equal(table[1:4], [[1.0, 2.0], [2.0, 4.0], [3.0, 6.0]])
+    assert new == 0
