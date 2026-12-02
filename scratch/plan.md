@@ -271,480 +271,12 @@ Record these multi-card scenarios in `managym/cards/tests/cards/vow.rs` (placed 
 
 ---
 
-## 5. Stress States for `card-perf`
-
-Large-board shapes introduced by MTG-577 that could grow superlinearly in payment search, legal-action enumeration, layer evaluation, trigger indexing, or observation encoding — to be measured before/after in `card-perf` via `managym/examples/bench_states.rs`:
-
-1. **Simultaneous Day/Night Flip + Transform Triggers (`daybound-flip`):** N copies (4, 8, 16) of Daybound/Nightbound permanents including **Howlpack Piper**, **Avabruck Caretaker**, and **Child of the Pack** transitioning Day -> Night (via **Into the Night** or Untap turn-based action) and Night -> Day. Stress-tests `sync_daybound_permanents()`, layer-cache invalidation on bulk `turn_over`, `PermanentTransformed` trigger fan-out, and `FactKind::Keyword` observation rows.
-2. **Multi-Clause Optional Targeting (`volatile-arsonist`):** **Volatile Arsonist // Dire-Strain Anarchist** attacking into N creatures + N planeswalkers (4, 8, 16) to verify legal target enumeration across 3 independent `up_to(1)` clauses (Creature, Player, Planeswalker) stays linear/bounded rather than cross-product blowup.
-3. **Board-Wide Recipient Damage Triggers (`howlpack-avenger`):** 1–4 copies of **Howlpack Avenger** + N friendly creatures (4, 8, 16) taking simultaneous combat or spell damage. Stress-tests `check_recipient_damage_triggers` batch aggregation, trigger ordering offers, and `AnyTarget` placement.
-4. **Large-Graveyard Exile Activation (`kessig-wolfrider`):** **Kessig Wolfrider** with N distinct cards (4, 8, 16) in graveyard at priority and during `CostComponent::ExileFromGraveyard` payment choices, checking payment-search calls/states and interchangeable-card folding.
-5. **Large-Hand Any-Number Discard (`into-the-night`):** Resolving **Into the Night** with N distinct cards (4, 8, 16) in hand (`SelectCards` with `min: 0, max: CardsInHand`), verifying `SelectCards` action space and continuation encoding stay linear in hand size.
-6. **Multi-Color Mana Dork Payment (`blossom-clad-werewolf`):** N copies (4, 8, 16) of **Weaver of Blossoms // Blossom-Clad Werewolf** (each producing 2 mana of any one color) at priority `actions` and `step:cast` to confirm the mana payment solver folds identical 2-mana-of-any-color dorks without exponential blowup.
-
-### Card-perf result · 2026-12-02
-
-**Route to `optimize`.** Both curated workloads exceeded the 2% instruction
-threshold with identical behavior. Apple M4 Max, arm64 macOS, rustc 1.98.1.
-The base was the last merged local main, `1549f0bed`. The candidate engine was
-`e51fd087c`. Both used locked release builds with default features and identical
-benchmark sources. One complete run per executable per revision, with
-`/usr/bin/time -l` around the executable only.
-
-| Curated benchmark | Base instructions | Candidate instructions | Change | Behavior matched on both revisions |
-|---|---:|---:|---:|---|
-| `bench_steps` | 36,831,988,501 | 38,108,805,073 | +3.47% | 512 games, 119,453 steps, zero caps, digest `9897414478134187774` |
-| `bench_search` | 636,619,943,744 | 677,849,078,920 | +6.48% | 40 decisions per seed, zero caps, identical action counts and full score digests |
-
-Search seeds 1, 2 and 3 ran 6,208, 7,424 and 6,976 simulations respectively.
-Their integer digests were `16432375288198849020`, `12945150739141146268` and
-`200128212830785895`.
-
-The new recipes are at `ea1ac6603`. Each triple below is for N = 4, 8, 16.
-Instructions cover the named operation, including any trivial decisions the
-engine skips. A temporary copy of the release harness read macOS
-`proc_pid_rusage(RUSAGE_INFO_V4).ri_instructions` immediately around the operation
-and took the median of the harness's three samples. Setup, checkpoint traversal,
-fork preparation and digest serialization are outside those counts. Allocation
-and payment counters came from the harness itself.
-
-| Position and operation | Retired instructions at 4 / 8 / 16 | Work or choices at 4 / 8 / 16 |
-|---|---|---|
-| Daybound pack, resolve Into the Night | 264,203 / 397,198 / 802,064 | 8 / 24 / 96 trigger sources examined for 2 / 3 / 6 Piper triggers. The matched triggers equal the Piper count, while examinations equal N times that count. |
-| Same spell over Gray Ogres | 170,383 / 184,560 / 214,979 | Zero transform trigger sources at every size. |
-| Fearful Villager enters at night | 193,131 / 291,276 / 538,382 | Over Ogres the same entry used 147,779 / 164,468 / 193,599. The step includes the entry layer probe. |
-| Next untap returns the pack to day | 283,012 / 474,869 / 932,544 | Over Ogres plus the Villager, 159,651 / 179,412 / 227,388. All back faces returned to front. |
-| Volatile Arsonist attacks | 102,653 / 154,118 / 260,434 | Sequential creature, player and planeswalker prompts offered N+2, 3 and N+1 choices, including decline. |
-| Pyroclasm hits Howlpack Avenger and N Hill Giants | 197,503 / 310,829 / 552,660 | 5 / 9 / 17 examined, matched and offered for ordering. |
-| N blockers damage one Ill-Tempered Loner | 148,792 / 191,184 / 312,803 | The final damage assignment matched one trigger at every size. |
-| Activate Kessig Wolfrider | 166,201 / 289,096 / 631,613 | 28 / 56 / 112 payment calls and 20 / 40 / 80 states. The three successive prompts exposed N, N−1 and N−2 cards. |
-| Select Wolfrider's first exile | 176,172 / 329,634 / 758,386 | 18 / 42 / 90 calls and 12 / 28 / 60 states. Instructions rose 2.30× from 8 to 16. |
-| Resolve Into the Night with N hand cards | 156,600 / 176,232 / 220,226 | 5 / 9 / 17 discard-or-finish choices. Encoding this decision used 282,215 / 332,450 / 435,884 instructions. |
-| Blossom-Clad Werewolves, cold priority actions | 80,123 / 183,333 / 406,991 | 15 / 27 / 51 calls and 10 / 18 / 34 states for two priority offers. |
-| Activate a Werewolf while paying for Grim Tutor | 354,183 / 730,939 / 1,788,638 | 66 / 126 / 246 calls and 43 / 83 / 163 states. At 32 Werewolves the same step took 4,951,042 instructions. |
-
-The bounded search layer runs four simulations per root offer and at most
-four playout steps. At Wolfrider's first exile it used 288 / 1,740 / 7,364
-payment calls (192 / 1,188 / 5,004 states) across 16 / 32 / 64 simulations.
-At Blossom-Clad's payment it used 1,780 / 8,924 / 36,788 calls
-(1,168 / 5,912 / 24,448 states) across 20 / 36 / 68 simulations. Both the
-number of simulations and work per simulation grew.
-
-Two controls bound the graveyard-mana review finding. With three daytime
-Weavers, Grim Tutor and N distinct graveyard cards, cold priority stayed at
-14 calls, 10 states and 97 allocations. Giving the three producers fixture
-costs that each exile one card (any, creature, land respectively) yielded
-20 calls, 13 states and 138 / 139 / 142 allocations. The median instructions
-were 71,884 / 73,866 / 77,256 ordinary and 104,949 / 111,130 / 140,339
-with costs. These fixed-producer fixtures do not establish a bound as producer
-count grows. On the existing `paradise-druid-taps` cold priority control,
-ordinary mana abilities used 2,160 / 4,500 / 11,636 allocations on base and
-2,238 / 4,792 / 12,788 on candidate. Offer counts and payment witnesses
-matched. These whole-operation totals do not attribute individual allocations.
-
-Reproduce the catalog rows from the repository root.
-
-```sh
-cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- \
-  daybound-flip daybound-control volatile-arsonist howlpack-avenger loner-blocked \
-  kessig-wolfrider into-the-night blossom-clad-werewolf --sizes 4,8,16 \
-  --layers actions,step:resolve,step:choice,step:activate,step:cast,step:attack,observe --allocations
-```
-
-The digest was `1f8bb3bc51ebafd8f63e9120f4779d3acdc98c06e915ff702c5b5856d1532d42`
-in both the allocation and instruction runs.
-For `kessig-wolfrider blossom-clad-werewolf --sizes 4,8,16 --layers search`
-the digest was `1aa14fd4a903d7d5bb268deba8dd2caea4c998931f7df73014bdc49c4659b919`.
-
-**Scope for engine-measure.** Profile the branch delta in `bench_steps` and
-`bench_search`, the dusk transition in `daybound-flip`, and the payment
-decisions in `kessig-wolfrider` and `blossom-clad-werewolf`, including their
-bounded search replies. Use the existing controls to distinguish work added
-by this branch. Pre-existing global payment and layer costs belong in
-engine-performance Tasks.
-
-
-### Engine-measure · 2026-12-02
-
-The paired release run used the card-perf base `1549f0bed` and candidate
-`d21a31042` on the same M4 Max. Since the card-perf candidate, only the
-stress harness and notes had changed. Both arms used CI's locked, default-feature
-build. Each measurement below is one complete executable under
-`/usr/bin/time -l`, separate from sampling and compilation.
-
-| Workload | Base wall | Candidate wall | Base instructions | Candidate instructions | Change |
-|---|---:|---:|---:|---:|---:|
-| 512 curated games | 3.67 s | 3.24 s | 36,808,098,125 | 38,079,382,964 | +3.45% |
-| Curated Search-64 | 68.01 s | 44.23 s | 636,546,313,068 | 677,613,069,819 | +6.45% |
-
-Wall time varied with host load. Both arms reproduced all 119,453 steps,
-the step digest, and every per-seed action count and simulation count, with
-zero caps. The full score digests matched on seeds 1 through 3. The eight-state allocation
-command and the two-state bounded search reproduced their respective digests
-`1f8bb3bc…d1532d42` and `1aa14fd4…659b919`.
-
-- Seed 1  `fce1ff1c43860be466c127abf8718892f1f259dfabddd61610690e4f901e0e45`
-- Seed 2  `9cb664ca026aa6b3aeaedb9501da07ad3869149193dccdb11d45e1e72039a9d2`
-- Seed 3  `6711509b8cffc602a4ef32b333b83b659132e89c8d44b75025062289becefc7c`
-
-#### What the profiles isolated
-
-- **Day/night in the curated decks.** Separate macOS `sample` runs followed
-  the default executables to exit, at 1 ms for steps and 2 ms for search.
-  Of the candidate's 5,359 step and 19,757 search samples under `main`,
-  308 and 1,850 included `sync_day_night`. Of those, 299 and 1,809 included
-  `layer_board` below it. On the base, `layer_board` already appeared in
-  296/3,161 step and 5,356/26,611 search samples. A temporary release build
-  returning `false` from reconciliation on these bound-free decks reproduced
-  both behaviors at 38,044,252,786 and 676,224,565,658 instructions. That
-  removed only 0.09% and 0.20% of candidate work. Other consumers still need
-  the board. Leave the reconciliation boundaries and effective-keyword checks
-  in place.
-- **Dusk.** The operation is the last priority pass before Into the Night
-  resolves. At 4/8/16 permanents, sourcing the transform events took
-  0.96/2.50/10.71 µs and matching them took 0.75/1.46/4.42 µs. Turning
-  the permanents over took 0.25/0.46/0.96 µs. There were two layer board
-  builds at each size. The trigger index supplied 8/24/96 source snapshots
-  for 2/3/6 self triggers. The Ogre control supplied zero. These are
-  inclusive function timers from the second of three bounded harness samples
-  in a temporary release build with the benchmark feature. Only
-  `PermanentTransformed` events entered the two trigger timers.
-- **Wolfrider.** Stepping the first exile enumerated eligible cards twice.
-  At 4/8/16 graveyard cards it called `graveyard_exile_choice_payable`
-  7/15/31 times, building 7/15/31 payment models. Those checks occupied
-  9.9/21.1/51.6 µs of the 10.5/22.3/54.2 µs spent enumerating cards.
-  The bounded search at those roots made 224/1,108/4,892 candidate checks.
-  At 16 cards they took 4.75 ms of the 5.14 ms spent enumerating cards.
-  The 1 ms CPU sampler caught eight search stacks, two directly under this
-  check. Use the scoped measurements for the short steps.
-- **Blossom-Clad Werewolf.** The 1 ms profile caught 23/33 search stacks
-  in payment planning, 20 in `mana_choice_actions`. At 16 producers,
-  one activation prompted one color decision and reached `cached_plan`
-  seven times. The bounded search reached the color decision 166 times
-  and the planner 1,148 times. The committed recipe sets night directly.
-  Its queued transform events still name every producer when the payment
-  opens. In a diagnostic fixture, matching those committed events before
-  refreshing priority let native folding operate on the settled board.
-  Search then used 8/8/8 simulations and 440/908/1,844 payment calls,
-  versus 20/36/68 simulations and 1,780/8,924/36,788 calls with the events
-  pending. Keep the two positions distinct when citing search growth.
-- **Producer control.** On the base, a temporary Paradise Druid with its
-  untapped static removed and Blossom-Clad's two-mana output paying for
-  Grim Tutor took 315,262/596,238/1,480,131 instructions to activate during
-  payment. Both revisions expanded 34/66/130 payment states with identical
-  ordered first witnesses on that control. The 2.48× base growth from
-  8 to 16 already occurs without any VOW logic. General search over
-  same-color outputs belongs to `engine-performance`. The branch also adds
-  a distinct cost here. Bracketing construction of empty graveyard-exile
-  candidate storage with the allocation counter found 7/15/31 allocations
-  per Blossom-Clad activation and 410/2,243/10,156 across the corresponding
-  original search replies. The producers have no graveyard-exile cost.
-
-- **Curated payment-source construction.** Both step runs built 324,675 source
-  lists. Both search runs built 9,398,575. Sampling retired instructions
-  inside the same functions on both builds put the increase in
-  `payment_sources` at about 2,180 instructions per list for steps and
-  2,260 for search. The diagnostic sampled about one call in 32 by invocation
-  number, subtracting the empty pair of counter reads. Regions include their
-  children. In a separate default-feature build, putting the activated-ability
-  enumeration back beside fixed-source enumeration let both use the same tap
-  eligibility and prohibition result. That
-  build retired 37,452,299,552 step and 657,905,206,881 search instructions,
-  down 1.65% and 2.91% from the candidate, with identical behavior. This
-  accounts for about half the measured instruction regression.
-- **Untap cache invalidation.** The matched call counters found 248,465
-  base versus 263,781 candidate board builds during steps and 7,010,545
-  versus 7,434,192 during search. A separate diagnostic consumed
-  `previous_turn_spells` without invalidating derived state for that write.
-  It reproduced the digests at 38,107,086,205 and 677,892,522,830
-  instructions. Both totals were within 0.08% of the unmodified candidate.
-
-#### Optimization slices
-
-1. **Built (`b26bb0d40`).** Fixed taps and activated mana abilities share one eligibility check per permanent. Curated steps retired 1.70% fewer instructions and search 2.86% fewer.
-2. **Built (`4778c6c1d`).** Only a positive exile cost stores candidates. Blossom-Clad activation saved 7/15/31 allocations at 4/8/16 producers.
-3. **Built (`fe7775796`).** Each Wolfrider exile offer shares one payment model and ordered candidate list. The first pick built 2 models at all three sizes and retired 16.9% and 23.8% fewer instructions at 8 and 16 cards.
-4. **Built (`1c988ac79`).** Dusk examines 2/3/6 sources for its 2/3/6 Howler triggers. Resolving Into the Night at 16 permanents retired 27.9% fewer instructions.
-
-For each slice compare both curated digests, per-seed search scores, cap hits
-and the complete affected stress rows against the pre-slice run. Retain exact
-first payment witnesses and the full harness digest for identical inputs.
-Run the affected debug cache/oracle tests and the `bench_states` debug example
-tests. Keep native trivial skipping, all strategic choices, and the observation
-capacities fixed throughout. Reprofile a remaining curated regression after
-the measured changes land. General layer evaluation and color-payment search
-remain follow-ups for `engine-performance`.
-
-#### Payment-source results · 2026-12-02
-
-One paired release run on the synced base `ea3efa796` and `b26bb0d40`.
-The default-feature executables retired 38,326,787,237 → 37,675,474,849
-instructions for steps and 686,616,101,954 → 666,980,879,698 for search.
-Both reproduced the 512-game step digest, all three full score digests above,
-the per-decision action counts and simulation counts, with zero cap hits.
-
-With `--features benchmark`, the `kessig-wolfrider blossom-clad-werewolf
---sizes 4,8,16 --layers actions,step:resolve,step:choice,step:activate,step:cast,search
---allocations` run retired 1,065,048,616 → 1,054,413,972 instructions for
-the whole process. All 45 rows matched, including work counters, first
-payment witnesses, allocation counts and bytes. Both arms produced digest
-`b8f1395f36f09b3f0834e2897f16af313fdd98bef889464d2777901333eefab1`.
-Blossom-Clad activation still allocated 561/853/1,436 times at 4/8/16
-producers. Slice 2 targets the empty exile lists within those totals.
-
-The debug payment-cache oracle and the mixed fixed-tap, exile and sacrifice
-payment test passed. All three `bench_states` debug self-tests passed after
-`70f88e2e5` updated the deathtouch assertion to use the keyword query.
-
-#### Exile candidate allocation results · 2026-12-02
-
-One paired release run on `2be4e1a06` and `4778c6c1d`, using the same
-sizes, layers and features as the payment-source comparison. The allocation
-counter measured these Blossom-Clad Werewolf payment decisions.
-
-| Producers | Activation allocations, before → after | Bounded search allocations, before → after |
-|---:|---:|---:|
-| 4 | 561 → 554 | 19,250 → 18,840 |
-| 8 | 853 → 838 | 67,535 → 65,292 |
-| 16 | 1,436 → 1,405 | 248,344 → 238,188 |
-
-Every removed allocation accounted for 40 bytes. The combined harness
-retired 1,052,924,277 → 1,050,997,726 instructions (−0.18%). Blossom-Clad
-alone with `--layers step:activate,search` retired 570,496,009 → 568,048,185
-(−0.43%), including fixture setup. Across all 45 combined rows the work
-counters, first payment witnesses and harness digest matched the previous
-slice. All 27 Wolfrider rows also matched on allocations and bytes.
-
-Curated steps retired 37,796,776,877 → 37,878,909,361 instructions (+0.22%)
-and Search-64 retired 668,052,803,667 → 668,455,129,727 (+0.06%). Both
-arms matched on the 119,453 steps, every per-seed score digest, action
-count and simulation count, and zero curated cap hits. The measured gain
-was specific to the Blossom-Clad workload.
-
-Debug checks passed for nested graveyard costs, zero and insufficient
-exile costs, coupled payments, restricted mana funding a filter, cached
-payment witnesses and all three `bench_states` self-tests.
-
-#### Wolfrider exile offers · 2026-12-02
-
-Compared `91841cad6` with `fe7775796`. Taking the first card checks its
-legality and enumerates the next offer. The benchmark now counts model
-constructions. The earlier profile counted 7/15/31 at these sizes.
-
-| Graveyard cards | Models for first step | First-step allocations | First-step retired instructions | First-exile search retired instructions |
-|---:|---:|---:|---:|---:|
-| 4 | 7 → 2 | 235 → 211 | 193,380 → 174,778 | 13,590,309 → 13,037,507 |
-| 8 | 15 → 2 | 493 → 414 | 324,723 → 269,829 | 35,364,813 → 31,355,508 |
-| 16 | 31 → 2 | 1,030 → 824 | 674,097 → 513,991 | 116,440,397 → 92,922,634 |
-
-The instruction columns are medians of three samples from the same temporary
-`bench_states` driver linked against each release engine. It read macOS
-`ri_instructions` immediately around the operation. Both runs matched the
-`step:choice,search` digest
-`3551706344a4165a94d39d464e382ba1149bca24ab38a119b3b5ff7d84e561a2`.
-Whole-process instruction counts for those layers, including setup, rose
-10.47% at size 8 and fell 14.03% at size 16.
-
-The combined 45-row Wolfrider and Blossom-Clad allocation run retired
-1,018,907,051 → 949,152,637 instructions (−6.85%). Every previous work
-counter and payment-witness digest matched in every row. Both arms produced
-`b8f1395f36f09b3f0834e2897f16af313fdd98bef889464d2777901333eefab1`,
-covering ordered offers, states and search scores. Each size offered N, N−1
-and N−2 picks. The 512-game curated run retired 37,821,596,943 →
-37,801,922,307 instructions. Search-64 retired 667,787,544,716 →
-667,688,873,690. Both reproduced their digests, action counts, simulation
-counts and zero curated cap hits.
-
-Debug checks passed for the first witness with each card reserved, cached
-tap selections, nested graveyard payments, coupled affordability and mana
-output, and Wolfrider's three-card simultaneous exile. All three
-`bench_states` debug self-tests passed.
-
-#### Dusk transform listeners · 2026-12-02
-
-Compared the engine at `b6d7dabd5` with `1c988ac79`. The last pass targeted
-Wolfrider exile payments. This pass changed the trigger index. It retains
-sources with functioning triggers, looks up the transformed object's own
-entry, and includes every source that can observe another transform in
-object order.
-
-| Permanents | Sources examined | Howler triggers | Dusk allocations | Dusk retired instructions |
-|---:|---:|---:|---:|---:|
-| 4 | 8 → 2 | 2 | 324 → 272 | 261,307 → 244,565 |
-| 8 | 24 → 3 | 3 | 556 → 382 | 401,432 → 348,366 |
-| 16 | 96 → 6 | 6 | 1,350 → 603 | 818,831 → 590,325 |
-
-The Ogre boards examined zero sources and fired zero triggers at all
-three sizes. Instruction counts are the median of three readings around
-the final priority pass that resolves Into the Night. The release
-`bench_states daybound-flip daybound-control --sizes 4,8,16 --layers
-actions,step:resolve,step:cast,observe,search --allocations` run matched
-the ordered behavior digest
-`3e70488a0ccc9935daadb4dda8c986420b723d95e4a1ae063d25aa032431ea70`.
-Across all 114 rows, trigger occurrences, outputs, payment witnesses and
-all work counters except sources examined matched.
-
-The pre-slice default-feature curated runs are the retained `fe7775796`
-results above. Steps retired 37,801,922,307 → 37,335,158,733 instructions
-(−1.23%). Search-64 retired 667,688,873,690 → 651,428,127,947 (−2.44%).
-Both matched the 119,453-step digest, each seed's score digest, action
-counts and simulation count, and zero cap hits.
-
-A temporary driver recorded the action index at each decision from casting
-Into the Night through the untap that restored day. Replaying those 147
-indices across the three pack and three Ogre boards matched the complete
-trace byte for byte, including offers, state digests, face names, transform
-counts, ordered event ledgers and waiting trigger identities. Fourteen
-decisions had a trigger placement in progress. Both traces had SHA-256
-`4f03149b8f2a0d9cc540e9eadc812563de04dafe00ab28ee9a66720108cc92da`.
-
-Debug checks passed for a Howler granted an ability that watches other
-transformations, a renamed Piper, dusk and dawn within one ability, and
-the full Werewolf cycle. Layer and payment cache checks, delayed untap,
-mana tap, mana-trigger keyword changes and simultaneous departures passed,
-as did all four `bench_states` self-tests.
-
-#### Performance review, pass 1 · 2026-12-02
-
-**Iterate on the cost of entering at night.** The preceding pass removed
-the scan of unrelated transform listeners at dusk. All four planned changes
-are built. The earlier passes had no final comparison with synced main and
-stopped the daybound pack at 16 permanents.
-
-On the same M4 Max with rustc 1.98.1, both revisions had identical curated
-benchmark sources. Each had a fresh, separate `cargo build --release --locked`
-with default features. Each timing is one full executable under
-`/usr/bin/time -l`. CPU sampling ran separately.
-
-| Workload | Synced main `b593967e8` | Candidate `bdd511350` | Instruction change | Wall time, base → candidate |
-|---|---:|---:|---:|---:|
-| 512 curated games | 36,871,187,344 | 37,333,780,341 | +1.25% | 2.83 → 2.73 s |
-| Curated Search-64 | 641,765,540,279 | 651,661,187,074 | +1.54% | 41.85 → 79.69 s |
-
-Against the **VOW branch before optimization** (`ea3efa796`, retained
-readings above), the candidate used 2.59% fewer instructions for steps and
-5.09% fewer for search. Host contention limits the wall-time comparison.
-Both arms reproduced all 119,453 steps, digest `9897414478134187774`,
-the three full score digests above, all 120 action counts, 6,208 / 7,424 /
-6,976 simulations and zero cap hits.
-
-Separate 2 ms CPU profiles reproduced the timed outputs. Layer evaluation
-accounted for 19.76% of base and 19.72% of candidate Search-64 samples.
-The candidate had 2,848 of 2,933 reconciliation samples in `layer_board`
-during search and 101 of 111 during steps. The earlier bypass experiment
-saved at most 0.20% on these decks. The samples do not isolate a cause for
-the remaining curated difference. On the Paradise Druid control the
-candidate added three allocations per cold priority enumeration at **each**
-size (4/8/16), with matching offer counts and first payment witnesses. The
-growing excess previously seen on that control is gone. Its full harness
-digest differed between main and VOW. Both VOW revisions reproduced
-`9ccbebc8e40c74aeaa059aaa13fd50afda4875692b074d83541573c2f023dcf7`
-across the optimization.
-
-**Night entry on the daybound pack.** Median retired instructions around
-the final priority pass, three samples per cell. Both entrants cost
-`{2}{R}` and resolved on the same night-side pack. Each size examined
-the same trigger sources in both cases and fired zero entry triggers.
-
-| Entrant | 4 permanents | 8 | 16 | 32 | Layer boards built per entry |
-|---|---:|---:|---:|---:|---:|
-| Fearful Villager | 189,108 | 299,551 | 553,503 | 1,437,027 | 2 |
-| Gray Ogre | 134,494 | 198,986 | 349,312 | 824,346 | 1 |
-
-The Villager's entry grew 2.60× from 16 to 32. `Game::entry_keywords`
-installs the entrant on a cloned game and evaluates the prospective board
-to read daybound. At 32 permanents the two entrants differed by 612,681
-instructions. The different cards make this a diagnostic comparison. A
-speedup requires a before/after measurement with Fearful Villager in both
-arms.
-
-Two controls bound the remaining work. Keeping the same Pipers and
-replacing Caretakers and Children with Fearful Villagers and Oakshade
-Stalkers removed the back faces' board-wide grants. At 16 → 32 permanents
-dawn then took 381,295 → 642,752 instructions, against 960,011 → 2,449,618
-on the original pack. Blossom-Clad payment still took 1,806,024 →
-5,018,080 instructions at 16 → 32 producers. General layer evaluation and
-same-color payment search remain follow-ups for `engine-performance`.
-
-**Behavior checks.** All 246 rows of the eight-shape allocation run matched
-synced pre-optimization VOW on outputs, trigger counts and first payment
-witnesses. Both arms produced
-`4c35ddfbd537c3c1289d060b89c4083b40798bcdb2a9b77b25d9e42c8e9d52a5`.
-The candidate reproduced the 45-row payment and 114-row dusk digests above.
-The retained before/after 147-decision traces were byte-identical. All
-62 VOW debug tests, four benchmark self-tests, two payment-cache witnesses
-and the stale-layer-board invariant passed.
-
-#### Night entry at `0cd305f91` · 2026-12-02
-
-Fearful Villager now needs one layer board to enter on the night-side pack.
-The front card, both battlefields, the command zones, the pending entry and
-the effect records determine whether the printed keyword suffices. Debug
-builds check each shortcut against the full prospective board. The new
-Concealing Curtains test exercises a daybound grant on the entrant itself.
-
-Median retired instructions for the final priority pass on the same
-`daybound-flip` recipe, three samples per size. The before column comes
-from the preceding review's Villager run on `bdd511350`.
-
-| Pack size | Before | After | Reduction |
-|---:|---:|---:|---:|
-| 4 | 189,108 | 136,389 | 27.9% |
-| 8 | 299,551 | 201,014 | 32.9% |
-| 16 | 553,503 | 351,354 | 36.5% |
-| 32 | 1,437,027 | 830,336 | 42.2% |
-
-Each entry built one board instead of two. Doubling the pack from 16 to
-32 still cost 2.36×. The preceding review measured 2.36× for Gray Ogre
-on that same pack. General layer scaling remains with engine-performance.
-At 16 permanents the entry used 210 allocations (52,528 bytes), down from
-327 (81,650 bytes).
-
-All 19 night-related VOW tests passed. The 147-decision replay was
-byte-identical (SHA-256 `4f03149b8f2a0d9cc540e9eadc812563de04dafe00ab28ee9a66720108cc92da`).
-The 114-row pack and Ogre run reproduced its digest, outputs, trigger
-counts and first payment witnesses. The pack run through 32 permanents
-also matched across all 28 rows.
-The stale-layer-board check, both payment-cache witnesses and all four
-debug `bench_states` self-tests passed.
-
-The default-feature release executables reproduced all 119,453 curated
-steps and all three Search-64 score digests, action counts, simulation
-counts and zero cap hits. Against the retained pre-edit release above,
-steps retired 37,333,780,341 → 37,475,205,509 instructions (+0.38%) and
-Search-64 retired 651,661,187,074 → 652,007,126,557 (+0.05%). The measured
-gain is specific to night entry.
-
-#### Performance review, pass 2 · 2026-12-02
-
-**Advance to compress.** Pass 1 identified a second layer-board build when
-Fearful Villager entered at night. The same entrant now takes 830,336
-instructions at 32 permanents, down from 1,437,027. The ordinary Gray Ogre
-control took 824,346 on the same pack. Both entries grow 2.36× from 16 to
-32 permanents. This rules out the extra board build as a remaining cause
-and leaves the superlinear cost of evaluating board-wide grants with
-`engine-performance`, alongside same-color payment search.
-
-The retained uninstrumented release measurements on the M4 Max compare
-synced main `b593967e8` with final engine `0cd305f91`. The curated harness
-sources match. Steps retired 36,871,187,344 → 37,475,205,509 instructions
-(+1.64%) and Search-64 retired 641,765,540,279 → 652,007,126,557 (+1.60%).
-Relative to VOW before optimization (`ea3efa796`), the final engine saved
-2.22% and 5.04% respectively. Host contention precludes a wall-time claim.
-
-Fresh 2 ms candidate CPU profiles reproduced the base step digest, all
-three score digests, every action and simulation count, and zero cap hits.
-Neither profile sampled the prospective entry probe. Layer evaluation
-accounted for 19.76% of base and 20.33% of candidate search samples.
-Of 2,594 candidate search samples in day/night reconciliation, 2,531
-included a layer-board lookup. The earlier reconciliation bypass saved
-at most 0.20%. These profiles leave the small residual difference versus
-main unattributed and identify no further card-specific optimization.
-
-All 246 stress rows reproduced the pre-optimization VOW digest, outputs,
-trigger counts and first payment witnesses. The 147-decision replay matched
-byte for byte. All 63 VOW debug tests, four benchmark self-tests, both
-payment-cache witnesses and the stale-layer-board invariant passed.
+## 5. Performance
+
+The card-perf stress suite (`bench_states/vow.rs`) and its payment and
+night-entry measurements were removed with the ship-review cuts below; git
+history before `33045901d` holds them. Engine Budget on the PR decides what
+remains.
 
 ## Publication verification · 2026-12-02
 
@@ -759,6 +291,41 @@ decision-memory inputs, Academy experience protocol and retained navigation
 positions. Academy type checking and all ten history text tests passed.
 
 ---
+
+## Ship-review steer · 2026-12-02
+
+Acting on `scratch/concept-review-simplicity.md` per the steer: cut #1, #3–#9,
+keep #2 (keyword mirror). No new concept-review slices; new findings go to
+`scratch/questions.md`.
+
+- **Pass A — cuts: built.** #1 graveyard-exile mana abilities and the coupled
+  delve/forage search are gone (`mana.rs`, `mana/*` back to main;
+  `mana_parts()` rejects `exile_from_graveyard`); Wolfrider keeps its ordinary
+  activation cost, batch exile on payment and the `graveyard_payers`
+  exclusion. #3 decision-memory day/night columns, `HistoryKind::DayNight`,
+  `DecisionContext.day_night`, LLM `time:`/history rows and the MemoryStore
+  refactor reverted. #4 VOW stress suite removed. #5 synthetic tests removed
+  (bite tests collapsed into one). #6 night entry reads the card's own
+  Daybound. #7 transform-observer index removed (NONE filter kept). #8
+  `TriggerCondition::DayNightChanges` removed. #9 `Transforms.into` removed.
+- **Pass B — CI green: next, after sync with main** (main moved 8 commits,
+  including `de8bb6ae5`, which re-recorded conformance evidence). In order:
+  1. Frozen semantic conformance (`frozen_case_inventory_…` fails on the
+     content digest; every `frozen_*` case's trace hash drifts). Replay the
+     drifted traces (`semantic_conformance -- replay`) and compare commands,
+     action spaces and pending choices with the recorded ones; if only
+     definition ids/content digest moved, re-record a new
+     `evidence-vow-*.json` with `-- record` and repoint the test and
+     `conformance/README.md`. If behavior changed, fix the engine.
+  2. World-pool ids (`tests/semantic/test_current_content.py`: Ragnarok id
+     1304 vs 1249), Academy contracts (authored-match authority/parity
+     receipts), Academy play (`test_decision_surface.py:344` digest),
+     experiment (`tests/verify/test_native_observation_contract.py:302`
+     policy-input rows).
+  3. Engine Budget: adopt a new baseline only with a stated reason.
+  4. `test_update_backends.py::test_actor_filtered_penalty_matches_its_reported_value[reference_forward_kl-torch]`
+     (`-1.3e-8 > 0`): confirm float noise unrelated to VOW before touching.
+  5. Refresh Academy fixtures and `scratch/tour.yaml` once, last.
 
 ## 6. Invariants & Guardrails
 

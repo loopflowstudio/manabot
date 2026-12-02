@@ -355,9 +355,6 @@ impl Game {
                         Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => {
                             Some(format!("Tap {} to pay", self.state[*object_id].name))
                         }
-                        Decision::ManaUpfront { .. } => {
-                            Some(format!("Exile {} to pay", self.state[*object_id].name))
-                        }
                         Decision::ChooseObject { effect, .. } => Some(format!(
                             "{} {}",
                             choice_verb(effect),

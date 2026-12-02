@@ -247,20 +247,8 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::BecomesUntapped { subject } => {
             format!("When {} becomes untapped", subject_description(subject, attached))
         }
-        TriggerCondition::Transforms { subject, into } => {
-            let subject = subject_description(subject, attached);
-            match into {
-                Some(result) => {
-                    format!(
-                        "When {subject} transforms into a {}",
-                        predicate_description(result, "permanent")
-                    )
-                }
-                None => format!("When {subject} transforms"),
-            }
-        }
-        TriggerCondition::DayNightChanges => {
-            "Whenever day becomes night or night becomes day".into()
+        TriggerCondition::Transforms { subject } => {
+            format!("When {} transforms", subject_description(subject, attached))
         }
         TriggerCondition::TappedForMana { subject } => {
             format!("When {} is tapped for mana", subject_description(subject, attached))

@@ -817,13 +817,10 @@ changing this search.
 Each Game caches at most 64 searched queries in FIFO order, retaining negative
 answers and complete first witnesses. Exact keys include ordered source
 identities and capabilities, tap resources, pool classes, payable life, ordered
-caller obligations, source policy and any selected counted tap or reserved
-graveyard card. Each graveyard-exile offer shares its payment model and ordered
-candidate list. The search reserves the proposed card before checking which
-cards can pay the remaining costs. Forks own independent FIFOs but share
-immutable entries, source lists, output alternatives and candidate lists.
-Reservations detach source lists on writes. The cache stays outside hashes and
-observations. Debug builds recompute every hit.
+caller obligations, source policy and the selected counted tap. Forks own
+independent FIFOs but share immutable entries, source lists, output alternatives
+and tap-candidate lists. Reservations detach source lists on writes. The cache
+stays outside hashes and observations; debug builds recompute every hit.
 
 A cached board profile identifies payments where one step can change a later
 cost or mana output. For those payments, `PaymentModel` tries activations,

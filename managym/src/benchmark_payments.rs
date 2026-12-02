@@ -14,8 +14,6 @@ use std::cell::RefCell;
 pub struct Metrics {
     /// Ordered first witnesses, including failed plans (FNV-1a over JSON).
     pub witness_digest: u64,
-    /// Payment models built from the current board and its reservations.
-    pub models: u64,
     pub plans: u64,
     pub cache_hits: u64,
     pub cache_misses: u64,
@@ -44,10 +42,6 @@ pub fn clear_cache(game: &crate::Game) {
 
 pub fn snapshot() -> Metrics {
     METRICS.with(|m| m.borrow().0.clone())
-}
-
-pub(crate) fn model() {
-    METRICS.with(|m| m.borrow_mut().0.models += 1);
 }
 
 pub(crate) fn begin_plan(sources: usize) {

@@ -283,19 +283,12 @@ pub enum TriggerCondition {
     BecomesTapped {
         subject: TriggerSubject,
     },
-    /// "Whenever [subject] transforms" (CR 701.27), or "transforms into
-    /// [result]" when `into` reads the permanent it became. Matched after
-    /// the permanent turns over, so an ability printed on the back face
-    /// triggers only on turning to it, and "transforms into [name]" only
-    /// when the result has that name after continuous effects (CR 701.27f).
+    /// "Whenever [subject] transforms" (CR 701.27). Matched after the
+    /// permanent turns over, so an ability printed on the back face triggers
+    /// only on turning to it: "transforms into [this back face]".
     Transforms {
         subject: TriggerSubject,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        into: Option<CardPredicate>,
     },
-    /// "Whenever day becomes night or night becomes day" (CR 732.2): a
-    /// game that becomes day from neither has not changed.
-    DayNightChanges,
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead
     /// (CR 122.1d) is no untapping.
@@ -3842,7 +3835,6 @@ impl TriggerCondition {
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
             | Self::Transforms { .. }
-            | Self::DayNightChanges
             | Self::TappedForMana { .. }
             | Self::BecomesTargeted { .. }
             | Self::YourAttackingCreatureTriggers

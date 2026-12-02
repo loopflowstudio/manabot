@@ -441,10 +441,7 @@ class MLXActorCritic(nn.Module):
             self.name_candidates = NameCandidates(dims)
         if config.decision_memory != "none":
             self.decision_memory = DecisionMemory(
-                config.decision_memory,
-                config.decision_memory_summaries,
-                hidden,
-                dims.memory_record,
+                config.decision_memory, config.decision_memory_summaries, hidden
             )
             for layer in (self.attention, *self.extra_attention):
                 layer.memory_gate = mx.zeros(())

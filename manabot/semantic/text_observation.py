@@ -202,10 +202,6 @@ class TextDecision:
         return count
 
 
-# `HistoryKind::DayNight`: amount 0 is day, 1 is night (CR 732).
-_HISTORY_DAY_NIGHT = 6
-
-
 def _enum(values: tuple[str, ...], index: int) -> str:
     index = int(index)
     if not 0 <= index < len(values):
@@ -1528,9 +1524,6 @@ class _Renderer:
             f"Public policy history v1: chronological suffix, capacity {capture.history.capacity} records; no writable model memory.",
         ]
         for row in capture.history.rows:
-            if row.kind == _HISTORY_DAY_NIGHT:
-                lines.append(f"It became {_enum(('day', 'night'), row.amount)}.")
-                continue
             lines.append(
                 f"{_enum(('Arrival', 'Damage', 'Life change', 'Cast', 'Resolved', 'Countered'), row.kind)}: amount {row.amount}; source {self.history_reference(row.source)}; target {self.history_reference(row.target)}."
             )
@@ -1644,9 +1637,6 @@ def _memory_lines(memory: list[DecisionRecord]) -> list[str]:
             ),
             "mana": reference_group(context.mana_sources),
         }
-        # Once day or night, a game never returns to neither (CR 732.1).
-        if context.day_night is not None:
-            fields["time"] = context.day_night.lower()
         changes = [
             f"{label}: {value}"
             for label, value in fields.items()
@@ -1684,8 +1674,7 @@ def _memory_lines(memory: list[DecisionRecord]) -> list[str]:
         "off the battlefield; P/T is effective on the battlefield and 0/0 "
         "elsewhere; M aliases name complete historical reference snapshots, "
         "H aliases name effective rules snapshots at that choice; "
-        "context fields turn, phase, step, life, hand, board, mana and time "
-        "(day or night; absent while it is neither) are printed "
+        "context fields turn, phase, step, life, hand, board and mana are printed "
         "in full on the first record, then only when changed from the previous "
         "record; omitted context fields keep their previous values; none clears "
         "a reference group; mana lists untapped mana sources; choice selectors, "

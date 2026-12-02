@@ -14,7 +14,6 @@ use crate::{
         cast_permission::PlayRoute,
         decision::{Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion},
         game::{serialize_announced_ability, ActivationSource, CastChoices, Game, PendingChoice},
-        mana::Forage,
         proposed_event::{
             CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, ProposedEvent,
         },
@@ -23,7 +22,7 @@ use crate::{
     },
     state::{
         ability::{Effect, PaymentCost},
-        card::{ActivatedAbilityDefinition, CardType, GraveyardExileCost, SacrificeCost, TapCost},
+        card::{ActivatedAbilityDefinition, CardType, SacrificeCost, TapCost},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, Mana, ManaCost},
         payment::{How, PaymentReceipt, Toward},
@@ -295,15 +294,12 @@ impl Help {
 
 /// Copyable permission bundle for paying one mana cost with non-mana help:
 /// which help rules apply, how much generic remains payable by waterbend taps,
-/// an optional permanent already tapped by the operation itself, and the
-/// spell being cast, which no graveyard-exile cost of its payment may take
-/// (CR 601.2a).
+/// and an optional permanent already tapped by the operation itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct CostPermissionContext {
     pub help: Help,
     pub waterbend: u8,
     pub reserved_tap: Option<PermanentId>,
-    pub casting: Option<ObjectId>,
 }
 
 impl CostPermissionContext {
@@ -312,7 +308,6 @@ impl CostPermissionContext {
             help,
             waterbend: help.waterbend,
             reserved_tap: None,
-            casting: None,
         }
     }
 
@@ -321,18 +316,11 @@ impl CostPermissionContext {
             help,
             waterbend: help.waterbend_left(cost, receipt),
             reserved_tap: None,
-            casting: None,
         }
     }
 
     pub fn with_reserved_tap(mut self, reserved_tap: Option<PermanentId>) -> Self {
         self.reserved_tap = reserved_tap;
-        self
-    }
-
-    /// The permissions for paying the spell `spell` as it is cast.
-    pub fn casting(mut self, spell: ObjectId) -> Self {
-        self.casting = Some(spell);
         self
     }
 
@@ -656,43 +644,31 @@ impl Game {
 
     /// What `player` may choose to forage with for `payment`: a Food to
     /// sacrifice, or a graveyard card to exile while three can be. Once a
-    /// card is exiled only cards are offered. A Food or card is left out
-    /// when the rest of the cost, delve included, cannot be paid after it.
+    /// card is exiled only cards are offered. A Food whose mana the rest of
+    /// the cost needs is left out.
     pub(crate) fn forage_objects(&self, player: PlayerId, payment: &Payment) -> Vec<ObjectId> {
         let CostComponent::Forage { exiled, .. } = payment.owed[0] else {
             return Vec::new();
         };
         let mana = payment.mana().0;
-        let permissions = payment.mana_permissions();
-        let life = self.payment_life_owed(player);
-        let Operation::Spell(AnnouncedSpell { object: spell, .. }) = payment.operation else {
-            unreachable!("forage pays for a spell")
-        };
         let mut objects = Vec::new();
         if exiled == 0 {
             objects.extend(
                 self.sacrifice_candidates(player, &food(), Asker::Rules)
                     .into_iter()
-                    .filter(|id| {
-                        let forage = Some(Forage::Food(*id));
-                        self.payable_after_forage(player, spell, mana, permissions, forage, life)
-                    })
+                    .filter(|id| self.can_pay_with_mana_abilities(player, mana, Some(*id)))
                     .filter_map(|id| self.permanent_object(id)),
             );
         }
+        let Operation::Spell(AnnouncedSpell { object: spell, .. }) = payment.operation else {
+            unreachable!("forage pays for a spell")
+        };
         let mut graveyard = self.graveyard_payers(player, spell);
         graveyard.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
-        let withheld = usize::from(FORAGE_CARDS - exiled);
-        if graveyard.len() >= withheld {
-            objects.extend(self.forage_exile_picks(
-                player,
-                spell,
-                mana,
-                permissions,
-                graveyard,
-                withheld,
-                life,
-            ));
+        if graveyard.len() >= usize::from(FORAGE_CARDS - exiled)
+            && self.can_pay_with_mana_abilities(player, mana, None)
+        {
+            objects.extend(graveyard);
         }
         objects
     }
@@ -750,68 +726,6 @@ impl Game {
             })
     }
 
-    /// The graveyard cards a mana activation's graveyard-exile cost may
-    /// still choose, in graveyard order: matches that no pending payment
-    /// or mana activation, this one included, has already chosen. A mana
-    /// ability activated while paying another cost never takes a card that
-    /// cost reserved (CR 601.2h, 605.3a).
-    pub(crate) fn mana_graveyard_exile_candidates(
-        &self,
-        player: PlayerId,
-        permanent: PermanentId,
-        cost: &GraveyardExileCost,
-    ) -> Vec<ObjectId> {
-        let reserved = self.reserved_graveyard_cards();
-        self.graveyard_exile_matches(
-            player,
-            &cost.predicate,
-            ActivationSource::Permanent(permanent),
-            false,
-            &reserved,
-        )
-        .collect()
-    }
-
-    /// Every graveyard card no graveyard-exile cost may take: those a
-    /// pending cost has chosen to exile (the announced payment, each payment
-    /// in the suspended caller chain and each mana activation's own
-    /// choices), and a spell being paid for, which waits in the graveyard
-    /// while it is cast from there (CR 601.2a).
-    pub(crate) fn reserved_graveyard_cards(&self) -> Vec<ObjectId> {
-        let mut reserved = Vec::new();
-        if let Some(suspended) = &self.state.suspended_decision {
-            for caller in suspended.continuation() {
-                let ResolutionRef::Decision(decision) = caller else {
-                    continue;
-                };
-                match decision {
-                    Decision::Payment(PaymentProgress { receipt, .. }) => {
-                        reserved.extend(reserved_graveyard_exiles(receipt));
-                    }
-                    Decision::ManaSpend { completion, .. } => match completion.as_ref() {
-                        SpendCompletion::Announced(payment) => {
-                            reserved.extend(payment.operation.spell());
-                            reserved.extend(reserved_graveyard_exiles(&payment.receipt));
-                        }
-                        SpendCompletion::Resolution(PaymentProgress { receipt, .. }) => {
-                            reserved.extend(reserved_graveyard_exiles(receipt));
-                        }
-                        SpendCompletion::Upfront(_) | SpendCompletion::Foretell(_) => {}
-                    },
-                    Decision::ManaUpfront { exiled, .. } => {
-                        reserved.extend(exiled.iter().copied());
-                    }
-                    _ => {}
-                }
-            }
-        }
-        if let Some(PendingChoice::Pay { payment, .. }) = &self.pending_choice {
-            reserved.extend(payment.operation.spell());
-            reserved.extend(reserved_graveyard_exiles(&payment.receipt));
-        }
-        reserved
-    }
-
     /// What `player` may choose next for a pending graveyard-exile cost:
     /// the matching cards not already chosen, grouped by definition so
     /// interchangeable copies sit together; nothing unless enough remain
@@ -835,7 +749,7 @@ impl Game {
         };
         let ability: &ActivatedAbilityDefinition = ability.borrow();
         let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
-        let matches: Vec<ObjectId> = self
+        let mut matches: Vec<ObjectId> = self
             .graveyard_exile_matches(
                 player,
                 predicate,
@@ -844,10 +758,13 @@ impl Game {
                 &reserved,
             )
             .collect();
-        let mut candidates =
-            self.payable_exile_choices(player, payment.mana().0, matches, usize::from(*remaining));
-        candidates.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
-        candidates
+        if matches.len() < usize::from(*remaining)
+            || !self.can_pay_with_mana_abilities(player, payment.mana().0, None)
+        {
+            return Vec::new();
+        }
+        matches.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
+        matches
     }
 
     /// The cards in `player`'s graveyard that may still be exiled to pay for
@@ -885,28 +802,20 @@ impl Game {
             .collect()
     }
 
-    /// Whether `player` could forage for `spell` beside paying `cost` under
-    /// `permissions`, the cast's own delve counting what forage leaves.
+    /// Whether `player` could forage for `spell` beside paying `cost` in mana.
     pub(super) fn can_forage(
         &self,
         player: PlayerId,
         spell: ObjectId,
         cost: &ManaCost,
-        permissions: CostPermissionContext,
         life: u32,
     ) -> bool {
-        let cards = Forage::Exile {
-            chosen: None,
-            more: usize::from(FORAGE_CARDS),
-        };
-        self.payable_after_forage(player, spell, cost, permissions, Some(cards), life)
+        self.graveyard_payers(player, spell).len() >= usize::from(FORAGE_CARDS)
+            && self.can_pay_mana_and_life(player, cost, None, life)
             || self
                 .sacrifice_candidates(player, &food(), Asker::Rules)
                 .into_iter()
-                .any(|id| {
-                    let food = Some(Forage::Food(id));
-                    self.payable_after_forage(player, spell, cost, permissions, food, life)
-                })
+                .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life))
     }
 
     /// The creatures `player` controls that hold a counter, in battlefield

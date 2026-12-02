@@ -150,7 +150,6 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
                     &game.layer_view(canyon).activated_abilities[0],
                 )),
                 tap_remaining: 0,
-                exiled: Vec::new(),
                 resume: Some(Box::new(announced)),
             },
         ] {
@@ -427,7 +426,6 @@ pub(in crate::flow::mana) fn tapping_ability(outputs: Vec<Mana>) -> ManaActivati
         tap_source: true,
         tap_count: 0,
         tap_candidates: Arc::new(Vec::new()),
-        exile: None,
         limited: false,
         sacrifice_source: false,
         counter_cost: None,
@@ -553,35 +551,6 @@ fn payment_shared_outputs_keep_cached_witness_after_source_change() {
         model.plan(Mana::default(), vec![pay("U")], SourcePolicy::All),
         blue
     );
-}
-
-#[test]
-fn payment_cache_keeps_each_reserved_cards_first_exile_witness() {
-    let cache = std::cell::RefCell::new(super::PaymentCache::default());
-    let model = PaymentModel {
-        cache: Some(&cache),
-        ..forests(0)
-    };
-    let cards = [payment_object(3), payment_object(1), payment_object(2)];
-    let obligations = vec![Obligation::exile(cards.to_vec(), 2).unwrap(), pay("R")];
-    for _ in 0..2 {
-        for selected in cards {
-            let path = model.plan_with_reserved_card(
-                Mana::parse("R"),
-                obligations.clone(),
-                SourcePolicy::All,
-                Some(selected),
-            );
-            let expected: Vec<_> = cards
-                .into_iter()
-                .filter(|card| *card != selected)
-                .map(PaymentStep::Exile)
-                .chain([PaymentStep::Spend])
-                .collect();
-            assert_eq!(path, Some(expected));
-        }
-    }
-    assert_eq!(cache.borrow().entries.len(), cards.len());
 }
 
 #[test]
@@ -2129,7 +2098,6 @@ fn payment_resources_bitmasks_preserve_order_and_hash() {
     };
 
     let mut a = super::PaymentResources {
-        exiled: Vec::new(),
         present: vec![true, true],
         untapped: vec![true, true],
         used_masks: Vec::new(),
@@ -2436,7 +2404,6 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         tap_source: true,
         tap_count: 0,
         tap_candidates: Arc::new(Vec::new()),
-        exile: None,
         limited: false,
         sacrifice_source: false,
         counter_cost: None,

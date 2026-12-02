@@ -25,10 +25,8 @@ use crate::{
     },
     state::{
         ability::DayNight,
-        card::{Keyword, Keywords, StaticAbility},
-        effect::Modification,
-        game_object::{Object, ObjectId, ObjectKind, PlayerId},
-        zone::ZoneType,
+        card::Keyword,
+        game_object::{ObjectId, ObjectKind},
     },
 };
 
@@ -135,87 +133,22 @@ impl Game {
     }
 
     /// The face a battlefield `entry` shows: at night a transforming
-    /// double-faced card proposed front face up enters transformed when it
-    /// would have daybound as it enters (CR 702.145b, 712.11a), so
-    /// replacements see that face. Whether it would is read like any entry
-    /// replacement (CR 614.12): the front face placed under its prospective
-    /// controller, with the layered characteristics the battlefield's
-    /// statics give it, granted daybound and lost abilities alike. A token
-    /// copy is no card, so it enters front face up and then transforms like
-    /// any other permanent; a face-down entry shows no face to choose.
+    /// double-faced card proposed front face up with daybound enters
+    /// transformed (CR 702.145b, 712.11a), so replacements see that face.
+    /// A token copy is no card, so it enters front face up and then
+    /// transforms like any other permanent; a face-down entry shows no face
+    /// to choose.
     pub(crate) fn night_entry_face(&self, object: ObjectId, entry: &ZoneEntry) -> EntryFace {
         let card = self.state.entry_object(object);
-        if entry.face != EntryFace::Front
-            || self.state.turn.day_night != Some(DayNight::Night)
-            || card.kind() != ObjectKind::Card
-            || default_content_pack().transforming_faces(card).is_none()
+        if entry.face == EntryFace::Front
+            && self.state.turn.day_night == Some(DayNight::Night)
+            && card.kind() == ObjectKind::Card
+            && card.keywords.has(Keyword::Daybound)
+            && default_content_pack().transforming_faces(card).is_some()
         {
-            return entry.face;
-        }
-        let daybound = if self.printed_daybound_applies(card, entry) {
-            let printed = card.keywords.has(Keyword::Daybound);
-            debug_assert_eq!(
-                printed,
-                self.entry_keywords(object, entry).has(Keyword::Daybound)
-            );
-            printed
-        } else {
-            self.entry_keywords(object, entry).has(Keyword::Daybound)
-        };
-        if daybound {
             EntryFace::Transformed
         } else {
             entry.face
         }
-    }
-
-    /// Whether the printed front face already answers the entry probe. Inspect
-    /// even suppressed statics because adding the entrant can make them apply.
-    fn printed_daybound_applies(&self, card: &Object, entry: &ZoneEntry) -> bool {
-        card.form.is_none()
-            && entry.counters.is_empty()
-            && self.state.effects.is_empty()
-            && card.statics.iter().all(preserves_daybound)
-            && [PlayerId(0), PlayerId(1)].into_iter().all(|seat| {
-                self.state.zones.size(ZoneType::Command, seat) == 0
-                    && self
-                        .state
-                        .zones
-                        .battlefield_objects(seat)
-                        .iter()
-                        .all(|&id| self.state[id].statics.iter().all(preserves_daybound))
-            })
-    }
-
-    /// The keywords `object` would have on the battlefield as `entry`
-    /// describes it (CR 614.12): it is placed on a probe copy of the game,
-    /// with the newest timestamp and no entry events, and the probe's layer
-    /// view answers. Only transforming cards entering at night ask.
-    fn entry_keywords(&self, object: ObjectId, entry: &ZoneEntry) -> Keywords {
-        let controller = self.entry_controller(object, entry);
-        let mut probe = self.clone();
-        probe
-            .state
-            .place_object(object, controller, ZoneType::Battlefield);
-        let entry = ZoneEntry {
-            attack_target: None,
-            ..entry.clone()
-        };
-        let id = probe.install_permanent(object, controller, entry, 0, false);
-        probe.characteristics(id).keywords
-    }
-}
-
-fn preserves_daybound(ability: &StaticAbility) -> bool {
-    match ability {
-        StaticAbility::KeywordGrant(grant) => !grant.keywords.has(Keyword::Daybound),
-        StaticAbility::Continuous(effect) => effect.modifications.iter().all(|part| match part {
-            Modification::AddKeywords(keys) | Modification::LoseKeywords(keys) => {
-                !keys.has(Keyword::Daybound)
-            }
-            Modification::ModifyPt { .. } | Modification::SetBasePt { .. } => true,
-            _ => false,
-        }),
-        _ => false,
     }
 }

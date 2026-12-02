@@ -4,9 +4,6 @@
 //! JSON lines retain deterministic work beside the median of three timings.
 //! `--allocations` instead counts one operation per row, without timing it;
 //! setup and forks remain outside the counted region.
-#[path = "bench_states/vow.rs"]
-mod vow;
-
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
@@ -841,7 +838,6 @@ fn recipe(name: &str, size: usize) -> Recipe {
                 seat.hand.push("Pillar Launch".into());
             }
         }
-        name if vow::STATES.iter().any(|&(n, _)| n == name) => vow::seats(name, size, &mut seats),
         _ => panic!("unknown state {name}; use --list"),
     }
     // A real response keeps the opponent's final priority pass visible.
@@ -1066,7 +1062,6 @@ fn build(recipe: &Recipe) -> Env {
         "way-grants"
             | "divided-damage"
             | "keep-one-each-type"
-            | "volatile-arsonist"
             | "attack-planeswalkers"
             | "command-emblems"
     ) {
@@ -1141,9 +1136,6 @@ fn build(recipe: &Recipe) -> Env {
     }
     if recipe.state.starts_with("kuruk-waterbend") {
         benchmark_payments::prepare_kuruk(env.fixture_game_mut());
-    }
-    if vow::STATES.iter().any(|&(name, _)| name == recipe.state) {
-        vow::prepare(&mut env, &recipe.state);
     }
     env.scenario_refresh().unwrap();
     env
@@ -1414,10 +1406,6 @@ fn before_resolution(mut env: Env, after_first: bool) -> Env {
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let mut result = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
-        name if vow::STATES.iter().any(|&(n, _)| n == name) => {
-            vow::checkpoints(root, recipe, &mut result);
-            return result;
-        }
         "kuruk-waterbend" | "kuruk-waterbend-ozai" | "bloom-tender-coupled" => return result,
         "fiend-artisan-search" => {
             let mut x_choice = follow(root, &[("activate", 0)]);
@@ -1971,11 +1959,7 @@ fn run(
             continue;
         }
         if (layer == "step:damage" && checkpoint != "damage")
-            || (layer == "step:resolve"
-                && !matches!(
-                    checkpoint,
-                    "resolution" | "night-entry" | "before-dawn" | "damage-commit"
-                ))
+            || (layer == "step:resolve" && checkpoint != "resolution")
             || (layer == "step:land" && !recipe.state.starts_with("kuruk-waterbend"))
         {
             continue;
@@ -2114,7 +2098,7 @@ fn run(
             let output = serde_json::to_value(output).unwrap();
             let payment = benchmark_payments::snapshot();
             let counters = benchmark_layers::snapshot();
-            work = json!({"models":payment.models,"plans":payment.plans,"calls":payment.calls,"states":payment.states,"max_plan_calls":payment.max_plan_calls,"cache_hits":payment.cache_hits,"cache_misses":payment.cache_misses,"witness_digest":payment.witness_digest,
+            work = json!({"plans":payment.plans,"calls":payment.calls,"states":payment.states,"max_plan_calls":payment.max_plan_calls,"cache_hits":payment.cache_hits,"cache_misses":payment.cache_misses,"witness_digest":payment.witness_digest,
                 "boards":counters.boards,"source_plans":counters.source_plans,"comparisons":counters.comparisons,"trigger_sources":counters.trigger_sources,"triggers_found":counters.triggers_found});
             if sample == 0 {
                 digest.update(
@@ -2186,7 +2170,7 @@ fn main() {
     while i < args.len() {
         match args[i].as_str() {
             "--list" => {
-                for (name, description) in STATES.iter().chain(vow::STATES) {
+                for (name, description) in STATES {
                     println!("{name}: {description}");
                 }
                 return;
@@ -2220,7 +2204,7 @@ fn main() {
             }
             name => {
                 assert!(
-                    STATES.iter().chain(vow::STATES).any(|(n, _)| *n == name),
+                    STATES.iter().any(|(n, _)| *n == name),
                     "unknown state {name}; --list names the states"
                 );
                 names.push(args[i].clone());
@@ -2229,7 +2213,7 @@ fn main() {
         i += 1;
     }
     let mut digest = blake3::Hasher::new();
-    for &(name, _) in STATES.iter().chain(vow::STATES) {
+    for &(name, _) in STATES {
         if !names.is_empty() && !names.iter().any(|n| n == name) {
             continue;
         }
@@ -2280,7 +2264,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use managym::state::card::Keyword;
 
     #[test]
     fn kuruk_land_drop_offers_exhaust_at_twenty_sources() {
@@ -2339,7 +2322,7 @@ mod tests {
                 assert!(view
                     .agent_permanents
                     .iter()
-                    .all(|p| p.characteristics.keywords.has(Keyword::Deathtouch)));
+                    .all(|p| p.characteristics.keywords.deathtouch));
             }
         }
         for size in [10, 12] {
@@ -2361,7 +2344,7 @@ mod tests {
     }
     #[test]
     fn recipes_reach_large_boards_and_real_combat_choices() {
-        for &(name, _) in STATES.iter().chain(vow::STATES) {
+        for &(name, _) in STATES {
             let recipe = recipe(name, 4);
             let root = build(&recipe);
             let mut again = build(&recipe);

@@ -49,9 +49,6 @@ _RECORD_COUNTS = slice(
     column("decision_records", "mana_count"),
     column("decision_records", "choice_count") + 1,
 )
-# Record columns written before the day/night flags; an archive from then
-# restores with neither flag set, as a record made before day or night.
-_ARCHIVED_RECORD_WIDTH = column("decision_records", "day")
 _REFERENCE_DETAIL_COUNT = column("decision_references", "detail_count")
 _MEMBER_REFERENCE = column("decision_members", "reference")
 
@@ -66,33 +63,35 @@ def memory_capacities(limits: ObservationLimits) -> MemoryCapacities:
     )
 
 
-@dataclass(frozen=True, eq=False, slots=True, weakref_slot=True, init=False)
+@dataclass(frozen=True, eq=False, slots=True, weakref_slot=True)
 class Chunk:
     """One exact-byte record run and all companion rows it introduces."""
 
     key: str
     rows: tuple[np.ndarray, ...]
 
-    def __init__(self, key: str | None, rows: tuple[np.ndarray, ...]) -> None:
-        """Derive the key from the frozen rows and verify it when restoring."""
-        if len(rows) != len(MEMORY_FIELDS) or not 0 < len(rows[0]) <= _CHUNK_ROWS:
-            raise ValueError("invalid decision-memory chunk shape")
-        for name, block in zip(MEMORY_FIELDS, rows, strict=True):
-            if (
-                block.ndim != 2
-                or block.shape[1] != MEMORY_WIDTHS[name]
-                or block.dtype != np.float32
-            ):
-                raise ValueError("invalid decision-memory chunk shape")
-        immutable = tuple(frozen_rows(block) for block in rows)
-        digest = chunk_key(immutable)
-        if key is not None and digest != key:
-            raise ValueError("corrupt decision-memory chunk")
-        object.__setattr__(self, "key", digest)
-        object.__setattr__(self, "rows", immutable)
-
     def __reduce__(self) -> tuple[type, tuple[str, tuple[np.ndarray, ...]]]:
         return Chunk, (self.key, self.rows)
+
+    def __post_init__(self) -> None:
+        if len(self.rows) != 4 or not 0 < len(self.rows[0]) <= _CHUNK_ROWS:
+            raise ValueError("invalid decision-memory chunk shape")
+        digest = sha256()
+        immutable = []
+        for key, rows in zip(MEMORY_FIELDS, self.rows, strict=True):
+            if (
+                rows.ndim != 2
+                or rows.shape[1] != MEMORY_WIDTHS[key]
+                or rows.dtype != np.float32
+            ):
+                raise ValueError("invalid decision-memory chunk shape")
+            data = rows.tobytes()
+            digest.update(str(rows.shape).encode())
+            digest.update(data)
+            immutable.append(np.frombuffer(data, np.float32).reshape(rows.shape))
+        if digest.hexdigest() != self.key:
+            raise ValueError("corrupt decision-memory chunk")
+        object.__setattr__(self, "rows", tuple(immutable))
 
 
 @dataclass
@@ -443,19 +442,29 @@ class MemoryStore:
         self._live_valid = np.zeros((0, 2), np.bool_)
 
     def _intern(self, rows: tuple[np.ndarray, ...]) -> Chunk:
-        chunk = Chunk(
-            None, tuple(np.asarray(block, dtype=np.float32) for block in rows)
-        )
-        previous = self._chunks.get(chunk.key)
+        digest = sha256()
+        blocks = []
+        for block in rows:
+            data = block.astype(np.float32, copy=False).tobytes()
+            digest.update(str(block.shape).encode())
+            digest.update(data)
+            blocks.append(data)
+        key = digest.hexdigest()
+        previous = self._chunks.get(key)
         if previous is not None:
             if any(
-                a.shape != b.shape
-                or not np.array_equal(a.view(np.uint8), b.view(np.uint8))
-                for a, b in zip(previous.rows, chunk.rows, strict=True)
+                a.tobytes() != b for a, b in zip(previous.rows, blocks, strict=True)
             ):
                 raise ValueError("decision-memory chunk hash collision")
             return previous
-        self._chunks[chunk.key] = chunk
+        chunk = Chunk(
+            key,
+            tuple(
+                np.frombuffer(data, np.float32).reshape(block.shape)
+                for data, block in zip(blocks, rows, strict=True)
+            ),
+        )
+        self._chunks[key] = chunk
         return chunk
 
     def _append(self, previous: Tail | None, chunk: Chunk) -> Tail:
@@ -751,41 +760,10 @@ def archive_memory(
         capacities,
         tuple(p.identity for p in prefixes),
         tuple(chunks),
-        # Independent headers over the chunks' immutable bytes: an archive
-        # shares storage with the live store, never array shapes.
-        tuple(tuple(block.view() for block in c.rows) for c in chunks.values()),
+        tuple(c.rows for c in chunks.values()),
         np.array(offsets, np.int64),
         np.array(references, np.int64),
     )
-
-
-def chunk_key(rows: Sequence[np.ndarray]) -> str:
-    """The content digest naming one chunk's rows: each table's shape and
-    float32 bytes, read in place when already contiguous float32."""
-    digest = sha256()
-    for block in rows:
-        digest.update(str(block.shape).encode())
-        digest.update(np.ascontiguousarray(block, dtype=np.float32).data)
-    return digest.hexdigest()
-
-
-def frozen_rows(block: np.ndarray) -> np.ndarray:
-    """`block` as float32 rows over immutable bytes: a new header over the
-    same bytes when it already is, otherwise one copy. Read-only flags alone
-    do not freeze an array, since a writable base can still change it. The
-    header is always new, so reshaping the result in place never reshapes
-    `block` or another holder of the bytes."""
-    base = block
-    while isinstance(base, np.ndarray):
-        base = base.base
-    if (
-        block.dtype == np.float32
-        and block.flags.c_contiguous
-        and isinstance(base, bytes)
-    ):
-        return block.view()
-    data = np.ascontiguousarray(block, dtype=np.float32).tobytes()
-    return np.frombuffer(data, np.float32).reshape(block.shape)
 
 
 def restore_memory(archive: MemoryArchive) -> tuple[Prefix, ...]:
@@ -794,19 +772,6 @@ def restore_memory(archive: MemoryArchive) -> tuple[Prefix, ...]:
         raise ValueError("missing decision-memory chunks")
     chunks: list[Chunk] = []
     for key, rows in zip(archive.keys, archive.chunks, strict=True):
-        legacy_width = (
-            len(rows) == len(MEMORY_FIELDS)
-            and rows[0].ndim == 2
-            and rows[0].shape[1] == _ARCHIVED_RECORD_WIDTH
-        )
-        if legacy_width:
-            if key != chunk_key(rows):
-                raise ValueError("corrupt decision-memory chunk")
-            records = np.zeros(
-                (len(rows[0]), MEMORY_WIDTHS[MEMORY_FIELDS[0]]), rows[0].dtype
-            )
-            records[:, :_ARCHIVED_RECORD_WIDTH] = rows[0]
-            rows = (records, *rows[1:])
         if (
             len(rows) != 4
             or any(
@@ -824,7 +789,7 @@ def restore_memory(archive: MemoryArchive) -> tuple[Prefix, ...]:
         if any(len(a) != len(b) for a, b in zip(live, rows, strict=True)):
             raise ValueError("invalid decision-memory chunk padding")
         chunk = store._intern(rows)
-        if not legacy_width and key != chunk.key:
+        if key != chunk.key:
             raise ValueError("corrupt decision-memory chunk")
         chunks.append(chunk)
     offsets, refs = archive.offsets, archive.indexes

@@ -2326,30 +2326,6 @@ def test_decision_memory_text_reference_alias_preserves_historical_status() -> N
     assert text.count("historical rules") == 1
 
 
-def test_decision_memory_text_prints_day_and_night_once_set() -> None:
-    from manabot.semantic.text_observation import _memory_lines
-
-    env = managym.Env(seed=0, decision_memory=True)
-    env.reset(Match().to_rust())
-    for _ in range(12):
-        env.step(0)
-    first = read_records(env.observation_for_player(1).decision_memory_json())[0]
-    assert first.context.day_night is None
-    night = first.model_copy(
-        update={
-            "ordinal": 1,
-            "context": first.context.model_copy(update={"day_night": "Night"}),
-        }
-    )
-    again = night.model_copy(update={"ordinal": 2})
-    memory = [first, night, again]
-    text = "\n".join(_memory_lines(memory))
-    lines = [line for line in text.splitlines() if line[:1].isdigit()]
-    assert "time:" not in lines[0]
-    assert "time: night" in lines[1]
-    assert "time:" not in lines[2], "an unchanged time is inherited"
-
-
 def _assert_memory_contexts(text: str, memory: list[DecisionRecord]) -> None:
     """Read the documented changes independently and recover every native value."""
     history = text.split("Decision history, chronological")[1].split(
@@ -2376,13 +2352,10 @@ def _assert_memory_contexts(text: str, memory: list[DecisionRecord]) -> None:
         assert values.pop("actor") == ("You" if record.actor == 1 else "Opponent")
         assert values.pop("count") == str(record.count)
         assert values.pop("span") == f"{record.first_position}..{record.last_position}"
-        for name in ("turn", "phase", "step", "life", "hand", "board", "mana", "time"):
+        for name in ("turn", "phase", "step", "life", "hand", "board", "mana"):
             if name in values:
                 context[name] = values.pop(name)
         native = record.context
-        assert context.get("time") == (
-            native.day_night.lower() if native.day_night else None
-        )
         assert context["turn"] == str(native.turn)
         assert context["phase"] == str(native.phase)
         assert context["step"] == str(native.step)
@@ -3153,15 +3126,3 @@ def test_angel_replaces_a_one_life_gain_and_updates_its_power_at_25() -> None:
         _choose(env, "Pass priority")
     pytest.fail("Angel of Vitality did not replace the gain from 24 life")
 
-
-def test_day_night_history_rows_render_in_order() -> None:
-    env = priority_root((), ("Mountain", "Gray Ogre"))
-    payload = json.loads(capture_text_decision(env, history_capacity=32).capture_json)
-    unavailable = {"kind": "unavailable"}
-    payload["history"]["rows"] = [
-        {"kind": 6, "amount": amount, "source": unavailable, "target": unavailable}
-        for amount in (1, 0)
-    ]
-    text = render_decision(_redigest(payload)).text
-    history = text.split("Public policy history v1", 1)[1]
-    assert history.index("It became night.") < history.index("It became day.")

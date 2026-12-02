@@ -22,7 +22,6 @@ import manabot.backends.torch.rollout as torch_rollout
 from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.match import Match, Reward
 from manabot.env.memory_store import (
-    Chunk,
     MemoryStore,
     Prefix,
     PrefixIdentity,
@@ -283,26 +282,6 @@ def test_restore_checks_packed_table_boundaries(
     ):
         with pytest.raises(ValueError):
             restore(layout, size, bad)
-
-
-def test_interning_freezes_rows_once_and_shares_them() -> None:
-    store = MemoryStore((8, 8, 8, 8))
-    rows = memory_rows(*memory_input())
-    blocks = tuple(rows[key][:1].copy() for key in MEMORY_FIELDS)
-    chunk = store._intern(blocks)
-    # One copy from writable rows: the chunk never sees later writes.
-    assert not any(
-        np.shares_memory(a, b) for a, b in zip(chunk.rows, blocks, strict=True)
-    )
-    blocks[0][0, 0] += 1
-    assert chunk.rows[0][0, 0] != blocks[0][0, 0]
-    # Frozen rows are hashed and kept in place, and intern to the same chunk.
-    assert store._intern(chunk.rows) is chunk
-    again = Chunk(chunk.key, chunk.rows)
-    assert all(
-        a is not b and np.shares_memory(a, b)
-        for a, b in zip(again.rows, chunk.rows, strict=True)
-    )
 
 
 def test_deep_prefixes_restore_certificates() -> None:

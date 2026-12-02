@@ -877,12 +877,13 @@ impl ActivatedAbilityDefinition {
     /// Output and later instructions of a mana activation supported by the
     /// payment engine. Each activation consumes a resource even if it adds
     /// no usable mana. A counter-only activation cannot replenish counters.
-    /// A graveyard-exile cost leaves it a mana ability (CR 605.1a): the
-    /// activation's own choice step pays it (`Decision::ManaUpfront`).
+    /// The payment engine does not pay graveyard-exile costs, so an
+    /// activation with one goes on the stack.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         if self.zone != ActivationZone::Battlefield
             || self.loyalty.is_some()
             || self.sacrifice.is_some()
+            || self.exile_from_graveyard.is_some()
             || self.waterbend
             || self.exile_source
             || self.return_source
@@ -898,7 +899,6 @@ impl ActivatedAbilityDefinition {
             || self.tap_source
             || self.is_use_limited()
             || self.tap_cost.as_ref().is_some_and(|cost| cost.count > 0)
-            || self.graveyard_exile().is_some()
             || self.remove_counters.is_some_and(|(_, count)| count > 0)
                 && self.add_counters.is_none();
         let (output, suffix) = self.effects.split_first()?;

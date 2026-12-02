@@ -17,11 +17,7 @@ from manabot.policy.decision_memory import MemoryRows
 
 class DecisionMemory(nn.Module):
     def __init__(
-        self,
-        encoder: Literal["transformer", "gru"],
-        summaries: int,
-        board_width: int,
-        record_numbers: int,
+        self, encoder: Literal["transformer", "gru"], summaries: int, board_width: int
     ) -> None:
         super().__init__()
         self.summaries = summaries
@@ -38,9 +34,7 @@ class DecisionMemory(nn.Module):
             nn.Linear(65, 64), nn.GELU(), nn.Linear(64, 64), nn.GELU()
         )
         self.record_output = nn.Sequential(
-            nn.Linear(record_numbers + board_width * 3 + 3 * 65, 64),
-            nn.GELU(),
-            nn.LayerNorm(64),
+            nn.Linear(38 + board_width * 3 + 3 * 65, 64), nn.GELU(), nn.LayerNorm(64)
         )
         if encoder == "transformer":
             layer = nn.TransformerEncoderLayer(

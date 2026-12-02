@@ -922,22 +922,23 @@ impl Game {
                 .into_iter()
                 .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life));
         }
-        let help = self.spell_help(player, object, cast, cost);
-        let permissions =
-            crate::flow::payment::CostPermissionContext::from_help(help).casting(object);
         if let Some(or_mana) = card.forage_or() {
-            return self.can_forage(player, object, cost, permissions, life)
-                || self.payable_after_forage(
-                    player,
-                    object,
-                    &cost.plus(or_mana),
-                    permissions,
-                    None,
-                    life,
-                );
+            return self.can_forage(player, object, cost, life)
+                || self.can_pay_mana_and_life(player, &cost.plus(or_mana), None, life);
         }
-        let pool = self.pooled_mana(player);
-        self.payable_with_help_and_life(player, &pool, cost, permissions, life)
+        let help = self.spell_help(player, object, cast, cost);
+        if help != Help::default() {
+            let pool = self.pooled_mana(player);
+            self.payable_with_help_and_life(
+                player,
+                &pool,
+                cost,
+                crate::flow::payment::CostPermissionContext::from_help(help),
+                life,
+            )
+        } else {
+            self.can_pay_mana_and_life(player, cost, None, life)
+        }
     }
 
     /// CR 601.3a allows proposing an X spell if any legal announcement is permitted.

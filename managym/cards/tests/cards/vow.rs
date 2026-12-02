@@ -8,12 +8,12 @@ use crate::support::{
         until_end_of_turn, Scenario,
     },
     inspect::{
-        can_activate, can_activate_card, card_of, counters, hand, keywords, now, offered_cards,
+        can_activate, card_of, counters, hand, keywords, now, offered_cards,
         offered_cards_with_aliases, permanent_of,
     },
     play::{
-        activate, activate_card, attack_with, cast, cast_card, castable, choose_mode, pass_until,
-        resolve_top, select_card, settle, spend_colorless, target_opponent,
+        activate, attack_with, cast, cast_card, castable, choose_mode, pass_until, resolve_top,
+        select_card, settle, spend_colorless, target_opponent,
     },
 };
 use managym::flow::zones::TransformCause;
@@ -23,20 +23,15 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{
-            Ability, Actor, Condition, DayNight, Effect, ObjectSelector, PlayerSelector,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+            Ability, Actor, DayNight, Effect, ObjectSelector, TargetRequirement, TargetSpec,
+            TriggerCondition,
         },
-        card::{
-            ActivatedAbilityDefinition, ActivationZone, BlockRestriction, CardType, EntryScope,
-            GraveyardExileCost, Keyword, Keywords, ReplacementEffect, StaticAbility,
-            StaticKeywordGrant, StaticScope,
-        },
+        card::{BlockRestriction, Keyword, Keywords, StaticAbility},
         effect::{EffectDuration, Modification},
         game_object::PlayerId,
         game_object::{ObjectId, PermanentId, Target},
-        mana::Color,
-        permanent::{CounterKind, EntryChoice},
-        predicate::{CardPredicate, SourceRelation},
+        permanent::CounterKind,
+        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -520,54 +515,6 @@ fn volatile_arsonist_deals_its_damage_as_one_batch() {
     assert_eq!(counters(&s, arsonist), 1);
 }
 
-/// Each damage instruction names only what it damaged "this way": after a
-/// creature is hit, a later instruction that damages only a player, or
-/// damages nothing, leaves no creature behind for the next instruction.
-#[test]
-fn damaged_this_way_names_only_the_latest_damage_instruction() {
-    for second in [
-        Effect::DealDamageToPlayer {
-            player: PlayerSelector::EachOpponent,
-            amount: 1.into(),
-        },
-        Effect::deal_damage(
-            1,
-            ObjectSelector::each_you_control(CardPredicate {
-                card_type: Some(CardType::Planeswalker),
-                ..Default::default()
-            }),
-        ),
-    ] {
-        let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
-        inject_ability(
-            &mut s,
-            ogre_object,
-            Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
-                effects: vec![
-                    Effect::deal_damage(
-                        1,
-                        ObjectSelector::each_you_control(CardPredicate::creature()),
-                    ),
-                    second,
-                    Effect::until_end_of_turn(
-                        ObjectSelector::DamagedThisWay,
-                        Modification::CantBlock,
-                    ),
-                ],
-            },
-        );
-        s.set_player_mana_pool(0, "RRRR");
-        cast(&mut s, "Hill Giant");
-        settle(&mut s);
-        assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
-        assert!(!s.game().cant_block(ogre));
-    }
-}
-
 /// Kessig Wolfrider's ability needs three cards in its controller's
 /// graveyard. The three are chosen one at a time, interchangeable copies
 /// folded into one offer, reserved while the mana is paid, then exiled
@@ -648,106 +595,6 @@ fn kessig_wolfrider_exiles_its_three_cards_at_once() {
     settle(&mut s);
     s.assert_life(0, 21);
     assert_eq!(s.battlefield_permanents_named(0, "Wolf").len(), 1);
-}
-
-/// A graveyard-exile cost is checked wherever its ability is activated
-/// from: an ability that functions from the hand is not offered while the
-/// graveyard is short of cards.
-#[test]
-fn a_graveyard_exile_cost_is_admitted_from_the_hand_too() {
-    let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
-    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-    s.game_mut().state[ogre]
-        .activated_abilities
-        .push(ActivatedAbilityDefinition {
-            zone: ActivationZone::Hand,
-            exile_from_graveyard: Some(GraveyardExileCost {
-                predicate: CardPredicate::default(),
-                count: 1,
-            }),
-            effects: vec![Effect::gain_life(1)],
-            ..Default::default()
-        });
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!can_activate_card(&s, ogre));
-    plant_in_graveyard(&mut s, 0, "Hill Giant");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_activate_card(&s, ogre));
-}
-
-/// A card exiled from the graveyard as its own ability's cost pays only
-/// that cost: a graveyard-exile cost needs another card, and the receipt
-/// names the chosen card "chosen for exile" until the payment completes.
-#[test]
-fn a_graveyard_source_exiled_for_its_own_cost_pays_no_other_exile() {
-    let mut s = five_color_unfunded_setup(&["Gray Ogre", "Hill Giant"]);
-    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    s.game_mut().state[ogre]
-        .activated_abilities
-        .push(ActivatedAbilityDefinition {
-            zone: ActivationZone::Graveyard,
-            exile_source: true,
-            exile_from_graveyard: Some(GraveyardExileCost {
-                predicate: CardPredicate::default(),
-                count: 2,
-            }),
-            effects: vec![Effect::gain_life(1)],
-            ..Default::default()
-        });
-    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(
-        !can_activate_card(&s, ogre),
-        "the Ogre cannot also be one of the two cards"
-    );
-    let second = plant_in_graveyard(&mut s, 0, "Hill Giant");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_activate_card(&s, ogre));
-    activate_card(&mut s, ogre, 0);
-    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
-    let mut offered = offered_cards_with_aliases(&s);
-    offered.sort();
-    let mut giants = vec![giant, second];
-    giants.sort();
-    assert_eq!(offered, giants, "the source is not offered");
-    select_card(&mut s, giant);
-    let context = serde_json::to_value(s.game().decision_context(PlayerId(0)).unwrap()).unwrap();
-    assert_eq!(
-        context["paid"][0]["phrase"], "Hill Giant, chosen for exile",
-        "{context}"
-    );
-    select_card(&mut s, second);
-    settle(&mut s);
-    s.assert_life(0, 21);
-    s.assert_zone_size(0, ZoneType::Exile, 3);
-    s.assert_zone_size(0, ZoneType::Graveyard, 0);
-}
-
-/// "Exile zero cards from your graveyard" costs nothing: the ability is
-/// offered from an empty graveyard and exiles no card.
-#[test]
-fn a_graveyard_exile_cost_of_zero_exiles_nothing() {
-    let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
-    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-    s.game_mut().state[ogre]
-        .activated_abilities
-        .push(ActivatedAbilityDefinition {
-            zone: ActivationZone::Hand,
-            exile_from_graveyard: Some(GraveyardExileCost {
-                predicate: CardPredicate::default(),
-                count: 0,
-            }),
-            effects: vec![Effect::gain_life(1)],
-            ..Default::default()
-        });
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_activate_card(&s, ogre));
-    plant_in_graveyard(&mut s, 0, "Hill Giant");
-    activate_card(&mut s, ogre, 0);
-    settle(&mut s);
-    s.assert_life(0, 21);
-    s.assert_zone_size(0, ZoneType::Graveyard, 1);
-    s.assert_zone_size(0, ZoneType::Exile, 0);
 }
 
 /// Resolve Voltaic Visionary's ability with `top` on top of the library and
@@ -1191,35 +1038,6 @@ fn a_daybound_permanent_transforms_no_other_way() {
     assert_eq!(name(&s, villager), "Fearsome Werewolf");
 }
 
-/// Daybound and nightbound each forbid transforming except due to that
-/// keyword (CR 702.145b, e): a front-up Fearful Villager also granted
-/// nightbound stays front up as night falls, and a back-up Fearsome
-/// Werewolf also granted daybound stays back up as day comes.
-#[test]
-fn a_permanent_with_both_bound_keywords_never_turns_over() {
-    let mut s = five_color_setup(&["Fearful Villager"]);
-    let villager = s.force_permanent_on_battlefield(0, "Fearful Villager");
-    until_end_of_turn(
-        &mut s,
-        villager,
-        Modification::AddKeywords(Keywords::of(&[Keyword::Nightbound])),
-    );
-    s.game_mut().scenario_set_day_night(DayNight::Night);
-    assert_eq!(name(&s, villager), "Fearful Villager");
-
-    let mut s = five_color_setup(&["Fearful Villager"]);
-    let villager = s.force_permanent_on_battlefield(0, "Fearful Villager");
-    s.game_mut().scenario_set_day_night(DayNight::Night);
-    assert_eq!(name(&s, villager), "Fearsome Werewolf");
-    until_end_of_turn(
-        &mut s,
-        villager,
-        Modification::AddKeywords(Keywords::of(&[Keyword::Daybound])),
-    );
-    s.game_mut().scenario_set_day_night(DayNight::Day);
-    assert_eq!(name(&s, villager), "Fearsome Werewolf");
-}
-
 /// A werewolf that lost its abilities stays as it is when night falls, and
 /// turns over once it has daybound again.
 #[test]
@@ -1348,32 +1166,6 @@ fn a_werewolf_phasing_in_is_reconciled_before_the_day_night_check() {
     assert_eq!(s.game().state.stack_objects.len(), 1, "Howler trigger");
 }
 
-/// A granted "whenever day becomes night or night becomes day" trigger has
-/// registered program tokens, so the policy input encodes it.
-#[test]
-fn a_granted_day_night_trigger_encodes_in_the_policy_input() {
-    use managym::agent::{
-        observation::Observation, observation_encoder::ObservationEncoderConfig,
-        observation_rows::InputRows,
-    };
-    let mut s = five_color_setup(&["Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    until_end_of_turn(
-        &mut s,
-        ogre,
-        Modification::GrantTriggered(Box::new(Ability::Triggered {
-            intervening_if: None,
-            condition: TriggerCondition::DayNightChanges,
-            effects: vec![Effect::DrawCards {
-                count: managym::state::ability::EffectValue::Fixed(1),
-            }],
-        })),
-    );
-    s.game_mut().scenario_set_day_night(DayNight::Day);
-    let observation = Observation::for_player(s.game(), PlayerId(0));
-    InputRows::read(&observation, &ObservationEncoderConfig::default()).expect("encodes");
-}
-
 /// A token copy of a daybound permanent is no double-faced card, so at
 /// night it enters front face up and then transforms (CR 702.145).
 #[test]
@@ -1436,342 +1228,6 @@ fn on_cast(s: &mut Scenario, id: PermanentId, effects: Vec<Effect>) {
     );
 }
 
-/// A daybound permanent entering in the middle of an ability makes it day
-/// before the ability's next instruction reads it (CR 702.145).
-#[test]
-fn a_werewolf_entering_mid_ability_makes_it_day_for_the_next_instruction() {
-    let mut s = five_color_setup(&["Gray Ogre", "Fearful Villager", "Hill Giant"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let villager = force_new_card_in_hand(&mut s, 0, "Fearful Villager");
-    on_cast(
-        &mut s,
-        ogre,
-        vec![
-            Effect::SelectCards {
-                from: ObjectSelector::Zone(ZoneType::Hand),
-                predicate: CardPredicate::subtype("Human"),
-                max_mana_value: None,
-                min: 0,
-                max: 1.into(),
-                effects: vec![Effect::move_to(
-                    ObjectSelector::Selected,
-                    ZoneType::Battlefield,
-                )],
-                if_declined: vec![],
-            },
-            Effect::If {
-                condition: Condition::DayNight(DayNight::Day),
-                then: vec![Effect::gain_life(1)],
-                otherwise: vec![],
-            },
-        ],
-    );
-    s.set_player_mana_pool(0, "RRRR");
-    cast(&mut s, "Hill Giant");
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    select_card(&mut s, villager);
-    settle(&mut s);
-    assert_eq!(day_night(&s), Some(DayNight::Day));
-    s.assert_life(0, 21);
-}
-
-/// Night then day within one ability turns Howlpack Piper into Wildsong
-/// Howler and back; the Howler's trigger was earned as it turned and still
-/// goes on the stack.
-#[test]
-fn wildsong_howler_triggers_when_night_and_day_pass_within_one_ability() {
-    let mut s = five_color_setup(&["Howlpack Piper", "Gray Ogre", "Hill Giant"]);
-    let piper = s.force_permanent_on_battlefield(0, "Howlpack Piper");
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    s.game_mut().scenario_set_day_night(DayNight::Day);
-    on_cast(
-        &mut s,
-        ogre,
-        vec![
-            Effect::SetDayNight(DayNight::Night),
-            Effect::SetDayNight(DayNight::Day),
-        ],
-    );
-    s.set_player_mana_pool(0, "RRRR");
-    cast(&mut s, "Hill Giant");
-    resolve_top(&mut s);
-    assert_eq!(name(&s, piper), "Howlpack Piper");
-    assert_eq!(
-        s.game().state.permanents[piper]
-            .as_ref()
-            .unwrap()
-            .transforms,
-        2
-    );
-    assert_eq!(
-        s.game().state.stack_objects.len(),
-        2,
-        "Hill Giant and the Howler's trigger"
-    );
-}
-
-/// The middle Piper sees the other two turn over at night. Each Howler
-/// also sees its own transformation, even the one holding both abilities.
-#[test]
-fn transform_observers_and_self_triggers_keep_event_and_object_order() {
-    let mut s = five_color_setup(&["Howlpack Piper"]);
-    let pipers = [(); 3].map(|_| s.force_permanent_on_battlefield(0, "Howlpack Piper"));
-    s.game_mut().scenario_set_day_night(DayNight::Day);
-    until_end_of_turn(
-        &mut s,
-        pipers[1],
-        Modification::GrantTriggered(Box::new(Ability::Triggered {
-            intervening_if: None,
-            condition: TriggerCondition::ActiveIf {
-                active_if: Condition::DayNight(DayNight::Night),
-                condition: Box::new(TriggerCondition::Transforms {
-                    subject: TriggerSubject::another_you_control(CardPredicate::creature()),
-                    into: None,
-                }),
-            },
-            effects: vec![Effect::gain_life(1)],
-        })),
-    );
-    let [first, middle, last] = pipers.map(|id| card_of(&s, id));
-    let next_id = s.game().state.trigger_enqueue_counter;
-    s.game_mut().scenario_set_day_night(DayNight::Night);
-    pass_until(&mut s, ActionSpaceKind::OrderTriggers);
-
-    // One group per transformation, with eligible sources in object order.
-    let mut on_first = [first, middle];
-    let mut on_last = [middle, last];
-    on_first.sort();
-    on_last.sort();
-    let expected = [on_first[0], on_first[1], middle, on_last[0], on_last[1]];
-    let placement = s.game().state.trigger_placement.as_ref().unwrap();
-    let occurrences: Vec<_> = placement
-        .remaining
-        .iter()
-        .map(|trigger| (trigger.id.0, trigger.source_object()))
-        .collect();
-    assert_eq!(occurrences, (next_id..).zip(expected).collect::<Vec<_>>());
-}
-
-/// "Transforms into Wildsong Howler" reads the permanent it became (CR
-/// 701.27f): Howlpack Piper named Gray Ogre transforms into a Gray Ogre,
-/// so nothing triggers.
-#[test]
-fn a_renamed_piper_does_not_transform_into_wildsong_howler() {
-    let mut s = five_color_setup(&["Howlpack Piper"]);
-    let piper = s.force_permanent_on_battlefield(0, "Howlpack Piper");
-    until_end_of_turn(&mut s, piper, Modification::SetName("Gray Ogre".into()));
-    s.game_mut().scenario_set_day_night(DayNight::Night);
-    assert_eq!(
-        s.game().state.permanents[piper]
-            .as_ref()
-            .unwrap()
-            .transforms,
-        1
-    );
-    s.pass_priority();
-    assert_eq!(s.game().state.stack_objects.len(), 0);
-}
-
-/// At night, a daybound card enters transformed only if it would have
-/// daybound as it enters (CR 614.12, 702.145). An ability removing abilities
-/// from other creatures of the chosen color reads its source's choice and
-/// controller before Fearful Villager enters.
-#[test]
-fn a_werewolf_that_would_enter_without_daybound_enters_front_face_up_at_night() {
-    for (holder, color, front) in [
-        (0, Color::Red, true),
-        (0, Color::Green, false),
-        (1, Color::Red, false),
-    ] {
-        let mut s = five_color_setup(&["Fearful Villager", "Gray Ogre"]);
-        let ogre = s.force_permanent_on_battlefield(holder, "Gray Ogre");
-        s.game_mut().state.permanents[ogre].as_mut().unwrap().chosen =
-            Some(EntryChoice::Color(color).into());
-        let ogre_card = card_of(&s, ogre);
-        s.game_mut().state[ogre_card]
-            .statics
-            .push(StaticAbility::continuous(
-                StaticScope::OtherYouControl(
-                    CardPredicate::creature().with_source(SourceRelation::ChosenColor),
-                ),
-                None,
-                vec![Modification::LoseAllAbilities],
-            ));
-        s.game_mut().scenario_set_day_night(DayNight::Night);
-        cast(&mut s, "Fearful Villager");
-        settle(&mut s);
-        let expected = if front {
-            "Fearful Villager"
-        } else {
-            "Fearsome Werewolf"
-        };
-        let entered = only(&s, 0, expected);
-        assert_eq!(
-            s.game().state.permanents[entered]
-                .as_ref()
-                .unwrap()
-                .transforms,
-            0
-        );
-        assert_eq!(day_night(&s), Some(DayNight::Night));
-    }
-}
-
-/// At night a transforming card granted daybound by another permanent
-/// enters transformed (CR 614.12, 702.145): Concealing Curtains enters as
-/// Revealing Eye, which has not transformed, so its trigger does not fire.
-/// Without the grant it enters front face up.
-#[test]
-fn a_card_granted_daybound_enters_transformed_at_night() {
-    for granted in [true, false] {
-        let mut s = five_color_setup(&["Concealing Curtains", "Gray Ogre"]);
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        if granted {
-            let ogre_card = card_of(&s, ogre);
-            s.game_mut().state[ogre_card]
-                .statics
-                .push(StaticAbility::continuous(
-                    StaticScope::OtherYouControl(CardPredicate::creature()),
-                    None,
-                    vec![Modification::AddKeywords(Keywords::of(&[
-                        Keyword::Daybound,
-                    ]))],
-                ));
-        }
-        s.game_mut().scenario_set_day_night(DayNight::Night);
-        cast(&mut s, "Concealing Curtains");
-        s.pass_priority();
-        s.pass_priority();
-        let expected = if granted {
-            "Revealing Eye"
-        } else {
-            "Concealing Curtains"
-        };
-        let entered = only(&s, 0, expected);
-        assert_eq!(
-            s.game().state.permanents[entered]
-                .as_ref()
-                .unwrap()
-                .transforms,
-            0
-        );
-        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-        assert_eq!(
-            s.game().state.stack_objects.len(),
-            0,
-            "no transform trigger"
-        );
-    }
-}
-
-#[test]
-fn an_entrants_own_keyword_grant_can_make_it_enter_transformed_at_night() {
-    let mut s = five_color_setup(&["Concealing Curtains"]);
-    s.game_mut().scenario_set_day_night(DayNight::Night);
-    let curtains = cast(&mut s, "Concealing Curtains");
-    s.game_mut().state[curtains]
-        .statics
-        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
-            scope: StaticScope::This,
-            condition: None,
-            keywords: Keywords::of(&[Keyword::Daybound]),
-        }));
-    settle(&mut s);
-    let eye = only(&s, 0, "Revealing Eye");
-    assert_eq!(
-        s.game().state.permanents[eye].as_ref().unwrap().transforms,
-        0
-    );
-}
-
-/// A replacement can give the entrant daybound as it enters: with "other
-/// creatures you control enter with a +1/+1 counter" and "creatures with a
-/// +1/+1 counter have daybound", Concealing Curtains enters at night as
-/// Revealing Eye with its counter, having not transformed (CR 614.12,
-/// 616.1, 702.145b). Without the counter grant it enters front face up.
-#[test]
-fn a_card_an_entry_replacement_gives_daybound_enters_transformed_at_night() {
-    for counter in [true, false] {
-        let mut s = five_color_setup(&["Concealing Curtains", "Gray Ogre"]);
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let ogre_card = card_of(&s, ogre);
-        let ogre_object = &mut s.game_mut().state[ogre_card];
-        ogre_object.statics.push(StaticAbility::continuous(
-            StaticScope::OtherYouControl(CardPredicate {
-                with_counter: true,
-                ..CardPredicate::creature()
-            }),
-            None,
-            vec![Modification::AddKeywords(Keywords::of(&[
-                Keyword::Daybound,
-            ]))],
-        ));
-        if counter {
-            ogre_object
-                .replacement_effects
-                .push(ReplacementEffect::EntersWithCounters {
-                    on: EntryScope::OtherYouControl(Box::new(CardPredicate::creature())),
-                    kind: CounterKind::PlusOnePlusOne,
-                    count: 1.into(),
-                    condition: None,
-                });
-        }
-        s.game_mut().scenario_set_day_night(DayNight::Night);
-        cast(&mut s, "Concealing Curtains");
-        s.pass_priority();
-        s.pass_priority();
-        let expected = if counter {
-            "Revealing Eye"
-        } else {
-            "Concealing Curtains"
-        };
-        let entered = only(&s, 0, expected);
-        let permanent = s.game().state.permanents[entered].as_ref().unwrap();
-        assert_eq!(permanent.transforms, 0);
-        assert_eq!(
-            permanent.counters.get(CounterKind::PlusOnePlusOne),
-            i32::from(counter)
-        );
-        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-        assert_eq!(
-            s.game().state.stack_objects.len(),
-            0,
-            "no transform trigger"
-        );
-    }
-}
-
-/// "When this transforms into Revealing Eye" is matched as the permanent
-/// turns over (CR 603.2, 701.27e): losing all abilities in the next
-/// instruction of the same ability does not take the trigger back.
-#[test]
-fn revealing_eye_triggers_though_it_loses_its_abilities_right_after() {
-    let mut s = five_color_setup(&["Concealing Curtains", "Hill Giant"]);
-    let curtains = s.force_permanent_on_battlefield(0, "Concealing Curtains");
-    on_cast(
-        &mut s,
-        curtains,
-        vec![
-            Effect::TransformSource,
-            Effect::ApplyContinuous {
-                affected: ObjectSelector::This,
-                modification: Modification::LoseAllAbilities,
-                duration: EffectDuration::EndOfTurn,
-            },
-        ],
-    );
-    s.set_player_mana_pool(0, "RRRR");
-    cast(&mut s, "Hill Giant");
-    resolve_top(&mut s);
-    assert_eq!(name(&s, curtains), "Revealing Eye");
-    target_opponent(&mut s);
-    assert_eq!(
-        s.game().state.stack_objects.len(),
-        2,
-        "Hill Giant and Revealing Eye's trigger"
-    );
-}
-
 /// The day/night check reads the previous turn's casts even when it was
 /// neither day nor night as that turn ended (CR 732.2): a werewolf whose
 /// abilities return in the cleanup step makes it day, and the one spell
@@ -1811,50 +1267,42 @@ fn day_before_the_first_turn_is_still_day_in_the_first_upkeep() {
     assert_eq!(day_night(&s), Some(DayNight::Day));
 }
 
-/// Wolf Strike's bite names what it damaged "this way", and an illegal
-/// victim leaves nothing named, not an earlier instruction's creature.
+/// A bite names only what it damaged "this way": with its victim gone, an
+/// earlier instruction's damaged creature is not named.
 #[test]
 fn a_bite_names_only_the_creature_it_damaged_this_way() {
-    for victim_stays in [true, false] {
-        let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-        on_cast(
-            &mut s,
-            ogre,
-            vec![
-                Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::CreatureYouControl),
-                    effects: vec![],
-                },
-                Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
-                    effects: vec![],
-                },
-                Effect::deal_damage(
-                    1,
-                    ObjectSelector::each_you_control(CardPredicate::creature()),
-                ),
-                Effect::TargetCreaturesDealPowerDamageToLastTarget,
-                Effect::until_end_of_turn(ObjectSelector::DamagedThisWay, Modification::CantBlock),
-            ],
-        );
-        s.set_player_mana_pool(0, "RRR");
-        cast(&mut s, "Gray Ogre");
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        assert!(s.choose_target(Target::Permanent(giant)));
-        if !victim_stays {
-            let giant_card = card_of(&s, giant);
-            move_card(&mut s, giant_card, ZoneType::Hand);
-        }
-        resolve_top(&mut s);
-        assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
-        assert!(!s.game().cant_block(ogre));
-        if victim_stays {
-            assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
-            assert!(s.game().cant_block(giant));
-        }
-    }
+    let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    on_cast(
+        &mut s,
+        ogre,
+        vec![
+            Effect::TargetClause {
+                requirement: TargetRequirement::one(TargetSpec::CreatureYouControl),
+                effects: vec![],
+            },
+            Effect::TargetClause {
+                requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+                effects: vec![],
+            },
+            Effect::deal_damage(
+                1,
+                ObjectSelector::each_you_control(CardPredicate::creature()),
+            ),
+            Effect::TargetCreaturesDealPowerDamageToLastTarget,
+            Effect::until_end_of_turn(ObjectSelector::DamagedThisWay, Modification::CantBlock),
+        ],
+    );
+    s.set_player_mana_pool(0, "RRR");
+    cast(&mut s, "Gray Ogre");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let giant_card = card_of(&s, giant);
+    move_card(&mut s, giant_card, ZoneType::Hand);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
+    assert!(!s.game().cant_block(ogre));
 }
 
 // ---------------------------------------------------------------------------

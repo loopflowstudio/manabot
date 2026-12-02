@@ -307,48 +307,6 @@ mod tests {
         assert_ne!(history.digest, without_history.digest);
     }
 
-    /// Day/night changes between two decisions reach capture history in
-    /// order, beside the policy rows around them.
-    #[test]
-    fn capture_history_records_day_night_changes() {
-        use crate::state::ability::DayNight;
-        let mut game = game();
-        let actor = PlayerId(game.semantic_decision_frame().unwrap().actor as usize);
-        game.emit(GameEvent::DayNightChanged {
-            from: Some(DayNight::Day),
-            to: DayNight::Night,
-        });
-        game.emit(GameEvent::LifeChanged {
-            player: actor,
-            old: 20,
-            new: 21,
-            gain_ordinal: 0,
-        });
-        game.emit(GameEvent::DayNightChanged {
-            from: Some(DayNight::Night),
-            to: DayNight::Day,
-        });
-        let rows = game.capture_decision(actor, 32).unwrap().history.rows;
-        let kinds: Vec<_> = rows
-            .iter()
-            .map(|row| (row["kind"].clone(), row["amount"].clone()))
-            .collect();
-        assert_eq!(
-            kinds,
-            [
-                (json!(6), json!(1)),
-                (json!(2), json!(1)),
-                (json!(6), json!(0))
-            ]
-        );
-        assert!(game
-            .capture_decision(actor, 0)
-            .unwrap()
-            .history
-            .rows
-            .is_empty());
-    }
-
     /// Which library card backs the face-down manifest.
     #[derive(Clone, Copy)]
     enum Backing {

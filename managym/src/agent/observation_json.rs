@@ -580,11 +580,7 @@ fn parse_observation(text: &str, include_history: bool) -> Result<Observation, S
     let observation: Observation =
         serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
     let canonical = if include_history {
-        let limit = super::policy_history::HISTORY_LIMIT;
-        let window = &observation.policy_history;
-        if window.iter().filter(|row| row.policy_row()).count() > limit
-            || window.iter().filter(|row| !row.policy_row()).count() > limit
-        {
+        if observation.policy_history.len() > super::policy_history::HISTORY_LIMIT {
             return Err("public policy history exceeds its native limit".into());
         }
         to_json_with_history(&observation)

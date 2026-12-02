@@ -264,3 +264,13 @@ Kept the reviewed timing of graveyard costs and night-entry replacements.
 The shared payment change removes reserved cards from an ordered candidate
 list. The cast-sequence and copy-entry findings stay with the follow-up work
 in the plan.
+
+## Ship-review cuts · 2026-12-02
+
+- Forage keeps the delayed batch exile (cards reserved on the receipt and
+  exiled with the payment), since the kept `graveyard_payers` exclusion and
+  `reserved_graveyard_exiles` serve it; its offers and `can_forage` went back
+  to main's mana-only feasibility check (no delve-aware search).
+- The two `DamagedThisWay` tests collapsed into the Wolf Strike-shaped bite
+  with its victim gone; the player-only and nothing-damaged second
+  instructions are no longer tested separately.

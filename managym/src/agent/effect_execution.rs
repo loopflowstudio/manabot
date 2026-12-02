@@ -1809,9 +1809,6 @@ pub(crate) fn project_decision(
                 out.target("counter on decline", target);
             }
         }
-        // A mana ability's graveyard picks stay reserved in the graveyard
-        // until its costs commit together.
-        Decision::ManaUpfront { exiled, .. } => out.objects("chosen to exile", exiled),
         Decision::ChoosePaymentX { if_paid, .. } => out.effects("if paid", if_paid),
         Decision::ChooseObject {
             predicate,
@@ -2041,7 +2038,10 @@ pub(crate) fn project_decision(
         }
         // Mana output/cost and caller chains are already explicit relation frames;
         // a naming scope is published only through v9's name candidates.
-        Decision::ManaChoice { .. } | Decision::Learn { .. } | Decision::NameCard { .. } => return,
+        Decision::ManaUpfront { .. }
+        | Decision::ManaChoice { .. }
+        | Decision::Learn { .. }
+        | Decision::NameCard { .. } => return,
     }
     out.finish(frame);
 }

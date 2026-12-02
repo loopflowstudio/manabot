@@ -60,7 +60,6 @@ fn replay(path: &str) {
             .witness_digest
             .wrapping_mul(31)
             .wrapping_add(m.witness_digest);
-        total.models += m.models;
         total.plans += m.plans;
         total.calls += m.calls;
         total.states += m.states;

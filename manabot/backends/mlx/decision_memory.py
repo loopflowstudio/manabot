@@ -44,11 +44,7 @@ def pool(values: mx.array, groups: np.ndarray, count: int) -> tuple[mx.array, mx
 
 class DecisionMemory(nn.Module):
     def __init__(
-        self,
-        encoder: Literal["transformer", "gru"],
-        summaries: int,
-        width: int,
-        record_numbers: int,
+        self, encoder: Literal["transformer", "gru"], summaries: int, width: int
     ) -> None:
         super().__init__()
         self.summaries = summaries
@@ -62,9 +58,7 @@ class DecisionMemory(nn.Module):
         self.reference_map = feature_map(width + 64 + 8)
         self.member_map = feature_map(65)
         self.record_output = nn.Sequential(
-            nn.Linear(record_numbers + 3 * width + 3 * 65, 64),
-            nn.GELU(),
-            nn.LayerNorm(64),
+            nn.Linear(38 + 3 * width + 3 * 65, 64), nn.GELU(), nn.LayerNorm(64)
         )
         self.join_norm = nn.LayerNorm(width)
         self.memory_type = mx.random.normal((1, summaries, width)) * width**-0.5

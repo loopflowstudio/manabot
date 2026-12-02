@@ -19,8 +19,8 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{
-            Ability, DamageKind, DamageRecipientFilter, DayNight, Effect, EffectValue,
-            ObjectSelector, Per, TriggerCondition, TriggerSubject,
+            Ability, DamageKind, DamageRecipientFilter, Effect, EffectValue, ObjectSelector, Per,
+            TriggerCondition, TriggerSubject,
         },
         card::{BlockRestriction, CardType, StaticAbility},
         effect::Modification,
@@ -296,36 +296,6 @@ fn haste_attacker_fires_attack_trigger_on_entry_turn() {
     resolve_until_priority(&mut s);
 
     s.assert_life(0, 21);
-}
-
-/// "Whenever day becomes night or night becomes day" fires on each change
-/// between them, never as the game first becomes day nor when it stays so
-/// (CR 726.2).
-#[test]
-fn day_night_changes_fire_only_between_day_and_night() {
-    let mut s = five_color_setup(&["Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let ogre_card = card_of(&s, ogre);
-    inject_ability(
-        &mut s,
-        ogre_card,
-        Ability::Triggered {
-            intervening_if: None,
-            condition: TriggerCondition::DayNightChanges,
-            effects: vec![Effect::gain_life(1)],
-        },
-    );
-    for (to, life) in [
-        (DayNight::Day, 20),
-        (DayNight::Day, 20),
-        (DayNight::Night, 21),
-        (DayNight::Day, 22),
-    ] {
-        s.game_mut().scenario_set_day_night(to);
-        s.pass_priority();
-        resolve_until_priority(&mut s);
-        s.assert_life(0, life);
-    }
 }
 
 /// Attacking taps a non-vigilance creature and fires "becomes tapped".

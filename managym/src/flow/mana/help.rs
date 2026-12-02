@@ -84,11 +84,22 @@ impl Game {
         }
     }
 
+    pub(super) fn cost_after_delve(
+        &self,
+        player: PlayerId,
+        cost: &ManaCost,
+        help: Help,
+    ) -> ManaCost {
+        let Some(spell) = help.delve else {
+            return cost.clone();
+        };
+        let cards = self.graveyard_payers(player, spell).len();
+        cost.reduced_generic(cards.min(usize::from(u8::MAX)) as u8)
+    }
+
     /// `cost` as the payment model's obligations under `permissions`: delve
-    /// may exile graveyard cards no other cost takes for its generic mana
-    /// (`Obligation::Delve`), convoke and improvise taps may pay the generic,
-    /// any artifact's or creature's tap the announced waterbend part, and
-    /// mana everything.
+    /// pays as much generic as the graveyard holds, convoke and improvise taps
+    /// may pay the rest of the generic, and mana pays everything.
     pub(super) fn help_obligations(
         &self,
         player: PlayerId,
@@ -96,31 +107,14 @@ impl Game {
         permissions: CostPermissionContext,
         life: u32,
     ) -> Vec<Obligation> {
+        let cost = self.cost_after_delve(player, cost, permissions.help);
         let waterbend = permissions.waterbend.min(cost.generic());
         let keyword = if permissions.help.convoke || permissions.help.improvise {
             cost.generic() - waterbend
         } else {
             0
         };
-        let mut obligations: Vec<_> = permissions
-            .help
-            .delve
-            .filter(|_| cost.generic() > 0)
-            .map(|spell| {
-                let candidates = self.graveyard_payers(player, spell);
-                Obligation::Delve {
-                    remaining: candidates.len().min(usize::from(cost.generic())),
-                    candidates: candidates.into(),
-                }
-            })
-            .into_iter()
-            .collect();
-        obligations.extend(tap_obligations(
-            cost,
-            keyword,
-            waterbend,
-            permissions.help.convoke,
-        ));
+        let mut obligations = tap_obligations(&cost, keyword, waterbend, permissions.help.convoke);
         obligations.extend(Obligation::life(life));
         obligations
     }
@@ -155,9 +149,6 @@ impl Game {
         if let Some(permanent) = permissions.reserved_tap {
             model.reserve(SourceReservation::tap(permanent));
         }
-        if let Some(spell) = permissions.casting {
-            model.reserve_cards(&[spell]);
-        }
         model.payable(
             pool.clone(),
             self.cost_obligations(player, cost, permissions, life, model.coupled.is_some()),
@@ -165,102 +156,7 @@ impl Game {
         )
     }
 
-    /// Whether `player` can pay `cost` under `permissions` with `life`
-    /// beside `forage` for `spell`, or with no forage. The cards forage
-    /// exiles pay forage, not delve (CR 601.2h): both draw on the graveyard
-    /// through the payment search, which gives each card one cost.
-    pub(in crate::flow) fn payable_after_forage(
-        &self,
-        player: PlayerId,
-        spell: ObjectId,
-        cost: &ManaCost,
-        permissions: CostPermissionContext,
-        forage: Option<Forage>,
-        life: u32,
-    ) -> bool {
-        let mut permissions = permissions;
-        permissions.help = permissions.help.for_remaining_cost(cost);
-        let food = match forage {
-            Some(Forage::Food(food)) => Some(food),
-            _ => None,
-        };
-        let mut model = self.payment_model_with_help(player, food, permissions.help);
-        let mut obligations = Vec::new();
-        let mut taken = vec![spell];
-        if let Some(Forage::Exile { chosen, more }) = forage {
-            taken.extend(chosen);
-            let cards: Vec<_> = self
-                .graveyard_payers(player, spell)
-                .into_iter()
-                .filter(|&card| Some(card) != chosen)
-                .collect();
-            obligations.extend(Obligation::exile(cards, more));
-        }
-        model.reserve_cards(&taken);
-        obligations.extend(self.cost_obligations(
-            player,
-            cost,
-            permissions,
-            life,
-            model.coupled.is_some(),
-        ));
-        for &card in &taken[1..] {
-            withdraw_card(&mut obligations, card);
-        }
-        model.payable(self.pooled_mana(player), obligations, SourcePolicy::All)
-    }
-
-    /// The `cards` forage may exile next with `withheld` still to exile for
-    /// `spell`: those that leave the rest of the cost payable.
-    #[allow(clippy::too_many_arguments)]
-    pub(in crate::flow) fn forage_exile_picks(
-        &self,
-        player: PlayerId,
-        spell: ObjectId,
-        cost: &ManaCost,
-        permissions: CostPermissionContext,
-        cards: Vec<ObjectId>,
-        withheld: usize,
-        life: u32,
-    ) -> Vec<ObjectId> {
-        let model = self.payment_model(player, None);
-        self.payable_graveyard_cards(&model, &[], cards, |chosen| {
-            let forage = Some(Forage::Exile {
-                chosen: Some(chosen),
-                more: withheld - 1,
-            });
-            self.payable_after_forage(player, spell, cost, permissions, forage, life)
-        })
-    }
-
-    /// The `cards` for which `payable` holds, asked once per class of cards
-    /// that every graveyard-exile cost in `model` and `obligations` treats
-    /// alike: such cards differ for this payment only by identity.
-    fn payable_graveyard_cards(
-        &self,
-        model: &PaymentModel<'_>,
-        obligations: &[Obligation],
-        cards: Vec<ObjectId>,
-        mut payable: impl FnMut(ObjectId) -> bool,
-    ) -> Vec<ObjectId> {
-        let sets = model.exile_candidate_sets(obligations);
-        let mut classes: Vec<(Vec<bool>, bool)> = Vec::new();
-        cards
-            .into_iter()
-            .filter(|card| {
-                let membership: Vec<bool> = sets.iter().map(|set| set.contains(card)).collect();
-                if let Some((_, answer)) = classes.iter().find(|(seen, _)| *seen == membership) {
-                    return *answer;
-                }
-                let answer = payable(*card);
-                classes.push((membership, answer));
-                answer
-            })
-            .collect()
-    }
-
-    /// Graveyard cards whose exile for delve leaves the payment payable: no
-    /// other cost, such as a mana ability's graveyard exile, needs them.
+    /// Graveyard cards whose exile leaves a payable announced cost.
     pub(in crate::flow) fn delve_payment_objects(
         &self,
         player: PlayerId,
@@ -279,9 +175,9 @@ impl Game {
             return candidates;
         }
         let model = self.payment_model(player, None);
-        let pool = self.pooled_mana(player);
-        let obligations = self.payment_obligations_for(player, &model);
         if let Some(coupled) = &model.coupled {
+            let pool = self.pooled_mana(player);
+            let obligations = self.payment_obligations_for(player, &model);
             candidates.retain(|&object| {
                 coupled
                     .plan(
@@ -292,17 +188,8 @@ impl Game {
                     )
                     .is_some()
             });
-            return candidates;
         }
-        self.payable_graveyard_cards(&model, &obligations, candidates, |object| {
-            let mut obligations = obligations.clone();
-            if !delve_card(&mut obligations, object) {
-                return false;
-            }
-            let mut model = model.clone();
-            model.reserve_cards(&[object]);
-            model.payable(pool.clone(), obligations, SourcePolicy::All)
-        })
+        candidates
     }
 
     /// What tapping `tapped` may pay of `cost` under `permissions`, before
@@ -417,50 +304,6 @@ impl Game {
             })
             .collect()
     }
-}
-
-/// What a forage takes beside the rest of its spell's cost (CR 701.61a).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::flow) enum Forage {
-    /// Sacrifice this Food.
-    Food(PermanentId),
-    /// Exile `chosen`, when given, and `more` other graveyard cards.
-    Exile {
-        chosen: Option<ObjectId>,
-        more: usize,
-    },
-}
-
-/// Take `card` out of every graveyard-exile choice in `obligations`: a
-/// cost has chosen it.
-pub(super) fn withdraw_card(obligations: &mut [Obligation], card: ObjectId) {
-    for obligation in obligations {
-        if let Obligation::Exile { candidates, .. } | Obligation::Delve { candidates, .. } =
-            obligation
-        {
-            exclude_reserved_cards(candidates, &[card]);
-        }
-    }
-}
-
-/// Exile `card` for the delve in `obligations` that may take it, paying {1}
-/// of the generic mana after it. False when no delve may take the card or
-/// the generic is paid.
-fn delve_card(obligations: &mut [Obligation], card: ObjectId) -> bool {
-    let Some(at) = obligations.iter().position(|obligation| {
-        matches!(obligation, Obligation::Delve { candidates, remaining }
-            if *remaining > 0 && candidates.contains(&card))
-    }) else {
-        return false;
-    };
-    if !Obligation::pay_leading_generic(&mut obligations[at + 1..]) {
-        return false;
-    }
-    if let Obligation::Delve { remaining, .. } = &mut obligations[at] {
-        *remaining -= 1;
-    }
-    withdraw_card(obligations, card);
-    true
 }
 
 impl PaymentModel<'_> {

@@ -613,8 +613,6 @@ columns! { decision_record {
     71: NAME_LOW => ("name_low", ValueLayout::COUNT),
     72: DECLARED_PRESENT => ("declared_present", ValueLayout::COUNT),
     73: DECLARED => ("declared", ValueLayout::COUNT),
-    74: DAY => ("day", ValueLayout::FLAG),
-    75: NIGHT => ("night", ValueLayout::FLAG),
 } }
 
 columns! { decision_reference {

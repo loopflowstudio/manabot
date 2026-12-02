@@ -720,10 +720,6 @@ fn howlpack_piper() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::Transforms {
                         subject: TriggerSubject::This,
-                        into: Some(CardPredicate {
-                            named: Some("Wildsong Howler".into()),
-                            ..Default::default()
-                        }),
                     },
                     intervening_if: None,
                     effects: look(),
@@ -761,10 +757,6 @@ fn concealing_curtains() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Transforms {
                     subject: TriggerSubject::This,
-                    into: Some(CardPredicate {
-                        named: Some("Revealing Eye".into()),
-                        ..Default::default()
-                    }),
                 },
                 intervening_if: None,
                 effects: vec![

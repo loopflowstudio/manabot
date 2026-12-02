@@ -1434,7 +1434,7 @@ impl Game {
         entries
     }
 
-    pub(super) fn entry_controller(&self, object: ObjectId, entry: &ZoneEntry) -> PlayerId {
+    fn entry_controller(&self, object: ObjectId, entry: &ZoneEntry) -> PlayerId {
         entry
             .controller
             .unwrap_or(self.state.entry_object(object).owner)
@@ -2396,18 +2396,6 @@ impl Game {
                 entry.counters.change(*kind, amount.max(0));
             }
             _ => {}
-        }
-        // A replacement can change what the entrant would be as it enters (a
-        // counter that grants daybound), so its night face is read again
-        // from the modified entry (CR 614.12, 616.1).
-        if let ProposedEvent::ZoneMove {
-            object_id,
-            to: ZoneType::Battlefield,
-            entry,
-            ..
-        } = &mut pending.event
-        {
-            entry.face = self.night_entry_face(*object_id, entry);
         }
     }
 
