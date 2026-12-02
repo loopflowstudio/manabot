@@ -1,9 +1,9 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–4 are delivered. The concept review at `514678b22`
-(`scratch/concept-review.page.html`) keeps the Python split, retained Cargo profiles
-and machine decision. It found four in-scope gaps, scheduled as Pass 5. The concept
-review choices are marked **[review]**.
+Status 2026-12-01: Passes 1–5 are built. The concept review at `514678b22`
+(`scratch/concept-review.page.html`) kept the Python split, retained Cargo profiles
+and machine decision. Pass 5 closes its four gaps. The concept review choices are
+marked **[review]**.
 
 ## Done when
 
@@ -116,42 +116,9 @@ review choices are marked **[review]**.
 - Keep three or more Tasks on the M4 Max and stagger overlapping heavy builds. Prepare `mini-heart` for one overflow build at a time before renting. Compare occasional Modal use at USD 0.95184/h against the USD 198/month OVHcloud Advance-2 (208 h/month, plus setup). Keep the build machine section of the PR description through publication. [Infrastructure Wave memory](../.lf/wave/infrastructure/MEMORY.md#rust-build-capacity-mtg-587-2026-12-01)
 - Pass 1 covers MTG-264's warm-Rust-build work on this Machine. The remaining MTG-264 work is diff-scoped verification. LOO-1142 tracks the upstream hook change.
 
-### Pass 5 — Close the lifecycle review's gaps (next)
-Delivers one batch for review at `514678b22`. It should show that the documented setup
-reproduces the measured seed, the shipped extension source is covered by
-provenance, and vector loading and benchmark timing each have one owner.
-1. **Docs** (`docs/development.md` ~105–125, `### Rust worktrees and build cache`):
-   state that `install` requires a Loopflow revision with nested target discovery
-   (LOO-1142; local `main` still seeds root `target/`). Describe `.loopflow-seed` as
-   a clone receipt, not proof of reuse, which is shown by Cargo fresh units. Separate
-   registration from artifact reuse and show how to recognize a cold fallback.
-   **[review]** Review Q1 → 1a: verify after the upstream merge. *Passed over:*
-   1b, documenting the local Machine patch as interim setup.
-2. **Extension crate root into the retained source tree.** Move `managym/extension.rs`
-   to `managym/src/extension.rs`, which `managym/src/**/*.rs` already covers. Update
-   `managym/Cargo.toml:1-3` (comment + inline `lib.path`), `managym/pyproject.toml:42`,
-   `tests/infra/test_release.py:56`, `tests/infra/test_ci_selection.py:91`, and
-   `CLAUDE.md`/`AGENTS.md` lines 504 and 683. Verify that the staged archive, installed
-   wheel and both source inventories (`scripts/release/validate.py`,
-   `manabot/eval/evaluate.py:102`) include it, and that Cargo selects it from the
-   unpacked sdist. Existing hashed paths stay put. **[review]** Q2 → 2a. *Passed over:* 2b, listing the
-   top-level path separately in each consumer, which duplicates file ownership.
-3. **One vector slot-load orchestration.** `managym/src/agent/vector_env/slots.rs:160,177`:
-   have `load_slots_into` (strict Rust, caller-order writes) and
-   `load_slots_checked_into` (Python, `python/vector_env_bindings.rs:537`) adapt one
-   engine implementation. Preserve slot-ordered writes into packed Python buffers,
-   request-ordered results, typed restore errors and the capacity-failure test
-   (request `[1, 0]` with slot 0 over capacity leaves slot 1 untouched).
-   `SlotReplacement` stays engine-private.
-4. **One benchmark lifecycle.** `scripts/bench_card_rebuild.py`: the worktree
-   (Cargo, ~838–920) and extension (Maturin, ~1092–1114) paths share one
-   timing lifecycle (clear timings, read the cache, time, require registration,
-   measure the target, record the cache delta). Each path keeps its own output
-   parsing. Keep committed receipt fields and the registration and target assertions;
-   cover the change in `tests/infra/test_bench_card_rebuild.py`.
-Checks: focused vector-env Rust tests in debug, `tests/infra/test_release.py`,
-`test_ci_selection.py`, `test_bench_card_rebuild.py`, `cargo check -p managym --features python`.
-No new timing runs are needed because the receipts stay valid.
+### Pass 5 — Done
+- `00e8ade0a`, `b6ce2316c`, `70e0d286d`, `7d7023665`: documented the hook prerequisite and cold fallback, moved the extension entry point into retained source, and consolidated slot loading and benchmark timing. The installed evaluation check exposed a stale read of the retired pilot fingerprint, which the last commit removes.
+- Cargo selected `managym/src/extension.rs` from the unpacked sdist. The macOS arm64 CPython 3.13 dev wheel and both sdists passed release validation with the manabot wheel, and the installed evaluation source hash included the extension entry point. Passed 35 vector Rust tests, the Python-feature and Engine Budget example checks, focused Python infra, conformance and evaluation tests, and the capacity and order regressions against the rebuilt extension. The LOO-1142 reinstall and Ubuntu CI budget remain deferred.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

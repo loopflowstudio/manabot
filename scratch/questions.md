@@ -39,3 +39,6 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     cleanup and cache setup. Compare the USD list price of a packed 4-core,
     16 GiB Modal Sandbox with a persistent 8-core NVMe Linux host as a budget
     reference. Checkout-to-pass times on the mini and rentals are unmeasured.
+13. **Package verification**: use the macOS arm64 CPython 3.13 dev profile
+    and a minimal Academy index fixture to exercise sdist-to-wheel packaging
+    and installed provenance. Release CI owns the platform matrix.
