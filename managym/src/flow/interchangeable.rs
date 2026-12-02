@@ -243,6 +243,8 @@ impl<'a> ReferenceCensus<'a> {
             players,
             zones: _,              // zone storage
             library_order_pins: _, // vouched: private branch sampling only, rules never read it
+            library_top_exposure,
+            library_top_announcement: _, // pins timing, not targets or choices
             turn,
             priority,
             stack_objects,
@@ -263,6 +265,12 @@ impl<'a> ReferenceCensus<'a> {
             rng: _,
             id_gen: _,
         } = state;
+
+        if let Some(exposure) = library_top_exposure {
+            for top in exposure.iter() {
+                self.mark_opt_object(top.current);
+            }
+        }
 
         // Procedure holds no object ids (OpeningHands is counts/stage, Finished is outcome).
         match procedure {
@@ -1260,7 +1268,10 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_frame_completion(&mut self, completion: &FrameCompletion) {
         match completion {
-            FrameCompletion::Priority | FrameCompletion::Continue | FrameCompletion::EndTurn => {}
+            FrameCompletion::Priority
+            | FrameCompletion::Continue
+            | FrameCompletion::PlayLand
+            | FrameCompletion::EndTurn => {}
             FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
             FrameCompletion::StateBased { next } => self.walk_frame_completion(next),
             FrameCompletion::DiscardPayment(payment) => self.walk_payment(payment),

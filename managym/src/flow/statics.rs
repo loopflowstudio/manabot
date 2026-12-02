@@ -773,13 +773,67 @@ impl Game {
         })
     }
 
+    /// Skip layer evaluation at instruction boundaries in games with no
+    /// possible top-access source. The board remains the authority for grants.
+    pub(super) fn may_look_at_library_top(&self) -> bool {
+        let derived = self.derived.borrow();
+        if derived.revisions == self.state.revisions() {
+            if let Some(board) = &derived.board {
+                return board
+                    .play_rules
+                    .iter()
+                    .any(|p| p.library_top != LibraryTopAccess::Hidden);
+            }
+        }
+        let grants_access = |ability: &StaticAbility| match ability {
+            StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => true,
+            StaticAbility::Continuous(effect) => effect
+                .modifications
+                .iter()
+                .any(|modification| matches!(modification, Modification::GrantStatic(_))),
+            _ => false,
+        };
+        self.state.permanents.iter().flatten().any(|p| {
+            self.state[p.object].statics.iter().any(grants_access)
+        }) || [PlayerId(0), PlayerId(1)].into_iter().any(|player| {
+            self.state.zones.zone_objects(ZoneType::Command, player)
+                .iter().any(|&object| self.state[object].statics.iter().any(grants_access))
+        }) || self.state.effects.iter().any(|effect| {
+            matches!(&effect.modification, Modification::GrantStatic(ability) if grants_access(ability))
+        })
+    }
+
     pub(crate) fn library_top_access(&self) -> [LibraryTopAccess; 2] {
-        self.with_layer_board(|board| board.play_rules.each_ref().map(|p| p.library_top))
+        self.with_layer_board(|board| {
+            [PlayerId(0), PlayerId(1)].map(|owner| {
+                self.visible_library_top_access(owner, board.play_rules[owner.0].library_top)
+            })
+        })
+    }
+
+    fn visible_library_top_access(
+        &self,
+        owner: PlayerId,
+        access: LibraryTopAccess,
+    ) -> LibraryTopAccess {
+        if self
+            .state
+            .library_top_announcement
+            .as_ref()
+            .is_some_and(|tops| self.state.zones.top(ZoneType::Library, owner) != tops[owner.0])
+        {
+            LibraryTopAccess::Hidden
+        } else {
+            access
+        }
     }
 
     #[inline]
     pub(super) fn library_top_access_for(&self, owner: PlayerId) -> LibraryTopAccess {
-        self.with_layer_board(|board| board.play_rules[owner.0].library_top)
+        self.visible_library_top_access(
+            owner,
+            self.with_layer_board(|board| board.play_rules[owner.0].library_top),
+        )
     }
 
     pub(crate) fn looks_at_library_top(&self, owner: PlayerId) -> bool {

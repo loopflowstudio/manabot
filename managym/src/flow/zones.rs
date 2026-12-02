@@ -334,6 +334,7 @@ impl Game {
     }
 
     pub(super) fn draw(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
+        self.refresh_visible_library_tops();
         for _ in 0..amount {
             let Some(object) = self.state.zones.top(ZoneType::Library, player) else {
                 self.state.players[player.0].drew_when_empty = true;
@@ -350,6 +351,7 @@ impl Game {
                 nth_this_turn: self.state.turn.history[player.0].cards_drawn,
             });
             self.presentation_drawn(player, drawn, draw_step);
+            self.refresh_visible_library_tops();
         }
     }
 
@@ -806,7 +808,9 @@ impl Game {
     /// event moves it again. A move that does not happen (the object is
     /// already there, or already gone) returns `object` itself.
     pub fn move_object(&mut self, object: ObjectId, to_zone: ZoneType) -> ObjectId {
-        self.move_object_with_entry(object, to_zone, ZoneEntry::default())
+        let arrival = self.move_object_with_entry(object, to_zone, ZoneEntry::default());
+        self.refresh_visible_library_tops();
+        arrival
     }
 
     /// Put the selected card onto the battlefield face down in a fixture.
@@ -900,7 +904,7 @@ impl Game {
         let owner = self.state.entry_object(prior_object).owner;
         match old_zone {
             Some(ZoneType::Library) => {
-                self.remember_library_departure(owner);
+                self.remember_library_decklist(owner);
                 self.state
                     .library_order_pins_mut(owner)
                     .remove(&prior_object);

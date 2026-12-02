@@ -233,6 +233,13 @@ struct CanonicalMatchState<'a> {
     spell_lki: Vec<(ObjectId, &'a crate::state::stack_object::SpellLki)>,
     players: &'a [crate::state::player::Player; 2],
     zones: &'a crate::state::zone::ZoneManager,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    library_top_exposure: Option<&'a [super::knowledge::LibraryTopExposure; 2]>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    library_top_announcement: Option<&'a [Option<ObjectId>]>,
     turn: CanonicalTurn<'a>,
     priority: &'a crate::flow::priority::PriorityState,
     stack_objects: &'a [crate::state::stack_object::StackObject],
@@ -271,6 +278,8 @@ impl<'a> CanonicalMatchState<'a> {
             cards: _,
             // Sampling history has no effect on ordinary rules execution.
             library_order_pins: _,
+            library_top_exposure,
+            library_top_announcement,
             objects,
             permanents,
             object_to_permanent,
@@ -342,6 +351,10 @@ impl<'a> CanonicalMatchState<'a> {
             spell_lki,
             players,
             zones,
+            library_top_exposure: library_top_exposure.as_deref(),
+            library_top_announcement: library_top_announcement
+                .as_deref()
+                .map(|tops| tops.as_slice()),
             turn: CanonicalTurn::from(turn),
             priority,
             stack_objects,

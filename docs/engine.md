@@ -1922,6 +1922,13 @@ lists hold `ObjectId`s, and card-only readers narrow them through
 
 Decklists and sideboards are outside the game and hold cards alone.
 
+A continuous library-top reveal keeps one appearance while the same card stays
+public, even when an overlapping grant ends. Revealing it again after it was
+concealed renews its appearance in place (CR 401.6). Both seats retain any
+printing they learned while it was public. A controller-only look provides
+private knowledge. If the top changes during casting, activation, or a special
+action, top access resumes when that action finishes (CR 401.5).
+
 ```rust
 for card in game.state.zone_cards(ZoneType::Hand, player) {
     // card: CardId

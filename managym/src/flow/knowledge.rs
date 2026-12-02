@@ -8,7 +8,9 @@ use rand::{seq::SliceRandom, Rng};
 
 use crate::{
     flow::{
-        decision::Decision, game::Game, selection_sampling::HiddenCommitments,
+        decision::{Decision, FrameCompletion, ResolutionRef},
+        game::Game,
+        selection_sampling::HiddenCommitments,
         statics::LibraryTopAccess,
     },
     state::{
@@ -122,44 +124,139 @@ impl Game {
         LibraryKnowledge::bound(&mut knowledge.public);
     }
 
-    fn record_revealed_library_top(&mut self, owner: PlayerId, object: ObjectId) -> bool {
-        if self.state.players[owner.0].known_library.public.get(&0)
-            == Some(&self.state[object].definition_id)
-        {
+    pub(super) fn begin_library_top_announcement(&mut self) -> bool {
+        if self.state.library_top_announcement.is_some() || !self.may_look_at_library_top() {
             return false;
         }
-        self.reveal_library_top(owner);
+        let tops =
+            [PlayerId(0), PlayerId(1)].map(|owner| self.state.zones.top(ZoneType::Library, owner));
+        *self.state.library_top_announcement_mut() = Some(Box::new(tops));
         true
     }
 
-    /// Save the revealed top and existing evidence before the library changes.
-    pub(super) fn remember_library_departure(&mut self, owner: PlayerId) {
-        if self.library_top_access_for(owner) == LibraryTopAccess::Public {
-            if let Some(top) = self.state.zones.top(ZoneType::Library, owner) {
-                if self.record_revealed_library_top(owner, top) {
-                    // Revealing also saves the rest of the decklist evidence.
-                    return;
-                }
-            }
+    pub(super) fn finish_library_top_announcement(&mut self) {
+        if self.state.library_top_announcement.is_some()
+            && self.pending_choice.is_none()
+            && self.state.cast_caller.is_none()
+            && !self
+                .state
+                .suspended_decision
+                .as_ref()
+                .is_some_and(|pending| {
+                    pending.continuation().into_iter().any(|part| match part {
+                        ResolutionRef::Frame(frame) => matches!(
+                            frame.completion,
+                            FrameCompletion::Paid { .. }
+                                | FrameCompletion::Activated { .. }
+                                | FrameCompletion::TurnFaceUp(_)
+                                | FrameCompletion::ManaOutput(_)
+                                | FrameCompletion::DiscardPayment(_)
+                                | FrameCompletion::PlayLand
+                        ),
+                        ResolutionRef::Decision(decision) => matches!(
+                            decision,
+                            Decision::ManaUpfront { .. } | Decision::ManaChoice { .. }
+                        ),
+                    })
+                })
+        {
+            self.end_library_top_announcement();
         }
-        self.remember_library_decklist(owner);
     }
 
+    pub(super) fn end_library_top_announcement(&mut self) {
+        *self.state.library_top_announcement_mut() = None;
+    }
+
+    /// Reconcile access after a complete rules instruction, before the next
+    /// instruction or its offers can bind the top's exact appearance.
     pub(crate) fn refresh_visible_library_tops(&mut self) {
-        let access = self.library_top_access();
+        if let Some(tops) = self.state.library_top_announcement.as_deref() {
+            let remaining = [PlayerId(0), PlayerId(1)].map(|owner| {
+                tops[owner.0]
+                    .filter(|&top| self.state.zones.top(ZoneType::Library, owner) == Some(top))
+            });
+            if remaining != *tops {
+                **self
+                    .state
+                    .library_top_announcement_mut()
+                    .as_mut()
+                    .expect("announced action") = remaining;
+            }
+        }
+        let access = if self.may_look_at_library_top() {
+            self.library_top_access()
+        } else if self.state.library_top_exposure.is_some() {
+            [LibraryTopAccess::Hidden; 2]
+        } else {
+            return;
+        };
         for owner in [PlayerId(0), PlayerId(1)] {
-            if access[owner.0] != LibraryTopAccess::Hidden {
-                if let Some(object) = self.state.zones.top(ZoneType::Library, owner) {
-                    let definition = self.state[object].definition_id;
-                    if access[owner.0] == LibraryTopAccess::Public {
-                        self.record_revealed_library_top(owner, object);
+            let access = access[owner.0];
+            let mut visible = (access != LibraryTopAccess::Hidden)
+                .then(|| self.state.zones.top(ZoneType::Library, owner))
+                .flatten();
+            let previous = self
+                .state
+                .library_top_exposure
+                .as_ref()
+                .and_then(|state| state[owner.0].current);
+            let public = visible.filter(|_| access == LibraryTopAccess::Public);
+            if previous != public {
+                if let Some(mut object) = public {
+                    if self
+                        .state
+                        .library_top_exposure_mut()
+                        .get_or_insert_with(Default::default)[owner.0]
+                        .revealed
+                        .remove(&object)
+                    {
+                        object = self.state.renew_library_top(owner, object);
                     }
-                    self.state.library_order_pins_mut(owner).insert(object);
-                    let knowledge = self.state.known_library_mut(owner);
-                    knowledge.own.insert(0, definition);
-                    LibraryKnowledge::bound(&mut knowledge.own);
+                    let exposure = &mut self
+                        .state
+                        .library_top_exposure_mut()
+                        .as_mut()
+                        .expect("public exposure")[owner.0];
+                    exposure.current = Some(object);
+                    exposure.revealed.insert(object);
+                    self.reveal_library_top(owner);
+                    visible = Some(object);
+                } else {
+                    self.state
+                        .library_top_exposure_mut()
+                        .as_mut()
+                        .expect("previous exposure")[owner.0]
+                        .current = None;
                 }
             }
+            if let Some(object) = visible {
+                let definition = self.state[object].definition_id;
+                let knowledge = &self.state.players[owner.0].known_library;
+                if (access != LibraryTopAccess::Public
+                    || knowledge.public.get(&0) == Some(&definition))
+                    && knowledge.own.get(&0) == Some(&definition)
+                    && self.state.library_order_pins[owner.0].contains(&object)
+                {
+                    continue;
+                }
+                self.state.library_order_pins_mut(owner).insert(object);
+                let knowledge = self.state.known_library_mut(owner);
+                if access == LibraryTopAccess::Public {
+                    knowledge.public.insert(0, definition);
+                    LibraryKnowledge::bound(&mut knowledge.public);
+                }
+                knowledge.own.insert(0, definition);
+                LibraryKnowledge::bound(&mut knowledge.own);
+            }
+        }
+        if self
+            .state
+            .library_top_exposure
+            .as_ref()
+            .is_some_and(|state| state.iter().all(|exposure| exposure.revealed.is_empty()))
+        {
+            *self.state.library_top_exposure_mut() = None;
         }
     }
 
