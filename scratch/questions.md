@@ -199,3 +199,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     their own steps in the Rust job so the full-suite and allocation timings
     can be read separately. The allocation step calls the verifier's named
     check and uses its temporary JUnit path.
+
+## Review 21 (41b49baeb), headless answers taken
+- Q1 allocation check for implementation-only clone edits → 1a: run locally for `flow/game.rs` and `state/src/game_object.rs` edits and at the gate. Alternative 1b (gate only) passed over: the local plan would accept a clone regression it could catch.
+- Q2 manual Rust/extension rebuild instructions → 2a: workspace-local Rust checks, link to the shared extension rebuild. 2b passed over: two root examples drift and miss workspace rustflags.
+- Q3 PR timing headline → 3a: paired state+card saving leads; unedited checkout stays labeled.

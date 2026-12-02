@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–24 are built. Local acceptance and the earlier
+Status 2026-12-02. Passes 1–24 are built; Pass 25 is next. Local acceptance and the earlier
 PR #696 results are recorded below.
 Choices are marked **[review]**.
 
@@ -292,6 +292,34 @@ Choices are marked **[review]**.
   state and TLA edit (4.24 wall s and 2.32 CPU-s). The next Ubuntu PR job will
   supply the Rust job timing for the allocation change. The prior job took
   601 s against a 480 s budget. The hook reinstall remains with LOO-1142.
+
+### Pass 25 — Next (from the twenty-first concept review, 41b49baeb)
+Deliver, in one pass:
+1. **Allocation check follows the clone owners** (review Q1 → 1a). In
+   `scripts/verify_plan.py`, edits to `managym/src/flow/game.rs` and
+   `managym/state/src/game_object.rs` add the existing named allocation
+   `RustCheck` (with `benchmark`) on top of their current shared-rules and
+   card-batch checks. A state edit outside those owners keeps today's set (no
+   benchmark-feature build on every state edit). Extend
+   `tests/infra/test_verify_plan.py`: `build_plan` for each owner path includes
+   the allocation check; an ordinary state+card edit does not; reuse the
+   existing failing/ignored/removed/renamed nextest fixture for a plan selected
+   by an implementation-only edit (no receipt on failure, receipt after repair).
+2. **Native commands carry the workspace context** (Q2 → 2a). `managym/README.md`
+   wheel build and the card-batch Rust checks in `docs/development.md` run from
+   `managym/` (or `cd managym &&`); link to the AGENTS/CLAUDE extension-rebuild
+   instructions instead of a second root example. Python commands stay at the root.
+   Setting only a target directory is not enough (rustflags unresolved).
+3. **PR #696 description** (Q3 → 3a): lead with the paired 4.24 s / 2.32 CPU-s
+   saving on the state+TLA edit (59.75 → 52.11 s medians), label 234.18 s as one
+   seeded full-verifier sample with no cold pair, keep 11.87 → 5.10 s labeled as
+   an unedited checkout, keep the build-machine section.
+4. Record the Ubuntu `Rust Tests` job duration for the head CI run
+   (46837741469 at `41b49baeb`/46838323625 at `3f1ecf3f5`, in progress at
+   realign) beside the earlier 601 s.
+
+Teaches: whether the final routing gap closes with no new concept. If the next
+review finds only deferred items, advance.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
