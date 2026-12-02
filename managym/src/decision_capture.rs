@@ -62,7 +62,7 @@ impl Game {
         }
         // Captured frames carry the effect execution text the LLM view and
         // pending summaries read; the policy observation itself never does.
-        self.describe_effect_execution(viewer, &mut agent.continuation);
+        self.project_effect_execution(viewer, &mut agent.continuation, true);
         // Capture admits only policy history, not the presentation's prose suffix.
         let continuation = self.decision_context_from_frames(viewer, &agent.continuation);
         let mut objects = BTreeMap::new();

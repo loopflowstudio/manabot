@@ -302,3 +302,10 @@ retained ability from the source's unfinalized layer view.
 - Q1: no ObservationBatch archive from f0096d010..45563971c is retained evidence (branch-only commits); drop the middle decode layout.
 - Q2: skip default `turn`/`aggregate` in `TurnHistory` serialization (recommended; matches MTG-542's two-field form). Alternative: always write four fields. For ship-review.
 - Q3: leave `SpellTargetQuantifier::Any` (MTG-542 already uses the name).
+
+## Main sync at 9efb2bf98
+
+- Accept the coverage `MEMORY.md` deletion from MTG-663. The 15 follow-on
+  proposals are in [the task report](report.md#proposed-follow-on-tasks).
+  Saving them to Wave memory publishes a separate plan ref, so leave that
+  write for after the owned sync.

@@ -42,3 +42,23 @@ Arena TSV row. Each run should exit nonzero and identify the discrepancy.
 - External links: `curl -L -A 'Mozilla/5.0' -w '%{http_code}'`, one second
   apart. The verifier checks local links only. Wizards article slugs drift;
   search the site for the article title to find the current address.
+
+## Check only the local links
+
+When a change touches files the verifier's link pass reads (the snapshot's
+markdown, the Wave's `GOAL.md`) but no data, run `verify_links` alone. The
+tools need Python 3.10+ (`typing.NotRequired`) and nothing else; run them with
+`uv run --no-project --python 3.13` so no engine build starts:
+
+```sh
+D=$PWD/.lf/wave/coverage/research/coverage-2026-12
+uv run --no-project --python 3.13 python -I -B -c "
+import sys; sys.path.insert(0, '$D/tools')
+import verify_roadmap as v
+v.verify_links(open('$D/roadmap.md').read())"
+```
+
+For a negative control, mirror the root under `.runs/`: symlink every
+top-level entry and `.lf/` child except `wave/coverage`, copy that, then break
+one link in the copy. A plain copy of the Wave fails on its repo-relative
+`../../../../../managym/` links before reaching yours.

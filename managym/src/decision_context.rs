@@ -355,8 +355,7 @@ impl Game {
     /// Only the decision owner receives announcement/private continuation
     /// details. Other viewers receive the public owner/kind and committed facts.
     pub fn decision_context(&self, viewer: PlayerId) -> Option<DecisionContextView> {
-        let mut frames = self.continuation_frames(viewer);
-        self.describe_effect_execution(viewer, &mut frames);
+        let frames = self.build_continuation_frames(viewer, true);
         let mut view = self.decision_context_from_frames(viewer, &frames)?;
         view.recent_facts = self
             .state
