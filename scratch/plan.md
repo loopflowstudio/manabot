@@ -1,6 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01. Passes 1–20 are built. Release acceptance and PR CI follow.
+Status 2026-12-01. Passes 1–20 are built; Pass 21 is next, then release
+acceptance and PR CI.
 Choices are marked **[review]**.
 
 ## Done when
@@ -219,6 +220,34 @@ Choices are marked **[review]**.
   executed against the repository's sources and passed 108 card, 27 engine, and
   61 Python tests in 33.26 wall s (56.83 CPU-s, load 25.87 to 26.75).
 
+### Pass 21 — Next (review 17, `456277b9e`)
+Deliver, in one pass, and teach whether the observation route now matches the
+whole Python-facing contract:
+1. **Layout binding route (1a).** `managym/src/python/layout_bindings.rs` alone
+   selects the focused Python named-layout and capacity checks (the assertion that
+   `effect_details` publishes the encoder's token kinds) after the dev extension
+   rebuild, not the representative fallback and not the engine/card batch.
+   `agent/decision_memory.rs` and `agent/policy_history.rs` join the native
+   observation membership (`OBSERVATION_MODULES` in `scripts/verify_plan.py`) and
+   select their own engine tests (decision-memory, packed-memory) plus the same
+   Python checks. Counterexample for the test: a binding that drops
+   `program_token_kinds` builds but must fail the scoped run; the repaired
+   binding passes with the same base. Pure set, vector and general binding edits
+   stay focused.
+2. **Receipt keeps card obligations (2a).** Derive card `required_tests` once
+   when building `CardTestSelection` and store them as a field, so preview,
+   validation and `asdict(plan)` in `.cache/verify-plan.json` all carry the exact
+   witness. No retained JUnit report.
+3. **MTG-264 identical-tree reuse (3a).** Shipped behavior is warm-artifact
+   reuse plus fresh verification each run; say so in `docs/development.md` where
+   the verifier's retry is described, with the reason (Git-visible digest does not
+   identify the prepared Python/native runtime; focused warm Rust segment < 1 s).
+   Record it in the PR description as a departure from MTG-264's brief.
+Checks: `tests/infra/test_verify_plan.py`, `tests/infra/test_ci_selection.py`, one
+scoped verifier run on the pass's diff. After Pass 21, further router-coverage
+gaps that a concept review finds go to Deferred (the fallback and CI full suites
+cover them); only broken promised behavior reopens the loop.
+
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
   `status`/`seed`/`register`, Loopflow `install`, `managym/target/.loopflow-seed`,
@@ -243,7 +272,7 @@ reserve, remove disposable worktrees at once. Don't change the sccache cap, rent
 machines, or modify `mini-heart`.
 
 ## Deferred findings
-- **Release check** after Pass 20: acceptance commands above, then CI on PR #696.
+- **Release check** after Pass 21: acceptance commands above, then CI on PR #696.
 - **Split 2 `managym-agent`** (own stacked Task after Pass 3 is measured): extract
   upper `agent/` (`env`, `vector_env`, `rollout_pool`, `heuristic`,
   `observation_{encoder,layout,json,rows,limits,extents}`, `effect_execution`, ~21k
@@ -261,6 +290,9 @@ machines, or modify `mini-heart`.
   for `seed.target == "managym/target"` and Cargo reuse on a fresh checkout.
 - **Ubuntu `Rust Tests` 480 s budget**: CI on PR #696 (preflight pending at
   `be60551d2`, 2026-12-01).
+- **Router coverage beyond Pass 21**: observation-adjacent paths the planner
+  still sends to the fallback; CI's full suites catch them. File a Task if a
+  review shows the fallback missing a promised check.
 - **MTG-264 per-pass wait before/after**: needs comparable implement-pass timings from
   Tasks that run the Pass 7 skill (review 3 finding 3); measure then (own Task if wanted).
 - **Further PyO3 / agent extraction** (reviews 2 and 3, finding 5 Drop, choice 3a): only

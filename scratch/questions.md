@@ -161,3 +161,12 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     producers join the shared observation route with one membership list (1a, not the
     whole card batch); a required observability check proves the exact exhaustive
     effect test passed (2a, not any module pass). LOO-1142 stays deferred. Pass 20.
+
+41. **Seventeenth concept review** (`456277b9e`): the Python layout binding selects
+    the focused named-layout and capacity checks after the extension rebuild, and
+    decision-memory and policy-history producers join observation membership (1a,
+    not the engine and card batch for every binding edit); the receipt saves card
+    `required_tests` as a plan field (2a, not keeping the full nextest report);
+    MTG-264's identical-tree reuse resolves to warm artifacts plus fresh checks each
+    run (3a, not passing-result reuse). All three are Pass 21. Later router gaps go
+    to Deferred unless they break promised behavior.
