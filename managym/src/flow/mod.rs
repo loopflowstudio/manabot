@@ -16,6 +16,7 @@ pub mod interchangeable;
 mod knowledge;
 mod layers;
 pub mod mana;
+mod modes;
 pub mod opening;
 pub mod payment;
 pub mod play;

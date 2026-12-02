@@ -1,3 +1,4 @@
+use crate::ability::Modes;
 use std::{collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
@@ -767,7 +768,7 @@ pub fn mana_output_choices(effect: &Effect) -> Option<Vec<Mana>> {
         return Some(vec![mana.clone()]);
     }
     match effect {
-        Effect::Modal { modes } => modes
+        Effect::Modal(Modes { modes, .. }) => modes
             .iter()
             .map(|effects| match effects.as_slice() {
                 [effect] => fixed_mana_output(effect).cloned(),
@@ -783,7 +784,7 @@ fn is_static_mana_output(effect: &Effect) -> bool {
     fixed_mana_output(effect).is_some()
         || matches!(
             effect,
-            Effect::Modal { modes }
+            Effect::Modal(Modes { modes, .. })
                 if modes
                     .iter()
                     .all(|effects| matches!(effects.as_slice(), [e] if fixed_mana_output(e).is_some()))
@@ -804,7 +805,7 @@ fn is_mana_output(effect: &Effect) -> bool {
         } => [then, otherwise]
             .iter()
             .all(|branch| matches!(branch.as_slice(), [effect @ Effect::AddMana { .. }] if is_mana_output(effect))),
-        Effect::Modal { .. } => is_static_mana_output(effect),
+        Effect::Modal(_) => is_static_mana_output(effect),
         _ => false,
     }
 }
@@ -2112,40 +2113,39 @@ impl PrintedCharacteristics {
 
     /// Modes are announced before targets (CR 601.2b-c). Only spell-level
     /// modal effects participate; choices inside resolving abilities do not.
-    pub fn spell_modes(&self) -> Option<&[Vec<Effect>]> {
+    pub fn spell_modes(&self) -> Option<&Modes> {
         self.spell_effects.iter().find_map(|effect| match effect {
-            Effect::Modal { modes } => Some(modes.as_slice()),
+            Effect::Modal(rule) => Some(rule),
             _ => None,
         })
     }
 
-    pub fn spell_effects_for_mode(&self, mode: Option<usize>) -> Vec<Effect> {
-        self.spell_effects
-            .iter()
-            .flat_map(|effect| match (effect, mode) {
-                (Effect::Modal { modes }, Some(index)) => {
-                    modes.get(index).map(Vec::as_slice).unwrap_or_default()
-                }
-                _ => std::slice::from_ref(effect),
-            })
-            .cloned()
-            .collect()
+    pub fn spell_effects_for_modes(&self, chosen: &[usize]) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        for effect in &self.spell_effects {
+            match effect {
+                Effect::Modal(rule) => effects.extend(rule.selected(chosen).cloned()),
+                _ => effects.push(effect.clone()),
+            }
+        }
+        effects
     }
 
-    pub fn target_requirements_for_mode(&self, mode: Option<usize>) -> Vec<TargetRequirement> {
-        if !self.targeting.is_empty() {
-            return self.targeting.clone();
+    pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Vec<TargetRequirement> {
+        if chosen.is_empty() || !self.targeting.is_empty() {
+            return self.target_requirements();
         }
-        match mode {
-            Some(_) => effect_target_requirements(&self.spell_effects_for_mode(mode)),
-            None => effect_target_requirements(&self.spell_effects),
-        }
+        effect_target_requirements(&self.spell_effects_for_modes(chosen))
     }
 
     /// Explicit clauses bind distinct targets; repeated effects on "that"
     /// target share the inferred single clause.
     pub fn target_requirements(&self) -> Vec<TargetRequirement> {
-        self.target_requirements_for_mode(None)
+        if self.targeting.is_empty() {
+            effect_target_requirements(&self.spell_effects)
+        } else {
+            self.targeting.clone()
+        }
     }
 
     /// A Saga (CR 714.1): an enchantment with the Saga subtype.

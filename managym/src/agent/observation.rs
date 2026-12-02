@@ -2196,16 +2196,24 @@ impl Observation {
                 _ => 0,
             },
             description: match stack_object {
-                StackObject::Spell(spell) if !spell.target_shares.is_empty() => Some(format!(
-                    "{} — {}",
-                    game.state[spell.object].name,
-                    super::effect_execution::division_description(
-                        game,
-                        &spell.targets,
-                        &spell.target_shares,
-                        viewer
-                    )
-                )),
+                StackObject::Spell(spell) => {
+                    let card = &game.state[spell.object];
+                    let mut details = Vec::new();
+                    if spell.chosen_modes.len() > 1 {
+                        details.push(super::ability_description::effects_description(
+                            &card.spell_effects_for_modes(&spell.chosen_modes),
+                        ));
+                    }
+                    if !spell.target_shares.is_empty() {
+                        details.push(super::effect_execution::division_description(
+                            game,
+                            &spell.targets,
+                            &spell.target_shares,
+                            viewer,
+                        ));
+                    }
+                    (!details.is_empty()).then(|| format!("{} — {}", card.name, details.join("; ")))
+                }
                 StackObject::ActivatedAbility(a) => {
                     Some(super::ability_description::effects_description(&a.effects))
                 }
@@ -2219,7 +2227,6 @@ impl Observation {
                     }
                     Some(text)
                 }
-                _ => None,
             }
             .map(|description| match source_power {
                 Some(power) => format!("{description} (source power {power})"),
@@ -2248,7 +2255,9 @@ impl Observation {
                 _ => None,
             },
             chosen_mode: match stack_object {
-                StackObject::Spell(spell) => spell.mode,
+                StackObject::Spell(spell) => {
+                    crate::state::ability::single_mode(&spell.chosen_modes)
+                }
                 StackObject::TriggeredAbility(trigger) => {
                     crate::flow::resolution::stacked_trigger_mode(trigger)
                 }

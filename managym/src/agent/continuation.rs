@@ -285,6 +285,18 @@ impl ProgramProjection {
 }
 
 impl ContinuationFrame {
+    /// v11 can join one printed mode by index. Several modes need their selected program.
+    fn spell_modes(
+        &mut self,
+        spell: &crate::state::card::PrintedCharacteristics,
+        chosen: &[usize],
+    ) {
+        self.mode = crate::state::ability::single_mode(chosen);
+        if chosen.len() > 1 {
+            self.program(&spell.spell_effects_for_modes(chosen));
+        }
+    }
+
     fn program(&mut self, effects: &[crate::state::ability::Effect]) {
         let ProgramProjection {
             tokens,
@@ -777,7 +789,7 @@ impl Game {
             StackObject::Spell(spell) => {
                 frame.kind = kind::SPELL;
                 frame.source = self.object_reference(spell.object, viewer);
-                frame.mode = spell.mode;
+                frame.spell_modes(&self.state[spell.object], &spell.chosen_modes);
                 frame.granted_keywords = KeywordData::from_keywords(
                     &self.spell_keywords(spell.object, spell.controller),
                 )
@@ -852,7 +864,10 @@ impl Game {
         frame.kicked = targeting.cast.kicked;
         frame.spell_profile = spell_profile_code(targeting.cast.profile);
         frame.x = i32::from(targeting.cast.x);
-        frame.mode = targeting.mode;
+        frame.spell_modes(
+            targeting.cast.spell(&self.state[targeting.object]),
+            &targeting.chosen_modes,
+        );
         frame.active_clause = Some(targeting.requirement_index);
         frame.targets = self.clause_targets(
             &targeting.chosen,
@@ -953,7 +968,10 @@ impl Game {
                 frame.kicked = spell.cast.kicked;
                 frame.spell_profile = spell_profile_code(spell.cast.profile);
                 frame.x = i32::from(spell.cast.x);
-                frame.mode = spell.mode;
+                frame.spell_modes(
+                    spell.cast.spell(&self.state[spell.object]),
+                    &spell.chosen_modes,
+                );
                 frame.targets = self.clause_targets(
                     &spell.targets,
                     &spell.target_req_indices,
@@ -962,7 +980,13 @@ impl Game {
                 );
                 super::effect_execution::project_division(self, spell, viewer, &mut frame, false);
             }
-            PendingChoice::SpellMode { object, cast, .. } => {
+            PendingChoice::SpellMode {
+                object,
+                cast,
+                chosen_modes,
+                ..
+            } => {
+                frame.spell_modes(cast.spell(&self.state[*object]), chosen_modes);
                 frame.source = self.object_reference(*object, viewer);
                 frame.kicked = cast.kicked;
                 frame.spell_profile = spell_profile_code(cast.profile);
@@ -1212,7 +1236,7 @@ impl Game {
             Operation::Spell(AnnouncedSpell {
                 object,
                 cast,
-                mode,
+                chosen_modes,
                 targets,
                 target_req_indices,
                 target_divisions,
@@ -1222,7 +1246,7 @@ impl Game {
                 frame.kicked = cast.kicked;
                 frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
-                frame.mode = *mode;
+                frame.spell_modes(cast.spell(&self.state[*object]), chosen_modes);
                 frame.targets =
                     self.clause_targets(targets, target_req_indices, target_divisions, viewer);
             }

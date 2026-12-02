@@ -221,27 +221,23 @@ fn bushwhack() -> CardDefinition {
             name: "Bushwhack".into(),
             mana_cost: Some(ManaCost::parse("{G}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::search_library(
-                        CardPredicate::basic_land(),
-                        1.into(),
-                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                    )],
-                    vec![
-                        Effect::TargetClause {
-                            requirement: TargetRequirement::one(TargetSpec::CreatureYouControl),
-                            effects: vec![],
-                        },
-                        Effect::TargetClause {
-                            requirement: TargetRequirement::one(
-                                TargetSpec::CreatureOpponentControls,
-                            ),
-                            effects: vec![Effect::fight_last_target()],
-                        },
-                    ],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::search_library(
+                    CardPredicate::basic_land(),
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                )],
+                vec![
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::CreatureYouControl),
+                        effects: vec![],
+                    },
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+                        effects: vec![Effect::fight_last_target()],
+                    },
                 ],
-            }],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },

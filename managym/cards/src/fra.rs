@@ -1,5 +1,6 @@
 //! Reality Fracture.
 use super::enters_prepared;
+use managym_state::ability::Modes;
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
@@ -1068,18 +1069,16 @@ fn fatehold_charm() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{W}{U}")),
             types: CardTypes::new([CardType::Instant]),
             text_box: text_box.into(),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    draw,
-                    vec![Effect::return_to_hand(ObjectSelector::Target(
-                        TargetSpec::CreatureOrSpell,
-                    ))],
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::each_you_control(CardPredicate::creature()),
-                        Modification::pump(1, 2),
-                    )],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                draw,
+                vec![Effect::return_to_hand(ObjectSelector::Target(
+                    TargetSpec::CreatureOrSpell,
+                ))],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    Modification::pump(1, 2),
+                )],
+            ])],
             ..Default::default()
         },
         ..Default::default()
@@ -1527,25 +1526,20 @@ fn vraskas_final_mercy() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{B}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             text_box: text_box.into(),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![
-                        lose_life,
-                        Effect::Destroy {
-                            what: ObjectSelector::Target(TargetSpec::Permanent {
-                                predicate: CardPredicate {
-                                    card_types_any: vec![
-                                        CardType::Creature,
-                                        CardType::Planeswalker,
-                                    ],
-                                    ..Default::default()
-                                },
-                            }),
-                        },
-                    ],
-                    empower,
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![
+                    lose_life,
+                    Effect::Destroy {
+                        what: ObjectSelector::Target(TargetSpec::Permanent {
+                            predicate: CardPredicate {
+                                card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+                                ..Default::default()
+                            },
+                        }),
+                    },
                 ],
-            }],
+                empower,
+            ])],
             ..Default::default()
         },
         ..Default::default()
@@ -2499,23 +2493,21 @@ fn fulminous_forte() -> CardDefinition {
             name: "Fulminous Forte".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::deal_damage(
-                        1,
-                        ObjectSelector::each(
-                            Scope::OpponentsControl,
-                            CardPredicate::creature_or_planeswalker(),
-                        ),
-                    )],
-                    vec![Effect::deal_damage(
-                        5,
-                        ObjectSelector::Target(TargetSpec::Permanent {
-                            predicate: CardPredicate::creature_or_planeswalker(),
-                        }),
-                    )],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::each(
+                        Scope::OpponentsControl,
+                        CardPredicate::creature_or_planeswalker(),
+                    ),
+                )],
+                vec![Effect::deal_damage(
+                    5,
+                    ObjectSelector::Target(TargetSpec::Permanent {
+                        predicate: CardPredicate::creature_or_planeswalker(),
+                    }),
+                )],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -2714,7 +2706,7 @@ fn craftwork_crusher() -> CardDefinition {
             power: Some(7),
             toughness: Some(5),
             keywords: Keywords::of(&[Keyword::Trample]),
-            abilities: vec![Ability::enters(vec![Effect::TriggerModes {
+            abilities: vec![Ability::enters(vec![Effect::TriggerModes(Modes {
                 modes: vec![
                     vec![Effect::deal_damage(
                         4,
@@ -2728,7 +2720,7 @@ fn craftwork_crusher() -> CardDefinition {
                 min: 2,
                 up_to: Some(2.into()),
                 unchosen: false,
-            }])],
+            })])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -2777,12 +2769,10 @@ fn compel_brutality() -> CardDefinition {
             name: "Compel Brutality".into(),
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    bite_mode(TargetSpec::CreatureYouControl, ObjectProperty::Power),
-                    bite_mode(own_pw, ObjectProperty::Counters(CounterKind::Loyalty)),
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                bite_mode(TargetSpec::CreatureYouControl, ObjectProperty::Power),
+                bite_mode(own_pw, ObjectProperty::Counters(CounterKind::Loyalty)),
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },

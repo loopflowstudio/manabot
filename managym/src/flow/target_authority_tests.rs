@@ -1,5 +1,6 @@
 //! Exact event identities and stack targets: enumeration, acceptance and resolution.
 
+use crate::state::ability::Modes;
 use std::collections::BTreeMap;
 
 use crate::{
@@ -1025,7 +1026,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         unreachable!()
     };
     let object = game.state.permanents[ogre].as_ref().unwrap().object;
-    let effects = vec![Effect::TriggerModes {
+    let effects = vec![Effect::TriggerModes(Modes {
         modes: vec![vec![Effect::deal_damage(
             2,
             ObjectSelector::Target(TargetSpec::SpellOrPermanent { min_mana_value: 0 }),
@@ -1033,7 +1034,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         min: 0,
         up_to: None,
         unchosen: false,
-    }];
+    })];
     game.state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
         intervening_if: None,

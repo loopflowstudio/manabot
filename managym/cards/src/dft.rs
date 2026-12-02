@@ -37,26 +37,24 @@ fn caradora_heart_of_alacria() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::Modal {
-                    modes: vec![
-                        vec![
-                            Effect::SelectCards {
-                                from: ObjectSelector::Zone(ZoneType::Library),
-                                predicate: CardPredicate {
-                                    subtypes_any: vec!["Mount".into(), "Vehicle".into()],
-                                    ..Default::default()
-                                },
-                                max_mana_value: None,
-                                min: 0,
-                                max: EffectValue::Fixed(1),
-                                effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                                if_declined: vec![],
+                effects: vec![Effect::choose_one(vec![
+                    vec![
+                        Effect::SelectCards {
+                            from: ObjectSelector::Zone(ZoneType::Library),
+                            predicate: CardPredicate {
+                                subtypes_any: vec!["Mount".into(), "Vehicle".into()],
+                                ..Default::default()
                             },
-                            Effect::ShuffleLibrary,
-                        ],
-                        vec![],
+                            max_mana_value: None,
+                            min: 0,
+                            max: EffectValue::Fixed(1),
+                            effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                            if_declined: vec![],
+                        },
+                        Effect::ShuffleLibrary,
                     ],
-                }],
+                    vec![],
+                ])],
             }],
             replacement_effects: vec![ReplacementEffect::ModifyCounters {
                 effects_only: false,

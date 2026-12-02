@@ -442,7 +442,11 @@ pub struct SpellTargeting {
     pub object: ObjectId,
     #[serde(flatten)]
     pub cast: CastChoices,
-    pub mode: Option<usize>,
+    #[serde(
+        flatten,
+        serialize_with = "crate::state::stack_object::serialize_spell_modes"
+    )]
+    pub chosen_modes: Vec<usize>,
     pub requirement_index: usize,
     pub chosen: Vec<Target>,
     pub chosen_req_indices: Vec<usize>,
@@ -451,12 +455,17 @@ pub struct SpellTargeting {
 }
 
 impl SpellTargeting {
-    pub fn new(player: PlayerId, object: ObjectId, cast: CastChoices, mode: Option<usize>) -> Self {
+    pub fn new(
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        chosen_modes: Vec<usize>,
+    ) -> Self {
         Self {
             player,
             object,
             cast,
-            mode,
+            chosen_modes,
             requirement_index: 0,
             chosen: Vec::new(),
             chosen_req_indices: Vec::new(),
@@ -621,6 +630,8 @@ pub enum PendingChoice {
         object: ObjectId,
         #[serde(flatten)]
         cast: CastChoices,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        chosen_modes: Vec<usize>,
     },
     /// CR 601.2d follows target selection and precedes determining the cost.
     DivideAmongTargets {

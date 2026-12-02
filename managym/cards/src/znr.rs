@@ -1,4 +1,5 @@
 //! Zendikar Rising.
+use managym_state::ability::Modes;
 use managym_state::ability::{
     Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
     PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
@@ -59,7 +60,7 @@ fn felidar_retreat() -> CardDefinition {
                     card_type: Some(CardType::Land),
                     ..Default::default()
                 }),
-                vec![Effect::TriggerModes {
+                vec![Effect::TriggerModes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: false,
@@ -73,7 +74,7 @@ fn felidar_retreat() -> CardDefinition {
                             ),
                         ],
                     ],
-                }],
+                })],
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -182,25 +183,23 @@ fn crawling_barrens() -> CardDefinition {
                         CounterKind::PlusOnePlusOne,
                         2,
                     ),
-                    Effect::Modal {
-                        modes: vec![
-                            vec![
-                                Effect::until_end_of_turn(
-                                    ObjectSelector::ExactSource,
-                                    Modification::BecomeCreature,
-                                ),
-                                Effect::until_end_of_turn(
-                                    ObjectSelector::ExactSource,
-                                    Modification::AddSubtypes(vec!["Elemental".into()]),
-                                ),
-                                Effect::until_end_of_turn(
-                                    ObjectSelector::ExactSource,
-                                    Modification::base_pt(Some(0), Some(0)),
-                                ),
-                            ],
-                            vec![],
+                    Effect::choose_one(vec![
+                        vec![
+                            Effect::until_end_of_turn(
+                                ObjectSelector::ExactSource,
+                                Modification::BecomeCreature,
+                            ),
+                            Effect::until_end_of_turn(
+                                ObjectSelector::ExactSource,
+                                Modification::AddSubtypes(vec!["Elemental".into()]),
+                            ),
+                            Effect::until_end_of_turn(
+                                ObjectSelector::ExactSource,
+                                Modification::base_pt(Some(0), Some(0)),
+                            ),
                         ],
-                    },
+                        vec![],
+                    ]),
                 ],
                 ..Default::default()
             }],

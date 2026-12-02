@@ -55,9 +55,7 @@ fn cr_704_4_sba_waits_for_suspended_resolution_to_finish() {
                 player: PlayerSelector::You,
                 amount: EffectValue::Fixed(1),
             },
-            Effect::Modal {
-                modes: vec![vec![Effect::gain_life(2)], vec![Effect::gain_life(3)]],
-            },
+            Effect::choose_one(vec![vec![Effect::gain_life(2)], vec![Effect::gain_life(3)]]),
         ],
     );
     s.pass_priority(); // place the trigger

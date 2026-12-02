@@ -1,4 +1,5 @@
 //! Core Set 2021.
+use managym_state::ability::Modes;
 use managym_state::ability::{
     Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
     TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
@@ -67,17 +68,6 @@ fn sublime_epiphany() -> CardDefinition {
             },
         ),
     ];
-    // A modal offer commits a complete set of distinct modes in printed order.
-    let modes = (1..(1 << clauses.len()))
-        .map(|selected| {
-            clauses
-                .iter()
-                .enumerate()
-                .filter(|(mode, _)| selected & (1 << mode) != 0)
-                .map(|(_, clause)| clause.clone())
-                .collect()
-        })
-        .collect();
     CardDefinition {
         key: "m21.sublime_epiphany",
         scryfall_id: "ad1bcb44-a562-4f66-b862-6d0ef3546ab4",
@@ -85,7 +75,12 @@ fn sublime_epiphany() -> CardDefinition {
             name: "Sublime Epiphany".into(),
             mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal { modes }],
+            spell_effects: vec![Effect::Modal(Modes {
+                min: 1,
+                up_to: Some(5.into()),
+                modes: clauses.into_iter().map(|clause| vec![clause]).collect(),
+                unchosen: false,
+            })],
             text_box: "Choose one or more —\n• Counter target spell.\n• Counter target activated or triggered ability.\n• Return target nonland permanent to its owner's hand.\n• Create a token that's a copy of target creature you control.\n• Target player draws a card.".into(),
             ..Default::default()
         },

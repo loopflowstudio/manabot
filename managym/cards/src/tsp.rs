@@ -97,9 +97,7 @@ fn paradise_plume() -> CardDefinition {
                     CardPredicate::default().with_source(SourceRelation::ChosenColor),
                 ),
                 intervening_if: None,
-                effects: vec![Effect::Modal {
-                    modes: vec![vec![Effect::gain_life(1)], vec![]],
-                }],
+                effects: vec![Effect::choose_one(vec![vec![Effect::gain_life(1)], vec![]])],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,

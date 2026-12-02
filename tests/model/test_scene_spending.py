@@ -28,6 +28,12 @@ def test_scene_scores_live_spends_and_preserves_the_native_choice() -> None:
         raw = step(managym.ActionEnum.TAP_FOR_COST)
     raw = step(managym.ActionEnum.PRIORITY_CAST_SPELL)
     scene = observe(env)
+    assert scene.players[:, 1].tolist() == [1, 0]
+    assert all(
+        value != managym.catalog_token_value("purpose")
+        for program in (scene.cost, *(offer.remaining for offer in scene.offers))
+        for _, value in program
+    )
     red, green = scene.offers
     assert red.unit != green.unit and red.remaining == green.remaining
 

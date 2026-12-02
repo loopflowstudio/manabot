@@ -657,7 +657,7 @@ impl<'a> ReferenceCensus<'a> {
             target_divisions: _,
             kicked: _,
             x: _,
-            mode: _,
+            chosen_modes: _,
             spent,
         } = spell;
         self.mark_object(*object);
@@ -993,7 +993,7 @@ impl<'a> ReferenceCensus<'a> {
             player: _,
             object,
             cast,
-            mode: _,
+            chosen_modes: _,
             requirement_index: _,
             chosen,
             chosen_req_indices: _,
@@ -1021,6 +1021,7 @@ impl<'a> ReferenceCensus<'a> {
                 cast,
             }
             | PendingChoice::SpellMode {
+                chosen_modes: _,
                 player: _,
                 object,
                 cast,
@@ -1061,7 +1062,7 @@ impl<'a> ReferenceCensus<'a> {
         let AnnouncedSpell {
             object,
             cast,
-            mode: _,
+            chosen_modes: _,
             targets,
             target_req_indices: _,
             target_shares: _,

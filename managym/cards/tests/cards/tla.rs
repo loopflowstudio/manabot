@@ -2707,8 +2707,9 @@ fn azula_announces_both_modes_then_binds_independent_targets_including_same_obje
         };
         let spell = cast(&mut s, "Azula Always Lies");
         assert_eq!(zone_of(&s, spell), Some(ZoneType::Hand));
-        assert_eq!(s.action_space().actions.len(), 3);
-        choose_mode(&mut s, 2);
+        assert_eq!(s.action_space().actions.len(), 2);
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 1);
         assert!(s.choose_target(Target::Permanent(first)));
         assert!(s.choose_target(Target::Permanent(second)));
         settle(&mut s);
@@ -11421,7 +11422,9 @@ fn elemental_new_decisions_replay_reject_stale_commands_and_restore_exact_forks(
     let target = s.force_permanent_on_battlefield(0, "Gnarled Professor");
     cast(&mut s, "Azula Always Lies");
     assert_choice_contract(&s);
-    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 0);
+    assert_choice_contract(&s);
+    choose_mode(&mut s, 1);
     assert_choice_contract(&s);
     assert!(s.choose_target(Target::Permanent(target)));
     assert_choice_contract(&s);
@@ -14271,8 +14274,13 @@ fn bumi_chooses_up_to_one_mode_per_lesson_in_your_graveyard() {
     let forest = s.force_permanent_on_battlefield(0, "Forest");
     enter_battlefield(&mut s, "Bumi, King of Three Trials");
     pass_until(&mut s, ActionSpaceKind::Modal);
-    choose_mode(&mut s, 2);
     choose_mode(&mut s, 0);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. })));
+    choose_mode(&mut s, 2);
     assert_eq!(
         s.action_space().kind,
         ActionSpaceKind::ChooseTarget,

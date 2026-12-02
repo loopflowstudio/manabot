@@ -121,7 +121,7 @@ impl Game {
         let operation: Operation = Operation::Spell(AnnouncedSpell {
             object,
             cast,
-            mode: None,
+            chosen_modes: Vec::new(),
             targets: Vec::new(),
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
@@ -241,7 +241,7 @@ impl Game {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
                     helped = keyword_help(&owed);
-                    let requirements = card.target_requirements_for_mode(targeting.mode);
+                    let requirements = card.target_requirements_for_modes(&targeting.chosen_modes);
                     let completes = targeting.requirement_index + 1 == requirements.len()
                         && targeting.clause_slots(targeting.requirement_index).count() + 1
                             >= requirements[targeting.requirement_index]

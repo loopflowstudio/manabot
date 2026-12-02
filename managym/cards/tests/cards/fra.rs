@@ -2608,13 +2608,16 @@ fn craftwork_crusher_etb_choose_two() {
         !has_action(&s, |a| matches!(a, Action::Decline { .. })),
         "cannot decline before choosing two modes"
     );
-    // Pick mode 2 (draw) first, then mode 0 (4 damage); still cannot decline after 1 mode.
-    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+    assert!(
+        !has_action(&s, |a| matches!(a, Action::ChooseMode { mode: 2, .. })),
+        "picking the last bullet first cannot complete a pair"
+    );
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     assert!(
         !has_action(&s, |a| matches!(a, Action::Decline { .. })),
         "cannot decline with only one mode chosen"
     );
-    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
     assert!(s.choose_target(Target::Permanent(opp_pw)));
     settle(&mut s);
     assert_eq!(counters_of(&s, opp_pw, CounterKind::Loyalty), 1);

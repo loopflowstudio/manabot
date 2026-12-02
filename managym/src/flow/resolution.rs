@@ -2,6 +2,7 @@
 // Resolving stack objects. Effects execute through an EffectFrame so a
 // resolution can suspend on a mid-resolution decision (see decision.rs).
 
+use crate::state::ability::Modes;
 use crate::{
     cards::content_pack::default_content_pack,
     flow::{
@@ -188,10 +189,7 @@ pub(crate) fn catalog_join_misses(
 /// The single chosen mode of a modal trigger, which a viewer joins to the
 /// catalog program; `None` for any other trigger.
 pub(crate) fn stacked_trigger_mode(trigger: &TriggeredAbilityOnStack) -> Option<usize> {
-    match trigger.chosen_modes.as_slice() {
-        [mode] => Some(*mode),
-        _ => None,
-    }
+    crate::state::ability::single_mode(&trigger.chosen_modes)
 }
 
 impl Game {
@@ -611,7 +609,7 @@ impl Game {
         targets: Vec<ResolutionTarget>,
     ) {
         let object = spell.object;
-        let effects = self.state[object].spell_effects_for_mode(spell.mode);
+        let effects = self.state[object].spell_effects_for_modes(&spell.chosen_modes);
         let frame = EffectFrame {
             source_identity: Some(source),
             kicked: spell.kicked,
@@ -868,7 +866,7 @@ impl Game {
     ) -> Vec<TargetRequirement> {
         match stacked {
             StackObject::Spell(spell) => {
-                self.state[spell.object].target_requirements_for_mode(spell.mode)
+                self.state[spell.object].target_requirements_for_modes(&spell.chosen_modes)
             }
             StackObject::ActivatedAbility(ability) => effect_target_requirements(&ability.effects),
             StackObject::TriggeredAbility(trigger) => {
@@ -2903,10 +2901,10 @@ impl Game {
             }),
             // A trigger's mode is chosen as it is put on the stack, which
             // replaces this effect with the chosen mode's effects.
-            Effect::TriggerModes { .. } => {
+            Effect::TriggerModes(_) => {
                 unreachable!("trigger modes are chosen at placement")
             }
-            Effect::Modal { modes } => {
+            Effect::Modal(Modes { modes, .. }) => {
                 if modes.is_empty() {
                     return None;
                 }

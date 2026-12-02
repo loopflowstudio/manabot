@@ -1,4 +1,5 @@
 //! Throne of Eldraine.
+use managym_state::ability::Modes;
 use managym_state::{
     ability::{
         Ability, Condition, Effect, EffectValue, ObjectSelector, Per, TargetRelation,
@@ -166,19 +167,17 @@ fn return_of_the_wildspeaker() -> CardDefinition {
             name: "Return of the Wildspeaker".into(),
             mana_cost: Some(ManaCost::parse("{4}{G}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::DrawCards {
-                        count: EffectValue::GreatestPowerYouControl {
-                            predicate: non_human(),
-                        },
-                    }],
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::each_you_control(non_human()),
-                        Modification::pump(3, 3),
-                    )],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::DrawCards {
+                    count: EffectValue::GreatestPowerYouControl {
+                        predicate: non_human(),
+                    },
+                }],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(non_human()),
+                    Modification::pump(3, 3),
+                )],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -443,7 +442,7 @@ fn charming_prince() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     unchosen: false,
                     up_to: None,
@@ -468,7 +467,7 @@ fn charming_prince() -> CardDefinition {
                             },
                         )],
                     ],
-                }],
+                })],
             }],
             text_box: text_box.into(),
             ..Default::default()

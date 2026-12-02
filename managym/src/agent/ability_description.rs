@@ -3,6 +3,7 @@
 //! evaluates hidden state or predicts an outcome; unbound quantities remain symbolic.
 
 use crate::cards::content_pack::default_content_pack;
+use crate::state::ability::Modes;
 use crate::state::{
     ability::{
         Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
@@ -115,9 +116,10 @@ fn trigger_description(
     let program = match (rule.modes(), chosen_modes) {
         (Some(_), Some([])) => "no modes chosen".into(),
         (Some(_), Some(chosen_modes)) => {
-            let mut chosen = chosen_modes.to_vec();
-            chosen.sort_unstable();
-            let modes: Vec<_> = chosen.iter().map(|mode| (mode + 1).to_string()).collect();
+            let modes: Vec<_> = chosen_modes
+                .iter()
+                .map(|mode| (mode + 1).to_string())
+                .collect();
             format!(
                 "chosen mode {}: {}",
                 modes.join(", "),
@@ -1738,12 +1740,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ExileEachLibraryTopCastFree => "Exile the top card of each library. You may cast any number of spells from among those cards without paying their mana costs".into(),
         Cascade => "Cascade: exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order".into(),
         ExileUntilNonlandCastFree { below } => format!("Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if its mana value is less than {}. If you don't cast it this way, put it into your hand", value_description(triggering, below)),
-        TriggerModes { modes, min, up_to, unchosen } => format!(
+        TriggerModes(Modes { modes, min, up_to, unchosen }) | Modal(Modes { modes, min, up_to, unchosen }) => format!(
             "Choose {} — {}",
             match (min, up_to, unchosen) {
                 (min, Some(EffectValue::Fixed(max)), _) if *min > 0 && *min == *max as usize => {
                     format!("{min}")
                 }
+                (min, Some(value), _) if *min > 0 => format!("{min} to {}", value_description(triggering, value)),
                 (_, Some(value), _) => format!("up to {}", value_description(triggering, value)),
                 (_, None, true) => "one that hasn't been chosen".into(),
                 (_, None, false) => "one".into(),
@@ -1883,7 +1886,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
-        Modal { modes } => format!("Choose one — {}",modes.iter().enumerate().map(|(i,m)| format!("({}) {}",i+1,effects_description_in(triggering, m))).collect::<Vec<_>>().join("; ")),
         CounterUnlessPays { cost } => format!("Counter the spell unless its controller pays {}",payment_description(cost)),
         TargetCreaturesDealPowerDamageToLastTarget => "Each chosen creature except the last target deals damage equal to its power to the last target".into(),
         Earthbend { count, what } => { let count = value_description(triggering, count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },

@@ -187,9 +187,7 @@ fn hexproof(game: &mut Game, id: PermanentId, value: bool) {
 }
 
 fn pause() -> Effect {
-    Effect::Modal {
-        modes: vec![vec![], vec![Effect::gain_life(2)]],
-    }
+    Effect::choose_one(vec![vec![], vec![Effect::gain_life(2)]])
 }
 
 /// The v16 bytes keep the two names an activated ability's source had as a
@@ -1665,16 +1663,14 @@ fn delayed_lifetime_death_watchers_retire_on_exact_object_departure() {
 fn nested_iteration_retains_choices_scopes_and_finalizes_once() {
     for controller in [PlayerId(0), PlayerId(1)] {
         let (mut game, first, second) = fixture(controller);
-        let choose_damage = Effect::Modal {
-            modes: vec![
-                vec![damage()],
-                vec![Effect::put_counters(
-                    ObjectSelector::Target(TargetSpec::Creature),
-                    CounterKind::PlusOnePlusOne,
-                    1,
-                )],
-            ],
-        };
+        let choose_damage = Effect::choose_one(vec![
+            vec![damage()],
+            vec![Effect::put_counters(
+                ObjectSelector::Target(TargetSpec::Creature),
+                CounterKind::PlusOnePlusOne,
+                1,
+            )],
+        ]);
         stack(
             &mut game,
             Entry::Spell,
@@ -2856,7 +2852,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         operation: Operation::Spell(AnnouncedSpell {
             object,
             cast: Default::default(),
-            mode: None,
+            chosen_modes: Vec::new(),
             targets: Vec::new(),
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
@@ -3738,12 +3734,10 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
         life_cost: 2,
         tap_source: true,
         sacrifice_source: true,
-        effects: vec![Effect::Modal {
-            modes: vec![
-                vec![Effect::add_mana(Mana::parse("U"))],
-                vec![Effect::add_mana(Mana::parse("B"))],
-            ],
-        }],
+        effects: vec![Effect::choose_one(vec![
+            vec![Effect::add_mana(Mana::parse("U"))],
+            vec![Effect::add_mana(Mana::parse("B"))],
+        ])],
         ..Default::default()
     }];
     game.state[source_object].abilities = vec![crate::state::ability::Ability::Triggered {
@@ -7664,7 +7658,7 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                             crate::flow::payment::AnnouncedSpell {
                                 object,
                                 cast: Default::default(),
-                                mode: None,
+                                chosen_modes: Vec::new(),
                                 targets: Vec::new(),
                                 target_req_indices: Vec::new(),
                                 target_divisions: Vec::new(),

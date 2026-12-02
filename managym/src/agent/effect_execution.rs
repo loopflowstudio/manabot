@@ -209,6 +209,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "maximum total power",
     "permanents each player sacrifices",
     "may copy",
+    "chosen modes",
     "mode",
     "moved",
     "moving object",
@@ -431,7 +432,7 @@ impl<'a> Projection<'a> {
         if let Some(copy) = &spell.copiable {
             self.field("X", &copy.spell.x);
             self.field("last known kicker", &copy.spell.kicked);
-            self.field("mode", &copy.spell.mode);
+            self.spell_modes(&copy.spell.chosen_modes);
             self.division(&copy.spell.targets, &copy.spell.target_shares);
             self.field("target clauses", &copy.spell.target_req_indices);
             for target in &copy.spell.targets {
@@ -659,6 +660,14 @@ impl<'a> Projection<'a> {
         }
     }
 
+    fn spell_modes(&mut self, chosen: &[usize]) {
+        if chosen.len() > 1 {
+            self.field("chosen modes", &chosen);
+        } else {
+            self.field("mode", &chosen.first());
+        }
+    }
+
     fn division(&mut self, targets: &[Target], shares: &[u8]) {
         if shares.is_empty() {
             return;
@@ -674,7 +683,7 @@ impl<'a> Projection<'a> {
             Operation::Spell(AnnouncedSpell {
                 object,
                 cast,
-                mode,
+                chosen_modes,
                 targets,
                 target_req_indices,
                 target_divisions,
@@ -700,7 +709,7 @@ impl<'a> Projection<'a> {
                     self.object("grantor", source);
                     self.field("quota type", &kind);
                 }
-                self.field("mode", mode);
+                self.spell_modes(chosen_modes);
                 self.division(targets, target_shares);
                 self.field("target clauses", target_req_indices);
                 if !target_divisions.is_empty() {

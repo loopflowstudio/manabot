@@ -39,7 +39,11 @@ pub struct AnnouncedSpell {
     pub object: ObjectId,
     #[serde(flatten)]
     pub cast: CastChoices,
-    pub mode: Option<usize>,
+    #[serde(
+        flatten,
+        serialize_with = "crate::state::stack_object::serialize_spell_modes"
+    )]
+    pub chosen_modes: Vec<usize>,
     pub targets: Vec<Target>,
     pub target_req_indices: Vec<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]

@@ -226,7 +226,7 @@ fn card_names_are_compatibility_data_not_state_identity() {
 
 #[test]
 fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
-    let spell = SpellOnStack {
+    let mut spell = SpellOnStack {
         profile: Default::default(),
         exile_instead_of_graveyard: false,
         cast_from: managym::state::zone::ZoneType::Hand,
@@ -243,7 +243,7 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         kicked: false,
         x: 0,
         spent: Default::default(),
-        mode: None,
+        chosen_modes: Vec::new(),
     };
     let stack_object = StackObject::Spell(spell.clone());
 
@@ -252,7 +252,14 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
     assert_eq!(stack_object.source_definition_id(), CardDefId(7));
     assert_eq!(stack_object.source_card_registry_key(), PublicId(7));
 
-    let serialized = serde_json::to_value(spell).expect("stack spell serializes");
+    let serialized = serde_json::to_value(&spell).expect("stack spell serializes");
+    assert_eq!(serialized.get("mode"), Some(&serde_json::Value::Null));
+    spell.chosen_modes.push(2);
+    assert_eq!(serde_json::to_value(&spell).unwrap()["mode"], 2);
+    spell.chosen_modes.push(4);
+    let multiple = serde_json::to_value(&spell).unwrap();
+    assert!(multiple.get("mode").is_none());
+    assert_eq!(multiple["chosen_modes"], serde_json::json!([2, 4]));
     assert_eq!(serialized["source_card_registry_key"], 7);
     assert!(serialized.get("source_definition_id").is_none());
 }

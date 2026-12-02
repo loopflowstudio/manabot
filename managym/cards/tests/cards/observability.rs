@@ -28,6 +28,7 @@ use crate::support::{
 use managym::agent::observation_layout::{
     action, card, fact, permanent, player, relation, stack, turn_state,
 };
+use managym::state::ability::Modes;
 use managym::state::game_object::ObjectKind;
 use managym::{
     agent::{
@@ -868,7 +869,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::RevealLibraryTop => "Effect::RevealLibraryTop",
         Effect::PutTopCardsInHand { .. } => "Effect::PutTopCardsInHand",
         Effect::Learn => "Effect::Learn",
-        Effect::Modal { .. } => "Effect::Modal",
+        Effect::Modal(_) => "Effect::Modal",
         Effect::CounterUnlessPays { .. } => "Effect::CounterUnlessPays",
         Effect::TargetCreaturesDealPowerDamageToLastTarget => {
             "Effect::TargetCreaturesDealPowerDamageToLastTarget"
@@ -896,7 +897,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::MayOnceEachTurn { .. } => "Effect::MayOnceEachTurn",
         Effect::CastLibraryTopFree => "Effect::CastLibraryTopFree",
         Effect::WhenYouDo { .. } => "Effect::WhenYouDo",
-        Effect::TriggerModes { .. } => "Effect::TriggerModes",
+        Effect::TriggerModes(_) => "Effect::TriggerModes",
         Effect::AttachSourceTo { .. } => "Effect::AttachSourceTo",
         Effect::DistributeCountersToTappedOpponentCreatures { .. } => {
             "Effect::DistributeCountersToTappedOpponentCreatures"
@@ -1077,9 +1078,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
-        Effect::Modal {
-            modes: vec![draw(), vec![Effect::discard()]],
-        },
+        Effect::choose_one(vec![draw(), vec![Effect::discard()]]),
         Effect::CounterUnlessPays {
             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
         },
@@ -1190,12 +1189,12 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::MayOnceEachTurn { effects: draw() },
         Effect::CastLibraryTopFree,
         Effect::WhenYouDo { effects: draw() },
-        Effect::TriggerModes {
+        Effect::TriggerModes(Modes {
             min: 0,
             up_to: None,
             unchosen: false,
             modes: vec![draw(), vec![Effect::Scry { count: 1 }]],
-        },
+        }),
         Effect::Fight {
             first: ObjectSelector::This,
             second: ObjectSelector::Target(target()),

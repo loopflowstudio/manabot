@@ -597,7 +597,11 @@ impl<'a, 'p> ser::Serializer for &'a mut TokenWriter<'p> {
         name: &'static str,
         _: usize,
     ) -> Result<Compound<'a, 'p>, ContentError> {
-        self.open(name);
+        // A modal variant already delimits these fields. Keep the printed
+        // program identical when a spell or trigger still chooses one mode.
+        if name != "Modes" {
+            self.open(name);
+        }
         self.depth += 1;
         let top = self.depth == 1 && name == "CardDefinition";
         Ok(Compound::new(self, name, None, top))
@@ -670,7 +674,9 @@ impl<'a, 'p> Compound<'a, 'p> {
 
     fn end_struct(self) -> Result<(), ContentError> {
         self.writer.depth -= 1;
-        self.writer.close(self.name, self.variant);
+        if self.name != "Modes" {
+            self.writer.close(self.name, self.variant);
+        }
         Ok(())
     }
 

@@ -387,12 +387,26 @@ fn sublime_epiphany_binds_each_target_to_its_chosen_mode() {
         let bounced = card_of(&s, pick(bounce));
         let copied = card_of(&s, pick(copy));
         cast(&mut s, "Sublime Epiphany");
-        // The nonempty subset containing printed modes three and four.
-        choose_mode(&mut s, 0b01100 - 1);
+        choose_mode(&mut s, 2);
+        choose_mode(&mut s, 3);
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+        let context = s.game().decision_context(PlayerId(0)).unwrap();
+        assert!(context
+            .pending
+            .iter()
+            .any(|text| text.contains("Chosen modes")));
         for target in [pick(bounce), pick(copy)] {
             assert!(s.choose_target(Target::Permanent(target)));
         }
-        assert_eq!(top_spell(&s).target_req_indices, [0, 1]);
+        let spell = top_spell(&s);
+        assert_eq!(spell.chosen_modes, [2, 3]);
+        assert_eq!(spell.target_req_indices, [0, 1]);
+        assert_eq!(
+            serde_json::to_value(spell).unwrap()["chosen_modes"],
+            serde_json::json!([2, 3])
+        );
         if remove_copy {
             move_card(&mut s, copied, ZoneType::Exile);
         }
@@ -422,7 +436,9 @@ fn sublime_epiphany_counters_a_spell_and_an_ability_then_draws_for_its_target() 
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     let bolt = s.game().state.stack_objects.last().unwrap().as_target();
     cast(&mut s, "Sublime Epiphany");
-    choose_mode(&mut s, 0b10011 - 1);
+    for mode in [0, 1, 4] {
+        choose_mode(&mut s, mode);
+    }
     for target in [bolt, ability, Target::Player(PlayerId(1))] {
         assert!(s.choose_target(target));
     }

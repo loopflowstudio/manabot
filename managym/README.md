@@ -309,7 +309,10 @@ in-game card objects or deck admission. The policy input carries name joins and
 group spans in `name_candidates[A,4]` at ordinary action capacity.
 See [policy inputs](../docs/observation-and-model.md#catalog-naming-input).
 
-Spell-level modes are announced before targets and payment. Independent target
+Spells and triggered abilities announce their modes in printed order before choosing targets.
+Each offer names one remaining bullet. Once the minimum is met, the player can
+finish choosing modes. Reaching the limit or exhausting the remaining bullets
+starts targeting immediately. Spell payment follows targeting. Independent target
 clauses use `Effect::TargetClause` directly in the spell or ability program,
 or directly in a mode chosen before placement. Effects within a clause share
 its targets. A reflexive or delayed trigger starts its own program and chooses

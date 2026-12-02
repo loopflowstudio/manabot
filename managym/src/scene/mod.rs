@@ -4,7 +4,7 @@ use crate::{
     agent::action::{Action, AgentError},
     cards::{content_pack::default_content_pack, tokens::rules_tokens},
     flow::decision::Decision,
-    state::mana::{ManaCost, SpendingContext},
+    state::mana::{Color, ManaCost},
     Game,
 };
 use pyo3::prelude::*;
@@ -27,11 +27,21 @@ fn program(value: &impl Serialize) -> Result<Program, AgentError> {
 }
 
 fn pips(cost: &ManaCost) -> Result<Program, AgentError> {
-    // The purpose can contain a snapshot of the object being paid for. A
-    // public cost shows just what is owed, including the pairing of hybrids.
-    program(&ManaCost {
-        purpose: SpendingContext::Resolving,
-        ..cost.clone()
+    #[derive(Serialize)]
+    #[serde(rename = "ManaCost")]
+    struct Pips<'a> {
+        cost: &'a [u8; 7],
+        mana_value: u8,
+        #[serde(skip_serializing_if = "<[_]>::is_empty")]
+        hybrid: &'a [[Color; 2]],
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        x: u8,
+    }
+    program(&Pips {
+        cost: &cost.cost,
+        mana_value: cost.mana_value,
+        hybrid: &cost.hybrid,
+        x: cost.x,
     })
 }
 
@@ -70,7 +80,7 @@ pub(crate) fn project(game: &Game) -> Result<Scene, AgentError> {
     }
     let mut players = Vec::with_capacity(2);
     let mut pools = Vec::with_capacity(2);
-    for seat in game.players_starting_with_agent() {
+    for seat in [viewer, game.next_player(viewer)] {
         let state = &game.state.players[seat.0];
         players.push([
             state.life,

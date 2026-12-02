@@ -440,6 +440,11 @@ impl Game {
                 .collect();
             view.reserved_sacrifice = RequiredNullable(frame.sacrifice.and_then(object));
             view.chosen_mode = RequiredNullable(frame.mode.map(|mode| mode as u32));
+            if frame.kind == 4 && frame.ability.is_none() {
+                if let Some(program) = &frame.program_description {
+                    view.pending.push(format!("Chosen modes: {program}"));
+                }
+            }
             // An announcement frame names the spell or ability being put on the stack.
             if frame.kind == 4 && view.source.0.is_some() {
                 view.announcing = Some(

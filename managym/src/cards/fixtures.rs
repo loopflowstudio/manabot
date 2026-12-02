@@ -17,14 +17,12 @@ pub(super) fn crossroads_of_destiny() -> CardDefinition {
             name: "Crossroads of Destiny".to_string(),
             mana_cost: Some(ManaCost::parse("1")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::gain_life(3)],
-                    vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::gain_life(3)],
+                vec![Effect::DrawCards {
+                    count: EffectValue::Fixed(1),
+                }],
+            ])],
             text_box: "Choose one —\n• You gain 3 life.\n• Draw a card.".to_string(),
             ..Default::default()
         },
