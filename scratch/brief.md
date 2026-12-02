@@ -67,3 +67,21 @@ Anyways I should say I'm willing to do that. If MLX is a 25% more win, I'd rathe
 Jack Heart: "Okay I think I've given enough direction. Keep it moving forward. Let's go"
 
 Jack Heart (2026-12-02, verbatim): "I think we might be at a rate limit for RunPod right now but we can use Bast or AWS machines as necessary to train this. I would say let's keep it under $50 and spend as little as possible. Do small runs, the 10 update runs initially, and only as we get further along, start to do maybe a medium run. You are approved to spend some money to get this going"
+
+## Card identity dropout (2026-12-02)
+
+On the five-seed probe, seeds 612 and 613 fit every training creature and missed on unseen printings. The suspected cause is memorising per-card ID embeddings (`cards(row_cards)`) instead of reading programs. Asked about the per-card ID embedding being a shortcut, Jack Heart said: "drop out on the id during training maeks a lot of sense".
+
+## Program encoder is a learnability axis (2026-12-02)
+
+Asked whether the program encoder should be its own tiny transformer (contextual per-token states, rows pool the whole program, target arrows pool their instruction span from that same encoding, instead of today's `programs[arrow_text]` that encodes the span as a separate out-of-context program), Jack Heart said: "i think this is going to be a huge part of figuring out learnability under the new encoding scheme. i dont think we can do that without making sure that we are at least trying the reasonable things on this aspect"
+
+On the probe's trunk-depth factor of 1 vs 4, Jack Heart said: "trunk attention depth of 1cant possibly be right"
+
+On trunk depths to try, Jack Heart said: "yeah i would think start with like, 3, 6, 8, 12"
+
+On the 120-run grid, Jack Heart said: "i dont know that we should do the full grid"
+
+On how to run the sweep, Jack Heart said: "we might want to pick our best guesses / versions that we think are most liekly to "work if not be optimal" and allow us to test the best of the others"
+
+On seeds per arm, Jack Heart said: "i think 3 seeds is more than enough"

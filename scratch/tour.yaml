@@ -1,15 +1,19 @@
-at: d98f9daf35e4081bfb5e8309982e290baee537b5
+at: 2bc6979b9dea995276879743f2288362c792fa36
 first:
   - path: docs/engine.md
-    why: How replacement order changes the damage dealt
+    why: What each proposed replacement changes in play
+  - path: managym/src/flow/proposed_event.rs
+    why: Carries each lifelink source into its own gain
+  - path: managym/src/scene/replacements.rs
+    why: Binds the proposed event, visible subject and offered rules
   - path: managym/src/scene/rows.rs
     why: Learned words for event kinds, sources and replacement rules
   - path: managym/src/scene/offers.rs
-    why: Which proposed event and rule each choice names
+    why: Dispatches published decisions and decodes other offers
   - path: managym/src/scene/mod.rs
     why: Counters on permanents and sources on the prompt
   - path: tests/model/test_scene_replacements.py
-    why: Play each order from the affected player's Scene
+    why: Plays each replacement order through its outcome
   - path: managym/tests/rules/cr_614_replacement.rs
     why: Prevention before doubling deals four, reversing deals five
   - path: managym/src/cards/content_pack.rs
@@ -35,7 +39,7 @@ first:
   - path: tests/model/test_scene_modes.py
     why: Stack order, target swaps and viewer-safe piles
   - path: scratch/plan.md
-    why: Remaining decision coverage and learning criteria
+    why: Next encoder comparison and remaining decision coverage
   - path: manabot/verify/scene_modes.py
     why: Native casts shared by probe and structural tests
   - path: managym/README.md
