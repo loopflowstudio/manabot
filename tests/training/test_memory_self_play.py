@@ -111,10 +111,10 @@ def test_memory_settings_refuse_incomplete_declarations() -> None:
             | {"learning": {"gradient": "damped_policy"}}
         )
     assert (
-        "collection_rows"
-        not in SelfPlay(
+        SelfPlay(
             match=gray_ogre_match(), learning={"gradient": "damped_policy"}
-        ).model_dump()
+        ).model_dump()["collection_rows"]
+        is None
     )
 
 
