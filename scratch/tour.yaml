@@ -1,11 +1,11 @@
-at: 29bd4fadd82a3b368ed2c498f2aba9f36bbb7a72
+at: 6b84334d9b06598b155bfc4dc0c3f9aae4670057
 first:
   - path: scratch/report.md
     why: Coverage totals, first runs, and proposed follow-on work
   - path: managym/README.md
     why: Ledger classifications and shared rules vocabulary
   - path: docs/engine.md
-    why: Written costs, in-place copies, and transform predicates
+    why: Written costs, in-place copies, and cast counts
   - path: managym/tests/fixtures/cr_examples.jsonl
     why: Find each example's witness or missing mechanic
   - path: managym/tests/rules/cr_examples_ledger.rs
@@ -20,6 +20,8 @@ first:
     why: Previous-turn seat, casts, orientation, and naming scopes
   - path: managym/state/src/ability.rs
     why: Copy selectors, cast target filters, and turn history
+  - path: managym/cards/src/cmr.rs
+    why: Volcanic Torrent uses the shared cast count
   - path: managym/state/src/card.rs
     why: One entry copy replacement with two scopes
   - path: managym/cards/shared/src/lib.rs
@@ -70,8 +72,10 @@ first:
     why: Encode turn counts, preceding seat, orientation, and naming scope
   - path: managym/src/cards/token_renames.rs
     why: Preserve established learning tokens
+  - path: managym/src/cards/tokens.rs
+    why: Verify the two-field turn-history program token sequence
   - path: managym/src/python/observation_batch/archive.rs
-    why: Restore both earlier packed turn-state layouts
+    why: Upcast the layout before the rules example fields
   - path: managym/src/flow/target_authority_tests.rs
     why: Verify only the completed copy joins the stack
   - path: managym/cards/tests/cards/dka.rs
@@ -89,7 +93,7 @@ first:
   - path: tests/model/test_catalog_naming.py
     why: Score artifact groups over their eligible names
   - path: tests/env/test_observation_batch_archive.py
-    why: Pin both earlier layouts and the current round trip
+    why: Pin the retained layout and current round trip
   - path: conformance/README.md
     why: Reproduce semantic and match parity receipts
 hide:

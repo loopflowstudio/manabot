@@ -309,3 +309,10 @@ retained ability from the source's unfinalized layer view.
   proposals are in [the task report](report.md#proposed-follow-on-tasks).
   Saving them to Wave memory publishes a separate plan ref, so leave that
   write for after the owned sync.
+
+## Pass 12 receipt identity
+
+`ContentPack::content_digest` hashes serialized definitions. With the shared
+cast count and defaulted fields, record new active semantic and Academy proofs
+under `cr-effects-cast-counts` and refresh the checked openings. Keep the earlier
+v39 receipts at their original paths.

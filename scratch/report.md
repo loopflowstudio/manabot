@@ -819,6 +819,35 @@ guards and the frozen v39 replays. GitHub CI for the new commits runs
 during delivery. The inherited workspace-wide formatting and strict
 Clippy diagnostics remain documented above.
 
+## Pass 12 shared cast counts and archive compatibility
+
+Volcanic Torrent now reads the controller's current-turn casts through
+`TurnHistory`. The old scalar reading is retired with a token rename. The
+default `ThisTurn` and `Sum` fields are omitted on write and restored on read.
+The token witness compares the compact program against the two-field format
+used by MTG-542. Werewolf upkeep still reads the preceding turn through the
+same count. The archive reader upcasts the v11 layout from before the rules
+example fields. The intermediate branch layout had no retained ObservationBatch
+archive.
+
+The first compile of the token witness needed the qualified `serde::Serialize`
+derive. After that fix, 101 focused Rust tests passed, covering the new token
+witness, the historical rename guard, Volcanic Torrent, Huntmaster, and the
+observability guard (nextest run `023b75b4-c9d8-486f-906a-ea6a975ce24f`).
+
+The `cr-effects-cast-counts` semantic receipt keeps the 14 cases, 3,161
+Commands, outcomes and 15 Phase rows of the preceding v39 receipt. The
+serialized card definitions change the content digest and replay identities.
+
+The CPython 3.13 extension matches the native content digest. The pinned pilot
+and archive suites passed 17 tests, and `scripts/public_api.py check` matched
+the snapshot. The checked Academy demos and navigation passed 11 tests.
+The new authority receipt preserves all 174 selected offers and Commands,
+the summary, and the winner. Live, headless and replay parity agreed at 175
+checkpoints with 1,050 viewer checks. The two stale reference rejections and
+presentation hashes matched the preceding receipt. The active receipts have
+new paths, and the earlier v39 receipts retain their original bytes.
+
 ## Remaining mechanics
 
 The 84 `needs` rows reference 70 mechanics. The 52 MTG-589 rows reference
