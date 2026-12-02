@@ -423,6 +423,12 @@ pub(super) struct LayerBoard {
 }
 
 impl LayerBoard {
+    pub(super) fn has_blocking_requirements(&self) -> bool {
+        self.restrictions
+            .iter()
+            .any(|(_, _, rule)| rule.kind == Restriction::BlocksEachCombat)
+    }
+
     #[inline]
     pub(super) fn get(&self, id: PermanentId) -> Option<&Characteristics> {
         self.objects.get(id.0).and_then(Option::as_deref)
@@ -716,12 +722,17 @@ impl Game {
         self.with_layer_board(|board| board.play_rules.each_ref().map(|p| p.library_top))
     }
 
+    #[inline]
+    pub(super) fn library_top_access_for(&self, owner: PlayerId) -> LibraryTopAccess {
+        self.with_layer_board(|board| board.play_rules[owner.0].library_top)
+    }
+
     pub(crate) fn looks_at_library_top(&self, owner: PlayerId) -> bool {
-        self.library_top_access()[owner.0] != LibraryTopAccess::Hidden
+        self.library_top_access_for(owner) != LibraryTopAccess::Hidden
     }
 
     pub(crate) fn sees_library_top(&self, viewer: PlayerId, owner: PlayerId) -> bool {
-        match self.library_top_access()[owner.0] {
+        match self.library_top_access_for(owner) {
             LibraryTopAccess::Public => true,
             LibraryTopAccess::Controller => self.shares_information(viewer, owner),
             LibraryTopAccess::Hidden => false,
@@ -1614,17 +1625,8 @@ impl Game {
         }
     }
 
-    pub(super) fn has_blocking_requirements(&self) -> bool {
-        self.with_layer_board(|board| {
-            board
-                .restrictions
-                .iter()
-                .any(|(_, _, rule)| rule.kind == Restriction::BlocksEachCombat)
-        })
-    }
-
-    pub(super) fn blocker_requirements(&self, target: PermanentId) -> usize {
-        self.restriction_sources(&self.layer_board(), target, Restriction::BlocksEachCombat)
+    pub(super) fn blocker_requirements(&self, board: &LayerBoard, target: PermanentId) -> usize {
+        self.restriction_sources(board, target, Restriction::BlocksEachCombat)
             .count()
     }
 
@@ -1652,7 +1654,7 @@ impl Game {
             .collect()
     }
 
-    fn restriction_sources<'a>(
+    pub(super) fn restriction_sources<'a>(
         &'a self,
         board: &'a LayerBoard,
         target: PermanentId,
