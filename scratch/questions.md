@@ -136,3 +136,7 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 ## Realign after concept review 13 (2026-12-02)
 
 39. **An empty open-zone list says "No cards visible at this stop"** (review 13 Q1, recommended); the plate keeps the public count. Alternative: a count-aware message inside the dialog, which makes both surfaces read the zone total.
+
+## Card performance check (2026-12-02)
+
+40. Used the merge base with local main (`b593967e8`) for the release comparison. Its Git tree is identical to the merge base with origin/main (`4433cd324`).

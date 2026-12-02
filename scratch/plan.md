@@ -39,9 +39,37 @@ Stacked on MTG-588. Outcome: an unnamed token's name is its subtypes plus "Token
 
 Decision pass 14 (realign after pass 16): review 13 (`0b4054f7a`, against `2512b1208`) had one finding — the empty-list wording — and pass 16 settles it; every other row of that review matched. No implementation work remains; advance to ship-review with the deferred findings below.
 
+## Card performance check (2026-12-02)
+
+Route `clean`. On the same Apple M4 Max with rustc 1.98.1, both uninstrumented release workloads stayed below the 2% regression threshold and reproduced their behavior digests. Base `b593967e8` and candidate `e1fc5f5a8` were built with the locked dependencies. Counts are whole-process retired instructions from `/usr/bin/time -l` on the binaries, run sequentially.
+
+| Default workload | Base instructions | Candidate instructions | Change |
+|---|---:|---:|---:|
+| `bench_steps`, 512 games, 119,453 steps, 0 capped | 36,880,879,644 | 37,124,059,650 | +0.66% |
+| `bench_search`, 40 decisions per seed, 0 cap hits | 641,946,596,755 | 646,442,575,465 | +0.70% |
+
+The steps digest was `9897414478134187774` on both builds. Search also matched every per-decision action count and each seed's full score digest.
+
+| Search seed | Simulations | Digest | BLAKE3 score digest on both builds |
+|---:|---:|---:|---|
+| 1 | 6,208 | 16432375288198849020 | `fce1ff1c43860be466c127abf8718892f1f259dfabddd61610690e4f901e0e45` |
+| 2 | 7,424 | 12945150739141146268 | `9cb664ca026aa6b3aeaedb9501da07ad3869149193dccdb11d45e1e72039a9d2` |
+| 3 | 6,976 | 200128212830785895 | `6711509b8cffc602a4ef32b333b83b659132e89c8d44b75025062289becefc7c` |
+
+`bench_states` ran both token recipes with the `benchmark` feature and all layers. Counts below are millions of retired instructions for one whole recipe at each size, including setup.
+
+| Shape | Build | 4 | 8 | 16 |
+|---|---|---:|---:|---:|
+| `duplicate-tokens` | Base | 257.1 | 238.9 | 344.7 |
+| | Candidate | 246.1 | 239.0 | 346.2 |
+| `collector-food` | Base | 194.7 | 150.2 | 190.1 |
+| | Candidate | 194.6 | 151.0 | 191.2 |
+
+Neither shape showed superlinear instruction growth across the measured sizes. All 189 checkpoint/layer work records matched across builds, including zero payment calls and states throughout. Duplicate-token priority observations contained 12, 20 and 36 permanents. Food resolution examined 4, 8 and 16 trigger sources and found one trigger per source. The combined stress digest includes serialized game state for the renamed tokens and differed across builds (base `a41615a16e780c27e4d3f1774eca182d76953a1a65b3f3e4dbfc61053142f76a`, candidate `7ec7f91c411ae1e7c9fdb2b8a855342823b178f46f3acfa454dfa6f7c93c67ce`).
+
 ## Remaining (review/CI)
 
-Card-perf `bench_states` (`duplicate-tokens`, `collector-food`) before/after in release; expected no change since names derive once at catalog load. Known: 4 smoke tests (`elemental_world_tests`, `random_smoke_*`) and `test_learn_evidence` brush the 300 s limit under machine load.
+Known: 4 smoke tests (`elemental_world_tests`, `random_smoke_*`) and `test_learn_evidence` brush the 300 s limit under machine load.
 
 ## Deferred findings
 
