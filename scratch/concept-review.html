@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Which object are you inspecting, and at which stop?</title>
+<title>Which object did I select?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,65 +848,72 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Which object are you inspecting, and at which stop?</h1>
-<p>I reviewed token names from creation through Academy’s stack, inspector and replay. A player can counter Cityscape Leveler, still lose a Beast Token to its trigger, and go back to see why. That sequence tests whether the rules engine and the board mean the same thing by a name, a source and a target.</p>
-<p><strong>CR 111.4 holds across all 64 catalog tokens.</strong> The remaining mismatch is in Academy. A pinned inspector can carry a private card into another viewer’s board. A replay stop can also show the right stack entries with target names taken from a later position.</p>
-<p>MTG-612 at <code>5a18bc570</code>, reviewed against <code>4433cd324</code>, its merge base and the verified tip of origin/main.</p>
+<h1>Which object did I select?</h1>
+<p>I reviewed token identity from creation through the stack, a replay stop and a Study branch. A player who selects a Beast Token or the ability targeting it should be able to follow that choice while its source, visibility and game position change.</p>
+<p><strong>All 64 catalog tokens have the expected rules name.</strong> The new stack inspection also follows a cast trigger through a counterspell. Three Academy cases still lose the meaning of the selection. A docked card can stay named after Open hands closes, a pin can switch spells across Study lines, and a spell can call its visible graveyard target “a card no longer there”.</p>
+<p>MTG-612 at <code>789d4b732</code>, reviewed against <code>4433cd324</code>, the merge base and verified remote main.</p>
 
-<h2>Counter the spell, then revisit the choice</h2>
-<p>In a closed game at seed 23, seat 0 cast Cityscape Leveler with eight Mountains and chose seat 1’s Beast Token. Seat 1 had Counterspell and two Islands. I restored the journal, played the counter and both priority passes, then let the trigger resolve. I mounted the production Board in headless Chromium at 1280 × 800 with those native viewer projections. The frame envelope and navigation between stops came from the test harness.</p>
-<table><thead><tr><th>Stop</th><th>What the player can establish</th><th>What the board showed</th></tr></thead><tbody>
-<tr><td>Trigger on the stack</td><td>Entry 95 targets Beast Token 93. Its source is spell 94, drawn as card 8.</td><td>Focusing the trigger showed the Leveler and its printed 8/8. The row named the Beast and exposed the recorded effect.</td></tr>
-<tr><td>After Counterspell resolves</td><td>Only entry 95 remains. Its source link has expired. Card 8 is in the graveyard.</td><td>The pinned inspector still showed the Leveler’s 8/8. Moving focus away and back to the same row changed it to “Triggered ability” and its instructions.</td></tr>
-<tr><td>After the trigger resolves</td><td>The Beast is gone. Its controller has a tapped Powerstone Token.</td><td>A second cold restore reproduced the entire post-resolution viewer projection. Returning to the earlier three-entry stack showed Counterspell targeting “a spell” and the trigger targeting “a card no longer there”. Cityscape Leveler and Beast Token were both visible at that stop.</td></tr>
+<h2>Counter the Leveler, then go back</h2>
+<p>In the closed seed-23 position, Cityscape Leveler’s cast trigger targets a Beast Token. I restored the native journal, cast Counterspell at the Leveler and played through both resolutions. I mounted the production Board in Chromium at 1280 × 800, focused the trigger once and changed its projection under the pin. The harness supplied the frame envelope, navigation and Open hands updates. Each native stop below also survived a fresh restore from replay JSON.</p>
+<table><thead><tr><th>Shown stop</th><th>What the player sees</th><th>Owner</th></tr></thead><tbody>
+<tr><td>Leveler on the stack</td><td>Pinning trigger 95 shows the Leveler and its 8/8. The trigger targets Beast Token.</td><td>The trigger references source card 8 on spell entry 94.</td></tr>
+<tr><td>Counterspell above the trigger</td><td>The two target lines read “Cityscape Leveler” and “Beast Token”.</td><td>Each row carries target labels from the projection that drew it.</td></tr>
+<tr><td>Spell countered</td><td>The same pin now shows “Triggered ability” with the recorded instructions.</td><td>The trigger survives. Its link to card 8 ends when the spell leaves the stack.</td></tr>
+<tr><td>Trigger resolved, then rewind</td><td>The Beast is gone, its controller has a tapped Powerstone Token, and the dock is empty. Revisiting the three-entry stop restores both target labels and the source preview.</td><td>Entry 95 and its source are read again from the selected stop.</td></tr>
 </tbody></table>
-<p>Volcanic Torrent provided a second cast-source check. Its restored cascade entry 92 referenced card 18 on spell entry 91. Reassembling Skeleton exercises the same relationship with a source card in the graveyard. The ability’s existence and the lifetime of its source are independent. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">Comprehensive Rules 111.4, 113.7a, 400.7 and 707.2</a>.</p>
+<p>The engine supplies the creation name once, and the object carries it thereafter. Dwarven Reinforcements creates Dwarf Berserker Tokens. Minsc creates Boo. Rite of Replication targeting Cadet copies the name Cadet. These exercise derivation, explicit naming and copying independently. XMage uses the same three kinds of cast-and-resolve examples. Phase’s Leveler regression also checks who receives the tapped Powerstone. <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">CR 111.4, 113.7a, 400.7 and 707.2</a> · <a href="https://github.com/magefree/mage/blob/4ea706f1752c914a186ee0b54335c27a21c52822/Mage.Tests/src/test/java/org/mage/test/serverside/TokenNamesTest.java">XMage token tests</a> · <a href="https://github.com/phase-rs/phase/blob/4103872ee4945a7143501aaefdf7ec4dc42b5978/crates/engine/tests/integration/cityscape_leveler_powerstone.rs">Phase Leveler test</a>.</p>
 
-<h2>The inspector outlives its viewer</h2>
+<h2>The dock can keep a name after its evidence disappears</h2>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>What is retained today</h3>
-<p>Focus Counterspell 67 in seat 1’s hand before casting it. Switch the mounted board to seat 0’s projection of that very position. Its opponent hand has zero visible cards and its definition names omit Counterspell. The dock still displays <samp>Counterspell</samp> and <samp>Counter target spell.</samp></p>
-<p><code>show</code> saves the resolved name, text and drawn card ID. On revision change the floating preview clears. The dock persists and looks the ID up in whichever zones the new board shows, with cached text as a fallback.</p>
-<div class="lf-codeblock" data-path="academy/ui/src/lib/board/Board.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/Board.svelte:1140-1145</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1140"><td class="lf-ln lf-ln-single">1140</td><td>  const permanents = $derived(new Map([...boardProjection.agent.battlefield, ...boardProjection.opponent.battlefield].map(permanent =&gt; [permanent.id, permanent])));</td></tr>
-<tr class="lf-code-row" data-line="1141"><td class="lf-ln lf-ln-single">1141</td><td>  const boardNames = $derived(new Map([...permanents].map(([id, permanent]) =&gt; [id, permanent.name ?? &#39;permanent&#39;])));</td></tr>
-<tr class="lf-code-row" data-line="1142"><td class="lf-ln lf-ln-single">1142</td><td>  const cards = $derived(new Map([...inspectableCards([boardProjection.agent, boardProjection.opponent]), ...topSide.hand.map(item =&gt; item.card)].map(card =&gt; [card.id, card])));</td></tr>
-<tr class="lf-code-row" data-line="1143"><td class="lf-ln lf-ln-single">1143</td><td>  const shown = $derived(inspectMode === &#39;dock&#39; ? docked : hovered?.subject ?? null);</td></tr>
-<tr class="lf-code-row" data-line="1144"><td class="lf-ln lf-ln-single">1144</td><td>  const shownPermanent = $derived(shown?.permanent != null ? permanents.get(shown.permanent) ?? null : null);</td></tr>
-<tr class="lf-code-row" data-line="1145"><td class="lf-ln lf-ln-single">1145</td><td>  const shownCard = $derived(shown?.card != null ? cards.get(shown.card) ?? null : null);</td></tr>
+    <h3>What the mounted board showed</h3>
+<p>Seat 0’s projection hides seat 1’s hand. Supply seat 1’s actual hand through the Open hands prop, focus a Counterspell in the top ribbon, then close Open hands. All seven card backs return. The dock still reads <samp>Counterspell · {U}{U} · Instant</samp>. It even requests the printed face again under <code>of=object</code>. Switching viewer blanks the dock. Switching back to seat 0 with the hand still closed restores the name.</p>
+<p>A failed object lookup produces a name-only subject. Inspect can use that name to retrieve catalog details. This was local retained display state. The closed native frame did not contain the opposing hand.</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/inspect.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/inspect.ts:208-224</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -121,3 +122,103 @@ export function permissionTerms(card: Pick&lt;CardState, &#39;cast_permission&#39; | &#39;cast_</td></tr>
+<tr class="lf-add lf-code-row" data-line="208"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>    case &#39;permanent&#39;: {</td></tr>
+<tr class="lf-add lf-code-row" data-line="210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign">+</td><td>      const permanent = board.permanents.get(selection.id);</td></tr>
+<tr class="lf-add lf-code-row" data-line="211"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign">+</td><td>      return permanent</td></tr>
+<tr class="lf-add lf-code-row" data-line="212"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign">+</td><td>        ? { name: permanent.name ?? selection.name, text: permanent.text_box ?? null, permanent: permanent.id, card: null }</td></tr>
+<tr class="lf-add lf-code-row" data-line="213"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign">+</td><td>        : { name: selection.name, text: null, permanent: null, card: null };</td></tr>
+<tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td>    case &#39;card&#39;: {</td></tr>
+<tr class="lf-add lf-code-row" data-line="216"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign">+</td><td>      const card = board.cards.get(selection.id);</td></tr>
+<tr class="lf-add lf-code-row" data-line="217"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">217</td><td class="lf-sign">+</td><td>      return card</td></tr>
+<tr class="lf-add lf-code-row" data-line="218"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">218</td><td class="lf-sign">+</td><td>        ? { name: card.name, text: card.text_box ?? null, permanent: null, card: card.id }</td></tr>
+<tr class="lf-add lf-code-row" data-line="219"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">219</td><td class="lf-sign">+</td><td>        : { name: selection.name, text: null, permanent: null, card: null };</td></tr>
+<tr class="lf-add lf-code-row" data-line="220"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">220</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="221"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign">+</td><td>    case &#39;name&#39;:</td></tr>
+<tr class="lf-add lf-code-row" data-line="222"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">222</td><td class="lf-sign">+</td><td>      return subjectInspection(selection.name, selection.subjects, board.permanents, board.cards);</td></tr>
+<tr class="lf-add lf-code-row" data-line="223"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign">+</td><td>  }</td></tr>
+<tr class="lf-add lf-code-row" data-line="224"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">224</td><td class="lf-sign">+</td><td>}</td></tr>
 </tbody></table></div></div>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>What the selection should retain</h3>
-<p>Keep the dock preference. Scope its selection to the game, branch and viewer. For a stack row, keep the selected entry ID and derive its preview from the displayed board. Entry 95 can then show its visible source before the counter, its own instructions afterward, and clear when the entry leaves. A change of viewer clears private selections.</p>
-<p>The native projection already ends the source link at a zone change. Reuse that decision for a resting pointer, keyboard focus and pinned inspection. Copying private names into a persistent preview would extend their lifetime further.</p>
-<div class="lf-codeblock" data-path="managym/src/decision_context.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/decision_context.rs:249-269</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -241,6 +248,28 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="242" data-line="249"><td class="lf-ln lf-ln-old">242</td><td class="lf-ln lf-ln-new">249</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="243" data-line="250"><td class="lf-ln lf-ln-old">243</td><td class="lf-ln lf-ln-new">250</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign">+</td><td>        for stacked in self.state.stack_objects.iter() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="252"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign">+</td><td>            if matches!(stacked, crate::state::stack_object::StackObject::Spell(_)) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="253"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign">+</td><td>                continue;</td></tr>
-<tr class="lf-add lf-code-row" data-line="254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign">+</td><td>            let source = stacked.source_object();</td></tr>
-<tr class="lf-add lf-code-row" data-line="256"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign">+</td><td>            let public = self</td></tr>
-<tr class="lf-add lf-code-row" data-line="257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign">+</td><td>                .state</td></tr>
-<tr class="lf-add lf-code-row" data-line="258"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign">+</td><td>                .zones</td></tr>
-<tr class="lf-add lf-code-row" data-line="259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign">+</td><td>                .zone_of(source)</td></tr>
-<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td>                .is_some_and(|zone| zone.is_public());</td></tr>
-<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td>            let Some(identity) = public.then(|| self.observed_identity(source)).flatten() else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign">+</td><td>                continue;</td></tr>
-<tr class="lf-add lf-code-row" data-line="263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign">+</td><td>            };</td></tr>
-<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td>            if identity.visible_slot.is_some() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign">+</td><td>                subjects.insert(</td></tr>
-<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td>                    format!(&quot;stack_source:{}&quot;, stacked.id().0),</td></tr>
-<tr class="lf-add lf-code-row" data-line="267"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign">+</td><td>                    SubjectRef::Object {</td></tr>
-<tr class="lf-add lf-code-row" data-line="268"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign">+</td><td>                        id: identity.reference.into(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>                    },</td></tr>
+    <h3>What the pin should keep</h3>
+<p>For a card or permanent, retain the reference and display it while the shown board contains the selected object. On a miss, clear the preview, including face and art requests. An explicitly selected name in a historical line has its own evidence. Render that label while its line belongs to the authorized history at the shown stop.</p>
+<p>The board already computes the hand the viewer may see, including the temporary reveal. Reuse that same hand to resolve the pin. Clearing every pin on every revision would also discard the Leveler interaction above.</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/Board.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/Board.svelte:839-854</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="839"><td class="lf-ln lf-ln-single">839</td><td>   * (beat playback, lookback) draws only what it held. This is the one</td></tr>
+<tr class="lf-code-row" data-line="840"><td class="lf-ln lf-ln-single">840</td><td>   * opponent hand the board knows: the ribbon, Inspect and the trackers&#39;</td></tr>
+<tr class="lf-code-row" data-line="841"><td class="lf-ln lf-ln-single">841</td><td>   * faces all read it.</td></tr>
+<tr class="lf-code-row" data-line="842"><td class="lf-ln lf-ln-single">842</td><td>   */</td></tr>
+<tr class="lf-code-row" data-line="843"><td class="lf-ln lf-ln-single">843</td><td>  const openShown = $derived(openHand !== null &amp;&amp; activeCursor === null);</td></tr>
+<tr class="lf-code-row" data-line="844"><td class="lf-ln lf-ln-single">844</td><td>  const topSide = $derived.by&lt;SideView&gt;(() =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="845"><td class="lf-ln lf-ln-single">845</td><td>    const theirs = board.opponent;</td></tr>
+<tr class="lf-code-row" data-line="846"><td class="lf-ln lf-ln-single">846</td><td>    if (!openHand || !openShown) return theirs;</td></tr>
+<tr class="lf-code-row" data-line="847"><td class="lf-ln lf-ln-single">847</td><td>    const revealed = new Map(theirs.hand.map(item =&gt; [item.card.id, item]));</td></tr>
+<tr class="lf-code-row" data-line="848"><td class="lf-ln lf-ln-single">848</td><td>    const held = new Set(openHand.map(card =&gt; card.id));</td></tr>
+<tr class="lf-code-row" data-line="849"><td class="lf-ln lf-ln-single">849</td><td>    const hand = [</td></tr>
+<tr class="lf-code-row" data-line="850"><td class="lf-ln lf-ln-single">850</td><td>      ...openHand.map(card =&gt; revealed.get(card.id) ?? { card, offers: [] }),</td></tr>
+<tr class="lf-code-row" data-line="851"><td class="lf-ln lf-ln-single">851</td><td>      ...theirs.hand.filter(item =&gt; !held.has(item.card.id)),</td></tr>
+<tr class="lf-code-row" data-line="852"><td class="lf-ln lf-ln-single">852</td><td>    ];</td></tr>
+<tr class="lf-code-row" data-line="853"><td class="lf-ln lf-ln-single">853</td><td>    return { ...theirs, hand, hiddenHand: Math.max(0, theirs.hand.length + theirs.hiddenHand - hand.length) };</td></tr>
+<tr class="lf-code-row" data-line="854"><td class="lf-ln lf-ln-single">854</td><td>  });</td></tr>
 </tbody></table></div></div>
 
   </div>
@@ -914,60 +921,67 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 
 <h2>Do the player’s concepts and the code’s concepts line up?</h2>
-<table><thead><tr><th>Player’s concept</th><th>Code owner</th><th>Match</th></tr></thead><tbody>
-<tr><td>Create an unnamed, explicitly named or copied token</td><td><code>default_token_name</code>, <code>named_face</code>, copiable characteristics</td><td>Yes. Both Dwarven Reinforcements tokens are named Dwarf Berserker Token. Minsc creates Boo. Rite of Replication copies Cadet’s name. An independent catalog read matched all 55 derived names and nine exceptions in both the pool and the faces.</td></tr>
-<tr><td>Choose how a pending creation is replaced</td><td><code>ProposedEvent::CreateTokens</code>, <code>EventBinding::Created</code>, copy exceptions</td><td>Yes. Suki’s Ally carries its attack instruction before the defender choice. Rite with two Doubling Seasons retains its copied name in either order.</td></tr>
-<tr><td>Look up rules, art or credits by a recorded name</td><td><code>name_match</code>, <code>NameRequest</code>, printing ID</td><td>Yes within the evidence. A historical “Ally” resolves to the renamed definition. Three Beast Token definitions share a label. Shared fields can be shown without guessing a printing or its artist.</td></tr>
-<tr><td>Load an older policy or viewer track</td><td><code>record_renames</code>, <code>rebind_program_tokens</code>, optional stack fields</td><td>Yes. Renamed rows bind by key. A learned bare subtype can seed the new name text. Old stack entries retain their order even when a card association is ambiguous.</td></tr>
-<tr><td>Choose a spell to counter</td><td>Native offer, spell <code>object_id</code>, ability <code>source_object</code></td><td>Yes. The legal target was card 8. The cast trigger survived. Offers stay attached to the object they act on.</td></tr>
-<tr><td>Keep inspecting the same stack row</td><td><code>StackItem</code>, <code>hoverStack</code>, <code>InspectSubject</code>, <code>docked</code></td><td>No. The row has a stable ID. The dock remembers the source card selected on its behalf and can follow that card into a new zone. It also retains text across viewers.</td></tr>
-<tr><td>Read a target at an earlier stop</td><td><code>boardView(drawn)</code>, <code>Rail</code>, <code>targetNames</code></td><td>No. The entry comes from the selected stop. Its target label comes from the live frame. The target line on the board already uses the selected stop.</td></tr>
+<table><thead><tr><th>What the player knows or does</th><th>Types and records</th><th>Match</th></tr></thead><tbody>
+<tr><td>Create a token with the name its effect gives it</td><td><code>default_token_name</code>, <code>named_face</code>, copiable characteristics</td><td>Yes. A catalog read matched all 55 derived names and nine specified exceptions. A later subtype change need not recompute the creation name.</td></tr>
+<tr><td>Choose a creation replacement</td><td><code>ProposedEvent::CreateTokens</code>, <code>EventBinding::Created</code>, copy exceptions</td><td>Yes. Suki carries the attack instruction into the pending creation. Doubling Season can change the number of Cadet copies without changing the copied name.</td></tr>
+<tr><td>Read an older checkpoint or named printing</td><td>Definition keys, <code>record_renames</code>, <code>rebind_program_tokens</code>, <code>name_match</code></td><td>Yes within the evidence. Old text can seed a new name row. A deck entry can identify one printing. Three Beast Token definitions share a name, so a name-only request can establish only their shared fields.</td></tr>
+<tr><td>Inspect a stack ability before and after it loses its source</td><td><code>StackEntryView.source_object</code>, <code>StackItem</code>, <code>InspectSelection</code></td><td>Yes on one line of play. A Leveler spell and Reassembling Skeleton in the graveyard both have bounded source lifetimes. A missing source leaves the ability’s recorded text available.</td></tr>
+<tr><td>Close an optional reveal</td><td><code>topSide.hand</code>, <code>inspected</code>, <code>Inspect</code></td><td>No. The ribbon withdraws the card. A stored object selection supplies its old name to the dock.</td></tr>
+<tr><td>Return from a hypothetical play to the recorded game</td><td><code>studyFrame</code>, <code>lineFrame</code>, <code>inspectScope</code>, <code>entry.id</code></td><td>No. Two branches can allocate the same entry number to different spells. The pin treats them as one object.</td></tr>
+<tr><td>Read what a spell targets</td><td><code>StackEntryView.targets</code>, <code>targetNames</code>, <code>StackItem.targets</code></td><td>No for a graveyard card. Its public reference and card are both in the frame. The label lookup searches permanents.</td></tr>
 </tbody></table>
-
-<h2>Prior art and cost</h2>
-<p>XMage exercises the Dwarf Berserker, Boo and copy cases through actual spells. Its copy witness targets a nontoken creature, Doomed Dissenter. The corresponding managym assertion is that both permanents carry the original name and only the copy is a token. Phase’s Leveler test checks the destroyed creature’s controller and tapped Powerstone while the source spell is still on the stack. The countered-spell branch above checks the other lifetime. <a href="https://github.com/magefree/mage/blob/4ea706f1752c914a186ee0b54335c27a21c52822/Mage.Tests/src/test/java/org/mage/test/serverside/TokenNamesTest.java">XMage token-name regressions</a> · <a href="https://github.com/phase-rs/phase/blob/4103872ee4945a7143501aaefdf7ec4dc42b5978/crates/engine/tests/integration/cityscape_leveler_powerstone.rs">Phase Leveler regression</a>.</p>
-<p>Forge stores the rules name and image identity separately, and tests a printing whose edition is absent locally. Academy can use the same distinction with its existing catalog and printing cache. The native catalog derives a default name once per definition. The browser builds a source index per board projection, and the Python face index is process-local. The two fixes below need only the viewer data already delivered. No throughput estimate follows from these functional runs. The planned release measurements are <code>duplicate-tokens</code> and <code>collector-food</code>. <a href="https://github.com/Card-Forge/forge/blob/0375b29ab2060e4e9e50b3f6e160f2c0b879843c/forge-game/src/main/java/forge/game/card/token/TokenInfo.java">Forge token identity</a> · <a href="https://github.com/Card-Forge/forge/blob/0375b29ab2060e4e9e50b3f6e160f2c0b879843c/forge-gui-desktop/src/test/java/forge/game/card/token/UnknownEditionTokenTest.java">Forge missing-edition test</a>.</p>
 
 <h2>Findings for this work</h2>
 <ol>
-<li><strong>Scope pinned inspection to the viewer and the selected subject.</strong> The two focus sequences above reproduce a stale source and a private hand label crossing viewers. The dock predates this branch. The new stack preview feeds its resolved source into that same owner. In <code>Board.svelte::show</code>, <code>Rail.svelte::hoverStack</code> and <code>inspect.ts::InspectSubject</code>, preserve what was selected and derive the authorized display at the shown stop. Clear a selection when it falls outside its scope. A browser regression should change the frame beneath a focused row without firing a second focus event, then switch between closed viewer projections. The private name and text must disappear even when the next view lacks a replacement selection.</li>
-<li><strong>Resolve stack target labels on the board that owns the row.</strong> In the Leveler replay, select the three-entry stop after the Powerstone exists. The two target labels should read “Cityscape Leveler” and “Beast Token”. Use the same drawn projection for target labels and accessible names as for the source and the target line. The rail can still receive the current frame for its live decision. A test of <code>targetNames</code> with a single frame misses this failure. The browser regression should visit the stop, return to now and revisit it, asserting both names on each visit.</li>
+<li><strong>Close the selected object with its reveal.</strong> The seven-card reproduction above crosses neither a game nor a viewer boundary. Remove the cached name as a fallback for an absent object in <code>inspect.ts::inspected</code>. Update the assertion in <code>view.test.ts</code> that expects Counterspell to remain named in this case. Exercise the mounted dock with Open hands off, on, then off again. Keep a rules-revealed opponent card inspectable after closing the optional reveal. An object that is still visible should retain its printed and current details.</li>
+<li><strong>Give a pin the lifetime of its line of play.</strong> From one native snapshot, cast Gray Ogre on one branch and Hill Giant on another. Both spells receive entry 86. The first is card 9 and the second is card 13. On one mounted Board with the same match and viewer, focus the first row, then supply the other projection. Without further focus, the dock changes from <samp>Gray Ogre · 2/2</samp> to <samp>Hill Giant · 3/3</samp>. Returning changes it back. <code>routes/replay/+page.svelte</code> reuses the restored frame for Study and the same Board for these lines. Clear or scope the selection when entering, leaving or replacing a branch. Keep it across stops within one line. Adding the source card to a row key would still confuse different activations from the same source.</li>
+<li><strong>Name a target that is in the graveyard.</strong> At seed 23, move Gray Ogre to its owner’s graveyard, cast Zombify and select the Ogre. Its stack entry 88 contains target <samp>{entity: 9, incarnation: 1}</samp>. The same viewer’s graveyard contains card 9, Gray Ogre. The mounted rail reads <samp>→ a card no longer there</samp>. Snapshot restore reproduced the projection. Resolve the exact public graveyard target in <code>recent.ts::targetNames</code> or at the native projection if it must certify the appearance. The same label feeds the row and its accessible name. Test with Zombify and the existing True Ancestry case where a targeted Forest leaves the graveyard and comes back. A successor with the same physical card ID must never become the original target.</li>
 </ol>
-<div class="lf-codeblock" data-path="academy/ui/src/lib/board/Board.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/Board.svelte:1930-1935</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1932,7 +1930,7 @@</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1932" data-line="1930"><td class="lf-ln lf-ln-old">1932</td><td class="lf-ln lf-ln-new">1930</td><td class="lf-sign"> </td><td>  &lt;div class=&quot;rail-slot&quot; id=&quot;rail-choices&quot;&gt;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1933" data-line="1931"><td class="lf-ln lf-ln-old">1933</td><td class="lf-ln lf-ln-new">1931</td><td class="lf-sign"> </td><td>    &lt;Rail {view} stack={board.stack} {frame} {live} {line} {hint} {primaryText} {status} {whose} {thinking} {opponentChoosing} {workStarted} {interrupted} {canPassTurn} {history}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1934" data-line="1932"><td class="lf-ln lf-ln-old">1934</td><td class="lf-ln lf-ln-new">1932</td><td class="lf-sign"> </td><td>      opponentName={said} onact={act} onpassturn={passTurn} {paymentNote} onpointoffer={placed =&gt; point(placed ? [placed] : null)}</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1935"><td class="lf-ln lf-ln-old">1935</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>      onstack={onStack} {stackSources} drop={snapped?.kind === &#39;entry&#39; ? snapped.id : undefined} onpreviewname={previewName} {notices} over={finished}</td></tr>
-<tr class="lf-add lf-code-row" data-line="1933"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1933</td><td class="lf-sign">+</td><td>      onstack={onStack} {stackSources} drop={snapped?.kind === &#39;entry&#39; ? snapped.id : undefined} onpreviewname={previewName} onpreviewability={previewAbility} {notices} over={finished}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1936" data-line="1934"><td class="lf-ln lf-ln-old">1936</td><td class="lf-ln lf-ln-new">1934</td><td class="lf-sign"> </td><td>      {evidence} {moveMarks} {shownMoves} {onjump} recording={readOnly} {currentMove}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1937" data-line="1935"><td class="lf-ln lf-ln-old">1937</td><td class="lf-ln lf-ln-new">1935</td><td class="lf-sign"> </td><td>      onselectline={connection !== null ? selectHistoryLine : undefined}</td></tr>
+<div class="lf-codeblock" data-path="academy/ui/src/routes/replay/+page.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/routes/replay/+page.svelte:112-124</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="112"><td class="lf-ln lf-ln-single">112</td><td>  // Study draws the restored decision live, then the branch it played, on the same board.</td></tr>
+<tr class="lf-code-row" data-line="113"><td class="lf-ln lf-ln-single">113</td><td>  const studyFrame = $derived.by&lt;ExperienceFrame | null&gt;(() =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="114"><td class="lf-ln lf-ln-single">114</td><td>    const restored = studyStore.restored;</td></tr>
+<tr class="lf-code-row" data-line="115"><td class="lf-ln lf-ln-single">115</td><td>    if (!inStudy || !restored) return null;</td></tr>
+<tr class="lf-code-row" data-line="116"><td class="lf-ln lf-ln-single">116</td><td>    const branch = studyStore.preview?.projection ?? studyStore.branchObservation;</td></tr>
+<tr class="lf-code-row" data-line="117"><td class="lf-ln lf-ln-single">117</td><td>    return branch ? { ...restored.frame, projection: branch, offers: [], prompt: null } : restored.frame;</td></tr>
+<tr class="lf-code-row" data-line="118"><td class="lf-ln lf-ln-single">118</td><td>  });</td></tr>
+<tr class="lf-code-row" data-line="119"><td class="lf-ln lf-ln-single">119</td><td>  const lineFrame = $derived.by&lt;ExperienceFrame | null&gt;(() =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="120"><td class="lf-ln lf-ln-single">120</td><td>    const step = line?.line.steps[lineAt];</td></tr>
+<tr class="lf-code-row" data-line="121"><td class="lf-ln lf-ln-single">121</td><td>    return line &amp;&amp; step ? { ...line.base, projection: step.projection, offers: [], prompt: null } : null;</td></tr>
+<tr class="lf-code-row" data-line="122"><td class="lf-ln lf-ln-single">122</td><td>  });</td></tr>
+<tr class="lf-code-row" data-line="123"><td class="lf-ln lf-ln-single">123</td><td>  const frame = $derived(studyFrame ?? lineFrame ?? recorded);</td></tr>
+<tr class="lf-code-row" data-line="124"><td class="lf-ln lf-ln-single">124</td><td>  const studying = $derived(studyFrame !== null);</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="academy/ui/src/lib/board/Rail.svelte"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/Rail.svelte:340-346</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="340"><td class="lf-ln lf-ln-single">340</td><td>        &lt;ol&gt;</td></tr>
-<tr class="lf-code-row" data-line="341"><td class="lf-ln lf-ln-single">341</td><td>          {#each stack as item, index (item.entry.id)}</td></tr>
-<tr class="lf-code-row" data-line="342"><td class="lf-ln lf-ln-single">342</td><td>            {@const hitPlayers = item.entry.combat_damage_to_players?.map(seat =&gt; mine(seat) ? &#39;you&#39; : opponentName).join(&#39; and &#39;)}</td></tr>
-<tr class="lf-code-row" data-line="343"><td class="lf-ln lf-ln-single">343</td><td>            {@const damageHistory = hitPlayers ? `Source dealt combat damage to ${hitPlayers} this turn` : &#39;&#39;}</td></tr>
-<tr class="lf-code-row" data-line="344"><td class="lf-ln lf-ln-single">344</td><td>            {@const provenance = stackProvenance(item.entry)}</td></tr>
-<tr class="lf-code-row" data-line="345"><td class="lf-ln lf-ln-single">345</td><td>            {@const targets = targetNames(item.entry, frame, { you: &#39;You&#39;, opponent: opponentName })}</td></tr>
-<tr class="lf-code-row" data-line="346"><td class="lf-ln lf-ln-single">346</td><td>            &lt;li&gt;</td></tr>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/recent.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/recent.ts:101-110</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="101"><td class="lf-ln lf-ln-single">101</td><td>export function targetNames(entry: StackEntryView, frame: ExperienceFrame, names: { you: string; opponent: string }): string[] {</td></tr>
+<tr class="lf-code-row" data-line="102"><td class="lf-ln lf-ln-single">102</td><td>  const permanents = [...frame.projection.agent.battlefield, ...frame.projection.opponent.battlefield];</td></tr>
+<tr class="lf-code-row" data-line="103"><td class="lf-ln lf-ln-single">103</td><td>  return (entry.targets ?? []).map(target =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="104"><td class="lf-ln lf-ln-single">104</td><td>    if (target.kind === &#39;player&#39;) {</td></tr>
+<tr class="lf-code-row" data-line="105"><td class="lf-ln lf-ln-single">105</td><td>      const side = playerSide(frame.projection, target.id);</td></tr>
+<tr class="lf-code-row" data-line="106"><td class="lf-ln lf-ln-single">106</td><td>      return !side ? &#39;a player&#39; : names[side] === &#39;You&#39; ? &#39;you&#39; : names[side];</td></tr>
+<tr class="lf-code-row" data-line="107"><td class="lf-ln lf-ln-single">107</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="108"><td class="lf-ln lf-ln-single">108</td><td>    if (target.kind === &#39;stack&#39;) return frame.projection.stack_objects?.find(other =&gt; other.id === target.id)?.label ?? &#39;a spell&#39;;</td></tr>
+<tr class="lf-code-row" data-line="109"><td class="lf-ln lf-ln-single">109</td><td>    return permanents.find(permanent =&gt; permanent.id === target.id.entity)?.name ?? &#39;a card no longer there&#39;;</td></tr>
+<tr class="lf-code-row" data-line="110"><td class="lf-ln lf-ln-single">110</td><td>  });</td></tr>
 </tbody></table></div></div>
-<p>While adjusting stack projection, <code>view.ts::stackItems</code> also builds both source maps on an empty stack. A board with a full graveyard and no announced or stacked ability incurs that scan for zero lookups. Construct the index on first ability lookup if this code is touched. Both maps should remain local to one projection.</p>
-<p>I ran the affected debug Rust card, rules, scenario, conformance, schema and state-edit checks, the pinned pilot and checkpoint binding, native LLM text, Academy fixtures, protocol parity, stale Command rejection and retry, board unit tests and the public API snapshot. The two UI reproductions above used the mounted component. Release throughput and a full game through the browser were outside this review.</p>
+
+<h2>Cost and verification</h2>
+<p>Default names are built during catalog construction. Checkpoint rebinding runs on load. The browser’s source index belongs to one drawn projection and is built only on an ability lookup. Target labeling still copies both battlefield arrays for every entry, even one without targets. The graveyard fix can reuse a single lazy lookup for that position. Python caches catalog metadata per process, and the art cache serializes cold writes by printing. These findings need no policy batch change or persistent selection record.</p>
+<p>I checked affected debug Rust rules, scenario, conformance, schema and card paths, the pinned pilot and checkpoint binding, LLM text, Academy navigation fixtures and schema parity, and the public API snapshot. The browser observations used native projections in a mounted component. I used function and protocol checks for stale commands and retry. Release throughput is unmeasured here. The planned release workloads are <code>duplicate-tokens</code> and <code>collector-food</code>.</p>
 
 <h2>Separate outcomes</h2>
 <ul>
-<li><strong>Describe the actual trigger.</strong> Restoring Leveler and Volcanic Torrent still produces “delayed ability”. <code>cast_triggers</code> enqueues an inline effect and <code>trigger_description</code> treats an absent event as a timing classification. Use retained trigger provenance where available and neutral wording otherwise. Exercise a genuine delayed trigger and a modal one alongside the two cast triggers. This changes native text for Academy, LLMs and new recordings.</li>
-<li><strong>Count seen physical deck cards.</strong> With closed lists, a visible Clone copying a Beast Token or Ajani’s Pridemate contributes the copied name in <code>buildOpponentTracker</code>. Consume the viewer’s physical-card evidence at the selected stop and omit unknown backing identities.</li>
-<li><strong>Retry failed face requests.</strong> Fail the first request for Ally Token, restore the connection and inspect it again. <code>card-faces.svelte.ts::load</code> caches the transport failure as an absent face. Retain definitive misses and retry transient failures on demand after a bounded delay.</li>
-<li><strong>Identify an exact historical face when the viewer knew it.</strong> A name-only record of Beast Token cannot select one of three printings. Future records could retain an optional reference to the observed face in its catalog, with copy exceptions and face-down appearances accounted for. A hidden backing identity disclosed in a viewer export cannot be recalled. Keep older tracks on shared face fields.</li>
+<li><strong>Describe ordinary cast triggers accurately.</strong> The restored Leveler still calls its trigger a “delayed ability”. <code>cast_triggers</code> and <code>trigger_description</code> need to distinguish a genuine delayed trigger from an inline cast trigger, with Leveler, cascade and a genuine delayed effect as controls. This changes native text consumed by new recordings and LLMs.</li>
+<li><strong>Count physical cards observed in a closed deck.</strong> A Clone copying a Beast Token or Ajani’s Pridemate feeds its effective name to <code>buildOpponentTracker</code>. Read viewer-authorized physical-card evidence at the selected stop and omit unknown backing identities.</li>
+<li><strong>Recover from a failed face request.</strong> Fail the first face request for Ally Token, reconnect and inspect again. <code>card-faces.svelte.ts::load</code> retains a miss after a transient failure. Retain definitive misses and allow a bounded retry after a transport error.</li>
+<li><strong>Preserve exact historical faces when known.</strong> A recorded name alone cannot distinguish three Beast Token printings. A future optional face reference needs to identify what the viewer saw, including copies and face-down objects. Once a hidden backing identity enters a shared export, it cannot be recalled. Older records can continue showing agreed fields.</li>
 </ul>
 
 <h2>Questions</h2>
-<div data-question="q1" data-label="1. Pinned stack inspection"><p>1. When a selected stack ability survives its source, should its pin follow the ability until it resolves? I recommend showing its recorded instructions, then clearing the pin when the entry leaves. A frozen source-card preview would need an explicit historical label and viewer scope.</p><textarea></textarea></div>
-<div data-question="q2" data-label="2. Historical target labels"><p>2. Should the visible and spoken target labels use exactly the projection that draws the stack row? I recommend that contract for Play, Replay and Study. Looking the target up at the live tip loses information the player had at the selected stop.</p><textarea></textarea></div>
+<div data-question="q1" data-label="1. Object or historical name"><p>1. Should an object pin go blank when its object leaves the displayed evidence? I recommend yes. A name selected from a still-visible historical line can keep its own label.</p><textarea></textarea></div>
+<div data-question="q2" data-label="2. Changing Study lines"><p>2. Should switching lines clear the current pin? I recommend clearing it while keeping the dock open. Remembering a pin per branch would require tracking branch lifetimes for a convenience the board does not otherwise offer.</p><textarea></textarea></div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-612"},"directory":"/Users/jack/src/manabot.mtg-612-derive-unnamed-token","base":"4433cd324","head":"5a18bc570","path":"scratch/concept-review.html","build_id":"5e7c49f13a9fb246","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-612"},"directory":"/Users/jack/src/manabot.mtg-612-derive-unnamed-token","base":"4433cd324","head":"789d4b732","path":"scratch/concept-review.html","build_id":"addef7c53e0ef799","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
