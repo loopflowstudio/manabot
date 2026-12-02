@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01. Passes 1–19 are built. Release acceptance and PR CI follow.
+Status 2026-12-01. Passes 1–19 are built; Pass 20 is next. Release acceptance and PR CI follow.
 Choices are marked **[review]**.
 
 ## Done when
@@ -206,6 +206,29 @@ Choices are marked **[review]**.
   execution from 0.297 to 0.187 wall s (0.354 to 0.248 CPU-s).
   [Warm execution samples](../docs/benchmarks/engine-rebuild.md#warm-card-verification-with-junit-proof)
 
+### Pass 20 — Next (sixteenth concept review, `dc8dda81e`)
+Both are `Fix here`; one batch in `scripts/verify_plan.py`, `scripts/card_tests.py`,
+`tests/infra/test_verify_plan.py`, and the CI JUnit guard.
+1. **Shared observation membership owns its sources (1a).** One definition of the
+   shared observation source modules drives both the route (`verify_plan.py:248`)
+   and the `OBSERVATION` engine filter (`:123`). Add `agent/continuation.rs` and
+   `agent/shared_effects.rs`; today they fall through to the representative plan,
+   and with a LEA edit only `h_l:lea` runs. Run `observability` in the same batch
+   as any set checks. For effect and vocabulary edits, add the documented Python
+   effect-token/admission checks after the dev extension build. Tests: projection-only
+   edit and projection+LEA edit select `observability`; pure set, vector and binding
+   edits stay narrow. Review's disposable-workspace probe: broken continuation
+   projection earned a receipt both ways; adding the witness made nextest fail
+   `observability::runtime_projection`.
+2. **Exact exhaustive witness (2a).** Where `observability` is required, also require
+   `observability::every_effect_variant_reaches_the_learning_tokens` by exact name
+   (`managym/cards/tests/cards/README.md:110`) in the local and CI report checks;
+   ordinary set tests keep the module rule. Review fixture: the witness ignored, then
+   removed, still got a receipt because another observability case passed. Fixture
+   must fail for removed, filtered or ignored witness and pass when restored.
+- Teaches: whether verifier routing has converged. Further routing gaps that are not
+  broken promised behavior go to Deferred, not new passes.
+
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
   `status`/`seed`/`register`, Loopflow `install`, `managym/target/.loopflow-seed`,
@@ -230,7 +253,7 @@ reserve, remove disposable worktrees at once. Don't change the sccache cap, rent
 machines, or modify `mini-heart`.
 
 ## Deferred findings
-- **Release check** after Pass 19: acceptance commands above, then CI on PR #696.
+- **Release check** after Pass 20: acceptance commands above, then CI on PR #696.
 - **Split 2 `managym-agent`** (own stacked Task after Pass 3 is measured): extract
   upper `agent/` (`env`, `vector_env`, `rollout_pool`, `heuristic`,
   `observation_{encoder,layout,json,rows,limits,extents}`, `effect_execution`, ~21k

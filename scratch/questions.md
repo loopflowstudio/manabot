@@ -156,3 +156,8 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     directly runnable `ci` commands in the plan preview. Install nextest in
     Python Unit, which already owns the verifier fixture. Missing nextest
     fails the fixture in GitHub Actions and skips it on local machines.
+
+40. **Sixteenth concept review** (`dc8dda81e`): continuation and shared-effect
+    producers join the shared observation route with one membership list (1a, not the
+    whole card batch); a required observability check proves the exact exhaustive
+    effect test passed (2a, not any module pass). LOO-1142 stays deferred. Pass 20.
