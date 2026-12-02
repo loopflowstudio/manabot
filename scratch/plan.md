@@ -1,10 +1,12 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Passes 1–14 are built on `origin/main` `8a44f87b9`. Pass 13 preserved
-exact stack operands and resolving-ability programs. Pass 14 closes the
-remaining spell ancestry gap from review `440caf0ff`. The capture contract
-(Q1a/1b, including the Omen profile) and the preparation budget for the
-fresh default (Q2a/2b) go to ship review.
+Status: Passes 1–14 are built on `origin/main` `8a44f87b9`. Review
+`242af9d07` (at `c7f5aa9bc`) found one remaining in-scope recovery defect:
+spell program headers are not bound to the stack object that supplies their
+source. Pass 15 fixes it and isolates the MLX bfloat16 readout gap. The
+capture contract (Q1a/1b, including the Omen profile and the omitted
+resolution-root link) and the preparation budget for the fresh default
+(Q2a/2b) go to ship review.
 
 ## Docs
 
@@ -277,6 +279,29 @@ to flipping the fresh default in this PR at ship-review.
 
 13. **Exact stack operands through resolution** (`75c7ea506`).
 14. **Suspended spell resolution inherits its exact stack program** (`7e5567010`; contract fixture correction `da0647c2e`).
+15. **Spell headers bind their own stack object (next)** (review `242af9d07`).
+    Today `stack_associations` (`managym/src/agent/continuation.rs`) and the
+    packed header join match spell headers by kind, definition, ability and
+    mode, so two copies of one printing can exchange headers. Reproduced:
+    two Opts paused at scry with header links exchanged prepare ancestry
+    `1 → 2 → 3 → 4` instead of `0 → 2 → 3 → 4`; two Lightning Bolts with
+    exchanged headers swap their text targets between Llanowar Elves and
+    Gray Ogre while the public stack rows keep the original choices.
+    - Apply the existing identity check to spell headers: viewer admission
+      compares the header's `stack_object_id` with the spell's
+      `SpellData.object_id` / source; packed preparation and archive reopen
+      compare the header's source object-row join with the stack row's.
+      Text recovery uses the same native admission. No new field.
+      Do not assign programs by position (rejects valid reorders).
+    - Tests: consistent packed reorder still accepted (`0 → 2 → 3 → 4`);
+      swapped headers of two equal printings rejected on viewer, packed
+      reopen and text paths, with distinct targets on the text path.
+    - Isolate the MLX bfloat16 `ObjectEncoder` readout gap (Fabled Passage
+      row 0.01101 vs atol 0.01; empty stack, float32 passes): run the same
+      gate at `origin/main` and with `explicit_joins=False` to tell a
+      pre-existing precision margin from a join-path change. Report the
+      result; do not change tolerance or backend precision in this pass.
+    Teaches: whether recovery is complete short of the Q1a provenance field.
 
 ### Verification so far (detail in the pass commits)
 
@@ -457,23 +482,24 @@ is `managym/src/flow/resolution.rs::catalog_join_misses`.
 
 ## Deferred findings
 
-- **Ship-review questions** (review `440caf0ff`, replacing `253193dac`).
-  Q1: 1a exact captures carry two native promises, per row through packing,
-  gathering and recovery: a complete stack association (deleting the Omen's
-  only header join today reopens with slice 0) and an authoritative spell
-  profile (removing the Omen's `spell_profile` from the viewer sidecar, or
-  zeroing it in a freshly encoded packed archive, today reads slice 4, the
-  front spell, instead of 1378, and both readers accept it). Historical and
-  plain viewer imports keep their documented fallback; width alone cannot
-  make the promise. Vs 1b keep the fallback for every capture. The reviews
-  recommend 1a; it adds published fields, so it waits for ship review (Q33,
-  Q36). The other published fields (`ContinuationFrame.stack_object_id`,
-  `ClauseTarget.stack_object_id`, `retained_programs`, `program_role`,
-  `asks`, `resolution_ability`, `effect_execution_stack_targets`) and their
-  packed fields are part of the same commitment. Q2: 2a rerun the TLA
-  preparation control on the merge revision before flipping the fresh
-  default (pass 10: Torch −3.2%, MLX +6.8% against <5%, Torch forward +4.4%,
-  MLX forward inconclusive) vs 2b enable with the cost documented.
+- **Ship-review questions** (review `242af9d07`, replacing `440caf0ff`).
+  Q1: 1a native exact captures promise, per row through packing, gathering
+  and recovery, a complete stack association including each live spell's
+  resolution edge (omitting the root link today prepares `2 → 3 → 4`
+  silently; deleting the Omen's only header join reopens with slice 0) and
+  an authoritative stack spell profile (zeroing the Omen's `spell_profile`
+  reads slice 4, the front spell, instead of 1378). Historical and plain
+  viewer imports keep their documented fallback; width alone cannot choose
+  the contract and the profile must not derive from display names. Vs 1b
+  keep the fallback for every capture. Reviews recommend 1a; it adds a
+  published field (Q33, Q36). The other published fields
+  (`ContinuationFrame.stack_object_id`, `ClauseTarget.stack_object_id`,
+  `retained_programs`, `program_role`, `asks`, `resolution_ability`,
+  `effect_execution_stack_targets`) and their packed fields are part of the
+  same commitment. Q2: 2a rerun the TLA preparation control on the merge
+  revision before flipping the fresh default (pass 10: Torch −3.2%, MLX
+  +6.8% against <5%, Torch forward +4.4%, MLX forward inconclusive; taken
+  before passes 13–14) vs 2b enable with the cost documented.
 
 - **Kind-8 remembered relation rows also carry `ordinal`.** Review
   `0cad647cc` found clause targets referenced by number (pass 10 joins them)
