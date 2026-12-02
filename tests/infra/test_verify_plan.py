@@ -78,9 +78,7 @@ def test_slot_admission_selects_rust_slot_and_python_snapshot_checks(
 @pytest.mark.parametrize(
     "path",
     (
-        "managym/Cargo.lock",
         "uv.lock",
-        "managym/state/src/player.rs",
         "unmapped.rs",
         "tests/env/test_removed.py",
     ),
@@ -97,11 +95,8 @@ def test_shared_or_unmapped_changes_widen_the_plan(tmp_path: Path, path: str) ->
 @pytest.mark.parametrize(
     ("path", "builds_extension"),
     (
-        ("managym/Cargo.lock", True),
-        ("managym/state/Cargo.toml", True),
         ("managym/pyproject.toml", True),
         ("pyproject.toml", True),
-        ("managym/state/src/player.rs", True),
         ("managym/tests/rules/payment.rs", False),
         ("manabot/env/observation.py", True),
     ),
@@ -126,6 +121,12 @@ OBSERVABILITY_TARGET = "managym/cards/tests/observability.rs"
 OBSERVABILITY_TEST = "managym/cards/tests/cards/observability.rs"
 SHARED_CARD_SOURCE = "managym/cards/shared/src/lib.rs"
 TEST_SUPPORT_SOURCE = "managym/tests/support/cards.rs"
+RULES_SOURCE = "managym/src/flow/decision.rs"
+ALL_CARD_SELECTIONS = (
+    card_tests.CardTestSelection("catalog", ("definitions", "scryfall"), whole=True),
+    card_tests.CardTestSelection("h_l", ("ice", "lea"), whole=True),
+    card_tests.CardTestSelection("observability", ("observability",), whole=True),
+)
 
 
 def write_source(root: Path, path: str, text: str) -> None:
@@ -281,13 +282,7 @@ def test_shared_card_changes_require_all_active_roots(
     card_checkout: Path, path: str
 ) -> None:
     plan = verify_plan.build_plan(card_checkout, (path,))
-    assert selected_cards(plan).selections == (
-        card_tests.CardTestSelection(
-            "catalog", ("definitions", "scryfall"), whole=True
-        ),
-        card_tests.CardTestSelection("h_l", ("ice", "lea"), whole=True),
-        card_tests.CardTestSelection("observability", ("observability",), whole=True),
-    )
+    assert selected_cards(plan).selections == ALL_CARD_SELECTIONS
     if path.startswith("managym/tests/support/"):
         assert set(plan.rust) == {selected_cards(plan), *verify_plan.BROAD_RUST}
         assert set(plan.python) == set(verify_plan.BROAD_PYTHON)
@@ -296,7 +291,9 @@ def test_shared_card_changes_require_all_active_roots(
 @pytest.mark.skipif(
     which("cargo-nextest") is None, reason="cargo-nextest is unavailable"
 )
-@pytest.mark.parametrize("source", (SHARED_CARD_SOURCE, TEST_SUPPORT_SOURCE))
+@pytest.mark.parametrize(
+    "source", (SHARED_CARD_SOURCE, TEST_SUPPORT_SOURCE, RULES_SOURCE)
+)
 def test_shared_regression_fails_the_card_behavior_without_a_receipt(
     card_checkout: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -308,31 +305,40 @@ def test_shared_regression_fails_the_card_behavior_without_a_receipt(
     monkeypatch.setenv("CARGO_TARGET_DIR", str(root / "managym/target"))
     write_source(root, "managym/.gitignore", "target/\n")
     write_source(root, NEXTEST_CONFIG, '[profile.ci.junit]\npath = "junit.xml"\n')
-    if source == TEST_SUPPORT_SOURCE:
+    if source != SHARED_CARD_SOURCE:
         manifest = root / "managym/Cargo.toml"
         manifest.write_text(
             manifest.read_text()
             + '\n[package]\nname = "managym"\nversion = "0.1.0"\nedition = "2021"\n'
         )
-        write_source(root, "managym/src/lib.rs", "")
+        if source == TEST_SUPPORT_SOURCE:
+            write_source(root, "managym/src/lib.rs", "")
+            write_source(
+                root,
+                "managym/tests/support/Cargo.toml",
+                '[package]\nname = "managym-test-support"\nversion = "0.1.0"\nedition = "2021"\n'
+                '[lib]\npath = "cards.rs"\n',
+            )
+            dependency = 'managym-test-support = { path = "../tests/support" }'
+            value = "managym_test_support::value()"
+        else:
+            write_source(
+                root,
+                "managym/src/lib.rs",
+                '#[path = "flow/decision.rs"]\npub mod decision;\n',
+            )
+            dependency = 'managym = { path = ".." }'
+            value = "managym::decision::value()"
         write_source(root, "managym/tests/rules_tests.rs", "#[test]\nfn rules() {}\n")
-        write_source(
-            root,
-            "managym/tests/support/Cargo.toml",
-            '[package]\nname = "managym-test-support"\nversion = "0.1.0"\nedition = "2021"\n'
-            '[lib]\npath = "cards.rs"\n',
-        )
         manifest = root / CARD_MANIFEST
         manifest.write_text(
-            manifest.read_text()
-            + '\n[dev-dependencies]\nmanagym-test-support = { path = "../tests/support" }\n'
+            manifest.read_text() + f"\n[dev-dependencies]\n{dependency}\n"
         )
         # The tiny workspace has one rules target and no Python extension.
         monkeypatch.setattr(
             verify_plan, "BROAD_RUST", (verify_plan.rust_binary("rules_tests"),)
         )
         monkeypatch.setattr(verify_plan, "BROAD_PYTHON", ())
-        value = "managym_test_support::value()"
     else:
         lib = root / "managym/cards/src/lib.rs"
         lib.write_text(
@@ -340,9 +346,10 @@ def test_shared_regression_fails_the_card_behavior_without_a_receipt(
         )
         value = "managym_cards::shared::value()"
     write_source(root, source, "pub fn value() -> i32 { 3 }\n")
+    failing_set = "ice" if source == RULES_SOURCE else "lea"
     write_source(
         root,
-        CARD_TEST,
+        f"managym/cards/tests/cards/{failing_set}.rs",
         f"#[test]\nfn shared_value() {{ assert_eq!({value}, 3); }}\n",
     )
     subprocess.run(
@@ -352,12 +359,16 @@ def test_shared_regression_fails_the_card_behavior_without_a_receipt(
     commit(root)
 
     shared.write_text("pub fn value() -> i32 { 4 }\n")
-    assert verify_plan.changed_paths(root, "HEAD") == (source,)
+    changed = (source,)
+    if source == RULES_SOURCE:
+        write_source(root, CARD_SOURCE, "// LEA card edit\n")
+        changed = (CARD_SOURCE, source)
+    assert verify_plan.changed_paths(root, "HEAD") == changed
     receipt = root / ".cache/verify-plan.json"
     with pytest.raises(subprocess.CalledProcessError):
         verify_plan.run(root, "HEAD")
     assert any(
-        "FAIL" in line and "lea::shared_value" in line
+        "FAIL" in line and f"{failing_set}::shared_value" in line
         for line in capfd.readouterr().err.splitlines()
     )
     assert not receipt.exists()
@@ -365,8 +376,8 @@ def test_shared_regression_fails_the_card_behavior_without_a_receipt(
     shared.write_text("pub fn value() -> i32 { 3 } // restored\n")
     verify_plan.run(root, "HEAD")
     result = json.loads(receipt.read_text())
-    assert result["plan"]["changed"] == [source]
-    assert len(result["commands"]) == (3 if source == TEST_SUPPORT_SOURCE else 2)
+    assert result["plan"]["changed"] == list(changed)
+    assert len(result["commands"]) == (2 if source == SHARED_CARD_SOURCE else 3)
 
 
 def test_plan_preview_shows_commands_and_rust_requirements(
@@ -498,23 +509,36 @@ def test_behavior_file_without_a_set_registration_fails(card_checkout: Path) -> 
         verify_plan.build_plan(card_checkout, (path,))
 
 
-def test_state_and_card_edits_include_card_and_shared_checks() -> None:
-    state = "managym/state/src/player.rs"
-    plan = verify_plan.build_plan(
-        Path(verify_plan.__file__).resolve().parents[1], (CARD_SOURCE, state)
-    )
+@pytest.mark.parametrize(
+    "paths",
+    (
+        (RULES_SOURCE,),
+        (CARD_SOURCE, RULES_SOURCE),
+        (CARD_SOURCE, "managym/state/src/player.rs"),
+        ("managym/state/Cargo.toml",),
+        ("managym/src/Cargo.toml",),
+        ("managym/Cargo.lock",),
+    ),
+)
+def test_rules_inputs_include_all_card_targets_and_shared_checks(
+    card_checkout: Path, paths: tuple[str, ...]
+) -> None:
+    plan = verify_plan.build_plan(card_checkout, paths)
 
-    assert plan.wider == (state,)
-    assert {
-        check.target for check in plan.rust if isinstance(check, verify_plan.RustCheck)
-    } >= {
-        ("--test", "rules_tests"),
-        ("--test", "conformance_tests"),
+    assert plan.wider == (paths[-1],)
+    assert selected_cards(plan).selections == ALL_CARD_SELECTIONS
+    assert set(plan.rust) == {selected_cards(plan), *verify_plan.BROAD_RUST}
+    assert set(plan.python) == set(verify_plan.BROAD_PYTHON)
+
+
+def test_binding_edit_selects_only_snapshot_checks(card_checkout: Path) -> None:
+    plan = verify_plan.build_plan(card_checkout, ("managym/src/python/bindings.rs",))
+
+    assert plan.wider == plan.rust == ()
+    assert set(plan.python) == {
+        verify_plan.VECTOR_SNAPSHOTS,
+        "tests/env/test_game_snapshot.py",
     }
-    assert selected_cards(plan).selections == (
-        card_tests.CardTestSelection("h_l", ("lea",)),
-    )
-    assert plan.extension_command() is not None
 
 
 @pytest.mark.parametrize("name", ("reprints.tsv", "boosters.tsv"))
@@ -631,14 +655,14 @@ def test_mixed_plan_checks_rust_before_building_the_extension(
 )
 @pytest.mark.parametrize("missing_slot", (False, True))
 def test_required_rust_tests_are_checked_in_the_selected_inventory(
-    tmp_path: Path,
+    card_checkout: Path,
     monkeypatch: pytest.MonkeyPatch,
     paths: tuple[str, ...],
     missing_slot: bool,
 ) -> None:
     (slots,) = (
         check
-        for check in verify_plan.build_plan(tmp_path, paths).rust
+        for check in verify_plan.build_plan(card_checkout, paths).rust
         if isinstance(check, verify_plan.RustCheck)
         and check.package == "managym-engine"
     )
@@ -677,10 +701,10 @@ def test_required_rust_tests_are_checked_in_the_selected_inventory(
     monkeypatch.setattr(subprocess, "run", run_tests)
     if missing_slot:
         with pytest.raises(ValueError, match=f"Missing exact Rust tests.*{missing}"):
-            verify_plan.execute_plan(tmp_path, plan, {})
+            verify_plan.execute_plan(card_checkout, plan, {})
         assert commands == [slots.command("list")]
     else:
-        verify_plan.execute_plan(tmp_path, plan, {})
+        verify_plan.execute_plan(card_checkout, plan, {})
         assert commands == [slots.command("list"), slots.command()]
 
 

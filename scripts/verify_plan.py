@@ -185,6 +185,25 @@ def card_check(
     return CardCheck(selections) if selections else None
 
 
+def is_rules_input(path: str) -> bool:
+    return (
+        path in {"managym/src/Cargo.toml", "managym/Cargo.lock"}
+        or path.startswith("managym/state/")
+        or (
+            path.startswith("managym/src/")
+            and path.endswith(".rs")
+            and path != "managym/src/extension.rs"
+            and not path.startswith(
+                (
+                    "managym/src/python/",
+                    "managym/src/policy_input/",
+                    "managym/src/agent/",
+                )
+            )
+        )
+    )
+
+
 def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     rust: set[RustCheck | CardCheck] = set()
     python: set[str] = set()
@@ -193,7 +212,9 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     wider = []
     card_sources: dict[str, Path] = {}
     all_card_targets = any(
-        path in CARD_TEST_CONFIG or path.startswith("managym/tests/support/")
+        path in CARD_TEST_CONFIG
+        or path.startswith("managym/tests/support/")
+        or is_rules_input(path)
         for path in changed
     )
     if (root / card_tests.CARD_ROOT / "Cargo.toml").is_file() and (

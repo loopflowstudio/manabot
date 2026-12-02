@@ -152,9 +152,11 @@ unstaged and non-ignored untracked files.
 
 Card set files and their behavior tests select the module in the owning card
 test target. A test-root, set registration or bucket manifest edit selects the
-owning binary. Shared card code, token code, the `managym/tests/support/`
-crate and shared Cargo or nextest configuration select all card test targets.
-Test-support edits also select the representative rules and cross-layer checks.
+owning binary. Engine rules, game state, shared card code, token code, the
+`managym/tests/support/` crate and shared Cargo or nextest configuration
+select all card test targets. Rules, state and test-support edits also select
+the representative rules and cross-layer checks. Binding, policy input and
+agent edits follow their own routes.
 Edits to printing data
 (`reprints.tsv` and `boosters.tsv`) select the catalog target. The catalog guard
 and verifier resolve each target through Cargo and require it to mount the
