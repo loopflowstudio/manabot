@@ -9,9 +9,9 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–3 are committed. The post-implementation concept review
+Passes 1–4 are committed. The post-implementation concept review
 (`scratch/concept-review.page.html`, ab262d9a5, against origin/main `ea3c1fffa`)
-found seven `Fix here` gaps in the run record. Pass 4 remains.
+found seven `Fix here` gaps in the run record. Passes 3 and 4 close them.
 Realign (2026-12-01) corrected the stabilizer evidence in `docs/learning.md`
 and `docs/observation-and-model.md` to the interim receipt.
 
@@ -185,17 +185,12 @@ a genuinely changed backend still conflicts. Implement checks
 - **Pass 2 complete in `208e60ac7`.** Run records and exact inputs after root admission; targeted tests and local `etude train` resume passed.
 - **Pass 3 complete in `736a319c1`.** One projection for full attempt settings and rewards, implicit and declared clocks, snapshot requirements, and the continued parent's save. Nine targeted tests passed, including the MLX root refusal. Local `etude train` reached update 1 and resumed to 2 with the same `config.json`. The public API snapshot matched.
 
-### Pass 4 — exact input identity and fresh_iteration parity (next)
+- **Pass 4 complete in `55b8ed578`.** The exact raw and EMA policy bytes fetch from verified Etude run keys when available, with checksum companions otherwise. Restaging preserves learner identity. A real fresh deck-belief iteration ingested games, took one optimizer step, and published its fitted checkpoint.
 
-1. Policy durable locator (Etude input artifact ref, else companion);
-   `learner_digest` over byte identities, not worker paths. Tests: milestone
-   with raw+EMA fetches the admitted checksum; one policy staged under two
-   filenames has one identity.
-2. `fresh_iteration` shares the optional trainer setup and fitted-output
-   publication with `self_play`, so a configured `deck_belief` actually
-   constructs its trainer (review repro: non-null config, zero constructor
-   calls). Bounded test reaches construction and the update hook.
-- Then the acceptance command below; full suite in CI.
+Seventeen targeted cases passed across run records, resume, kickstart and deck
+belief. The same-size wrong-checksum fallback and the Etude Elemental recipe
+smoke passed in a two-test follow-up. The public API snapshot matched. The
+broader acceptance command remains for CI.
 
 ```bash
 uv run python scripts/public_api.py check && \

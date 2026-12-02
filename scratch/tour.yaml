@@ -1,25 +1,25 @@
-at: 736a319c163dd15ab17423862e90e1db9bd4867e
+at: 55b8ed578c9db37952e4e424819538c5044e1875
 first:
   - path: docs/training.md
-    why: Run record contract and continuation behavior
-  - path: manabot/training/state/run_record.py
-    why: Shared settings, attempt history, inputs, and parent saves
-  - path: manabot/training/loops/self_play.py
-    why: Clock setup and record writes after collector admission
-  - path: manabot/training/state/continuation.py
-    why: Exact restored folder and historical observation settings
+    why: Run record contract and exact input retrieval
   - path: manabot/infra/config.py
     why: Explicit model fields and legacy checkpoint defaults
   - path: manabot/model/architecture.py
-    why: Historical projection used by existing architecture receipts
+    why: Historical projection preserves architecture receipts
   - path: manabot/training/learning.py
     why: Default z-loss and serialized learning settings
+  - path: manabot/training/state/run_record.py
+    why: Resolved settings, attempt history, and verified input locators
+  - path: manabot/training/loops/self_play.py
+    why: Run admission and shared policy and belief publication
+  - path: manabot/training/state/continuation.py
+    why: Restored save folder and historical observation settings
   - path: manabot/training/rollout/collection.py
-    why: Native roster and run record share one digest
+    why: Collector and run record share a deck digest
   - path: tests/training/test_self_play_loop.py
-    why: Implicit clocks, changed settings, snapshots, and continued children
+    why: Resume, exact policy retrieval, and fresh belief training
   - path: tests/training/test_mlx_continuation.py
-    why: Failed root replay preserves the previous records
+    why: Failed root replay preserves previous records
   - path: tests/model/test_attention_stabilization.py
     why: New default and historical identity checks
 hide: []
