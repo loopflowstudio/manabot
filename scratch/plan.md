@@ -46,15 +46,11 @@ Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin 
 
 Settled earlier: run-level heuristic evidence, recipe-owned version, shared-match recovery (Pass 5 `3eb8b9049`); source-tournament label and worker/report split (Pass 6 `209d2efee`).
 
-1. **Arena identity stops before the code that plays games** (Fix here, Pass 7). `trophy_environment()` (`manabot/eval/tla_trophy_deals.py:90-103`) hashes the worker, `pairing.py`, `batch_play.py`, `tla_trophy_pools.py`. An offline probe showed a vector-arena source change keeps the same environment and match key, so new games can mix with old ones. Fix: one shared arena fingerprint for fresh trophy scoring covering the worker, `manabot/eval/vector.py` and the scoring path it reaches, plus native rules/content identity (reuse existing source/runtime identity machinery); computed once per declaration; scheduling and report modules stay out. Keep `experiments/tla_trophies.py`'s fixed historical `ENVIRONMENT_FILES` digest for frozen scoring. Extend `tests/eval/test_tla_control.py:288-303` to edit vector/rules source bytes and assert a new environment with an unchanged match key; preserve equal-time/equal-update pooling inside one environment. Passed over: whole-revision hash (report edits would split identical scoring).
-2. **Colliding tournament names silently drop a source** (Fix here, Pass 7). Etude 0.5.1 keeps only the first included source when two selected experiments share a tournament name. In `control_report()` (`manabot/eval/tla_control.py:274-309`), detect names shared across selected experiments and name the dropped sources as explicit omissions in the heuristic chart title (keep other context and all pinned head-to-heads). Add a fixture with two *selected* experiments reusing a tournament name. Passed over: requiring unique archive names.
+1. **Arena identity stopped before the code that plays games** (settled in `b99dd6c46`). Fresh trophy scoring binds the vector arena, its scoring sources, native rules and the loaded card catalog. Report edits preserve the environment. `experiments/tla_trophies.py` retains its frozen digest.
+2. **Colliding tournament names silently dropped a source** (settled in `b99dd6c46`). Etude 0.5.1 resolves included tournaments by name. `control_report()` keeps the first declared source and names the omitted experiment and tournament in the chart title. Both controls keep their pinned head-to-heads.
 3. **Archived trial precision** — done in this realign: dated correction in `manabot/recipes/tla_trophy.md` (archived report says bf16; declaration `68810557954e` scores `float32`).
 4. **PR #697 copy** (Fix at publish) — describe the one-epoch `tla-v3` recipe, retained `tla-v2` comparison, pending direct score and full-run guards; link archived declaration `68810557954e` and dated capacity report `e699c4fc8`, plus the precision correction; the two-epoch template and synthetic report checks verify workflow only; keep the brief's completed `l4_depth_stabilizers` figures attributed to the brief (PR #691 shows the interim result).
 5. **Exact learner-line selection in Etude** and **MTG-629 saved defaults** — Deferred.
-
-## Next pass (7)
-
-Findings 1 and 2 together. Delivers: a trophy environment that changes when the arena or rules change and stays fixed for report edits; heuristic charts that name sources dropped by tournament-name collisions. Teaches whether existing runtime identity machinery covers native rules without a new mechanism. Record the new evaluator source digest; scored trials extend from their recorded revision.
 
 ## Source of truth
 
@@ -80,7 +76,7 @@ Read these before implementing Pass 1 so code, template docstring, and tests mat
 
 ## Publish
 
-Replace PR #697's placeholder title and body (finding 3). Suggested title is “Promote stabilized w384l8 to the standing TLA trophy recipe.” Review order is in `scratch/tour.yaml`.
+Replace PR #697's placeholder title and body (finding 4). Suggested title is “Promote stabilized w384l8 to the standing TLA trophy recipe.” Review order is in `scratch/tour.yaml`.
 
 ## Acceptance
 
@@ -132,6 +128,12 @@ Results at `209d2efee`:
 - The synthetic report draws `screen-ep2@40901`, `@40902`, and `@40903` from the selected source tournament. A same-name tournament from an unselected experiment stays out of the chart. Equal updates and equal time seat the frozen `@40901` and `@40902` pins.
 - Report-module edits keep the environment identity stable. Worker and pool-helper edits change it. The move gives new evaluations a source digest of `42b4a80e87632d6d8d079c05a0c6e93a31c523373241b16e9eaa5ed80e8eba6e`. Extend scored trials from their recorded revision.
 - A one-update CPU training run used a temporary Etude store. `etude check --source` resolved 32 matches, then `etude smoke --step eval --step report` loaded `manabot.eval.tla_trophy_deals:play_batch`, completed all 32 heuristic matches, and built the report.
+
+Results at `b99dd6c46`:
+
+- 32 TLA comparison tests, 12 historical trophy declaration tests, and two package boundary tests passed. Ruff lint and format checks passed. The collision fixture keeps the first source's heuristic curve, names the omitted source, and retains both controls in equal-update and equal-time scheduling.
+- Editing vector, scoring or native rules bytes changes the environment and preserves the match key. The checkout and its extracted source archive give the same fingerprint. Fresh scoring uses source digest `78da89e9cf512526f699545a2ee695c71c96de5680ade258884778447e095151` and environment identity `175e83aed4b1666291b5001e6a0b168b218b166068e388a37baafa9ad3b357d0` with this catalog and corpus. Extend scored trials from their recorded revision.
+- The local one-update CPU smoke resolved 32 held-out matches. Etude completed all 32 matches in 106 seconds and rendered the report. Full acceptance suites are deferred to CI.
 
 ## Done when
 
