@@ -1,7 +1,7 @@
-at: 1bdee5612faf11f798b766f47064c2881e5defdd
+at: 4f089ac30316c6e635cfcae61db7e3d841700b00
 first:
   - path: docs/development.md
-    why: Worktree setup, scoped verification and workspace-local commands
+    why: Worktree setup, scoped verification and CI report downloads
   - path: managym/cards/tests/cards/README.md
     why: Card test ownership and the required exhaustive effect witness
   - path: managym/README.md
@@ -13,7 +13,7 @@ first:
   - path: .lf/wave/infra/MEMORY.md
     why: Laptop capacity, mini prerequisites and rental pricing
   - path: scripts/verify_plan.py
-    why: One configured report path for both Rust runners
+    why: Shared nextest execution and CI report publication
   - path: managym/.config/nextest.toml
     why: Shared nextest policy and relative JUnit path
   - path: managym/Cargo.toml
@@ -21,13 +21,13 @@ first:
   - path: managym/src/Cargo.toml
     why: Engine benchmark feature and fixture dependency
   - path: .github/workflows/ci.yml
-    why: Full suite shares its published report with both consumers
+    why: Suite and allocation uploads with suite-only card ownership
   - path: scripts/card_tests.py
     why: Shared Cargo metadata, nextest commands and card witnesses
   - path: scripts/bench_card_rebuild.py
     why: Compare seeded and cold targets on the same edit
   - path: tests/infra/test_verify_plan.py
-    why: Filtered replay failure and fresh reports in both runners
+    why: Replay and allocation failures preserve fresh JUnit reports
   - path: tests/infra/test_bench_card_rebuild.py
     why: Pair the same edit and reject incompatible Cargo targets
   - path: .github/ci/select-tests.sh

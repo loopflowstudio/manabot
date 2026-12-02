@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–28 are built; Pass 29 is next. Local acceptance and PR #696 results
+Status 2026-12-02. Passes 1–29 are built. Local acceptance and PR #696 results
 are recorded below. The released hook check stays with LOO-1142.
 Choices are marked **[review]**.
 
@@ -164,27 +164,31 @@ Choices are marked **[review]**.
   supplied no complete job timing with this step layout.
   [Run 46845060963](https://github.com/loopflowstudio/manabot/actions/runs/46845060963/job/143335408659)
 
-### Pass 29 — Next: keep the allocation check's JUnit in CI
+### Pass 29 — Done
 
-Review 25 (`scratch/concept-review.html`, at `cecbf1d78`) found one mismatch:
-`.github/workflows/ci.yml:96-97` runs `verify_plan.py allocation-check` through
-`execute_rust_check` without the CI output path, so the runner deletes its fresh
-JUnit when the command exits; only `rust-suite` publishes and uploads
-(`ci.yml:105-113`). The reviewer's disposable fixture (nextest 0.9.138, renamed
-`reports/rust-checks.xml`) showed exit 100 with no retained report at HEAD, and
-with report retention enabled a failing report and a distinct passing report.
-
-- Give the allocation step an `id` and pass the same step-output publication
-  the suite uses; upload its path as a separate artifact (e.g.
-  `rust-allocation-junit`) with `if: always() && steps.<id>.outputs.junit != ''`
-  and a present file. **[review]** Choice 1a taken; passed over 1b (one artifact
-  with distinct filenames), which would change the suite artifact's layout read
-  by the card-ownership step.
-- Extend the workflow fixture test: a failed named allocation test leaves its
-  JUnit published; the repaired run publishes a different report; the suite
-  artifact and `card_tests.py` consumer are unchanged.
-- Teaches: whether the extra upload keeps Ubuntu `Rust Tests` under 480 s (last
-  complete run 467 s at `1bdee5612`; record the next PR job's time).
+- `4f089ac30` applies review 25 choice 1a **[review]**. The allocation step
+  uses the shared Rust JUnit publisher and uploads `rust-allocation-junit`
+  when its step output names a report that exists. Card ownership still reads
+  the suite output. Before the fix, the workflow fixture's named allocation
+  failure exited 100 without publishing a path. After the fix, the failure
+  published the configured `reports/rust-checks.xml` with a failure entry.
+  The repair published the exact passing witness in a different fresh store.
+- Four focused pytest cases passed in 9.38 wall s (8.71 CPU-s, one-minute load
+  4.02 to 5.91), including the full-suite report and its ownership consumer.
+  Ruff and Actionlint passed. The repository allocation check published its
+  named pass in 0.23 wall s (0.21 CPU-s, load 5.81 at both boundaries).
+- PR #696's Ubuntu Rust Tests passed in **630 s**, 150 s over the 480 s budget.
+  The full suite took 497 s, allocation 102 s, footprint 0 s, card ownership
+  1 s, suite upload 1 s and allocation upload 2 s. Both downloads contained
+  one root `junit.xml`. The suite reported 2,703 passes including 20 semantic
+  conformance cases, and the allocation artifact contained the one named pass.
+  [Run 46848134049](https://github.com/loopflowstudio/manabot/actions/runs/46848134049/job/143345888796)
+- The PR merge ref's main parent advanced from `8a44f87b9` to `4433cd324`, and the cache
+  went from an exact hit to a restore-key hit. The full suite ran 60 more
+  tests. Cargo's full-suite build took 296 s, up from 225 s, and nextest's test
+  execution took 198 s, up from 137 s. The job exceeded budget before either
+  upload. This run measures the current gate and does not isolate the effect
+  of the publication change on total runtime. Ubuntu Python Unit passed.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
@@ -255,6 +259,8 @@ machines, or modify `mini-heart`.
 - **LOO-1142** (reviews 3–18 and 24, File Task) owns nested target discovery, a multi-workspace `status` schema and
   target overrides, including seeding a configured alternate `target-dir` (review 18). After it merges, reinstall the hook and check `status --json`
   for `seed.target == "managym/target"` and Cargo reuse on a fresh checkout.
+- **Ubuntu Rust Tests runtime**: the Pass 29 PR run took 630 s against 480 s.
+  Investigate build and suite runtime separately from report publication.
 - **Router coverage beyond Pass 22**: observation-adjacent paths the planner
   still sends to the fallback; CI's full suites catch them. File a Task if a
   review shows the fallback missing a promised check.
