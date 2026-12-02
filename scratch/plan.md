@@ -75,7 +75,7 @@ Steer from Jack Heart: *"Refactor on the code graph, based on main."* Because ki
 ## Affected surfaces and consumers
 
 - **`managym-state` (`managym/state/src/predicate.rs`, `managym/state/src/ability.rs`):**
-  - `CardPredicate` fields reshaped; `SourceRelation` and `PredicateSource<'a>` added; ergonomic constructors/combinators (`token`, `nontoken`, `keyword`, `supertype`, `nonbasic`, `nonlegendary`, `not`, `and_not`, `with_source`, `namesake`, `chosen_color`, `chosen_subtype`, `chosen_name`).
+  - `CardPredicate` fields reshaped; `SourceRelation` and `PredicateSource<'a>` added; ergonomic constructors/combinators (`token`, `nontoken`, `keyword`, `supertype`, `nonbasic`, `nonlegendary`, `excluding`, `and_not`, `with_source`, `namesake`).
   - `ability.rs:3192` (`empower_jace`): `token: Some(true)` → `token: true`.
   - No Python public API (`managym/__init__.pyi`, `tests/public_api.json`) exposes `CardPredicate`.
 - **Engine evaluators and source plumbing (`managym/src/flow/`):**
@@ -182,7 +182,8 @@ Steer from Jack Heart: *"Refactor on the code graph, based on main."* Because ki
 
 ## Next
 
-Decision pass 3 (after Pass 5): no implementation work remains; the post-Pass-4 review's label fixes landed in `ed4ab54f3`, and a grep finds no `_in_context`, `_rules_predicate`, `strip_graveyard_arrival`, bare `matches_view(…, None)` or mirrored negation fields. Review using `scratch/tour.yaml`. Strict Clippy reported five existing
-diagnostics in `managym-state` and 12 in the engine with `--no-deps`. The compression pass removed nine unused imports in the directed rules target.
-The full debug suite, all-target Clippy and paired Engine Budget timing
-remain for CI.
+Review using `scratch/tour.yaml`. Publishing synced to `origin/main` at `ea3c1fffa` and kept the five unpublished local Wave commits out of the PR. The catalog source audit now covers meld results and additional rules paths that evaluate with only the controller bound. The exclusion constructor is `excluding` so it has a name distinct from the standard `Not::not` method.
+
+The changed Rust files pass formatting. The workspace formatting check reports diffs in unchanged files. Strict Clippy stops at four existing diagnostics in `managym-state`. Paired Engine Budget timing runs in CI.
+
+After syncing, the CI-profile debug suite passed 2,641 tests with three skipped. The 56 Python checks covering the pinned pilot, checkpoint binding, vocabulary, Academy authority and parity, and current content passed. Both runs included the catalog sync and preceded the constructor rename. The final CPython 3.13 release wheel built successfully. The final debug predicate tests and release missing-source test passed.
