@@ -1,7 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–11 are built. Pass 12 fixes the eighth concept review
-(`3502ad20a`); release acceptance and PR CI follow.
+Status 2026-12-01: Passes 1–12 are built. Release acceptance and PR CI follow.
 Choices are marked **[review]**.
 
 ## Done when
@@ -168,26 +167,20 @@ Choices are marked **[review]**.
   fixture from `1` to `200` failed the same verifier command and cleared its
   receipt. Restoring it passed. The fixture was removed.
 
-### Pass 12 — Next (eighth concept review, `3502ad20a`)
-All three in `scripts/verify_plan.py` and its tests; one pass.
-1. **One mount grammar** (finding 1, choice 1a **[review]**; passed over 1b, an
-   explicit alias map, because every current mount uses its filename stem).
-   Derive required modules from the `#[path = "cards/<stem>.rs"]` line the
-   catalog's `mounted_modules` (`managym/cards/tests/cards/definitions.rs:43`)
-   accepts, using the stem as the module name; drop the regex that also parses
-   the `mod` declaration. Counterexample to reproduce first: in `h_l.rs`, a
-   comment between `#[path = "cards/lea.rs"]` and `#[cfg(any())] mod lea;`
-   currently exits 0 with only neighbours run. Must fail naming `lea`, then
-   pass after restoring the module with the comment kept.
-2. **Receipt names the verified work** (finding 2). Add the resolved base
-   commit, `HEAD` and the `checkout_changes` digest to `.cache/verify-plan.json`.
-   Informational only; every run still executes.
-3. **Report incomplete Python selections** (finding 3, choice 2a **[review]**;
-   passed over 2b, a pass required per edited file, which changes skip behavior).
-   From the JUnit report, record per selected file passed/skipped/no-tests and
-   print the gaps beside the pass; keep pytest's exit behavior. Regression: the
-   two-file fixture (one pass, one module-level skip) names the skipped file.
-Teaches: whether the verifier's evidence now matches what ran; then release check.
+### Pass 12 — Done
+- `14c98f983` derives module names from the catalog's mount path grammar
+  **[review]**, records the resolved base, HEAD and checkout digest, and reports
+  skipped and empty Python files on passing runs **[review]**. The scoped
+  verifier built the dev wheel and passed 47 tests (59.78 wall s, 246.34 CPU-s,
+  one-minute load 46.22–41.66). The mixed pytest fixture reported a module-level
+  skip and an empty file separately. Ruff checks passed.
+- With a comment before the gated LEA declaration, the previous verifier
+  passed the catalog guard and 61 neighbouring tests (45.31 wall s, 215.96
+  CPU-s, one-minute load 23.50–30.08). The fixed verifier failed at inventory
+  naming `lea` (2.10 wall s, 2.07 CPU-s) and cleared the receipt. Restoring the
+  declaration with the comment kept passed the guard and all 72 tests,
+  including Ancestral Recall (2.31 wall s, 3.48 CPU-s). Both fixed probes ran
+  at one-minute load 37.99. The probe edit was removed.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,

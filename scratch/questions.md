@@ -93,3 +93,5 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     records and shows files without a passing test while keeping pytest's skip
     behavior (2a, not a per-file pass requirement). Nested seeding stays with
     LOO-1142. All three are Pass 12.
+26. **Pass 12 Python evidence**: use pytest's xUnit 1 file paths to report
+    collection skips. A file with at least one passing test reports `passed`.
