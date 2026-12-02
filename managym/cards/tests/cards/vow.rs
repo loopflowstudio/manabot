@@ -303,6 +303,47 @@ fn olivia_returns_a_creature_tapped_and_attacking_that_leaves_with_the_last_lege
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
 }
 
+/// Olivia has returned a Gray Ogre and left; the Ogre's granted exile
+/// trigger is on the stack.
+fn olivia_exile_on_the_stack() -> (Scenario, ObjectId) {
+    let mut s = five_color_setup(&["Olivia, Crimson Bride", "Gray Ogre"]);
+    let olivia = s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    attack_and_settle(&mut s, &[olivia], None);
+    s.advance_to_step(StepKind::PostcombatMain);
+    settle(&mut s);
+    let olivia = object(&s, olivia);
+    move_card(&mut s, olivia, ZoneType::Graveyard);
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    (s, ogre)
+}
+
+#[test]
+fn olivias_exile_names_its_state_and_stays_with_the_returned_appearance() {
+    let (s, _) = olivia_exile_on_the_stack();
+    let observation =
+        managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    let text = observation.stack_objects[0].description.as_deref().unwrap();
+    assert!(text.contains("When not (you control a Legendary Vampire"), "{text}");
+    assert!(!text.contains("delayed"), "{text}");
+
+    // The Ogre dies in response: the trigger no longer finds it.
+    let (mut died, ogre) = olivia_exile_on_the_stack();
+    let ogre_now = now(&died, ogre);
+    move_card(&mut died, ogre_now, ZoneType::Graveyard);
+    settle(&mut died);
+    assert_eq!(zone_of(&died, ogre), Some(ZoneType::Graveyard));
+
+    // Countered while its condition still holds, it triggers again (CR 603.8).
+    let (mut countered, ogre) = olivia_exile_on_the_stack();
+    countered.game_mut().state.stack_objects.clear();
+    countered.pass_priority();
+    assert_eq!(countered.game().state.stack_objects.len(), 1);
+    settle(&mut countered);
+    assert_eq!(zone_of(&countered, ogre), Some(ZoneType::Exile));
+}
+
 #[test]
 fn olivia_keeps_the_returned_creature_while_another_legendary_vampire_stays() {
     let mut s = five_color_setup(&["Olivia, Crimson Bride", "Gray Ogre", "Runo Stromkirk"]);
@@ -1703,6 +1744,42 @@ fn markov_retribution_pumps_before_the_vampire_bites() {
     let (both, epicure, ogre) = retribution(2);
     assert!(both.game().state.permanents[ogre].is_none(), "2 damage");
     assert_eq!(both.game().characteristics(epicure).pt(), (2, 1));
+}
+
+/// The modes Markov Retribution offers with Voldaren Epicure beside
+/// `theirs`; each offered mode, taken on its own fork, finishes resolving.
+fn retribution_modes(theirs: &[&str]) -> Vec<usize> {
+    let mut s = five_color_setup(&["Markov Retribution", "Voldaren Epicure", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Voldaren Epicure");
+    for name in theirs {
+        s.force_permanent_on_battlefield(1, name);
+    }
+    crate::support::play::cast(&mut s, "Markov Retribution");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    let modes: Vec<usize> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    for index in 0..s.action_space().actions.len() {
+        let mut fork = crate::support::play::fork_stepping(&s, index);
+        while fork.action_space().kind == ActionSpaceKind::ChooseTarget {
+            fork.step_action(0);
+        }
+        settle(&mut fork);
+        assert!(fork.game().state.stack_objects.is_empty());
+    }
+    modes
+}
+
+#[test]
+fn markov_retribution_offers_only_modes_with_two_distinct_creatures() {
+    assert_eq!(retribution_modes(&[]), vec![0], "no other creature to bite");
+    assert_eq!(retribution_modes(&["Gray Ogre"]), vec![0, 1, 2]);
 }
 
 #[test]

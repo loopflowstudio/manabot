@@ -313,7 +313,9 @@ fn olivia_crimson_bride() -> CardDefinition {
                                     },
                                 ))),
                                 intervening_if: None,
-                                effects: vec![Effect::exile(ObjectSelector::This)],
+                                // That battlefield appearance only: once it
+                                // has left, the trigger finds nothing to exile.
+                                effects: vec![Effect::exile(ObjectSelector::ExactSource)],
                             })),
                         ),
                     ],
@@ -1941,10 +1943,7 @@ fn markov_retribution() -> CardDefinition {
         Modification::pump(1, 0),
     );
     let your_vampire = TargetSpec::PermanentYouControl {
-        predicate: CardPredicate {
-            subtype: Some("Vampire".into()),
-            ..CardPredicate::creature()
-        },
+        predicate: CardPredicate::subtype("Vampire"),
     };
     let bite = vec![
         Effect::TargetClause {

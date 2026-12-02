@@ -137,7 +137,11 @@ pub(crate) fn stacked_trigger_face(trigger: &TriggeredAbilityOnStack) -> &Printe
 pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> TriggerRule<'_> {
     match &trigger.inline_effects {
         Some(effects) => TriggerRule {
-            event: None,
+            event: super::triggers::granted_event(
+                trigger.source_lki.as_ref(),
+                trigger.acquired,
+                trigger.ability_index,
+            ),
             effects,
             intervening_if: trigger.intervening_if.as_deref(),
         },

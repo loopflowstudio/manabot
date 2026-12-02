@@ -401,6 +401,19 @@ impl ObjectLki {
     pub fn was_land(&self) -> bool {
         self.battlefield.types.is_land()
     }
+
+    /// The acquired trigger an occurrence came from: its acquiring effect
+    /// and slot within that grant (CR 607.5).
+    pub fn granted_trigger(
+        &self,
+        acquired: Option<crate::ability::GrantKey>,
+        ability_index: usize,
+    ) -> Option<&crate::ability::EffectiveTrigger> {
+        let acquired = acquired?;
+        self.granted_abilities
+            .iter()
+            .find(|grant| grant.acquired == Some(acquired) && grant.ability_index == ability_index)
+    }
 }
 
 fn serialize_lki_object<S: serde::Serializer>(

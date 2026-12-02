@@ -1103,31 +1103,45 @@ impl Game {
     ) -> Option<CastChoices> {
         let spell = cast.spell(&self.state[object]);
         let requirements = spell.target_requirements();
-        for (index, requirement) in requirements.iter().enumerate() {
-            let minimum = requirement.min_for(i32::from(cast.x), cast.kicked);
-            if minimum == 0 {
-                continue;
-            }
-            // A clause with its own relation is checked from the clause it
-            // names, whose candidates must leave it a partner.
-            let candidates = |requirement: &TargetRequirement| {
-                self.legal_spell_targets(player, object, spell, requirement)
-                    .collect::<Vec<_>>()
-            };
-            if candidates(requirement)
-                .into_iter()
-                .filter(|&target| {
-                    requirement.relation.is_some()
-                        || self.relations_admit(&requirements, index, target, &[], candidates)
-                })
-                .nth(minimum - 1)
-                .is_none()
-            {
-                requirement.up_to_if_kicked?;
+        for index in 0..requirements.len() {
+            if !self.clause_has_targets(player, object, cast, &requirements, index) {
+                requirements[index].up_to_if_kicked?;
                 cast.kicked = true;
             }
         }
         Some(cast)
+    }
+
+    /// Whether clause `index` of `requirements` can get its minimum number
+    /// of targets (CR 601.2c) while every later clause relating to it keeps
+    /// a partner. A clause with its own relation is checked from the clause
+    /// it names, whose candidates must leave it a partner.
+    fn clause_has_targets(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        requirements: &[TargetRequirement],
+        index: usize,
+    ) -> bool {
+        let requirement = &requirements[index];
+        let minimum = requirement.min_for(i32::from(cast.x), cast.kicked);
+        if minimum == 0 {
+            return true;
+        }
+        let spell = cast.spell(&self.state[object]);
+        let candidates = |requirement: &TargetRequirement| {
+            self.legal_spell_targets(player, object, spell, requirement)
+                .collect::<Vec<_>>()
+        };
+        candidates(requirement)
+            .into_iter()
+            .filter(|&target| {
+                requirement.relation.is_some()
+                    || self.relations_admit(requirements, index, target, &[], candidates)
+            })
+            .nth(minimum - 1)
+            .is_some()
     }
 
     /// Resolve the pending kicker choice, then continue the pipeline.
@@ -1234,17 +1248,10 @@ impl Game {
         spell.spell_modes().map_or_else(Vec::new, |modes| {
             (0..modes.len())
                 .filter(|mode| {
-                    spell
-                        .target_requirements_for_mode(Some(*mode))
-                        .iter()
-                        .all(|req| {
-                            let min = req.min_for(i32::from(cast.x), cast.kicked);
-                            min == 0
-                                || self
-                                    .legal_spell_targets(player, object, spell, req)
-                                    .nth(min - 1)
-                                    .is_some()
-                        })
+                    let requirements = spell.target_requirements_for_mode(Some(*mode));
+                    (0..requirements.len()).all(|index| {
+                        self.clause_has_targets(player, object, cast, &requirements, index)
+                    })
                 })
                 .collect()
         })
