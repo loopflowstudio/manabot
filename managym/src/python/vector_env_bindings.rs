@@ -27,7 +27,7 @@ use crate::{
         action::AgentError,
         env::{Env, HandSnapshot},
         observation::Observation,
-        observation_encoder::ObservationEncoderConfig,
+        observation_encoder::{ActionOverflow, ObservationEncoderConfig},
         player_policy::PlayerPolicy,
         rollout_pool::RolloutPool,
         vector_env::{
@@ -147,6 +147,95 @@ impl PackedWrites {
         self.slots.push(slot);
         Ok(())
     }
+
+    // Admission encodes in request order. Buffered batch coordinates are in
+    // slot order, so move packed spans without re-encoding the observations.
+    fn order_by_slot(&mut self, layout: &ObservationLayout) {
+        if self.slots.is_sorted() {
+            return;
+        }
+        let mut order: Vec<_> = (0..self.slots.len()).collect();
+        order.sort_unstable_by_key(|&index| self.slots[index]);
+        for (key, table) in &mut self.rows.tables {
+            let groups = if table.seat_axis { 2 } else { 1 };
+            let stride = layout.packed[key].stride;
+            let mut offsets = Vec::with_capacity(table.offsets.len());
+            let mut values = Vec::with_capacity(table.values.len());
+            let mut end = 0;
+            offsets.push(end);
+            for &index in &order {
+                let start = index * groups;
+                let span = &table.offsets[start..=start + groups];
+                offsets.extend(span[1..].iter().map(|offset| end + (offset - span[0])));
+                end += span[groups] - span[0];
+                values.extend_from_slice(
+                    &table.values[span[0] as usize * stride..span[groups] as usize * stride],
+                );
+            }
+            table.offsets = offsets;
+            table.values = values;
+        }
+        self.slots.sort_unstable();
+    }
+
+    fn freeze(
+        self,
+        py: Python<'_>,
+        layout: &Py<ObservationLayout>,
+        overflow: ActionOverflow,
+    ) -> PyResult<Option<FrozenWrites>> {
+        if self.slots.is_empty() {
+            return Ok(None);
+        }
+        let batch = Py::new(
+            py,
+            observation_batch::freeze(
+                py,
+                layout.clone_ref(py),
+                self.rows,
+                self.slots.len(),
+                overflow,
+            ),
+        )?;
+        Ok(Some(FrozenWrites {
+            batch,
+            slots: self.slots,
+        }))
+    }
+}
+
+struct FrozenWrites {
+    batch: Py<ObservationBatch>,
+    slots: Vec<usize>,
+}
+
+impl FrozenWrites {
+    fn publish(self, py: Python<'_>, slots: &mut [Option<(Py<ObservationBatch>, usize)>]) {
+        for (index, slot) in self.slots.into_iter().enumerate() {
+            slots[slot] = Some((self.batch.clone_ref(py), index));
+        }
+    }
+}
+
+struct PendingSlotLoad {
+    rows: PackedWrites,
+    openings: Vec<(usize, bool)>,
+}
+
+struct StagedSlotLoad {
+    rows: Option<FrozenWrites>,
+    outcomes: Vec<StepOutcomeWrite>,
+}
+
+impl StagedSlotLoad {
+    fn publish(self, py: Python<'_>, slots: &mut [Option<(Py<ObservationBatch>, usize)>]) {
+        for outcome in self.outcomes {
+            outcome.publish();
+        }
+        if let Some(rows) = self.rows {
+            rows.publish(py, slots);
+        }
+    }
 }
 
 #[pyclass(name = "SlotLoad", frozen)]
@@ -220,6 +309,13 @@ impl PySlotLoad {
 struct BufferedCallTimings {
     stepping_nanos: u64,
     encoding_nanos: u64,
+}
+
+impl BufferedCallTimings {
+    fn record(&mut self, started: Instant, encoding: u64) {
+        self.encoding_nanos += encoding;
+        self.stepping_nanos += (started.elapsed().as_nanos() as u64).saturating_sub(encoding);
+    }
 }
 
 #[cfg(feature = "python")]
@@ -528,47 +624,22 @@ impl PyVectorEnv {
         requests: Vec<PySlotLoad>,
         isolated: bool,
     ) -> PyResult<Vec<SlotLoadResult>> {
-        let requests: Vec<_> = requests.into_iter().map(|request| request.0).collect();
-        let loaded = self.with_buffers(py, 1, move |inner, buffers, config, layout| {
-            inner
-                .load_slots_checked_into(
-                    &requests,
-                    isolated,
-                    {
-                        // The admission callback owns the scratch rows and drops
-                        // them before the engine starts publishing openings.
-                        let mut admission = PackedRows::new(&layout.arrays);
-                        let SendWriteBuffers {
-                            rewards,
-                            terminated,
-                            truncated,
-                            ..
-                        } = &buffers;
-                        move |slot, obs| {
-                            rewards.element_ptr(slot)?;
-                            terminated.element_ptr(slot)?;
-                            truncated.element_ptr(slot)?;
-                            if let Some(obs) = obs {
-                                admission.append(obs, &config)?;
-                            }
-                            Ok(())
-                        }
-                    },
-                    |slot, obs, terminal| buffers.write_opening(slot, obs, terminal, &config),
-                )
-                .map_err(|error| match error {
-                    SlotLoadError::Write(error) => map_write_error(error),
-                    SlotLoadError::Restore(error) => map_determinize_err(error),
-                })
-        })?;
-        self.last_info.resize_with(self.num_envs, InfoDict::new);
-        Ok(loaded
-            .into_iter()
-            .map(|(result, info)| {
-                self.last_info[result.slot] = info;
-                result
-            })
-            .collect())
+        self.load_slots(py, requests, isolated, |_| Ok(()))
+    }
+
+    #[cfg(debug_assertions)]
+    /// Exercise rejection between staged writes in the development extension.
+    fn _reject_staged_slot_load(
+        &mut self,
+        py: Python<'_>,
+        requests: Vec<PySlotLoad>,
+    ) -> PyResult<Vec<SlotLoadResult>> {
+        self.load_slots(py, requests, false, |staged| {
+            if staged == 1 {
+                return Err(PyRuntimeError::new_err("slot output staging rejected"));
+            }
+            Ok(())
+        })
     }
 
     #[pyo3(signature = (actions, active=None))]
@@ -848,6 +919,84 @@ fn map_write_error(error: ObservationWriteError) -> PyErr {
 
 #[cfg(feature = "python")]
 impl PyVectorEnv {
+    fn load_slots(
+        &mut self,
+        py: Python<'_>,
+        requests: Vec<PySlotLoad>,
+        isolated: bool,
+        check_output: impl Fn(usize) -> PyResult<()> + Send,
+    ) -> PyResult<Vec<SlotLoadResult>> {
+        let requests: Vec<_> = requests.into_iter().map(|request| request.0).collect();
+        let packed = self.packed.as_mut().ok_or_else(|| {
+            PyRuntimeError::new_err("set_observation_layout() must be called first")
+        })?;
+        let started = Instant::now();
+        let mut encoding = 0;
+        let config = self.config;
+        let inner = &mut self.inner;
+        let layout = &packed.layout;
+        let slots = &mut packed.slots;
+        let loaded = with_step_outcomes(py, &packed.state, |outcomes| {
+            let pending = PendingSlotLoad {
+                rows: PackedWrites::new(&layout.borrow(py)),
+                openings: Vec::with_capacity(requests.len()),
+            };
+            let (loaded, staged) = py.allow_threads(|| {
+                inner.load_slots_staged(
+                    &requests,
+                    isolated,
+                    pending,
+                    |pending, result, obs| {
+                        if let Some(obs) = obs {
+                            let started = Instant::now();
+                            let encoded = pending.rows.append(result.slot, obs, &config);
+                            encoding += started.elapsed().as_nanos() as u64;
+                            encoded?;
+                        }
+                        pending.openings.push((result.slot, result.terminal));
+                        Ok(())
+                    },
+                    move |mut pending| {
+                        pending.openings.sort_unstable_by_key(|&(slot, _)| slot);
+                        let mut staged = Vec::with_capacity(pending.openings.len());
+                        for (slot, terminal) in pending.openings {
+                            check_output(staged.len())?;
+                            staged.push(
+                                outcomes
+                                    .stage(slot, 0.0, terminal, false)
+                                    .map_err(map_agent_err)?,
+                            );
+                        }
+                        let rows = Python::with_gil(|py| {
+                            pending.rows.order_by_slot(&layout.borrow(py));
+                            pending.rows.freeze(py, layout, config.action_overflow)
+                        })?;
+                        Ok(StagedSlotLoad {
+                            rows,
+                            outcomes: staged,
+                        })
+                    },
+                    |error| match error {
+                        SlotLoadError::Write(error) => map_write_error(error),
+                        SlotLoadError::Restore(error) => map_determinize_err(error),
+                    },
+                )
+            })?;
+            staged.publish(py, slots);
+            Ok(loaded)
+        });
+        self.timings.record(started, encoding);
+        let loaded = loaded?;
+        self.last_info.resize_with(self.num_envs, InfoDict::new);
+        Ok(loaded
+            .into_iter()
+            .map(|(result, info)| {
+                self.last_info[result.slot] = info;
+                result
+            })
+            .collect())
+    }
+
     fn run_into_buffers(
         &mut self,
         py: Python<'_>,
@@ -866,67 +1015,36 @@ impl PyVectorEnv {
         }
         let ranges = self.inner.slot_ranges();
         let writers = active.map_or_else(|| ranges.partitions(), |mask| ranges.active_count(mask));
-        self.last_info = self.with_buffers(py, writers, |inner, buffers, config, _| {
-            run(inner, buffers, config).map_err(map_write_error)
-        })?;
-        Ok(())
-    }
-
-    /// Run with the registered step outcome arrays and packed writers, then
-    /// publish every written slot's row in a single frozen batch.
-    fn with_buffers<R: Send>(
-        &mut self,
-        py: Python<'_>,
-        writers: usize,
-        run: impl FnOnce(
-                &mut VectorEnv,
-                SendWriteBuffers,
-                ObservationEncoderConfig,
-                &ObservationLayout,
-            ) -> PyResult<R>
-            + Send,
-    ) -> PyResult<R> {
         let config = self.config;
         let inner = &mut self.inner;
         let packed = self.packed.as_mut().ok_or_else(|| {
             PyRuntimeError::new_err("set_observation_layout() must be called first")
         })?;
         let started = Instant::now();
-        let ranges = inner.slot_ranges();
         let encoding_nanos = AtomicU64::new(0);
         let clock = &encoding_nanos;
-        let borrowed = packed.layout.borrow(py);
-        let layout: &ObservationLayout = &borrowed;
-        let writer = PackedWriters::new(layout, ranges);
-        let result = with_step_writer(py, &packed.state, &writer, Some(clock), |buffers| {
-            py.allow_threads(|| run(inner, buffers, config, layout))
+        let writer = PackedWriters::new(&packed.layout.borrow(py), ranges);
+        let result = with_step_outcomes(py, &packed.state, |outcomes| {
+            let buffers = SendWriteBuffers {
+                rows: &writer,
+                encoding_nanos: Some(clock),
+                outcomes,
+            };
+            py.allow_threads(|| run(inner, buffers, config))
+                .map_err(map_write_error)
         });
-        drop(borrowed);
         if result.is_ok() {
             let writes = py
                 .allow_threads(move || writer.finish())
                 .map_err(map_write_error)?;
-            if !writes.slots.is_empty() {
-                let batch = Py::new(
-                    py,
-                    observation_batch::freeze(
-                        py,
-                        packed.layout.clone_ref(py),
-                        writes.rows,
-                        writes.slots.len(),
-                        config.action_overflow,
-                    ),
-                )?;
-                for (index, slot) in writes.slots.into_iter().enumerate() {
-                    packed.slots[slot] = Some((batch.clone_ref(py), index));
-                }
+            if let Some(rows) = writes.freeze(py, &packed.layout, config.action_overflow)? {
+                rows.publish(py, &mut packed.slots);
             }
         }
         let encoding = encoding_nanos.into_inner() / writers.max(1) as u64;
-        self.timings.encoding_nanos += encoding;
-        self.timings.stepping_nanos +=
-            (started.elapsed().as_nanos() as u64).saturating_sub(encoding);
-        result
+        self.timings.record(started, encoding);
+        self.last_info = result?;
+        Ok(())
     }
 }
 
@@ -1171,9 +1289,56 @@ impl<T> SendSlice<T> {
 struct SendWriteBuffers<'a> {
     rows: &'a PackedWriters,
     encoding_nanos: Option<&'a AtomicU64>,
+    outcomes: StepOutcomeWriter,
+}
+
+struct StepOutcomeWriter {
     rewards: SendSlice<f64>,
     terminated: SendSlice<u8>,
     truncated: SendSlice<u8>,
+}
+
+struct StepOutcomeWrite {
+    reward_ptr: *mut f64,
+    terminated_ptr: *mut u8,
+    truncated_ptr: *mut u8,
+    reward: f64,
+    terminated: bool,
+    truncated: bool,
+}
+
+// SAFETY: The checked destinations point into the buffers held by
+// with_step_outcomes, and different slots use disjoint destinations.
+unsafe impl Send for StepOutcomeWrite {}
+
+impl StepOutcomeWriter {
+    fn stage(
+        &self,
+        slot: usize,
+        reward: f64,
+        terminated: bool,
+        truncated: bool,
+    ) -> Result<StepOutcomeWrite, AgentError> {
+        Ok(StepOutcomeWrite {
+            reward_ptr: self.rewards.element_ptr(slot)?,
+            terminated_ptr: self.terminated.element_ptr(slot)?,
+            truncated_ptr: self.truncated.element_ptr(slot)?,
+            reward,
+            terminated,
+            truncated,
+        })
+    }
+}
+
+impl StepOutcomeWrite {
+    fn publish(self) {
+        // SAFETY: the checked destinations are still held by with_step_outcomes.
+        unsafe {
+            *self.reward_ptr = self.reward;
+            *self.terminated_ptr = self.terminated as u8;
+            *self.truncated_ptr = self.truncated as u8;
+        }
+    }
 }
 
 #[cfg(feature = "python")]
@@ -1200,16 +1365,9 @@ impl SendWriteBuffers<'_> {
         terminated: bool,
         truncated: bool,
     ) -> Result<(), AgentError> {
-        let reward_ptr = self.rewards.element_ptr(env_index)?;
-        let terminated_ptr = self.terminated.element_ptr(env_index)?;
-        let truncated_ptr = self.truncated.element_ptr(env_index)?;
-
-        // SAFETY: each env index is written at most once per step/reset call.
-        unsafe {
-            *reward_ptr = reward;
-            *terminated_ptr = terminated as u8;
-            *truncated_ptr = truncated as u8;
-        }
+        self.outcomes
+            .stage(env_index, reward, terminated, truncated)?
+            .publish();
         Ok(())
     }
 
@@ -1235,12 +1393,10 @@ impl SendWriteBuffers<'_> {
     }
 }
 
-fn with_step_writer<'a, R>(
+fn with_step_outcomes<R>(
     py: Python<'_>,
     step_state: &StepStateBuffers,
-    rows: &'a PackedWriters,
-    encoding_nanos: Option<&'a AtomicU64>,
-    run: impl FnOnce(SendWriteBuffers<'a>) -> PyResult<R>,
+    run: impl FnOnce(StepOutcomeWriter) -> PyResult<R>,
 ) -> PyResult<R> {
     let rewards_buffer = typed_numpy_buffer::<f64>(py, &step_state.rewards, "rewards")?;
     let terminated_buffer = typed_numpy_buffer::<u8>(py, &step_state.terminated, "terminated")?;
@@ -1257,9 +1413,7 @@ fn with_step_writer<'a, R>(
             )));
         }
     }
-    run(SendWriteBuffers {
-        rows,
-        encoding_nanos,
+    run(StepOutcomeWriter {
         rewards: send_slice_from_buffer(py, &rewards_buffer, "rewards")?,
         terminated: send_slice_from_buffer(py, &terminated_buffer, "terminated")?,
         truncated: send_slice_from_buffer(py, &truncated_buffer, "truncated")?,
