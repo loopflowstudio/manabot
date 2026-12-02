@@ -43,3 +43,7 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
     MTG-588. Apply the CR 111.4 expectations in that helper and refresh the
     three `cr-examples` artifacts and the live Academy opening fixtures
     against the combined catalog.
+
+## Realign after concept review 2 (2026-12-01)
+
+12. **An ambiguous token label shows no printed P/T or art.** "Beast Token" names three definitions; Inspect shows only recorded values and shared face fields. Alternative: a representative printing (wrong credit, possibly false printed abilities). Marked for ship-review.
