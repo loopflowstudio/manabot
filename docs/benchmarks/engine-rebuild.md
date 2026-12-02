@@ -42,8 +42,52 @@ The hook selected different idle siblings during the run. The LEA baseline
 included one 45.65 s run with zero shared Rust cache hits, alongside two
 roughly five-second runs with 19 and 25 hits. The cache counters are shared
 daemon observations. The one-minute load at Cargo command boundaries ranged
-from 81 to 173. Ubuntu's 480 s Rust Tests budget is deferred to PR CI for the
-retained profile.
+from 81 to 173.
+
+### Ubuntu Rust Tests on the retained profile
+
+The main sample covers 12 consecutive CI runs from `d81596f73` through
+`4433cd324`. Nine ran Rust Tests and three skipped it. The branch sample
+covers the recorded Rust Tests attempts for PR #696 across passes 22–38,
+including both attempts at `d4f9726ed`. Durations run from job start to finish.
+
+| Sample | Job durations (s), sorted | Median (s) | Over 480 s |
+| --- | --- | ---: | ---: |
+| `main` | 406, 427, 440, 444, 449, 455, 544, 613, 615 | 449 | 3/9 |
+| PR #696 | 380, 419, 436, 461, 461, 467, 574, 599, 601, 609, 630 | 467 | 5/11 |
+
+The medians differ by 18 s across different revisions, with both below 480 s.
+Two branch jobs with identical `managym/` code and the same cache key took
+380 s and 609 s. The spread limits what the medians can tell us about the
+cost of the branch's uv setup, Cargo metadata call and two additional
+feature-gated examples.
+[380 s job](https://github.com/loopflowstudio/manabot/actions/runs/46871032354/job/143425268677) ·
+[609 s job](https://github.com/loopflowstudio/manabot/actions/runs/46877620065/job/143448187563)
+
+Rebuild each row from its GitHub Actions run IDs and attempt numbers.
+
+```bash
+rust_job_times() (
+  set -o pipefail
+  for sample in "$@"; do
+    gh api "repos/loopflowstudio/manabot/actions/runs/${sample%/*}/attempts/${sample#*/}/jobs" \
+      --jq '.jobs[] | select(.name == "Rust Tests" and .conclusion == "success")
+            | (.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)' || return 1
+  done | jq -s 'sort | (length / 2) as $mid
+                | {seconds: ., median: ((.[($mid - 0.5) | floor] + .[$mid | floor]) / 2),
+                   over_480: (map(select(. > 480)) | length), count: length}'
+)
+
+# main
+rust_job_times 46741584943/1 46748465925/1 46751229837/1 46753802593/1 \
+  46753968730/1 46763372089/1 46768931259/1 46775765354/1 46784008357/1 \
+  46784220991/1 46811814440/1 46847974222/2
+
+# PR #696
+rust_job_times 46831485159/1 46845060963/1 46848134049/1 46852209998/1 \
+  46855382042/1 46858358789/1 46858358789/2 46864167005/1 46867576909/1 \
+  46871032354/1 46877620065/1
+```
 
 ### Reproduce
 
@@ -127,7 +171,10 @@ and lockfile paths. The staged source archive selected `extension.rs`. Both
 Engine Budget examples type-checked, the Python crate type-checked with all
 features, and 164 focused Python, release and CI-selection tests passed.
 The local Rust 1.98.1 strict Clippy and workspace formatting checks reported
-existing violations. Full CI and the Ubuntu job budget remain pending.
+existing violations. CI and Release packages passed at `27f7d276c`. Its Ubuntu
+Rust Tests job is included in the [timing sample](#ubuntu-rust-tests-on-the-retained-profile).
+[CI run](https://github.com/loopflowstudio/manabot/actions/runs/46831485159) ·
+[Release packages run](https://github.com/loopflowstudio/manabot/actions/runs/46831485052)
 
 ### Reproduce
 
