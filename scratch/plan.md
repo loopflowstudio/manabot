@@ -36,34 +36,37 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 3. **Delete the superseded gatekeeping trial files** (`experiments/tla_w384l8_promotion.py`, its report, its 3 lines in `tests/eval/test_experiment_files.py`). Its declaration stays at commit `688105579`; the ledger's `tla-v3` notes and the PR body name that commit and the queued Etude runs `tla_w384l8_promotion/w384l8-qk@4090{1,2}` for later recovery.
 4. **Template demonstrates the retained-control comparison, not an isolated epoch effect** (passed over: adding a matched one-epoch `w384l8` arm to the template). Keeps the first launch runnable on existing pins; the docstring and docs say what the report actually compares and how to isolate one factor. Mark for `ship-review`.
 
-## Concept review (0c1eb438f) — settled in pass 1
+## Settled reviews
 
-Template/docs describe the retained-control comparison; one `COHORTS` registration; reruns use recorded revision; guard evidence cited per workload; promoted values explicit in `settings()` (MTG-629 owns dataclass defaults); precision is backend-dependent.
+0c1eb438f, b8b58524b, daedd8783 and b5d7cdf38 are settled by passes 1–4: explicit template comparison (`COMPARISON = "tla-v2"`), no `tla-v3` alias, separate recipe and comparison ledger tables, distinct control seeds per checkpoint grid, `Report.include` selects whole jobs, LARGE equal-time reading labeled diagnostic, recovery docs launch from the recorded revision, `etude report --open`.
 
-## Concept review (b8b58524b) — settled in pass 2 (`fac64e62d`)
+Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin comparison literal, teacher, ledger citations) · 3 `d1ff3452a` (helpers require a comparison) · 4 `c1b384bbd` (split ledger tables; three-control fixture under `tla-v3`).
 
-Template pins its comparison literal; teacher bound directly to `LARGE_40902.player(2000)`; ledger cites PR #691's interim reading (`+7.0 ± 8.6`, crosses zero) and attributes G4's `−10.9 ± 6.5 pp` to epoch arms on shared teacher deals; guide no longer promises one-change `tla-v2` trials.
+## Concept review 910cc864d (of `9e39772e9`) — findings
 
-## Concept reviews daedd8783, b5d7cdf38 — findings by substance
+1. **Heuristic provenance lives on the cohort, not the run** (Fix here → Pass 5). `Cohort.heuristic_version` labels every control's tournaments; `TLA_V2` copies `LARGE_40902` with `heuristic_tournaments=()` so one run carries two accounts. `tla_control.py:349-367` includes all tournaments when the cohort label matches; an offline mixed `tla-v1`/`tla-v2` roster under a `native-v4` label overlaid both.
+2. **`RECIPE_VERSION` lives in the comparison registry** (Fix here → Pass 5). The recipe module owns the settings; the label belongs beside `tla_trophy.settings()`. `docs/experiments.md` also says the recipe "uses" a comparison although training has no comparison input.
+3. **Report recovery fixture contradicts Etude** (Fix here → Pass 5). `tests/eval/test_tla_control.py:810-831` stores each family's matches separately; with the locked Etude SDK an offline probe stored all 40 shared matches only under equal time and both panels drew all eight points. `docs/experiments.md:395-408` wrongly says the equal-update panel can be empty and asks readers to reconstruct it.
+4. **PR #697 copy** (Fix at publish) — still says `tla-v2` is standing and links the removed report. Describe the one-epoch recipe, the retained `tla-v2` comparison, pending scores/guards; link archived declaration `68810557954e` and report `e699c4fc8`; the template's two-epoch example verifies nothing about the promoted default.
+5. **Legacy saved defaults** — MTG-629 (Deferred).
 
-Settled by Pass 3 (`d1ff3452a`): comparison is explicit (`COMPARISON = "tla-v2"`), no `tla-v3` alias, direct adoption records pending guards.
+Review questions, resolved by recommended direction (marked for `ship-review`):
 
-Review `b5d7cdf38` (of `2552a02da`):
+- Mixed-heuristic comparison: overlay the compatible controls' evaluations and name the omitted runs. Passed over: candidate-only heuristic curve whenever any control lacks one — discards usable evidence.
+- LARGE saturation ceiling: keep the comparison's `MEDIUM`-derived ceilings, labeled as such in the ledger; a long-horizon ceiling needs LARGE runs (Deferred).
 
-1. **Recipe and comparison versions coupled in checks** (fixed in Pass 4). The old checks required every comparison to have a recipe row and every control roster to use the candidate preset's seeds. The new offline test registers a three-seed comparison and schedules it under `tla-v3`.
-2. **Overlay scope** (docs fixed in this realign) — `Report.include` selects whole jobs (`run.split("@")[0]`); guide now says so and reads guards from pinned runs.
-3. **LARGE equal-time claim** (docs fixed) — preset table calls the solo-vs-packed equal-time reading diagnostic.
-4. **Recovery instructions** (docs fixed) — LARGE follow-up branches from the launch revision and launches that commit; scored trials evaluate from their recorded checkout. `etude report --serve` (rejected by installed CLI) → `--open` in `docs/experiments.md`, `README.md`, `experiments/README.md`.
-5. **PR #697 copy** (Fix at publish) — describe one-epoch standing recipe, retained `tla-v2` comparison, pending scores/guards; link archived declaration `68810557954e` and report `e699c4fc8`; the template's two-epoch example verifies nothing about the promoted default.
-6. **Legacy saved settings** — MTG-629; see Deferred.
+## Pass 5 — next: per-run heuristic evidence, recipe-owned version, single-delivery report fixture
 
-## Pass 3 — complete (`d1ff3452a`)
+One 30–50 minute pass:
 
-Trial helpers require a comparison; template uses `tla-v2`; duplicate `tla-v3` registration removed. Editing `tla_control.py` rolls the evaluator digest; scored trials extend from their recorded revision.
+- `ControlRun` records its heuristic evaluations as (version, tournament names) — e.g. a small `HeuristicEvaluation` record — replacing `heuristic_tournaments` and `Cohort.heuristic_version`. `LARGE_40902` carries its `native-v3` evaluation once; `TLA_V2` reuses it unmodified (drop the `replace(...)`). Preserve every comparison ID, pin, tournament and seating name already in evidence.
+- `tla_control.py` builds overlay `Include`s only from evaluations matching `HEURISTIC_VERSION`, keeps every pinned job for head-to-head/guards, and the report text names controls without a compatible evaluation. Record whether the evaluator environment digest moves (it hashes `tla_control.py`).
+- Move `RECIPE_VERSION` to `manabot/recipes/tla_trophy.py`; update the template, tests, `.lf/qa/training.md:535`, `docs/experiments.md` (recipe row records the comparison available at promotion; the trial chooses its comparison).
+- Ledger: heuristic version per run in the comparison table; ceilings labeled `MEDIUM`-derived.
+- Tests: mixed-heuristic offline roster yields the full head-to-head roster and a same-heuristic-only overlay; report fixture stores shared matches once (equal-time first) and asserts both panels draw every candidate checkpoint. Rewrite `docs/experiments.md:395-408`: both panels read shared results; gaps mean unplayed matches.
+- Rerun Acceptance and record results.
 
-## Pass 4 — complete (`c1b384bbd`)
-
-Split the recipe and comparison ledger tables, validated distinct control seeds on each checkpoint grid, and scheduled two candidate seeds against three synthetic controls in both scoring families under `tla-v3`.
+Teaches: whether per-run evidence removes the cohort-level label without touching frozen identities; whether the evaluator digest moves.
 
 ## Source of truth
 
@@ -86,11 +89,9 @@ Read these before implementing Pass 1 so code, template docstring, and tests mat
 - No new Colab runs; don't touch the queued `tla_w384l8_promotion` Etude runs.
 - No MTG-566 work, no stride changes.
 
-## Pass 1 — complete (`a16ff8458`)
+## Publish
 
-Promoted stabilized `w384l8`, registered `tla-v3` on retained pins, retired gatekeeping trial. Review order: `scratch/tour.yaml`.
-
-At publish, replace PR #697's placeholder title and body. Suggested title: “Promote stabilized w384l8 to the standing TLA trophy recipe.” The ledger provides the exploratory evidence, retained controls and anchor, pending comparisons and guards, and the historical trial's recovery pointers.
+Replace PR #697's placeholder title and body (finding 4). Suggested title: “Promote stabilized w384l8 to the standing TLA trophy recipe.” Review order: `scratch/tour.yaml`.
 
 ## Acceptance
 
@@ -141,4 +142,5 @@ Recipe defaults to stabilized `w384l8` at `tla-v3`; cohort registered once with 
 
 - **Dedicated `w384l8` controls.** When `w384l8` MEDIUM runs exist (e.g. harvested `tla_w384l8_promotion/w384l8-qk@4090{1,2}`), pin them under a new comparison version. Needs Colab runs and a small PR.
 - **Direct `tla-v3` vs `tla-v2` score and full-run guards** (RSS, reserved VRAM, saturation at u351–400). Needs the above runs.
+- **Long-horizon saturation ceiling** for LARGE verification — needs matching LARGE runs; until then the ledger labels ceilings MEDIUM-derived.
 - **Template with matched baseline arm** if researchers want isolated-factor claims by default (choice 4 alternative).
