@@ -93,6 +93,18 @@ effect), CR 603.4 (intervening if), CR 704.4.
   per cast under a prohibition and per targeted grouped offer (Academy
   surfaces); not timed.
 
+- Pass 22 (`82c2ce09a`): R3, R4. The stack spell shows X (at kicker
+  choice), kicker (at mode), mode and targets/divisions/shares as each is
+  announced; targeting events are emitted and matched when targets are
+  declared, so ward waits through payment; `commit_spell_payment` writes
+  only the receipt. Academy marks the native announced entry by
+  `object_id`, synthetic row only for older frames and activations; the
+  `announcing` doc and five protocol schemas updated. Tests:
+  `zen::burst_lightning_shows_its_kicker_while_its_target_is_chosen`,
+  `blb::feed_the_cycle_names_its_target_and_ward_waits_while_it_forages`
+  (Gray Ogre control, fork at Food), vitest identity case. Card roots
+  1658/1658 debug; engine filters 345/345; vitest view 331/331.
+
 ## Concept review 10 (`scratch/concept-review.html`, reviewed a9d0d9a46..32eef0046)
 
 Keeps: CR 603.8 detection, waiting identity/rearm, kind-7 continuation,
@@ -172,7 +184,6 @@ at announcement and activation admission over complete target sets
 
 ## Next
 
-- **Pass 22 — public announcement (R3, R4).**
 - **Pass 23 — payment order and release check (R5, R9).** Extension
   rebuild, pilot first divergence, public API, Academy fixtures/digests,
   conformance receipts.

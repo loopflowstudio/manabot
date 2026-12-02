@@ -311,3 +311,12 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     lowering trusts that the proposal's target set equals the native
     prompt's; when no prompt appears it accepts only a one-member set
     (otherwise `Invariant`). Reversible.
+
+25. **Pass 22 choices (2026-12-02).** Targeting events are matched as soon
+    as targets are declared (`process_game_events` in `finish_casting`),
+    which also matches events the announcement emitted earlier (the move
+    to the stack) before payment rather than at the next priority. Ward
+    then waits as a pending trigger through payment. Academy matches the
+    announced spell by `object_id` (falling back to the drawn card id);
+    nothing in Academy changed for activations, which stay off the stack
+    until paid (deferred Task). Reversible.
