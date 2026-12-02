@@ -277,6 +277,13 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 - Q3 receipt CI jobs → 3a: every changed path. Passed over 3b (drop field) and 3c (rename). Pass 39.
 - Finding 3 (main over budget) and 4 (uncompiled bench examples) → Deferred, File Task. Hook → LOO-1142; Academy resume → Deferred.
 
+## Ship-review decision pass 1
+
+The recorded 1a–4a decisions stand. The page puts the remaining Rust job
+budget choice with MTG-656. Treat comparable per-pass wait data as a later
+measurement once Tasks have used the verifier. The seeded QA runs provide
+single-run evidence and did not exercise simultaneous runs in one worktree.
+
 ## Compress pass after review 35
 
 The ordinary Rust suite now checks card ownership against the JUnit results it

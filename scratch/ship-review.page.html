@@ -1,8 +1,6 @@
-<h1>MTG-587 ship review: worktree seeding, the Python crate boundary, and a verifier nobody asked for</h1>
+<h1>From a fresh worktree to a verified card change</h1>
 
-<p><a href="https://github.com/loopflowstudio/manabot/pull/696">PR #696</a> at <code>c3b580f2e</code>. CI is green.
-186 commits since <code>4433cd324</code>. Four plan passes delivered the brief; 35 more passes built
-<code>scripts/verify_plan.py</code>. Read the first two sections, then decide question 1.</p>
+<p>A seeded checkout saved a median 4.24 s per pair after the state-and-card edit. A warm Python binding rebuild fell from 34.90 s to 8.54 s. Keep the M4 Max for builds and stagger the heavy ones. The PR also ships the diff-scoped verifier agreed when MTG-264 merged into this Task. <a href="https://github.com/loopflowstudio/manabot/pull/696">PR #696</a> at <code>c3b580f2e</code>.</p>
 
 <h2>1. What was built</h2>
 
@@ -15,13 +13,11 @@ checkout clones an idle sibling's <code>managym/target</code>. Three alternating
 <tr><td>Ancestral Recall, no edit</td><td>11.87 s, 20.8 CPU-s</td><td><b>5.10 s, 8.1 CPU-s</b></td></tr>
 <tr><td>State edit + TLA card edit (your PR shape)</td><td>59.75 s</td><td><b>52.11 s</b></td></tr>
 </table>
-<p>The state edit still recompiles the engine and every card crate above it, so seeding saves only the first few seconds of setup.
-The patch exists only in this Mac's hook. The upstream fix is the open Loopflow Task
+<p>The state edit still recompiles the engine and every card crate above it. The medians in the table are for each arm. Across the three matched state-and-card pairs, the savings were 12.01, 2.67 and 4.24 s. The measurements and fresh-checkout QA used the locally patched hook. The released fix and reinstall check belong to Loopflow's
 <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a>.</p>
 
 <h3>Python binding edits no longer rebuild the engine</h3>
-<p><code>src/python/</code> and <code>src/policy_input/</code> now compile in the top <code>managym</code> crate, not in
-<code>managym-engine</code>. Three warm binding-edit pairs:</p>
+<p><code>src/python/</code> and <code>src/policy_input/</code> now compile in the top <code>managym</code> crate. Three warm binding-edit pairs:</p>
 <table>
 <tr><th>After editing <code>python/bindings.rs</code></th><th>Before</th><th>After</th></tr>
 <tr><td><code>cargo check -p managym --features python</code></td><td>9.61 s</td><td><b>1.93 s</b></td></tr>
@@ -36,12 +32,11 @@ The patch exists only in this Mac's hook. The upstream fix is the open Loopflow 
 <tr><td>LEA card only, first test</td><td>5.09 s</td><td>40.37 s</td></tr>
 <tr><td>Unedited checkout, first test</td><td>4.28 s</td><td>39.42 s</td></tr>
 </table>
-<p>Incremental only helps the second state edit in the same checkout. It costs about 35 s on every fresh worktree because incremental output isn't cacheable, and adds about 1 GiB of disk per worktree.</p>
+<p>Incremental helps repeat state edits in the same checkout. For an unedited checkout, total checkout-to-pass went from 4.95 s to 40.10 s, including checkout overhead. The shared compiler cache cannot reuse incremental output, and the tested edit added about 1 GiB of disk per worktree.</p>
 
 <h3>Build machine: keep the laptop</h3>
-<p>One state + card rebuild costs 226 CPU-s and 4.4 GiB peak RSS. Three at once use about 14.7 of the
-M4 Max's 16 cores, so stagger heavy builds. If you need overflow, set up <code>mini-heart</code> first: it needs Rust 1.98.1, sccache, the hook and more free disk, then one heavy build at a time. Rent only past
-about 208 Modal hours a month ($0.95/h), where a $198/month OVHcloud box breaks even. Nothing was rented.</p>
+<p>The median state-and-card rebuild used 226 CPU-s and 4,440 MiB peak RSS. Three at once would use about 14.7 of the
+M4 Max's 16 cores at the measured single-build rate. Stagger heavy builds and leave <code>mini-heart</code> as the first overflow option after updating Rust, installing sccache and the hook, and freeing disk. December 1 quotes put the monthly server at 208 Modal hours per month, or 416 in month one with setup. The mini and rental hosts still need measured build times to compare speed. <a href="https://github.com/loopflowstudio/manabot/blob/c3b580f2ec9fe760ccd8c5c3a602b15d2d07340d/.lf/wave/infra/MEMORY.md#rust-build-capacity-mtg-587-2026-12-01">Build capacity and dated quotes</a>.</p>
 
 <h3>New: a diff-scoped verifier</h3>
 <p>Every implement pass now runs it (the <code>.lf/skills/implement.md</code> change below). It picks local checks from the diff,
@@ -51,17 +46,16 @@ using the same per-path routing as CI. Real plan for this branch's last commit:<
                "tests/infra/test_verify_plan.py": ["python_unit"], "docs/development.md": [] … }
 "rust": [],
 "python": { "argv": [".venv/bin/python3", "-m", "pytest", … "tests/infra/test_verify_plan.py"] }</pre>
-<p><code>run</code> executes the plan from fresh nextest and pytest reports and writes a receipt. A full seeded run on a
-state + card branch took 234 s and 944 CPU-s.</p>
+<p><code>run</code> uses fresh nextest and pytest reports to write a receipt. QA's first TLA edit took 46.518 s through verification in a seeded worktree. The repeat took 38.425 s. Changing Aang’s Journey to gain 3 life made the expected TLA witness fail and left no receipt. The broader state-and-card plan took 234 s and 944 CPU-s in its recorded seeded run.</p>
 
-<p><b>How to try it:</b> <code>uv run --no-sync python scripts/verify_plan.py plan</code></p>
+<p><b>How to try it</b> <code>uv run --no-sync python scripts/verify_plan.py plan</code></p>
 
 <h2>2. How it works</h2>
 
 <h3>The extension crate owns the Python entry point</h3>
 <lf-diff path="managym/src/extension.rs"></lf-diff>
 <lf-diff path="managym/Cargo.toml" lines="1-50">
-  <lf-note line="44">The top crate pulls pyo3 itself, so a binding edit rebuilds only this crate, not the engine.</lf-note>
+  <lf-note line="43">The top crate depends directly on PyO3. A binding-only edit can reuse the engine artifact.</lf-note>
 </lf-diff>
 <p>PyO3 methods on engine-owned types such as <code>SlotLoadResult</code>, <code>CardPool</code> and <code>Limited</code> stay next to their types in the engine, behind
 <code>feature = "python"</code>. The engine still builds a second variant with that feature for <code>maturin</code>. Removing it would need about 22 <code>Py*</code>
@@ -69,100 +63,96 @@ wrappers, and that is deferred (finding F6).</p>
 
 <h3>Slot loads are staged before they are installed</h3>
 <lf-diff path="managym/src/agent/vector_env/slots.rs" lines="25-110">
-  <lf-note line="86">Replacements are now private. Admission and publication happen in one Rust call, so a load prepared for one vector can't be applied to another.</lf-note>
+  <lf-note line="86">Replacement state stays private to the vector.</lf-note>
 </lf-diff>
+<lf-diff path="managym/src/agent/vector_env/slots.rs" lines="181-204">
+  <lf-note line="202">A failed finalization returns before any replacement game is installed.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/python/vector_env_bindings.rs" lines="920-981"></lf-diff>
 
 <h3>Implement passes run the verifier</h3>
 <lf-diff path=".lf/skills/implement.md"></lf-diff>
+<lf-diff path="scripts/verify_plan.py" lines="503-519">
+  <lf-note line="503">The receipt lists CI jobs for every changed path. Only unmapped paths widen the local plan through those jobs.</lf-note>
+</lf-diff>
+<lf-diff path="scripts/verify_plan.py" lines="787-831"></lf-diff>
+<lf-file path="managym/examples/bench_steps.rs" lines="36-52"></lf-file>
 
 <h2>3. Key data structures and APIs</h2>
 <ul>
 <li><b>Seed record</b> <code>managym/target/.loopflow-seed</code>: names the sibling, commit and target that Cargo actually reads.
 Shown by <code>~/src/manabot/.git/hooks/loopflow-build-cache.py status --json</code> as <code>seed.target == "managym/target"</code>.</li>
-<li><b><code>scripts/verify_plan.py</code></b>: <code>plan</code> / <code>run</code> / <code>benchmark-check</code> / <code>rust-suite</code>, with
-<code>--base</code> defaulting to the merge base with <code>origin/main</code>. Unmapped paths fall back to the jobs
-<code>.github/ci/select-tests.sh --by-path</code> names. The receipt records base, HEAD, checkout digest and per-test outcomes.</li>
+<li><b><code>VerificationPlan</code></b> holds the changed paths, <code>gate_jobs</code>, Rust checks and Python files. For <code>plan</code> and <code>run</code>, <code>--base</code> defaults to the merge base with <code>origin/main</code>. The two CI entry points are <code>rust-suite</code> and <code>benchmark-check</code>.</li>
+<li><b><code>.cache/verify-plan.json</code></b> records base, HEAD, checkout digest, plan, executed command arguments, Python file outcomes and elapsed seconds. A worktree lock covers execution and receipt publication. The runner checks Rust test witnesses against fresh nextest JUnit reports before it records a pass.</li>
 <li><b><code>scripts/card_tests.py</code></b>: maps each card module to the Cargo test target that mounts it, using Cargo's active targets, and the tests that must pass for it.
 CI's Rust job checks it against the JUnit report it already produces.</li>
-<li><b>CI</b>: the Rust job publishes separate ordinary and <code>rust-benchmark-junit</code> reports, and the planned Rust checks pass <code>--ignore-default-filter</code>.</li>
+<li><b><code>SlotLoad</code> and <code>SlotLoadResult</code></b> carry the request and restored-position metadata. <code>load_slots_staged</code> admits results in request order. The Python binding freezes packed rows in slot order before publishing them and the step outcomes.</li>
 </ul>
 
 <h2>4. Trade-offs and invariants</h2>
 <ul>
-<li><b>Your PR shape is still about 46–52 s.</b> Seeding, the bindings split and incremental compilation don't change it, and
-splitting off <code>managym-agent</code> wouldn't either: a state edit rebuilds everything above it. The remaining levers are hardware and
-staggering builds.</li>
-<li><b>The hook fix is local to this Mac.</b> A reinstall from Loopflow before LOO-1142 lands would bring back the broken hook.</li>
-<li><b>Behavior changed on purpose:</b> a rejected vector slot load now leaves games, rows and step outcomes all unchanged
+<li>A fresh combined state-and-card edit still takes about 46–52 s in the seeded directed trials. Both sides of the Python split rebuilt 23 Cargo units. The common state dependency would still invalidate an extracted agent crate.</li>
+<li>On the QA checkout, Cargo rebuilt the workspace units because Git renewed their file timestamps. The seed still supplied third-party build artifacts. The hook listed the checkout for the next daemon start. The timed pairs separately proved that the running daemon loaded the registered roots after Cargo ran.</li>
+<li>The verifier reuses builds and runs fresh checks each time. Failed checks or a change to checkout inputs during execution leave no passing receipt. CI still runs its full selected suites.</li>
+<li>A rejected Python vector slot load leaves games, rows and step outcomes intact
 (<code>tests/env/test_vector_snapshot_slots.py</code>).</li>
-<li><b>Invariant:</b> every engine <code>.rs</code> file keeps its installed path. The wheel's source-provenance hashes depend on this
+<li>Existing engine sources keep their installed paths. The wheel's source-provenance hashes depend on this
 (<code>manabot/eval/evaluate.py</code>, <code>scripts/release/validate.py</code>). <code>extension.rs</code> moved into
 <code>src/</code> and is now part of the retained source inventory.</li>
-<li><b>Rust Tests budget:</b> the branch median is 467 s against main's 449 s, both under 480 s. Runner variance is about 200 s, so the
-difference doesn't show a slowdown.</li>
-<li><b>Repository weight:</b> about 41k lines of raw benchmark JSON under <code>docs/benchmarks/</code> (<code>python-split.json</code>
-19.4k, <code>engine-rebuild.json</code> 17.5k).</li>
+<li>The recorded Rust Tests medians are 449 s on main and 467 s on the branch. Same-code, same-cache branch runs took 380 and 609 s. The published head took 488 s. These observations leave the size of any PR-specific timing change unresolved. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46885916480/job/143477250119">Published head timing</a>.</li>
+<li>The raw benchmark JSON stays in the repository so paired results can be audited from the revision that reports them.</li>
 </ul>
+
+<h3>Engine Budget on the published head</h3>
+<table>
+<tr><th>Release benchmark on the same Ubuntu runner</th><th>Reference</th><th>PR</th><th>Change</th></tr>
+<tr><td>Scalar engine steps per second</td><td>38,736.5</td><td>37,205.4</td><td>−4.0%</td></tr>
+<tr><td>Search total across three seeds</td><td>54.220 s</td><td>57.215 s</td><td>+5.5%</td></tr>
+<tr><td>Worst search reply</td><td>1.460 s</td><td>1.564 s</td><td>+7.1%</td></tr>
+</table>
+<p>All three changes were within the job's limits. Step digests, search digests and search score digests matched in all four samples. The steps benchmark processed 119,453 steps in every sample. Search used 40 decisions per seed with the same action counts and 6,208, 7,424 and 6,976 simulations. Dividing each seed's mean total by its simulations gives 3.53 → 3.70, 2.10 → 2.23 and 2.40 → 2.53 ms per simulation including reply overhead. Process user CPU time rose by about 4% for steps and 6% for search. The same trajectories took longer to compute in this run. The measurements do not isolate the cause. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46885916480/artifacts/15608326587">Engine Budget artifact</a>.</p>
+<p>These examples use scalar Rust <code>Env::step</code> and <code>Env::flat_mc_scores</code>. The diff in those areas changes visibility and moves feature-gated Python methods. The allocation change is on vector slot restoration, where out-of-order batches can allocate reordered packed spans before publication. That path is outside both scalar examples, so the artifact does not measure its cost. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46885916480/job/143477250481">Engine Budget comparison</a>.</p>
+<p>The verification runner now turns changed repository paths into local test commands and consumes their reports. The native binding changes when replay and restore inputs can publish vector state. Run <code>lf security-review</code> before delivery to check path handling and the restore boundary.</p>
 
 <h2>5. Findings</h2>
 
-<lf-component name="decision" id="f1" title="verify_plan.py was beyond the brief and grew over 35 review rounds" recommendation="Fix here">
-<p>The brief was seeding, an engine split and a machine decision. Passes 6–39 built <code>verify_plan.py</code> (891 lines),
-<code>card_tests.py</code> (366), 2,363 lines of tests, CI layout changes and a new rule in the implement skill. The scope came from MTG-264's
-overlap: diff-scoped verification. Concept review reopened it 35 times. Each round found a narrower routing case, and the loop never converged on its own.
-It is tested and CI is green. "Fix here" means ship it with this PR. The alternatives are in question 1.</p>
+<lf-component name="decision" id="f1" title="Ship diff-scoped verification in this PR" recommendation="Fix here">
+<p>MTG-264 brought diff-scoped verification into the brief. The verifier, card test ownership, CI reports and implement skill now form one working path. Pass 39 closed the final concept-review finding: a mixed card and stylesheet diff lists the CI jobs for both paths. QA then fixed the Python setup and unknown-base errors. The prior ship review selected 1a.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Concept review loop ran 35 rounds without converging" recommendation="File Task">
-<p>A Loopflow process finding, not manabot code. Realign kept sending each new edge case back to build instead of deferring it,
-which cost a night of passes and six canceled Rust Tests runs from scratch-only pushes. This belongs with Loopflow's realign/concept-review
-stopping rule.</p>
+<lf-component name="decision" id="f2" title="Give concept review and realign a stopping rule" recommendation="File Task">
+<p>Successive reviews kept routing narrower cases back to implementation. The Loopflow follow-up covers stopping criteria and treating scratch-only pushes separately. Already filed in Loopflow. <a href="https://linear.app/loopflow/issue/LOO-1204/make-concept-review-and-realign-converge-instead-of-reopening-edge">LOO-1204 · Make concept review and realign converge instead of reopening edge cases</a>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Main's Rust Tests over 480 s in 3/9 runs; three benchmark examples never compiled" recommendation="File Task">
-<p>Both predate this diff. Runner speed moves the job by about 200 s, so it needs a decision on whether the budget bounds the median or every run.
-<code>bench_observation</code>, <code>bench_execution</code> and <code>bench_payment</code> need <code>benchmark</code> and no job compiles
-them. The fix is one <code>cargo check --features benchmark --examples</code> in Engine Budget. One CI Task covers both.</p>
+<lf-component name="decision" id="f3" title="Define the Rust Tests budget and compile measurement-only examples" recommendation="File Task">
+<p>Main exceeded 480 s in three of nine recorded runs. CI also leaves <code>bench_observation</code>, <code>bench_execution</code> and <code>bench_payment</code> uncompiled. Both predate this PR. One Infrastructure Task already owns the budget decision and the proposed <code>cargo check --features benchmark --examples</code>. <a href="https://linear.app/loopflow/issue/MTG-656/settle-the-rust-tests-budget-and-compile-the-benchmark-only-examples">MTG-656 · Settle the Rust Tests budget and compile the benchmark-only examples in CI</a>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="Academy: resuming from History then going to / loses the game" recommendation="File Task">
-<p><code>academy/ui/e2e/game-history.spec.ts:98</code> fails identically on main at <code>4433cd324</code>. This diff touches no Academy code.</p>
+<lf-component name="decision" id="f4" title="Restore Academy's return to a game after resuming from History" recommendation="File Task">
+<p>After resuming and submitting a decision, navigating to <code>/</code> left <code>data-game</code> empty in the earlier History test. Concept review reproduced it on main at <code>4433cd324</code>. The Academy Wave owns diagnosis and repair. <a href="https://linear.app/loopflow/issue/MTG-657/keep-the-remembered-game-after-resuming-from-history">MTG-657 · Keep the remembered game after resuming from History</a>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="~41k lines of raw benchmark JSON committed" recommendation="Drop">
-<p>The brief said to commit receipts, and MTG-586 set the precedent. The summaries live in the <code>.md</code> reports. Moving the raw samples to the artifact store is
-possible but isn't worth a change now. See question 2.</p>
+<lf-component name="decision" id="f5" title="Leave the raw benchmark JSON beside the reports" recommendation="Drop">
+<p>The brief called for committed receipts. The prior ship review selected 2a, keeping the roughly 41,000 lines of raw results alongside the shorter reports.</p>
 </lf-component>
 
 <lf-component name="decision" id="f6" title="managym-agent split and removing pyo3 from the engine" recommendation="Drop">
-<p>The measurements say neither helps the state + card edit. Revisit only if a measured agent edit or a test-to-maturin transition shows a cost.</p>
+<p>A shared state edit would still rebuild both layers. The paired agent-edit and test-to-Maturin timings needed to justify either extraction are missing.</p>
 </lf-component>
 
-<lf-component name="decision" id="f7" title="Reinstall the hook once LOO-1142 lands" recommendation="Drop">
-<p>Already tracked by LOO-1142. After it lands, reinstall the hook and check that <code>status --json</code> shows <code>seed.target == "managym/target"</code>.</p>
+<lf-component name="decision" id="f7" title="Verify the released worktree hook" recommendation="File Task">
+<p>Loopflow already owns nested targets, alternate target directories and the released-hook check. The local Mac results are available. Linux seeding and reinstalling the released hook remain unverified. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142 · Discover nested Cargo targets when seeding fresh worktrees</a>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f8" title="Measure savings across ordinary implementation passes" recommendation="Drop">
+<p>The earlier plan asked for comparable before-and-after Graph wait times. The seeded verifier receipt and QA timings are individual end-to-end observations. Comparable historical runs are missing. Revisit when ordinary Tasks have used the new skill. No follow-up is needed for router cases already covered by the fallback or for QA's unexercised simultaneous-run scenario.</p>
 </lf-component>
 
 <h2>6. Questions</h2>
 <ol>
-<li><b>The verifier (f1).</b>
-  <div data-choice="q1" data-label="1. verify_plan.py">
-    <button data-value="a">1a Ship it here (recommended: built, tested, green)</button>
-    <button data-value="b">1b Split it into its own PR and ship the build-speed parts first</button>
-    <button data-value="c">1c Drop it; keep the implement skill's directed checks</button>
-  </div></li>
-<li><b>Raw benchmark JSON (f5).</b>
-  <div data-choice="q2" data-label="2. Benchmark JSON">
-    <button data-value="a">2a Keep committed (recommended)</button>
-    <button data-value="b">2b Move to the artifact store, keep the .md reports</button>
-  </div></li>
-<li><b>Prepare the Mac mini for overflow builds now?</b>
-  <div data-choice="q3" data-label="3. Mac mini">
-    <button data-value="a">3a Not yet; stagger builds on the laptop (recommended)</button>
-    <button data-value="b">3b File a Task to set it up (toolchain, sccache, hook, disk)</button>
-  </div></li>
-<li><b>File the Loopflow convergence Task (f2)?</b>
-  <div data-choice="q4" data-label="4. Review loop Task">
-    <button data-value="a">4a Yes, in Loopflow (recommended)</button>
-    <button data-value="b">4b No</button>
-  </div></li>
+<li><b>1a</b> Ship the verifier with the build-speed work.</li>
+<li><b>2a</b> Keep the raw benchmark JSON.</li>
+<li><b>3a</b> Stagger laptop builds. Leave mini setup for when overflow is needed.</li>
+<li><b>4a</b> Track review-loop convergence in Loopflow. Filed as LOO-1204.</li>
+<li><b>5</b> For MTG-656, should the eight-minute Rust budget describe the <b>5a</b> typical run or <b>5b</b> every run? The typical-run target puts the recorded main median inside the budget. An every-run target requires margin for main's recorded 615 s jobs. This decision stays with the Infrastructure follow-up.</li>
 </ol>

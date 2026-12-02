@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-587 ship review: worktree seeding, the Python crate boundary, and a verifier nobody asked for</title>
+<title>From a fresh worktree to a verified card change</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,11 +848,9 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-587 ship review: worktree seeding, the Python crate boundary, and a verifier nobody asked for</h1>
+<h1>From a fresh worktree to a verified card change</h1>
 
-<p><a href="https://github.com/loopflowstudio/manabot/pull/696">PR #696</a> at <code>c3b580f2e</code>. CI is green.
-186 commits since <code>4433cd324</code>. Four plan passes delivered the brief; 35 more passes built
-<code>scripts/verify_plan.py</code>. Read the first two sections, then decide question 1.</p>
+<p>A seeded checkout saved a median 4.24 s per pair after the state-and-card edit. A warm Python binding rebuild fell from 34.90 s to 8.54 s. Keep the M4 Max for builds and stagger the heavy ones. The PR also ships the diff-scoped verifier agreed when MTG-264 merged into this Task. <a href="https://github.com/loopflowstudio/manabot/pull/696">PR #696</a> at <code>c3b580f2e</code>.</p>
 
 <h2>1. What was built</h2>
 
@@ -865,13 +863,11 @@ checkout clones an idle sibling's <code>managym/target</code>. Three alternating
 <tr><td>Ancestral Recall, no edit</td><td>11.87 s, 20.8 CPU-s</td><td><b>5.10 s, 8.1 CPU-s</b></td></tr>
 <tr><td>State edit + TLA card edit (your PR shape)</td><td>59.75 s</td><td><b>52.11 s</b></td></tr>
 </table>
-<p>The state edit still recompiles the engine and every card crate above it, so seeding saves only the first few seconds of setup.
-The patch exists only in this Mac's hook. The upstream fix is the open Loopflow Task
+<p>The state edit still recompiles the engine and every card crate above it. The medians in the table are for each arm. Across the three matched state-and-card pairs, the savings were 12.01, 2.67 and 4.24 s. The measurements and fresh-checkout QA used the locally patched hook. The released fix and reinstall check belong to Loopflow's
 <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142</a>.</p>
 
 <h3>Python binding edits no longer rebuild the engine</h3>
-<p><code>src/python/</code> and <code>src/policy_input/</code> now compile in the top <code>managym</code> crate, not in
-<code>managym-engine</code>. Three warm binding-edit pairs:</p>
+<p><code>src/python/</code> and <code>src/policy_input/</code> now compile in the top <code>managym</code> crate. Three warm binding-edit pairs:</p>
 <table>
 <tr><th>After editing <code>python/bindings.rs</code></th><th>Before</th><th>After</th></tr>
 <tr><td><code>cargo check -p managym --features python</code></td><td>9.61 s</td><td><b>1.93 s</b></td></tr>
@@ -886,12 +882,11 @@ The patch exists only in this Mac's hook. The upstream fix is the open Loopflow 
 <tr><td>LEA card only, first test</td><td>5.09 s</td><td>40.37 s</td></tr>
 <tr><td>Unedited checkout, first test</td><td>4.28 s</td><td>39.42 s</td></tr>
 </table>
-<p>Incremental only helps the second state edit in the same checkout. It costs about 35 s on every fresh worktree because incremental output isn't cacheable, and adds about 1 GiB of disk per worktree.</p>
+<p>Incremental helps repeat state edits in the same checkout. For an unedited checkout, total checkout-to-pass went from 4.95 s to 40.10 s, including checkout overhead. The shared compiler cache cannot reuse incremental output, and the tested edit added about 1 GiB of disk per worktree.</p>
 
 <h3>Build machine: keep the laptop</h3>
-<p>One state + card rebuild costs 226 CPU-s and 4.4 GiB peak RSS. Three at once use about 14.7 of the
-M4 Max's 16 cores, so stagger heavy builds. If you need overflow, set up <code>mini-heart</code> first: it needs Rust 1.98.1, sccache, the hook and more free disk, then one heavy build at a time. Rent only past
-about 208 Modal hours a month ($0.95/h), where a $198/month OVHcloud box breaks even. Nothing was rented.</p>
+<p>The median state-and-card rebuild used 226 CPU-s and 4,440 MiB peak RSS. Three at once would use about 14.7 of the
+M4 Max's 16 cores at the measured single-build rate. Stagger heavy builds and leave <code>mini-heart</code> as the first overflow option after updating Rust, installing sccache and the hook, and freeing disk. December 1 quotes put the monthly server at 208 Modal hours per month, or 416 in month one with setup. The mini and rental hosts still need measured build times to compare speed. <a href="https://github.com/loopflowstudio/manabot/blob/c3b580f2ec9fe760ccd8c5c3a602b15d2d07340d/.lf/wave/infra/MEMORY.md#rust-build-capacity-mtg-587-2026-12-01">Build capacity and dated quotes</a>.</p>
 
 <h3>New: a diff-scoped verifier</h3>
 <p>Every implement pass now runs it (the <code>.lf/skills/implement.md</code> change below). It picks local checks from the diff,
@@ -901,10 +896,9 @@ using the same per-path routing as CI. Real plan for this branch's last commit:<
                "tests/infra/test_verify_plan.py": ["python_unit"], "docs/development.md": [] … }
 "rust": [],
 "python": { "argv": [".venv/bin/python3", "-m", "pytest", … "tests/infra/test_verify_plan.py"] }</pre>
-<p><code>run</code> executes the plan from fresh nextest and pytest reports and writes a receipt. A full seeded run on a
-state + card branch took 234 s and 944 CPU-s.</p>
+<p><code>run</code> uses fresh nextest and pytest reports to write a receipt. QA's first TLA edit took 46.518 s through verification in a seeded worktree. The repeat took 38.425 s. Changing Aang’s Journey to gain 3 life made the expected TLA witness fail and left no receipt. The broader state-and-card plan took 234 s and 944 CPU-s in its recorded seeded run.</p>
 
-<p><b>How to try it:</b> <code>uv run --no-sync python scripts/verify_plan.py plan</code></p>
+<p><b>How to try it</b> <code>uv run --no-sync python scripts/verify_plan.py plan</code></p>
 
 <h2>2. How it works</h2>
 
@@ -946,8 +940,8 @@ state + card branch took 234 s and 944 CPU-s.</p>
 <tr class="lf-ctx lf-code-row" data-old-line="39" data-line="42"><td class="lf-ln lf-ln-old">39</td><td class="lf-ln lf-ln-new">42</td><td class="lf-sign"> </td><td>default = [&quot;mimalloc&quot;]</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="40"><td class="lf-ln lf-ln-old">40</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>python = [&quot;managym-engine/python&quot;]</td></tr>
 <tr class="lf-add lf-code-row" data-line="43"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">43</td><td class="lf-sign">+</td><td>python = [&quot;managym-engine/python&quot;, &quot;dep:pyo3&quot;, &quot;dep:serde&quot;, &quot;dep:serde_json&quot;, &quot;dep:sha2&quot;]</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">The top crate depends directly on PyO3. A binding-only edit can reuse the engine artifact.</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="41" data-line="44"><td class="lf-ln lf-ln-old">41</td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign"> </td><td>benchmark = [&quot;fixtures&quot;, &quot;managym-engine/benchmark&quot;]</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">The top crate pulls pyo3 itself, so a binding edit rebuilds only this crate, not the engine.</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="42" data-line="45"><td class="lf-ln lf-ln-old">42</td><td class="lf-ln lf-ln-new">45</td><td class="lf-sign"> </td><td>fixtures = [&quot;managym-engine/fixtures&quot;]</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="43" data-line="46"><td class="lf-ln lf-ln-old">43</td><td class="lf-ln lf-ln-new">46</td><td class="lf-sign"> </td><td>mimalloc = [&quot;managym-engine/mimalloc&quot;]</td></tr>
 </tbody></table></div></div>
@@ -983,7 +977,7 @@ wrappers, and that is deferred (finding F6).</p>
 <tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>}</td></tr>
 <tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td></td></tr>
 <tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td>struct SlotReplacement {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Replacements are now private. Admission and publication happen in one Rust call, so a load prepared for one vector can't be applied to another.</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Replacement state stays private to the vector.</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="76" data-line="87"><td class="lf-ln lf-ln-old">76</td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign"> </td><td>    setup: Option&lt;GameSetup&gt;,</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="77" data-line="88"><td class="lf-ln lf-ln-old">77</td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign"> </td><td>    result: SlotLoadResult,</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="78" data-line="89"><td class="lf-ln lf-ln-old">78</td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign"> </td><td>    env: Env,</td></tr>
@@ -1001,6 +995,163 @@ wrappers, and that is deferred (finding F6).</p>
 <tr class="lf-ctx lf-code-row" data-old-line="93" data-line="97"><td class="lf-ln lf-ln-old">93</td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign"> </td><td>struct SlotLoadContext&lt;&#39;a&gt; {</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="94" data-line="98"><td class="lf-ln lf-ln-old">94</td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign"> </td><td>    player_configs: &amp;&#39;a [GameSetup],</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="95" data-line="99"><td class="lf-ln lf-ln-old">95</td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign"> </td><td>    player_policies: [PlayerPolicy; 2],</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/agent/vector_env/slots.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/vector_env/slots.rs:181-204</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -153,25 +157,79 @@ impl VectorEnv {</td></tr>
+<tr class="lf-add lf-code-row" data-line="181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">181</td><td class="lf-sign">+</td><td>    /// Admit outputs in request order, then finalize the batch before any game</td></tr>
+<tr class="lf-add lf-code-row" data-line="182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign">+</td><td>    /// is installed. The caller publishes the finalized output on success.</td></tr>
+<tr class="lf-add lf-code-row" data-line="183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign">+</td><td>    #[cfg(any(feature = &quot;python&quot;, test))]</td></tr>
+<tr class="lf-add lf-code-row" data-line="184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign">+</td><td>    pub fn load_slots_staged&lt;Pending, Output, Error&gt;(</td></tr>
+<tr class="lf-add lf-code-row" data-line="185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign">+</td><td>        &amp;mut self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign">+</td><td>        requests: &amp;[SlotLoad],</td></tr>
+<tr class="lf-add lf-code-row" data-line="187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign">+</td><td>        isolated: bool,</td></tr>
+<tr class="lf-add lf-code-row" data-line="188"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign">+</td><td>        mut pending: Pending,</td></tr>
+<tr class="lf-add lf-code-row" data-line="189"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">189</td><td class="lf-sign">+</td><td>        mut admit: impl FnMut(</td></tr>
+<tr class="lf-add lf-code-row" data-line="190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign">+</td><td>            &amp;mut Pending,</td></tr>
+<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td>            &amp;SlotLoadResult,</td></tr>
+<tr class="lf-add lf-code-row" data-line="192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign">+</td><td>            Option&lt;&amp;Observation&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>        ) -&gt; Result&lt;(), ObservationWriteError&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign">+</td><td>        finish: impl FnOnce(Pending) -&gt; Result&lt;Output, Error&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign">+</td><td>        map_error: impl FnOnce(SlotLoadError) -&gt; Error,</td></tr>
+<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>    ) -&gt; Result&lt;(Vec&lt;(SlotLoadResult, InfoDict)&gt;, Output), Error&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign">+</td><td>        let replacements = self</td></tr>
+<tr class="lf-add lf-code-row" data-line="198"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign">+</td><td>            .prepare_slots(requests, isolated, |result, obs| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="199"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign">+</td><td>                admit(&amp;mut pending, result, obs)</td></tr>
+<tr class="lf-add lf-code-row" data-line="200"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">200</td><td class="lf-sign">+</td><td>            })</td></tr>
+<tr class="lf-add lf-code-row" data-line="201"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">201</td><td class="lf-sign">+</td><td>            .map_err(map_error)?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="202"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign">+</td><td>        let output = finish(pending)?;</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">A failed finalization returns before any replacement game is installed.</td></tr>
+<tr class="lf-add lf-code-row" data-line="203"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign">+</td><td>        Ok((self.install_slots(replacements), output))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="168" data-line="204"><td class="lf-ln lf-ln-old">168</td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -198,9 +256,9 @@ impl VectorEnv {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="198" data-line="256"><td class="lf-ln lf-ln-old">198</td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign"> </td><td>            memory_include_own: self.decision_memory_include_own,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="199" data-line="257"><td class="lf-ln lf-ln-old">199</td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign"> </td><td>        };</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="200" data-line="258"><td class="lf-ln lf-ln-old">200</td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign"> </td><td>        let states = &amp;self.slots;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="201"><td class="lf-ln lf-ln-old">201</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let mut admit = |request: &amp;SlotLoad, next: Result&lt;SlotReplacement, DeterminizeError&gt;| {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="202" data-line="260"><td class="lf-ln lf-ln-old">202</td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign"> </td><td>            next.map_err(SlotLoadError::Restore).and_then(|next| {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="203"><td class="lf-ln lf-ln-old">203</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                validate(request.slot(), next.obs.as_ref()).map_err(SlotLoadError::Write)?;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="204" data-line="262"><td class="lf-ln lf-ln-old">204</td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign"> </td><td>                Ok(next)</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/python/vector_env_bindings.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/python/vector_env_bindings.rs:920-981</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -816,58 +908,79 @@ fn map_write_error(error: ObservationWriteError) -&gt; PyErr {</td></tr>
+<tr class="lf-add lf-code-row" data-line="920"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">920</td><td class="lf-sign">+</td><td>        let packed = self.packed.as_mut().ok_or_else(|| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="921"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">921</td><td class="lf-sign">+</td><td>            PyRuntimeError::new_err(&quot;set_observation_layout() must be called first&quot;)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="864" data-line="922"><td class="lf-ln lf-ln-old">864</td><td class="lf-ln lf-ln-new">922</td><td class="lf-sign"> </td><td>        })?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="923"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">923</td><td class="lf-sign">+</td><td>        let started = Instant::now();</td></tr>
+<tr class="lf-add lf-code-row" data-line="924"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">924</td><td class="lf-sign">+</td><td>        let mut encoding = 0;</td></tr>
+<tr class="lf-add lf-code-row" data-line="925"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">925</td><td class="lf-sign">+</td><td>        let config = self.config;</td></tr>
+<tr class="lf-add lf-code-row" data-line="926"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">926</td><td class="lf-sign">+</td><td>        let inner = &amp;mut self.inner;</td></tr>
+<tr class="lf-add lf-code-row" data-line="927"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">927</td><td class="lf-sign">+</td><td>        let layout = &amp;packed.layout;</td></tr>
+<tr class="lf-add lf-code-row" data-line="928"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">928</td><td class="lf-sign">+</td><td>        let slots = &amp;mut packed.slots;</td></tr>
+<tr class="lf-add lf-code-row" data-line="929"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">929</td><td class="lf-sign">+</td><td>        let loaded = with_step_outcomes(py, &amp;packed.state, |outcomes| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="930"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">930</td><td class="lf-sign">+</td><td>            let pending = PendingSlotLoad {</td></tr>
+<tr class="lf-add lf-code-row" data-line="931"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">931</td><td class="lf-sign">+</td><td>                rows: PackedWrites::new(&amp;layout.borrow(py)),</td></tr>
+<tr class="lf-add lf-code-row" data-line="932"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">932</td><td class="lf-sign">+</td><td>                openings: Vec::with_capacity(requests.len()),</td></tr>
+<tr class="lf-add lf-code-row" data-line="933"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">933</td><td class="lf-sign">+</td><td>            };</td></tr>
+<tr class="lf-add lf-code-row" data-line="934"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">934</td><td class="lf-sign">+</td><td>            let (loaded, staged) = py.allow_threads(|| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="935"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">935</td><td class="lf-sign">+</td><td>                inner.load_slots_staged(</td></tr>
+<tr class="lf-add lf-code-row" data-line="936"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">936</td><td class="lf-sign">+</td><td>                    &amp;requests,</td></tr>
+<tr class="lf-add lf-code-row" data-line="937"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">937</td><td class="lf-sign">+</td><td>                    isolated,</td></tr>
+<tr class="lf-add lf-code-row" data-line="938"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">938</td><td class="lf-sign">+</td><td>                    pending,</td></tr>
+<tr class="lf-add lf-code-row" data-line="939"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">939</td><td class="lf-sign">+</td><td>                    |pending, result, obs| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="940"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">940</td><td class="lf-sign">+</td><td>                        if let Some(obs) = obs {</td></tr>
+<tr class="lf-add lf-code-row" data-line="941"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">941</td><td class="lf-sign">+</td><td>                            let started = Instant::now();</td></tr>
+<tr class="lf-add lf-code-row" data-line="942"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">942</td><td class="lf-sign">+</td><td>                            let encoded = pending.rows.append(result.slot, obs, &amp;config);</td></tr>
+<tr class="lf-add lf-code-row" data-line="943"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">943</td><td class="lf-sign">+</td><td>                            encoding += started.elapsed().as_nanos() as u64;</td></tr>
+<tr class="lf-add lf-code-row" data-line="944"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">944</td><td class="lf-sign">+</td><td>                            encoded?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="945"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">945</td><td class="lf-sign">+</td><td>                        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="946"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">946</td><td class="lf-sign">+</td><td>                        pending.openings.push((result.slot, result.terminal));</td></tr>
+<tr class="lf-add lf-code-row" data-line="947"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">947</td><td class="lf-sign">+</td><td>                        Ok(())</td></tr>
+<tr class="lf-add lf-code-row" data-line="948"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">948</td><td class="lf-sign">+</td><td>                    },</td></tr>
+<tr class="lf-add lf-code-row" data-line="949"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">949</td><td class="lf-sign">+</td><td>                    move |mut pending| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="950"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">950</td><td class="lf-sign">+</td><td>                        pending.openings.sort_unstable_by_key(|&amp;(slot, _)| slot);</td></tr>
+<tr class="lf-add lf-code-row" data-line="951"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">951</td><td class="lf-sign">+</td><td>                        let mut staged = Vec::with_capacity(pending.openings.len());</td></tr>
+<tr class="lf-add lf-code-row" data-line="952"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">952</td><td class="lf-sign">+</td><td>                        for (slot, terminal) in pending.openings {</td></tr>
+<tr class="lf-add lf-code-row" data-line="953"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">953</td><td class="lf-sign">+</td><td>                            check_output(staged.len())?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="954"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">954</td><td class="lf-sign">+</td><td>                            staged.push(</td></tr>
+<tr class="lf-add lf-code-row" data-line="955"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">955</td><td class="lf-sign">+</td><td>                                outcomes</td></tr>
+<tr class="lf-add lf-code-row" data-line="956"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">956</td><td class="lf-sign">+</td><td>                                    .stage(slot, 0.0, terminal, false)</td></tr>
+<tr class="lf-add lf-code-row" data-line="957"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">957</td><td class="lf-sign">+</td><td>                                    .map_err(map_agent_err)?,</td></tr>
+<tr class="lf-add lf-code-row" data-line="958"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">958</td><td class="lf-sign">+</td><td>                            );</td></tr>
+<tr class="lf-add lf-code-row" data-line="959"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">959</td><td class="lf-sign">+</td><td>                        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="960"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">960</td><td class="lf-sign">+</td><td>                        let rows = Python::with_gil(|py| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="961"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">961</td><td class="lf-sign">+</td><td>                            pending.rows.order_by_slot(&amp;layout.borrow(py));</td></tr>
+<tr class="lf-add lf-code-row" data-line="962"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">962</td><td class="lf-sign">+</td><td>                            pending.rows.freeze(py, layout, config.action_overflow)</td></tr>
+<tr class="lf-add lf-code-row" data-line="963"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">963</td><td class="lf-sign">+</td><td>                        })?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="964"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">964</td><td class="lf-sign">+</td><td>                        Ok(StagedSlotLoad {</td></tr>
+<tr class="lf-add lf-code-row" data-line="965"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">965</td><td class="lf-sign">+</td><td>                            rows,</td></tr>
+<tr class="lf-add lf-code-row" data-line="966"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">966</td><td class="lf-sign">+</td><td>                            outcomes: staged,</td></tr>
+<tr class="lf-add lf-code-row" data-line="967"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">967</td><td class="lf-sign">+</td><td>                        })</td></tr>
+<tr class="lf-add lf-code-row" data-line="968"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">968</td><td class="lf-sign">+</td><td>                    },</td></tr>
+<tr class="lf-add lf-code-row" data-line="969"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">969</td><td class="lf-sign">+</td><td>                    |error| match error {</td></tr>
+<tr class="lf-add lf-code-row" data-line="970"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">970</td><td class="lf-sign">+</td><td>                        SlotLoadError::Write(error) =&gt; map_write_error(error),</td></tr>
+<tr class="lf-add lf-code-row" data-line="971"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">971</td><td class="lf-sign">+</td><td>                        SlotLoadError::Restore(error) =&gt; map_determinize_err(error),</td></tr>
+<tr class="lf-add lf-code-row" data-line="972"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">972</td><td class="lf-sign">+</td><td>                    },</td></tr>
+<tr class="lf-add lf-code-row" data-line="973"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">973</td><td class="lf-sign">+</td><td>                )</td></tr>
+<tr class="lf-add lf-code-row" data-line="974"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">974</td><td class="lf-sign">+</td><td>            })?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="975"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">975</td><td class="lf-sign">+</td><td>            staged.publish(py, slots);</td></tr>
+<tr class="lf-add lf-code-row" data-line="976"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">976</td><td class="lf-sign">+</td><td>            Ok(loaded)</td></tr>
+<tr class="lf-add lf-code-row" data-line="977"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">977</td><td class="lf-sign">+</td><td>        });</td></tr>
+<tr class="lf-add lf-code-row" data-line="978"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">978</td><td class="lf-sign">+</td><td>        self.timings.record(started, encoding);</td></tr>
+<tr class="lf-add lf-code-row" data-line="979"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">979</td><td class="lf-sign">+</td><td>        let loaded = loaded?;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="867" data-line="980"><td class="lf-ln lf-ln-old">867</td><td class="lf-ln lf-ln-new">980</td><td class="lf-sign"> </td><td>        self.last_info.resize_with(self.num_envs, InfoDict::new);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="868" data-line="981"><td class="lf-ln lf-ln-old">868</td><td class="lf-ln lf-ln-new">981</td><td class="lf-sign"> </td><td>        Ok(loaded</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -891,68 +1004,36 @@ impl PyVectorEnv {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="920" data-line="1013"><td class="lf-ln lf-ln-old">920</td><td class="lf-ln lf-ln-new">1013</td><td class="lf-sign"> </td><td>        let started = Instant::now();</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="921"><td class="lf-ln lf-ln-old">921</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let ranges = inner.slot_ranges();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="922" data-line="1014"><td class="lf-ln lf-ln-old">922</td><td class="lf-ln lf-ln-new">1014</td><td class="lf-sign"> </td><td>        let encoding_nanos = AtomicU64::new(0);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="923"><td class="lf-ln lf-ln-old">923</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let clock = &amp;encoding_nanos;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="924"><td class="lf-ln lf-ln-old">924</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let borrowed = packed.layout.borrow(py);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="925"><td class="lf-ln lf-ln-old">925</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let layout: &amp;ObservationLayout = &amp;borrowed;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="926"><td class="lf-ln lf-ln-old">926</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let writer = PackedWriters::new(layout, ranges);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="927"><td class="lf-ln lf-ln-old">927</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let result = with_step_writer(py, &amp;packed.state, &amp;writer, Some(clock), |buffers| {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="928"><td class="lf-ln lf-ln-old">928</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            py.allow_threads(|| run(inner, buffers, config, layout))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="929" data-line="1024"><td class="lf-ln lf-ln-old">929</td><td class="lf-ln lf-ln-new">1024</td><td class="lf-sign"> </td><td>        });</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="930"><td class="lf-ln lf-ln-old">930</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        drop(borrowed);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="931" data-line="1025"><td class="lf-ln lf-ln-old">931</td><td class="lf-ln lf-ln-new">1025</td><td class="lf-sign"> </td><td>        if result.is_ok() {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="932" data-line="1026"><td class="lf-ln lf-ln-old">932</td><td class="lf-ln lf-ln-new">1026</td><td class="lf-sign"> </td><td>            let writes = py</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="933" data-line="1027"><td class="lf-ln lf-ln-old">933</td><td class="lf-ln lf-ln-new">1027</td><td class="lf-sign"> </td><td>                .allow_threads(move || writer.finish())</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="934" data-line="1028"><td class="lf-ln lf-ln-old">934</td><td class="lf-ln lf-ln-new">1028</td><td class="lf-sign"> </td><td>                .map_err(map_write_error)?;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="935"><td class="lf-ln lf-ln-old">935</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            if !writes.slots.is_empty() {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="936"><td class="lf-ln lf-ln-old">936</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let batch = Py::new(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="937"><td class="lf-ln lf-ln-old">937</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    py,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="938"><td class="lf-ln lf-ln-old">938</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    observation_batch::freeze(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="939"><td class="lf-ln lf-ln-old">939</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        py,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="940"><td class="lf-ln lf-ln-old">940</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        packed.layout.clone_ref(py),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="941"><td class="lf-ln lf-ln-old">941</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        writes.rows,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="942"><td class="lf-ln lf-ln-old">942</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        writes.slots.len(),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="943"><td class="lf-ln lf-ln-old">943</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        config.action_overflow,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="944"><td class="lf-ln lf-ln-old">944</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    ),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="945"><td class="lf-ln lf-ln-old">945</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                )?;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="946"><td class="lf-ln lf-ln-old">946</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                for (index, slot) in writes.slots.into_iter().enumerate() {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="947"><td class="lf-ln lf-ln-old">947</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    packed.slots[slot] = Some((batch.clone_ref(py), index));</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="948"><td class="lf-ln lf-ln-old">948</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="949" data-line="1031"><td class="lf-ln lf-ln-old">949</td><td class="lf-ln lf-ln-new">1031</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="950" data-line="1032"><td class="lf-ln lf-ln-old">950</td><td class="lf-ln lf-ln-new">1032</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="951" data-line="1033"><td class="lf-ln lf-ln-old">951</td><td class="lf-ln lf-ln-new">1033</td><td class="lf-sign"> </td><td>        let encoding = encoding_nanos.into_inner() / writers.max(1) as u64;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="952"><td class="lf-ln lf-ln-old">952</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.timings.encoding_nanos += encoding;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="953"><td class="lf-ln lf-ln-old">953</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.timings.stepping_nanos +=</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="954"><td class="lf-ln lf-ln-old">954</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            (started.elapsed().as_nanos() as u64).saturating_sub(encoding);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="955"><td class="lf-ln lf-ln-old">955</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        result</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="956" data-line="1037"><td class="lf-ln lf-ln-old">956</td><td class="lf-ln lf-ln-new">1037</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="957" data-line="1038"><td class="lf-ln lf-ln-old">957</td><td class="lf-ln lf-ln-new">1038</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="958" data-line="1039"><td class="lf-ln lf-ln-old">958</td><td class="lf-ln lf-ln-new">1039</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -963,7 +1044,6 @@ impl PyVectorEnv {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="963" data-line="1044"><td class="lf-ln lf-ln-old">963</td><td class="lf-ln lf-ln-new">1044</td><td class="lf-sign"> </td><td>/// return the active slot indices with one v11 batch of their observations,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="964" data-line="1045"><td class="lf-ln lf-ln-old">964</td><td class="lf-ln lf-ln-new">1045</td><td class="lf-sign"> </td><td>/// so a policy network can pick every rollout action with one batched</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="965" data-line="1046"><td class="lf-ln lf-ln-old">965</td><td class="lf-ln lf-ln-new">1046</td><td class="lf-sign"> </td><td>/// forward pass per step.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="966"><td class="lf-ln lf-ln-old">966</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>#[cfg(feature = &quot;python&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="967" data-line="1047"><td class="lf-ln lf-ln-old">967</td><td class="lf-ln lf-ln-new">1047</td><td class="lf-sign"> </td><td>#[pyclass(name = &quot;RolloutPool&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="968" data-line="1048"><td class="lf-ln lf-ln-old">968</td><td class="lf-ln lf-ln-new">1048</td><td class="lf-sign"> </td><td>pub struct PyRolloutPool {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="969" data-line="1049"><td class="lf-ln lf-ln-old">969</td><td class="lf-ln lf-ln-new">1049</td><td class="lf-sign"> </td><td>    inner: RolloutPool,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -971,7 +1051,6 @@ pub struct PyRolloutPool {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="971" data-line="1051"><td class="lf-ln lf-ln-old">971</td><td class="lf-ln lf-ln-new">1051</td><td class="lf-sign"> </td><td>    packed_layout: Option&lt;Py&lt;ObservationLayout&gt;&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="972" data-line="1052"><td class="lf-ln lf-ln-old">972</td><td class="lf-ln lf-ln-new">1052</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="973" data-line="1053"><td class="lf-ln lf-ln-old">973</td><td class="lf-ln lf-ln-new">1053</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="974"><td class="lf-ln lf-ln-old">974</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>#[cfg(feature = &quot;python&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="975" data-line="1054"><td class="lf-ln lf-ln-old">975</td><td class="lf-ln lf-ln-new">1054</td><td class="lf-sign"> </td><td>impl PyRolloutPool {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="976" data-line="1055"><td class="lf-ln lf-ln-old">976</td><td class="lf-ln lf-ln-new">1055</td><td class="lf-sign"> </td><td>    pub fn from_inner(inner: RolloutPool) -&gt; Self {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="977" data-line="1056"><td class="lf-ln lf-ln-old">977</td><td class="lf-ln lf-ln-new">1056</td><td class="lf-sign"> </td><td>        Self {</td></tr>
 </tbody></table></div></div>
 
 <h3>Implement passes run the verifier</h3>
@@ -1038,50 +1189,142 @@ wrappers, and that is deferred (finding F6).</p>
 <tr class="lf-ctx lf-code-row" data-old-line="22" data-line="29"><td class="lf-ln lf-ln-old">22</td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign"> </td><td>For an unreleased integration, run the consumer smoke against the companion</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="23" data-line="30"><td class="lf-ln lf-ln-old">23</td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign"> </td><td>checkout. When reviewers need to reproduce it from the PR, use a temporary</td></tr>
 </tbody></table></div></div>
+<div class="lf-codeblock" data-path="scripts/verify_plan.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scripts/verify_plan.py:503-519</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,891 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="503"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">503</td><td class="lf-sign">+</td><td>    jobs_by_path = gate_jobs(root, changed)</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">The receipt lists CI jobs for every changed path. Only unmapped paths widen the local plan through those jobs.</td></tr>
+<tr class="lf-add lf-code-row" data-line="504"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">504</td><td class="lf-sign">+</td><td>    selected_jobs = {job for path in unmapped for job in jobs_by_path[path]}</td></tr>
+<tr class="lf-add lf-code-row" data-line="505"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">505</td><td class="lf-sign">+</td><td>    if &quot;rust&quot; in selected_jobs:</td></tr>
+<tr class="lf-add lf-code-row" data-line="506"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">506</td><td class="lf-sign">+</td><td>        rust.update(BROAD_RUST)</td></tr>
+<tr class="lf-add lf-code-row" data-line="507"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">507</td><td class="lf-sign">+</td><td>    if selected_jobs &amp; {&quot;python_unit&quot;, &quot;integration&quot;}:</td></tr>
+<tr class="lf-add lf-code-row" data-line="508"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">508</td><td class="lf-sign">+</td><td>        python.update(BROAD_PYTHON)</td></tr>
+<tr class="lf-add lf-code-row" data-line="509"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">509</td><td class="lf-sign">+</td><td>    if check := card_check(</td></tr>
+<tr class="lf-add lf-code-row" data-line="510"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">510</td><td class="lf-sign">+</td><td>        root, cards, card_sources, card_binaries, all_targets=all_card_targets</td></tr>
+<tr class="lf-add lf-code-row" data-line="511"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">511</td><td class="lf-sign">+</td><td>    ):</td></tr>
+<tr class="lf-add lf-code-row" data-line="512"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">512</td><td class="lf-sign">+</td><td>        rust.add(check)</td></tr>
+<tr class="lf-add lf-code-row" data-line="513"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">513</td><td class="lf-sign">+</td><td>    return VerificationPlan(</td></tr>
+<tr class="lf-add lf-code-row" data-line="514"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">514</td><td class="lf-sign">+</td><td>        changed,</td></tr>
+<tr class="lf-add lf-code-row" data-line="515"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">515</td><td class="lf-sign">+</td><td>        jobs_by_path,</td></tr>
+<tr class="lf-add lf-code-row" data-line="516"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">516</td><td class="lf-sign">+</td><td>        tuple(sorted(rust, key=lambda check: check.command().argv)),</td></tr>
+<tr class="lf-add lf-code-row" data-line="517"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">517</td><td class="lf-sign">+</td><td>        tuple(sorted(python)),</td></tr>
+<tr class="lf-add lf-code-row" data-line="518"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">518</td><td class="lf-sign">+</td><td>        cargo_metadata,</td></tr>
+<tr class="lf-add lf-code-row" data-line="519"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">519</td><td class="lf-sign">+</td><td>    )</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="scripts/verify_plan.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scripts/verify_plan.py:787-831</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,891 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="787"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">787</td><td class="lf-sign">+</td><td>    with (cache / &quot;verify-plan.lock&quot;).open(&quot;a&quot;) as lock:</td></tr>
+<tr class="lf-add lf-code-row" data-line="788"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">788</td><td class="lf-sign">+</td><td>        fcntl.flock(lock, fcntl.LOCK_EX)</td></tr>
+<tr class="lf-add lf-code-row" data-line="789"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">789</td><td class="lf-sign">+</td><td>        started = time.monotonic()</td></tr>
+<tr class="lf-add lf-code-row" data-line="790"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">790</td><td class="lf-sign">+</td><td>        receipt.unlink(missing_ok=True)</td></tr>
+<tr class="lf-add lf-code-row" data-line="791"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">791</td><td class="lf-sign">+</td><td>        head = resolve_revision(root, &quot;HEAD&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="792"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">792</td><td class="lf-sign">+</td><td>        base_commit = resolve_base(root, base)</td></tr>
+<tr class="lf-add lf-code-row" data-line="793"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">793</td><td class="lf-sign">+</td><td>        initial_changes = checkout_changes(root, head)</td></tr>
+<tr class="lf-add lf-code-row" data-line="794"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">794</td><td class="lf-sign">+</td><td>        plan = build_plan(root, changed_paths(root, base_commit))</td></tr>
+<tr class="lf-add lf-code-row" data-line="795"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">795</td><td class="lf-sign">+</td><td>        if not (plan.rust or plan.python):</td></tr>
+<tr class="lf-add lf-code-row" data-line="796"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">796</td><td class="lf-sign">+</td><td>            print(&quot;No local checks selected.&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="797"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">797</td><td class="lf-sign">+</td><td>            for path, jobs in plan.gate_jobs.items():</td></tr>
+<tr class="lf-add lf-code-row" data-line="798"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">798</td><td class="lf-sign">+</td><td>                print(f&quot;{json.dumps(path)} — CI jobs: {&#39;, &#39;.join(jobs) or &#39;none&#39;}&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="799"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">799</td><td class="lf-sign">+</td><td>            return</td></tr>
+<tr class="lf-add lf-code-row" data-line="800"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">800</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="801"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">801</td><td class="lf-sign">+</td><td>        if plan.python:</td></tr>
+<tr class="lf-add lf-code-row" data-line="802"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">802</td><td class="lf-sign">+</td><td>            require_python_tools()</td></tr>
+<tr class="lf-add lf-code-row" data-line="803"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">803</td><td class="lf-sign">+</td><td>        env = {**os.environ, &quot;CARGO_BUILD_JOBS&quot;: &quot;2&quot;}</td></tr>
+<tr class="lf-add lf-code-row" data-line="804"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">804</td><td class="lf-sign">+</td><td>        env.pop(&quot;PYTEST_ADDOPTS&quot;, None)</td></tr>
+<tr class="lf-add lf-code-row" data-line="805"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">805</td><td class="lf-sign">+</td><td>        executed = execute_plan(root, plan, env)</td></tr>
+<tr class="lf-add lf-code-row" data-line="806"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">806</td><td class="lf-sign">+</td><td>        if (</td></tr>
+<tr class="lf-add lf-code-row" data-line="807"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">807</td><td class="lf-sign">+</td><td>            resolve_revision(root, &quot;HEAD&quot;) != head</td></tr>
+<tr class="lf-add lf-code-row" data-line="808"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">808</td><td class="lf-sign">+</td><td>            or checkout_changes(root, head) != initial_changes</td></tr>
+<tr class="lf-add lf-code-row" data-line="809"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">809</td><td class="lf-sign">+</td><td>        ):</td></tr>
+<tr class="lf-add lf-code-row" data-line="810"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">810</td><td class="lf-sign">+</td><td>            raise ValueError(</td></tr>
+<tr class="lf-add lf-code-row" data-line="811"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">811</td><td class="lf-sign">+</td><td>                &quot;Verification inputs changed during the run. Run it again.&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="812"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">812</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="813"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">813</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="814"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">814</td><td class="lf-sign">+</td><td>        elapsed = round(time.monotonic() - started, 3)</td></tr>
+<tr class="lf-add lf-code-row" data-line="815"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">815</td><td class="lf-sign">+</td><td>        result = {</td></tr>
+<tr class="lf-add lf-code-row" data-line="816"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">816</td><td class="lf-sign">+</td><td>            &quot;base&quot;: base_commit,</td></tr>
+<tr class="lf-add lf-code-row" data-line="817"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">817</td><td class="lf-sign">+</td><td>            &quot;head&quot;: head,</td></tr>
+<tr class="lf-add lf-code-row" data-line="818"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">818</td><td class="lf-sign">+</td><td>            &quot;checkout_changes&quot;: initial_changes,</td></tr>
+<tr class="lf-add lf-code-row" data-line="819"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">819</td><td class="lf-sign">+</td><td>            &quot;plan&quot;: asdict(plan),</td></tr>
+<tr class="lf-add lf-code-row" data-line="820"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">820</td><td class="lf-sign">+</td><td>            &quot;commands&quot;: [asdict(command) for command in executed.commands],</td></tr>
+<tr class="lf-add lf-code-row" data-line="821"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">821</td><td class="lf-sign">+</td><td>            &quot;python_files&quot;: executed.python_files,</td></tr>
+<tr class="lf-add lf-code-row" data-line="822"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">822</td><td class="lf-sign">+</td><td>            &quot;result&quot;: &quot;passed&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="823"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">823</td><td class="lf-sign">+</td><td>            &quot;elapsed_seconds&quot;: elapsed,</td></tr>
+<tr class="lf-add lf-code-row" data-line="824"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">824</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="825"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">825</td><td class="lf-sign">+</td><td>        pending = receipt.with_suffix(&quot;.tmp&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="826"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">826</td><td class="lf-sign">+</td><td>        try:</td></tr>
+<tr class="lf-add lf-code-row" data-line="827"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">827</td><td class="lf-sign">+</td><td>            pending.write_text(json.dumps(result, indent=2) + &quot;\n&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="828"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">828</td><td class="lf-sign">+</td><td>            pending.replace(receipt)</td></tr>
+<tr class="lf-add lf-code-row" data-line="829"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">829</td><td class="lf-sign">+</td><td>        finally:</td></tr>
+<tr class="lf-add lf-code-row" data-line="830"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">830</td><td class="lf-sign">+</td><td>            pending.unlink(missing_ok=True)</td></tr>
+<tr class="lf-add lf-code-row" data-line="831"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">831</td><td class="lf-sign">+</td><td>        for path, outcome in executed.python_files.items():</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/examples/bench_steps.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/examples/bench_steps.rs:36-52</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="36"><td class="lf-ln lf-ln-single">36</td><td>    let start = Instant::now();</td></tr>
+<tr class="lf-code-row" data-line="37"><td class="lf-ln lf-ln-single">37</td><td>    for seed in seeds {</td></tr>
+<tr class="lf-code-row" data-line="38"><td class="lf-ln lf-ln-single">38</td><td>        let mut env = Env::new(seed, true, false);</td></tr>
+<tr class="lf-code-row" data-line="39"><td class="lf-ln lf-ln-single">39</td><td>        env.reset(curated::setup(usable_taps)).unwrap();</td></tr>
+<tr class="lf-code-row" data-line="40"><td class="lf-ln lf-ln-single">40</td><td>        if layers {</td></tr>
+<tr class="lf-code-row" data-line="41"><td class="lf-ln lf-ln-single">41</td><td>            curated::add_layer_board(&amp;mut env);</td></tr>
+<tr class="lf-code-row" data-line="42"><td class="lf-ln lf-ln-single">42</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="43"><td class="lf-ln lf-ln-single">43</td><td>        let mut rng = ChaCha8Rng::seed_from_u64(seed);</td></tr>
+<tr class="lf-code-row" data-line="44"><td class="lf-ln lf-ln-single">44</td><td>        let mut game_steps = 0usize;</td></tr>
+<tr class="lf-code-row" data-line="45"><td class="lf-ln lf-ln-single">45</td><td>        while !env.is_game_over() &amp;&amp; game_steps &lt; MAX_STEPS {</td></tr>
+<tr class="lf-code-row" data-line="46"><td class="lf-ln lf-ln-single">46</td><td>            let count = env.action_count().unwrap();</td></tr>
+<tr class="lf-code-row" data-line="47"><td class="lf-ln lf-ln-single">47</td><td>            let action = rng.gen_range(0..count);</td></tr>
+<tr class="lf-code-row" data-line="48"><td class="lf-ln lf-ln-single">48</td><td>            let step_start = (tail_samples &amp;&amp; samples.len() &lt; 128).then(Instant::now);</td></tr>
+<tr class="lf-code-row" data-line="49"><td class="lf-ln lf-ln-single">49</td><td>            env.step(action as i64).unwrap();</td></tr>
+<tr class="lf-code-row" data-line="50"><td class="lf-ln lf-ln-single">50</td><td>            if let Some(start) = step_start {</td></tr>
+<tr class="lf-code-row" data-line="51"><td class="lf-ln lf-ln-single">51</td><td>                samples.push(start.elapsed().as_secs_f64());</td></tr>
+<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td>            }</td></tr>
+</tbody></table></div></div>
 
 <h2>3. Key data structures and APIs</h2>
 <ul>
 <li><b>Seed record</b> <code>managym/target/.loopflow-seed</code>: names the sibling, commit and target that Cargo actually reads.
 Shown by <code>~/src/manabot/.git/hooks/loopflow-build-cache.py status --json</code> as <code>seed.target == "managym/target"</code>.</li>
-<li><b><code>scripts/verify_plan.py</code></b>: <code>plan</code> / <code>run</code> / <code>benchmark-check</code> / <code>rust-suite</code>, with
-<code>--base</code> defaulting to the merge base with <code>origin/main</code>. Unmapped paths fall back to the jobs
-<code>.github/ci/select-tests.sh --by-path</code> names. The receipt records base, HEAD, checkout digest and per-test outcomes.</li>
+<li><b><code>VerificationPlan</code></b> holds the changed paths, <code>gate_jobs</code>, Rust checks and Python files. For <code>plan</code> and <code>run</code>, <code>--base</code> defaults to the merge base with <code>origin/main</code>. The two CI entry points are <code>rust-suite</code> and <code>benchmark-check</code>.</li>
+<li><b><code>.cache/verify-plan.json</code></b> records base, HEAD, checkout digest, plan, executed command arguments, Python file outcomes and elapsed seconds. A worktree lock covers execution and receipt publication. The runner checks Rust test witnesses against fresh nextest JUnit reports before it records a pass.</li>
 <li><b><code>scripts/card_tests.py</code></b>: maps each card module to the Cargo test target that mounts it, using Cargo's active targets, and the tests that must pass for it.
 CI's Rust job checks it against the JUnit report it already produces.</li>
-<li><b>CI</b>: the Rust job publishes separate ordinary and <code>rust-benchmark-junit</code> reports, and the planned Rust checks pass <code>--ignore-default-filter</code>.</li>
+<li><b><code>SlotLoad</code> and <code>SlotLoadResult</code></b> carry the request and restored-position metadata. <code>load_slots_staged</code> admits results in request order. The Python binding freezes packed rows in slot order before publishing them and the step outcomes.</li>
 </ul>
 
 <h2>4. Trade-offs and invariants</h2>
 <ul>
-<li><b>Your PR shape is still about 46–52 s.</b> Seeding, the bindings split and incremental compilation don't change it, and
-splitting off <code>managym-agent</code> wouldn't either: a state edit rebuilds everything above it. The remaining levers are hardware and
-staggering builds.</li>
-<li><b>The hook fix is local to this Mac.</b> A reinstall from Loopflow before LOO-1142 lands would bring back the broken hook.</li>
-<li><b>Behavior changed on purpose:</b> a rejected vector slot load now leaves games, rows and step outcomes all unchanged
+<li>A fresh combined state-and-card edit still takes about 46–52 s in the seeded directed trials. Both sides of the Python split rebuilt 23 Cargo units. The common state dependency would still invalidate an extracted agent crate.</li>
+<li>On the QA checkout, Cargo rebuilt the workspace units because Git renewed their file timestamps. The seed still supplied third-party build artifacts. The hook listed the checkout for the next daemon start. The timed pairs separately proved that the running daemon loaded the registered roots after Cargo ran.</li>
+<li>The verifier reuses builds and runs fresh checks each time. Failed checks or a change to checkout inputs during execution leave no passing receipt. CI still runs its full selected suites.</li>
+<li>A rejected Python vector slot load leaves games, rows and step outcomes intact
 (<code>tests/env/test_vector_snapshot_slots.py</code>).</li>
-<li><b>Invariant:</b> every engine <code>.rs</code> file keeps its installed path. The wheel's source-provenance hashes depend on this
+<li>Existing engine sources keep their installed paths. The wheel's source-provenance hashes depend on this
 (<code>manabot/eval/evaluate.py</code>, <code>scripts/release/validate.py</code>). <code>extension.rs</code> moved into
 <code>src/</code> and is now part of the retained source inventory.</li>
-<li><b>Rust Tests budget:</b> the branch median is 467 s against main's 449 s, both under 480 s. Runner variance is about 200 s, so the
-difference doesn't show a slowdown.</li>
-<li><b>Repository weight:</b> about 41k lines of raw benchmark JSON under <code>docs/benchmarks/</code> (<code>python-split.json</code>
-19.4k, <code>engine-rebuild.json</code> 17.5k).</li>
+<li>The recorded Rust Tests medians are 449 s on main and 467 s on the branch. Same-code, same-cache branch runs took 380 and 609 s. The published head took 488 s. These observations leave the size of any PR-specific timing change unresolved. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46885916480/job/143477250119">Published head timing</a>.</li>
+<li>The raw benchmark JSON stays in the repository so paired results can be audited from the revision that reports them.</li>
 </ul>
+
+<h3>Engine Budget on the published head</h3>
+<table>
+<tr><th>Release benchmark on the same Ubuntu runner</th><th>Reference</th><th>PR</th><th>Change</th></tr>
+<tr><td>Scalar engine steps per second</td><td>38,736.5</td><td>37,205.4</td><td>−4.0%</td></tr>
+<tr><td>Search total across three seeds</td><td>54.220 s</td><td>57.215 s</td><td>+5.5%</td></tr>
+<tr><td>Worst search reply</td><td>1.460 s</td><td>1.564 s</td><td>+7.1%</td></tr>
+</table>
+<p>All three changes were within the job's limits. Step digests, search digests and search score digests matched in all four samples. The steps benchmark processed 119,453 steps in every sample. Search used 40 decisions per seed with the same action counts and 6,208, 7,424 and 6,976 simulations. Dividing each seed's mean total by its simulations gives 3.53 → 3.70, 2.10 → 2.23 and 2.40 → 2.53 ms per simulation including reply overhead. Process user CPU time rose by about 4% for steps and 6% for search. The same trajectories took longer to compute in this run. The measurements do not isolate the cause. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46885916480/artifacts/15608326587">Engine Budget artifact</a>.</p>
+<p>These examples use scalar Rust <code>Env::step</code> and <code>Env::flat_mc_scores</code>. The diff in those areas changes visibility and moves feature-gated Python methods. The allocation change is on vector slot restoration, where out-of-order batches can allocate reordered packed spans before publication. That path is outside both scalar examples, so the artifact does not measure its cost. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46885916480/job/143477250481">Engine Budget comparison</a>.</p>
+<p>The verification runner now turns changed repository paths into local test commands and consumes their reports. The native binding changes when replay and restore inputs can publish vector state. Run <code>lf security-review</code> before delivery to check path handling and the restore boundary.</p>
 
 <h2>5. Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">verify_plan.py was beyond the brief and grew over 35 review rounds</span>
+    <span class="lf-decision-title">Ship diff-scoped verification in this PR</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>The brief was seeding, an engine split and a machine decision. Passes 6–39 built <code>verify_plan.py</code> (891 lines),
-<code>card_tests.py</code> (366), 2,363 lines of tests, CI layout changes and a new rule in the implement skill. The scope came from MTG-264's
-overlap: diff-scoped verification. Concept review reopened it 35 times. Each round found a narrower routing case, and the loop never converged on its own.
-It is tested and CI is green. "Fix here" means ship it with this PR. The alternatives are in question 1.</p>
+<p>MTG-264 brought diff-scoped verification into the brief. The verifier, card test ownership, CI reports and implement skill now form one working path. Pass 39 closed the final concept-review finding: a mixed card and stylesheet diff lists the CI jobs for both paths. QA then fixed the Python setup and unknown-base errors. The prior ship review selected 1a.</p>
 </div>
-  <div data-choice="f1" data-label="verify_plan.py was beyond the brief and grew over 35 review rounds">
+  <div data-choice="f1" data-label="Ship diff-scoped verification in this PR">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1091,15 +1334,13 @@ It is tested and CI is green. "Fix here" means ship it with this PR. The alterna
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Concept review loop ran 35 rounds without converging</span>
+    <span class="lf-decision-title">Give concept review and realign a stopping rule</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p>A Loopflow process finding, not manabot code. Realign kept sending each new edge case back to build instead of deferring it,
-which cost a night of passes and six canceled Rust Tests runs from scratch-only pushes. This belongs with Loopflow's realign/concept-review
-stopping rule.</p>
+<p>Successive reviews kept routing narrower cases back to implementation. The Loopflow follow-up covers stopping criteria and treating scratch-only pushes separately. Already filed in Loopflow. <a href="https://linear.app/loopflow/issue/LOO-1204/make-concept-review-and-realign-converge-instead-of-reopening-edge">LOO-1204 · Make concept review and realign converge instead of reopening edge cases</a>.</p>
 </div>
-  <div data-choice="f2" data-label="Concept review loop ran 35 rounds without converging">
+  <div data-choice="f2" data-label="Give concept review and realign a stopping rule">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1109,15 +1350,13 @@ stopping rule.</p>
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Main&#39;s Rust Tests over 480 s in 3/9 runs; three benchmark examples never compiled</span>
+    <span class="lf-decision-title">Define the Rust Tests budget and compile measurement-only examples</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p>Both predate this diff. Runner speed moves the job by about 200 s, so it needs a decision on whether the budget bounds the median or every run.
-<code>bench_observation</code>, <code>bench_execution</code> and <code>bench_payment</code> need <code>benchmark</code> and no job compiles
-them. The fix is one <code>cargo check --features benchmark --examples</code> in Engine Budget. One CI Task covers both.</p>
+<p>Main exceeded 480 s in three of nine recorded runs. CI also leaves <code>bench_observation</code>, <code>bench_execution</code> and <code>bench_payment</code> uncompiled. Both predate this PR. One Infrastructure Task already owns the budget decision and the proposed <code>cargo check --features benchmark --examples</code>. <a href="https://linear.app/loopflow/issue/MTG-656/settle-the-rust-tests-budget-and-compile-the-benchmark-only-examples">MTG-656 · Settle the Rust Tests budget and compile the benchmark-only examples in CI</a>.</p>
 </div>
-  <div data-choice="f3" data-label="Main&#39;s Rust Tests over 480 s in 3/9 runs; three benchmark examples never compiled">
+  <div data-choice="f3" data-label="Define the Rust Tests budget and compile measurement-only examples">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1127,13 +1366,13 @@ them. The fix is one <code>cargo check --features benchmark --examples</code> in
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Academy: resuming from History then going to / loses the game</span>
+    <span class="lf-decision-title">Restore Academy&#39;s return to a game after resuming from History</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p><code>academy/ui/e2e/game-history.spec.ts:98</code> fails identically on main at <code>4433cd324</code>. This diff touches no Academy code.</p>
+<p>After resuming and submitting a decision, navigating to <code>/</code> left <code>data-game</code> empty in the earlier History test. Concept review reproduced it on main at <code>4433cd324</code>. The Academy Wave owns diagnosis and repair. <a href="https://linear.app/loopflow/issue/MTG-657/keep-the-remembered-game-after-resuming-from-history">MTG-657 · Keep the remembered game after resuming from History</a>.</p>
 </div>
-  <div data-choice="f4" data-label="Academy: resuming from History then going to / loses the game">
+  <div data-choice="f4" data-label="Restore Academy&#39;s return to a game after resuming from History">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1143,14 +1382,13 @@ them. The fix is one <code>cargo check --features benchmark --examples</code> in
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">~41k lines of raw benchmark JSON committed</span>
+    <span class="lf-decision-title">Leave the raw benchmark JSON beside the reports</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p>The brief said to commit receipts, and MTG-586 set the precedent. The summaries live in the <code>.md</code> reports. Moving the raw samples to the artifact store is
-possible but isn't worth a change now. See question 2.</p>
+<p>The brief called for committed receipts. The prior ship review selected 2a, keeping the roughly 41,000 lines of raw results alongside the shorter reports.</p>
 </div>
-  <div data-choice="f5" data-label="~41k lines of raw benchmark JSON committed">
+  <div data-choice="f5" data-label="Leave the raw benchmark JSON beside the reports">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1164,7 +1402,7 @@ possible but isn't worth a change now. See question 2.</p>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p>The measurements say neither helps the state + card edit. Revisit only if a measured agent edit or a test-to-maturin transition shows a cost.</p>
+<p>A shared state edit would still rebuild both layers. The paired agent-edit and test-to-Maturin timings needed to justify either extraction are missing.</p>
 </div>
   <div data-choice="f6" data-label="managym-agent split and removing pyo3 from the engine">
     <button type="button" data-value="Fix here">Fix here</button>
@@ -1176,13 +1414,29 @@ possible but isn't worth a change now. See question 2.</p>
 
 <div class="lf-decision" data-decision-id="f7">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Reinstall the hook once LOO-1142 lands</span>
+    <span class="lf-decision-title">Verify the released worktree hook</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
+  </div>
+  <div class="lf-decision-body">
+<p>Loopflow already owns nested targets, alternate target directories and the released-hook check. The local Mac results are available. Linux seeding and reinstalling the released hook remain unverified. <a href="https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees">LOO-1142 · Discover nested Cargo targets when seeding fresh worktrees</a>.</p>
+</div>
+  <div data-choice="f7" data-label="Verify the released worktree hook">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f8">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Measure savings across ordinary implementation passes</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p>Already tracked by LOO-1142. After it lands, reinstall the hook and check that <code>status --json</code> shows <code>seed.target == "managym/target"</code>.</p>
+<p>The earlier plan asked for comparable before-and-after Graph wait times. The seeded verifier receipt and QA timings are individual end-to-end observations. Comparable historical runs are missing. Revisit when ordinary Tasks have used the new skill. No follow-up is needed for router cases already covered by the fallback or for QA's unexercised simultaneous-run scenario.</p>
 </div>
-  <div data-choice="f7" data-label="Reinstall the hook once LOO-1142 lands">
+  <div data-choice="f8" data-label="Measure savings across ordinary implementation passes">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1192,30 +1446,14 @@ possible but isn't worth a change now. See question 2.</p>
 
 <h2>6. Questions</h2>
 <ol>
-<li><b>The verifier (f1).</b>
-  <div data-choice="q1" data-label="1. verify_plan.py">
-    <button data-value="a">1a Ship it here (recommended: built, tested, green)</button>
-    <button data-value="b">1b Split it into its own PR and ship the build-speed parts first</button>
-    <button data-value="c">1c Drop it; keep the implement skill's directed checks</button>
-  </div></li>
-<li><b>Raw benchmark JSON (f5).</b>
-  <div data-choice="q2" data-label="2. Benchmark JSON">
-    <button data-value="a">2a Keep committed (recommended)</button>
-    <button data-value="b">2b Move to the artifact store, keep the .md reports</button>
-  </div></li>
-<li><b>Prepare the Mac mini for overflow builds now?</b>
-  <div data-choice="q3" data-label="3. Mac mini">
-    <button data-value="a">3a Not yet; stagger builds on the laptop (recommended)</button>
-    <button data-value="b">3b File a Task to set it up (toolchain, sccache, hook, disk)</button>
-  </div></li>
-<li><b>File the Loopflow convergence Task (f2)?</b>
-  <div data-choice="q4" data-label="4. Review loop Task">
-    <button data-value="a">4a Yes, in Loopflow (recommended)</button>
-    <button data-value="b">4b No</button>
-  </div></li>
+<li><b>1a</b> Ship the verifier with the build-speed work.</li>
+<li><b>2a</b> Keep the raw benchmark JSON.</li>
+<li><b>3a</b> Stagger laptop builds. Leave mini setup for when overflow is needed.</li>
+<li><b>4a</b> Track review-loop convergence in Loopflow. Filed as LOO-1204.</li>
+<li><b>5</b> For MTG-656, should the eight-minute Rust budget describe the <b>5a</b> typical run or <b>5b</b> every run? The typical-run target puts the recorded main median inside the budget. An every-run target requires margin for main's recorded 615 s jobs. This decision stays with the Infrastructure follow-up.</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-587"},"directory":"/Users/jack/src/manabot.mtg-587-seed-fresh-worktrees","base":"4433cd3240c4f8e794e9b2aeb50b6f7ce29b7b37","head":"d653dcc0c","path":"scratch/ship-review.html","build_id":"75f84a43c71f44f0","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-587"},"directory":"/Users/jack/src/manabot.mtg-587-seed-fresh-worktrees","base":"4433cd324","head":"9257e737f","path":"scratch/ship-review.html","build_id":"2e1faf7f0faba5ac","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
