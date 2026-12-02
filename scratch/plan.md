@@ -42,11 +42,16 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin comparison literal, teacher, ledger citations) · 3 `d1ff3452a` (helpers require a comparison) · 4 `c1b384bbd` (split ledger tables; three-control fixture under `tla-v3`).
 
-## Concept review a9c64ca90 (of `8991b5cd3`)
+## Concept review 02fb17572 (of `763af661f`)
 
-Settled: passes 5–12 (`3eb8b9049` … `72102c221`). Review confirms recipe, comparison, teacher, equal-time qualification, archive registry, explicit archive jobs and recovery trace.
+Settled: passes 5–13 (`3eb8b9049` … `608a6229f`). Review confirms recipe, comparison, teacher, equal-time qualification, archive registry, standing worker's corpus-position resolution and its execution receipts.
 
-Pass 13 `608a6229f` resolves deals by verified held-out corpus position, checks the selected pools for card support, and records the inference target that supplied the policy cache.
+## Pass 14 (next): one fixed-deal resolver and receipt-checked strength readout
+
+1. **One corpus-position resolver** (review finding 1, Fix here). `held_out_pairing` (`manabot/eval/tla_trophy_deals.py:61`) still accepts any pool tuple, so `experiments/eval_throughput.py:119,136,519` resolves the same `Deal` against `playable("held_out")` (filtered order). Review probe: with only the first pool unsupported, deal 2 got `6c0ded60`/`793a5715` from the standing worker but `793a5715`/`9ff05977` from throughput. Change: the resolver reads the verified held-out split itself (corpus path + pinned digest at its boundary), rejects negative and out-of-range positions, and checks selected-pool support; throughput's count check and pairing use it (count against `read_pools`, not `playable`). Frozen callers that deliberately use filtered schedules (`experiments/tla_trophies.py:162`, `fdn_vs_fdn_tla.py:360`, `native_heuristic_v4.py:199`, `tla_trophies_floor.py:212`) keep their recorded semantics through an explicitly named filtered-population helper; don't change their keys. Tests: real pinned schedules resolve unchanged; same fresh deal through standing worker and throughput gives the same pools with a preceding pool unsupported; selected unsupported pool fails before play; restoring support recovers the decks; negative position rejected.
+2. **Strength readout checks receipts** (review finding 2, Fix here). In `docs/experiments.md` (strength workflow near `#objective-and-guards`, ~L451–482) add a step: read `MatchRecord.execution` for the exact endpoint matches, state backend/device with declared precision and achieved deal coverage; a finding uses one known target unless a parity check covers both targets and policies; mixed or unknown targets are diagnostic. If a small helper in `manabot/eval/tla_control.py` reads the endpoint receipts, test it on a same-target continuation and a mixed-target recovery of one stored comparison (fixture already stores Torch/CPU and MLX/MPS for one key). No match-key or deal-config change.
+
+Teaches: whether any remaining fresh entry point gives a held-out position a second meaning. Environment identity will move (worker/pool bytes); record new digests and keep frozen ones at their revisions.
 
 ## Source of truth
 
@@ -175,6 +180,7 @@ Recipe defaults to stabilized `w384l8` at `tla-v3`; cohort registered once with 
 - **Dedicated `w384l8` controls.** When `w384l8` MEDIUM runs exist (e.g. harvested `tla_w384l8_promotion/w384l8-qk@4090{1,2}`), pin them under a new comparison version. Needs Colab runs and a small PR.
 - **Direct `tla-v3` vs `tla-v2` score and full-run guards** (RSS, reserved VRAM, saturation at u351–400). Needs the above runs.
 - **Long-horizon saturation ceiling** for LARGE verification — needs matching LARGE runs; until then the ledger labels ceilings MEDIUM-derived.
+- **Fixed scoring backend per comparison** — open question (Pass 13/14): pool local and rented targets only after a parity check; a comparison that needs one backend declares it before scoring under a fresh environment (passed over: hard-coding a target into `Deal`, which strands pending keys).
 - **Etude passes the declared Environment to batch callbacks** (File Task; review 0bfb31aba finding 1). Lets `tla_trophy_deals.play_batch` admit source bundle, loaded catalog, corpus and rules-build provenance before any scorer call; fixture should reject a same-catalog stale-rules worker and accept a corrected one under the same pending key. Keep extension bytes as evidence only (platform builds differ).
 - **Etude learner identity includes experiment** (File Task; review a9c64ca90 finding 4). Temporary-store probe: candidate and archived control both trained as `screen-ep2@40901`, scored at u100; compiled data held both scores, one training run, zero curve marks. Carry experiment through SDK tournament selections and placement keys; fixture draws both. Unique job names across experiments rejected (leaks an Etude constraint into every trial).
 - **Etude learner-line selector** (File Task; review 3c41058d0 finding 5) — `Matches`/`Include` scoped to experiment + tournament + learner line so a comparison's heuristic chart draws only pinned runs. Etude 0.5.1 also keeps the first tournament when two included sources share a name. Scope selections by experiment to preserve both sources, then switch `control_report()` to exact pins.
