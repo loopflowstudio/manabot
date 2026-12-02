@@ -37,6 +37,7 @@ from manabot.verify.text_observation import (
     collision_branches,
     keep_opening_hands,
     priority_root,
+    reset_to_first_main,
     run_demo,
 )
 import managym
@@ -67,6 +68,9 @@ def test_crew_finish_is_visible_next_to_further_taps() -> None:
         "Finish crewing",
         "Tap Gray Ogre to crew",
     }
+    pending = env.observation_for_player(actor)
+    assert all(not p.tapped for p in pending.agent_permanents)
+    assert "Hill Giant will tap when you finish" in capture_text_decision(env).text
     _choose(env, "Finish crewing")
     obs = env.observation_for_player(actor)
     assert len(obs.stack_objects) == 1
@@ -78,7 +82,7 @@ def test_crew_finish_is_visible_next_to_further_taps() -> None:
 def test_copy_order_reaches_text_and_packed_policy_input() -> None:
     env = priority_root(
         ("Lightning Bolt",),
-        ("Mountain", "Gray Ogre", "Hill Giant"),
+        ("Mountain", "Gray Ogre", "Gray Ogre", "Hill Giant"),
         opponent=("Mirrorwing Dragon",),
     )
     _choose(env, "Cast ")
@@ -96,16 +100,124 @@ def test_copy_order_reaches_text_and_packed_policy_input() -> None:
     assert "order spell copies" in decision.text
     assert "Resolve the copy targeting Gray Ogre next" in decision.text
     assert "Resolve the copy targeting Hill Giant next" in decision.text
-    _choose(env, "Resolve the copy targeting Hill Giant next")
-    partial = capture_text_decision(env)
-    assert "ordered copy recipients" in partial.text
-    assert len(partial.actions) == 1
-    obs = env.observation_for_player(env.current_agent_index())
+    actor = env.current_agent_index()
+    subjects = json.loads(env.decision_offer_subjects_json(actor))
+    ogres = [
+        choices[0]["object"]["display_id"]
+        for choices in subjects
+        if choices[0]["object"]["label"] == "Gray Ogre"
+    ]
+    assert len(ogres) == 2
+
+    def choose_recipient(branch: managym.Env, display_id: int) -> None:
+        subjects = json.loads(branch.decision_offer_subjects_json(actor))
+        index = next(
+            index
+            for index, choices in enumerate(subjects)
+            if choices[0]["object"]["display_id"] == display_id
+        )
+        offer = capture_text_decision(branch)
+        submit_response(branch, offer, offer.actions[index].reference)
+
+    stack = env.observation_for_player(actor).stack_objects
+    results: list[tuple[str, str]] = []
+    for order in (ogres, ogres[::-1]):
+        branch = env.snapshot().restore()
+        for recipient in order:
+            choose_recipient(branch, recipient)
+        branch = branch.snapshot().restore()
+        partial = capture_text_decision(branch)
+        assert render_decision(partial.capture_json).text == partial.text
+        [prefix] = [
+            line
+            for line in partial.text.splitlines()
+            if line.startswith("Ordered copy recipients: ")
+        ]
+        assert len(re.findall(r"P\d+ \(Gray Ogre\)", prefix)) == 2
+        assert len(partial.actions) == 1
+        results.append((prefix, partial.actions[0].description))
+        view = decision_surface_view(branch, actor)["decision_context"]
+        assert [recipient["display_id"] for recipient in view["copy_order"]] == order
+        other = decision_surface_view(branch, 1 - actor)["decision_context"]
+        assert "copy_order" not in other
+        obs = branch.observation_for_player(actor)
+        assert [item.stack_object_id for item in obs.stack_objects] == [
+            item.stack_object_id for item in stack
+        ]
+    assert results[0][0] != results[1][0]
+    assert results[0][1] == results[1][1]
     batch = managym.encode_observation_batch([obs], managym.ObservationLayout())
     assert batch.action_counts == [1]
     assert (
         managym.ObservationBatch.from_bytes(batch.to_bytes()).tables() == batch.tables()
     )
+
+
+def test_telepathy_hand_capture_and_deck_evidence_survive_replay() -> None:
+    env = managym.Env(seed=23, skip_trivial=False)
+    actor = reset_to_first_main(
+        env,
+        managym.GameSetup(
+            [
+                managym.PlayerConfig(
+                    "viewer", {"Plains": 38, "Telepathy": 1, "Disenchant": 1}
+                ),
+                managym.PlayerConfig("owner", {"Island": 40}),
+            ],
+            decklists="closed",
+        ),
+    )
+    assert actor == 0
+
+    def visible_hand(branch: managym.Env, viewer: int) -> list[int]:
+        return [
+            card.id
+            for card in branch.observation_for_player(viewer).opponent_cards
+            if card.zone == managym.ZoneEnum.HAND
+        ]
+
+    before = env.snapshot()
+    assert visible_hand(before.restore(), actor) == []
+    assert env.known_decklist(actor).known_main == {}
+    env.scenario_force_card_in_hand(actor, "Disenchant")
+    for _ in range(2):
+        env.scenario_force_battlefield(actor, "Plains")
+    env.scenario_force_battlefield(actor, "Telepathy")
+    env.scenario_refresh()
+
+    exposed = visible_hand(env, actor)
+    assert len(exposed) == 7
+    assert visible_hand(env, 1 - actor) == []
+    capture = capture_text_decision(env)
+    payload = json.loads(capture.capture_json)
+    assert payload["opponent_hand"] == exposed
+    assert "Island" in capture.text
+    payload["opponent_hand"] = exposed[:-1]
+    with pytest.raises(TextEncodingError, match="opponent hand identity"):
+        render_decision(_redigest(payload))
+    inspected = decision_surface_view(env, actor)["agent"]["inspected"]
+    assert [card["id"] for card in inspected if card["zone"] == "HAND"] == exposed
+
+    revealed = env.snapshot()
+    final: list[str] = []
+    for branch in (env, revealed.restore()):
+        _choose(branch, "(Disenchant)")
+        _choose(branch, "Telepathy")
+        for _ in range(6):
+            if not visible_hand(branch, actor):
+                break
+            choice = capture_text_decision(branch)
+            if any("Pay the cost" in action.description for action in choice.actions):
+                _choose(branch, "Pay the cost")
+            else:
+                _choose(branch, "Pass priority")
+        assert visible_hand(branch, actor) == []
+        known = branch.known_decklist(actor)
+        assert known.known_main == {"Island": 7}
+        with pytest.raises(managym.AgentError, match="needs 7 copies of Island"):
+            branch.hypothesize_decklist(known, managym.Deck({"Forest": 40}), 42)
+        final.append(branch.state_digest())
+    assert final[0] == final[1]
 
 
 def test_native_decision_demo_retains_all_alternatives_and_collision(

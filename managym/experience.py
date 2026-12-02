@@ -203,8 +203,11 @@ class DecisionContextView(ProtocolModel):
     announcing: Literal["spell", "activated_ability"] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
-    # What objects have already paid toward the cost being paid, in paid order.
+    # Contributions paid or reserved for the pending cost, in chosen order.
     paid: list[PaidView] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    copy_order: list[DecisionObjectView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
 
@@ -783,6 +786,7 @@ class LegacyHeroObservation(ProtocolModel):
                 or self.decision_context.chosen_mode is not None
                 or self.decision_context.announcing is not None
                 or self.decision_context.paid
+                or self.decision_context.copy_order
             )
         ):
             raise ValueError("decision context is not oriented to its acting viewer")

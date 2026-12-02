@@ -322,8 +322,10 @@ export interface DecisionContextView {
   chosen_mode: number | null;
   /** `source` is being announced, so it is on the stack by the rules (CR 601.2a, 602.2a). */
   announcing?: 'spell' | 'activated_ability';
-  /** What objects have already paid toward the cost being paid, in paid order. */
+  /** Contributions paid or reserved for the pending cost, in chosen order. */
   paid?: PaidView[];
+  /** Targets of committed spell copies, in resolution order. */
+  copy_order?: DecisionObjectView[];
 }
 
 export interface StackEntryView {

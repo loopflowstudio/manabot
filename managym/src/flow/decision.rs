@@ -1584,7 +1584,7 @@ impl Game {
     pub(crate) fn run_payment_frame(&mut self, mut frame: EffectFrame) -> Result<(), AgentError> {
         while !self.is_game_over() {
             self.refresh_control();
-            self.refresh_visible_library_tops();
+            self.refresh_visible_cards();
             if let Some(mut batch) = frame.batch.take() {
                 let actor = batch.binding.actor().unwrap_or(frame.controller);
                 match self.advance_event_batch(&mut batch, Some(actor)) {
@@ -1598,7 +1598,7 @@ impl Game {
                     }
                     BatchProgress::Complete { results, followups } => {
                         self.bind_event_results(&mut frame, &batch, &results);
-                        self.refresh_visible_library_tops();
+                        self.refresh_visible_cards();
                         // Cards returning as a linked exile ends are the
                         // instruction's next simultaneous event; its bound
                         // results are already its own.

@@ -164,6 +164,11 @@ the board. Public mana pools, spending restrictions and chooser-only inspected
 cards come from native observations. Historical frames without those fields say
 details were not recorded.
 
+When a rule lets you see cards in the opponent's hand, their faces appear in
+the opponent's hand ribbon. While crewing or saddling, the decision rail shows
+the creatures you have selected to tap at finish. While ordering spell copies,
+it lists the recipients you have committed in resolution order.
+
 Academy uses native trivial-decision skipping, like every game runner: the
 engine resolves sole legal actions for either seat, so no forced prompt reaches
 a person or a policy. Turn off **Auto-pass outside stops** to enter **Full

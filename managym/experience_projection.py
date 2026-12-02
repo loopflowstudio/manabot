@@ -836,7 +836,11 @@ def redact_observation(observation: dict[str, Any]) -> None:
     agent = observation.get("agent", {})
     if isinstance(context, dict) and context.get("actor") != agent.get("player_index"):
         observation["decision_context"] = {
-            **{key: value for key, value in context.items() if key != "paid"},
+            **{
+                key: value
+                for key, value in context.items()
+                if key not in {"paid", "copy_order"}
+            },
             "source": None,
             "targets": [],
             "reserved_sacrifice": None,

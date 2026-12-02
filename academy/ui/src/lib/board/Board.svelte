@@ -1168,7 +1168,11 @@
   }
   function previewPermanent(item: PermanentItem | null, element: HTMLElement | null): void {
     point(item?.offers ?? null);
-    show(item ? { name: item.permanent.name ?? 'Permanent', text: item.permanent.text_box ?? null, permanent: item.permanent.id, card: null } : null, element);
+    previewPermanentId(item?.permanent.id ?? null, element);
+  }
+  function previewPermanentId(id: number | null, element: HTMLElement | null): void {
+    const permanent = id === null ? null : permanents.get(id);
+    show(permanent ? { name: permanent.name ?? 'Permanent', text: permanent.text_box ?? null, permanent: permanent.id, card: null } : null, element);
   }
   function previewCard(card: CardState | null, element: HTMLElement | null): void {
     point(card ? [...board.you.hand, ...topSide.hand].find(item => item.card.id === card.id)?.offers ?? null : null);
@@ -1933,7 +1937,7 @@
   <div class="rail-slot" id="rail-choices">
     <Rail {view} stack={board.stack} {frame} {live} {line} {hint} {primaryText} {status} {whose} {thinking} {opponentChoosing} {workStarted} {interrupted} {canPassTurn} {history}
       opponentName={said} onact={act} onpassturn={passTurn} {paymentNote} onpointoffer={placed => point(placed ? [placed] : null)}
-      onstack={onStack} {stackSources} drop={snapped?.kind === 'entry' ? snapped.id : undefined} onpreviewname={previewName} {notices} over={finished}
+      onstack={onStack} {stackSources} drop={snapped?.kind === 'entry' ? snapped.id : undefined} onpreviewname={previewName} onpreviewpermanent={previewPermanentId} {notices} over={finished}
       {evidence} {moveMarks} {shownMoves} {onjump} recording={readOnly} {currentMove}
       onselectline={connection !== null ? selectHistoryLine : undefined}
       cursorLineIds={active.lineIds} cursorSourceSeq={active.sourceSeq}

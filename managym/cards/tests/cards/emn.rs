@@ -132,11 +132,40 @@ fn mirrorwing_dragon_copies_resolve_in_the_casters_chosen_order() {
         let mut line = s.clone();
         let first_object = card_of(&line, mine[first]);
         let last_object = card_of(&line, mine[1 - first]);
+        let offered_subjects = line.game().decision_offer_subjects(PlayerId(0));
+        let chosen = offered_subjects
+            .iter()
+            .flatten()
+            .find(|offer| {
+                offer.object.display_id
+                    == line.game().state.permanents[mine[first]]
+                        .as_ref()
+                        .unwrap()
+                        .id
+                        .0
+            })
+            .unwrap()
+            .object
+            .subject
+            .clone();
         let first_choice = selection_command(&line, first_object);
         line.game_mut()
             .execute_semantic_command(&first_choice)
             .unwrap();
         assert_eq!(offered_cards(&line), [last_object]);
+        let ordered = line
+            .game()
+            .decision_context(PlayerId(0))
+            .unwrap()
+            .copy_order;
+        assert_eq!(ordered.len(), 1);
+        assert_eq!(ordered[0].subject, chosen);
+        assert!(line
+            .game()
+            .decision_context(PlayerId(1))
+            .unwrap()
+            .copy_order
+            .is_empty());
         assert_eq!(line.game().state.events.len(), prior_events);
         assert_eq!(
             line.game().state.stack_objects.len(),
@@ -174,6 +203,14 @@ fn mirrorwing_dragon_copies_resolve_in_the_casters_chosen_order() {
         let partial = line.snapshot();
         let mut fork = line.clone();
         fork.restore(&partial);
+        assert_eq!(
+            fork.game()
+                .decision_context(PlayerId(0))
+                .unwrap()
+                .copy_order[0]
+                .subject,
+            chosen
+        );
         for branch in [&mut line, &mut fork] {
             branch
                 .game_mut()

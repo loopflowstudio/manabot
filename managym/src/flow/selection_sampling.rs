@@ -398,12 +398,18 @@ impl Game {
                     }))
     }
 
+    pub(crate) fn sees_entire_hand(&self, viewer: PlayerId, owner: PlayerId) -> bool {
+        self.shares_information(viewer, owner)
+            || self.reveals_opponent_hand(viewer)
+            || self.inspects_zone(viewer, owner, ZoneType::Hand)
+    }
+
     /// Exact opponent hand objects the viewer can see at this decision.
     /// A remembered name alone gives no permission to identify a hand slot.
     pub(crate) fn exposed_opponent_hand(&self, viewer: PlayerId) -> Vec<ObjectId> {
         let owner = PlayerId(1 - viewer.0);
         let hand = self.state.zones.zone_objects(ZoneType::Hand, owner);
-        if self.sees_hand(viewer, owner) || self.inspects_zone(viewer, owner, ZoneType::Hand) {
+        if self.sees_entire_hand(viewer, owner) {
             return hand.to_vec();
         }
         let Some(suspended) = &self.state.suspended_decision else {
@@ -747,9 +753,7 @@ impl Game {
     pub(crate) fn pinned_objects(&self, viewer: PlayerId) -> Vec<ObjectId> {
         let mut pinned = self.pending_public_entries();
         pinned.extend(self.known_captures(viewer));
-        if self.state.suspended_decision.is_some() {
-            pinned.extend(self.exposed_opponent_hand(viewer));
-        }
+        pinned.extend(self.exposed_opponent_hand(viewer));
         for owner in [viewer, PlayerId(1 - viewer.0)] {
             pinned.extend(self.exposed_library(viewer, owner));
         }

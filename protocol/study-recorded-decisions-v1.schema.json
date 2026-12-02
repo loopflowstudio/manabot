@@ -733,6 +733,13 @@
         "chosen_mode": {
           "$ref": "#/$defs/RequiredNullable4"
         },
+        "copy_order": {
+          "description": "Targets of committed spell copies, in resolution order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DecisionObjectView"
+          }
+        },
         "instruction": {
           "type": "string"
         },
@@ -740,7 +747,7 @@
           "$ref": "#/$defs/RequiredNullable3"
         },
         "paid": {
-          "description": "What objects have already paid toward the cost being paid, in the\norder paid. Omitted when nothing has and on older frames.",
+          "description": "Contributions paid or reserved for the pending cost, in chosen order.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/PaidView"

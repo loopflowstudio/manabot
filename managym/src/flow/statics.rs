@@ -788,29 +788,25 @@ impl Game {
         })
     }
 
-    /// The owner, their turn controller, or a functioning reveal static lets
-    /// the viewer identify the live cards in this hand.
-    pub(crate) fn sees_hand(&self, viewer: PlayerId, owner: PlayerId) -> bool {
-        self.shares_information(viewer, owner)
-            || self.with_layer_board(|board| {
-                board.play_rules[self.next_player(owner).0].reveals_opponents_hands
-            })
+    pub(super) fn reveals_opponent_hand(&self, viewer: PlayerId) -> bool {
+        self.with_layer_board(|board| board.play_rules[viewer.0].reveals_opponents_hands)
     }
 
     /// Skip layer evaluation at instruction boundaries in games with no
-    /// possible top-access source. The board remains the authority for grants.
-    pub(super) fn may_look_at_library_top(&self) -> bool {
+    /// potential visibility grant. The board still decides which grants apply.
+    pub(super) fn may_have_visibility_statics(&self) -> bool {
         let derived = self.derived.borrow();
         if derived.revisions == self.state.revisions() {
             if let Some(board) = &derived.board {
-                return board
-                    .play_rules
-                    .iter()
-                    .any(|p| p.library_top != LibraryTopAccess::Hidden);
+                return board.play_rules.iter().any(|p| {
+                    p.library_top != LibraryTopAccess::Hidden || p.reveals_opponents_hands
+                });
             }
         }
         let grants_access = |ability: &StaticAbility| match ability {
-            StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => true,
+            StaticAbility::LookAtLibraryTop
+            | StaticAbility::RevealLibraryTop
+            | StaticAbility::OpponentsRevealHands => true,
             StaticAbility::Continuous(effect) => effect
                 .modifications
                 .iter()

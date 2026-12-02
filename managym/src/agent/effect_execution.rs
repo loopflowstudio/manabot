@@ -131,6 +131,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "counter placement",
     "counter recipient",
     "counters remaining",
+    "creatures chosen to tap",
     "create tokens",
     "created",
     "current characteristics",
@@ -508,6 +509,13 @@ impl<'a> Projection<'a> {
                     .join(", ")
             )
         });
+        self.object_id_fields(name, object_ids);
+    }
+
+    fn object_id_fields(&mut self, name: &str, object_ids: &[ObjectId]) {
+        if object_ids.is_empty() {
+            return;
+        }
         self.field(name, &object_ids.len());
         for object_id in object_ids {
             self.object_id(name, *object_id);
@@ -1375,7 +1383,11 @@ pub(crate) fn project_pending_payment(
         Some(CostComponent::RemoveCounters { remaining, .. }) => Some(*remaining),
         _ => None,
     };
-    if remaining.is_none() && payment.receipt.is_empty() {
+    let selected = match payment.owed.first() {
+        Some(CostComponent::TapPower { selected, .. }) => selected.as_slice(),
+        _ => &[],
+    };
+    if remaining.is_none() && selected.is_empty() && payment.receipt.is_empty() {
         return;
     }
     let mut out = Projection::new(game, viewer, text);
@@ -1386,6 +1398,7 @@ pub(crate) fn project_pending_payment(
             n => format!("{n} counters left to remove."),
         });
     }
+    out.object_ids("creatures chosen to tap", selected);
     out.receipt(&payment.receipt, None);
     out.finish(frame);
 }
@@ -1787,7 +1800,9 @@ pub(crate) fn project_decision(
             if !exceptions.is_empty() {
                 out.field("copy exceptions", exceptions);
             }
-            out.object_ids("ordered copy recipients", &recipients[..*next]);
+            // The acting view renders the committed prefix with the live
+            // offer aliases. Keep the existing policy field and reference order.
+            out.object_id_fields("ordered copy recipients", &recipients[..*next]);
             out.object_ids("remaining copy recipients", &recipients[*next..]);
         }
         Decision::LookAndSelect {

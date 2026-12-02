@@ -204,14 +204,16 @@ fn cultivators_caravan_mana_names_the_caravan_and_crew_names_the_tapped_creature
         assert_eq!(offered, expected, "auto={auto}");
         let (ogre_object, elves_object) = (card_of(&s, ogre), card_of(&s, elves));
         select_card(&mut s, ogre_object);
-        // One power is still owed; the tapped Ogre is no longer offered.
+        // One power is still owed; the reserved Ogre is untapped and no
+        // longer offered.
+        assert!(!tapped(&s, ogre));
         let mut offered = offered_cards(&s);
         offered.sort();
         let mut expected = vec![card_of(&s, giant), elves_object];
         expected.sort();
         assert_eq!(offered, expected, "auto={auto}");
         // This step offers no payment to preview; the pending decision
-        // itself says what has paid, and names the creature still there.
+        // itself says which creature will tap when the choice completes.
         assert!(!s
             .action_space()
             .actions
@@ -219,9 +221,9 @@ fn cultivators_caravan_mana_names_the_caravan_and_crew_names_the_tapped_creature
             .any(|a| matches!(a, Action::PayCost { .. })));
         let context = s.game().decision_context(PlayerId(0)).unwrap();
         let [paid] = context.paid.as_slice() else {
-            panic!("one creature has crewed, auto={auto}: {:?}", context.paid)
+            panic!("one creature is reserved, auto={auto}: {:?}", context.paid)
         };
-        assert_eq!(paid.phrase, "tapped Gray Ogre to crew");
+        assert_eq!(paid.phrase, "Gray Ogre will tap when you finish");
         let seen = paid.object.as_ref().unwrap();
         assert_eq!(
             (seen.label.as_str(), seen.display_id),
@@ -585,4 +587,68 @@ fn crew_accepts_zero_and_negative_power_if_the_total_can_still_reach_the_cost() 
             .collect::<Vec<_>>(),
         contributors
     );
+}
+
+#[test]
+fn crew_uses_one_board_before_any_selected_creature_taps() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, has_action, offered_cards, tapped, top_activation},
+        play::{activate, select_card},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::Condition,
+            card::{CardType, StaticAbility, StaticContinuous, StaticScope},
+            effect::Modification,
+            payment::{How, Toward},
+            predicate::CardPredicate,
+        },
+    };
+    let mut s = five_color_unfunded_setup(&["Cultivator's Caravan", "Llanowar Elves", "Gray Ogre"]);
+    let source = s.force_permanent_on_battlefield(0, "Cultivator's Caravan");
+    let lord = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ally_object = card_of(&s, ally);
+    s.game_mut().state[ally_object].power = Some(1);
+    let lord_object = card_of(&s, lord);
+    s.game_mut().state[lord_object]
+        .statics
+        .push(StaticAbility::Continuous(StaticContinuous {
+            scope: StaticScope::OtherYouControl(CardPredicate {
+                card_type: Some(CardType::Creature),
+                ..Default::default()
+            }),
+            condition: Some(Condition::not(Condition::SourceTapped)),
+            characteristic_defining: false,
+            modifications: vec![Modification::pump(1, 0)],
+        }));
+    assert_eq!(s.game().characteristics(ally).power, 2);
+    activate(&mut s, source, 1);
+    for (first, last) in [(lord, ally), (ally, lord)] {
+        let mut branch = s.clone();
+        let [first_object, last_object] = [first, last].map(|id| card_of(&branch, id));
+        select_card(&mut branch, first_object);
+        assert!(!tapped(&branch, lord) && !tapped(&branch, ally));
+        assert_eq!(branch.game().characteristics(ally).power, 2);
+        assert_eq!(offered_cards(&branch), [last_object]);
+        assert!(!has_action(&branch, |action| matches!(
+            action,
+            Action::PayCost { .. }
+        )));
+
+        let snapshot = branch.snapshot();
+        branch.restore(&snapshot);
+        select_card(&mut branch, last_object);
+        assert!(tapped(&branch, lord) && tapped(&branch, ally));
+        assert_eq!(branch.game().characteristics(ally).power, 1);
+        assert_eq!(
+            top_activation(&branch)
+                .paid
+                .contributed(How::Tapped, Toward::Crew)
+                .collect::<Vec<_>>(),
+            [first_object, last_object],
+        );
+    }
 }

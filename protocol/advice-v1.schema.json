@@ -1777,6 +1777,13 @@
           ],
           "title": "Chosen Mode"
         },
+        "copy_order": {
+          "items": {
+            "$ref": "#/$defs/DecisionObjectView"
+          },
+          "title": "Copy Order",
+          "type": "array"
+        },
         "instruction": {
           "title": "Instruction",
           "type": "string"

@@ -232,7 +232,7 @@ impl Game {
 
     pub(super) fn complete_announcement(&mut self, kind: Announcement) {
         if self.close_announcement(kind) {
-            self.refresh_visible_library_tops();
+            self.refresh_visible_cards();
         }
     }
 
@@ -249,9 +249,35 @@ impl Game {
         }
     }
 
-    /// Reconcile access after a complete rules instruction, before the next
-    /// instruction or its offers can bind the top's exact appearance.
+    /// Retain evidence after a complete rules instruction, before the next
+    /// instruction can change the exposed cards or remove access.
+    pub(crate) fn refresh_visible_cards(&mut self) {
+        let has_grant = self.may_have_visibility_statics();
+        if has_grant {
+            for owner in [PlayerId(0), PlayerId(1)] {
+                if !self
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Hand, owner)
+                    .is_empty()
+                    && self.reveals_opponent_hand(self.next_player(owner))
+                {
+                    // Telepathy exposes the physical cards now. Retain deck
+                    // minima without granting access to future hand slots.
+                    self.remember_decklist(owner, &[]);
+                }
+            }
+        }
+        self.reconcile_library_tops(has_grant);
+    }
+
+    /// Sampling refreshes the branch's library facts without recording a
+    /// sampled hand as real evidence for its other seat.
     pub(crate) fn refresh_visible_library_tops(&mut self) {
+        self.reconcile_library_tops(self.may_have_visibility_statics());
+    }
+
+    fn reconcile_library_tops(&mut self, has_grant: bool) {
         if self.state.library_top_announcement.is_some() {
             let tops = self.library_tops();
             let announcement = self.state.library_top_announcement_mut().as_mut().unwrap();
@@ -261,7 +287,7 @@ impl Game {
                 }
             }
         }
-        let access = if self.may_look_at_library_top() {
+        let access = if has_grant {
             self.library_top_access()
         } else if self.state.library_top_exposure.is_some() {
             [LibraryTopAccess::Hidden; 2]

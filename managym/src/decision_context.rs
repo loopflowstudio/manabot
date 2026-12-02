@@ -321,6 +321,7 @@ impl Game {
             recent_facts: Vec::new(),
             announcing: None,
             paid: Vec::new(),
+            copy_order: Vec::new(),
         };
         if let Some(opening) = self.state.opening() {
             let (stage, instruction) = opening.instruction();
@@ -465,6 +466,15 @@ impl Game {
                 },
             })
             .collect();
+        if let Some((_, _, CostComponent::TapPower { selected, .. })) = self.paying() {
+            view.paid.extend(selected.iter().filter_map(|&selected| {
+                let object = self.paid_object(selected, viewer)?;
+                Some(PaidView {
+                    phrase: format!("{} will tap when you finish", object.label),
+                    object: Some(object),
+                })
+            }));
+        }
         // The one yes-or-no cost choice of a cast, named for what the card
         // offers: `KickerChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {
@@ -508,9 +518,9 @@ impl Game {
                 CostComponent::Life(_) | CostComponent::RemoveSourceCounters(..) | CostComponent::AddCounters(..) | CostComponent::Loyalty(_) | CostComponent::Source(_) | CostComponent::ExileGrantor(_) | CostComponent::TapGrantor(_) =>
                     unreachable!("paid as the payment completes, after its mana"),
                 CostComponent::TapPower { toward: Toward::Saddle, .. } =>
-                    ("additional_cost", "Choose a creature to tap to saddle. When the tapped creatures have enough total power, you can finish saddling or tap more."),
+                    ("additional_cost", "Choose creatures to saddle. When their total power is enough, you can finish or choose more. They tap together when you finish."),
                 CostComponent::TapPower { .. } =>
-                    ("additional_cost", "Choose a creature to tap for crew. When the tapped creatures have enough total power, you can finish crewing or tap more."),
+                    ("additional_cost", "Choose creatures to crew. When their total power is enough, you can finish or choose more. They tap together when you finish."),
             },
             Some(PendingChoice::ChooseTargets { .. } | PendingChoice::ActivatedTarget(_)) =>
                 ("targets", "Choose a target for the current clause. Previously selected targets remain bound to their clauses."),
@@ -547,7 +557,13 @@ impl Game {
                 Decision::Scry { .. } => ("scry", "Choose the placement of the inspected cards."),
                 Decision::OrderLibrary { end: LibraryEnd::Bottom, .. } => ("order_library_bottom", "Choose which remaining card to draw first. It goes above the other remaining cards on the bottom. Each choice commits immediately; the last card is placed automatically."),
                 Decision::OrderLibrary { end: LibraryEnd::Top, .. } => ("order_library_top", "Choose which remaining card to draw next. Earlier choices stay above later choices; the last card is placed automatically."),
-                Decision::OrderSpellCopies { .. } => ("order_spell_copies", "Choose which remaining target's copy should resolve next. All copies go on the stack when the order is complete."),
+                Decision::OrderSpellCopies { recipients, next, .. } => {
+                    view.copy_order = recipients[..*next].iter().filter_map(|&recipient| {
+                        self.visible_reference(recipient, viewer).object?;
+                        self.decision_object(recipient)
+                    }).collect();
+                    ("order_spell_copies", "Choose which remaining target's copy should resolve next. All copies go on the stack when the order is complete.")
+                }
                 Decision::ManifestDread { .. } => ("manifest_dread", "Choose a card to manifest. Put the other into your graveyard."),
                 Decision::Surveil { .. } => ("surveil", "Choose inspected cards to put into your graveyard, then keep and order the rest on top."),
                 Decision::OrderMeldedCards { .. } => ("order_melded_cards", "Choose the relative order of the two cards leaving the battlefield."),

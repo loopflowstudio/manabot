@@ -1298,9 +1298,11 @@ impl Game {
             }
         };
         let (kind, actions, focus) = match &payment.owed[0] {
-            CostComponent::TapPower { power, .. } => {
+            CostComponent::TapPower {
+                power, selected, ..
+            } => {
                 let mut actions = select(permanents(
-                    self.crew_candidates(player, payment, *power)
+                    self.crew_candidates(player, payment, *power, selected)
                         .into_iter()
                         .map(|(id, _)| id)
                         .collect(),
@@ -1451,7 +1453,7 @@ impl Game {
             return Ok(());
         }
         self.dispatch_action(action)?;
-        self.refresh_visible_library_tops();
+        self.refresh_visible_cards();
         self.presentation_cut();
         Ok(())
     }

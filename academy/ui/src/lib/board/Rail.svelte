@@ -51,6 +51,7 @@
     drop?: number;
     onstack: (item: StackItem, element: HTMLElement) => void;
     onpreviewname: (name: string | null, element: HTMLElement | null) => void;
+    onpreviewpermanent: (id: number | null, element: HTMLElement | null) => void;
     /** A row under the pointer or focus, whose payment the board may preview. */
     onpointoffer: (placed: PlacedOffer | null) => void;
     /** Why the board shows no planned taps for the payment, when the preview says. */
@@ -91,7 +92,7 @@
 
   let {
     view, stack: stackGiven, frame, live, line, hint, primaryText, status, whose, thinking, opponentChoosing, workStarted, interrupted, canPassTurn, history, opponentName,
-    stackSources, drop, onact, onpassturn, onstack, onpreviewname, onpointoffer, paymentNote, notices, over = false,
+    stackSources, drop, onact, onpassturn, onstack, onpreviewname, onpreviewpermanent, onpointoffer, paymentNote, notices, over = false,
     evidence = null, moveMarks = new Map(), shownMoves = new Set(), onjump, recording = false, currentMove = null, onselectline, cursorLineIds, cursorSourceSeq = null, draft, groupKind = null,
     catchingUp = false, walkCaption = '', walkProgress = null, onnow,
   }: Props = $props();
@@ -404,6 +405,27 @@
               <ol>{#each paid as phrase, at (at)}<li class="type-body text-ink"><ManaText text={phrase} size={13} /></li>{/each}</ol>
             </div>
           {/if}
+          {#if context?.copy_order?.length}
+            <div class="copy-order" data-testid="copy-order">
+              <h3 class="type-caption text-ink-3">Copies to resolve in this order</h3>
+              <ol>
+                {#each context.copy_order as recipient (recipient.display_id)}
+                  {@const sameName = [...view.you.player.battlefield, ...view.opponent.player.battlefield]
+                    .some(permanent => permanent.name === recipient.label && permanent.id !== recipient.display_id)}
+                  <li class="type-body text-ink">
+                    <button type="button" class="card-ref" data-object-id={recipient.display_id}
+                      onclick={event => onpreviewpermanent(recipient.display_id, event.currentTarget)}
+                      onmouseenter={event => onpreviewpermanent(recipient.display_id, event.currentTarget)}
+                      onmouseleave={() => onpreviewpermanent(null, null)}
+                      onfocus={event => onpreviewpermanent(recipient.display_id, event.currentTarget)}
+                      onblur={() => onpreviewpermanent(null, null)}>
+                      {recipient.label}{sameName ? ` · #${recipient.display_id}` : ''}
+                    </button>
+                  </li>
+                {/each}
+              </ol>
+            </div>
+          {/if}
           {#if hint}<p class="type-caption text-ink-3 hint" data-testid="decision-hint">{hint}</p>{/if}
         {/if}
         {#if evidence}
@@ -570,6 +592,8 @@
   .committed ol { list-style: none; margin: 2px 0 0; padding: 0; }
   .committed li { padding-left: 10px; border-left: 2px solid var(--planned); line-height: 20px; }
   .committed li + li { margin-top: 2px; }
+  .copy-order ol { list-style: decimal; margin: 2px 0 0; padding-left: 1.5rem; }
+  .card-ref { text-align: left; text-decoration: underline; text-underline-offset: 2px; }
   .primary:disabled { background: var(--bg-muted); color: var(--text-secondary); opacity: 1; }
   .secondary { width: 100%; height: auto; min-height: 32px; padding-block: 5px; justify-content: flex-start; text-align: left; white-space: normal; }
   .pass-turn { flex: none; display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; padding: 0 8px; height: 38px; }

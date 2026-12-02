@@ -351,7 +351,7 @@ impl Game {
     }
 
     pub(super) fn draw(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
-        self.refresh_visible_library_tops();
+        self.refresh_visible_cards();
         for _ in 0..amount {
             let Some(object) = self.state.zones.top(ZoneType::Library, player) else {
                 self.state.players[player.0].drew_when_empty = true;
@@ -368,7 +368,7 @@ impl Game {
                 nth_this_turn: self.state.turn.history[player.0].cards_drawn,
             });
             self.presentation_drawn(player, drawn, draw_step);
-            self.refresh_visible_library_tops();
+            self.refresh_visible_cards();
         }
     }
 
@@ -831,7 +831,7 @@ impl Game {
     /// already there, or already gone) returns `object` itself.
     pub fn move_object(&mut self, object: ObjectId, to_zone: ZoneType) -> ObjectId {
         let arrival = self.move_object_with_entry(object, to_zone, ZoneEntry::default());
-        self.refresh_visible_library_tops();
+        self.refresh_visible_cards();
         arrival
     }
 

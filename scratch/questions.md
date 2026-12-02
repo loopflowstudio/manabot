@@ -171,3 +171,9 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
   MTG-588's notes remain at that revision. Exhaust tracking runs inside the
   shared announcement boundary, and the combined conformance receipts use
   the `cr-effects-announcement` suffix.
+
+- Capture v7 binds the hand object references. The text reader keeps its
+  historical permission checks for captures v3 through v6.
+- Academy places inspected hand cards on the owner's hand ribbon. Copy
+  order entries expose the permanent's inspector and show the public object
+  number when two permanents have the same name.

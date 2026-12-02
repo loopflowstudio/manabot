@@ -1626,12 +1626,10 @@ impl Observation {
             + game.state.zones.size(ZoneType::Graveyard, agent_player)
             + game.state.zones.size(ZoneType::Exile, agent_player)
             + game.emblems().count();
-        let mut opp_cap = game.state.zones.size(ZoneType::Graveyard, other)
-            + game.state.zones.size(ZoneType::Exile, other);
-        let sees_opponent_hand = game.sees_hand(agent_player, other);
-        if sees_opponent_hand {
-            opp_cap += game.state.zones.size(ZoneType::Hand, other);
-        }
+        let opponent_hand = game.exposed_opponent_hand(agent_player);
+        let opp_cap = game.state.zones.size(ZoneType::Graveyard, other)
+            + game.state.zones.size(ZoneType::Exile, other)
+            + opponent_hand.len();
         self.agent_cards.reserve(agent_cap);
         self.opponent_cards.reserve(opp_cap);
 
@@ -1663,13 +1661,17 @@ impl Observation {
                     add_object(object, ZoneType::Library);
                 }
             }
-            if perspective == agent_player || sees_opponent_hand {
+            if perspective == agent_player {
                 for &object in game
                     .state
                     .zones
                     .zone_objects(ZoneType::Hand, perspective)
                     .iter()
                 {
+                    add_object(object, ZoneType::Hand);
+                }
+            } else {
+                for &object in &opponent_hand {
                     add_object(object, ZoneType::Hand);
                 }
             }
@@ -1713,8 +1715,6 @@ impl Observation {
                         .named_search_objects(*owner)
                         .filter(|object_id| {
                             game.state.zones.zone_of(*object_id) == Some(ZoneType::Library)
-                                || (game.state.zones.zone_of(*object_id) == Some(ZoneType::Hand)
-                                    && game.state[*object_id].owner != perspective)
                         })
                         .collect(),
                     Decision::SelectCards {
@@ -1725,9 +1725,6 @@ impl Observation {
                         inspected: true,
                         ..
                     } => pool.clone(),
-                    decision @ Decision::DiscardFromRevealedHand { .. } => {
-                        game.revealed_hand_objects(decision)
-                    }
                     decision @ Decision::SearchDistinctNames { selected, .. } => {
                         let mut objects = selected.clone();
                         objects.extend(game.distinct_name_search_objects(decision));
@@ -1741,7 +1738,9 @@ impl Observation {
                         .zones
                         .zone_of(object_id)
                         .unwrap_or(ZoneType::Library);
-                    add_object(object_id, zone);
+                    if zone != ZoneType::Hand {
+                        add_object(object_id, zone);
+                    }
                 }
             }
         }

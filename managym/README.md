@@ -665,7 +665,8 @@ commits to three) and the mana instead. "Discard a card" as a spell's
 additional cost (`AdditionalCost::Discard`) is the `Discard` component an
 ability's discard cost uses, offering every card in hand but the spell being
 cast. Crew and saddle are the same
-`TapPower` component, toward `Crew` or `Saddle`. When crew costs are
+`TapPower` component, toward `Crew` or `Saddle`. Its pending selection
+uses each creature's power before any of them taps. When crew costs are
 complete, each contributing creature can trigger a `Crews` ability above
 the crew activation. Veteran Motorist's bonus takes effect as soon as the
 Vehicle becomes a creature. A saddled Mount carries a
@@ -912,9 +913,10 @@ mana; every other restriction is a `pooled_mana_classes` class and a
 `PooledMana` fact program, never a player column.
 
 `Env.capture_decision(viewer, history_capacity=0)` supplies atomic decision capture
-v6: the schema-8 semantic Observation, shared native continuation frames, bound public card
-characteristics, visible object joins, content identity and optional public
-history v1 (0 disables it; 1..32 admits a chronological suffix). Its SHA-256 covers
+v7 with the schema-8 semantic Observation, native continuation frames, bound
+public card characteristics, visible object joins, authorized opponent hand
+references, content identity and optional public history v1 (0 disables it
+and 1..32 admits a chronological suffix). Its SHA-256 covers
 all fields except the digest itself using recursively key-sorted compact JSON.
 `DECISION_CAPTURE_VERSION` owns this aggregate's inclusion/order/digest contract;
 `SEMANTIC_DECISION_VERSION` owns embedded schema 8. Historical captures retain
@@ -1480,8 +1482,8 @@ sacrifice, discard, exile or forage is still the payer's to choose, the state
 is `needs_choice`; once those are paid and only mana is owed, the plan is
 exact. The preview is a forecast only: what is committed to the cost is a fact
 of the pending decision, `decision_context.paid`, one phrase per object in the
-order committed ("tapped Gray Ogre to crew") with the object as it is now, and
-it is there at every step of the payment, including one with no Pay offer. A
+order committed ("Gray Ogre will tap when you finish") with the current
+object. It is there at every payment step, including one with no Pay offer. A
 chosen sacrifice leaves as the payment completes, so until then its phrase is
 "Gray Ogre, sacrificed when the payment completes". A waterbend paid as an
 effect resolves lists its taps the same way. A cost with convoke, improvise or delve previews its
@@ -1512,14 +1514,16 @@ qualified hexproof on permanents and hexproof on players.
 
 ### Interactive decisions (single and grouped)
 
-Crew and saddle let the player keep tapping eligible creatures after reaching
+Crew and saddle let the player keep choosing eligible creatures after reaching
 the required total power. Choose **Finish crewing** or **Finish saddling** to
-commit the cost and put the ability on the stack. When no further tap is legal,
-the cost completes automatically.
+tap the selected creatures together and put the ability on the stack. When no
+further selection is legal, the cost completes automatically.
 
 When a spell produces a copy for each eligible target, the player who controls
-the copies chooses which target's copy resolves next. The copies go onto the
-stack together after the order is complete.
+the copies chooses which target's copy resolves next. Academy and the text
+view show each committed recipient in resolution order, using the same object
+references as the offers. The copies go onto the stack together after the
+order is complete.
 
 Multi-part decisions such as combat declarations and library arrangements still
 execute as sequential native `Action`s (`Game::step`, `Env.step(action: int)`),
@@ -1752,9 +1756,11 @@ library.
 
 Telepathy lets its controller see the opponent's hand. Those cards stay in
 hand and hidden-world sampling keeps their exact printings while they are
-visible. Silvergill Adept can reveal another Merfolk from its controller's
-hand even while Telepathy already shows it. Each explicit reveal emits a
-reveal event. The mana branch adds its cost before casting cost reductions.
+visible. The viewer keeps the deck composition facts they learned when the
+hand becomes hidden again. Silvergill Adept can reveal another Merfolk from
+its controller's hand even while Telepathy already shows it. Each explicit
+reveal emits a reveal event. The mana branch adds its cost before casting
+cost reductions.
 
 ### Shuffling chosen graveyard cards
 

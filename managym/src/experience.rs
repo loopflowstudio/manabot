@@ -797,10 +797,12 @@ pub struct DecisionContextView {
     /// the announced costs are paid. Omitted otherwise and on older frames.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub announcing: Option<String>,
-    /// What objects have already paid toward the cost being paid, in the
-    /// order paid. Omitted when nothing has and on older frames.
+    /// Contributions paid or reserved for the pending cost, in chosen order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paid: Vec<PaidView>,
+    /// Targets of committed spell copies, in resolution order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub copy_order: Vec<DecisionObjectView>,
 }
 
 /// One object's payment toward the pending cost: "sacrificed Gray Ogre to
@@ -891,6 +893,7 @@ impl LegacyHeroObservation {
                     || !context.targets.is_empty()
                     || context.reserved_sacrifice.0.is_some()
                     || !context.paid.is_empty()
+                    || !context.copy_order.is_empty()
                     || context.mana_cost.0.is_some()
                     || context.chosen_mode.0.is_some())
         })

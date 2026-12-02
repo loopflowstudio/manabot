@@ -1113,8 +1113,12 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_cost_component(&mut self, component: &CostComponent) {
         match component {
-            CostComponent::TapPower { .. }
-            | CostComponent::Tap(..)
+            CostComponent::TapPower { selected, .. } => {
+                for &object in selected {
+                    self.mark_object(object);
+                }
+            }
+            CostComponent::Tap(..)
             | CostComponent::Discard
             | CostComponent::ExileFromHand
             | CostComponent::Sacrifice(..)

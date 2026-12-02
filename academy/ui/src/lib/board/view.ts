@@ -116,10 +116,22 @@ const COMBAT_VERBS = new Set(['declare_attackers', 'declare_blockers']);
 const ROLE_ORDER = ['target', 'source', 'choice'];
 
 /** Ids of every card the board draws, by the zone it is drawn in. */
+/** Hand cards the rules let this viewer identify, including an inspected hand. */
+function visibleHand(player: PlayerState, players: PlayerState[]): CardState[] {
+  const hand = new Map(player.hand.map(card => [card.id, card]));
+  for (const holder of players) {
+    for (const card of holder.inspected ?? []) {
+      if (card.zone === 'HAND' && card.owner_id === player.id) hand.set(card.id, card);
+    }
+  }
+  return [...hand.values()];
+}
+
 function drawnObjects(frame: ExperienceFrame): Set<number> {
   const { agent, opponent } = frame.projection;
+  const players = [agent, opponent];
   return new Set([
-    ...agent.hand, ...opponent.hand, ...agent.stack, ...opponent.stack,
+    ...players.flatMap(player => visibleHand(player, players)), ...agent.stack, ...opponent.stack,
     ...agent.battlefield, ...opponent.battlefield,
   ].map(card => card.id));
 }
@@ -426,7 +438,9 @@ export function boardView(frame: ExperienceFrame, players: PlayerNames): BoardVi
   const stack = stackItems(frame, offersAt);
   const onStack = new Set(stack.map(item => item.card?.id));
   for (const drawn of [you, them]) {
-    drawn.hand = drawn.player.hand.filter(card => !onStack.has(card.id))
+    const hand = visibleHand(drawn.player, [agent, opponent]);
+    drawn.hiddenHand = Math.max(0, drawn.hiddenHand - (hand.length - drawn.player.hand.length));
+    drawn.hand = hand.filter(card => !onStack.has(card.id))
       .map(card => ({ card, offers: offersAt({ kind: 'object', id: card.id }) }));
   }
 

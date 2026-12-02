@@ -194,7 +194,7 @@ impl Game {
         edited.assert_stack_consistent();
         edited.refresh_control();
         edited.check_added_auras(self.state.permanents.len())?;
-        edited.refresh_visible_library_tops();
+        edited.refresh_visible_cards();
         edited.assert_library_knowledge();
         if let Some((role, player, focal)) = declaration {
             let completed = self

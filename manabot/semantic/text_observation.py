@@ -1323,6 +1323,39 @@ class _Renderer:
             )
         return lines
 
+    def _check_opponent_hand(self) -> None:
+        capture, state = self.capture, self.state
+        hand = {card.id for card in state.opponent_cards if card.zone == ZoneEnum.HAND}
+        if capture.opponent_hand is not None:
+            if hand != set(capture.opponent_hand):
+                raise TextEncodingError("opponent hand identity in capture")
+            return
+        # Historical captures have no explicit hand references.
+        controls_opponent = (
+            next(
+                (
+                    relation.controller
+                    for relation in reversed(capture.frames)
+                    if relation.kind == 13
+                    and relation.mode == 1
+                    and relation.context is not None
+                    and relation.context.player == state.opponent.player_index
+                ),
+                state.opponent.player_index,
+            )
+            == state.agent.player_index
+        )
+        searching_opponent = any(
+            relation.kind == 6
+            and relation.decision == 25
+            and relation.controller == state.agent.player_index
+            and relation.context is not None
+            and relation.context.player == state.opponent.player_index
+            for relation in capture.frames
+        )
+        if hand and not (searching_opponent or controls_opponent):
+            raise TextEncodingError("opponent hand identity in capture")
+
     def render(self) -> tuple[str, tuple[TextAction, ...]]:
         capture, state = self.capture, self.state
         identity, frame = capture.observation, capture.observation.decision
@@ -1352,32 +1385,7 @@ class _Renderer:
             raise TextEncodingError("incomplete action/offer binding")
         if len({offer["id"] for offer in frame.offers}) != len(frame.offers):
             raise TextEncodingError("duplicate offer identity")
-        controls_opponent = (
-            next(
-                (
-                    relation.controller
-                    for relation in reversed(capture.frames)
-                    if relation.kind == 13
-                    and relation.mode == 1
-                    and relation.context is not None
-                    and relation.context.player == state.opponent.player_index
-                ),
-                state.opponent.player_index,
-            )
-            == state.agent.player_index
-        )
-        searching_opponent = any(
-            relation.kind == 6
-            and relation.decision == 25
-            and relation.controller == state.agent.player_index
-            and relation.context is not None
-            and relation.context.player == state.opponent.player_index
-            for relation in capture.frames
-        )
-        if not (searching_opponent or controls_opponent) and any(
-            card.zone == 1 for card in state.opponent_cards
-        ):
-            raise TextEncodingError("opponent hand identity in capture")
+        self._check_opponent_hand()
         lines = [
             "You are choosing one legal action in the current game.",
             "Return only one listed action reference, such as A0. No other text.",
@@ -1507,6 +1515,14 @@ class _Renderer:
                 + "; ".join(
                     f"clause {target.clause + 1}: {self.decision_object(target.object)}"
                     for target in context.targets
+                )
+                + "."
+            )
+        if context.copy_order:
+            lines.append(
+                "Ordered copy recipients: "
+                + ", ".join(
+                    self.decision_object(target) for target in context.copy_order
                 )
                 + "."
             )

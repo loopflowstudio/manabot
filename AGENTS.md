@@ -362,7 +362,7 @@ change already touches it; do not rewrite a module only for style. Rust in
   `scripts/pinned_pilot.py record --reason`. Do not bump the input version for
   a layout change.
 - The engine has no world label. New checkpoints, recordings, decision captures
-  (v6) and evaluation records write none; a reader ignores one in an older file
+  (v6 onward) and evaluation records write none; a reader ignores one in an older file
   (`manabot.model.world.current_binding_form`, optional `world` fields omitted
   when absent) and never rewrites stored data. Matchup ids keep `w17` as the plain string
   `manabot.sim.matchup.SUITE_PREFIX`, and frozen experiment files write the

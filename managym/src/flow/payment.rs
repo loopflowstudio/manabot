@@ -13,6 +13,7 @@ use crate::{
     flow::{
         cast_permission::PlayRoute,
         decision::{Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion},
+        event::GameEvent,
         game::{serialize_announced_ability, ActivationSource, CastChoices, Game, PendingChoice},
         proposed_event::{
             CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, ProposedEvent,
@@ -123,10 +124,13 @@ impl<A> Operation<A> {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum CostComponent {
     /// Tap other untapped creatures for crew or saddle. `power` is the
-    /// threshold minus the signed total already tapped (CR 107.1b).
+    /// threshold minus the signed power selected on the pre-payment board
+    /// (CR 107.1b). No creature taps until the selection is complete.
     TapPower {
         power: i64,
         toward: Toward,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        selected: Vec<ObjectId>,
     },
     /// "Tap N untapped [predicate] you control"; `count` is what is still
     /// owed, and the second value is the part of the cost the taps pay. A
@@ -890,6 +894,7 @@ impl Game {
                     owed.push(CostComponent::TapPower {
                         power: i64::from(power),
                         toward,
+                        selected: Vec::new(),
                     });
                 }
                 if let Some((cost, toward)) = ability.chosen_tap() {
@@ -989,9 +994,18 @@ impl Game {
         mut payment: Payment,
     ) -> Result<(), AgentError> {
         self.clear_staged_announced_actions();
-        if let CostComponent::TapPower { power, .. } = payment.owed[0] {
-            if power <= 0 && self.crew_candidates(player, &payment, power).is_empty() {
-                payment.owed.remove(0);
+        if let CostComponent::TapPower {
+            power,
+            ref selected,
+            ..
+        } = payment.owed[0]
+        {
+            if power <= 0
+                && self
+                    .crew_candidates(player, &payment, power, selected)
+                    .is_empty()
+            {
+                self.finish_tap_power(&mut payment);
             }
         }
         let paying = payment.paying_mana();
@@ -1147,10 +1161,8 @@ impl Game {
         })
     }
 
-    /// Pay the component being paid with `object`: tap it, discard it, exile
-    /// it, or commit to sacrificing it. Taps, discards and exiles happen now;
-    /// a sacrifice is recorded and happens as the whole cost completes, so no
-    /// departure trigger sees a half-paid cost.
+    /// Pay the component being paid with `object`. Crew and saddle reserve
+    /// their taps as a set. A sacrifice is reserved until payment completes.
     pub(crate) fn pay_with_object(
         &mut self,
         player: PlayerId,
@@ -1159,18 +1171,21 @@ impl Game {
         let mut payment = self.pending_payment(player)?.clone();
         let permanent = self.state.permanent_of(object);
         match payment.owed[0].clone() {
-            CostComponent::TapPower { power, toward } => {
-                let (creature, contribution) = self
-                    .crew_candidates(player, &payment, power)
+            CostComponent::TapPower {
+                power,
+                toward,
+                mut selected,
+            } => {
+                let (_, contribution) = self
+                    .crew_candidates(player, &payment, power, &selected)
                     .into_iter()
                     .find(|(id, _)| Some(*id) == permanent)
                     .ok_or_else(|| AgentError("creature cannot pay this tap cost".into()))?;
-                self.pending_choice = None;
-                self.tap_permanent(creature, false);
-                payment.receipt.contribute(object, How::Tapped, toward);
+                selected.push(object);
                 payment.owed[0] = CostComponent::TapPower {
                     power: power - contribution,
                     toward,
+                    selected,
                 };
             }
             CostComponent::Tap(cost, toward) => {
@@ -1411,8 +1426,14 @@ impl Game {
     pub(crate) fn pay_cost_action(&mut self, player: PlayerId) -> Result<(), AgentError> {
         let payment = self.pending_payment(player)?;
         let extra = match &payment.owed[0] {
-            CostComponent::TapPower { power, .. } if *power <= 0 => None,
-            CostComponent::TapPower { .. } => return Err(AgentError("more power is owed".into())),
+            CostComponent::TapPower { power, .. } => {
+                if *power > 0 {
+                    return Err(AgentError("more power is owed".into()));
+                }
+                let mut payment = payment.clone();
+                self.finish_tap_power(&mut payment);
+                return self.advance_payment(player, payment);
+            }
             CostComponent::Sacrifice(cost, _) => Some(
                 cost.or_mana
                     .as_ref()
@@ -1429,6 +1450,31 @@ impl Game {
             payment.owe_mana(extra);
         }
         self.advance_payment(player, payment)
+    }
+
+    fn finish_tap_power(&mut self, payment: &mut Payment) {
+        let CostComponent::TapPower {
+            toward, selected, ..
+        } = payment.owed.remove(0)
+        else {
+            unreachable!("crew or saddle payment");
+        };
+        let tapped: Vec<_> = selected
+            .into_iter()
+            .map(|object| {
+                let permanent = self.state.permanent_of(object).expect("selected creature");
+                assert!(self.state.tap(permanent), "selected creature is untapped");
+                payment.receipt.contribute(object, How::Tapped, toward);
+                permanent
+            })
+            .collect();
+        // Every tap has happened before any observer sees the event.
+        for permanent in tapped {
+            self.emit(GameEvent::PermanentTapped {
+                permanent,
+                for_mana: false,
+            });
+        }
     }
 
     /// Pay the mana the pending payment still owes, then cast the spell or
@@ -1616,6 +1662,7 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
         owed: i64,
+        selected: &[ObjectId],
     ) -> Vec<(PermanentId, i64)> {
         let Operation::Activation {
             source: ActivationSource::Permanent(source),
@@ -1624,7 +1671,12 @@ impl Game {
         else {
             unreachable!("a permanent's ability taps creatures for power")
         };
-        let mut candidates: Vec<_> = self.untapped_crew(player, source).collect();
+        let mut candidates: Vec<_> = self
+            .untapped_crew(player, source)
+            .filter(|(id, _)| {
+                !selected.contains(&self.state.permanents[*id].as_ref().unwrap().object)
+            })
+            .collect();
         let available: i64 = candidates.iter().map(|(_, power)| (*power).max(0)).sum();
         candidates.retain(|(_, power)| available + (*power).min(0) >= owed);
         candidates
