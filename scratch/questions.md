@@ -17,3 +17,9 @@ Earlier assumptions still standing:
 The sync applied the planned prototype cleanup because its remaining callers
 depended on the conflicted tactics APIs. The QA pages and reading order from
 MTG-535 replaced the prototype's copies.
+
+The pilot uses reviewed `--observations` input. Keep the paid whole-chapter
+draft in the cache as evidence of its coverage gap. Both decklists are
+registered lists. Academy's card table and visible zones suffice for Watch, so
+the GRE ConnectResp carries the primary list only. Event date plus VOD seconds
+anchors timestamps; the clock is a VOD offset rather than the venue time.

@@ -52,21 +52,19 @@ Each was the review's recommendation; the alternative is named so ship-review ca
 
 ## Passes
 
-### Pass 1 — Remove the prototype; one game end to end, watched — NEXT
-- Prototype cleanup resolved in the sync onto MTG-535 at `338a84b70`. Removed the ingestion code, tests, fixtures and report. Tactics code, tests, admissions, QA and evaluation docs take the synced MTG-535 versions.
-- managym Arena-log state record + writer (+ reader if cheap, else MTG-666); route `export_arena.py` through the writer; existing `tests/eval/test_arena_log_conformance.py` must stay green; update `docs/arena-export.md`.
-- `manabot/pro_games` schema (decisions 1–4), sources, cards, transcribe, identity, compile, validate; tests for schema, gap handling, negative card ids, identity matching, and parser conformance of a compiled log.
-- Add `manabot.pro_games.__main__` to the Torch-free checks in `tests/test_package_boundaries.py`.
-- Transcribe **Reid Duke vs. Nathan Steuer, PT Phyrexia QF G5** (`eFBR-fFpV5g`, chapter "Game 5").
-- Teaches / report in the plan: plays checked against the video vs. plays wrong; states per game; log size; `claude -p` calls and cost for one game (sets the corpus estimate for Pass 3).
-- Hand the log + `cards.json` to MTG-666 as its fixture (`lf steer MTG-666`), and tell MTG-665 the writer exists.
+### Pass 1 — Complete: shared writer `cf89b6322`; reviewed Duke–Steuer G5 committed and watched `5b844c54a`.
 
-### Pass 2 — Catalog and chatter (independent of Pass 1's watch gate; may run alongside)
+### Pass 2 — Catalog and chatter — NEXT
 - Enumerate Play MTG + `@mtg` playlists/searches for all 10 players (aliases: Domínguez/Dominguez, Schütz/Schutz, JED). Events → matches → games with sources and decklist links; searched-without-VOD recorded.
 - Chatter items per match; `selected` ~5 games per player with reasons, spread across formats, eras and broadcast styles (Arena 2019–23, tabletop overlay 2023+, classic tabletop 2016–19 with hidden hands).
 
-### Pass 3 — Transcribe the selection (gated: Pass 1's game watched in Academy beside its VOD)
-- Run the cached, resumable pipeline over the selection; resolve all cards; repair flagged gaps by targeted frames, keep honest gaps.
+### Pass 3 — Transcribe the selection
+- The Academy watch gate passed. Before running the selection, show that
+  extraction in bounded portions of a game plus targeted frame review recovers
+  the pilot's observed actions. The whole-chapter extraction missed most of
+  this game. Keep the reviewed `--observations` intake for games needing it.
+- Run the cached, resumable pipeline over the selection; resolve all cards;
+  repair flagged gaps by targeted frames and keep honest gaps.
 
 ### Pass 4 — Compile, report, QA
 - Compile every transcript; `validate` zero errors; `report` shows per-player counts; all logs pass the pinned parser; cross-check with MTG-666 that each opens in Academy; docs.
@@ -86,15 +84,31 @@ Each was the review's recommendation; the alternative is named so ship-review ca
 
 Decisions 1, 3, 5 above are the ones that are expensive to reverse once siblings consume logs; all were taken as the review recommended. Spend: transcription via `claude -p` is this Task's real cost — Pass 1 states the per-game figure; it is not "$0".
 
-## Docs written (read by Pass 1)
+## Pass 1 evidence
 
-- `docs/pro-games.md`: corpus layout (`content/pro_games/`), 10-player roster, CLI (`catalog`, `transcribe`, `compile`, `validate`, `report`), state-authoritative transcript model, `cards.json` negative IDs, prerequisites and caching.
-- `docs/arena-export.md`: shared `managym.arena_log` state record (`ArenaGame`, `ArenaPlayer`, `ArenaState`, `ArenaZone`, `ArenaObject`, `write_log`), native `%Y-%m-%d %H:%M:%S` timestamps, `viewer_seats`, card ID conventions, `managym.export_arena` routing, and pinned-reader limits.
-- `README.md`: added `arena-export.md` and `pro-games.md` to Guides and map; noted `content/pro_games/` in the `content/` row.
-- `docs/evaluation.md`: the synced MTG-535 version describes the current tactics suite.
-
-### Details settled / open questions from writing docs
-
-- **Nested paths for slash-separated `<game_id>` (settled):** `<game_id>` maps verbatim to nested paths (`content/pro_games/transcripts/pt-phyrexia-2023/qf/duke-steuer/g5.json`, `readable/.../g5.md`, `.runs/pro-games/.../g5.arena.log`) with no filename escaping.
-- **Both decks in `ArenaGame` vs `ConnectResp` (confirm with MTG-666 in Pass 1):** `GREMessageType_ConnectResp` carries one `deckMessage` (seat 1 / primary viewer for `mtga_follower.py`), while `matchGameRoomStateChangedEvent` carries both players' names and seat IDs. Does Academy (MTG-666) need seat 2's full 75-card decklist inside the `.arena.log` itself, or are visible cards plus `content/pro_games/cards.json` (or sidecar transcript metadata) sufficient?
-- **Two-viewer logs (`viewer_seats=(1, 2)`) in `mtga_follower.py` (verify in Pass 1):** `mtga_follower.py` sets `self.seat_id = systemSeatIds[0]` while tracking `objects_by_owner` for both seats; Pass 1's conformance test should confirm a two-viewer compiled pro-game log passes `arena_log_harness.py` cleanly.
+- The reviewed game covers 12 turns in 26 states and 58 plays. The evidence
+  entries mark 32 plays supported by both frames and captions, 24 by frames,
+  and two inferences. Validation found zero unexplained transitions and three
+  indistinguishable copy joins, all reported. Opening hands show Duke's seven
+  and Steuer's five. The finish is a concession at 20–19 after the Wurm and
+  Shark attack. The hypothetical Dromoka block and lethal calculation stay in
+  the narration. The MTGTop8 60+15 lists for both players are registered lists.
+- The 105,636-byte log passed the pinned parser with two viewer seats. The
+  primary registered deck is in `ConnectResp`. The transcript holds both lists.
+  The prototype was removed in the sync onto MTG-535 at `338a84b70`. The tactics
+  tree matches that base. The existing engine export cases, corpus checks,
+  Torch-free import, and public API check passed.
+- The visual check opened the log from the MTG-666 companion checkout with the
+  sidecar, stepped through the 26 positions and compared the opening and finish
+  with the video. The final board showed two Lotus Fields, Dromoka, the 1/1
+  Shark, Xenagos and the 30/30 attacking Wurm. The browser reported no page
+  errors. Academy currently displays omitted library counts as zero. MTG-666
+  has the limitation, final log and card table paths. The raw log omits those
+  unknown counts. MTG-665 has `format_line` and its timestamp convention.
+- Two Sonnet calls cost $0.4081 at the CLI's reported rates. The $0.0741
+  five-frame probe largely read the overlays and identified only the labeled
+  Lotus Field on the final tabletop frame. The $0.3341 whole-chapter draft
+  returned 11 states and four plays in 108 seconds. Two play placements failed
+  admission. It missed most turns and confused the final concession with
+  damage. This is the automation failure to address before Pass 3, and the
+  observed cost covers the pilot probes rather than a per-game production rate.

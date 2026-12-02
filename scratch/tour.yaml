@@ -1,41 +1,26 @@
-at: 611b383990fdc50186e6d405fa07b6f0b8701538
+at: 5b844c54a814c6c024a7e68c111cd8afe49b9f51
 first:
-  - path: docs/evaluation.md
-    why: Scoring commands, admission rules, and calibration
-  - path: manabot/tactics/positions/playing_around/pay_for_the_counter.json
-    why: A lethal spell through a possible counter
-  - path: manabot/tactics/position.py
-    why: Which hands the authored deck can produce
-  - path: manabot/tactics/play.py
-    why: World construction, hand identity, and canonical hero views
-  - path: manabot/tactics/adversary.py
-    why: Forced wins across villain replies and indistinguishable hands
-  - path: manabot/tactics/proof.py
-    why: Authored lines, unlisted moves, and format card substitutions
-  - path: manabot/tactics/validation.py
-    why: Proof and baseline evidence behind each verdict
-  - path: manabot/tactics/admission.py
-    why: Admitted identities and the frozen launch roster
-  - path: manabot/tactics/score.py
-    why: Solver decisions and villain replies across worlds
-  - path: manabot/tactics/run.py
-    why: CPU workers and lost-hand reports
-  - path: manabot/tactics/__main__.py
-    why: Validation, admission recording, scoring, and calibration commands
-  - path: tests/tactics/test_tactics_playing_around.py
-    why: Concealed replies and the Heartless Act counterexample
-  - path: tests/tactics/test_tactics_position_proof.py
-    why: Public wins, refutations, and scoring witnesses
-  - path: tests/tactics/test_tactics_admission.py
-    why: Reproduces proof node counts from stored admissions
-  - path: experiments/reports/tactics_win_or_lose_calibration.md
-    why: Frozen prediction and measured checkpoint results
-  - path: manabot/tactics/CATALOG.md
-    why: Candidate coverage and remaining card dependencies
-  - path: manabot/tactics/admitted.json
-    why: Recorded evidence for all 115 positions
-hide:
-  - path: managym/academy/fixtures/
-    why: Regenerated Academy positions replayed through live Commands
-  - path: managym/tests/fixtures/scryfall_cards.json
-    why: Scryfall shells for the ten added printings
+  - path: docs/pro-games.md
+    why: Corpus workflow and observation contract
+  - path: content/pro_games/readable/pt-phyrexia-2023/qf/duke-steuer/g5.md
+    why: Reviewed game, registered decks, and links to evidence
+  - path: content/pro_games/catalog.json
+    why: Pilot video chapters and selection rationale
+  - path: manabot/pro_games/schema.py
+    why: Catalog, observed zones, narrated plays, and gaps
+  - path: manabot/pro_games/validate.py
+    why: Corpus joins and observation checks
+  - path: manabot/pro_games/identity.py
+    why: Copy continuity when evidence distinguishes physical cards
+  - path: manabot/pro_games/compile.py
+    why: GRE positions and readable play-by-play
+  - path: managym/arena_log.py
+    why: Shared state writer and raw-envelope framing
+  - path: managym/export_arena.py
+    why: Native viewer-specific capture uses the shared writer
+  - path: manabot/pro_games/transcribe.py
+    why: Paid drafts and reviewed evidence intake
+  - path: tests/pro_games/test_transcript.py
+    why: Pilot position assertions and pinned-parser conformance
+  - path: content/pro_games/transcripts/pt-phyrexia-2023/qf/duke-steuer/g5.json
+    why: Machine-readable pilot observations with card joins
