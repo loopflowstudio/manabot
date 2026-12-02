@@ -235,3 +235,7 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 
 ## Review 27 (c04e2cc9f), taken headless
 - Q1 benchmark target coverage → 1a: whole selected targets in CI and locally, `required_tests` still proves the two named passes. Passed over 1b (exact-test selection locally): extra failing tests in a selected target surface only after push. Reversible. Pass 31.
+
+## Review 28 (f9315f9ae), taken headless
+- Q1 where benchmark target's required names live → 1a: one `BenchmarkTarget` per Cargo target holding selector, paths and required-name tuple. Passed over 1b (group per-test records at check time): each record repeats target and routing paths and needs a merge rule for differing paths. Reversible. Pass 32.
+- Finding 2 (released hook) stays with LOO-1142.

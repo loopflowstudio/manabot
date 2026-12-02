@@ -1,6 +1,6 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–31 are built. Local acceptance and PR #696 results
+Status 2026-12-02. Passes 1–31 are built; Pass 32 is next (review 28). Local acceptance and PR #696 results
 are recorded below. The released hook check stays with LOO-1142.
 Choices are marked **[review]**.
 
@@ -226,6 +226,27 @@ Choices are marked **[review]**.
   compared with 68 s in Pass 30. Both expected passes were present in the
   downloaded `rust-benchmark-junit` report.
   [PR run 46855382042](https://github.com/loopflowstudio/manabot/actions/runs/46855382042/job/143370809480)
+
+### Pass 32 — Next (review 28, `f9315f9ae`)
+
+- Review 28 found the whole-target fix works, but `scripts/verify_plan.py:170-193`
+  still declares one `BenchmarkTest` per test: a second required test under
+  `bench_footprint` repeats the Cargo argument and `benchmark_check`'s dict
+  keeps only the last name. Reproduced by the reviewer in a disposable
+  workspace: with the original footprint case ignored and a new one passing,
+  local and CI checks both accepted the run.
+- Replace `BenchmarkTest` with `BenchmarkTarget` (Q1 → 1a **[review]**): Cargo
+  selector, affected paths, tuple of required names; one record for the
+  allocation integration target, one for the footprint example. Local diff
+  selection and CI (`verify_plan.py:419`, `:730`) both map each selected target
+  to one Cargo argument pair and its full tuple in `RustCheck.required_tests`.
+  Update `docs/development.md` if it names the per-test records.
+- Extend the nextest fixture in `tests/infra/test_verify_plan.py`: two required
+  footprint cases reach the local preview and the CI check; either missing pass
+  fails the run while the other succeeds; repair passes in a fresh report.
+- Gate: focused verify-plan pytest, Ruff, then one Ubuntu Rust Tests timing
+  against the 480 s budget at the pushed head (hold scratch-only pushes until it
+  completes). Done when that run passes; then advance.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
