@@ -651,6 +651,39 @@ All six protocol schemas were regenerated. The 14 Python protocol tests and
 and warnings. The ledger has 138 tested, 84 needs, and 56 out-of-scope
 examples. Full suites remain for CI.
 
+## Pass 10 exact target identity
+
+In `e8313808c`, Bolt Bend offers name Weaponize the Monsters abilities 214
+and 213 individually in Academy and Arena. Restored branches join opposite
+stack rows in v11 while both ability frames still link to permanent 202.
+Academy rejects stale revisions and unknown offers without moving the game.
+The accepted Command changes only the named ability's target.
+
+Teach by Example offers Keep for the original Bolt's Wind Drake at 205 or
+206. Each Keep offer carries the inherited appearance, and its execution
+reference joins that permanent's row. The restored Fork witness still
+offers Keep for an expired target without a live subject. The two Biogenic
+Upgrade branches publish one copy each and resolve the original counter
+shares on the selected creatures in the retained assignment.
+
+The frozen Arena v1 hash reproduced. `origin/main` at `4433cd324` has no
+Arena v2 writer or evidence. The v2 projection now records exact subjects
+for stack targeting and Keep. The experience and capture schema shapes
+remain valid, and the pinned pilot and historical capture reader passed.
+
+Five retarget checks passed on the CPython 3.13 development extension, as
+did scalar replay and both Arena log exports, the public API check, and the
+Rust Fork witness. The checked authored-match parity receipt, 14 Python
+protocol checks, 430 TypeScript board and protocol checks, and Svelte
+diagnostics passed. The Rust files changed here pass rustfmt. The workspace
+check reports formatting in other files already present in the base checkout.
+Full suites remain for CI.
+
+The first Bolt Bend recovery test needed a game record and passive opponent
+to submit Commands through the server. The first counter-share assertion
+read the damage-division column. The final witness resolves the copy and
+checks the counters on the actual targets.
+
 ## Remaining mechanics
 
 The 84 `needs` rows reference 70 mechanics. The 52 MTG-589 rows reference

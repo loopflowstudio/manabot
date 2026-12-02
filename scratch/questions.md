@@ -227,3 +227,12 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
 - The sync onto main at `b593967e8` keeps MTG-589's plan, report, review,
   and tour. The inherited MTG-588 QA and ship-review artifacts are available
   by revision in the report.
+
+## Pass 10 choices (2026-12-02)
+
+- Stack-target labels and live retarget prompts show the stack ID. Keep labels
+  show the inherited object's display ID. These labels use native references
+  directly and need no name matching in the browser.
+- Arena v2 appears only on this branch, so the projection keeps that version.
+  The existing v11 execution relations encode the next inherited target.
+  Experience and capture retain their existing schema shapes.

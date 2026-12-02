@@ -1,4 +1,4 @@
-at: d1cb8d6d2a94d3f09833070f00acfc4fffb7a149
+at: e8313808c77ab7b7b93647d5e829f4fd9e7ca800
 first:
   - path: scratch/report.md
     why: Final coverage, first runs, and follow-on proposals
@@ -34,12 +34,16 @@ first:
     why: Share hand access and pin exact known cards
   - path: managym/src/decision_capture.rs
     why: Bind authorized opponent hand objects in capture v7
+  - path: managym/src/agent/continuation.rs
+    why: Join each target to its exact observation row
+  - path: managym/src/agent/effect_execution.rs
+    why: Retain the subject, chosen slots, and inherited target
   - path: managym/src/decision_context.rs
-    why: Project the retarget subject and exact stack targets
+    why: Bind target and Keep offers to exact subjects
   - path: managym/src/experience.rs
     why: Define live stack and pending copy subjects
   - path: managym/experience_projection.py
-    why: Name Keep offers and join stack rows
+    why: Name exact stack targets and inherited Keep targets
   - path: academy/ui/src/lib/board/prompt.ts
     why: Ask about the spell or copy being changed
   - path: academy/ui/src/lib/board/Rail.svelte
@@ -71,7 +75,7 @@ first:
   - path: tests/env/test_observation_batch_archive.py
     why: Read and gather the full preceding layout
   - path: tests/semantic/test_text_observation.py
-    why: Restore same-name Bolts and verify the frozen hash
+    why: Restore abilities and Keep targets through viewer frames
   - path: managym/src/known_decklist/tests.rs
     why: Verify exposed hands survive sampling and deck minima persist
   - path: conformance/README.md

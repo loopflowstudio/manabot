@@ -1,6 +1,6 @@
 # MTG-589 plan: Comprehensive Rules examples as tests (continuous effects, replacement, keywords, and remaining sections)
 
-**Status (2026-12-02).** Passes 1–9 are complete. All 278 ledger rows are classified (138 tested, 84 needs, 56 out-of-scope). The concept review at `b95a11f50` (`scratch/concept-review.html`) found two target-identity gaps that remain after Pass 9. Pass 10 fixes them.
+**Status (2026-12-02).** Passes 1–10 are complete. All 278 ledger rows are classified (138 tested, 84 needs, 56 out-of-scope). Pass 10 closes the retarget and Keep identity findings from the concept review at `b95a11f50`.
 
 ## User-visible outcome
 
@@ -189,12 +189,7 @@ Pass 8 (`93a9a410b`) verified the combined library shuffle after syncing MTG-588
 
 Pass 9 (`d1cb8d6d2`) named the live stack entry or pending copy in Academy, LLM text, and Arena. Restored Keep choices distinguish identical Bolts by stack ID, and the v1 reader reproduces its frozen hash. See [Pass 9 verification](report.md#pass-9-retarget-subjects-and-stack-identity).
 
-Pass 10 (next): **one exact target projection.** The concept review at `b95a11f50` measured these on the CPython 3.13 extension at `8d4c2e346`:
-- *Ability subject collapses to its source.* Weaponize the Monsters is activated twice (once sacrificing Gray Ogre, once Hill Giant), then Bolt Bend targets one of the two abilities. Branches chose stacks 214 and 213. After restore, the subject and the `Target You` action stayed with the chosen entry. The execution reference read native 202, the source permanent, in both branches, and the default-space packed buffers did not differ. Academy's first choice showed two unanchored "Choose target" offers. The restored prompt compares a "Deal 2 damage…" label with "Ability of Weaponize the Monsters", so it misses the repeated subject. Fix at the shared projection: derive a viewer reference from `Target` that joins a stack target to its existing v11 stack row and keeps a separate source link for text that names the source. Use it in the offer builder (initial choice), `OfferSubjectView` / `RetargetSubjectView` / continuation references, and the chosen-slot projection. Add no UI-side lookup and no Bolt Bend special case. A pending copy whose original left the stack keeps its captured label and has no live original link.
-- *Keep hides which same-named target it keeps.* Teach by Example copies Lightning Bolt with one of two Wind Drakes (205 and 206) as the inherited target. Both restored offers read "Keep Wind Drake", and each uses Teach by Example as its offer subject. Derive the Keep offer's subject from the inherited target the decision holds, with an exact, inspectable reference for both permanents and stack entries. Keep the offer binding unchanged. If that appearance is unavailable, still show the legal Keep offer and mark its target unavailable.
-- *Witness:* a recovery test asserting opposite stack-row joins for the two Bolt Bend branches, rejection of a command bound to a stale revision or offer, and a fresh action that changes only the named ability. Keep the existing expired-but-legal inherited-target counterexample. The copy still publishes once with the original division and full assignment. Add a Keep test that distinguishes 205 and 206 in label references and packed input.
-- *Compatibility:* reuse the existing v11 reference join (no input-version bump) and run `tests/model/test_pinned_pilot.py`. Keep historical captures and the Arena v1 frozen hash readable. The report says Arena v2 is branch-only, so confirm that before changing the v2 hash contract. Regenerate the protocol schemas if a view type changes.
-- *Convergence guard:* Passes 7–9 each found another identity gap. After this pass, defer any new identity finding outside the retarget and Keep projections as a separate outcome.
+Pass 10 (`e8313808c`) bound same-source abilities and same-name inherited targets to their exact v11 rows, viewer labels and restored Commands. See [Pass 10 verification](report.md#pass-10-exact-target-identity). Further identity findings outside these projections are deferred.
 
 ## Deferred findings
 
