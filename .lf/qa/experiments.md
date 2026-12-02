@@ -45,8 +45,8 @@ Read when the change touches experiment launches or reports (`experiments/`).
   `out/policies/00000001-raw.safetensors` `hypers` and the
   `logit_z_loss_coefficient` metric to confirm the standing recipe trained.
   Run `uv run python -m pytest tests/eval/test_tla_control.py -k
-  lowers_verified_control_inputs` to check the MEDIUM pins Etude receives
-  with a stored candidate on the control grid. Compare the pins with the R2
+  lowers_verified_control_inputs` to check how Etude receives verified pins
+  for a MEDIUM candidate on the `tla-v1` control grid. Compare pins with the R2
   records printed by `uv run --extra artifacts python -m
   manabot.recipes.tla_trophy_cohort r2://manabot/jobs
   EXPERIMENT RUN` under the Doppler wrapper above. Quote training with

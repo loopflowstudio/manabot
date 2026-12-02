@@ -21,7 +21,7 @@ from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
-from manabot.eval import card_evaluation as evaluation, cards as cards_cli
+from manabot.eval import card_evaluation as evaluation, card_metrics, cards as cards_cli
 from manabot.eval.card_evaluation import (
     card_tables,
     evaluate_cards,
@@ -575,7 +575,7 @@ def test_runs_pool_into_their_experiment_and_filters_narrow_them(
         ("elsewhere", (3,), "other-experiment"),
     ):
         commit = next(commits)
-        monkeypatch.setattr(evaluation, "source_commit", lambda c=commit: c)
+        monkeypatch.setattr(card_metrics, "source_commit", lambda c=commit: c)
         evaluate_cards(
             spec.model_copy(
                 update={"run": run, "deals": deals, "experiment": experiment}
