@@ -1,0 +1,25 @@
+at: 51b35d7641e755c4c5486aa0b7cba93c94fb17e7
+first:
+  - path: scratch/plan.md
+    why: Measured catalog cost and the decision for review
+  - path: managym/cards/src/m21.rs
+    why: Five printed modes become 31 native alternatives
+  - path: managym/src/flow/resolution.rs
+    why: Copy reads a bounced target's last battlefield appearance
+  - path: managym/cards/tests/cards/m21.rs
+    why: Directed casts establish each mode's actual outcome
+  - path: managym/src/scene/mod.rs
+    why: Acting player's rows and resolved payment operands
+  - path: manabot/scene/input.py
+    why: Intern public programs and bind words before scoring
+  - path: manabot/backends/torch/scene_policy.py
+    why: Shared program encoding and attention score each spend
+  - path: tests/model/test_scene_spending.py
+    why: Reorder offers and execute both spending outcomes
+hide:
+  - path: managym/cards/src/boosters.tsv
+    why: Generated booster membership
+  - path: managym/cards/src/reprints.tsv
+    why: Generated reprint membership
+  - path: scratch/concept-review-astra.html
+    why: Compiled copy of the design review
