@@ -170,3 +170,10 @@ Taken headlessly from the concept reviews' recommendations; see `scratch/plan.md
     the other five positions, so one row suffices. The baseline uses the same
     program tokens and references in its frame layout. It sets `world="world"`
     explicitly because the baseline's default has no semantic program catalog.
+
+38. Review `8ef4a9110`: findings 1 (ability header source), 2 (text
+    execution-only links) and 4 (MLX bf16 readout over tolerance) go to
+    pass 16; 3 and 5 stay at ship review (Q1, Q2). Source binding uses the
+    stack's existing source join. Alternative passed over: infer occurrence
+    from definition, source or row position (loses two activations of one
+    permanent).

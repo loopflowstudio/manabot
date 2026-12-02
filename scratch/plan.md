@@ -1,10 +1,10 @@
 # MTG-609 Plan: Replace unjoined ordinal matching in v11 policy inputs with explicit joins and ability/mode slicing
 
-Status: Passes 1–15 are built on `origin/main` `8a44f87b9`. Pass 15
-binds spell program headers to their own stack objects and isolates the MLX
-bfloat16 readout gap. The readout gate, capture contract (Q1a/1b, including
-the Omen profile and omitted resolution-root link), and preparation budget
-for the fresh default (Q2a/2b) go to ship review.
+Status: Passes 1–15 are built on `origin/main` `8a44f87b9`. Review
+`8ef4a9110` leaves three in-scope fixes for pass 16 (below). The capture
+contract (Q1a/1b, including the Omen profile and omitted resolution-root
+link) and the preparation budget for the fresh default (Q2a/2b) go to ship
+review.
 
 ## Docs
 
@@ -278,6 +278,38 @@ to flipping the fresh default in this PR at ship-review.
 13. **Exact stack operands through resolution** (`75c7ea506`).
 14. **Suspended spell resolution inherits its exact stack program** (`7e5567010`; contract fixture correction `da0647c2e`).
 15. **Spell headers bind their own stack object** (`e384cec48`, review `242af9d07`).
+16. **Ability headers bind their source; execution links validate; bf16
+    asking context** (next, from review `8ef4a9110`). Delivers:
+    - *Ability source check.* Header admission compares kind, definition,
+      ability and mode, and checks the source only for spells. Two Shivan
+      Dragon activations whose header links are exchanged pass viewer, text,
+      preparation and archive reopen (packed stack sources 124/123 still
+      point at slots 2/1; both read slice 1183). Compare the stack entry's
+      recorded source (viewer state; packed one-based object join) with the
+      frame's `source_permanent_id` when both record a live source, in the
+      shared native association validator used by viewer/text recovery,
+      host preparation and archive reopen. A departed source checks the
+      LKI reference it supplies. Tests: two Dragons exchanged (rejected),
+      consistent reorder (accepted, plain and bucketed), departed source,
+      and two activations of one permanent still distinguished by stack id.
+    - *Execution-only links.* Text binding's early return considers frame
+      and clause-target links only: on Bolt Bend's retarget decision with
+      those removed and the per-token link moved to the Wildheart Invoker
+      permanent, text renders `E1 … token 4: P1 (Wildheart Invoker)` while
+      observation recovery rejects. Shared admission must validate
+      `effect_execution_stack_targets` too, then pick the historical
+      fallback. Test that text and observation recovery both reject.
+    - *MLX bf16 readout.* `ObjectEncoder` masked-mean readout on the
+      empty-stack Fabled Passage row: 0.01101 joined vs 0.01 tolerance
+      (off 0.00902, base 0.00874); clearing parent propagation or the
+      asking-frame read brings it under. Trace where the propagated asking
+      context loses precision (likely bf16 accumulation of the residual
+      `index_add` or the mean+asking sum) and compute that step in float32
+      as the backend's other reductions do; tolerances stay unchanged. Keep
+      the readout and gradient checks.
+    Teaches whether stack identity admission is complete for abilities; if
+    a further review finds another header/source hole of the same kind,
+    return `blocked` and take the remaining contract to ship review.
 
 ### Verification so far (detail in the pass commits)
 
@@ -472,6 +504,11 @@ is `managym/src/flow/resolution.rs::catalog_join_misses`.
   their cursor are inactive during that choice.
 
 ## Deferred findings
+
+- **Review `8ef4a9110` finding 3** (exact-capture promise per observation,
+  required headers/root link, authoritative spell profile) is Q1a/1b below,
+  unchanged; it adds a published capture field. Finding 5 (fresh default
+  budget) is Q2.
 
 - **Ship-review questions** (review `242af9d07`, replacing `440caf0ff`).
   Q1: 1a native exact captures promise, per row through packing, gathering
