@@ -51,3 +51,9 @@ Jack Heart (2026-12-02, verbatim): "my biggest concern is probably around the lo
 We might have ways of wanting to duplicate those in representation. One thing to think about is the same way that on Arena you can show just 5 untapped tokens of the same type as one object with an X5. That's something we could consider representing or putting into the representation here and sort of collapsing shared triggers.
 
 I think it gets a little more complicated with triggers but basically if you have 5 died triggers all the same type, then I think you can probably collapse them."
+
+Jack Heart (2026-12-02, verbatim): "But anyways that's one idea: sort of collapsing items in the attention representation, which is something that also Academy wants to do. There's probably some shared code there that we could use/put into the engine.
+
+Also Mana Payment needs to do something similar, where it needs to tell, "Oh are two islands equivalent?" There's a lot of this needing to sort of put objects into equivalence classes that I think should be really core infrastructure of Manageem.
+
+But are there other things that we might want to consider as part of the plan to really try to mitigate the potential downside of a larger attention stream?"

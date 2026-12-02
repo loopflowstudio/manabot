@@ -187,6 +187,21 @@ Collapsing is exact for attention: N equal keys with logit l receive the same to
 
 Pass 2 measures how much stacking shortens real TLA sequences (p50/p95 rows with and without it); stacking is built in Pass 2 if it pays. Confirm before build.
 
+### Equivalence classes are engine infrastructure
+
+Stacking reads managym's existing equivalence module, `managym/src/flow/interchangeable.rs` (fail-closed rules interchangeability; already folds action spaces with `fold_action_space`, `partition_interchangeable_permanents`, `deduplicate_interchangeable_targets`, and serves mana payment). Scene adds one coarser layer on top, viewer indistinguishability (rules-interchangeable public objects, plus hidden objects this viewer cannot tell apart), exposed natively as classes so Scene stacking, Academy's "×N" display and the policy's offer sharing use the same answer. The duplicate predicate in `agent/heuristic/combat.rs::interchangeable` moves onto the shared module. No second equivalence definition in Python or the browser.
+
+### Sequence-length budget
+
+Per layer, attention costs about 2·n²·d and the projections plus feed-forward about 20·n·d² (feed-forward width 8d), so the quadratic term only dominates past n ≈ 10·d (≈1,600 rows at d = 160). For expected boards the cost of more rows is mostly linear. Levers, in order:
+1. Stacked rows (above).
+2. Rows only for things a player can see or act on; hidden library and unseen deck contents stay counts and `decklists` knowledge, not rows.
+3. Arrows and badges add no tokens (pre-attention messages and host sums); offers are scored after attention.
+4. Live-token jagged attention (existing `LiveTokens`/`CompactAttention`, bucketed shapes) so cost follows live rows, not caps.
+5. If Pass 2 shows large peripheral zones (graveyards, exile), give them a cheaper path: they read the main stream through cross-attention in fewer layers and are summarised back, instead of full self-attention in every layer. Decided from measurements, not now.
+6. Content-interned program encodings cached across a batch and across inference steps.
+Pass 2 reports p50/p95/max rows per row kind on TLA and Foundations, with and without stacking; Pass 4 times both families on L4.
+
 ### Arrows (one row per relation, stored once)
 
 `from`, `to` (row or, when the object departed, a definition), `role`,
