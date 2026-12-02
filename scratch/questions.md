@@ -77,3 +77,8 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 17. **Deck-tracker Clone miscount deferred to its own Task**, though the review filed it as this work: `deck-tracker.ts` is unchanged on this branch and the bug exists on main with the old names; the fix needs native physical-card evidence in the viewer projection. Alternative: fold it into pass 8. Marked for ship-review.
 18. **Stack spells carry an optional `object_id` in new Academy frames** (review Q2, recommended). Alternative: guess by controller and printed name, which fails for copies and control changes.
 19. **Closed tracker keeps "visible at the selected stop"** (review Q1, recommended); moot here until #17's Task.
+
+## Realign after concept review 6 (2026-12-02)
+
+20. **Priority button reads "Pass priority"**; prompt names the stack object's kind and controller, row quotes the text (review Q1, recommended). Alternative: conjugate "you" in rules text, which needs to parse costs, targets and quotations.
+21. **Recorded stack entries own row count and order** (review Q2, recommended). Alternative: keep spell-card fallback rows beside entries, which duplicates a spell in older frames.
