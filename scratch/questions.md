@@ -84,3 +84,7 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
 26. Lost Order of Jarkeld uses the native entry choice with one offer in
     two-player games. Store the chosen seat on the permanent and project it
     relative to the viewer in the policy fact row.
+27. The sync through `11335678a` keeps the MTG-589 notes, coverage counts,
+    and tour. The parent’s publication checks and search budget decision
+    remain at `11335678a:scratch/report.md` and
+    `11335678a:scratch/questions.md`.

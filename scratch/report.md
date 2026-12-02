@@ -287,6 +287,11 @@ The sync through `7873b46a9` changed meld-result registration to require
 still returning an `ObjectDefinition`. Converting its definition to the
 new type restored the build, and the 278-row ledger guard passed in 0.353 s.
 
+The sync through `11335678a` brings in MTG-588's reuse of evaluated cast
+prohibitions for priority and resolution offers. The parent publication checks
+and search timing measurements are in `11335678a:scratch/report.md` and
+`11335678a:scratch/ship-review.page.html`.
+
 ## Pass 3f Entry, layers, and attachments
 
 Five debut definitions cover five examples. Lost Order of Jarkeld is 1/1

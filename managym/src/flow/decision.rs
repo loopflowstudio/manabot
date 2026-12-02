@@ -4028,6 +4028,8 @@ impl Game {
         cards.sort_unstable_by_key(|card| {
             (self.state[self.state.object_of(*card)].definition_id, *card)
         });
+        let board = self.layer_board();
+        let prohibitions = &board.play_rules[player.0].cast_prohibitions;
         let mut candidates = Vec::new();
         for card in cards {
             let object = self.state.object_of(card);
@@ -4070,7 +4072,11 @@ impl Game {
                     | ResolutionCastOffer::ChooseExiled { .. }
                     | ResolutionCastOffer::LibraryTop { .. } => true,
                 };
-                if eligible && self.castable_mana_value(*player, object, cast).is_some() {
+                if eligible
+                    && self
+                        .castable_mana_value(*player, object, cast, prohibitions)
+                        .is_some()
+                {
                     candidates.push((card, profile));
                 }
             }
