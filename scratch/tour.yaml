@@ -1,15 +1,19 @@
-at: ffd41b3b59d657e31e1043621c0482307286416e
+at: d98f9daf35e4081bfb5e8309982e290baee537b5
 first:
   - path: docs/engine.md
-    why: How alternate faces cast, resolve and change zones
+    why: How replacement order changes the damage dealt
+  - path: managym/src/scene/rows.rs
+    why: Learned words for event kinds, sources and replacement rules
+  - path: managym/src/scene/offers.rs
+    why: Which proposed event and rule each choice names
+  - path: managym/src/scene/mod.rs
+    why: Counters on permanents and sources on the prompt
+  - path: tests/model/test_scene_replacements.py
+    why: Play each order from the affected player's Scene
+  - path: managym/tests/rules/cr_614_replacement.rs
+    why: Prevention before doubling deals four, reversing deals five
   - path: managym/src/cards/content_pack.rs
     why: Which catalog printing belongs to each face
-  - path: managym/src/scene/rows.rs
-    why: Offer roles and the spell's announced X
-  - path: managym/src/scene/offers.rs
-    why: Face selection through cascade, targeting and payment
-  - path: managym/src/scene/mod.rs
-    why: Effective stack spells and viewer-visible board rows
   - path: tests/model/test_scene_faces.py
     why: Both faces scored and played through resolution
   - path: tests/model/test_scene_prepared.py
