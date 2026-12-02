@@ -2925,6 +2925,9 @@ impl PaymentModel<'_> {
     /// Withdraw graveyard cards a cost has chosen from every mana ability's
     /// graveyard-exile choices.
     fn reserve_cards(&mut self, cards: &[ObjectId]) {
+        if let Some(coupled) = &mut self.coupled {
+            coupled.cards.extend_from_slice(cards);
+        }
         let taken = |ability: &ManaActivation| {
             ability
                 .exile_candidates
@@ -3944,6 +3947,7 @@ impl Game {
                         rule_source: self.supplies_payment_rules(source.object, raw),
                         unverified_suffix: life_delta.is_none(),
                         reads: profile::ability_reads_board(&raw.activated_abilities[index]),
+                        exiles: exile_count > 0,
                     },
                 })
             })
@@ -5136,10 +5140,6 @@ impl Game {
         object: ObjectId,
     ) -> bool {
         let mut model = self.payment_model(player, None);
-        if model.coupled.is_some() {
-            // The native fork reserves graveyard cards only once chosen.
-            return self.can_pay_with_mana_abilities(player, cost, None);
-        }
         model.reserve_cards(&[object]);
         let others: Vec<_> = candidates
             .iter()

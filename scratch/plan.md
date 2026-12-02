@@ -268,14 +268,23 @@ an empty candidate list for ordinary sources; coupled boards still discount
 delve natively (graveyard less later `Exile` counts) and do not withhold a
 chosen forage card from the native delve — both are R4 work.
 
-### Slice 20b — R4, R5 and release check: next
-R4 (coupled `CoupledPayment::plan` carries the chosen card; drop the
-whole-cost fallback in `graveyard_exile_choice_payable`; also the two
-coupled gaps above), R5 (graveyard exile as an `ActivationFacts`
-mutation for sources whose output reads the graveyard). Then refresh
-Academy fixtures and rerun the Slice 17 release-check suites (full suites
-to CI). Anything a further review finds in the fixture-only
-graveyard-mana payer goes to Deferred.
+### Slice 20b — R4, R5: built (see commit after 0cc46a8be)
+Coupled search withholds reserved graveyard cards (`CoupledPayment.cards`,
+fed by `reserve_cards` and the game's pending reservations before the fork
+drops them) from exile, delve and mana-exile picks; whole-cost fallback in
+`graveyard_exile_choice_payable` removed. `ActivationFacts.exiles` makes a
+graveyard-exiling mana ability a mutator when its output or a stateful rule
+reads the board. Tests: `coupled_board_leaves_the_card_a_graveyard_mana_ability_needs`,
+`graveyard_exile_prices_the_output_after_the_exile` (both fail before the
+fix), discount test extended to completion. Full engine lib debug run was
+in flight at step end.
+
+### Slice 20c — release check: next
+Confirm engine lib + vow/blb/tdm roots in debug, rebuild the extension,
+`uv run --extra dev python scripts/refresh_academy_fixtures.py`, pinned
+pilot and public API check. Leftover: `ManaActivation` still stores empty
+candidate lists for ordinary sources; R1 bargain branch lacks the casting
+reservation.
 
 ## Deferred findings
 - **Cast sequence ownership (R2).** New Task: the announcing operation owns

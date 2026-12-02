@@ -1940,21 +1940,9 @@ fn tap_dependent_discount_plans_graveyard_mana_natively() {
         .scenario_force_battlefield(player, "Forest", true)
         .unwrap();
     let object = game.permanent_object(ogre).unwrap();
-    // "{2}: Add {G}{G}. This ability costs {1} less for each tapped Forest
-    // you control. Activate only once each turn."
     game.state[object]
         .activated_abilities
-        .push(ActivatedAbilityDefinition {
-            mana_cost: ManaCost::parse("2"),
-            once_each_turn: true,
-            cost_reduction_per: Some(CardPredicate {
-                subtype: Some("Forest".into()),
-                tapped: true,
-                ..Default::default()
-            }),
-            effects: vec![Effect::add_mana(Mana::parse("GG"))],
-            ..Default::default()
-        });
+        .push(forest_discount_mana());
     game.scenario_refresh_priority().unwrap();
     assert!(game.payment_model(player, None).coupled.is_some());
     let actions = game.action_space().unwrap().actions.clone();
@@ -1972,7 +1960,157 @@ fn tap_dependent_discount_plans_graveyard_mana_natively() {
             object: graveyard[0],
         }]
     );
-    let _ = forest;
+    step_action(
+        &mut game,
+        Action::SelectCard {
+            player,
+            object: graveyard[0],
+        },
+    )
+    .unwrap();
+    // The fixture keeps trivial decisions: the one output choice remains.
+    step_action(&mut game, Action::ChooseMode { player, mode: 0 }).unwrap();
+    assert!(game.pending_choice.is_none() && game.state.suspended_decision.is_none());
+    assert_eq!(game.pooled_mana(player), Mana::parse("R"));
+    assert!(!game.state.zones.is_latest(graveyard[0]));
+    assert!(game.state.permanents[ogre].as_ref().unwrap().tapped);
+    assert!(!game.state.permanents[forest].as_ref().unwrap().tapped);
+}
+
+/// "{2}: Add {G}{G}. This ability costs {1} less for each tapped Forest you
+/// control. Activate only once each turn." Its tap-dependent price couples
+/// the payment board.
+fn forest_discount_mana() -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("2"),
+        once_each_turn: true,
+        cost_reduction_per: Some(CardPredicate {
+            subtype: Some("Forest".into()),
+            tapped: true,
+            ..Default::default()
+        }),
+        effects: vec![Effect::add_mana(Mana::parse("GG"))],
+        ..Default::default()
+    }
+}
+
+/// On a coupled board, an announced graveyard-exile cost offers only the
+/// cards that leave the mana ability its own: Hill Giant's "{R}, exile a
+/// card from your graveyard: You gain 1 life" beside the Ogre exiling an
+/// instant for {R}, with Gray Ogre and Lightning Bolt in the graveyard.
+#[test]
+fn coupled_board_leaves_the_card_a_graveyard_mana_ability_needs() {
+    let player = PlayerId(0);
+    let (mut game, ogre, _, cards) = instant_exile_mana_game(
+        "R",
+        &["Forest"],
+        "Teval, Arbiter of Virtue",
+        &["Gray Ogre", "Lightning Bolt"],
+    );
+    let object = game.permanent_object(ogre).unwrap();
+    game.state[object]
+        .activated_abilities
+        .push(forest_discount_mana());
+    let giant = game
+        .scenario_force_battlefield(player, "Hill Giant", true)
+        .unwrap();
+    let object = game.permanent_object(giant).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("R"),
+        exile_from_graveyard: Some(crate::state::card::GraveyardExileCost {
+            predicate: CardPredicate::default(),
+            count: 1,
+        }),
+        effects: vec![Effect::gain_life(1)],
+        ..Default::default()
+    }];
+    game.scenario_refresh_priority().unwrap();
+    assert!(game.payment_model(player, None).coupled.is_some());
+    step_action(
+        &mut game,
+        Action::ActivateAbility {
+            player,
+            permanent: giant,
+            ability_index: 0,
+        },
+    )
+    .unwrap();
+    assert_eq!(offered_cards(&game), [cards[0]]);
+    step_action(
+        &mut game,
+        Action::SelectCard {
+            player,
+            object: cards[0],
+        },
+    )
+    .unwrap();
+    for _ in 0..8 {
+        if game.pending_choice.is_none() && game.state.suspended_decision.is_none() {
+            break;
+        }
+        let actions = game.action_space().unwrap().actions.clone();
+        assert!(!actions.is_empty());
+        let index = actions
+            .iter()
+            .position(|action| {
+                matches!(action, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == ogre)
+            })
+            .unwrap_or(0);
+        game.step(index).unwrap();
+    }
+    assert_eq!(game.state.stack_objects.len(), 1);
+    assert!(cards.iter().all(|card| !game.state.zones.is_latest(*card)));
+}
+
+/// A mana ability whose output reads the graveyard it exiles from is priced
+/// after the exile: with one instant in the graveyard and a Forest, Gray
+/// Ogre ({2}{R}) is castable only when emptying the graveyard yields {R}{R}.
+#[test]
+fn graveyard_exile_prices_the_output_after_the_exile() {
+    let nonempty = Condition::GraveyardAtLeast {
+        count: 1,
+        predicate: CardPredicate::default(),
+    };
+    for (then, otherwise, expected) in [("RR", "R", false), ("R", "RR", true)] {
+        let (mut game, ogre, spell, cards) =
+            instant_exile_mana_game("R", &["Forest"], "Gray Ogre", &["Lightning Bolt"]);
+        let object = game.permanent_object(ogre).unwrap();
+        game.state[object].activated_abilities[0].effects = vec![Effect::If {
+            condition: nonempty.clone(),
+            then: vec![Effect::add_mana(Mana::parse(then))],
+            otherwise: vec![Effect::add_mana(Mana::parse(otherwise))],
+        }];
+        game.scenario_refresh_priority().unwrap();
+        assert_eq!(castable(&game, spell), expected, "{then} if nonempty");
+        if !expected {
+            continue;
+        }
+        let cast = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+            .cloned()
+            .unwrap();
+        step_action(&mut game, cast).unwrap();
+        for _ in 0..8 {
+            if game.pending_choice.is_none() && game.state.suspended_decision.is_none() {
+                break;
+            }
+            let actions = game.action_space().unwrap().actions.clone();
+            assert!(!actions.is_empty());
+            let index = actions
+                .iter()
+                .position(|action| {
+                    matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == ogre)
+                })
+                .unwrap_or(0);
+            game.step(index).unwrap();
+        }
+        assert_eq!(game.state.stack_objects.len(), 1);
+        assert!(!game.state.zones.is_latest(cards[0]));
+    }
 }
 
 /// Gray Ogre on the battlefield with "{T}, exile an instant card from your

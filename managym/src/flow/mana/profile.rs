@@ -159,6 +159,11 @@ impl BoardArithmeticProfile {
                     || self.stateful_triggers
                     || self.counter_or_zone_replacements
                     || help.delve.is_some())
+            || facts.exiles
+                && (facts.reads
+                    || self.stateful_abilities
+                    || self.stateful_statics
+                    || self.stateful_triggers)
     }
 }
 
@@ -170,6 +175,9 @@ pub(super) struct ActivationFacts {
     pub(super) rule_source: bool,
     pub(super) unverified_suffix: bool,
     pub(super) reads: bool,
+    /// The activation exiles graveyard cards as a cost, which changes what
+    /// its own output or another rule may read once it is paid.
+    pub(super) exiles: bool,
 }
 
 /// Read the original definition before dynamic output is priced on this board.
