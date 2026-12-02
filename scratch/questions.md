@@ -73,3 +73,17 @@ Recorded during headless kickoff (2026-12-01). All reversible; defaults taken in
 18. **Casting restrictions.** Store each prohibition with the player it
     affects when evaluating the board. Void Winnower’s test checks the same
     spell from both sides. The printed ability still names its actor.
+19. **Ship review search budget.** The headless pass chose to repeat the
+    build loop for measured engine cost. The published head `11bab0bfc` does
+    the same 20,608 search simulations and keeps the score and replay
+    digests, but takes 122.572 s against a 120.041 s total budget and 3.329 s
+    against a 3.191 s worst-reply budget. Both candidate samples are slower
+    on all three seeds. The historical reference predates the PR base.
+    Compare the release benchmark against `ea3c1fffa`, first attributing the
+    no-reveal library move, ordinary blocker restriction scans, and priority
+    cast-offer paths. Repair confirmed overhead and measure again with the
+    existing digests. The compiled ship-review page records the evidence and
+    [MTG-649](https://linear.app/loopflow/issue/MTG-649/use-one-static-rule-for-creatures-that-cant-block)
+    tracks the independent checkpoint-sensitive blocking spelling migration.
+    No new answer from Jack Heart was recorded. The order of future coverage
+    work remains open.
