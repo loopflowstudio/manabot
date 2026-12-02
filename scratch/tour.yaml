@@ -1,15 +1,19 @@
-at: 25afb7aea65b89693856bd5fd0d78de082a3ddd2
+at: ffd41b3b59d657e31e1043621c0482307286416e
 first:
   - path: docs/engine.md
-    why: What happens when Codie copies a prepared spell
+    why: How alternate faces cast, resolve and change zones
+  - path: managym/src/cards/content_pack.rs
+    why: Which catalog printing belongs to each face
+  - path: managym/src/scene/rows.rs
+    why: Offer roles and the spell's announced X
+  - path: managym/src/scene/offers.rs
+    why: Face selection through cascade, targeting and payment
+  - path: managym/src/scene/mod.rs
+    why: Effective stack spells and viewer-visible board rows
+  - path: tests/model/test_scene_faces.py
+    why: Both faces scored and played through resolution
   - path: tests/model/test_scene_prepared.py
     why: Two preparations, both casts, and the lower-copy control
-  - path: managym/src/scene/rows.rs
-    why: Spell provenance and the preparation relation
-  - path: managym/src/scene/mod.rs
-    why: Visible exile links and effective stack programs
-  - path: managym/src/scene/offers.rs
-    why: Legal cast route and announced face
   - path: tests/model/test_scene_delayed.py
     why: Counterspell versus pass, watcher firing and cleanup
   - path: managym/src/scene/delayed.rs
