@@ -27,6 +27,14 @@ Stacked on MTG-588. Outcome: an unnamed token's name is its subtypes plus "Token
 
 - Pass 11 (`17044baa3`, review 8 / questions.md #23, #24): `InspectSelection` (stack entry, object id or named line, scoped `match_id:viewer seat`) resolved by `inspect.ts::inspected` against the drawn board for both float and dock; `StackItem.targets` computed in `view.ts::stackItems` from the drawing projection (Rail no longer calls `targetNames`); lazy source index. Passing: vitest view/inspect/recent, svelte-check. Not run: a mounted-Board browser check (no component-mount harness; covered at the `boardView`/`inspected` level).
 
+## Next: pass 12 (review 9, questions.md #27, #28)
+
+1. **Pin dies with its evidence.** `inspect.ts::inspected` drops the cached-name fallback for an absent object; resolve against the hand `Board` already computes (incl. Open hands). Clear face/art requests on a miss. A named history line keeps its own label while that line is in the authorized history at the shown stop. Flip the `view.test.ts` assertion that keeps Counterspell named after Open hands closes; test off→on→off and that a rules-revealed opponent card stays inspectable.
+2. **Pin has the lifetime of its line.** Clear the selection (dock stays open) when entering, leaving or replacing a Study branch (`routes/replay/+page.svelte` reuses the Board); keep it across stops within one line. Repro: one snapshot, Gray Ogre on one branch and Hill Giant on another, both entry 86 (cards 9 and 13); the dock must not swap names.
+3. **Graveyard targets get names.** `recent.ts::targetNames` resolves an exact public graveyard target (Zombify on Gray Ogre, entry 88 target `{entity: 9, incarnation: 1}` reads "→ a card no longer there"). One lazy lookup per position; also stop copying both battlefield arrays for entries without targets. A successor with the same card id must never match (True Ancestry Forest case). If the frame cannot certify the incarnation, certify at the native projection.
+
+Checks: vitest view/inspect/recent, svelte-check.
+
 ## Remaining (review/CI)
 
 Card-perf `bench_states` (`duplicate-tokens`, `collector-food`) before/after in release; expected no change since names derive once at catalog load. Known: 4 smoke tests (`elemental_world_tests`, `random_smoke_*`) and `test_learn_evidence` brush the 300 s limit under machine load.

@@ -99,3 +99,8 @@ follow the merged ledger, which marks CR 111.4 #1 tested and CR 603.8 #1 a bug.
 
 25. **Inspection scope is `match_id` plus viewer seat.** A pinned selection reappears when the same viewer returns; a Study branch shares the match id, and its entries and objects are re-read from the branch's drawn board. Alternative: clear the pin on every viewer switch, or add a branch identity prop to Board.
 26. **Stack rows carry `targets`** named in `boardView` rather than Rail reading a frame, so the row and its labels cannot come from different projections. Alternative: a `drawn` prop on Rail.
+
+## Realign after concept review 9 (2026-12-02)
+
+27. **An object pin goes blank when its object leaves the shown evidence** (review 9 Q1, recommended); a name selected from a still-visible history line keeps its label. Alternative: keep the cached name, which leaks a closed optional reveal into the dock.
+28. **Switching Study lines clears the pin, dock stays open** (review 9 Q2, recommended). Alternative: remember a pin per branch, which needs branch lifetimes the board does not track.
