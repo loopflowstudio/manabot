@@ -154,7 +154,7 @@ impl CardPredicate {
     }
 
     pub fn nonland() -> Self {
-        Self::not(Self::card_type(CardType::Land))
+        Self::excluding(Self::card_type(CardType::Land))
     }
 
     pub fn creature() -> Self {
@@ -190,7 +190,7 @@ impl CardPredicate {
     }
 
     pub fn noncreature() -> Self {
-        Self::not(Self::creature())
+        Self::excluding(Self::creature())
     }
 
     pub fn basic_land() -> Self {
@@ -237,18 +237,18 @@ impl CardPredicate {
     }
 
     pub fn nontoken() -> Self {
-        Self::not(Self::token())
+        Self::excluding(Self::token())
     }
 
     pub fn nonbasic() -> Self {
-        Self::not(Self::supertype("basic"))
+        Self::excluding(Self::supertype("basic"))
     }
 
     pub fn nonlegendary() -> Self {
-        Self::not(Self::supertype("legendary"))
+        Self::excluding(Self::supertype("legendary"))
     }
 
-    pub fn not(excluded: Self) -> Self {
+    pub fn excluding(excluded: Self) -> Self {
         Self::default().and_not(excluded)
     }
 
@@ -424,7 +424,7 @@ mod tests {
         };
         let predicate = CardPredicate {
             any_of: vec![ground_creature, token_angel],
-            ..CardPredicate::not(CardPredicate {
+            ..CardPredicate::excluding(CardPredicate {
                 token: true,
                 keyword: Some(Keyword::Flying),
                 ..Default::default()
@@ -448,7 +448,7 @@ mod tests {
         assert!(!matches(CardPredicate::namesake()));
         let chosen = CardPredicate::default().with_source(SourceRelation::ChosenSubtype);
         assert!(!matches(chosen.clone()));
-        assert!(matches(CardPredicate::not(chosen)));
+        assert!(matches(CardPredicate::excluding(chosen)));
     }
 
     #[test]
@@ -461,7 +461,7 @@ mod tests {
                 },
                 CardPredicate::token(),
             ],
-            ..CardPredicate::not(CardPredicate {
+            ..CardPredicate::excluding(CardPredicate {
                 from_battlefield_this_turn: true,
                 ..Default::default()
             })
@@ -514,7 +514,7 @@ mod tests {
     #[should_panic(expected = "source-relative predicate needs a source")]
     fn rules_predicate_checks_source_in_exclusion() {
         matches(
-            &CardPredicate::not(CardPredicate::namesake()),
+            &CardPredicate::excluding(CardPredicate::namesake()),
             ObjectKind::Card,
             false,
         );
@@ -523,7 +523,7 @@ mod tests {
     #[test]
     fn predicate_rejects_missing_source_under_negation() {
         let excluded = CardPredicate::default().with_source(SourceRelation::ChosenSubtype);
-        let predicate = CardPredicate::not(excluded);
+        let predicate = CardPredicate::excluding(excluded);
         assert!(!predicate.source_available(None));
         assert!(predicate.source_available(Some(PredicateSource {
             name: "",

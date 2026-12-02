@@ -3990,7 +3990,7 @@ fn infernal_vessel() -> CardDefinition {
                 condition: TriggerCondition::Dies {
                     subject: TriggerSubject::This,
                 },
-                intervening_if: Some(Condition::SourceMatches(CardPredicate::not(
+                intervening_if: Some(Condition::SourceMatches(CardPredicate::excluding(
                     CardPredicate::subtype("Demon"),
                 ))),
                 effects: vec![

@@ -2867,7 +2867,7 @@ mod cache_tests {
         assert!(game.state[emblem].name.is_empty());
         game.state[emblem].statics = vec![StaticAbility::continuous(
             StaticScope::YouControl(CardPredicate::creature()),
-            Some(Condition::SourceMatches(CardPredicate::not(
+            Some(Condition::SourceMatches(CardPredicate::excluding(
                 CardPredicate::namesake(),
             ))),
             vec![Modification::ModifyPt {

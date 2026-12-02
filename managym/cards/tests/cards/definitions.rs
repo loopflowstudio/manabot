@@ -335,7 +335,7 @@ fn authored_predicates_only_read_source_where_available() {
 fn rejects_nested_source_relation_in_sourceless_choice() {
     let mut definition = PrintedCharacteristics {
         spell_effects: vec![Effect::EachPlayerChoosesToExile {
-            predicate: CardPredicate::not(CardPredicate::namesake()),
+            predicate: CardPredicate::excluding(CardPredicate::namesake()),
         }],
         ..Default::default()
     };
@@ -368,7 +368,7 @@ fn rejects_source_relation_in_stored_loyalty_permission() {
 }
 
 #[test]
-fn rejects_source_relation_in_frameless_cost_condition() {
+fn rejects_source_relation_in_frameless_cost_reduction() {
     let condition = Condition::not(Condition::GraveyardAtLeast {
         count: 1,
         predicate: CardPredicate::namesake(),

@@ -1357,7 +1357,7 @@ let predicate = CardPredicate::creature()
     .and_not(CardPredicate::subtype("Angel"));
 
 // Compound exclusion: "not a flying creature" -> !(creature && flying)
-let not_flying_creature = CardPredicate::not(CardPredicate {
+let not_flying_creature = CardPredicate::excluding(CardPredicate {
     keyword: Some(Keyword::Flying),
     ..CardPredicate::creature()
 });

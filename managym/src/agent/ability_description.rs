@@ -2114,7 +2114,7 @@ mod tests {
             predicate_description(&ground_creature, "permanent"),
             "creature without flying"
         );
-        let unrelated = CardPredicate::not(CardPredicate {
+        let unrelated = CardPredicate::excluding(CardPredicate {
             keyword: Some(Keyword::Flying),
             ..CardPredicate::creature()
         });

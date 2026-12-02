@@ -1247,11 +1247,11 @@ mod predicate_tests {
         let p = PermanentData::default();
         assert!(predicate(
             &p,
-            &CardPredicate::not(CardPredicate::subtype("Angel"))
+            &CardPredicate::excluding(CardPredicate::subtype("Angel"))
         ));
         assert!(!predicate(
             &p,
-            &CardPredicate::not(CardPredicate::default())
+            &CardPredicate::excluding(CardPredicate::default())
         ));
     }
 }
