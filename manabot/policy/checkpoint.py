@@ -43,6 +43,7 @@ from manabot.model.interface import model_interface, saved_readings, world_field
 from manabot.model.world import checkpoint_source, validate_policy_input, written_at
 from manabot.policy.binding import BindingReport, bind_catalog, bind_records
 from manabot.policy.catalog import name_buffers
+from manabot.policy.decision_memory import record_number_width
 from manabot.policy.prepare import Layout, Tables
 from manabot.policy.readings import Readings
 
@@ -172,6 +173,7 @@ class Dimensions:
     name_rows: int
     links: int
     stack: int
+    memory_record: int
 
     @classmethod
     def from_layout(
@@ -205,6 +207,9 @@ class Dimensions:
             name_rows=name_rows,
             links=len(columns.link_columns),
             stack=columns.numeric_width("stack"),
+            memory_record=record_number_width(
+                columns.widths.get("decision_records", 0)
+            ),
         )
 
 

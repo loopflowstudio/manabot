@@ -23,6 +23,7 @@ from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.policy.admission import admit
 from manabot.policy.prepare import RecordNamespace, record_key
+from manabot.policy.readings import fresh_readings
 from manabot.policy.spans import ObservationSelection
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import (
@@ -92,7 +93,13 @@ def memory_root() -> tuple[ObservationSpace, managym.Observation]:
 
 def memory_input() -> tuple[ObservationSpace, managym.ObservationBatch]:
     space, obs = memory_root()
-    record = DecisionRecord(
+    return space, encode_with_records(space, obs, [priority_record()])
+
+
+def priority_record(
+    day_night: Literal["Day", "Night"] | None = None,
+) -> DecisionRecord:
+    return DecisionRecord(
         actor=2,
         ordinal=0,
         first_position=0,
@@ -107,6 +114,7 @@ def memory_input() -> tuple[ObservationSpace, managym.ObservationBatch]:
             hand=(6, 3),
             board_counts=((0,) * 8, (0,) * 8),
             mana_sources=[],
+            day_night=day_night,
         ),
         response=[],
         choice=PublicChoice(
@@ -119,7 +127,6 @@ def memory_input() -> tuple[ObservationSpace, managym.ObservationBatch]:
             references=[],
         ),
     )
-    return space, encode_with_records(space, obs, [record])
 
 
 def policy(
@@ -168,6 +175,36 @@ def forward(
     if objectless:
         prepared = replace(prepared, focus_mask=np.zeros_like(prepared.focus_mask))
     return model.forward_distribution(on_device(prepared, "cpu"))
+
+
+def test_decision_memory_reads_day_and_night_unless_saved_without_them() -> None:
+    """Records differing only in day or night reach a fresh memory model
+    differently; a model whose saved record columns end before the flags
+    keeps its narrower record map and reads them alike."""
+    space, obs = memory_root()
+    day, night = (
+        encode_with_records(space, obs, [priority_record(time)])
+        for time in ("Day", "Night")
+    )
+    fresh = policy(space, "gru", 1)
+    readings = fresh_readings(space)
+    saved = dict(readings, decision_records=readings["decision_records"][:74])
+    torch.manual_seed(221)
+    earlier = ActorCritic(space, fresh.config, readings=saved)
+    with torch.no_grad():
+        for layer in (earlier.attention, *earlier.extra_attention):
+            assert layer.memory_gate is not None
+            layer.memory_gate.fill_(0.5)
+    widths = []
+    for model in (fresh, earlier):
+        assert model.decision_memory is not None
+        widths.append(model.decision_memory.record_output[0].in_features)
+    assert widths[0] == widths[1] + 2
+    day_logits, day_value = forward(fresh, day)
+    night_logits, night_value = forward(fresh, night)
+    assert not torch.allclose(day_value, night_value, atol=1e-8, rtol=0)
+    for a, b in zip(forward(earlier, day), forward(earlier, night), strict=True):
+        torch.testing.assert_close(a, b, atol=0, rtol=0)
 
 
 @pytest.mark.parametrize("encoder", ["transformer", "gru"])

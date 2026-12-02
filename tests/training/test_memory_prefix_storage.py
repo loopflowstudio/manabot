@@ -109,9 +109,20 @@ def test_memory_prefix_tail_fork_reset_and_duplicate_gather() -> None:
         restore_memory(replace(archive, chunks=(bad, *archive.chunks[1:])))
     with pytest.raises(ValueError, match="missing"):
         restore_memory(replace(archive, chunks=archive.chunks[:-1]))
+    # An archive written before the day/night record columns restores as
+    # records made at neither.
+    narrow = tuple((c[0][:, :74].copy(), *c[1:]) for c in archive.chunks)
+    earlier = replace(
+        archive,
+        chunks=narrow,
+        keys=tuple(memory_store.chunk_key(c) for c in narrow),
+    )
+    restored = gather_memory(restore_memory(earlier))
+    for key in MEMORY_FIELDS:
+        np.testing.assert_array_equal(restored[key], rows[key])
     with pytest.raises(ValueError):
         before.tail.chunk.rows[0].setflags(write=True)
-    assert space.shapes["decision_records"] == (4, 74)
+    assert space.shapes["decision_records"] == (4, 76)
 
 
 @pytest.mark.parametrize("encoder", ["transformer", "gru"])

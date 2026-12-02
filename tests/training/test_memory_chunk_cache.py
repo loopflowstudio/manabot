@@ -151,7 +151,7 @@ def test_record_features_do_not_depend_on_selected_prefix_length(
     # embedding input. The GRU's ordering and the transformer's position signal
     # are sequence-level operations.
     np.testing.assert_array_equal(before.numbers, after.numbers[:32])
-    assert before.numbers.shape[1] == 38
+    assert before.numbers.shape[1] == 40
     np.testing.assert_array_equal(before.lengths, np.array([32], np.int64), strict=True)
     np.testing.assert_array_equal(after.lengths, np.array([65], np.int64), strict=True)
     caps = capacities(space)

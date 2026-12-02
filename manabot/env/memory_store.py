@@ -49,6 +49,9 @@ _RECORD_COUNTS = slice(
     column("decision_records", "mana_count"),
     column("decision_records", "choice_count") + 1,
 )
+# Record columns written before the day/night flags; an archive from then
+# restores with neither flag set, as a record made before day or night.
+_ARCHIVED_RECORD_WIDTH = column("decision_records", "day")
 _REFERENCE_DETAIL_COUNT = column("decision_references", "detail_count")
 _MEMBER_REFERENCE = column("decision_members", "reference")
 
@@ -442,14 +445,8 @@ class MemoryStore:
         self._live_valid = np.zeros((0, 2), np.bool_)
 
     def _intern(self, rows: tuple[np.ndarray, ...]) -> Chunk:
-        digest = sha256()
-        blocks = []
-        for block in rows:
-            data = block.astype(np.float32, copy=False).tobytes()
-            digest.update(str(block.shape).encode())
-            digest.update(data)
-            blocks.append(data)
-        key = digest.hexdigest()
+        blocks = [block.astype(np.float32, copy=False).tobytes() for block in rows]
+        key = chunk_key(rows)
         previous = self._chunks.get(key)
         if previous is not None:
             if any(
@@ -766,12 +763,34 @@ def archive_memory(
     )
 
 
+def chunk_key(rows: Sequence[np.ndarray]) -> str:
+    """The content digest naming one chunk's rows: each table's shape and bytes."""
+    digest = sha256()
+    for block in rows:
+        digest.update(str(block.shape).encode())
+        digest.update(block.astype(np.float32, copy=False).tobytes())
+    return digest.hexdigest()
+
+
 def restore_memory(archive: MemoryArchive) -> tuple[Prefix, ...]:
     store = MemoryStore(archive.capacities)
     if len(archive.keys) != len(archive.chunks):
         raise ValueError("missing decision-memory chunks")
     chunks: list[Chunk] = []
     for key, rows in zip(archive.keys, archive.chunks, strict=True):
+        if (
+            len(rows) == 4
+            and rows[0].ndim == 2
+            and rows[0].shape[1] == _ARCHIVED_RECORD_WIDTH
+        ):
+            if key != chunk_key(rows):
+                raise ValueError("corrupt decision-memory chunk")
+            records = np.zeros(
+                (len(rows[0]), MEMORY_WIDTHS[MEMORY_FIELDS[0]]), rows[0].dtype
+            )
+            records[:, :_ARCHIVED_RECORD_WIDTH] = rows[0]
+            rows = (records, *rows[1:])
+            key = chunk_key(rows)
         if (
             len(rows) != 4
             or any(

@@ -813,6 +813,10 @@ pub(super) fn write(
             header[72] = Integer(1);
             header[73] = Integer(i64::from(value));
         }
+        // Whether it was day or night when the choice was made (CR 726);
+        // neither flag before the designation is first set.
+        header[74] = Integer(i64::from(record.context.day_night == Some(DayNight::Day)));
+        header[75] = Integer(i64::from(record.context.day_night == Some(DayNight::Night)));
         out.write(Table::DecisionRecords, 0, index, &header)?;
     }
     debug_assert_eq!(detail_slot, log.detail_count());
@@ -1533,6 +1537,14 @@ mod tests {
             [(Some(DayNight::Day), 1), (Some(DayNight::Night), 2)],
             "successive night choices coalesce; the change from day does not"
         );
+        use crate::agent::observation_layout::decision_record::{DAY, NIGHT};
+        let encoded = encode(&game.decision_memory[1]);
+        let flags: Vec<_> = encoded
+            .records
+            .iter()
+            .map(|row| (row[DAY], row[NIGHT]))
+            .collect();
+        assert_eq!(flags, [(1.0, 0.0), (0.0, 1.0)], "the rows carry it too");
         let night = game.decision_memory[1].iter().last().unwrap().clone();
         let json = serde_json::to_string(&night).unwrap();
         assert!(json.contains(r#""day_night":"Night""#));

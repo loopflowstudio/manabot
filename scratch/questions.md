@@ -106,3 +106,11 @@
   is not admitted at all (admission reads mana alone). Not changed.
 - F5: "X, chosen for exile[ toward]" while a reserved card is still in the
   graveyard, like "sacrificed when the payment completes".
+- F6: `decision_records` appends `day` and `night` flag columns (74, 75).
+  The record featurizer appends them only when the policy's saved
+  `decision_records` prefix reaches them (`records_day_night`, from
+  `Layout.widths`), and `Dimensions.memory_record` sizes the record map
+  (38 or 40), so stored memory checkpoints build and read as before.
+  Memory archives with 74-column records restore with both flags zero.
+- F7b (keyword spellings from `keywords!`) is not built in this pass; it is
+  a refactor with no behavior change and needs its own extension rebuild.

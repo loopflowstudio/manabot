@@ -56,7 +56,7 @@ def test_memory_exposure_retains_game_disclosure_and_own_flag(
 
 def test_decision_memory_metadata() -> None:
     layout = managym.observation_layout(decision_memory=True)
-    assert len(layout["decision_records"]["columns"]) == 74
+    assert len(layout["decision_records"]["columns"]) == 76
     assert len(layout["decision_reference_details"]["columns"]) == 6
     assert "decision_records" not in managym.observation_layout()
 
@@ -97,7 +97,7 @@ def test_decision_memory_live_native_python_replay_fork_and_roundtrip(
         )
         compact = gather_memory([prefix])
         for key, width in (
-            ("decision_records", 74),
+            ("decision_records", 76),
             ("decision_reference_details", 6),
             ("decision_references", 14),
             ("decision_members", 2),

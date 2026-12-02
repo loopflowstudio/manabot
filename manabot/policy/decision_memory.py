@@ -32,6 +32,17 @@ def _span(array: str, first: str, last: str) -> slice:
     return slice(column(array, first), column(array, last) + 1)
 
 
+def records_day_night(record_columns: int) -> bool:
+    """Whether a policy reading `record_columns` record columns (its saved
+    prefix; 0 when it records none) reads the day/night flags."""
+    return record_columns >= column(_RECORDS, "night") + 1
+
+
+def record_number_width(record_columns: int) -> int:
+    """The numbers each record contributes to a policy reading `record_columns`."""
+    return RECORD_NUMBERS + 2 * records_day_night(record_columns)
+
+
 # Native columns of the four memory tables, by name.
 _RECORDS, _DETAILS, _REFERENCES, _MEMBERS = MEMORY_FIELDS
 # Ordinal, count, turn, first and last: five 16-bit word pairs.
@@ -63,6 +74,11 @@ _RECORD_DECLARED_PRESENT = column(_RECORDS, "declared_present")
 _RECORD_DECLARED = column(_RECORDS, "declared")
 _RECORD_DECLARATION = _span(_RECORDS, "declared_present", "declared")
 _RECORD_DECLARATION_COLUMNS = (_RECORD_DECLARED_PRESENT, _RECORD_DECLARED)
+# Day and night flags (CR 726), appended after the declaration. A memory
+# model saved before them reads a narrower prefix and neither flag.
+_RECORD_DAY_NIGHT = _span(_RECORDS, "day", "night")
+# Temporal words, phase and step, chooser, context words and selectors.
+RECORD_NUMBERS = 38
 # Every 16-bit word column.
 _RECORD_WORDS = [
     column(_RECORDS, name)
@@ -169,7 +185,9 @@ class MemoryRows[A](MemoryFeatures[A]):
     fold: MemoryFold[A] | None = None
 
 
-def memory_lengths(obs: Mapping[str, np.ndarray], row: int) -> tuple[int, int, int, int]:
+def memory_lengths(
+    obs: Mapping[str, np.ndarray], row: int
+) -> tuple[int, int, int, int]:
     headers, details, references = (obs[key][row] for key in MEMORY_FIELDS[:3])
     return (
         int(headers[:, _RECORD_VALID].sum()),
@@ -1036,6 +1054,11 @@ def _prepare_memory_rows(
         if offset in _RECORD_NUMBERED_SELECTORS:
             selectors[:, index * 2 + 1] = signed_log(word(selected, offset + 1))
     selectors[:, 8:] = selected[:, _RECORD_DECLARATION]
+    day_night = (
+        (selected[:, _RECORD_DAY_NIGHT],)
+        if records_day_night(tables.layout.widths.get(_RECORDS, 0))
+        else ()
+    )
     numbers = np.concatenate(
         (
             signed_log(temporal),
@@ -1043,6 +1066,7 @@ def _prepare_memory_rows(
             selected[:, _RECORD_CHOOSER, None] / 2,
             signed_log(context),
             selectors,
+            *day_night,
         ),
         -1,
     ).astype(np.float32)

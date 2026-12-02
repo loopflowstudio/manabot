@@ -221,10 +221,21 @@ and instruction boundaries, `Transforms { into }`, turn-1 skip, bite binds
 Not yet done: Python extension rebuild (Slice 12 does it once); throughput on
 bound-free boards unmeasured (card-perf).
 
-### Slice 12 — payment reservations, memory rows, keyword catalog (F5, F6, F7b)
-Then extension rebuild, public API check, pinned pilot, record vocabulary,
-Academy fixtures, protocol schemas. Teaches whether the memory-row append keeps
-stored memory-enabled checkpoints unchanged.
+### Slice 12 — reservations and memory rows (F5, F6): built (`5d2aa410d`, F6 commit below)
+One graveyard-payment set (`graveyard_payers`, `graveyard_exile_matches`),
+stale reservation fails the payment, "chosen for exile" receipts; appended
+`decision_records` `day`/`night` flags read only by policies whose saved prefix
+reaches them (`Dimensions.memory_record`), old archives restore at neither.
+Extension rebuilt once; public API check, pinned pilot, record vocabulary and
+memory model tests pass. A stored memory checkpoint keeps its 38-number record
+map (tested via truncated readings).
+
+### Slice 12b — keyword catalog (F7b) and branch refreshes
+F7b: derive `KeywordData` open-fact list, PyO3 mirrors, Python capture fields
+and Academy's keyword tuple from the `keywords!` declaration (no behavior
+change; one more extension rebuild). Then Academy fixture refresh
+(`scripts/refresh_academy_fixtures.py`; receipt phrases changed to "chosen for
+exile") and protocol schema tests.
 
 ### Slice 13 — synergy scenarios and release check
 §4 scenarios 1–4 in vow.rs (5 is covered by the review controls); final

@@ -64,8 +64,11 @@ class DecisionContext(_Record):
     hand: tuple[UnsignedWord, UnsignedWord]
     board_counts: tuple[BoardCounts, BoardCounts]
     mana_sources: list[DecisionReference]
-    # Absent while it is neither day nor night (CR 730.1).
-    day_night: Literal["Day", "Night"] | None = None
+    # Absent while it is neither day nor night (CR 726.2), and then omitted
+    # from the canonical JSON, as the engine writes it.
+    day_night: Annotated[
+        Literal["Day", "Night"] | None, Field(exclude_if=lambda value: value is None)
+    ] = None
 
 
 class PublicChoice(_Record):

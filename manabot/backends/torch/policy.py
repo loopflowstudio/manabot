@@ -298,7 +298,10 @@ class ActorCritic(nn.Module):
         )
         self.decision_memory = (
             DecisionMemory(
-                config.decision_memory, config.decision_memory_summaries, embed_dim
+                config.decision_memory,
+                config.decision_memory_summaries,
+                embed_dim,
+                dims.memory_record,
             )
             if config.decision_memory != "none"
             else None
