@@ -1,0 +1,73 @@
+<h1>MTG-589 QA: the new cards in Python and Academy</h1>
+
+<p>Run on a debug wheel of <code>65f66d306</code> (debug assertions on), since the installed extension predated the last Rust commit. Used the way a person would: <code>managym.Env</code> games with decks of the branch's 65 new definitions, and an Academy game in a browser with Fork, Fact or Fiction, Delver of Secrets, Lightning Bolt and Telepathy.</p>
+
+<h2>What broke, and the fix</h2>
+
+<p><strong>The Ever-Changing 'Dane crashed debug games and sent unregistered tokens into policy input.</strong> In the first 6 random games, 2 panicked one step after the 'Dane became a copy:</p>
+<pre>pyo3_runtime.PanicException: runtime program tokens outside the policy vocabulary:
+  (1, 0x02f6b128), (1, 0x2a92aaab), (1, 0x480544eb), (2, 0x66d2457d), (2, 0x7eb375de), (3, 0x2fa80a0d)
+  at TokenWriter::into_rules_tokens ← ContinuousEffectData::of_modification ← CopyData::new ← Observation::add_permanent
+LAST step: 'This permanent becomes a copy of the permanent sacrificed to pay, except it has this ability'</pre>
+<p>Hashing candidate names identified the tokens as <code>purpose</code>, <code>creature</code> and <code>SpendingContext::Activate</code>. <code>copy_activation</code> copied the live ability after layers had set its <code>mana_cost.purpose</code> (the spending context of this activation). That context then went into the retained <code>GrantActivated</code> exception, and the copy row's program exposed it. A release build sends those unknown token ids to the policy without any error. The fix clears the purpose on the retained ability, as decision memory's printed snapshots already do. The copy's own layers set the purpose again, so play does not change.</p>
+<lf-diff path="managym/src/flow/play.rs"></lf-diff>
+<p>The existing 'Dane test now reads the copy row from player 0's observation. It fails without the fix with the same panic and passes with it.</p>
+<lf-diff path="managym/cards/tests/cards/dmc.rs"></lf-diff>
+
+<h2>Scenario 1: random games with every new card (Python, debug)</h2>
+<p>59 of the 65 definitions are deck entries. The other six are back faces and are refused as <code>back_face</code>, which is correct. Each game paired decks of 16 shuffled new cards ×3 against each other, with five of each basic land. The policy picks land/cast/activate/attack 85% of the time. Both viewers' observations and the semantic frame were read at every step.</p>
+<pre>after fix — 80 games, 12,646 steps, ~1 min
+outcomes {'over': 80}
+errors: (none)
+never seen outside library/hand: (none)
+never labelled: []
+oddities (doubled words, "None", "{{", double spaces): (none)</pre>
+<p>Sample labels: <code>Choose second pile (Swamp, Splinter, Island, Fork)</code>, <code>Exile Lobotomy from Library</code>, <code>Put The Ever-Changing 'Dane in the first pile</code>, and the Frontline Heroism trigger text <code>Create 1 Soldier token. Copy that spell. The copy targets that token</code>.</p>
+
+<h2>Scenario 2: Telepathy viewer privacy</h2>
+<pre>turn 2 Telepathy on battlefield; A sees B's hand: ['Runeclaw Bear', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Runeclaw Bear', 'Runeclaw Bear'] | B sees A's hand: []
+no "LEAK" lines over the game (A never saw B's hand without Telepathy; B never saw A's)</pre>
+
+<h2>Scenario 3: Academy, Fact or Fiction → Delver → Bolt + Fork retarget</h2>
+<p>Launched <code>managym academy play</code> from the debug wheel with an imported decklist against the heuristic opponent, and played through turn 12 in Chromium at 1280×800.</p>
+<h3>Fact or Fiction piles</h3>
+<p>The opponent split the five cards 5–0, which is legal. The pile choice names each pile's cards.</p>
+<img src="qa/04.png" alt="Fact or Fiction pile choice" width="900">
+<h3>Delver of Secrets transforms</h3>
+<img src="qa/09.png" alt="Delver reveal choice" width="900">
+<img src="qa/10.png" alt="Insectile Aberration" width="900">
+<h3>Fork a Bolt, retarget the copy</h3>
+<p>The prompt is <em>Choose target 1 for a copy of Lightning Bolt · #145</em>, and Keep names the inherited target, <em>Keep Runeclaw Bear · #142</em>. Hovering "Target Runeclaw Bear" draws the arrow to the separate ×3 group. I chose it, and both Bolts killed a bear (the opponent's graveyard went to 2).</p>
+<img src="qa/15.png" alt="Fork retarget prompt" width="900">
+<img src="qa/16-hover-target-bear.png" alt="Hover on Target Runeclaw Bear" width="900">
+<img src="qa/19.png" alt="After both resolve" width="900">
+<p>A reload at the next decision resumed <code>/?game=…</code> at the same pending blockers choice.</p>
+
+<h2>Validation run</h2>
+<pre>cargo nextest -p managym-cards --test d_g -E 'test(dane)'          PASS (FAIL with the fix stashed)
+cargo nextest -p managym --test rules_tests --test semantic_conformance_tests
+  -E 'test(copy) | test(cr_707) | test(cr_201) | binary(semantic_conformance_tests)'   25 passed
+rustfmt --check on both files                                         clean</pre>
+
+<h2>What works now</h2>
+<ul>
+<li>Every new deck-entry card is admitted, cast or played, and labelled across 80 debug games, with no errors.</li>
+<li>Telepathy reveals the opponent's hand only to its controller.</li>
+<li>In Academy, the pile split, the Delver reveal and transform, and Fork's retarget with Keep work end to end, and the game resumes after a reload.</li>
+</ul>
+
+<h2>Not reached</h2>
+<ul>
+<li>Training a checkpoint on the corrected 'Dane rows. No catalog or runtime token was added or removed; the fix only stops unregistered tokens from being emitted.</li>
+<li>Release-build engine timing (the Engine Budget). This QA used a debug build only.</li>
+<li>Telepathy and meld in the browser. Telepathy was checked through Python.</li>
+</ul>
+
+<h2>Still wrong, worst first (behaviour or wording at the shared authority, not changed here)</h2>
+<ol>
+<li><strong>Delver's trigger wording.</strong> Before anything is revealed, the decision is titled "Choose from the revealed cards (Delver of Secrets)" and offers "Select Lightning Bolt". The card says "You may reveal that card", so "Reveal Lightning Bolt" / "Don't reveal" would be accurate. History also logs "Delver of Secrets's trigger resolved" before that choice is made (screenshot above).</li>
+<li><strong>Fork copies in History.</strong> History shows "Lightning Bolt resolved" twice and no line for Fork resolving, the copy, or the chosen new target. A reader can't tell the copy from the original without opening the consequences.</li>
+<li><strong>The "(tapped)" qualifier is inconsistent.</strong> The Bolt target prompt separated "Runeclaw Bear (tapped)" from "Runeclaw Bear", but the copy's retarget prompt says only "Target Runeclaw Bear" next to "Keep Runeclaw Bear · #142". Hovering tells them apart, so this is a nit.</li>
+<li><strong>A back face without art</strong> (Insectile Aberration) shows its type line under the Flying chip, so "Creature — Human Insect" is partly hidden.</li>
+<li><strong>Retained-ability cost.</strong> <code>copy_activation</code> copies the finalized cost, so a cost reduction active at activation time would stay in the copied text. I did not construct a case that reduces the 'Dane's {1}, and no test covers one. Recorded in <code>scratch/questions.md</code>.</li>
+</ol>
