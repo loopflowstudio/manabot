@@ -9,9 +9,9 @@ From Jack Heart (2026-12-01):
 
 ## Status
 
-Passes 1–8 are committed. Pass 9 (next) makes the first admission
-authoritative before the first save and lets a continued child recover inputs
-from the inherited save. The full acceptance command remains for CI.
+Passes 1–9 are committed. The first admission governs retries before the first
+save, and a continued child recovers input references from the inherited save.
+The full acceptance command remains for CI.
 
 ## User-visible outcome
 
@@ -175,7 +175,7 @@ policies (recipe path with different bytes refused; damaged copy fails with
 its expected SHA-256), invalid roster companions are rewritten from the
 admitted roster, and `docs/training.md` says continuations keep the objective.
 
-### Sixth review: one admitted setup across the save boundary (pass 9)
+### Sixth review: one admitted setup across the save boundary (pass 9, settled)
 
 Sixth review (`scratch/concept-review.html`, 030a6a182, reviewing 0e70d4eca)
 reproduced two gaps. Both questions taken in the recommended direction.
@@ -250,10 +250,19 @@ retry published correctly; two-update CLI smoke matched under
 
 - Pass 8 `ec4982365`: retries bind to committed policy inputs; roster
   companions repaired; 13 focused cases + public API check passed.
-- **Pass 9 (next, ~40 min):** sixth-review findings 1 and 2 above, with their
-  tests and a `docs/training.md` line that a child's inputs come from the
-  inherited save. Teaches whether one admission now holds on both sides of the
-  save boundary; next concept-review should find no recovery gap.
+- Pass 9 `660a23ae9`: the typed first attempt governs pre-save retries. Save
+  headers carry policy and sampled-deck references bound by
+  `Counts.inputs_sha256`. A child verifies the saved companions and uses the
+  recipe paths for older saves.
+
+Pass 9 verification: 25 distinct focused cases passed, including config-write
+interruption, unchanged update-zero weights, child retries with deleted policy
+sources, corrupt reference refusal, legacy child admission and Torch/MLX
+recovery. The Torch/MLX hooks forward `settings_digest`, and the four-row
+cross-backend fixture trains the critic even if the actor filter is empty.
+Ruff and the public API check passed. The local Etude CLI trained to update 1
+and resumed to 2 with explicit stabilizer defaults and a matching saved input
+digest.
 
 The full acceptance command remains for CI.
 

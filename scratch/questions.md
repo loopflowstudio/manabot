@@ -22,3 +22,4 @@
 - (implement 8) A missing or damaged retained policy fails admission with the expected SHA-256, even when the recipe path has a matching copy. The committed attempt is the authority for retries.
 - (realign 6, sixth review) First admission fixes model/observation/objective/inputs before the first save; target and execution settings stay per attempt. Alternative: compare whole attempt (rejects batch-size/export changes).
 - (realign 6) Save header carries admitted input references for continued children; pre-pass saves fall back to recipe-path admission. Irreversible once saves are written with the fields.
+- (implement 9) Bind the header's `inputs` to `Counts.inputs_sha256`, using the existing counts digest check. Save references cover retained policies and the sampled roster. The retry compares a fixed match with the first attempt's inlined match.
