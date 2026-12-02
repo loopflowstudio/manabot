@@ -29,8 +29,8 @@ from etude.report import Curve, Matches, Report, Score
 from pydantic import Field
 
 from experiments.fdn_vs_fdn_tla import TEACHER
-from manabot.eval.tla_control import (
-    comparable_time,
+from manabot.eval.tla_control import comparable_time
+from manabot.eval.tla_trophy_deals import (
     held_out_deal,
     play_batch,
     trophy_heuristic,
@@ -207,6 +207,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             (
                 Path(__file__),
                 ROOT / "manabot/eval/tla_control.py",
+                ROOT / "manabot/eval/tla_trophy_deals.py",
                 ROOT / "manabot/eval/pairing.py",
                 ROOT / "manabot/eval/batch_play.py",
                 ROOT / "manabot/eval/behaviour.py",
@@ -256,8 +257,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         milestones = [
             c
             for c in trained
-            if c.at["updates"] in (100, 150, 300, 400)
-            or (run.ended and c == trained[-1])
+            if c.at["updates"] in (100, 150, 300, 400) or c == run.final
         ]
         for candidate in milestones:
             jobs.append(

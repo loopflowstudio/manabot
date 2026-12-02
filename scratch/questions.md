@@ -5,3 +5,7 @@ The refreshed two-arm quote required a new rental. Start the control in the name
 The first pair on the second L4 tests longer per-decision credit (decision-085) alongside the same policy lambda as the control applied per own turn (policy-050). Both use the PR #700 source. Keep the pre-optimization control as launched and disclose the throughput difference when matching training time.
 
 The four G4 jobs were submitted together to retry the refused four-slot acquisition. The no-individual-cap instruction arrived after their submission. Keep their existing Etude addresses and apply the new admission rule to future submissions.
+
+A failed run's last saved checkpoint should enter the evaluation queue only if it reached a declared milestone. A successful short run can still exercise the end-to-end path with its final checkpoint. Older control checkpoints remain available for matched-time pairing.
+
+Pin the remaining Stage 1 launches to `f60846d81` to preserve the candidate trainer and engine while using the uncapped Colab job declarations. Use the synced evaluation code with its shared scorer.

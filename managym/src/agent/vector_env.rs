@@ -836,7 +836,8 @@ impl VectorEnv {
     }
 
     #[cfg(feature = "python")]
-    pub(crate) fn acting_player_rounds(&self, slots: &[usize]) -> Result<Vec<u32>, AgentError> {
+    #[doc(hidden)]
+    pub fn acting_player_rounds(&self, slots: &[usize]) -> Result<Vec<u32>, AgentError> {
         slots
             .iter()
             .map(|&slot| {
