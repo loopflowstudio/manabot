@@ -23,19 +23,11 @@ Stacked on MTG-588. Outcome: an unnamed token's name is its subtypes plus "Token
 
 - Pass 9 (`0029e552d`, `6f70982be`): spell/ability prompt wording, "Pass priority", native `stack_source:<id>` → `StackEntryView.source_object` (seven schemas), Reassembling Skeleton fdn test. Passing then: vitest view+prompt, svelte-check, Rust schema + fdn, Python protocol tests. Extension was not rebuilt in that pass.
 
-## Pass 10 — next (from concept review 7, `f196f8fa3`)
+- Pass 10 (`105b631b4`, `4b5da76e1`, `c7a6cc13f`, `0185715ae`): `stack_source` includes stack spells (Leveler bro test, five schema descriptions); cp313 extension rebuilt; navigation fixture gains only `object_id` 4 and 61; stack rows quote the whole native description with a `title`; `abilitySource` reads one frame-local `SourceIndex`; sourceless abilities preview kind + text via `onpreviewability` with no face/art requests; live Leveler witness through GameSession and snapshot restore. Passing: `test_choice_navigation.py`, `test_stack_targets.py`, vitest view/prompt/inspect, svelte-check, bro/fdn source tests and the four Rust schema tests in debug. Finding: the live Leveler label still reads "delayed ability" (deferred finding below).
 
-Delivers: a stack row a player can decide from, exact spell sources, and green retained fixtures. Teaches whether the rebuilt producer and the retained Academy fixtures now agree.
+## Remaining (review/CI)
 
-1. **Rebuild the extension first** (cp313 `.so`, atomic rename), then refresh fixtures from replay: `choice-navigation-opening-v1.json` gains only `object_id = 4` (Divide by Zero, entry 98, LEARN) and `object_id = 61` (Savannah Lions, entry 133, PAY_OR_NOT); keep the exact-projection assertion in `tests/academy/test_choice_navigation.py::test_retained_choice_position`. Run `scripts/refresh_academy_fixtures.py` for any `source_object` additions.
-2. **Stack row keeps the recorded instruction.** `view.ts::stackName`/`stackAccessibleName` currently cut native descriptions at the first em dash, so `token.dragon`/`token.soldier` attack triggers (seed 23, cold restore, entries 87/86) read "Dragon Token's trigger" without "add one/four red mana". Show the committed entry's recorded description; full text on hover/focus when the row truncates; keep the distinct announcement wording while an activation is being paid. Replace the `view.test.ts` fixture "You gain 3 life" with the producer's real format (`<source>'s trigger — <text>`).
-3. **Exact source for a visible spell.** Cityscape Leveler (card 8, spell 94, trigger 95; seed 23, 8 Mountains vs Counterspell) and Volcanic Torrent cascade (entry 92 over spell 91, card 18): extend the native exact-source check to stack spells, and have `view.ts::abilitySource` index projected stack cards (one frame-local index, not per-entry zone scans). Independent of `StackItem.card` and target offers. Link ends when the spell leaves the stack (review Q2, recommended; alternative "follow the card to the graveyard" passed over because it names a new object as source, CR 400.7). Ability text stays inspectable after the source is countered (review Q1, recommended).
-4. **No title lookups.** `Rail.svelte` hover falls back to the row title, so `Inspect.svelte` asks faces/art for "Cityscape Leveler's trigger"; request card details only for a real card or object label.
-5. Live ability witness exercising `source_object` through capture, restore and display (Rust or Academy test).
-
-Checks: vitest view/prompt/inspect, svelte-check, targeted fdn/Leveler Rust test in debug, `tests/academy/test_choice_navigation.py`, Academy protocol tests.
-
-Final check (deferred to review/CI; release build): card-perf `bench_states` (`duplicate-tokens`, `collector-food`) before/after; expected no change since names derive once at catalog load. Known from earlier runs: 4 smoke tests (`elemental_world_tests`, `random_smoke_*`) and `test_learn_evidence` brush the 300 s limit under machine load; leave to CI.
+Card-perf `bench_states` (`duplicate-tokens`, `collector-food`) before/after in release; expected no change since names derive once at catalog load. Known: 4 smoke tests (`elemental_world_tests`, `random_smoke_*`) and `test_learn_evidence` brush the 300 s limit under machine load.
 
 ## Deferred findings
 

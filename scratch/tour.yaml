@@ -21,10 +21,15 @@ first:
   - path: academy/ui/src/lib/board/prompt.ts
     why: Priority prompt names the stack top for the viewing seat
   - path: academy/ui/src/lib/board/view.ts
-    why: Entries own stack rows; exact ability sources
+    why: Entries own stack rows; whole ability text; one source index
+  - path: academy/ui/src/lib/board/Rail.svelte
+    why: Sourceless abilities preview text, never a title lookup
+  - path: academy/ui/src/lib/board/Inspect.svelte
   - path: managym/src/decision_context.rs
-    why: stack_source subjects only while the source is unmoved
+    why: stack_source names an unmoved source, a stack spell included
   - path: managym/experience_projection.py
+  - path: tests/academy/test_stack_targets.py
+    why: Leveler cast trigger names its spell through restore
   - path: managym/cards/tests/cards/scryfall.rs
     why: Nine explicit names pinned; the rest derived
   - path: managym/cards/tests/cards/check_scryfall.py
