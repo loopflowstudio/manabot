@@ -139,12 +139,15 @@ effect), CR 603.4 (intervening if), CR 704.4.
   (activation stack timing + early tap), left for pass 27's rerecord. T7
   not started.
 
-- Pass 26b (T7): `AnnouncedSpell` is the spell, its cast choices and mode;
+- Pass 26b (`95327bff3`, T7): `AnnouncedSpell` is the spell, its cast choices and mode;
   declared targets, clauses and finished shares are read from the stack
   spell (`Game::announced_spell`), division progress is
   `DivideAmongTargets.target_shares`, `share_range` replaces
   `AnnouncedSpell::shares`. Projection keys unchanged; mid-division and
-  mid-payment pending-choice digests move (questions.md #32).
+  mid-payment pending-choice digests move (questions.md #32). Verified
+  (`95327bff3`, debug): engine lib 604/604, card roots 1664/1664, managym
+  roots 480/494 — the 14 failures are all `semantic_conformance_tests::frozen_*`
+  (11 after pass 26, 14 now), left for pass 27's first-divergence rerecord.
 
 ## Concept review 12 (`scratch/concept-review.html`, reviewed `c982a806c`)
 
