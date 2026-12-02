@@ -14,6 +14,10 @@ first:
     why: Matching triggers against committed events
   - path: managym/src/flow/turn.rs
     why: Current and prior turn history rollover
+  - path: managym/src/flow/game.rs
+    why: One turn-history write accessor; boxed extra-combat restriction
+  - path: managym/src/cards/token_renames.rs
+    why: Per-field turn-history values retired into TurnHistory
   - path: managym/src/flow/payment.rs
     why: Discard activation cost over one card predicate
   - path: managym/src/agent/observation_layout.rs
@@ -38,7 +42,7 @@ hide:
   - path: .lf/wave/coverage/research/standard-2026-11/sets/fra.jsonl
     why: Ledger implementation entries
   - path: managym/academy/fixtures/
-    why: Academy fixtures refreshed for v37 digests
+    why: Academy fixtures refreshed (digests only)
   - path: conformance/semantic-kernel-w17-v6/evidence-interchangeable-v1.json
     why: Re-recorded semantic-kernel evidence for FRA catalog
   - path: protocol/experience-v1.schema.json
