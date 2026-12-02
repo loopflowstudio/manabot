@@ -1,6 +1,7 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-01: Passes 1–14 are built. Release acceptance and PR CI follow.
+Status 2026-12-01: Passes 1–14 are built; Pass 15 answers review 11 (`5c268d9e0`).
+Release acceptance and PR CI follow.
 Choices are marked **[review]**.
 
 ## Done when
@@ -147,7 +148,33 @@ Choices are marked **[review]**.
   no receipt. Restoring the mount let both card tests pass and wrote a receipt.
 
 ### Pass 14 — Done
-- `0178c2a37`, `8fc7d3d9f` answer `4cb7b805f`: card test obligations follow Cargo's active targets, mixed passes run Rust before Maturin and pytest, and slot loads stage packed rows and step outcomes before installing games. The verifier scoped from `09b41d453` passed 36 Rust and 108 Python tests, including debug-extension rejection after the first opening outcome is staged and a successful retry. The native rebuild run took 93.99 wall s (380.39 CPU-s, initial load 20.59) and the final warm run took 23.25 wall s (28.47 CPU-s, initial load 34.69). In a disposable Cargo workspace with the exact catalog guard, a manifest-only `h_l` remap passed the guard and failed nextest inventory naming `lea`, with no receipt (2.04 wall s, 1.94 CPU-s). Adding the LEA mount to the alternate target ran both card tests and wrote a receipt (1.08 wall s, 0.83 CPU-s).
+- `0178c2a37`, `8fc7d3d9f`: Cargo active targets, Rust before Maturin/pytest, staged slot outputs. Scoped verifier passed 36 Rust + 108 Python tests (93.99 wall s native rebuild, 23.25 s warm). Disposable-workspace probes in git (`e2f6175bd`).
+
+### Pass 15 — Next (review 11, `5c268d9e0`)
+Delivers one card-test ownership model, one card-package nextest run and a smaller slot-load API. Teaches whether the card ownership mechanism has converged.
+1. **One active-target ownership model (1a).** A set registration names its behavior
+   file and owning target; the catalog guard, `scripts/verify_plan.py` and the
+   current-revision arm of `scripts/bench_card_rebuild.py` all resolve that target's
+   root from Cargo's active source (keep the historical monolithic benchmark arm
+   readable). Require the active root to mount the actual behavior file under its
+   canonical module name (a same-named local `mod lea` or a cfg-disabled `#[path]`
+   declaration fails), then require a runnable test in that module from nextest.
+   Tests: relocation with the old root deleted passes; unrelated same-named module
+   fails; declaration disabled by configuration fails. Guard and receipt must agree.
+   *Passed over:* 1b, conventional root paths only (rejects remaps Pass 14 set out to support).
+2. **One card-package inventory and run (2a).** Affected card binaries share one
+   nextest list and one run with an OR of `binary(...)`-scoped filters; each
+   obligation is validated inside its own binary's inventory and each target needs a
+   runnable selection (a neighbour cannot supply its pass). Keep `CARGO_BUILD_JOBS=2`.
+   Time a warm two-root pass against the per-binary behavior before claiming a speedup.
+   *Passed over:* 2b, one run per target.
+3. **Delete `load_slots_checked_into` (3a)** and its `SlotWriteOrder` branch: move the
+   callback rollback regression onto `load_slots_into` in request order, exercise
+   isolated admission and staged rejection through `load_slots_staged`, keep the
+   Python end-to-end output-order/journal check. Document that a Rust callback owns
+   side effects it made before returning an error. *Passed over:* 3b, keeping the adapter.
+- **Convergence note:** reviews 9–11 each reopened card-test ownership. If review 12
+  finds it still split, take 1b (reject remaps) rather than another pass on it.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
@@ -173,7 +200,7 @@ reserve, remove disposable worktrees at once. Don't change the sccache cap, rent
 machines, or modify `mini-heart`.
 
 ## Deferred findings
-- **Release check** after Pass 14: acceptance commands above, then CI on PR #696.
+- **Release check** after Pass 15: acceptance commands above, then CI on PR #696.
 - **Split 2 `managym-agent`** (own stacked Task after Pass 3 is measured): extract
   upper `agent/` (`env`, `vector_env`, `rollout_pool`, `heuristic`,
   `observation_{encoder,layout,json,rows,limits,extents}`, `effect_execution`, ~21k

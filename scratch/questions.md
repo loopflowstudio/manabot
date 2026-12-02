@@ -110,3 +110,9 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
     disposable Cargo workspace. The slot fault injection lives on the debug
     extension used by Integration CI. The mixed receipt scoped the code and its
     tests, with the implement skill prose restored after verification.
+30. **Eleventh concept review** (`5c268d9e0`): card ownership uses Cargo's active
+    target in guard, verifier and benchmark, requiring the actual file mount plus a
+    runnable module test (1a, not rejecting remaps); affected card binaries share one
+    nextest list and run with per-target obligations (2a); the unused
+    `load_slots_checked_into` adapter goes and regressions use the live APIs (3a).
+    All three are Pass 15. If card ownership reopens again, fall back to 1b.
