@@ -79,6 +79,17 @@ effect), CR 603.4 (intervening if), CR 704.4.
   still on top of the library at that choice. Debug: rules_tests 282/282
   (2 ignored), engine lib 599/599, touched card tests and learn_setup pass.
 
+- Pass 8b (459a6feb8, getter fix in the next commit): pending triggers
+  outside placement project once as parentless kind 7 for their deciding
+  controller; a resolution's root frame is parented to its resolving stack
+  frame by exact id (Fabled Passage parents now `[0,1,2,3]`); copied
+  triggered abilities fill the existing v11 stack `is_copy` column and an
+  `is_copy` field through JSON, Python, experience/protocol schemas, text and
+  Academy (questions.md MTG-611 #5). Debug: engine lib 599/599, cr_603_8
+  16/16, observability 97/97, schema tests pass; after one extension rebuild
+  the named Python checks plus effect-execution input and pinned pilot pass
+  (137, zero drift). Academy vitest not run here (no node_modules).
+
 ## Concept review 2 (`scratch/concept-review.html`, reviewed `36776b00b`)
 
 Review 1 (at `c68e70a7a`) is settled by passes 4–6. Review 2 kept the
@@ -99,20 +110,6 @@ all three (questions.md MTG-611 #3):
    invisible to the deciding player.
 
 ## Remaining passes
-
-### Pass 8b — the decision view (Q3) and the Python checks
-
-- **Projection** (Q3): `append_private_frames` emits the viewer-eligible
-  pending occurrence once as kind 7; `StackObjectData`/`project_stack_object`
-  and v11 carry the triggered-ability copy flag; `Projection::completion`
-  keeps a viewer-safe link to the resolving stack row. Fabled Passage fetch
-  fixture relation parents are `[0, 0, 2, 3]`, expected `[0, 1, 2, 3]`.
-  Check native JSON, scalar/vector v11, LLM text and Academy on one fork;
-  preserve saved column meanings; `pinned_pilot.py record --reason` if needed.
-- Rebuild the extension once and run
-  `tests/academy/test_named_search_recovery.py`,
-  `tests/model/test_catalog_naming.py` and the SearchNamed case of
-  `tests/semantic/test_text_observation.py` (changed in pass 7, unrun).
 
 ### Pass 9 — recorded Command parity and paired timing
 
