@@ -42,11 +42,18 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin comparison literal, teacher, ledger citations) · 3 `d1ff3452a` (helpers require a comparison) · 4 `c1b384bbd` (split ledger tables; three-control fixture under `tla-v3`).
 
-The latest concept review (`8bcf86c67`) confirmed passes 5–16 (`3eb8b9049` … `b33fb2971`). Pass 17 (`10112a79d`) resolves its remaining findings by reading seeds from the declared training job and keeping the frozen control run as row identity through continuation.
+Passes 5–16 (`3eb8b9049` … `b33fb2971`) confirmed by review `8bcf86c67`. Pass 17 `10112a79d`: endpoint readout reads seeds from the declared `TrainingJob`; the frozen control run is row identity through continuation.
 
-## Next decision
+## Pass 18 (next): one candidate selection for scheduling and readout
 
-Review the release against the acceptance command and the PR #697 body per `## Publish`. Record any further evaluation-infrastructure findings under Deferred. CI runs the full acceptance suite.
+Review `37f321471` (of `eb076b3c2`) confirmed pass 17's row identity and found two Fix here defects in code this branch added:
+
+1. **Scheduling ignores the declared roster.** `control_evaluations()` (`manabot/eval/tla_control.py:188`) seats every observed line with the launch name; only `endpoint_results()` (`:476`) filters by `training.seeds`. Repro from the review: declared `40901/40903/40904`, store holds `40901/40903` plus an earlier `40902` → each family schedules 24 matches, readout lists 16, eight go to `40902`. Fix: `control_evaluations()` takes the `TrainingJob` (template passes `training_jobs()[0]`), and one helper resolves admitted candidate lines by launch name and seeds for the heuristic, equal-time, equal-update and anchor families. Unfiltered `state.lines` still supply Etude's slot quota (`:232`) and checkpoint resolution; admitted lines keep their existing match keys.
+2. **Independent attempts for one seed resolve by line order.** `by_seed` (`:490-491`) keeps the last saved line. Repro: `epochs-2@40901` saved u400, independent `epochs-2@40901-retry` saved u350 → u400 scheduled for equal updates, readout picked the retry for equal time and returned `no-final-update` for equal updates. Fix: when two root learner lines (not an Etude continuation) share a declared seed, the readout reports an `ambiguous` reason naming both line identities and neither supplies a score, and scheduling seats neither (passed over: newest-run or last-saved rule, which silently changes which attempt counts; and an explicit per-seed line selector argument, which no current trial needs — mark for review). Keep both lines' existing matches.
+
+Tests in `tests/eval/test_tla_control.py`: an omitted seed with a saved checkpoint gets zero scheduled deals in every family while admitted seeds keep their keys; competing roots report ambiguity with both identities; a linked continuation still fills one row. Run that file, ruff, `etude check experiments/tla_trial_template.py`; record the standing environment identity (expect unchanged `e56d32a8…5ee9501` unless scoring sources move).
+
+After pass 18, review findings outside this branch's readout and scheduling go to Deferred; the loop advances.
 
 ## Source of truth
 
@@ -114,6 +121,7 @@ Recipe defaults to stabilized `w384l8` at `tla-v3`; cohort registered once with 
 - **Which interrupted-game reasons let standing scoring retry the same four-leg deal** (review 320ffd2a7 question). Pass 15 counts and documents recovery; automatic retry policy is a separate design.
 - **Fixed scoring backend per comparison** — open question (Pass 13/14): pool local and rented targets only after a parity check; a comparison that needs one backend declares it before scoring under a fresh environment (passed over: hard-coding a target into `Deal`, which strands pending keys).
 - **Etude passes the declared Environment to batch callbacks** (File Task; review 0bfb31aba finding 1). Lets `tla_trophy_deals.play_batch` admit source bundle, loaded catalog, corpus and rules-build provenance before any scorer call; fixture should reject a same-catalog stale-rules worker and accept a corrected one under the same pending key. Keep extension bytes as evidence only (platform builds differ).
+- **Deliver Environment to batch workers / experiment-scoped learner identity** — re-confirmed File Task by review `37f321471`.
 - **Etude learner identity includes experiment** (File Task; review a9c64ca90 finding 4). Temporary-store probe: candidate and archived control both trained as `screen-ep2@40901`, scored at u100; compiled data held both scores, one training run, zero curve marks. Carry experiment through SDK tournament selections and placement keys; fixture draws both. Unique job names across experiments rejected (leaks an Etude constraint into every trial).
 - **Etude learner-line selector** (File Task; review 3c41058d0 finding 5) — `Matches`/`Include` scoped to experiment + tournament + learner line so a comparison's heuristic chart draws only pinned runs. Etude 0.5.1 also keeps the first tournament when two included sources share a name. Scope selections by experiment to preserve both sources, then switch `control_report()` to exact pins.
 - **Template with matched baseline arm** if researchers want isolated-factor claims by default (choice 4 alternative).
