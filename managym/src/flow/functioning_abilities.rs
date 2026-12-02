@@ -170,6 +170,12 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
     }
 }
 
+/// Whether a triggered ability functions from its owner's graveyard rather
+/// than the battlefield (CR 113.6k), through any wrappers around it.
+pub(crate) fn functions_from_graveyard(condition: &TriggerCondition) -> bool {
+    trigger_condition_zones(condition) == FunctionZones::Graveyard
+}
+
 /// Exhaustive CR 113.6 zone-of-function classification for triggered abilities.
 fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
     match condition {

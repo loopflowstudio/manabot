@@ -550,7 +550,7 @@ impl Game {
         );
         self.complete_immediate_batch(batch)
             .iter()
-            .flat_map(|result| result.arrivals())
+            .flat_map(|(_, result)| result.arrivals())
             .find_map(|object| self.lookup_current_permanent(object).ok())
     }
 
@@ -810,19 +810,27 @@ impl Game {
     pub(crate) fn remove_stack_ability(&mut self, id: PublicId) -> Option<StackObject> {
         let index = self.stack_index_of(Target::StackAbility(id))?;
         let ability = self.state.stack_objects_mut().remove(index);
-        // A departed spell's copiable values outlive it only while a trigger
-        // that names it can still copy it.
         if let StackObject::TriggeredAbility(trigger) = &ability {
-            if let Some(Target::StackSpell(spell)) = trigger.context {
-                if !self.spell_named_by_trigger(spell) {
-                    if let Some(lki) = self.state.spell_lki_mut().get_mut(&spell) {
-                        lki.copiable = None;
-                    }
-                }
-            }
+            self.release_spell_copies(trigger.context);
         }
         self.check_state_triggers();
         Some(ability)
+    }
+
+    /// A departed spell's copiable values outlive it only while a trigger
+    /// that names it can still copy it: drop them for each spell named by
+    /// the trigger contexts that just left once no other trigger names it.
+    pub(crate) fn release_spell_copies(&mut self, contexts: impl IntoIterator<Item = Target>) {
+        for context in contexts {
+            let Target::StackSpell(spell) = context else {
+                continue;
+            };
+            if !self.spell_named_by_trigger(spell) {
+                if let Some(lki) = self.state.spell_lki_mut().get_mut(&spell) {
+                    lki.copiable = None;
+                }
+            }
+        }
     }
 
     /// Whether a waiting or stacked triggered ability refers to the stack
@@ -978,7 +986,16 @@ impl Game {
         to_zone: ZoneType,
         entry: ZoneEntry,
     ) -> ObjectId {
-        self.move_objects_with_entry(&[object], to_zone, entry)[0]
+        if !self.state.zones.is_latest(object) {
+            return object;
+        }
+        let event = self.zone_move_proposal(object, to_zone, entry);
+        let batch = self.event_batch(EventBinding::None, [event]);
+        self.complete_immediate_batch(batch)
+            .into_iter()
+            .next()
+            .and_then(|(_, result)| result.arrivals().next())
+            .unwrap_or(object)
     }
 
     /// Move `objects` to `to_zone` in one simultaneous event, returning
@@ -1001,7 +1018,7 @@ impl Game {
             .map(|&index| self.zone_move_proposal(objects[index], to_zone, entry.clone()))
             .collect();
         let batch = self.event_batch(EventBinding::None, events);
-        for (ordinal, result) in self.complete_immediate_batch_by_ordinal(batch) {
+        for (ordinal, result) in self.complete_immediate_batch(batch) {
             if let Some(arrival) = result.arrivals().next() {
                 moved[live[ordinal]] = arrival;
             }

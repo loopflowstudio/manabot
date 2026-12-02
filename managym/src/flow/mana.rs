@@ -5519,9 +5519,7 @@ impl Game {
             .expect("an automatic mana source is on the battlefield");
         self.tap_permanent(permanent, true);
         let origin = self.mana_origin(source);
-        self.state
-            .mana_pool_mut(player)
-            .add(&produced, Some(origin));
+        self.add_produced_mana(player, &produced, Some(origin));
         let tapped = self.tapped_for_mana(permanent);
         let bonuses = self.production_bonuses(player, &tapped);
         self.resolve_mana_bonuses(player, source, &produced, bonuses, None, commit_start)
@@ -5694,7 +5692,7 @@ impl Game {
             }
             if let Some(mana) = choices.pop() {
                 let origin = self.mana_origin(bonus.source);
-                self.state.mana_pool_mut(player).add(&mana, Some(origin));
+                self.add_produced_mana(player, &mana, Some(origin));
             }
         }
         resume
@@ -5745,6 +5743,20 @@ impl Game {
     }
 
     /// `object` as the producer of mana it is adding to a pool.
+    /// Add the output of a mana ability or triggered mana ability to
+    /// `player`'s pool. Producing it completes that ability (CR 605.3b,
+    /// 605.4a), so state triggers see the new pool before a payment goes on
+    /// to spend it (CR 603.8, 601.2g-h).
+    pub(crate) fn add_produced_mana(
+        &mut self,
+        player: PlayerId,
+        mana: &Mana,
+        origin: Option<ManaOrigin>,
+    ) {
+        self.state.mana_pool_mut(player).add(mana, origin);
+        self.check_state_triggers();
+    }
+
     pub(crate) fn mana_origin(&self, object: ObjectId) -> ManaOrigin {
         ManaOrigin {
             object,

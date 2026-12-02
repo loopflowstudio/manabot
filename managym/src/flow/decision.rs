@@ -285,6 +285,12 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub chosen: Option<ObjectId>,
+    /// Counters chosen so far by the running "remove up to N counters"
+    /// instruction, one entry per counter. They stay on the permanent until
+    /// choosing ends and are then removed in one event (CR 603.8 sees the
+    /// whole removal as one action).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub removing: Vec<crate::state::permanent::CounterKind>,
     /// All exact objects from the latest creation, including replacement
     /// multiplicity. A following "that token" refers to the whole result.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -391,6 +397,7 @@ impl EffectFrame {
             moved: Vec::new(),
             moved_from: Vec::new(),
             chosen: None,
+            removing: Vec::new(),
             created: Vec::new(),
             targets: Vec::new(),
             active_requirement: 0,
@@ -2367,7 +2374,7 @@ impl Game {
                 kind: ActionSpaceKind::Discard,
                 actions: select_objects(
                     *player,
-                    self.card_objects(self.state.zone_cards(ZoneType::Hand, *player))
+                    self.discard_candidates(*player, None)
                         .into_iter()
                         .filter(|object| !selected.contains(object)),
                     false,
@@ -2600,7 +2607,7 @@ impl Game {
             ManaProduction::Bonus { source, .. } => Some(*source),
         }
         .map(|source| self.mana_origin(source));
-        self.state.mana_pool_mut(player).add(mana, origin);
+        self.add_produced_mana(player, mana, origin);
         // The output is produced: its triggered mana abilities
         // trigger now (CR 106.12a) and resolve at once (CR 605.4a).
         let next = match production {
@@ -3257,9 +3264,7 @@ impl Game {
                 let mut selected = std::mem::take(selected);
                 selected.push(*object_id);
                 let unselected = self
-                    .state
-                    .zones
-                    .zone_objects(ZoneType::Hand, player)
+                    .discard_candidates(player, None)
                     .iter()
                     .any(|object| !selected.contains(object));
                 if remaining > 0 && unselected {
@@ -3816,8 +3821,8 @@ impl Game {
                 }
                 let effects = std::mem::take(&mut modes[*mode]);
                 if effects.is_empty() {
-                    // Stopping an "up to" counter choice completes its
-                    // instruction; the next verb must choose independently.
+                    // Declining completes the suspended instruction; the
+                    // next verb must choose independently.
                     suspended.frame.chosen = None;
                 }
                 suspended.frame.prepend_effects(effects.into_iter());

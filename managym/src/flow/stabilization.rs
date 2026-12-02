@@ -7,8 +7,49 @@
 
 use crate::{
     agent::action::ActionSpace,
-    flow::{game::Game, sba::SbaProgress, turn::StepKind},
+    flow::{
+        game::{Game, GameOutcome, GameProcedure},
+        sba::SbaProgress,
+        turn::StepKind,
+    },
+    state::permanent::CounterKind,
 };
+
+/// Placement rounds in one stabilization that put nothing on the stack.
+/// The first such round is ordinary (a trigger without a legal target is
+/// removed, CR 603.3d); from the second, each round's whole state is
+/// recorded, and returning to one means the same mandatory placement
+/// repeats forever.
+#[derive(Default)]
+struct IdlePlacements {
+    rounds: u32,
+    seen: Vec<(u64, [i32; 4])>,
+}
+
+impl IdlePlacements {
+    fn repeats(&mut self, game: &Game) -> bool {
+        self.rounds += 1;
+        if self.rounds < 2 {
+            return false;
+        }
+        let state = (
+            game.state.loop_fingerprint(),
+            [0, 1, 2, 3].map(|slot| {
+                let player = &game.state.players[slot % 2];
+                if slot < 2 {
+                    player.life
+                } else {
+                    player.counters.get(CounterKind::Poison)
+                }
+            }),
+        );
+        if self.seen.contains(&state) {
+            return true;
+        }
+        self.seen.push(state);
+        false
+    }
+}
 
 impl Game {
     /// Reach the CR 117.5 / 704.3 fixed point before publishing priority.
@@ -22,6 +63,7 @@ impl Game {
         // is a whole state before the first state-based check.
         self.presentation_cut();
         let cleanup = self.state.turn.current_step_kind() == StepKind::Cleanup;
+        let mut idle = IdlePlacements::default();
 
         loop {
             self.refresh_control();
@@ -60,10 +102,19 @@ impl Game {
                 if cleanup {
                     self.state.set_cleanup_priority(true);
                 }
+                let stacked = self.state.stack_objects.len();
                 if let Some(choice) = self.flush_triggers() {
                     return Some(choice);
                 }
                 self.presentation_cut();
+                if self.state.stack_objects.len() == stacked && idle.repeats(self) {
+                    // CR 104.4b: a state trigger removed for want of a
+                    // target triggers again at once, with no way to stop.
+                    self.state.procedure = GameProcedure::Finished(GameOutcome::Draw {
+                        mandatory_loop: true,
+                    });
+                    return None;
+                }
                 continue;
             }
             self.state.release_resolved_forms();

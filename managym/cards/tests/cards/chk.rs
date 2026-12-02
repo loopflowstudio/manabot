@@ -262,6 +262,54 @@ fn time_stop_exiles_the_stack_during_opposing_combat() {
     s.assert_life(1, 20);
 }
 
+/// A ward trigger keeps the spell it would counter copiable after a
+/// Counterspell took that spell off the stack (CR 707.10). Ending the turn
+/// exiles the trigger with the rest of the stack as one action, and the
+/// spell's copiable values go with the last trigger that named it.
+#[test]
+fn ending_the_turn_releases_what_its_exiled_triggers_could_copy() {
+    for by_sundial in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Time Stop",
+            "Sundial of the Infinite",
+            "Cackling Prowler",
+            "Lightning Bolt",
+            "Counterspell",
+        ]);
+        let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
+        s.force_permanent_on_battlefield(1, "Cackling Prowler");
+        s.set_player_mana_pool(0, "5RUUUU");
+        let bolt = cast(&mut s, "Lightning Bolt");
+        s.choose_target_named("Cackling Prowler");
+        cast(&mut s, "Counterspell");
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            // Bolt is the only spell on the stack.
+            s.step_action(0);
+        }
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+        assert_eq!(s.game().state.stack_objects.len(), 1, "the ward trigger");
+        let copiable = |s: &Scenario| {
+            s.game()
+                .state
+                .spell_lki
+                .values()
+                .any(|lki| lki.copiable.is_some())
+        };
+        assert!(copiable(&s));
+        if by_sundial {
+            activate(&mut s, sundial, 0);
+        } else {
+            cast(&mut s, "Time Stop");
+        }
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.game().state.stack_objects.is_empty());
+        assert!(!copiable(&s));
+    }
+}
+
 /// Unearth's delayed trigger waits for an end step that actually begins.
 #[test]
 fn time_stop_skips_the_end_step_but_preserves_its_delayed_trigger() {

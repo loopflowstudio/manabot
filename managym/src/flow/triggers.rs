@@ -8,6 +8,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         event::{CombatPlayerHit, DamageTarget, EventKind, GameEvent},
+        functioning_abilities::functions_from_graveyard,
         game::Game,
         statics::Asker,
         trigger::{
@@ -1213,6 +1214,10 @@ impl Game {
         for source in sources {
             for (origin, ability) in self.source_triggers(source) {
                 let Ability::Triggered { condition, .. } = ability;
+                // Graveyard abilities fire through `graveyard_triggers`.
+                if functions_from_graveyard(condition) {
+                    continue;
+                }
                 let Some((leaf, once)) = self.match_trigger_wrappers(
                     condition,
                     Some(event),
@@ -1305,11 +1310,9 @@ impl Game {
                     continue;
                 }
                 // A graveyard card's abilities that function there (CR 113.6k).
-                let condition = match condition {
-                    TriggerCondition::InGraveyard { condition } if in_graveyard => condition,
-                    _ if in_graveyard => continue,
-                    condition => condition,
-                };
+                if functions_from_graveyard(condition) != in_graveyard {
+                    continue;
+                }
                 let Some((leaf, once)) =
                     self.match_trigger_wrappers(condition, None, source.object, source.controller)
                 else {
@@ -2201,14 +2204,13 @@ impl Game {
             {
                 for (ability_index, ability) in self.state[object].abilities.iter().enumerate() {
                     let Ability::Triggered {
-                        condition: full @ TriggerCondition::InGraveyard { condition },
+                        condition,
                         intervening_if,
                         ..
-                    } = ability
-                    else {
-                        continue;
-                    };
-                    if !self.trigger_condition_functions(object, full) {
+                    } = ability;
+                    if !functions_from_graveyard(condition)
+                        || !self.trigger_condition_functions(object, condition)
+                    {
                         continue;
                     }
                     let Some((leaf, once)) =
@@ -2410,7 +2412,7 @@ impl Game {
                     .filter(|&&object| {
                         self.state[object].abilities.iter().any(|ability| {
                             let Ability::Triggered { condition, .. } = ability;
-                            matches!(condition, TriggerCondition::InGraveyard { .. })
+                            functions_from_graveyard(condition)
                                 && is_state_leaf(condition.leaf())
                                 && self.trigger_condition_functions(object, condition)
                         })
@@ -2522,7 +2524,9 @@ impl Game {
                     once = true;
                     (condition, true)
                 }
-                TriggerCondition::InGraveyard { .. } => return None,
+                // Where the ability functions is decided by the caller
+                // (`functions_from_graveyard`).
+                TriggerCondition::InGraveyard { condition } => (condition, true),
                 leaf => {
                     debug_assert!(
                         leaf.inner().is_none(),

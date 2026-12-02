@@ -60,8 +60,10 @@ fn confiscate_competes_with_later_control_and_releases_its_permanent() {
     };
     use managym::{
         agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_layout::permanent as columns, observation_rows::InputRows,
+            observation::Observation,
+            observation_encoder::ObservationEncoderConfig,
+            observation_layout::permanent as columns,
+            observation_rows::InputRows,
         },
         state::{
             effect::{EffectDuration, Modification},

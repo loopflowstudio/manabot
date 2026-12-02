@@ -1557,6 +1557,10 @@ pub(crate) fn project_frame(
     if let Some(object) = effect.chosen {
         out.object("chosen object", object);
     }
+    if !effect.removing.is_empty() {
+        // Chosen counters wait on the permanent until the removal commits.
+        out.field("counter placement", &effect.removing);
+    }
     if let Some(object) = effect.grantor {
         out.object("grantor", object);
     }

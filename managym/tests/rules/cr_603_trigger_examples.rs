@@ -735,6 +735,31 @@ fn cr_603_8_life_paid_for_each_mana_ability_of_a_payment_is_seen() {
 }
 
 #[test]
+fn cr_603_8_mana_produced_for_a_payment_is_seen_before_it_is_spent() {
+    use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
+    use managym::state::ability::Condition;
+
+    let mut s = five_color_unfunded_setup(&["Gray Ogre", "Llanowar Elves"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Forest");
+    watch(
+        &mut s,
+        ogre,
+        TriggerCondition::State(Condition::UnspentManaAtLeast { count: 1 }),
+    );
+    let elves = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    cast_card(&mut s, elves);
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    }
+    assert_eq!(zone_of(&s, elves), Some(ZoneType::Stack));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    // The Forest's {G} was in the pool before the payment spent it.
+    settle(&mut s);
+    s.assert_life(0, 21);
+}
+
+#[test]
 fn cr_603_8_the_board_before_a_linked_return_is_seen() {
     use managym::state::ability::{CompareOp, Condition};
 
@@ -1053,6 +1078,38 @@ fn cr_701_9a_cards_discarded_together_leave_the_hand_together() {
 }
 
 #[test]
+fn cr_701_9a_a_token_in_hand_does_not_hold_a_discard_open() {
+    use crate::support::game::force_new_card_in_hand;
+
+    let mut s = five_color_setup(&["Day of Judgment"]);
+    let forest = move_to_hand(&mut s, "Forest");
+    let spell = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::create_tokens("token.bear", 1),
+        Effect::return_to_hand(ObjectSelector::CreatedThisWay),
+        Effect::Discard {
+            what: ObjectSelector::You,
+            count: 2,
+        },
+    ];
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    // The returned token is in hand but is no card: Forest is the only
+    // card to discard, and choosing it finishes the discard.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    choose(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == forest),
+    );
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Discard);
+    assert!(!s.action_space().actions.is_empty());
+    settle(&mut s);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+}
+
+#[test]
 fn cr_603_8_cards_put_into_hand_by_one_instruction_arrive_as_one_action() {
     let mut s = five_color_setup(&["Sol Ring", "Day of Judgment"]);
     let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
@@ -1116,6 +1173,78 @@ fn cr_603_8_distributed_counters_are_put_on_together() {
     // Both counters arrived at once: the Ogre never had exactly one.
     assert_eq!(counters(&s), 2);
     s.assert_life(1, 20);
+}
+
+#[test]
+fn cr_603_8_counters_chosen_for_removal_leave_together() {
+    use crate::support::{game::set_counters, play::choose_mode};
+    use managym::state::{ability::Condition, permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Gray Ogre", "Day of Judgment"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::Page, 2);
+    let exactly_one = Condition::AllOf(vec![
+        Condition::SourceCountersAtLeast {
+            kind: CounterKind::Page,
+            count: 1,
+        },
+        Condition::Not(Box::new(Condition::SourceCountersAtLeast {
+            kind: CounterKind::Page,
+            count: 2,
+        })),
+    ]);
+    // The watcher clears the counters so its state does not hold again.
+    let source = card_of(&s, ogre);
+    inject_ability(
+        &mut s,
+        source,
+        Ability::Triggered {
+            condition: TriggerCondition::State(exactly_one),
+            intervening_if: None,
+            effects: vec![
+                Effect::gain_life(1),
+                Effect::RemoveAllCounters {
+                    from: ObjectSelector::This,
+                },
+            ],
+        },
+    );
+    // Mabel, Bitter Recluse: "remove up to three counters from target creature".
+    cast_effect(
+        &mut s,
+        Effect::RemoveCounters {
+            from: ObjectSelector::Target(TargetSpec::Creature),
+            up_to: 3,
+            chosen: None,
+        },
+        vec![TargetRequirement::one(TargetSpec::Creature)],
+    );
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let pages = |s: &Scenario| {
+        s.game().state.permanents[ogre]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::Page)
+    };
+    // Modes: remove a page counter, or stop.
+    choose_mode(&mut s, 0);
+    assert_eq!(pages(&s), 2, "the first pick waits for the rest");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(s.game().state.pending_triggers.is_empty());
+    let mut stop = s.clone();
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(pages(&s), 0);
+    s.assert_life(1, 20);
+    // Stopping after one pick removes one counter: the Ogre has exactly one.
+    choose_mode(&mut stop, 1);
+    assert_eq!(pages(&stop), 1);
+    settle(&mut stop);
+    stop.assert_life(1, 21);
 }
 
 #[test]
@@ -1210,8 +1339,79 @@ fn cr_603_8_two_grants_from_one_effect_are_two_abilities() {
     s.assert_zone_size(0, ZoneType::Hand, 2);
 }
 
+/// An empty-hand state trigger on player 0's Sol Ring with one required
+/// creature target, after the last land in hand is played.
+fn empty_hand_targeting_a_creature(once_each_turn: bool, creature: bool) -> Scenario {
+    use managym::state::ability::{CompareOp, Condition, EffectValue};
+
+    let mut s = five_color_setup(&["Sol Ring", "Gray Ogre"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    if creature {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    let forest = move_to_hand(&mut s, "Forest");
+    let mut condition = TriggerCondition::State(Condition::compare(
+        EffectValue::CardsInHand,
+        CompareOp::Eq,
+        0,
+    ));
+    if once_each_turn {
+        condition = TriggerCondition::OnceEachTurn {
+            condition: Box::new(condition),
+        };
+    }
+    let source = card_of(&s, artifact);
+    inject_ability(
+        &mut s,
+        source,
+        Ability::Triggered {
+            intervening_if: None,
+            condition,
+            effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(TargetSpec::Creature),
+                effects: vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::Creature,
+                ))],
+            }],
+        },
+    );
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
+    );
+    s
+}
+
 #[test]
-fn cr_113_6k_a_graveyard_state_trigger_triggers_once() {
+fn cr_104_4b_a_state_trigger_that_never_finds_a_target_is_a_mandatory_loop() {
+    let s = empty_hand_targeting_a_creature(false, false);
+    assert!(s.game().state.mandatory_loop_draw());
+}
+
+#[test]
+fn cr_603_8_a_once_each_turn_state_trigger_without_a_target_ends_placement() {
+    let s = empty_hand_targeting_a_creature(true, false);
+    assert!(!s.game().is_game_over());
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn cr_603_8_a_state_trigger_with_a_legal_target_offers_it() {
+    let mut s = empty_hand_targeting_a_creature(false, true);
+    assert!(!s.game().is_game_over());
+    // The ordinary target offer.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    s.step_action(0);
+    assert_eq!(stacked_triggers(&s).len(), 1);
+}
+
+/// An empty-hand state trigger on a graveyard Gray Ogre (CR 113.6k),
+/// shaped by `wrap`, after the last land in hand is played.
+fn graveyard_empty_hand_trigger(
+    wrap: fn(TriggerCondition) -> TriggerCondition,
+    effects: Vec<Effect>,
+) -> (Scenario, ObjectId) {
     use crate::support::game::plant_in_graveyard;
     use managym::state::ability::{CompareOp, Condition, EffectValue};
 
@@ -1223,14 +1423,12 @@ fn cr_113_6k_a_graveyard_state_trigger_triggers_once() {
         ogre,
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::InGraveyard {
-                condition: Box::new(TriggerCondition::State(Condition::compare(
-                    EffectValue::CardsInHand,
-                    CompareOp::Eq,
-                    0,
-                ))),
-            },
-            effects: vec![Effect::gain_life(1), Effect::DrawCards { count: 1.into() }],
+            condition: wrap(TriggerCondition::State(Condition::compare(
+                EffectValue::CardsInHand,
+                CompareOp::Eq,
+                0,
+            ))),
+            effects,
         },
     );
     choose(
@@ -1246,7 +1444,46 @@ fn cr_113_6k_a_graveyard_state_trigger_triggers_once() {
         [Some(ogre)],
         "one occurrence from the graveyard Ogre"
     );
+    (s, ogre)
+}
+
+fn in_graveyard(condition: TriggerCondition) -> TriggerCondition {
+    TriggerCondition::InGraveyard {
+        condition: Box::new(condition),
+    }
+}
+
+fn once_each_turn(condition: TriggerCondition) -> TriggerCondition {
+    TriggerCondition::OnceEachTurn {
+        condition: Box::new(condition),
+    }
+}
+
+#[test]
+fn cr_113_6k_a_graveyard_state_trigger_triggers_once() {
+    let (mut s, _) = graveyard_empty_hand_trigger(
+        in_graveyard,
+        vec![Effect::gain_life(1), Effect::DrawCards { count: 1.into() }],
+    );
     settle(&mut s);
     s.assert_life(0, 21);
     s.assert_zone_size(0, ZoneType::Hand, 1);
+}
+
+#[test]
+fn cr_113_6k_a_once_each_turn_graveyard_state_trigger_in_either_nesting() {
+    for wrap in [
+        (|c| once_each_turn(in_graveyard(c))) as fn(TriggerCondition) -> TriggerCondition,
+        |c| in_graveyard(once_each_turn(c)),
+    ] {
+        let (mut s, ogre) = graveyard_empty_hand_trigger(wrap, vec![Effect::gain_life(1)]);
+        settle(&mut s);
+        // The hand is still empty after it resolves, but the graveyard
+        // Ogre's once-each-turn clock is spent.
+        s.assert_zone_size(0, ZoneType::Hand, 0);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        assert!(s.game().state.stack_objects.is_empty());
+        assert!(s.game().state.pending_triggers.is_empty());
+        s.assert_life(0, 21);
+    }
 }

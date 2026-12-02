@@ -1192,6 +1192,7 @@ impl<'a> ReferenceCensus<'a> {
             moved_from,
             selected_revealed: _,
             chosen,
+            removing: _,
             created,
             targets,
             active_requirement: _,

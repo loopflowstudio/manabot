@@ -1602,22 +1602,14 @@ impl Game {
         let batch = self.event_batch(EventBinding::None, [event]);
         self.complete_immediate_batch(batch)
             .first()
-            .is_some_and(|result| result.committed)
+            .is_some_and(|(_, result)| result.committed)
     }
 
     /// Commit `batch` and every consequence of it without a retained caller,
-    /// returning the root's results.
+    /// returning the root's results, each with the index of its proposal (a
+    /// proposal that was stale when it was reached has no result).
     /// An optional entry copy is declined: no caller can ask for it.
-    pub(crate) fn complete_immediate_batch(&mut self, batch: EventBatch) -> Vec<EventResult> {
-        self.complete_immediate_batch_by_ordinal(batch)
-            .into_iter()
-            .map(|(_, result)| result)
-            .collect()
-    }
-
-    /// `complete_immediate_batch`, pairing each result with the index of its
-    /// original proposal (a stale proposal has no result).
-    pub(crate) fn complete_immediate_batch_by_ordinal(
+    pub(crate) fn complete_immediate_batch(
         &mut self,
         mut batch: EventBatch,
     ) -> Vec<(usize, EventResult)> {
@@ -2729,7 +2721,7 @@ mod tests {
         );
         let results = game.complete_immediate_batch(batch);
         assert_eq!(game.state.players[0].life, i32::MAX);
-        assert_eq!(results[0].life_delta, 1);
+        assert_eq!(results[0].1.life_delta, 1);
     }
 
     #[test]
@@ -3138,7 +3130,7 @@ mod tests {
             "normalize_proposal leaves death replacement to collect_replacements"
         );
         let results = game.complete_immediate_batch(batch);
-        let exiled = results[0].arrivals().next().unwrap();
+        let exiled = results[0].1.arrivals().next().unwrap();
         assert_eq!(game.state.zones.zone_of(exiled), Some(ZoneType::Exile));
 
         // Modification::ExileIfWouldDie + printed ReplacementEffect::ExileIfWouldDie

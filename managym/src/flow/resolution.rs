@@ -628,10 +628,23 @@ impl Game {
 
     /// CR 725.1b: abilities cease to exist. All spells, including copies
     /// and the resolving spell, leave the stack in one zone-change batch.
+    /// CR 725.1a: exile every object on the stack and discard the triggers
+    /// waiting to be put there, as one action. Abilities simply leave; the
+    /// returned batch moves the spells.
     fn exile_stack(&mut self) -> EventBatch {
-        self.state
-            .stack_objects_mut()
-            .retain(|item| matches!(item, StackObject::Spell(_)));
+        let mut contexts: Vec<Target> = std::mem::take(self.state.pending_triggers_mut())
+            .into_iter()
+            .filter_map(|trigger| trigger.context)
+            .collect();
+        self.state.stack_objects_mut().retain(|item| match item {
+            StackObject::Spell(_) => true,
+            StackObject::TriggeredAbility(trigger) => {
+                contexts.extend(trigger.context);
+                false
+            }
+            _ => false,
+        });
+        self.release_spell_copies(contexts);
         let moves: Vec<_> = self
             .state
             .stack_objects
@@ -1464,33 +1477,77 @@ impl Game {
                 up_to,
                 chosen,
             } => {
-                let permanent_id = *self.selected_permanents(from, frame).first()?;
-                let mut up_to = *up_to;
-                if let Some(kind) = chosen {
-                    self.change_counters(permanent_id, *kind, -1);
-                    up_to -= 1;
-                }
+                let permanent_id = self.selected_permanents(from, frame).first().copied();
+                let Some(permanent_id) =
+                    permanent_id.filter(|id| self.state.permanents[*id].is_some())
+                else {
+                    frame.removing.clear();
+                    return None;
+                };
                 let permanent = self.state.permanents[permanent_id].as_ref()?;
+                let unchosen = |removing: &[CounterKind], kind: CounterKind| {
+                    let picked = removing.iter().filter(|seen| **seen == kind).count();
+                    permanent.counter_count(kind) > picked as i32
+                };
+                let mut remaining = *up_to;
+                if let Some(kind) = *chosen {
+                    if unchosen(&frame.removing, kind) {
+                        frame.removing.push(kind);
+                    }
+                    remaining -= 1;
+                }
                 let mut modes: Vec<Vec<Effect>> = CounterKind::ALL
                     .into_iter()
-                    .filter(|kind| up_to > 0 && permanent.counter_count(*kind) > 0)
+                    .filter(|kind| remaining > 0 && unchosen(&frame.removing, *kind))
                     .map(|kind| {
                         vec![Effect::RemoveCounters {
                             from: from.clone(),
-                            up_to,
+                            up_to: remaining,
                             chosen: Some(kind),
                         }]
                     })
                     .collect();
-                if modes.is_empty() {
-                    return None;
+                if !modes.is_empty() {
+                    // "Up to": stopping is always a legal choice, and it
+                    // removes the counters chosen so far.
+                    modes.push(vec![Effect::RemoveCounters {
+                        from: from.clone(),
+                        up_to: 0,
+                        chosen: None,
+                    }]);
+                    return Some(Decision::Modal {
+                        player: frame.controller,
+                        modes,
+                    });
                 }
-                // "Up to": stopping is always a legal choice.
-                modes.push(Vec::new());
-                Some(Decision::Modal {
-                    player: frame.controller,
-                    modes,
-                })
+                let removing = std::mem::take(&mut frame.removing);
+                let target = self.permanent_object(permanent_id)?;
+                let mut changes: Vec<(CounterKind, i32)> = Vec::new();
+                for kind in removing {
+                    match changes.iter_mut().find(|(seen, _)| *seen == kind) {
+                        Some((_, delta)) => *delta -= 1,
+                        None => changes.push((kind, -1)),
+                    }
+                }
+                if !changes.is_empty() {
+                    frame.batch = Some(
+                        self.event_batch(
+                            EventBinding::None,
+                            changes
+                                .into_iter()
+                                .map(|(kind, delta)| ProposedEvent::CounterChange {
+                                    provenance: crate::flow::proposed_event::CounterProvenance::new(
+                                        crate::flow::proposed_event::EventCause::Effect,
+                                    ),
+                                    target,
+                                    kind,
+                                    delta,
+                                    by: None,
+                                }),
+                        ),
+                    );
+                }
+                None
             }
             Effect::Destroy { what } => {
                 // One simultaneous destruction: leave-the-battlefield
@@ -1782,7 +1839,6 @@ impl Game {
                 // CR 725.1a: collect occurrences from earlier instructions
                 // before discarding them. Later triggers wait for cleanup.
                 self.collect_waiting_triggers();
-                self.state.pending_triggers_mut().clear();
                 self.capture_resolution(frame);
                 *frame = EffectFrame {
                     batch: Some(self.exile_stack()),

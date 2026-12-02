@@ -1313,9 +1313,14 @@ graveyard restores Monica Rambeau.
   more page counters on this artifact"): it is asked of its source, never of
   an event, whenever a player would receive priority and after each completed
   rules action, a resolution's included (each drawn card, each finished
-  batch, each mana ability). Choices that move cards together, such as a
-  named search's picks or a look-and-select's selections, move only when the
-  choosing ends. It matches like any trigger (granted abilities, wrappers,
+  batch, each mana ability's cost and its produced mana before a payment
+  spends it). Choices that act together, such as a named search's picks, a
+  look-and-select's selections, a discard's cards or the counters chosen by
+  "remove up to N counters", take effect only when the choosing ends. A
+  graveyard ability's zone of function is read through any wrapper around
+  it. An occurrence that keeps triggering and is removed for want of a
+  target each time is a mandatory loop and draws the game (CR 104.4b). It
+  matches like any trigger (granted abilities, wrappers,
   intervening if, additional occurrences) and doesn't trigger again while
   its occurrence from that source waits or is on the stack, where a
   resolving ability stays until it finishes (CR 608.2n); a copy of the

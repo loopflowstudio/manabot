@@ -228,8 +228,10 @@ fn theorist_loyalty_is_paid_before_resolution_and_shared_across_abilities() {
     };
     use managym::{
         agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_layout::permanent, observation_rows::InputRows,
+            observation::Observation,
+            observation_encoder::ObservationEncoderConfig,
+            observation_layout::permanent,
+            observation_rows::InputRows,
         },
         flow::turn::StepKind,
         state::{game_object::PlayerId, permanent::CounterKind},
@@ -666,7 +668,8 @@ fn proxy_protects_the_next_cast_and_plan_counts_only_noncreature_casts() {
     };
     use managym::{
         agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
+            observation::Observation,
+            observation_encoder::ObservationEncoderConfig,
             observation_rows::InputRows,
         },
         state::{
@@ -861,8 +864,10 @@ fn emblems_buff_only_their_controllers_creatures_after_the_walker_dies() {
     };
     use managym::{
         agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_layout::card, observation_rows::InputRows,
+            observation::Observation,
+            observation_encoder::ObservationEncoderConfig,
+            observation_layout::card,
+            observation_rows::InputRows,
         },
         cards::content_pack::default_content_pack,
         state::{

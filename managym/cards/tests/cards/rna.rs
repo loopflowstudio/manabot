@@ -191,8 +191,10 @@ fn retarget_projects_earlier_chosen_targets_before_final_commit() {
     };
     use managym::{
         agent::{
-            action::ActionType, observation::Observation,
-            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
+            action::ActionType,
+            observation::Observation,
+            observation_encoder::ObservationEncoderConfig,
+            observation_rows::InputRows,
         },
         state::{
             game_object::{PlayerId, Target},

@@ -619,6 +619,7 @@ impl Game {
                 [Effect::RemoveCounters {
                     chosen: Some(kind), ..
                 }] => Some(format!("Remove a {} counter", counter_description(*kind))),
+                [Effect::RemoveCounters { chosen: None, .. }] => Some("Decline".into()),
                 effects => Some(effects_description(effects)),
             },
             Some(_) => None,
