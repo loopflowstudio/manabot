@@ -12,9 +12,11 @@ executes, name the affected workload in the mechanism's note so the base
 comparison and `card-perf` [stress states](../../docs/development.md#stress-states)
 judge it; claim a speedup only when it is measured.
 
-**Keep mechanism notes through review.** Collapse a finished slice to one line
-with its commit, but leave `## Shared mechanisms` in `scratch/plan.md` whole
-until review and `card-perf` have used its notes and workloads.
+**Keep mechanism notes and stress shapes through review.** Collapse a
+finished slice to one line with its commit, but leave `## Shared mechanisms`
+and `## Stress shapes` in `scratch/plan.md` whole until review and `card-perf`
+have used them. A large-board shape noticed during implementation gets its
+`## Stress shapes` line before the slice ends.
 
 **Compose orthogonal, CR-faithful primitives.** Reshape cramped types before
 adding multi-axis variants, and model rules state directly. When a new card

@@ -51,27 +51,13 @@ MTG-485 comparative prior-art scope.
   card-specific work. Verified: `check_loopflow_workflows.py` passes;
   `lf help card-review` states the citation check once (concept-review section).
 
-- **Slice 4 — Card-only stress shapes survive until measured** — **next**.
-  Concept review at `08aedd5d5` (finding 1): a stress shape for existing
-  primitives (e.g. one Food resolving under many distinct life-gain listeners,
-  measured at trigger ordering; cf. `mixed-life-gain` in
-  `managym/examples/bench_states.rs`) lives only in its slice, so compacting a
-  card-only slice drops it before `card-perf` reads it. Only
-  `## Shared mechanisms` has a lifetime through measurement.
-  Fix (recommended answer to the review's question, headless and reversible;
-  passed over requiring a full mechanism note per stress case, which would make
-  authors research rules they reuse unchanged):
-  - `card-batch.md` step 4: record each large-board shape as one line under
-    `## Stress shapes` in `scratch/plan.md` (cards, decision reached, dimension
-    varied); a mechanism note's workload points at its line.
-  - `card-implement.md` ("Keep mechanism notes through review", performance
-    goal) and `realign.md` ("Keep the plan short"): keep `## Shared mechanisms`
-    and `## Stress shapes` whole until review and `card-perf` have used them;
-    a shape noticed during implementation gets its line before the slice ends.
-  - `card-perf.md` step 1: read shapes from `## Stress shapes` (recover a
-    missing one from the slice commit).
-  - Verify: `uv run --no-project --with pydantic python scripts/check_loopflow_workflows.py`;
-    `lf help card-perf` names the section.
+- **Slice 4 — Card-only stress shapes survive until measured** — **done**
+  (commit after `c572716f9`). card-batch step 4 writes one line per shape under
+  `## Stress shapes`; card-implement and realign keep it whole until review and
+  `card-perf` use it; card-perf step 1 reads it and recovers a missing line from
+  the slice commit. Review choice (headless, reversible): a one-line shape
+  record, not a mechanism note per stress case. Verified:
+  `check_loopflow_workflows.py` passes; `lf help card-perf` names the section.
 
 ## Card / engine / performance surfaces
 

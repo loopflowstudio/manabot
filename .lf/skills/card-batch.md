@@ -58,9 +58,13 @@ two spellings.
    and any native, Python, LLM-text or learning-token surfaces it changes.
    Preserve complete offers, replay and fork identity, viewer privacy and
    frozen input versions.
-   Name the large-board shapes that could make the new cards expensive (which
-   new cards, many copies or many distinct choices) so `card-perf` runs them as
-   [stress states](../../docs/development.md#stress-states).
+   Name the large-board shapes that could make the new cards expensive so
+   `card-perf` runs them as
+   [stress states](../../docs/development.md#stress-states): one line each
+   under a `## Stress shapes` section of `scratch/plan.md`, outside the slice
+   summaries (the cards, the decision or step it reaches, and the dimension
+   that grows: copies or distinct choices). A mechanism note's workload points
+   at its line.
    Identify cache ownership and the work that grows with board size. Include
    the [handoff checks](../../docs/development.md#card-batch-handoff-checks)
    in the final slice.
