@@ -9530,6 +9530,52 @@ fn suki_power_tracks_creature_count_and_attack_makes_a_token() {
     s.assert_life(1, 16);
 }
 
+/// Before a token created attacking enters, its defender is unchosen (CR
+/// 508.4); the pending creation still says it will attack. Two Doubling
+/// Seasons make the controller order replacements, so the sentence is shown.
+#[test]
+fn suki_pending_token_reads_attacking_before_its_defender_is_chosen() {
+    let mut s = five_color_setup(&["Suki, Kyoshi Warrior", "Doubling Season"]);
+    let suki = s.force_permanent_on_battlefield(0, "Suki, Kyoshi Warrior");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    clear_summoning_sickness(&mut s, suki);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, suki);
+    let mut lines = Vec::new();
+    for _ in 0..40 {
+        let context = s.game().decision_context(PlayerId(0));
+        lines.extend(
+            context
+                .into_iter()
+                .flat_map(|context| context.pending)
+                .filter(|line| line.starts_with("Pending: create")),
+        );
+        let settled = s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty();
+        if settled {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    assert_eq!(
+        lines.first().map(String::as_str),
+        Some("Pending: create 1 tapped Ally token attacking."),
+        "{lines:?}"
+    );
+    let allies = s.battlefield_permanents_named(0, "Ally Token");
+    assert_eq!(allies.len(), 4);
+    assert!(allies
+        .iter()
+        .all(|ally| permanent(&s, *ally).tapped && permanent(&s, *ally).attacking));
+}
+
 #[test]
 fn legend_rule_recognizes_existing_lowercase_supertypes() {
     let name = "Suki, Kyoshi Warrior";

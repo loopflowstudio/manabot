@@ -1104,6 +1104,12 @@ impl<'a> Projection<'a> {
                 } => {
                     self.field("create tokens", &(controller, count));
                     self.entry(entry);
+                    // CR 508.4: the defender is chosen as each token enters, so
+                    // before then only the creation binding says it will attack.
+                    let attacking = entry.attack_target.is_some()
+                        || (matches!(batch.binding, EventBinding::Created { attacking: true })
+                            && self.game.state.combat.is_some()
+                            && *controller == self.game.active_player());
                     match definition.as_ref() {
                         TokenSource::Registered(key) => {
                             let content = default_content_pack();
@@ -1120,7 +1126,8 @@ impl<'a> Projection<'a> {
                                     pending_tokens_description(
                                         *count,
                                         &content.token_noun(key),
-                                        entry
+                                        entry,
+                                        attacking,
                                     )
                                 )
                             });
@@ -2032,14 +2039,19 @@ pub(crate) fn project_decision(
 /// "create 2 tapped Rat tokens attacking with a +1/+1 counter on each": the
 /// resolved count and the entry terms replacements settled (CR 111.2, 508.4,
 /// 614.1c), so the sentence matches what will enter.
-fn pending_tokens_description(count: i32, noun: &str, entry: &ZoneEntry) -> String {
+fn pending_tokens_description(
+    count: i32,
+    noun: &str,
+    entry: &ZoneEntry,
+    attacking: bool,
+) -> String {
     let plural = count != 1;
     let mut text = format!(
         "create {count} {}{noun}{}",
         if entry.tapped { "tapped " } else { "" },
         if plural { "s" } else { "" },
     );
-    if entry.attack_target.is_some() {
+    if attacking {
         text.push_str(" attacking");
     }
     let counters: Vec<String> = entry
