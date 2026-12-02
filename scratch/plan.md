@@ -52,9 +52,9 @@ Settled earlier: run-level heuristic evidence, recipe-owned version, shared-matc
 4. **PR #697 copy** (Fix at publish) — describe the one-epoch `tla-v3` recipe, retained `tla-v2` comparison, pending direct score and full-run guards; link archived declaration `68810557954e` and capacity report `e699c4fc8`, plus the precision correction; template and synthetic report checks verify workflow only; attribute completed `l4_depth_stabilizers` figures to the Task brief (PR #691 shows the interim result).
 5. **Etude qualified learner-line selection** and **MTG-629 saved defaults** — Deferred.
 
-## Pass 8 (next, last planned implementation pass)
+## Pass 8 (`131d216b8`)
 
-Findings 1–3 above in one pass. Each changes the environment identity; record the new source digest and environment identity in the plan results and the ledger note on extending scored trials from their recorded revision. Checks: `tests/eval/test_tla_control.py`, `tests/training/test_tla_trophy_cohort.py`, `tests/test_package_boundaries.py`, Ruff, `uv run etude check experiments/tla_trial_template.py`. Teaches: whether the arena identity is complete enough that the next review raises nothing in-scope. After Pass 8, advance to publish unless a new correctness defect in branch code appears; further eval-identity hardening becomes a Task.
+Implemented findings 1–3: admit corpus bytes before pairing, hash scoring packages and native rules, record loaded engine fingerprints, and surface collisions with candidate heuristic tournaments. Publish next.
 
 ## Source of truth
 
@@ -138,6 +138,13 @@ Results at `b99dd6c46`:
 - 32 TLA comparison tests, 12 historical trophy declaration tests, and two package boundary tests passed. Ruff lint and format checks passed. The collision fixture keeps the first source's heuristic curve, names the omitted source, and retains both controls in equal-update and equal-time scheduling.
 - Editing vector, scoring or native rules bytes changes the environment and preserves the match key. The checkout and its extracted source archive give the same fingerprint. Fresh scoring uses source digest `78da89e9cf512526f699545a2ee695c71c96de5680ade258884778447e095151` and environment identity `175e83aed4b1666291b5001e6a0b168b218b166068e388a37baafa9ad3b357d0` with this catalog and corpus. Extend scored trials from their recorded revision.
 - The local one-update CPU smoke resolved 32 held-out matches. Etude completed all 32 matches in 106 seconds and rendered the report. Full acceptance suites are deferred to CI.
+
+Results at `131d216b8`:
+
+- 89 tests passed across the TLA evaluation, cohort, and package boundary files. One MLX-only test skipped. Ruff lint and format, `git diff --check`, and `etude check experiments/tla_trial_template.py` passed. Broader acceptance checks are deferred to CI.
+- Offline fixtures reject a reordered corpus at both input locations before resolving a deal. Restoring the exact bytes recovers the same matchup and Etude match key. The rendered heuristic chart names the archive displaced by the candidate's base and endpoint tournaments. Both control pins still appear in the equal-update and equal-time schedules.
+- Editing a Torch policy helper, native rules file or embedded setup changes the environment. Report edits keep it. The 537 scoring files hash identically in the checkout and extracted commit. Fresh source digest is `6783d69c249ba3ade7decfa929c51394a33685bf2ca8516ee06bef5b0bb64274`. Environment identity is `be9eb18e11a803ec386b36b65358e3568b4bb2ce702a2ba62a14840a372c8d8d` for this corpus and catalog. Extend scored trials from their recorded revision.
+- An Etude CPU worker played one real held-out pairing with the pinned standing teacher and `native-v4` in 28 seconds. The stored match held four replay blobs and the loaded engine fingerprints. The smoke used a temporary store and measured software behavior.
 
 ## Done when
 
