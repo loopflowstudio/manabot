@@ -765,7 +765,9 @@ Restrict to a set with `world::set_cards` /
 `managym.set_cards`, never with per-pack membership lists. Tests never qualify
 or gate a card. Jack Heart clarified on 2026-11-03 that known rules bugs must
 not block previously playable cards from play; track those defects as bug
-Tasks. Playable does not mean bug-free. A test about one card goes in
+Tasks. Test a Comprehensive Rules example with the catalog cards it names.
+Define a missing card alongside the test. If it needs a whole new keyword
+mechanic, record that mechanic against the example in the ledger. A test about one card goes in
 `managym/cards/tests/cards/<set>.rs`, the set file of that card; engine rules
 stay in `managym/tests/rules/`, and shared scenario helpers live in
 `managym/tests/support/`. Keep decklists separate from behavior. Constructed

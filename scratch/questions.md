@@ -224,3 +224,6 @@ Reversible defaults taken headless (2026-12-01). Items 1–6 refer to choices in
 - The sync through `0a3dd1f95` keeps the MTG-589 coverage report and links
   MTG-588's second QA results by revision, as its test counts describe the
   parent branch.
+- The sync onto main at `b593967e8` keeps MTG-589's plan, report, review,
+  and tour. The inherited MTG-588 QA and ship-review artifacts are available
+  by revision in the report.

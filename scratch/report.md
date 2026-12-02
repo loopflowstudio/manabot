@@ -4,7 +4,7 @@ MTG-588's first runs, consumer checks, compression checks, publication checks
 and follow-on grouping are recorded at `7873b46a9:scratch/report.md` (PR #684).
 The publication checks cover the Linux `Game` size fix, Academy fixture
 refresh, and paired Engine Budget timing result for MTG-588. Its QA run used
-MTG-588's ledger statuses. [MTG-588 QA](qa.page.html)
+MTG-588's ledger statuses. The QA page is at `7873b46a9:scratch/qa.page.html`.
 
 MTG-588's second QA and publication checks are recorded at
 `0a3dd1f95:scratch/report.md`. They include the root library inspection
