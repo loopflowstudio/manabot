@@ -111,24 +111,29 @@ def measure(
     )
     export_elapsed = perf_counter() - started
     boards = result["boards"]
-    assert boards.batch_size - len(result["board_ids"]) in (0, 1)
+    headers = result["group_header"]
+    stored_boards = max(headers["board"], default=-1) + 1
+    assert boards.batch_size == stored_boards + 1
     finished = env.is_game_over()
     assert result["game_over"] == finished
     assert result["won"] == (env.winner_index() == 0)
-    headers = result["group_header"]
-    assert not (finished and headers) or result["tail_closed"]
-    assert all(header[6] == 0 for header in headers if header[0] == 2)
+    assert not (finished and headers["kind"]) or result["tail_closed"]
+    assert all(
+        choice == 0
+        for kind, choice in zip(headers["kind"], headers["choice"], strict=True)
+        if kind == 2
+    )
     size = sum(
         len(offsets) + len(values) for _, offsets, values in boards.tables().values()
     )
-    groups = Counter(header[0] for header in headers)
+    groups = Counter(headers["kind"])
     offsets = result["role_offsets"]
     assert all(row[0] > 0 for row in result["group_roles"])
     return {
         "steps": len(actions),
         "finished": int(finished),
         "facts": result["cursor"],
-        "stored_boards": result["board_ids"][-1] + 1,
+        "stored_boards": stored_boards,
         "exported_boards": boards.batch_size,
         "groups": sum(groups.values()),
         **{name: groups[kind] for kind, name in enumerate(GROUPS, 1)},

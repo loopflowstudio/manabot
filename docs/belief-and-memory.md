@@ -133,14 +133,14 @@ to the correct turn.
    with capture enabled.
 
    The internal scalar reader `_public_groups(env, layout, viewer, since=0)`
-   takes a fact cursor and returns viewer-relative groups and packed v11
-   board rows. Each group supplies its inclusive fact range and a slice-local
-   commit board index. The last board row is always the current position.
-   That row reuses the latest checkpoint ID on an exact match and has no
-   journal ID otherwise. `tail_closed` applies to the last group in the
-   slice. Re-read from the first fact of an open group to include its
-   earlier passes. `game_over` and `won` describe the current position
-   for the requested seat.
+   reads viewer-relative groups from a fact cursor and packs the slice's
+   commit boards followed by the current board into v11 rows. The named
+   `group_header` columns include the inclusive range `first_fact` through
+   `last_fact` and the slice-local `board` index, with `role_offsets`
+   indexing the ragged `group_roles` rows. To extend an open tail
+   (`tail_closed=False`), re-read from its `first_fact` to include its
+   earlier passes. `game_over` and `won` describe the current position for
+   the requested seat.
 2. **Offline hand prediction.** Compare no history, the current delta and
    full-history compression on strong self-play. Measure overall prediction
    loss and the tactical slices where the estimate could change a play,

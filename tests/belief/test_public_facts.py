@@ -18,10 +18,9 @@ def test_public_facts_export_rebases_the_committed_land_and_pass() -> None:
     layout = managym.ObservationLayout()
     initial = native._public_groups(env, layout, 0)
     assert initial["boards"].batch_size == 1
-    assert initial["board_ids"] == [0]
-    assert initial["since"] == initial["cursor"] == 0
+    assert initial["cursor"] == 0
     assert initial["game_over"] is initial["won"] is False
-    assert initial["group_header"] == []
+    assert all(len(column) == 0 for column in initial["group_header"].values())
     assert initial["tail_closed"] is False
 
     def choose(action_type: managym.ActionEnum) -> managym.Observation:
@@ -47,34 +46,47 @@ def test_public_facts_export_rebases_the_committed_land_and_pass() -> None:
     first = native._public_groups(env, layout, 0, since=before)
     second = native._public_groups(env, layout, 1, since=before)
     assert first["cursor"] == second["cursor"] == before + 2
-    assert first["since"] == second["since"] == before
-    assert first["group_positions"] == second["group_positions"]
-    assert first["group_header"][0][1] == 0
-    assert second["group_header"][0][1] == 1
-    assert first["passes"] == [(first["passes"][0][0], 0)]
-    assert second["passes"] == [(first["passes"][0][0], 1)]
-    assert len(first["group_header"]) == len(second["group_header"]) == 1
-    assert first["group_header"][0][2] == 1
-    assert second["group_header"][0][2] == 2
+    header = first["group_header"]
+    pass_step = first["passes"][0][0]
+    assert header == {
+        "kind": [1],
+        "actor": [0],
+        "passers": [1],
+        "first_step": [pass_step],
+        "last_step": [pass_step],
+        "turn": [obs.turn.turn_number],
+        "choice": [0],
+        "amount": [0],
+        "amount2": [0],
+        "definition": [0],
+        "first_fact": [before],
+        "last_fact": [before + 1],
+        "board": [0],
+    }
+    assert second["group_header"] == {**header, "actor": [1], "passers": [2]}
+    assert first["passes"] == [(pass_step, 0)]
+    assert second["passes"] == [(pass_step, 1)]
     assert first["tail_closed"] is second["tail_closed"] is False
     assert first["role_offsets"] == second["role_offsets"] == [0, 1]
     assert first["group_roles"][0][0] > 0
     assert second["group_roles"][0][0] > first["group_roles"][0][0]
-    first_fact, last_fact, board = first["group_positions"][0]
-    assert first_fact == before
-    assert last_fact == first["cursor"] - 1
-    assert first["lands_played"][board] == 1
-    assert first["boards"].batch_size == len(first["board_ids"])
+    assert first["lands_played"] == [1, 1]
+    assert first["boards"].batch_size == 2
     assert first["boards"].tables()["decklists"][2] == b""
     assert not hasattr(managym, "_public_groups")
     assert not hasattr(managym, "_enable_public_facts")
 
+    end = native._public_groups(env, layout, 0, since=first["cursor"])
+    assert end["cursor"] == first["cursor"]
+    assert all(len(column) == 0 for column in end["group_header"].values())
+    assert end["boards"].batch_size == 1
+
     for _ in range(8):
         obs = choose(managym.ActionEnum.PRIORITY_PASS_PRIORITY)
         extended = native._public_groups(env, layout, 0, since=before)
-        if len(extended["group_header"]) > 1:
+        if len(extended["group_header"]["kind"]) > 1:
             break
-    assert extended["group_header"][0][2] == 3
-    assert len(extended["group_header"]) > 1
-    assert extended["passes"][:2] == [(first["passes"][0][0], seat) for seat in (0, 1)]
-    assert extended["group_positions"][0][0] == first_fact
+    assert extended["group_header"]["passers"][0] == 3
+    assert len(extended["group_header"]["kind"]) > 1
+    assert extended["passes"][:2] == [(pass_step, seat) for seat in (0, 1)]
+    assert extended["group_header"]["first_fact"][0] == before

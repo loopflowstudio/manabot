@@ -468,23 +468,20 @@ fn _public_groups<'py>(
     layout: Py<ObservationLayout>,
     viewer: usize,
     since: u32,
-) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+) -> PyResult<Bound<'py, PyDict>> {
     let env = env
         .inner
         .lock()
         .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
     let config = config(&layout.borrow(py), "error")?;
     let PublicGroupSlice {
-        since,
         cursor,
-        board_ids,
         boards,
         lands_played,
         game_over,
         won,
         tail_closed,
         group_header,
-        group_positions,
         role_offsets,
         group_roles,
         pass_offsets,
@@ -505,35 +502,27 @@ fn _public_groups<'py>(
         })?;
     drop(env);
 
-    let result = pyo3::types::PyDict::new_bound(py);
-    result.set_item("since", since)?;
+    let columns = PyDict::new_bound(py);
+    macro_rules! export_columns {
+        ($($field:ident),+ $(,)?) => {
+            $(columns.set_item(
+                stringify!($field),
+                group_header.iter().map(|header| header.$field).collect::<Vec<_>>(),
+            )?;)+
+        };
+    }
+    export_columns!(
+        kind, actor, passers, first_step, last_step, turn, choice, amount, amount2, definition,
+        first_fact, last_fact, board,
+    );
+
+    let result = PyDict::new_bound(py);
     result.set_item("cursor", cursor)?;
     result.set_item("game_over", game_over)?;
     result.set_item("won", won)?;
     result.set_item("tail_closed", tail_closed)?;
-    result.set_item("board_ids", board_ids)?;
     result.set_item("lands_played", lands_played)?;
-    result.set_item(
-        "group_header",
-        group_header
-            .into_iter()
-            .map(|header| {
-                (
-                    header.kind,
-                    header.actor,
-                    header.passers,
-                    header.first_step,
-                    header.last_step,
-                    header.turn,
-                    header.choice,
-                    header.amount,
-                    header.amount2,
-                    header.definition,
-                )
-            })
-            .collect::<Vec<_>>(),
-    )?;
-    result.set_item("group_positions", group_positions)?;
+    result.set_item("group_header", columns)?;
     result.set_item("role_offsets", role_offsets)?;
     result.set_item("group_roles", group_roles)?;
     result.set_item("pass_offsets", pass_offsets)?;

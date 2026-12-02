@@ -284,7 +284,8 @@ impl Game {
 
     /// Transactions preserve diagnostic sinks; search clones deliberately omit them.
     pub(crate) fn rollback_snapshot(&self) -> Self {
-        let mut snapshot = self.fork_with_public_facts();
+        let mut snapshot = self.clone();
+        snapshot.public_facts = self.public_facts.clone();
         snapshot.decision_memory_enabled = self.decision_memory_enabled;
         snapshot.card_capture = self.card_capture.clone();
         snapshot.committed_choices = self.committed_choices.clone();

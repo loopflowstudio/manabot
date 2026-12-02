@@ -1,9 +1,7 @@
 use super::groups::{
-    group_facts, PublicGroup, PublicGroupError, PublicGroupHeader, PublicGroupKind,
-    PublicGroupSlice,
+    group_facts, PublicGroup, PublicGroupHeader, PublicGroupKind, PublicGroupSlice,
 };
 use super::*;
-use crate::agent::observation_encoder::ObservationEncodeError;
 use crate::{
     agent::action::{Action, ActionSpaceKind},
     state::{
@@ -63,17 +61,13 @@ fn pass(game: &mut Game) {
     choose(game, |action| matches!(action, Action::PassPriority { .. }));
 }
 
-fn board_at(log: &PublicFactLog, id: u32) -> &PublicBoard {
-    log.boards_since(id).next().unwrap()
-}
-
 fn full_slice(game: &Game, viewer: PlayerId) -> PublicGroupSlice {
     game.public_groups(0, viewer, Default::default()).unwrap()
 }
 
 fn stream(game: &Game) -> (&PublicFactLog, Vec<PublicGroup<'_>>) {
     let log = game.public_facts.as_deref().unwrap();
-    (log, group_facts(log.facts_since(0)))
+    (log, group_facts(&log.facts))
 }
 
 #[test]
@@ -120,7 +114,7 @@ fn public_facts_trigger_groups_follow_committed_order() {
                 return None;
             }
             assert_eq!(fact.actor, player);
-            let stack = &board_at(log, fact.board).observation.stack_objects;
+            let stack = &log.boards[fact.board].observation.stack_objects;
             assert_eq!(stack[0].stack_object_id, fact.roles[0].object.0 as i32);
             Some((stack.len(), stack[0].source_permanent_id.unwrap()))
         })
@@ -162,7 +156,7 @@ fn public_facts_off_board_activation_uses_only_a_visible_source() {
             full_slice(&game, player).group_header[0].kind,
             PublicGroupKind::Stack as i32
         );
-        let stack = &board_at(log, group.fact.board).observation.stack_objects[0];
+        let stack = &log.boards[group.fact.board].observation.stack_objects[0];
         assert_eq!(
             stack.source_card_registry_key,
             if discard_source { printing } else { -1 }
@@ -185,7 +179,7 @@ fn public_facts_land_entry_choice_commits_on_the_final_board() {
     });
     assert!(stream(&root).1.is_empty());
     let boards = [0, 1].map(|index| {
-        let mut game = root.fork_with_public_facts();
+        let mut game = root.rollback_snapshot();
         choose(
             &mut game,
             |action| matches!(action, Action::ChooseMode { mode, .. } if *mode == index),
@@ -196,7 +190,7 @@ fn public_facts_land_entry_choice_commits_on_the_final_board() {
         };
         let slice = full_slice(&game, player);
         assert_eq!(slice.group_header[0].kind, PublicGroupKind::PlayLand as i32);
-        let board = board_at(log, group.fact.board);
+        let board = &log.boards[group.fact.board];
         assert_eq!(board.lands_played, 1);
         let subject = group.fact.roles[0].object.0 as i32;
         let row = board
@@ -254,26 +248,25 @@ fn public_facts_departure_expires_effects_before_the_board_cut() {
         EffectDuration::EndOfTurn,
     );
     game.enable_public_facts();
-    game.move_object(source, ZoneType::Graveyard);
-
-    let (log, groups) = stream(&game);
-    assert!(groups.is_empty());
-    assert_eq!(log.boards.len, 1);
-    assert_eq!(log.cursor(), 0);
     assert_eq!(
-        board_at(log, 0)
-            .observation
+        full_slice(&game, player).boards[0]
             .shared_effects
             .as_ref()
             .unwrap()
             .len(),
         3
     );
+    game.move_object(source, ZoneType::Graveyard);
+
+    let (log, groups) = stream(&game);
+    assert!(groups.is_empty());
+    assert!(log.boards.is_empty());
+    assert_eq!(log.cursor(), 0);
     game.tick().unwrap();
     pass(&mut game);
     let (log, groups) = stream(&game);
     let next = groups.last().unwrap().fact.board;
-    let after = board_at(log, next);
+    let after = &log.boards[next];
     let remaining = after.observation.shared_effects.as_ref().unwrap();
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].members[0].order, 0);
@@ -331,7 +324,7 @@ fn public_facts_passes_ignore_hidden_legality_and_dispatch() {
             // The active player gets priority at beginning of combat and
             // R has emptied. Compare exactly the first exchange and its board.
             let log = game.public_facts.unwrap();
-            let facts: Vec<_> = log.facts_since(0).take(2).cloned().collect();
+            let facts: Vec<_> = log.facts.iter().take(2).cloned().collect();
             assert_eq!(
                 facts
                     .iter()
@@ -340,7 +333,7 @@ fn public_facts_passes_ignore_hidden_legality_and_dispatch() {
                 [active, opponent].map(|actor| (PublicFactKind::Passed, actor, StepKind::Main)),
             );
             assert_eq!(facts[0].board, facts[1].board);
-            samples.push((facts, board_at(&log, 0).clone()));
+            samples.push((facts, Arc::clone(&log.boards[0])));
         }
     }
     assert!(samples.iter().all(|sample| *sample == samples[0]));
@@ -430,18 +423,24 @@ fn public_facts_pass_groups_cross_steps_and_preserve_cursors() {
         ]
     );
     assert_eq!(
-        log.facts_since(cut).map(|fact| fact.id).collect::<Vec<_>>(),
+        log.facts[cut as usize..]
+            .iter()
+            .map(|fact| fact.id)
+            .collect::<Vec<_>>(),
         [1, 2]
     );
     assert!(
-        matches!(&group_facts(log.facts_since(cut))[..], [group] if group.fact.id == 1 && group.passes.len() == 2)
+        matches!(&group_facts(&log.facts[cut as usize..])[..], [group] if group.fact.id == 1 && group.passes.len() == 2)
     );
     let suffix = game.public_groups(cut, other, Default::default()).unwrap();
     assert_eq!(suffix.group_header[0].kind, PublicGroupKind::PassRun as i32);
     assert_eq!(suffix.group_header[0].passers, 3);
-    assert_eq!(suffix.since, cut);
     assert_eq!(suffix.cursor, 3);
-    assert_eq!(suffix.group_positions, [(cut, 2, 0)]);
+    let header = suffix.group_header[0];
+    assert_eq!(
+        (header.first_fact, header.last_fact, header.board),
+        (cut, 2, 0)
+    );
     assert_eq!(
         suffix.passes,
         [
@@ -450,7 +449,7 @@ fn public_facts_pass_groups_cross_steps_and_preserve_cursors() {
         ]
     );
     assert!(game.clone().public_facts.is_none());
-    let mut fork = game.fork_with_public_facts();
+    let mut fork = game.rollback_snapshot();
     pass(&mut fork);
     assert!(fork.public_facts.as_ref().unwrap().cursor() > 3);
     assert_eq!(log.cursor(), 3);
@@ -466,7 +465,6 @@ fn public_facts_empty_slice_has_a_board_and_passes_split_on_public_changes() {
     let player = game.active_player();
     game.enable_public_facts();
     let slice = full_slice(&game, player);
-    assert_eq!(slice.board_ids, [0]);
     assert_eq!(slice.boards.len(), 1);
     assert!(slice.group_header.is_empty());
 
@@ -494,16 +492,20 @@ fn public_facts_empty_slice_has_a_board_and_passes_split_on_public_changes() {
     let suffix = game
         .public_groups(second_pass, player, Default::default())
         .unwrap();
-    assert_eq!(suffix.board_ids, [1, 2]);
+    assert_eq!(suffix.boards, slice.boards[1..]);
     assert_eq!(
-        suffix.group_positions,
+        suffix
+            .group_header
+            .iter()
+            .map(|header| (header.first_fact, header.last_fact, header.board))
+            .collect::<Vec<_>>(),
         [(second_pass, second_pass, 0), (third_pass, third_pass, 1)]
     );
     let end = game
         .public_groups(log.cursor(), player, Default::default())
         .unwrap();
-    assert_eq!(end.board_ids, [groups.last().unwrap().fact.board]);
     assert!(end.group_header.is_empty());
+    assert_eq!(end.boards, slice.boards[3..]);
 }
 
 #[test]
@@ -518,10 +520,10 @@ fn public_facts_turn_change_closes_the_tail_without_appending_a_fact() {
     game.state.turn.turn_number += 1;
     let next = full_slice(&game, player);
     assert!(next.tail_closed);
-    assert_eq!(next.group_positions, previous.group_positions);
+    assert_eq!(next.group_header, previous.group_header);
     assert_eq!(next.cursor, previous.cursor);
-    assert_eq!(next.board_ids, previous.board_ids);
-    assert_eq!(next.boards.len(), previous.boards.len() + 1);
+    assert_eq!(next.boards.len(), previous.boards.len());
+    assert_eq!(next.boards[0], previous.boards[0]);
     assert_eq!(
         next.boards.last().unwrap().turn.turn_number,
         previous.group_header[0].turn + 1
@@ -529,26 +531,61 @@ fn public_facts_turn_change_closes_the_tail_without_appending_a_fact() {
 }
 
 #[test]
-fn public_facts_keeps_all_roles_when_the_packed_limit_is_exceeded() {
+fn public_facts_exports_all_roles_for_a_wide_declaration() {
+    use super::groups::PublicGroupError;
+    use crate::agent::{
+        observation_encoder::ObservationEncodeError, observation_limits::ObservationLimits,
+    };
+
     let mut game = ready_game(false, DecklistMode::Closed);
     let player = game.active_player();
-    let subject = game.state.players[player.0].id;
+    let attackers = 17;
+    for _ in 0..attackers {
+        game.create_token("token.goblin_1_1_r", player).unwrap();
+    }
+    game.mark_permanents_not_summoning_sick(player);
+    game.scenario_refresh_priority().unwrap();
     game.enable_public_facts();
-    game.record_public_commit(
-        player,
-        PublicFactKind::AttackersDeclared,
-        (0..33)
-            .map(|ordinal| RoleBinding::new(subject, PublicRole::Target, ordinal))
-            .collect(),
-    );
-    let log = game.public_facts.as_ref().unwrap();
-    assert_eq!(group_facts(log.facts_since(0))[0].fact.roles.len(), 33);
+    for _ in 0..4 {
+        pass(&mut game);
+    }
+    for _ in 0..attackers {
+        choose(&mut game, |action| {
+            matches!(
+                action,
+                Action::DeclareAttacker {
+                    attack: Some(_),
+                    ..
+                }
+            )
+        });
+    }
+    let slice = packed_groups(&game, player);
+    let declaration = slice
+        .headers
+        .iter()
+        .position(|header| header.kind == PublicGroupKind::DeclareAttackers as i32)
+        .unwrap();
+    let roles = &slice.roles[slice.offsets[declaration]..slice.offsets[declaration + 1]];
+    assert_eq!(roles.len(), 2 * attackers);
+    for (ordinal, pair) in roles.chunks_exact(2).enumerate() {
+        assert!(pair[0].0 > 2);
+        assert_eq!(
+            (pair[0].1, pair[0].2),
+            (PublicRole::Attacker as i32, ordinal as u32)
+        );
+        assert_eq!(pair[1], (2, PublicRole::Target as i32, ordinal as u32));
+    }
+
+    let limits = ObservationLimits {
+        cards_per_player: i32::MAX as usize,
+        ..Default::default()
+    };
     assert!(matches!(
-        game.public_groups(0, player, Default::default()),
+        game.public_groups(0, player, limits),
         Err(PublicGroupError::Encode(ObservationEncodeError::Capacity {
-            field: "group_roles",
-            capacity: 32,
-            actual: 33,
+            field: "object coordinates",
+            ..
         }))
     ));
 }
@@ -601,7 +638,7 @@ fn public_facts_cast_board_has_spell_and_target_before_resolution() {
             .collect::<Vec<_>>(),
         [PublicRole::Subject, PublicRole::Target, PublicRole::Paid]
     );
-    let board = &board_at(log, group.fact.board).observation;
+    let board = &log.boards[group.fact.board].observation;
     let spell = &board.stack_objects[0];
     assert_eq!(
         spell.spell.as_ref().unwrap().characteristics.name,
@@ -640,17 +677,17 @@ fn public_facts_now_shows_the_resolved_permanent() {
         matches!(action, Action::CastSpell { .. })
     });
     let announced = full_slice(&game, player);
-    assert_eq!(announced.boards.len(), announced.board_ids.len());
-    assert_eq!(announced.boards.len() - 1, announced.group_positions[0].2);
-    let announced_ids = announced.board_ids;
+    assert_eq!(announced.group_header[0].board, 0);
+    assert_eq!(announced.boards.len(), 2);
+    assert_eq!(announced.boards[0], announced.boards[1]);
 
     pass(&mut game);
     pass(&mut game);
     let resolved = full_slice(&game, player);
     assert!(!resolved.game_over);
-    assert_eq!(resolved.board_ids, announced_ids);
-    assert_eq!(resolved.boards.len(), resolved.board_ids.len() + 1);
-    let committed = &resolved.boards[resolved.group_positions[0].2];
+    assert_eq!(resolved.boards.len(), announced.boards.len());
+    let committed = &resolved.boards[resolved.group_header[0].board];
+    assert_eq!(*committed, announced.boards[0]);
     let now = resolved.boards.last().unwrap();
     assert_eq!(committed.stack_objects.len(), 1);
     assert_eq!(committed.agent_permanents.len(), 3);
@@ -662,7 +699,6 @@ fn public_facts_now_shows_the_resolved_permanent() {
         .unwrap();
     assert!(empty.group_header.is_empty());
     assert!(!empty.tail_closed);
-    assert!(empty.board_ids.is_empty());
     assert_eq!(empty.boards.as_slice(), std::slice::from_ref(now));
     assert_eq!(
         empty.lands_played,
@@ -684,7 +720,7 @@ fn public_facts_now_reports_the_winner_and_closes_lethal_combat() {
     pass(&mut game);
     pass(&mut game);
     let combat = full_slice(&game, attacker);
-    assert_eq!(combat.boards.len(), combat.board_ids.len() + 1);
+    assert_eq!(combat.boards.len(), 2);
     assert_eq!(
         combat.boards.last().unwrap().turn.step,
         StepKind::BeginningOfCombat
@@ -707,15 +743,14 @@ fn public_facts_now_reports_the_winner_and_closes_lethal_combat() {
     let live = full_slice(&game, attacker);
     assert!(!live.tail_closed);
 
-    let mut fork = game.fork_with_public_facts();
+    let mut fork = game.rollback_snapshot();
     pass(&mut fork);
     for viewer in [attacker, defender] {
         let finished = full_slice(&fork, viewer);
         assert!(finished.game_over);
         assert_eq!(finished.won, viewer == attacker);
         assert!(finished.tail_closed);
-        assert_eq!(finished.board_ids, live.board_ids);
-        assert_eq!(finished.boards.len(), finished.board_ids.len() + 1);
+        assert_eq!(finished.boards.len(), live.boards.len());
         let now = finished.boards.last().unwrap();
         let loser = if viewer == attacker {
             &now.opponent
@@ -789,7 +824,8 @@ fn shared_roots(findable: bool) -> (Vec<PublicFact>, PackedGroups) {
     }
     let log = game.public_facts.as_ref().unwrap();
     assert_eq!(
-        log.facts_since(0)
+        log.facts
+            .iter()
             .filter(|f| matches!(
                 f.kind,
                 PublicFactKind::Choice {
@@ -800,10 +836,7 @@ fn shared_roots(findable: bool) -> (Vec<PublicFact>, PackedGroups) {
             .count(),
         1,
     );
-    (
-        log.facts_since(0).cloned().collect(),
-        packed_groups(&game, player),
-    )
+    (log.facts.clone(), packed_groups(&game, player))
 }
 
 #[test]
@@ -813,7 +846,6 @@ fn public_facts_search_with_no_offer_and_decline_emit_the_same_stream() {
 #[derive(Debug, PartialEq, Eq)]
 struct PackedGroups {
     headers: Vec<PublicGroupHeader>,
-    positions: Vec<(u32, u32, usize)>,
     passes: Vec<(i32, usize)>,
     pass_offsets: Vec<usize>,
     roles: Vec<(i32, i32, u32)>,
@@ -839,7 +871,6 @@ fn packed_groups(game: &Game, viewer: PlayerId) -> PackedGroups {
     }
     PackedGroups {
         headers: slice.group_header,
-        positions: slice.group_positions,
         passes: slice.passes,
         pass_offsets: slice.pass_offsets,
         roles: slice.group_roles,
@@ -885,14 +916,15 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
     root.scenario_refresh_priority().unwrap();
     root.enable_public_facts();
 
-    let mut automatic = root.fork_with_public_facts();
+    let mut automatic = root.rollback_snapshot();
     automatic.mana_payment[player.0] = ManaPayment::Auto;
     announce_bolt(&mut automatic, opponent);
     let automatic_log = automatic.public_facts.as_ref().unwrap();
     let header = full_slice(&automatic, opponent).group_header[0];
     assert_eq!((header.amount, header.amount2), (1, 0));
     let automatic_cast = automatic_log
-        .facts_since(0)
+        .facts
+        .iter()
         .find(|fact| matches!(fact.kind, PublicFactKind::Stack { .. }))
         .unwrap();
     let paid = automatic_cast
@@ -909,7 +941,7 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
     };
     let source = offered_tap(&automatic, paid);
 
-    let mut manual = root.fork_with_public_facts();
+    let mut manual = root.rollback_snapshot();
     announce_bolt(&mut manual, opponent);
     assert_eq!(manual.public_facts.as_ref().unwrap().cursor(), 0);
     let rolled_back = manual.rollback_snapshot();
@@ -932,7 +964,7 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
         packed_groups(&different, opponent).roles
     );
 
-    let mut different_target = root.fork_with_public_facts();
+    let mut different_target = root.rollback_snapshot();
     announce_bolt(&mut different_target, player);
     choose(
         &mut different_target,
@@ -944,7 +976,7 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
     );
 
     // Mana floated before the announcement still pays for the spell.
-    let mut floated = root.fork_with_public_facts();
+    let mut floated = root.rollback_snapshot();
     choose(
         &mut floated,
         |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == source),
@@ -957,7 +989,8 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
     }
     let log = floated.public_facts.as_ref().unwrap();
     let cast = log
-        .facts_since(0)
+        .facts
+        .iter()
         .find(|fact| matches!(fact.kind, PublicFactKind::Stack { .. }))
         .unwrap();
     assert_eq!(
@@ -988,7 +1021,7 @@ fn public_facts_rollback_after_a_payment_tap_restores_board_and_journal() {
     game.mana_floats[player.0] = ManaFloats::All;
     game.scenario_refresh_priority().unwrap();
     game.enable_public_facts();
-    let untouched = game.fork_with_public_facts();
+    let untouched = game.rollback_snapshot();
     let snapshot = game.rollback_snapshot();
     choose(&mut game, |action| {
         matches!(action, Action::CastSpell { .. })
@@ -1009,7 +1042,7 @@ fn public_facts_rollback_after_a_payment_tap_restores_board_and_journal() {
     );
     assert!(game.state.permanents[permanent].as_ref().unwrap().tapped);
     assert_eq!(game.public_facts.as_ref().unwrap().cursor(), 0);
-    assert_eq!(game.public_facts.as_ref().unwrap().boards.len, 1);
+    assert!(game.public_facts.as_ref().unwrap().boards.is_empty());
 
     let mut restored = snapshot;
     let mut untouched = untouched;
@@ -1019,8 +1052,9 @@ fn public_facts_rollback_after_a_payment_tap_restores_board_and_journal() {
     }
     assert!(stream(&restored)
         .0
-        .facts_since(0)
-        .eq(stream(&untouched).0.facts_since(0)));
+        .facts
+        .iter()
+        .eq(stream(&untouched).0.facts.iter()));
     assert_eq!(
         packed_groups(&restored, player),
         packed_groups(&untouched, player)
@@ -1151,7 +1185,7 @@ fn public_facts_priority_mana_is_visible_on_the_next_pass() {
         |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == treasure),
     );
     for mode in [1, 3] {
-        let mut branch = game.fork_with_public_facts();
+        let mut branch = game.rollback_snapshot();
         choose(
             &mut branch,
             |action| matches!(action, Action::ChooseMode { mode: selected, .. } if *selected == mode),
@@ -1161,7 +1195,7 @@ fn public_facts_priority_mana_is_visible_on_the_next_pass() {
         pass(&mut branch);
         let slice = full_slice(&branch, player);
         assert_eq!(slice.group_header[0].kind, PublicGroupKind::PassRun as i32);
-        let board = &slice.boards[slice.group_positions[0].2];
+        let board = &slice.boards[slice.group_header[0].board];
         let mut mana = [0; 6];
         mana[mode] = 1;
         assert_eq!(board.agent.mana, mana);
@@ -1205,7 +1239,7 @@ fn public_facts_blocker_bindings_change_with_assignments() {
         pass(&mut root);
     }
 
-    let mut swapped = root.fork_with_public_facts();
+    let mut swapped = root.rollback_snapshot();
     for (game, pairs) in [
         (&mut root, [(c, a), (d, b)]),
         (&mut swapped, [(c, b), (d, a)]),
@@ -1219,11 +1253,11 @@ fn public_facts_blocker_bindings_change_with_assignments() {
     }
     let swaps = [&root, &swapped].map(|game| {
         let log = game.public_facts.as_ref().unwrap();
-        let group = group_facts(log.facts_since(0))
+        let group = group_facts(&log.facts)
             .into_iter()
             .find(|group| matches!(group.fact.kind, PublicFactKind::BlockersDeclared { .. }))
             .unwrap();
-        let board = &board_at(log, group.fact.board).observation;
+        let board = &log.boards[group.fact.board].observation;
         assert_eq!(
             board
                 .agent_permanents
@@ -1253,7 +1287,7 @@ fn public_facts_private_scry_order_is_invariant() {
     let viewer = root.non_active_player();
     root.enable_public_facts();
     let pair = [false, true].map(|reverse| {
-        let mut game = root.fork_with_public_facts();
+        let mut game = root.rollback_snapshot();
         let mut frame = EffectFrame::new(player, vec![Effect::Scry { count: 2 }]);
         frame.completion = FrameCompletion::Continue;
         game.run_frame(frame);
@@ -1265,7 +1299,7 @@ fn public_facts_private_scry_order_is_invariant() {
             game.execute_action(&action).unwrap();
         }
         let log = game.public_facts.as_ref().unwrap();
-        let facts: Vec<_> = log.facts_since(0).cloned().collect();
+        let facts: Vec<_> = log.facts.clone();
         assert!(matches!(
             facts.as_slice(),
             [PublicFact {
@@ -1282,7 +1316,7 @@ fn public_facts_private_scry_order_is_invariant() {
     });
     assert_eq!(pair[0], pair[1]);
 
-    let mut branch = root.fork_with_public_facts();
+    let mut branch = root.rollback_snapshot();
     branch.run_frame(EffectFrame::new(player, vec![Effect::Scry { count: 2 }]));
     for to_bottom in [true, false] {
         branch.publish_action_space(branch.suspended_decision_action_space().unwrap());
@@ -1319,7 +1353,7 @@ fn public_facts_surveil_commits_counts_and_the_public_graveyard() {
         (header.choice, header.amount, header.amount2),
         (PublicChoice::Surveilled as u32, 2, 1),
     );
-    let board = &slice.boards[slice.group_positions[0].2];
+    let board = &slice.boards[slice.group_header[0].board];
     assert!(board
         .agent_cards
         .iter()
@@ -1347,14 +1381,14 @@ fn public_facts_mulligan_bottoming_keeps_only_the_public_count() {
     });
     let pair =
         ["Mountain", "Gray Ogre"].map(|name| {
-            let mut branch = game.fork_with_public_facts();
+            let mut branch = game.rollback_snapshot();
             let space = branch.action_space().unwrap();
             let index = space.actions.iter().position(|action| matches!(
             action, Action::SelectCard { object, .. } if branch.state[*object].name == name
         )).unwrap();
             branch.step(index).unwrap();
             let log = branch.public_facts.as_ref().unwrap();
-            let facts = log.facts_since(0).cloned().collect::<Vec<_>>();
+            let facts = log.facts.clone();
             assert!(matches!(
                 facts.as_slice(),
                 [
@@ -1389,7 +1423,7 @@ fn public_facts_face_down_permanent_keeps_only_the_public_face() {
     }
     game.enable_public_facts();
     let pair = ["Gray Ogre", "Hill Giant"].map(|name| {
-        let mut branch = game.fork_with_public_facts();
+        let mut branch = game.rollback_snapshot();
         let hand = branch.state.zones.zone_objects(ZoneType::Hand, player);
         let object = hand
             .iter()
@@ -1399,10 +1433,7 @@ fn public_facts_face_down_permanent_keeps_only_the_public_face() {
         let permanent = branch.manifest(object, player);
         assert_eq!(branch.state[permanent].retained_base().1.name, name);
         let log = branch.public_facts.as_ref().unwrap();
-        (
-            log.facts_since(0).cloned().collect::<Vec<_>>(),
-            packed_groups(&branch, player),
-        )
+        (log.facts.clone(), packed_groups(&branch, player))
     });
     assert_eq!(pair[0], pair[1]);
 }
@@ -1418,7 +1449,7 @@ fn public_facts_does_not_cut_during_a_face_down_exile_move() {
     }
     game.enable_public_facts();
     let samples = ["Gray Ogre", "Hill Giant"].map(|name| {
-        let mut branch = game.fork_with_public_facts();
+        let mut branch = game.rollback_snapshot();
         let object = branch
             .state
             .zones
@@ -1437,7 +1468,7 @@ fn public_facts_does_not_cut_during_a_face_down_exile_move() {
         );
         assert!(!branch.is_face_down_in_exile(exiled));
         branch.change_life(player, -1);
-        assert_eq!(stream(&branch).0.boards.len, 1);
+        assert!(stream(&branch).0.boards.is_empty());
         branch.state.cast_permissions.grant(PlayGrant {
             face_down: true,
             ..PlayGrant::new(exiled, player)
@@ -1446,13 +1477,11 @@ fn public_facts_does_not_cut_during_a_face_down_exile_move() {
         let log = branch.public_facts.as_ref().unwrap();
         assert_eq!(log.cursor(), 1);
         assert!(log
-            .boards_since(0)
+            .boards
+            .iter()
             .all(|board| board.observation.agent_cards.is_empty()
                 && board.observation.opponent_cards.is_empty()));
-        (
-            log.facts_since(0).cloned().collect::<Vec<_>>(),
-            packed_groups(&branch, player),
-        )
+        (log.facts.clone(), packed_groups(&branch, player))
     });
     assert_eq!(samples[0], samples[1]);
 }

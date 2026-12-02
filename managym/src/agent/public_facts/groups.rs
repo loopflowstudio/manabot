@@ -2,7 +2,7 @@
 
 use super::{Game, Observation, PlayerId, PublicBoard, PublicFact, PublicFactKind, PublicPass};
 use crate::agent::{
-    observation_encoder::{check_capacity, object_coordinates, ObservationEncodeError},
+    observation_encoder::{object_coordinates, ObservationEncodeError},
     observation_limits::ObservationLimits,
 };
 
@@ -68,10 +68,14 @@ pub(crate) struct PublicGroupHeader {
     pub(crate) amount: u32,
     pub(crate) amount2: i64,
     pub(crate) definition: u32,
+    pub(crate) first_fact: u32,
+    pub(crate) last_fact: u32,
+    /// Slice-local commit board index.
+    pub(crate) board: usize,
 }
 
 impl PublicGroup<'_> {
-    fn header(&self, viewer: PlayerId, turn: u32, passers: u8) -> PublicGroupHeader {
+    fn header(&self, viewer: PlayerId, turn: u32, passers: u8, board: usize) -> PublicGroupHeader {
         use PublicGroupKind as Kind;
 
         let (kind, choice, amount, amount2, definition) = match self.fact.kind {
@@ -106,16 +110,16 @@ impl PublicGroup<'_> {
             amount,
             amount2,
             definition,
+            first_fact: self.fact.id,
+            last_fact: self.last_fact,
+            board,
         }
     }
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct PublicGroupSlice {
-    pub(crate) since: u32,
     pub(crate) cursor: u32,
-    /// IDs for journaled rows. A current row appended at read time has no ID.
-    pub(crate) board_ids: Vec<u32>,
     /// The last row is the current public board, even for an empty suffix.
     pub(crate) boards: Vec<Observation>,
     pub(crate) lands_played: Vec<u32>,
@@ -125,8 +129,6 @@ pub(crate) struct PublicGroupSlice {
     /// Every group before the tail is closed.
     pub(crate) tail_closed: bool,
     pub(crate) group_header: Vec<PublicGroupHeader>,
-    /// First fact, last fact (inclusive), slice-local commit board.
-    pub(crate) group_positions: Vec<(u32, u32, usize)>,
     pub(crate) role_offsets: Vec<usize>,
     /// One-based commit-board object coordinate, role, ordinal.
     pub(crate) group_roles: Vec<(i32, i32, u32)>,
@@ -163,13 +165,7 @@ impl Game {
             return Err(PublicGroupError::CursorPastEnd);
         }
         let current = PublicBoard::capture(self);
-        // Pass grouping ignores step changes, but the current row preserves them.
-        let current_checkpoint = log
-            .boards
-            .last()
-            .filter(|board| board.as_ref() == &current)
-            .map(|_| log.boards.len - 1);
-        let groups = group_facts(log.facts_since(since));
+        let groups = group_facts(&log.facts[since as usize..]);
         let game_over = self.is_game_over();
         let tail_closed = !groups.is_empty()
             && (game_over
@@ -178,28 +174,16 @@ impl Game {
                 }));
         let first_board = groups
             .first()
-            .map(|group| group.fact.board)
-            .or(current_checkpoint)
-            .unwrap_or(log.boards.len);
-        // The final row always comes from the live game. Keep its journal ID
-        // on an exact match and copy only the checkpoints that precede it.
-        let history_end = current_checkpoint.unwrap_or(log.boards.len);
-        let (boards, lands_played) = log
-            .boards_since(first_board)
-            .take((history_end - first_board) as usize)
-            .cloned()
-            .chain(std::iter::once(current))
-            .map(|board| {
-                (
-                    board.observation.public_for_viewer(viewer),
-                    board.lands_played,
-                )
-            })
+            .map_or(log.boards.len(), |group| group.fact.board);
+        let commit_boards = &log.boards[first_board..];
+        let (boards, lands_played) = commit_boards
+            .iter()
+            .map(|board| (board.observation.clone(), board.lands_played))
+            .chain(std::iter::once((current.observation, current.lands_played)))
+            .map(|(board, lands)| (board.public_for_viewer(viewer), lands))
             .unzip();
         let mut slice = PublicGroupSlice {
-            since,
             cursor,
-            board_ids: (first_board..log.boards.len).collect(),
             boards,
             lands_played,
             game_over,
@@ -209,10 +193,10 @@ impl Game {
             pass_offsets: vec![0],
             ..Default::default()
         };
-        let mut joins = vec![None; slice.board_ids.len()];
+        let mut joins = vec![None; commit_boards.len()];
         for group in groups {
             let fact = group.fact;
-            let row = (fact.board - first_board) as usize;
+            let row = fact.board - first_board;
             let board = &slice.boards[row];
             let mut passers = 0;
             for pass in &group.passes {
@@ -223,10 +207,7 @@ impl Game {
             slice.pass_offsets.push(slice.passes.len());
             slice
                 .group_header
-                .push(group.header(viewer, board.turn.turn_number, passers));
-            slice.group_positions.push((fact.id, group.last_fact, row));
-            check_capacity("group_roles", fact.roles.len(), 32)
-                .map_err(PublicGroupError::Encode)?;
+                .push(group.header(viewer, board.turn.turn_number, passers, row));
             if !fact.roles.is_empty() {
                 let coordinates = match &mut joins[row] {
                     Some(coordinates) => coordinates,

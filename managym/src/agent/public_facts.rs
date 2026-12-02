@@ -23,70 +23,10 @@ use crate::{
     },
 };
 
-const CHUNK_SIZE: usize = 32;
-
-#[derive(Clone, Debug)]
-struct Journal<T> {
-    tail: Option<Arc<Chunk<T>>>,
-    len: u32,
-}
-
-impl<T> Default for Journal<T> {
-    fn default() -> Self {
-        Self { tail: None, len: 0 }
-    }
-}
-
-#[derive(Clone, Debug)]
-struct Chunk<T> {
-    earlier: Option<Arc<Chunk<T>>>,
-    rows: Vec<T>,
-}
-
-impl<T: Clone> Journal<T> {
-    fn push(&mut self, row: T) -> u32 {
-        if self
-            .tail
-            .as_ref()
-            .is_none_or(|tail| tail.rows.len() == CHUNK_SIZE)
-        {
-            self.tail = Some(Arc::new(Chunk {
-                earlier: self.tail.take(),
-                rows: Vec::new(),
-            }));
-        }
-        Arc::make_mut(self.tail.as_mut().expect("append chunk"))
-            .rows
-            .push(row);
-        let id = self.len;
-        self.len = id.checked_add(1).expect("public journal exhausted");
-        id
-    }
-
-    fn last(&self) -> Option<&T> {
-        self.tail.as_ref()?.rows.last()
-    }
-
-    fn since(&self, start: u32) -> impl Iterator<Item = &T> {
-        let mut slices = Vec::new();
-        let mut next = self.tail.as_deref();
-        let mut end = self.len;
-        while let Some(chunk) = next {
-            if end <= start {
-                break;
-            }
-            let begin = end - chunk.rows.len() as u32;
-            slices.push(&chunk.rows[start.saturating_sub(begin) as usize..]);
-            end = begin;
-            next = chunk.earlier.as_deref();
-        }
-        slices.into_iter().rev().flatten()
-    }
-}
-
 /// One public board with only its live rows. Lands played is a turn total
 /// outside the existing policy layout.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug)]
+#[cfg_attr(test, derive(PartialEq, Eq))]
 pub(crate) struct PublicBoard {
     pub(crate) observation: Observation,
     pub(crate) lands_played: u32,
@@ -208,7 +148,7 @@ pub(crate) enum PublicFactKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PublicFact {
     pub(crate) id: u32,
-    pub(crate) board: u32,
+    pub(crate) board: usize,
     pub(crate) actor: PlayerId,
     pub(crate) step: StepKind,
     pub(crate) kind: PublicFactKind,
@@ -217,34 +157,31 @@ pub(crate) struct PublicFact {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PublicFactLog {
-    facts: Journal<PublicFact>,
-    boards: Journal<Arc<PublicBoard>>,
+    facts: Vec<PublicFact>,
+    boards: Vec<Arc<PublicBoard>>,
     land_play: Option<(PlayerId, ObjectId)>,
     surveil: [Vec<(u32, u32)>; 2],
 }
 
 impl PublicFactLog {
     pub(crate) fn cursor(&self) -> u32 {
-        self.facts.len
+        self.facts
+            .len()
+            .try_into()
+            .expect("public fact log exhausted")
     }
 
-    pub(crate) fn facts_since(&self, since: u32) -> impl Iterator<Item = &PublicFact> {
-        self.facts.since(since)
-    }
-
-    pub(crate) fn boards_since(&self, since: u32) -> impl Iterator<Item = &PublicBoard> {
-        self.boards.since(since).map(Arc::as_ref)
-    }
-
-    fn cut_board(&mut self, board: Arc<PublicBoard>) -> u32 {
+    fn cut_board(&mut self, board: PublicBoard) -> usize {
         if self
             .boards
             .last()
             .is_some_and(|last| last.same_pass_position(&board))
         {
-            self.boards.len - 1
+            self.boards.len() - 1
         } else {
-            self.boards.push(board)
+            let index = self.boards.len();
+            self.boards.push(Arc::new(board));
+            index
         }
     }
 
@@ -256,7 +193,7 @@ impl PublicFactLog {
         roles: Vec<RoleBinding>,
     ) {
         let step = board.observation.turn.step;
-        let board = self.cut_board(Arc::new(board));
+        let board = self.cut_board(board);
         self.facts.push(PublicFact {
             id: self.cursor(),
             board,
@@ -292,16 +229,8 @@ fn paid_roles(game: &Game, receipt: &PaymentReceipt, board: &PublicBoard) -> Vec
 impl Game {
     pub(crate) fn enable_public_facts(&mut self) {
         if self.public_facts.is_none() {
-            let mut log = PublicFactLog::default();
-            log.cut_board(Arc::new(PublicBoard::capture(self)));
-            self.public_facts = Some(Box::new(log));
+            self.public_facts = Some(Box::default());
         }
-    }
-
-    pub(crate) fn fork_with_public_facts(&self) -> Self {
-        let mut fork = self.clone();
-        fork.public_facts = self.public_facts.clone();
-        fork
     }
 
     fn record_public_commit(
