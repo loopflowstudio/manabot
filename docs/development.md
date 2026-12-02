@@ -152,10 +152,13 @@ unstaged and non-ignored untracked files.
 
 Card set files and their behavior tests select the module in the owning card
 test target. A test-root, set registration or bucket manifest edit selects the
-owning binary. Changes to shared Cargo or nextest configuration select all card
-test targets. The catalog guard and verifier resolve each target through Cargo
-and require it to mount the actual behavior file under its canonical module
-name. A missing or conditional mount fails before execution. The verifier
+owning binary. Shared card code, token code and shared Cargo or nextest
+configuration select all card test targets. Edits to printing data
+(`reprints.tsv` and `boosters.tsv`) select the catalog target. The catalog guard
+and verifier resolve each target through Cargo and require it to mount the
+actual behavior file under its canonical module name. The definitions, Scryfall
+and observability witnesses each require an active target and a mounted file.
+A missing or conditional mount fails before execution. The verifier
 batches the affected card targets into one nextest inventory and one run.
 Each target must supply runnable tests for its own required modules. The JSON
 preview shows the commands and requirements by target. Card-only plans run

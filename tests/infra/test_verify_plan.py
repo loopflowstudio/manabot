@@ -2,6 +2,7 @@ from importlib.machinery import EXTENSION_SUFFIXES
 import json
 import os
 from pathlib import Path
+from shutil import which
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -120,6 +121,10 @@ CARD_MANIFEST = "managym/cards/Cargo.toml"
 NEXTEST_CONFIG = "managym/.config/nextest.toml"
 CATALOG_TARGET = "managym/cards/tests/catalog.rs"
 CATALOG_TEST = "managym/cards/tests/cards/definitions.rs"
+SCRYFALL_TEST = "managym/cards/tests/cards/scryfall.rs"
+OBSERVABILITY_TARGET = "managym/cards/tests/observability.rs"
+OBSERVABILITY_TEST = "managym/cards/tests/cards/observability.rs"
+SHARED_CARD_SOURCE = "managym/cards/shared/src/lib.rs"
 
 
 def write_source(root: Path, path: str, text: str) -> None:
@@ -162,9 +167,23 @@ def card_checkout(checkout: Path) -> Path:
         ),
     )
     write_source(
-        checkout, CATALOG_TARGET, '#[path = "cards/definitions.rs"]\nmod definitions;\n'
+        checkout,
+        CATALOG_TARGET,
+        '#[path = "cards/definitions.rs"]\nmod definitions;\n'
+        '#[path = "cards/scryfall.rs"]\nmod scryfall;\n',
     )
-    for path in (CARD_TEST, CARD_TEST.replace("lea", "ice"), CATALOG_TEST):
+    write_source(
+        checkout,
+        OBSERVABILITY_TARGET,
+        '#[path = "cards/observability.rs"]\nmod observability;\n',
+    )
+    for path in (
+        CARD_TEST,
+        CARD_TEST.replace("lea", "ice"),
+        CATALOG_TEST,
+        SCRYFALL_TEST,
+        OBSERVABILITY_TEST,
+    ):
         write_source(checkout, path, "#[test]\nfn behavior_test() {}\n")
     verify_plan.git(checkout, "add", ".")
     commit(checkout)
@@ -176,6 +195,24 @@ def selected_cards(plan: verify_plan.VerificationPlan) -> verify_plan.CardCheck:
         check for check in plan.rust if isinstance(check, verify_plan.CardCheck)
     )
     return check
+
+
+def write_card_report(root: Path, *, observability: bool = True) -> Path:
+    suites = (
+        '<testsuite name="managym-cards::catalog">'
+        '<testcase name="definitions::behavior_test"/>'
+        '<testcase name="scryfall::behavior_test"/></testsuite>'
+        '<testsuite name="managym-cards::h_l"><testcase name="ice::behavior_test"/>'
+        '<testcase name="lea::behavior_test"/></testsuite>'
+    )
+    if observability:
+        suites += (
+            '<testsuite name="managym-cards::observability">'
+            '<testcase name="observability::behavior_test"/></testsuite>'
+        )
+    report = ".cache/junit.xml"
+    write_source(root, report, f"<testsuites>{suites}</testsuites>")
+    return root / report
 
 
 @pytest.mark.parametrize(
@@ -222,15 +259,78 @@ def test_card_root_and_registration_edits_check_the_whole_owning_binary(
     assert plan.wider == plan.python == ()
 
 
-@pytest.mark.parametrize("path", (CARD_MANIFEST, "managym/Cargo.toml", NEXTEST_CONFIG))
-def test_shared_card_configuration_requires_all_active_roots(
+@pytest.mark.parametrize(
+    "path",
+    (
+        CARD_MANIFEST,
+        "managym/Cargo.toml",
+        NEXTEST_CONFIG,
+        SHARED_CARD_SOURCE,
+        "managym/cards/shared/Cargo.toml",
+        "managym/cards/src/tokens.rs",
+        "managym/cards/tokens/src/lib.rs",
+        "managym/cards/src/emblems.rs",
+        "managym/cards/src/printings.rs",
+    ),
+)
+def test_shared_card_changes_require_all_active_roots(
     card_checkout: Path, path: str
 ) -> None:
     plan = verify_plan.build_plan(card_checkout, (path,))
     assert selected_cards(plan).selections == (
-        card_tests.CardTestSelection("catalog", ("definitions",), whole=True),
+        card_tests.CardTestSelection(
+            "catalog", ("definitions", "scryfall"), whole=True
+        ),
         card_tests.CardTestSelection("h_l", ("ice", "lea"), whole=True),
+        card_tests.CardTestSelection("observability", ("observability",), whole=True),
     )
+
+
+@pytest.mark.skipif(
+    which("cargo-nextest") is None, reason="cargo-nextest is unavailable"
+)
+def test_shared_card_regression_fails_the_behavior_test_without_a_receipt(
+    card_checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    root = card_checkout
+    shared = root / SHARED_CARD_SOURCE
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(root / "managym/target"))
+    write_source(root, "managym/.gitignore", "target/\n")
+    write_source(root, NEXTEST_CONFIG, '[profile.ci.junit]\npath = "junit.xml"\n')
+    lib = root / "managym/cards/src/lib.rs"
+    lib.write_text(
+        lib.read_text() + '#[path = "../shared/src/lib.rs"]\npub mod shared;\n'
+    )
+    write_source(root, SHARED_CARD_SOURCE, "pub fn value() -> i32 { 3 }\n")
+    write_source(
+        root,
+        CARD_TEST,
+        "#[test]\nfn shared_value() { assert_eq!(managym_cards::shared::value(), 3); }\n",
+    )
+    subprocess.run(
+        ("cargo", "generate-lockfile", "--offline"), cwd=root / "managym", check=True
+    )
+    verify_plan.git(root, "add", ".")
+    commit(root)
+
+    shared.write_text("pub fn value() -> i32 { 4 }\n")
+    assert verify_plan.changed_paths(root, "HEAD") == (SHARED_CARD_SOURCE,)
+    receipt = root / ".cache/verify-plan.json"
+    with pytest.raises(subprocess.CalledProcessError):
+        verify_plan.run(root, "HEAD")
+    assert any(
+        "FAIL" in line and "lea::shared_value" in line
+        for line in capfd.readouterr().err.splitlines()
+    )
+    assert not receipt.exists()
+
+    shared.write_text("pub fn value() -> i32 { 3 } // restored\n")
+    verify_plan.run(root, "HEAD")
+    result = json.loads(receipt.read_text())
+    assert result["plan"]["changed"] == [SHARED_CARD_SOURCE]
+    assert len(result["commands"]) == 2
 
 
 def test_plan_preview_shows_commands_and_rust_requirements(
@@ -277,6 +377,57 @@ def test_removing_a_card_test_target_fails(card_checkout: Path) -> None:
         ValueError, match="requires Cargo test target managym-cards/h_l"
     ):
         verify_plan.build_plan(card_checkout, (CARD_TARGET,))
+
+
+@pytest.mark.parametrize(
+    ("removed", "error"),
+    (
+        ((OBSERVABILITY_TEST,), r"Missing required card test .*observability\.rs"),
+        (
+            (OBSERVABILITY_TARGET,),
+            "requires Cargo test target managym-cards/observability",
+        ),
+        (
+            (OBSERVABILITY_TEST, OBSERVABILITY_TARGET),
+            r"Missing required card test .*observability\.rs",
+        ),
+    ),
+)
+def test_required_witness_cannot_disappear(
+    card_checkout: Path, removed: tuple[str, ...], error: str
+) -> None:
+    for path in removed:
+        (card_checkout / path).unlink()
+    report = write_card_report(card_checkout, observability=False)
+
+    for junit in (report, None):
+        with pytest.raises(ValueError, match=error):
+            card_tests.check_catalog(card_checkout, junit)
+    with pytest.raises(ValueError, match=error):
+        verify_plan.run(card_checkout, "HEAD")
+    assert not (card_checkout / ".cache/verify-plan.json").exists()
+
+
+def test_required_witness_may_move_with_its_cargo_target(card_checkout: Path) -> None:
+    alternate = "managym/active/observability.rs"
+    root = card_checkout / OBSERVABILITY_TARGET
+    write_source(
+        card_checkout,
+        alternate,
+        root.read_text().replace('"cards/', '"../cards/tests/cards/'),
+    )
+    root.unlink()
+    manifest = card_checkout / CARD_MANIFEST
+    manifest.write_text(
+        manifest.read_text()
+        + '\n[[test]]\nname = "observability"\npath = "../active/observability.rs"\n'
+    )
+
+    card_tests.check_catalog(card_checkout, write_card_report(card_checkout))
+    plan = verify_plan.build_plan(card_checkout, (alternate,))
+    assert selected_cards(plan).selections == (
+        card_tests.CardTestSelection("observability", ("observability",), whole=True),
+    )
 
 
 def test_focused_card_and_whole_target_filters_keep_their_own_scope(
@@ -330,12 +481,15 @@ def test_state_and_card_edits_include_card_and_shared_checks() -> None:
     assert plan.extension_command() is not None
 
 
+@pytest.mark.parametrize("name", ("reprints.tsv", "boosters.tsv"))
 def test_card_printings_data_selects_catalog_without_a_python_build(
-    card_checkout: Path,
+    card_checkout: Path, name: str
 ) -> None:
-    plan = verify_plan.build_plan(card_checkout, ("managym/cards/src/reprints.tsv",))
+    plan = verify_plan.build_plan(card_checkout, (f"managym/cards/src/{name}",))
     assert selected_cards(plan).selections == (
-        card_tests.CardTestSelection("catalog", ("definitions",), whole=True),
+        card_tests.CardTestSelection(
+            "catalog", ("definitions", "scryfall"), whole=True
+        ),
     )
     assert plan.extension_command() is None
 
@@ -534,13 +688,7 @@ def test_catalog_and_verifier_agree_on_relocated_root(
     )
     write_source(checkout, ".cache/verify-plan.json", '{"result": "passed"}')
     receipt = checkout / ".cache/verify-plan.json"
-    report = checkout / ".cache/junit.xml"
-    report.write_text(
-        '<testsuites><testsuite name="managym-cards::catalog">'
-        '<testcase name="definitions::behavior_test"/></testsuite>'
-        '<testsuite name="managym-cards::h_l"><testcase name="ice::behavior_test"/>'
-        '<testcase name="lea::behavior_test"/></testsuite></testsuites>'
-    )
+    report = write_card_report(checkout)
     if error is not None:
         with pytest.raises(ValueError, match=error):
             card_tests.check_catalog(checkout, report)
@@ -565,8 +713,12 @@ def test_catalog_and_verifier_agree_on_relocated_root(
         monkeypatch,
         card,
         {
-            "catalog": {"definitions::behavior_test": False},
+            "catalog": {
+                "definitions::behavior_test": False,
+                "scryfall::behavior_test": False,
+            },
             "h_l": {"ice::behavior_test": False, "lea::behavior_test": False},
+            "observability": {"observability::behavior_test": False},
         },
     )
     verify_plan.run(checkout, "HEAD")

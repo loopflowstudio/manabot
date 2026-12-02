@@ -159,12 +159,14 @@ def card_check(
             whole.update(by_source[root / path])
             continue
         parts = path.relative_to(card_tests.CARD_ROOT).parts
-        if parts == ("Cargo.toml",):
+        if parts == ("Cargo.toml",) or parts[:1] in {("shared",), ("tokens",)}:
             whole.update(sources)
         elif parts[:1] == ("sets",) and len(parts) >= 3:
             whole.add(parts[1] if parts[1] in sources else "catalog")
         elif path.suffix == ".rs" and parts[:-1] in {("tests", "cards"), ("src",)}:
-            if owner := ownership.behavior_owners.get(path.stem):
+            if parts[0] == "src" and path.stem not in ownership.set_owners:
+                whole.update(sources)
+            elif owner := ownership.behavior_owners.get(path.stem):
                 modules[owner].add(path.stem)
             elif parts[:-1] == ("src",):
                 whole.add("catalog")

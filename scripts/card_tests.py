@@ -137,12 +137,23 @@ def card_test_ownership(
     if sources is None:
         sources = card_test_sources(root)
     cards = root / CARD_ROOT
+    behavior_dir = cards / "tests/cards"
+    for module, owner in CATALOG_MODULES.items():
+        path = behavior_dir / f"{module}.rs"
+        if not path.is_file():
+            raise ValueError(f"Missing required card test {path}")
+        if owner not in sources:
+            raise ValueError(
+                f"{path} requires Cargo test target {CARD_PACKAGE}/{owner}"
+            )
+
     set_owners = registered_sets(cards)
-    behavior_owners: dict[str, str] = {}
-    expected: dict[tuple[str, str], Path] = {}
-    for path in sorted((cards / "tests/cards").glob("*.rs")):
+    behavior_owners = CATALOG_MODULES.copy()
+    for path in sorted(behavior_dir.glob("*.rs")):
         module = path.stem
-        owner = CATALOG_MODULES.get(module) or set_owners.get(module)
+        if module in CATALOG_MODULES:
+            continue
+        owner = set_owners.get(module)
         if owner is None:
             raise ValueError(f"{path} has no matching set registration")
         if owner not in sources:
@@ -150,7 +161,10 @@ def card_test_ownership(
                 f"{path} requires Cargo test target {CARD_PACKAGE}/{owner}"
             )
         behavior_owners[module] = owner
-        expected[owner, module] = path.resolve()
+    expected = {
+        (owner, module): (behavior_dir / f"{module}.rs").resolve()
+        for module, owner in behavior_owners.items()
+    }
     for target, source in sorted(sources.items()):
         for module, path in behavior_mounts(source).items():
             if expected.pop((target, module), None) != path:

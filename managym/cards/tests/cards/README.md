@@ -61,6 +61,8 @@ support. The usual source is `managym/cards/tests/<name>.rs`. An explicit
 From the repository root, run the catalog guard with
 `uv run --no-project python scripts/card_tests.py`. It checks set
 registration, file mounts and runnable tests in Cargo's active targets.
+The catalog's `definitions.rs` and `scryfall.rs` and the observability
+witness `observability.rs` each require a file and their owning target.
 CI checks the same obligations using its nextest JUnit report.
 
 - File a test with the set of the card it is about, even when its scenario uses
