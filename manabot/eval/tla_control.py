@@ -661,7 +661,7 @@ def heuristic_panel(
                 tournaments=tuple(included),
             )
         )
-    heuristic_title = "Score against the heuristic"
+    heuristic_title = "Score against the heuristic (progress history)"
     if archive_precisions:
         heuristic_title += " (source-tournament context, all scored seeds)"
         candidate_precision = held_out_deal(0).precision
@@ -706,15 +706,16 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
         evals=(
             heuristic,
             head_to_head(
-                "Score at equal updates",
+                "Score at equal updates (progress history)",
                 comparison_seatings("equal-updates"),
             ),
             head_to_head(
-                "Score at equal active training time (only under matching training conditions)",
+                "Score at equal active training time "
+                "(progress history, only under matching training conditions)",
                 comparison_seatings("equal-time"),
             ),
             Curve(
-                title="Score against the anchors",
+                title="Score against the anchors (progress history)",
                 matches=Matches(tag=family_tag(version, preset, name, "anchors")),
             ),
         ),

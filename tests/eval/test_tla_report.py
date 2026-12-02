@@ -268,7 +268,8 @@ def test_report_selects_heuristic_tournaments_by_preset_in_one_experiment(
             Matches(tournament=tournament) for tournament in tournaments
         )
         assert report.evals[0].title == (
-            "Score against the heuristic (source-tournament context, all scored seeds)"
+            "Score against the heuristic (progress history) "
+            "(source-tournament context, all scored seeds)"
         )
         assert "only under matching training conditions" in report.evals[2].title
 
@@ -683,8 +684,14 @@ def test_page_pools_paired_controls_and_places_only_candidates(
         assert not any("-equal-updates-" in name for name in stored)
 
     page = trial_page(directory, expected_coverage, preset=preset)
-    assert page.report.evals[2].title == (
-        "Score at equal active training time (only under matching training conditions)"
+    assert [panel.title for panel in page.report.evals[1:]] == [
+        "Score at equal updates (progress history)",
+        "Score at equal active training time "
+        "(progress history, only under matching training conditions)",
+        "Score against the anchors (progress history)",
+    ]
+    assert page.report.evals[0].title.startswith(
+        "Score against the heuristic (progress history)"
     )
     # The compiler offers each tournament and its family tag, the fixed
     # deal names, and a handful of panel unions and global choices.
