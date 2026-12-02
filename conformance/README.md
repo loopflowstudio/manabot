@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-stack-announcement.json`.
+  `evidence-payment-window.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -32,6 +32,12 @@ Commands, then follows the seeded priority line for the same 174 Commands and
 offer labels as the `state-triggers-token-names` receipts; the semantic kernel
 keeps its commands, action spaces, pending choices and outcomes, while state
 hashes and mid-cast event counts differ.
+The `payment-window` kernel evidence pays an announced cost in one
+mana-ability window, decides "or pay" choices before it and makes a chosen
+sacrifice at once (CR 601.2g–h). Eleven cases are unchanged; `sacrifice-162`
+first differs where a forage-or-pay choice comes before the window,
+`sacrifice-163` where the pending payment is recorded in its new order, and
+`temur-164` where mana made in the window pays as it is made.
 Generate its authority with `scripts/generate_authored_match_receipt.py`
 and its parity with `uv run --extra dev python -m conformance.authored_match_parity write`.
 Earlier receipts and public-commitment evidence remain bound to the revisions

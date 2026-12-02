@@ -254,9 +254,9 @@
       "digest": "a32e0562e526674e8f3d672b47ef8ed348643876a173a2ddea793ef663efe80c",
       "frame": {
         "protocol": 1,
-        "match_id": "iTWAMaO6wVgsnrll80w5bA",
+        "match_id": "Hu07nxTvZ47a0CrpSW6SNA",
         "revision": 76,
-        "frame_hash": "91999ed9a6e2919307d39a85ecfddfcc4e44db834984a43f1c00b8ecb993a99b",
+        "frame_hash": "50ee697a8cc95da7b325f4d0195b4b49759c864a0235ab866ac84e6bc323b0c2",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -2731,9 +2731,9 @@
       "digest": "dc17357c4eec78b999b485c4e729c68a77e957a13b99a962f2fb73c2bf5f75ae",
       "frame": {
         "protocol": 1,
-        "match_id": "3i5T6YgnAbo780dWjm0M_A",
+        "match_id": "hsoc86WLFfXbS9ooeubiSQ",
         "revision": 60,
-        "frame_hash": "38e6030d6a09946051edc4756063e056d4a9837bf7504041bd262bac1b663622",
+        "frame_hash": "3c0aecd43035f37160dbead39cf60674bad03fcac0fbf463019dd0c337e2eb93",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -4808,9 +4808,9 @@
       "digest": "928449260d232070e4f75f03d187d3d12d42804f646b46e693ce44480c2ac3da",
       "frame": {
         "protocol": 1,
-        "match_id": "kiTRW0eyUZ_egQWj8m67bw",
+        "match_id": "h_cQ3_vpQTFpKsVN-1Qw-w",
         "revision": 9,
-        "frame_hash": "3dbedc1fdae845f4fd05a669ac67c1e9ecf332e92c9551b5f955b77462a5fb1f",
+        "frame_hash": "0edcdcc5e96ff84c4c055c546d009fe0f32a0b7cb3971f2cdd9fb59e329aeb10",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -6781,9 +6781,9 @@
       "digest": "50242eb8cea7ced7e7b4f158ee02569e2542d6cb2c00bdc5bd047c06b364f4b4",
       "frame": {
         "protocol": 1,
-        "match_id": "qXx84cgrngd7OsoHQ3AHug",
+        "match_id": "zei6iAN4mi_y2l0PeFNlnw",
         "revision": 7,
-        "frame_hash": "20bfbef1efafbebf8988add653d6780e5bd9448d99407cdb7db399ec95d94d67",
+        "frame_hash": "c48e5f4f066c420855eefec6632f2b55618b447f084adb07e5b49928f807d588",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -8869,9 +8869,9 @@
       "digest": "cfd68bdbf2e3a98ba8bff217741e6825f5c2763ca37666d6d09b5441845211ef",
       "frame": {
         "protocol": 1,
-        "match_id": "9oVp1tX18HCkDoNiuMpbIg",
+        "match_id": "Dr7_yRgOobdMqfLLJ1DZ3g",
         "revision": 96,
-        "frame_hash": "9bb4019565241a23fc8ed77a45b922de22a631230ad6234c0c7ebe2af06c1018",
+        "frame_hash": "6d74748e017e378a32fcdd1dff5af747860c7004c48f350a0166e90f93933b07",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -8880,7 +8880,7 @@
           "actor": 0,
           "kind": "pay_or_not",
           "title": "Payment",
-          "instruction": "Produce mana, pay part of the cost another way, or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed."
+          "instruction": "Produce mana, pay part of the cost another way, or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. Mana abilities are activated for this cost only now; what it still asks for afterwards (a sacrifice, discard, exile or counters) is paid once the payment finishes producing mana, so a permanent that needs to stay is not offered for mana. Activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed."
         },
         "projection": {
           "schedule": {
@@ -8927,7 +8927,7 @@
             ],
             "actor": 0,
             "stage": "payment",
-            "instruction": "Produce mana, pay part of the cost another way, or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed.",
+            "instruction": "Produce mana, pay part of the cost another way, or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. Mana abilities are activated for this cost only now; what it still asks for afterwards (a sacrifice, discard, exile or counters) is paid once the payment finishes producing mana, so a permanent that needs to stay is not offered for mana. Activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed.",
             "source": {
               "entity_id": 4,
               "subject": {
