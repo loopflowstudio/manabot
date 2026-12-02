@@ -2215,15 +2215,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     // can pay {W} directly; all 6 Courtyards and 4 Mascots are legal because
     // Mascot can filter and Cat Courtyard can pay, and deduplication must
     // preserve the exact action list while running one search per class.
-    let operation = Operation::Spell(AnnouncedSpell {
-        object: hunter_card,
-        cast: Default::default(),
-        mode: None,
-        targets: vec![],
-        target_req_indices: vec![],
-        target_divisions: vec![],
-        target_shares: vec![],
-    });
+    let operation = Operation::Spell(AnnouncedSpell::new(hunter_card, Default::default()));
     let payment = Payment {
         owed: game.cost_components(player, &operation),
         operation,
@@ -2302,15 +2294,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         .zone_objects(ZoneType::Hand, player)[0];
     convoke_game.state[spell].mana_cost = Some(ManaCost::parse("1G"));
     convoke_game.state[spell].types = crate::state::card::CardTypes::new([CardType::Creature]);
-    let op = Operation::Spell(AnnouncedSpell {
-        object: spell,
-        cast: Default::default(),
-        mode: None,
-        targets: vec![],
-        target_req_indices: vec![],
-        target_divisions: vec![],
-        target_shares: vec![],
-    });
+    let op = Operation::Spell(AnnouncedSpell::new(spell, Default::default()));
     let pay = Payment {
         owed: convoke_game.cost_components(player, &op),
         operation: op,
@@ -2396,15 +2380,7 @@ fn payable_fixed_sufficient_and_useful_taps_dedup_preserve_exact_semantics() {
     game.scenario_force_card_in_hand(player, "Helpful Hunter")
         .unwrap();
     let hunter = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
-    let op = Operation::Spell(AnnouncedSpell {
-        object: hunter,
-        cast: Default::default(),
-        mode: None,
-        targets: vec![],
-        target_req_indices: vec![],
-        target_divisions: vec![],
-        target_shares: vec![],
-    });
+    let op = Operation::Spell(AnnouncedSpell::new(hunter, Default::default()));
     let payment = Payment {
         owed: game.cost_components(player, &op),
         operation: op,

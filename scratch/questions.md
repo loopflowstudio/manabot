@@ -406,3 +406,15 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     effect-execution projection reads the same fields from the stack entry.
     Academy marks the native top entry and keeps the synthetic row only
     for older recordings.
+
+32. **Pass 26b T7 (2026-12-02).** Taken headless, reversible: the pending
+    division and payment no longer serialize targets, clauses, divisions or
+    shares inside `spell`; the division's assigned shares are
+    `DivideAmongTargets.target_shares`. Continuation and effect-execution
+    projections write the same keys from the stack spell, so retained
+    captures keep their meaning, but `pending_choice_digest` and state
+    digests at a division or spell payment move (pass 27 rerecords). The
+    retained-hidden-payment fixture now pays for a spell on the stack: a
+    spell paid from hand or face-down exile is no longer a reachable state.
+    `Operation::Activation` still carries its targets until payment
+    completes; T7 covers spells only.

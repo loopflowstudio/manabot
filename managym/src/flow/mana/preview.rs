@@ -115,15 +115,7 @@ impl PaymentPreview {
 impl Game {
     /// The payment casting `object` with `cast` would begin.
     fn spell_payment(&self, player: PlayerId, object: ObjectId, cast: CastChoices) -> Payment {
-        let operation: Operation = Operation::Spell(AnnouncedSpell {
-            object,
-            cast,
-            mode: None,
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
-            target_shares: Vec::new(),
-        });
+        let operation: Operation = Operation::Spell(AnnouncedSpell::new(object, cast));
         let owed = self.cost_components(player, &operation);
         Payment::new(operation, owed)
     }

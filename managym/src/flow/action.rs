@@ -447,15 +447,20 @@ impl Game {
     }
 
     fn mode_description(&self, mode: usize) -> Option<String> {
-        if let Some(PendingChoice::DivideAmongTargets { spell, .. }) = &self.pending_choice {
-            let target = spell.targets[spell.target_shares.len()];
+        if let Some(PendingChoice::DivideAmongTargets {
+            spell,
+            target_shares,
+            ..
+        }) = &self.pending_choice
+        {
+            let target = self.announced_spell(spell.object).targets[target_shares.len()];
             let name = self
                 .target_object(target)
                 .map(|id| self.observed_object_name(id))
                 .unwrap_or_else(|| format!("{target:?}"));
             return Some(format!(
                 "Assign {mode} to {name} (target {})",
-                spell.target_shares.len() + 1
+                target_shares.len() + 1
             ));
         }
         match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
@@ -1132,15 +1137,7 @@ impl Game {
                 ))
             .then_some(0);
         };
-        let operation: Operation = Operation::Spell(AnnouncedSpell {
-            object,
-            cast,
-            mode: None,
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
-            target_shares: Vec::new(),
-        });
+        let operation: Operation = Operation::Spell(AnnouncedSpell::new(object, cast));
         (self
             .payment_candidates(player, &operation, additional)
             .into_iter()
@@ -1180,13 +1177,17 @@ impl Game {
                     focus: Vec::new(),
                 })
             }
-            PendingChoice::DivideAmongTargets { player, spell } => {
-                let target = spell.targets[spell.target_shares.len()];
+            PendingChoice::DivideAmongTargets {
+                player,
+                spell,
+                target_shares,
+            } => {
+                let target = self.announced_spell(spell.object).targets[target_shares.len()];
                 Some(ActionSpace {
                     player: Some(*player),
                     kind: ActionSpaceKind::Modal,
-                    actions: spell
-                        .shares(spell.cast.spell(self, spell.object).division)
+                    actions: self
+                        .target_share_range(spell, target_shares)
                         .map(|mode| Action::ChooseMode {
                             player: *player,
                             mode,

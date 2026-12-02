@@ -34,7 +34,10 @@ use crate::{
     },
 };
 
-/// A spell's choices through targeting, division and payment (CR 601.2b–h).
+/// A spell's announced choices while it divides and pays (CR 601.2b–h).
+/// Its declared targets, their clauses and finished divisions belong to the
+/// spell on the stack (`Game::spell_on_stack`), which shows each as it is
+/// announced.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct AnnouncedSpell {
     #[serde(rename = "card")]
@@ -42,28 +45,30 @@ pub struct AnnouncedSpell {
     #[serde(flatten)]
     pub cast: CastChoices,
     pub mode: Option<usize>,
-    pub targets: Vec<Target>,
-    pub target_req_indices: Vec<usize>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub target_divisions: Vec<i32>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub target_shares: Vec<u8>,
 }
 
 impl AnnouncedSpell {
-    /// Each target gets at least one. The last gets the remaining amount.
-    pub fn shares(&self, total: u8) -> std::ops::RangeInclusive<usize> {
-        let remaining = usize::from(total)
-            - self
-                .target_shares
-                .iter()
-                .copied()
-                .map(usize::from)
-                .sum::<usize>();
-        let later = self.targets.len() - self.target_shares.len() - 1;
-        let minimum = if later == 0 { remaining } else { 1 };
-        minimum..=remaining - later
+    pub(crate) fn new(object: ObjectId, cast: CastChoices) -> Self {
+        Self {
+            object,
+            cast,
+            mode: None,
+        }
     }
+}
+
+/// The amounts the next of `targets` may receive of a divided `total`
+/// when `assigned` went to the ones before it: each target gets at least
+/// one and the last gets what remains (CR 601.2d).
+pub(crate) fn share_range(
+    total: u8,
+    targets: usize,
+    assigned: &[u8],
+) -> std::ops::RangeInclusive<usize> {
+    let remaining = usize::from(total) - assigned.iter().copied().map(usize::from).sum::<usize>();
+    let later = targets - assigned.len() - 1;
+    let minimum = if later == 0 { remaining } else { 1 };
+    minimum..=remaining - later
 }
 
 /// A fully announced spell or activation (CR 601.2a-e, 602.2).
@@ -1046,12 +1051,10 @@ impl Game {
     ) -> Vec<CostComponent> {
         let mut owed = Vec::new();
         match operation {
-            Operation::Spell(AnnouncedSpell {
-                object,
-                cast,
-                targets,
-                ..
-            }) => {
+            Operation::Spell(AnnouncedSpell { object, cast, .. }) => {
+                let targets = self
+                    .spell_on_stack(*object)
+                    .map_or(&[][..], |spell| &spell.targets);
                 if self.uses_exile_alternative(*object, *cast) {
                     owed.push(CostComponent::ExileFromHand);
                 }

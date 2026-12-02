@@ -27,7 +27,7 @@ use crate::{
             SpellTargeting,
         },
         knowledge::Announcement,
-        payment::{bargain_cost, AnnouncedSpell, Help, Operation, Payment},
+        payment::{bargain_cost, share_range, AnnouncedSpell, Help, Operation, Payment},
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         statics::{Asker, CastProhibition},
         turn::{PhaseKind, StepKind},
@@ -1727,19 +1727,16 @@ impl Game {
         let division = targeting.cast.spell(self, targeting.object).division;
         let player = targeting.player;
         let spell = AnnouncedSpell {
-            object: targeting.object,
-            cast: targeting.cast,
             mode: targeting.mode,
-            targets: targeting.chosen,
-            target_req_indices: targeting.chosen_req_indices,
-            target_divisions: targeting.target_divisions,
-            target_shares: Vec::new(),
+            ..AnnouncedSpell::new(targeting.object, targeting.cast)
         };
-        self.announced_spell_mut(spell.object).target_divisions = spell.target_divisions.clone();
-        if division > 0 && !spell.targets.is_empty() {
+        let on_stack = self.announced_spell_mut(spell.object);
+        on_stack.target_divisions = targeting.target_divisions;
+        if division > 0 && !on_stack.targets.is_empty() {
             self.pending_choice = Some(PendingChoice::DivideAmongTargets {
                 player,
                 spell: Box::new(spell),
+                target_shares: Vec::new(),
             });
             Ok(())
         } else {
@@ -1755,30 +1752,53 @@ impl Game {
         let Some(PendingChoice::DivideAmongTargets {
             player: chooser,
             spell,
+            target_shares,
         }) = &self.pending_choice
         else {
             return Err(AgentError("no target division pending".into()));
         };
         if *chooser != player
-            || !spell
-                .shares(spell.cast.spell(self, spell.object).division)
+            || !self
+                .target_share_range(spell, target_shares)
                 .contains(&amount)
         {
             return Err(AgentError("illegal target share".into()));
         }
-        let Some(PendingChoice::DivideAmongTargets { spell, .. }) = &mut self.pending_choice else {
+        let object = spell.object;
+        let Some(PendingChoice::DivideAmongTargets { target_shares, .. }) =
+            &mut self.pending_choice
+        else {
             unreachable!()
         };
-        spell.target_shares.push(amount as u8);
-        if spell.target_shares.len() == spell.targets.len() {
-            let Some(PendingChoice::DivideAmongTargets { spell, .. }) = self.pending_choice.take()
+        target_shares.push(amount as u8);
+        let assigned = target_shares.len();
+        if assigned == self.announced_spell(object).targets.len() {
+            let Some(PendingChoice::DivideAmongTargets {
+                spell,
+                target_shares,
+                ..
+            }) = self.pending_choice.take()
             else {
                 unreachable!()
             };
-            self.announced_spell_mut(spell.object).target_shares = spell.target_shares.clone();
+            self.announced_spell_mut(object).target_shares = target_shares;
             self.begin_payment(player, Operation::Spell(*spell))?;
         }
         Ok(())
+    }
+
+    /// The amounts the next target of the spell being divided may receive
+    /// when `assigned` went to the targets before it.
+    pub(crate) fn target_share_range(
+        &self,
+        spell: &AnnouncedSpell,
+        assigned: &[u8],
+    ) -> std::ops::RangeInclusive<usize> {
+        share_range(
+            spell.cast.spell(self, spell.object).division,
+            self.announced_spell(spell.object).targets.len(),
+            assigned,
+        )
     }
 
     /// Whether `cast` takes `card`'s exile-from-hand alternative cost: such a
@@ -1813,13 +1833,7 @@ impl Game {
     }
 
     pub(super) fn commit_spell_payment(&mut self, player: PlayerId, payment: Payment) {
-        let Operation::Spell(AnnouncedSpell {
-            object,
-            cast,
-            targets,
-            ..
-        }) = payment.operation
-        else {
+        let Operation::Spell(AnnouncedSpell { object, cast, .. }) = payment.operation else {
             unreachable!("activation prepared before costs")
         };
         self.state.cast_permissions.announcing = None;
@@ -1836,7 +1850,9 @@ impl Game {
         // CR 601.2i — the spell on the stack, which already shows what was
         // announced, becomes cast with what was paid.
         let paid = u32::from(payment.receipt.total());
-        self.announced_spell_mut(object).spent = payment.receipt;
+        let on_stack = self.announced_spell_mut(object);
+        on_stack.spent = payment.receipt;
+        let targets = on_stack.targets.clone();
         let total = &mut self.state.turn.history[player.0].mana_spent_casting;
         let spend_before = *total;
         *total = total.saturating_add(paid);
@@ -1852,7 +1868,13 @@ impl Game {
     }
 
     /// The spell being announced, which shows each choice as it is made
-    /// (CR 601.2b–d).
+    /// (CR 601.2b–d): its declared targets, their clauses and finished
+    /// divisions are read here, not from the announcement.
+    pub(crate) fn announced_spell(&self, object: ObjectId) -> &SpellOnStack {
+        self.spell_on_stack(object)
+            .expect("the announced spell is on the stack")
+    }
+
     fn announced_spell_mut(&mut self, object: ObjectId) -> &mut SpellOnStack {
         self.state
             .stack_objects_mut()

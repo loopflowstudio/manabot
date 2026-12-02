@@ -2737,20 +2737,21 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
     let spell = fixture_card(&source, owner, "Lightning Bolt");
     source.state.place_object(spell, owner, ZoneType::Hand);
     let announce = |object| Payment {
-        operation: Operation::Spell(AnnouncedSpell {
-            object,
-            cast: Default::default(),
-            mode: None,
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
-            target_shares: Vec::new(),
-        }),
+        operation: Operation::Spell(AnnouncedSpell::new(object, Default::default())),
         owed: Vec::new(),
         receipt: Default::default(),
         locked: false,
     };
-    let payment = announce(spell);
+    // A spell is on the stack while its costs are paid (CR 601.2a).
+    let cast = source
+        .state
+        .latest_objects()
+        .find_map(|(id, card)| {
+            (card.owner == owner && card.name == "Lightning Bolt" && id != spell).then_some(id)
+        })
+        .unwrap();
+    let cast = source.push_spell_to_stack(cast, owner, Vec::new(), Vec::new(), Default::default());
+    let payment = announce(cast);
     let activated = source
         .stack_announced_ability(
             owner,
@@ -2892,7 +2893,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 cost: crate::state::mana::ManaCost::parse("{R}"),
                 help: Default::default(),
             }],
-            ..announce(spell)
+            ..announce(cast)
         }),
     });
     *nested.state.suspended_decision_mut() = Some(SuspendedResolution {
@@ -2913,7 +2914,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             frame: EffectFrame {
                 completion: FrameCompletion::Paid {
                     player: owner,
-                    payment: announce(exiled),
+                    payment: announce(cast),
                 },
                 ..EffectFrame::new(owner, Vec::new())
             },
@@ -7832,15 +7833,7 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                     );
                     let payment = crate::flow::payment::Payment {
                         operation: crate::flow::payment::Operation::Spell(
-                            crate::flow::payment::AnnouncedSpell {
-                                object,
-                                cast: Default::default(),
-                                mode: None,
-                                targets: Vec::new(),
-                                target_req_indices: Vec::new(),
-                                target_divisions: Vec::new(),
-                                target_shares: Vec::new(),
-                            },
+                            crate::flow::payment::AnnouncedSpell::new(object, Default::default()),
                         ),
                         owed: Vec::new(),
                         receipt: Default::default(),

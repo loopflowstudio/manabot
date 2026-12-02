@@ -1039,7 +1039,11 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*permanent);
                 self.walk_announced_ability(ability);
             }
-            PendingChoice::DivideAmongTargets { player: _, spell } => {
+            PendingChoice::DivideAmongTargets {
+                player: _,
+                spell,
+                target_shares: _,
+            } => {
                 self.walk_announced_spell(spell);
             }
             PendingChoice::ChooseTargets {
@@ -1060,20 +1064,14 @@ impl<'a> ReferenceCensus<'a> {
     }
 
     fn walk_announced_spell(&mut self, spell: &AnnouncedSpell) {
+        // Its targets are marked with the spell on the stack.
         let AnnouncedSpell {
             object,
             cast,
             mode: _,
-            targets,
-            target_req_indices: _,
-            target_shares: _,
-            target_divisions: _,
         } = spell;
         self.mark_object(*object);
         self.walk_cast_choices(cast);
-        for &target in targets {
-            self.mark_target(target);
-        }
     }
 
     fn walk_payment(&mut self, payment: &Payment) {

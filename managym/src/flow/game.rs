@@ -623,9 +623,12 @@ pub enum PendingChoice {
         cast: CastChoices,
     },
     /// CR 601.2d follows target selection and precedes determining the cost.
+    /// The spell's targets are on the stack; `target_shares` are the
+    /// amounts assigned so far, in target order.
     DivideAmongTargets {
         player: PlayerId,
         spell: Box<crate::flow::payment::AnnouncedSpell>,
+        target_shares: Vec<u8>,
     },
     /// Choosing targets for requirement `targeting.requirement_index` of the
     /// card's `target_requirements()` (CR 601.2c).

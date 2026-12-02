@@ -2790,8 +2790,11 @@ impl Observation {
                     .or(match &game.pending_choice {
                         Some(crate::flow::game::PendingChoice::DivideAmongTargets {
                             spell,
+                            target_shares,
                             ..
-                        }) => game.target_object(spell.targets[spell.target_shares.len()]),
+                        }) => game.target_object(
+                            game.announced_spell(spell.object).targets[target_shares.len()],
+                        ),
                         Some(crate::flow::game::PendingChoice::SpellMode {
                             object: object_id,
                             ..

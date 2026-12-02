@@ -39,7 +39,7 @@ use crate::{
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
         permanent::EntryChoice,
-        stack_object::{SpellLki, StackObject},
+        stack_object::{SpellLki, SpellOnStack, StackObject},
     },
 };
 
@@ -711,15 +711,15 @@ impl<'a> Projection<'a> {
 
     fn payment(&mut self, payment: &Payment) {
         match &payment.operation {
-            Operation::Spell(AnnouncedSpell {
-                object,
-                cast,
-                mode,
-                targets,
-                target_req_indices,
-                target_divisions,
-                target_shares,
-            }) => {
+            Operation::Spell(AnnouncedSpell { object, cast, mode }) => {
+                let game = self.game;
+                let SpellOnStack {
+                    targets,
+                    target_req_indices,
+                    target_divisions,
+                    target_shares,
+                    ..
+                } = game.announced_spell(*object);
                 self.object_id("paid spell", *object);
                 // Storage keys identify the chosen permission only within the game.
                 // The payment already gives its cost. Project a quota source as a
@@ -1480,15 +1480,17 @@ pub(crate) fn division_description(
         .join(", ")
 }
 
+/// Project the shares assigned so far to a spell's declared targets.
 pub(crate) fn project_division(
     game: &Game,
-    spell: &AnnouncedSpell,
+    targets: &[Target],
+    assigned: &[u8],
     viewer: PlayerId,
     frame: &mut ContinuationFrame,
     text: bool,
 ) {
     let mut out = Projection::new(game, viewer, text);
-    out.division(&spell.targets, &spell.target_shares);
+    out.division(targets, assigned);
     out.finish(frame);
 }
 

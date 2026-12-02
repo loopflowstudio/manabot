@@ -1015,19 +1015,31 @@ impl Game {
                     }
                 }
             }
-            PendingChoice::DivideAmongTargets { spell, .. } => {
+            PendingChoice::DivideAmongTargets {
+                spell,
+                target_shares,
+                ..
+            } => {
                 frame.source = self.object_reference(spell.object, viewer);
                 frame.kicked = spell.cast.kicked;
                 frame.spell_profile = spell_profile_code(spell.cast.profile);
                 frame.x = i32::from(spell.cast.x);
                 frame.mode = spell.mode;
+                let on_stack = self.announced_spell(spell.object);
                 frame.targets = self.clause_targets(
-                    &spell.targets,
-                    &spell.target_req_indices,
-                    &spell.target_divisions,
+                    &on_stack.targets,
+                    &on_stack.target_req_indices,
+                    &on_stack.target_divisions,
                     viewer,
                 );
-                super::effect_execution::project_division(self, spell, viewer, &mut frame, false);
+                super::effect_execution::project_division(
+                    self,
+                    &on_stack.targets,
+                    target_shares,
+                    viewer,
+                    &mut frame,
+                    false,
+                );
             }
             PendingChoice::SpellMode { object, cast, .. } => {
                 frame.source = self.object_reference(*object, viewer);
@@ -1134,12 +1146,24 @@ impl Game {
         if self.action_space().and_then(|s| s.player) != Some(viewer) || self.is_game_over() {
             return;
         }
-        if let Some(PendingChoice::DivideAmongTargets { spell, .. }) = &self.pending_choice {
+        if let Some(PendingChoice::DivideAmongTargets {
+            spell,
+            target_shares,
+            ..
+        }) = &self.pending_choice
+        {
             let frame = frames
                 .iter_mut()
                 .find(|frame| frame.kind == kind::ANNOUNCEMENT)
                 .expect("announcing division");
-            super::effect_execution::project_division(self, spell, viewer, frame, true);
+            super::effect_execution::project_division(
+                self,
+                &self.announced_spell(spell.object).targets,
+                target_shares,
+                viewer,
+                frame,
+                true,
+            );
         }
         if let Some(PendingChoice::Pay { payment, .. }) = &self.pending_choice {
             let frame = frames
@@ -1297,22 +1321,20 @@ impl Game {
         frame: &mut ContinuationFrame,
     ) {
         match operation {
-            Operation::Spell(AnnouncedSpell {
-                object,
-                cast,
-                mode,
-                targets,
-                target_req_indices,
-                target_divisions,
-                ..
-            }) => {
+            Operation::Spell(spell) => {
+                let AnnouncedSpell { object, cast, mode } = spell;
                 frame.source = self.object_reference(*object, viewer);
                 frame.kicked = cast.kicked;
                 frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
                 frame.mode = *mode;
-                frame.targets =
-                    self.clause_targets(targets, target_req_indices, target_divisions, viewer);
+                let on_stack = self.announced_spell(spell.object);
+                frame.targets = self.clause_targets(
+                    &on_stack.targets,
+                    &on_stack.target_req_indices,
+                    &on_stack.target_divisions,
+                    viewer,
+                );
             }
             Operation::Activation {
                 source,

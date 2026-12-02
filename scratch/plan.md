@@ -139,6 +139,13 @@ effect), CR 603.4 (intervening if), CR 704.4.
   (activation stack timing + early tap), left for pass 27's rerecord. T7
   not started.
 
+- Pass 26b (T7): `AnnouncedSpell` is the spell, its cast choices and mode;
+  declared targets, clauses and finished shares are read from the stack
+  spell (`Game::announced_spell`), division progress is
+  `DivideAmongTargets.target_shares`, `share_range` replaces
+  `AnnouncedSpell::shares`. Projection keys unchanged; mid-division and
+  mid-payment pending-choice digests move (questions.md #32).
+
 ## Concept review 12 (`scratch/concept-review.html`, reviewed `c982a806c`)
 
 Keeps: 603.8 detection/rearm, `as_one_action`, waiting identity,
@@ -216,9 +223,6 @@ because pass 24's immediate sacrifice breaks a legal action.
 
 ## Next
 
-- **Pass 26b — T7:** the stack spell owns completed targets; retire
-  `AnnouncedSpell.targets` (payment projection, preview, continuation,
-  effect-execution read the stack appearance; serialized meanings kept).
 - **Pass 27 — payment correctness:** T1, T2, T3, T6 together (one
   feasibility query + pool-until-spend + free component order + preview of
   a chosen branch share `Payment`). Rerecord saved consumers after
