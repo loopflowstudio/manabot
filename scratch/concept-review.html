@@ -849,85 +849,97 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <h1>Standing TLA recipes and frozen trial evidence</h1>
-<p>This review follows a TLA trophy trial from recipe choice through paired scoring, recovery, and promotion. It covers <code>b70902d54</code> against Task base <code>1549f0bed</code>, which contains the current <code>origin/main</code> tip <code>8a44f87b9</code>.</p>
+<p>This review follows the researcher who starts with the standing hero, compares a candidate, and recovers the trial after a failure. It covers <code>22ca19b41</code> against Task base <code>1549f0bed</code>, which contains the current <code>origin/main</code> tip <code>8a44f87b9</code>.</p>
 
 <h2>Do the concepts line up?</h2>
 <table>
   <thead><tr><th scope="col">What a researcher does</th><th scope="col">What the code and records use</th><th scope="col">Fits?</th></tr></thead>
   <tbody>
-    <tr><td>Train today's hero</td><td><code>tla_trophy.settings()</code> builds the one-epoch <code>tla-v3</code> recipe with <code>w384l8</code>, QK-RMSNorm, and policy logit z-loss. The backend and device select training precision.</td><td><strong>Yes.</strong> The ledger records direct adoption from exploratory studies. Direct head-to-head scores and full-run guards are pending.</td></tr>
-    <tr><td>Choose opponents and study size</td><td>The template selects the frozen <code>tla-v2</code> comparison and a <code>Preset</code>. <code>Cohort</code> owns control pins, anchors, and MEDIUM-derived saturation ceilings.</td><td><strong>Yes.</strong> A new comparison can freeze a different roster while the recipe remains <code>tla-v3</code>. The template's two-epoch candidate compares full recipes. A matched baseline arm isolates the epoch effect.</td></tr>
-    <tr><td>Reuse the same kickstart teacher</td><td><code>TEACHER</code> selects the retained <code>u2000</code> checkpoint. <code>teacher_input()</code> binds its digest. The comparison chooses its anchor independently.</td><td><strong>Yes.</strong> One artifact serves both roles today. Choosing opponents leaves the teacher binding stable.</td></tr>
-    <tr><td>Read strength at equal updates and equal active training time</td><td>The scheduler selects exact opponent checkpoints on each clock. A shared matchup plays once and both report views can read the result.</td><td><strong>Yes.</strong> Four crossed deck and seat games make one deal. A written strength claim needs the per-seed readings and deal-clustered uncertainty.</td></tr>
-    <tr><td>Tell whether elapsed training time is comparable</td><td>The guide calls the default LARGE solo-versus-packed comparison diagnostic. The report uses the same title as MEDIUM.</td><td><strong>No.</strong> A standalone LARGE report presents the curve without the resource caveat that qualifies it.</td></tr>
-    <tr><td>Recover the same held-out decks</td><td><code>read_playable_pools()</code> hashes the corpus and parses those bytes. The worker binds the resulting ordered pools into the pairing resolver.</td><td><strong>Yes.</strong> Restoring the pinned bytes with the same catalog preserves pool order and match keys. The fixture rejects reordered bytes at both input locations.</td></tr>
-    <tr><td>Resume games in the declared arena</td><td><code>trophy_environment()</code> binds the scoring sources, catalog, and corpus. <code>play_batch()</code> checks the corpus against the local manifest and writes runtime fingerprints.</td><td><strong>No.</strong> Etude's batch callback gets matches without the expected environment. Recorded runtime fingerprints can show that a different catalog produced a result already stored under the original arena.</td></tr>
-    <tr><td>See how a historical heuristic curve was scored</td><td><code>HeuristicEvaluation</code> describes tournaments on each control run. The report selects whole tournaments and labels inference precision.</td><td><strong>No.</strong> The current <code>tla-v2</code> MEDIUM chart correctly attributes float32 candidate and bf16 archive. Two runs can still describe the same archive differently, and roster order then controls the precision label.</td></tr>
-    <tr><td>Recover the capacity-limited trial</td><td>The ledger identifies the Etude runs and launch revision and distinguishes float32 scoring from bf16 CUDA training.</td><td><strong>Yes.</strong> The archived declaration and report preserve the capacity refusal and zero scored games.</td></tr>
-    <tr><td>Understand the promotion from the PR</td><td>The PR describes the one-epoch recipe, retained comparison, explicit two-epoch template override, and pending measurements.</td><td><strong>Yes.</strong> The published summary matches the branch and attributes the completed stabilizer figures to the Task brief. <a href="https://github.com/loopflowstudio/manabot/pull/697">Promotion PR</a></td></tr>
+    <tr><td>Train the standing hero</td><td><code>tla_trophy.settings()</code> builds the one-epoch <code>tla-v3</code> recipe with <code>w384l8</code>, QK-RMSNorm, and logit z-loss. Backend and device select precision.</td><td><strong>Yes.</strong> The ledger records adoption from exploratory studies and shows the pending direct comparison and full-run guards.</td></tr>
+    <tr><td>Pick opponents and trial size</td><td>The template pins <code>COMPARISON = "tla-v2"</code> and <code>PRESET = MEDIUM</code>. <code>Cohort</code> holds exact checkpoint pins, anchors, and MEDIUM-derived saturation ceilings. <code>Preset</code> supplies the candidate grid, default seeds, and budget.</td><td><strong>Yes.</strong> A comparison can gain its own version independent of the standing recipe. The template's two-epoch candidate compares whole recipes. An isolated epoch effect needs a matched baseline arm.</td></tr>
+    <tr><td>Reuse the kickstart teacher</td><td><code>TEACHER</code> identifies the retained <code>u2000</code> checkpoint. <code>teacher_input()</code> binds its digest. The comparison chooses its anchor independently.</td><td><strong>Yes.</strong> The current teacher and anchor share a checkpoint. A different opponent roster leaves the teacher binding stable.</td></tr>
+    <tr><td>Compare playing strength at matched checkpoints</td><td>The evaluator pairs candidate checkpoints with exact control pins by update or active time. Etude can reuse shared matches. The report reads both views from the recorded games.</td><td><strong>Yes.</strong> The four crossed deck and seat games form one deal. A strength claim uses the per-seed readings and deal-clustered uncertainty from those records.</td></tr>
+    <tr><td>Know what a match in active time establishes</td><td><code>control_report()</code> labels the default solo LARGE example diagnostic when there is exactly one two-slot control. The launch profile is chosen separately from the preset.</td><td><strong>No.</strong> A second packed control removes the caveat without changing comparability. The preset and roster size do not establish who shared the candidate's machine.</td></tr>
+    <tr><td>Interpret an archived heuristic curve</td><td><code>HeuristicEvaluation</code> represents one qualified tournament and its scoring settings. <code>ControlRun</code> carries these records. Each report checks agreement within its selected roster.</td><td><strong>No.</strong> Two comparison versions can give the exact same tournament different precision labels. The guide still tells researchers to enter the scoring description on each run.</td></tr>
+    <tr><td>Recover the same held-out deals</td><td><code>read_playable_pools()</code> verifies the pinned corpus bytes before parsing. The worker reuses the admitted ordered pools for the batch.</td><td><strong>Yes.</strong> A fresh worker rejects reordered bytes. Restoring the verified bytes with the same catalog recovers the same pool order and match keys.</td></tr>
+    <tr><td>Resume scoring in the declared arena</td><td><code>trophy_environment()</code> identifies scoring sources, catalog, and corpus. <code>play_batch()</code> admits the local corpus and records runtime fingerprints.</td><td><strong>No.</strong> The Etude batch callback receives matches without their declared environment, so it can store scores under that environment before a catalog or build mismatch is detected.</td></tr>
+    <tr><td>Recover the queued promotion trial</td><td>The ledger gives the exact Etude run addresses and launch revision. It distinguishes float32 inference from bf16 CUDA training.</td><td><strong>Yes.</strong> The frozen file still identifies one epoch and the intended peers. The capacity report preserves the refusal and zero scored games.</td></tr>
+    <tr><td>Trace the promotion decision</td><td>The ledger and PR describe direct adoption, the supporting exploratory studies, and the retained comparison.</td><td><strong>Yes.</strong> The stored stabilizer report is interim. The ledger and PR attribute the completed figures to the Task brief and mark the receipt pending. <a href="https://github.com/loopflowstudio/manabot/pull/697">Promotion PR</a></td></tr>
   </tbody>
 </table>
 
-<h2>Give each archived tournament one scoring description</h2>
-<p>The largest mismatch this branch can close is between the record the report draws and the record that describes how the games were scored. A researcher should be able to move a control in the roster and still read the same precision for the same archive. The chart selects tournaments, so the archive's experiment and tournament should own its scoring description. Control pins should reference that description.</p>
+<h2>Give an archived tournament one description across comparisons</h2>
+<p>When adding a control, a researcher should pick its exact checkpoint pins and reference the archive that scored it. Two reviews reading that archive should see the same scoring description. Pass 10 gives each record the right grain and catches disagreement inside a report. The archive still needs one declaration shared by all comparisons.</p>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>Each control run supplies metadata for whole tournaments</h3>
-    <div class="lf-codeblock" data-path="manabot/recipes/tla_trophy_cohort.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/recipes/tla_trophy_cohort.py:49-67</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="49"><td class="lf-ln lf-ln-single">49</td><td>@dataclass(frozen=True)</td></tr>
-<tr class="lf-code-row" data-line="50"><td class="lf-ln lf-ln-single">50</td><td>class HeuristicEvaluation:</td></tr>
-<tr class="lf-code-row" data-line="51"><td class="lf-ln lf-ln-single">51</td><td>    &quot;&quot;&quot;Stored tournaments with one heuristic version and inference precision.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td></td></tr>
-<tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td>    version: str</td></tr>
-<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>    precision: EvalPrecision</td></tr>
-<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td>    tournaments: tuple[str, ...]</td></tr>
-<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td></td></tr>
-<tr class="lf-code-row" data-line="57"><td class="lf-ln lf-ln-single">57</td><td></td></tr>
-<tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>@dataclass(frozen=True)</td></tr>
-<tr class="lf-code-row" data-line="59"><td class="lf-ln lf-ln-single">59</td><td>class ControlRun:</td></tr>
-<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>    experiment: str</td></tr>
-<tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td>    run: str</td></tr>
-<tr class="lf-code-row" data-line="62"><td class="lf-ln lf-ln-single">62</td><td>    seed: int</td></tr>
-<tr class="lf-code-row" data-line="63"><td class="lf-ln lf-ln-single">63</td><td>    commit: str</td></tr>
-<tr class="lf-code-row" data-line="64"><td class="lf-ln lf-ln-single">64</td><td>    machine: str</td></tr>
-<tr class="lf-code-row" data-line="65"><td class="lf-ln lf-ln-single">65</td><td>    slots: int</td></tr>
-<tr class="lf-code-row" data-line="66"><td class="lf-ln lf-ln-single">66</td><td>    checkpoints: tuple[ControlCheckpoint, ...]</td></tr>
-<tr class="lf-code-row" data-line="67"><td class="lf-ln lf-ln-single">67</td><td>    heuristic_evaluations: tuple[HeuristicEvaluation, ...] = ()</td></tr>
+    <h3>Each report checks descriptions supplied by its controls</h3>
+    <div class="lf-codeblock" data-path="manabot/recipes/tla_trophy_cohort.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/recipes/tla_trophy_cohort.py:49-68</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -46,6 +46,16 @@ class ControlCheckpoint:</td></tr>
+<tr class="lf-add lf-code-row" data-line="49"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign">+</td><td>@dataclass(frozen=True)</td></tr>
+<tr class="lf-add lf-code-row" data-line="50"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign">+</td><td>class HeuristicEvaluation:</td></tr>
+<tr class="lf-add lf-code-row" data-line="51"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;A stored tournament and its scoring settings.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="52"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="53"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign">+</td><td>    experiment: str</td></tr>
+<tr class="lf-add lf-code-row" data-line="54"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign">+</td><td>    tournament: str</td></tr>
+<tr class="lf-add lf-code-row" data-line="55"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign">+</td><td>    version: str</td></tr>
+<tr class="lf-add lf-code-row" data-line="56"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign">+</td><td>    precision: EvalPrecision</td></tr>
+<tr class="lf-add lf-code-row" data-line="57"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="49" data-line="59"><td class="lf-ln lf-ln-old">49</td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign"> </td><td>@dataclass(frozen=True)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="50" data-line="60"><td class="lf-ln lf-ln-old">50</td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign"> </td><td>class ControlRun:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="51" data-line="61"><td class="lf-ln lf-ln-old">51</td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign"> </td><td>    experiment: str</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -55,7 +65,7 @@ class ControlRun:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="55" data-line="65"><td class="lf-ln lf-ln-old">55</td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign"> </td><td>    machine: str</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="56" data-line="66"><td class="lf-ln lf-ln-old">56</td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign"> </td><td>    slots: int</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="57" data-line="67"><td class="lf-ln lf-ln-old">57</td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign"> </td><td>    checkpoints: tuple[ControlCheckpoint, ...]</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="58"><td class="lf-ln lf-ln-old">58</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    heuristic_tournaments: tuple[str, ...] = ()</td></tr>
+<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>    heuristic_evaluations: tuple[HeuristicEvaluation, ...] = ()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="59" data-line="69"><td class="lf-ln lf-ln-old">59</td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="60" data-line="70"><td class="lf-ln lf-ln-old">60</td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign"> </td><td>    @property</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="61" data-line="71"><td class="lf-ln lf-ln-old">61</td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign"> </td><td>    def uri(self) -&gt; str:</td></tr>
 </tbody></table></div></div>
-    <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:274-289</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -343,39 +267,70 @@ def control_evaluations(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="352" data-line="274"><td class="lf-ln lf-ln-old">352</td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign"> </td><td>    selected = cohort(version)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="353" data-line="275"><td class="lf-ln lf-ln-old">353</td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign"> </td><td>    controls = selected.controls(preset)</td></tr>
-<tr class="lf-add lf-code-row" data-line="276"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign">+</td><td>    jobs_by_experiment: dict[str, set[str]] = defaultdict(set)</td></tr>
-<tr class="lf-add lf-code-row" data-line="277"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">277</td><td class="lf-sign">+</td><td>    tournaments_by_experiment: dict[str, dict[str, EvalPrecision]] = defaultdict(dict)</td></tr>
-<tr class="lf-add lf-code-row" data-line="278"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">278</td><td class="lf-sign">+</td><td>    omitted: list[str] = []</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="355" data-line="279"><td class="lf-ln lf-ln-old">355</td><td class="lf-ln lf-ln-new">279</td><td class="lf-sign"> </td><td>    for run in controls:</td></tr>
-<tr class="lf-add lf-code-row" data-line="280"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign">+</td><td>        jobs_by_experiment[run.experiment].add(run.run.split(&quot;@&quot;, 1)[0])</td></tr>
-<tr class="lf-add lf-code-row" data-line="281"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">281</td><td class="lf-sign">+</td><td>        compatible = {</td></tr>
-<tr class="lf-add lf-code-row" data-line="282"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">282</td><td class="lf-sign">+</td><td>            tournament: evaluation.precision</td></tr>
-<tr class="lf-add lf-code-row" data-line="283"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">283</td><td class="lf-sign">+</td><td>            for evaluation in run.heuristic_evaluations</td></tr>
-<tr class="lf-add lf-code-row" data-line="284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">284</td><td class="lf-sign">+</td><td>            if evaluation.version == HEURISTIC_VERSION</td></tr>
-<tr class="lf-add lf-code-row" data-line="285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign">+</td><td>            for tournament in evaluation.tournaments</td></tr>
-<tr class="lf-add lf-code-row" data-line="286"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">286</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">287</td><td class="lf-sign">+</td><td>        tournaments_by_experiment[run.experiment].update(compatible)</td></tr>
-<tr class="lf-add lf-code-row" data-line="288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">288</td><td class="lf-sign">+</td><td>        if not compatible:</td></tr>
-<tr class="lf-add lf-code-row" data-line="289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">289</td><td class="lf-sign">+</td><td>            omitted.append(f&quot;{run.experiment}/{run.run}&quot;)</td></tr>
+    <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:275-299</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -343,39 +268,83 @@ def control_evaluations(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="352" data-line="275"><td class="lf-ln lf-ln-old">352</td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign"> </td><td>    selected = cohort(version)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="353" data-line="276"><td class="lf-ln lf-ln-old">353</td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign"> </td><td>    controls = selected.controls(preset)</td></tr>
+<tr class="lf-add lf-code-row" data-line="277"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">277</td><td class="lf-sign">+</td><td>    jobs_by_experiment: dict[str, set[str]] = defaultdict(set)</td></tr>
+<tr class="lf-add lf-code-row" data-line="278"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">278</td><td class="lf-sign">+</td><td>    archive: dict[str, dict[str, HeuristicEvaluation]] = defaultdict(dict)</td></tr>
+<tr class="lf-add lf-code-row" data-line="279"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">279</td><td class="lf-sign">+</td><td>    omitted: list[str] = []</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="355" data-line="280"><td class="lf-ln lf-ln-old">355</td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign"> </td><td>    for run in controls:</td></tr>
+<tr class="lf-add lf-code-row" data-line="281"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">281</td><td class="lf-sign">+</td><td>        jobs_by_experiment[run.experiment].add(run.run.split(&quot;@&quot;, 1)[0])</td></tr>
+<tr class="lf-add lf-code-row" data-line="282"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">282</td><td class="lf-sign">+</td><td>        for evaluation in run.heuristic_evaluations:</td></tr>
+<tr class="lf-add lf-code-row" data-line="283"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">283</td><td class="lf-sign">+</td><td>            previous = archive[evaluation.experiment].setdefault(</td></tr>
+<tr class="lf-add lf-code-row" data-line="284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">284</td><td class="lf-sign">+</td><td>                evaluation.tournament, evaluation</td></tr>
+<tr class="lf-add lf-code-row" data-line="285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="286"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">286</td><td class="lf-sign">+</td><td>            if previous != evaluation:</td></tr>
+<tr class="lf-add lf-code-row" data-line="287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">287</td><td class="lf-sign">+</td><td>                raise ValueError(</td></tr>
+<tr class="lf-add lf-code-row" data-line="288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">288</td><td class="lf-sign">+</td><td>                    &quot;Conflicting heuristic scoring descriptions for &quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">289</td><td class="lf-sign">+</td><td>                    f&quot;{evaluation.experiment}/{evaluation.tournament} &quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">290</td><td class="lf-sign">+</td><td>                    f&quot;({previous.version} in {previous.precision} and &quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">291</td><td class="lf-sign">+</td><td>                    f&quot;{evaluation.version} in {evaluation.precision})&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="365" data-line="292"><td class="lf-ln lf-ln-old">365</td><td class="lf-ln lf-ln-new">292</td><td class="lf-sign"> </td><td>                )</td></tr>
+<tr class="lf-add lf-code-row" data-line="293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">293</td><td class="lf-sign">+</td><td>            if evaluation.version == HEURISTIC_VERSION:</td></tr>
+<tr class="lf-add lf-code-row" data-line="294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">294</td><td class="lf-sign">+</td><td>                jobs_by_experiment.setdefault(evaluation.experiment, set())</td></tr>
+<tr class="lf-add lf-code-row" data-line="295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">295</td><td class="lf-sign">+</td><td>        if not any(</td></tr>
+<tr class="lf-add lf-code-row" data-line="296"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">296</td><td class="lf-sign">+</td><td>            evaluation.version == HEURISTIC_VERSION</td></tr>
+<tr class="lf-add lf-code-row" data-line="297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">297</td><td class="lf-sign">+</td><td>            for evaluation in run.heuristic_evaluations</td></tr>
+<tr class="lf-add lf-code-row" data-line="298"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">298</td><td class="lf-sign">+</td><td>        ):</td></tr>
+<tr class="lf-add lf-code-row" data-line="299"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">299</td><td class="lf-sign">+</td><td>            omitted.append(f&quot;{run.experiment}/{run.run}&quot;)</td></tr>
 </tbody></table></div></div>
-    <p>I gave the second retained MEDIUM run a conflicting float32 declaration for the same two bf16 tournaments. Reversing the two controls kept the exact same source and tournament selection. One order hid the precision difference and the other displayed <code>float32 candidate, bf16 archive</code>. The probe changed in-memory metadata only.</p>
+    <p>I copied the retained MEDIUM roster into a second comparison in memory. I gave both controls the same float32 description of the original bf16 archive. Both reports included the exact same source and tournaments. One title read <code>float32 candidate, bf16 archive</code>. The other displayed the same source context without a precision qualification. The existing conflict fixture puts both versions of the record in a single report, so it misses this case.</p>
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>Proposed tournament records own their precision</h3>
-    <div class="lf-codeblock" data-path="manabot/recipes/tla_trophy_cohort.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/recipes/tla_trophy_cohort.py:386-403</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -369,9 +383,13 @@ LARGE_40902 = ControlRun(</td></tr>
-<tr class="lf-add lf-code-row" data-line="386"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">386</td><td class="lf-sign">+</td><td>V2_MEDIUM_HEURISTIC = HeuristicEvaluation(</td></tr>
-<tr class="lf-add lf-code-row" data-line="387"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">387</td><td class="lf-sign">+</td><td>    version=&quot;native-v4&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="388"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">388</td><td class="lf-sign">+</td><td>    precision=&quot;bf16&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="389"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">389</td><td class="lf-sign">+</td><td>    tournaments=(</td></tr>
+    <h3>Proposed archive reference resolves in one place</h3>
+    <div class="lf-codeblock" data-path="manabot/recipes/tla_trophy_cohort.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/recipes/tla_trophy_cohort.py:387-402</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -369,9 +384,12 @@ LARGE_40902 = ControlRun(</td></tr>
+<tr class="lf-add lf-code-row" data-line="387"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">387</td><td class="lf-sign">+</td><td>V2_MEDIUM_HEURISTIC = tuple(</td></tr>
+<tr class="lf-add lf-code-row" data-line="388"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">388</td><td class="lf-sign">+</td><td>    HeuristicEvaluation(&quot;tla_aligned_bf16&quot;, tournament, &quot;native-v4&quot;, &quot;bf16&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="389"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">389</td><td class="lf-sign">+</td><td>    for tournament in (</td></tr>
 <tr class="lf-add lf-code-row" data-line="390"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">390</td><td class="lf-sign">+</td><td>        &quot;tla-bf16-held-out-32-screen-ep2&quot;,</td></tr>
 <tr class="lf-add lf-code-row" data-line="391"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">391</td><td class="lf-sign">+</td><td>        &quot;tla-bf16-held-out-extra-128-screen-ep2-u400&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="392"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">392</td><td class="lf-sign">+</td><td>    ),</td></tr>
+<tr class="lf-add lf-code-row" data-line="392"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">392</td><td class="lf-sign">+</td><td>    )</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="375" data-line="393"><td class="lf-ln lf-ln-old">375</td><td class="lf-ln lf-ln-new">393</td><td class="lf-sign"> </td><td>)</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="376" data-line="394"><td class="lf-ln lf-ln-old">376</td><td class="lf-ln lf-ln-new">394</td><td class="lf-sign"> </td><td></td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="377" data-line="395"><td class="lf-ln lf-ln-old">377</td><td class="lf-ln lf-ln-new">395</td><td class="lf-sign"> </td><td>V2_MEDIUM_40901 = ControlRun(</td></tr>
@@ -935,110 +947,176 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <tr class="lf-ctx lf-code-row" data-old-line="381" data-line="399"><td class="lf-ln lf-ln-old">381</td><td class="lf-ln lf-ln-new">399</td><td class="lf-sign"> </td><td>    commit=&quot;19cf5408d24b&quot;,</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="382" data-line="400"><td class="lf-ln lf-ln-old">382</td><td class="lf-ln lf-ln-new">400</td><td class="lf-sign"> </td><td>    machine=&quot;Colab L4&quot;,</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="383" data-line="401"><td class="lf-ln lf-ln-old">383</td><td class="lf-ln lf-ln-new">401</td><td class="lf-sign"> </td><td>    slots=2,</td></tr>
-<tr class="lf-add lf-code-row" data-line="402"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">402</td><td class="lf-sign">+</td><td>    heuristic_evaluations=(V2_MEDIUM_HEURISTIC,),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="385" data-line="403"><td class="lf-ln lf-ln-old">385</td><td class="lf-ln lf-ln-new">403</td><td class="lf-sign"> </td><td>    checkpoints=(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="386" data-line="404"><td class="lf-ln lf-ln-old">386</td><td class="lf-ln lf-ln-new">404</td><td class="lf-sign"> </td><td>        ControlCheckpoint(</td></tr>
+<tr class="lf-add lf-code-row" data-line="402"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">402</td><td class="lf-sign">+</td><td>    heuristic_evaluations=V2_MEDIUM_HEURISTIC,</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="387" data-line="405"><td class="lf-ln lf-ln-old">387</td><td class="lf-ln lf-ln-new">405</td><td class="lf-sign"> </td><td>            50,</td></tr>
 </tbody></table></div></div>
-    <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:291-321</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="291"><td class="lf-ln lf-ln-single">291</td><td>    # Etude resolves tournaments by name, with the trial&#39;s own names first.</td></tr>
-<tr class="lf-code-row" data-line="292"><td class="lf-ln lf-ln-single">292</td><td>    heuristic_tag = family_tag(version, preset, name, &quot;heuristic&quot;)</td></tr>
-<tr class="lf-code-row" data-line="293"><td class="lf-ln lf-ln-single">293</td><td>    selected_tournaments = {heuristic_tag, endpoint_tournament(heuristic_tag)}</td></tr>
-<tr class="lf-code-row" data-line="294"><td class="lf-ln lf-ln-single">294</td><td>    include: list[Include] = []</td></tr>
-<tr class="lf-code-row" data-line="295"><td class="lf-ln lf-ln-single">295</td><td>    collisions: list[str] = []</td></tr>
-<tr class="lf-code-row" data-line="296"><td class="lf-ln lf-ln-single">296</td><td>    archive_precisions: set[EvalPrecision] = set()</td></tr>
-<tr class="lf-code-row" data-line="297"><td class="lf-ln lf-ln-single">297</td><td>    for experiment, jobs in jobs_by_experiment.items():</td></tr>
-<tr class="lf-code-row" data-line="298"><td class="lf-ln lf-ln-single">298</td><td>        tournaments = tournaments_by_experiment[experiment]</td></tr>
-<tr class="lf-code-row" data-line="299"><td class="lf-ln lf-ln-single">299</td><td>        included = sorted(tournaments.keys() - selected_tournaments)</td></tr>
-<tr class="lf-code-row" data-line="300"><td class="lf-ln lf-ln-single">300</td><td>        archive_precisions.update(tournaments[name] for name in included)</td></tr>
-<tr class="lf-code-row" data-line="301"><td class="lf-ln lf-ln-single">301</td><td>        collisions.extend(</td></tr>
-<tr class="lf-code-row" data-line="302"><td class="lf-ln lf-ln-single">302</td><td>            f&quot;{experiment}/{name}&quot;</td></tr>
-<tr class="lf-code-row" data-line="303"><td class="lf-ln lf-ln-single">303</td><td>            for name in sorted(tournaments.keys() &amp; selected_tournaments)</td></tr>
-<tr class="lf-code-row" data-line="304"><td class="lf-ln lf-ln-single">304</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="305"><td class="lf-ln lf-ln-single">305</td><td>        include.append(</td></tr>
-<tr class="lf-code-row" data-line="306"><td class="lf-ln lf-ln-single">306</td><td>            Include(</td></tr>
-<tr class="lf-code-row" data-line="307"><td class="lf-ln lf-ln-single">307</td><td>                experiment=experiment,</td></tr>
-<tr class="lf-code-row" data-line="308"><td class="lf-ln lf-ln-single">308</td><td>                jobs=tuple(sorted(jobs)),</td></tr>
-<tr class="lf-code-row" data-line="309"><td class="lf-ln lf-ln-single">309</td><td>                tournaments=tuple(included),</td></tr>
-<tr class="lf-code-row" data-line="310"><td class="lf-ln lf-ln-single">310</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="311"><td class="lf-ln lf-ln-single">311</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="312"><td class="lf-ln lf-ln-single">312</td><td>        selected_tournaments.update(tournaments)</td></tr>
-<tr class="lf-code-row" data-line="313"><td class="lf-ln lf-ln-single">313</td><td>    heuristic_title = &quot;Score against the heuristic&quot;</td></tr>
-<tr class="lf-code-row" data-line="314"><td class="lf-ln lf-ln-single">314</td><td>    if archive_precisions:</td></tr>
-<tr class="lf-code-row" data-line="315"><td class="lf-ln lf-ln-single">315</td><td>        heuristic_title += &quot; (source-tournament context, all scored seeds)&quot;</td></tr>
-<tr class="lf-code-row" data-line="316"><td class="lf-ln lf-ln-single">316</td><td>        candidate_precision = held_out_deal(0).precision</td></tr>
-<tr class="lf-code-row" data-line="317"><td class="lf-ln lf-ln-single">317</td><td>        if archive_precisions != {candidate_precision}:</td></tr>
-<tr class="lf-code-row" data-line="318"><td class="lf-ln lf-ln-single">318</td><td>            archive_precision = &quot;/&quot;.join(sorted(archive_precisions))</td></tr>
-<tr class="lf-code-row" data-line="319"><td class="lf-ln lf-ln-single">319</td><td>            heuristic_title += (</td></tr>
-<tr class="lf-code-row" data-line="320"><td class="lf-ln lf-ln-single">320</td><td>                f&quot; ({candidate_precision} candidate, {archive_precision} archive)&quot;</td></tr>
-<tr class="lf-code-row" data-line="321"><td class="lf-ln lf-ln-single">321</td><td>            )</td></tr>
+    <div class="lf-codeblock" data-path="manabot/recipes/tla_trophy_cohort.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/recipes/tla_trophy_cohort.py:516-540</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="516"><td class="lf-ln lf-ln-single">516</td><td>TLA_V1 = Cohort(</td></tr>
+<tr class="lf-code-row" data-line="517"><td class="lf-ln lf-ln-single">517</td><td>    version=&quot;tla-v1&quot;,</td></tr>
+<tr class="lf-code-row" data-line="518"><td class="lf-ln lf-ln-single">518</td><td>    medium=(MEDIUM_40901, MEDIUM_40902),</td></tr>
+<tr class="lf-code-row" data-line="519"><td class="lf-ln lf-ln-single">519</td><td>    large=(LARGE_40902,),</td></tr>
+<tr class="lf-code-row" data-line="520"><td class="lf-ln lf-ln-single">520</td><td>    anchors=(LARGE_40902.player(2000),),</td></tr>
+<tr class="lf-code-row" data-line="521"><td class="lf-ln lf-ln-single">521</td><td>    # Worst medium control seed&#39;s u351–400 mean, per combat probe.</td></tr>
+<tr class="lf-code-row" data-line="522"><td class="lf-ln lf-ln-single">522</td><td>    saturation_ceiling=CombatSaturationCeiling(attack=0.151, block=0.111),</td></tr>
+<tr class="lf-code-row" data-line="523"><td class="lf-ln lf-ln-single">523</td><td>)</td></tr>
+<tr class="lf-code-row" data-line="524"><td class="lf-ln lf-ln-single">524</td><td>TLA_V2 = Cohort(</td></tr>
+<tr class="lf-code-row" data-line="525"><td class="lf-ln lf-ln-single">525</td><td>    version=&quot;tla-v2&quot;,</td></tr>
+<tr class="lf-code-row" data-line="526"><td class="lf-ln lf-ln-single">526</td><td>    medium=(V2_MEDIUM_40901, V2_MEDIUM_40902),</td></tr>
+<tr class="lf-code-row" data-line="527"><td class="lf-ln lf-ln-single">527</td><td>    # The tla-v1 u2000 champion supplies the LARGE baseline and anchor.</td></tr>
+<tr class="lf-code-row" data-line="528"><td class="lf-ln lf-ln-single">528</td><td>    large=(LARGE_40902,),</td></tr>
+<tr class="lf-code-row" data-line="529"><td class="lf-ln lf-ln-single">529</td><td>    anchors=(LARGE_40902.player(2000),),</td></tr>
+<tr class="lf-code-row" data-line="530"><td class="lf-ln lf-ln-single">530</td><td>    # Worst medium control seed&#39;s u351–400 mean (screen-ep2@40901: 9.3% / 4.6%).</td></tr>
+<tr class="lf-code-row" data-line="531"><td class="lf-ln lf-ln-single">531</td><td>    saturation_ceiling=CombatSaturationCeiling(attack=0.093, block=0.046),</td></tr>
+<tr class="lf-code-row" data-line="532"><td class="lf-ln lf-ln-single">532</td><td>)</td></tr>
+<tr class="lf-code-row" data-line="533"><td class="lf-ln lf-ln-single">533</td><td></td></tr>
+<tr class="lf-code-row" data-line="534"><td class="lf-ln lf-ln-single">534</td><td>COHORTS = {cohort.version: cohort for cohort in (TLA_V1, TLA_V2)}</td></tr>
+<tr class="lf-code-row" data-line="535"><td class="lf-ln lf-ln-single">535</td><td></td></tr>
+<tr class="lf-code-row" data-line="536"><td class="lf-ln lf-ln-single">536</td><td></td></tr>
+<tr class="lf-code-row" data-line="537"><td class="lf-ln lf-ln-single">537</td><td>def cohort(version: str) -&gt; Cohort:</td></tr>
+<tr class="lf-code-row" data-line="538"><td class="lf-ln lf-ln-single">538</td><td>    if version not in COHORTS:</td></tr>
+<tr class="lf-code-row" data-line="539"><td class="lf-ln lf-ln-single">539</td><td>        raise ValueError(f&quot;no TLA trophy control cohort for {version!r}&quot;)</td></tr>
+<tr class="lf-code-row" data-line="540"><td class="lf-ln lf-ln-single">540</td><td>    return COHORTS[version]</td></tr>
 </tbody></table></div></div>
-    <p>Build on the shared archive constant already used by both MEDIUM seeds. Make the qualified tournament reference carry its heuristic version and inference precision once. Runs reference those records, and the chart title follows the selected references. Admit repeated references when they agree and reject contradictory descriptions before assembling the overlay. Correct the metadata from the frozen declaration and render again with the same checkpoint pins and stored scores.</p>
-    <p>Use the same canonical reference in the ledger check. The current Etude selector still takes a bare tournament name, so keep its explicit collision omissions at the selector boundary. A union of conflicting precision labels would hedge over an inconsistent description of one source. Distinct tournaments scored at different precisions are valid context. They can contribute both precisions to the title.</p>
+    <p>Register the archived tournament once by experiment and tournament name. Control runs reference that record, and reports read its heuristic version and precision from the same entry. The shared <code>V2_MEDIUM_HEURISTIC</code> declaration already shows how both retained seeds can reuse one source. Apply the same rule across comparison versions and presets. Reject a conflicting declaration before rendering any report, then correct it against the frozen experiment or stored result. Check the ledger and guide against this ownership rule.</p>
+    <p>I would keep that registry in the existing offline declarations and keep Etude's bare-name collision handling at the report boundary. Fetching R2 on every report would make declaration checks depend on archive availability. The record describes a uniformly scored tournament. If one name contains games scored with different settings, omit it from the qualified overlay until those games can be selected separately. Preserve the stored scores, checkpoint pins, and report match keys. The declaration can move without changing a frozen comparison's opponents.</p>
   </div>
 </div>
 
 
 <h2>One trial through launch, failure, and recovery</h2>
 <ol>
-  <li><strong>Launch.</strong> Copy the template to choose a candidate, keep the <code>tla-v2</code> comparison literal, and launch both MEDIUM seeds from a commit. Etude records the revision and learner lines. The evaluator seats candidate checkpoints against digest-pinned opponents. At a shared checkpoint pair the same four crossed games can support both clocks.</li>
-  <li><strong>Recover capacity.</strong> For the queued two-seed <code>w384l8-qk</code> trial, recover its source and inputs at <code>68810557954e</code> and resume the same learner lines when capacity is available. The settings in that archived trial use one epoch, while the example template overrides it to two. The archived capacity failure leaves the direct comparison and full-run guards open.</li>
-  <li><strong>Recover scoring.</strong> Use the trial's recorded revision and pinned corpus. Corrupt corpus bytes stop at admission. When Etude can deliver the declared environment, a differing scorer or loaded catalog should stop before the first game as well. Restore the verified build and corpus, keeping completed matches, seed assignments, and pending keys available for reuse.</li>
-  <li><strong>Read the result.</strong> Use direct paired scores for the recipe comparison. Read heuristic archives as context under their scoring conditions and use the pinned learner lines for guard measurements. A LARGE solo candidate and a packed control can have the same active time with different GPU contention. The report needs that context beside the curve.</li>
+  <li><strong>Launch.</strong> Copy the template, choose the candidate and preset, and leave <code>tla-v2</code> as the explicit comparison. The one-epoch hero is the recipe default. This template deliberately tries two epochs. Etude freezes the source revision and records the learner lines. The evaluation schedules the candidate against digest-pinned opponents, using paired deals drawn from the held-out corpus.</li>
+  <li><strong>Recover capacity.</strong> For the earlier one-epoch <code>w384l8-qk</code> trial, read the queued run addresses from the ledger and recover its source at <code>68810557954e</code>. Continue a started learner line from its recorded inputs when capacity is available. The recorded revision supplies the original configuration even after recipe changes. The refusal leaves the head-to-head measurements and full-run guards open.</li>
+  <li><strong>Recover scoring.</strong> Start with the trial's recorded revision and pinned corpus. Corrupt bytes fail at read. Once Etude can pass the declared environment, a mismatched scorer, catalog, or rules build should fail before the first game. Retrying on a verified worker should complete pending keys and reuse completed matches. The loaded extension hash helps investigate results and can legitimately differ across builds.</li>
+  <li><strong>Recover a report.</strong> If the same tournament acquires two descriptions, correct the declaration against the stored evidence and render both reports again. They should agree about the archive even when their control and candidate pins differ. The heuristic curve gives scoring context. The paired scores answer the recipe comparison, and the written report qualifies active-time claims from the actual training conditions.</li>
 </ol>
 <p><a href="https://github.com/loopflowstudio/manabot/blob/68810557954e32f5028d2eb3bb906e0b5b38556f/experiments/tla_w384l8_promotion.py">Archived trial declaration</a> · <a href="https://github.com/loopflowstudio/manabot/blob/e699c4fc8a625625446c07cc3908758047bf4390/experiments/reports/tla_w384l8_promotion.md">Archived capacity report</a></p>
 
 <h2>Findings</h2>
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Give each archived tournament one scoring description</span>
+    <span class="lf-decision-title">Register the scoring description once per archived tournament</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>The branch adds precision to the archive description and builds the title from it. The dictionary comprehension and update can silently replace the description of an identical <code>(experiment, tournament)</code>. Make that pair the owner of the description and cover the counterexample in both control orders. The existing MEDIUM fixture should keep its correct labels, whole-tournament context, and exact head-to-head pins.</p>
+  <p>The branch now makes conflicting scoring descriptions fatal within one roster. Extend the same invariant across comparison versions and presets by giving references one owner. Keep distinct tournaments with different precisions valid. Exercise a repeated reference across two comparisons, a contradictory precision or version for that same reference, and a corrected declaration that recovers both reports without changing their inputs.</p>
+  <div class="lf-codeblock" data-path="docs/experiments.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/experiments.md:527-538</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="527"><td class="lf-ln lf-ln-single">527</td><td>- **Reading control pins.** To transcribe a completed verification or top-up</td></tr>
+<tr class="lf-code-row" data-line="528"><td class="lf-ln lf-ln-single">528</td><td>  run&#39;s checkpoints (URIs, SHA-256 digests, byte sizes, and `training_seconds`)</td></tr>
+<tr class="lf-code-row" data-line="529"><td class="lf-ln lf-ln-single">529</td><td>  into `manabot/recipes/tla_trophy_cohort.py`, run:</td></tr>
+<tr class="lf-code-row" data-line="530"><td class="lf-ln lf-ln-single">530</td><td></td></tr>
+<tr class="lf-code-row" data-line="531"><td class="lf-ln lf-ln-single">531</td><td>  ```sh</td></tr>
+<tr class="lf-code-row" data-line="532"><td class="lf-ln lf-ln-single">532</td><td>  doppler run -p manabot -c prd -- \</td></tr>
+<tr class="lf-code-row" data-line="533"><td class="lf-ln lf-ln-single">533</td><td>    uv run --extra artifacts python -m manabot.recipes.tla_trophy_cohort \</td></tr>
+<tr class="lf-code-row" data-line="534"><td class="lf-ln lf-ln-single">534</td><td>    r2://manabot/jobs EXPERIMENT RUN</td></tr>
+<tr class="lf-code-row" data-line="535"><td class="lf-ln lf-ln-single">535</td><td>  ```</td></tr>
+<tr class="lf-code-row" data-line="536"><td class="lf-ln lf-ln-single">536</td><td></td></tr>
+<tr class="lf-code-row" data-line="537"><td class="lf-ln lf-ln-single">537</td><td>  Record each heuristic version, evaluation precision, and the tournaments</td></tr>
+<tr class="lf-code-row" data-line="538"><td class="lf-ln lf-ln-single">538</td><td>  that scored the run on its `ControlRun`.</td></tr>
+</tbody></table></div></div>
+  <div class="lf-codeblock" data-path="tests/eval/test_tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/eval/test_tla_control.py:895-920</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="895"><td class="lf-ln lf-ln-single">895</td><td></td></tr>
+<tr class="lf-code-row" data-line="896"><td class="lf-ln lf-ln-single">896</td><td>@pytest.mark.parametrize(&quot;reverse&quot;, [False, True])</td></tr>
+<tr class="lf-code-row" data-line="897"><td class="lf-ln lf-ln-single">897</td><td>@pytest.mark.parametrize(&quot;change_version&quot;, [False, True], ids=[&quot;precision&quot;, &quot;version&quot;])</td></tr>
+<tr class="lf-code-row" data-line="898"><td class="lf-ln lf-ln-single">898</td><td>def test_report_rejects_conflicting_archive_scoring(</td></tr>
+<tr class="lf-code-row" data-line="899"><td class="lf-ln lf-ln-single">899</td><td>    monkeypatch: pytest.MonkeyPatch, reverse: bool, change_version: bool</td></tr>
+<tr class="lf-code-row" data-line="900"><td class="lf-ln lf-ln-single">900</td><td>) -&gt; None:</td></tr>
+<tr class="lf-code-row" data-line="901"><td class="lf-ln lf-ln-single">901</td><td>    selected = cohort(COMPARISON)</td></tr>
+<tr class="lf-code-row" data-line="902"><td class="lf-ln lf-ln-single">902</td><td>    first, second = selected.medium</td></tr>
+<tr class="lf-code-row" data-line="903"><td class="lf-ln lf-ln-single">903</td><td>    archive = V2_MEDIUM_HEURISTIC[0]</td></tr>
+<tr class="lf-code-row" data-line="904"><td class="lf-ln lf-ln-single">904</td><td>    conflicting = (</td></tr>
+<tr class="lf-code-row" data-line="905"><td class="lf-ln lf-ln-single">905</td><td>        replace(archive, version=&quot;native-v3&quot;)</td></tr>
+<tr class="lf-code-row" data-line="906"><td class="lf-ln lf-ln-single">906</td><td>        if change_version</td></tr>
+<tr class="lf-code-row" data-line="907"><td class="lf-ln lf-ln-single">907</td><td>        else replace(archive, precision=&quot;float32&quot;)</td></tr>
+<tr class="lf-code-row" data-line="908"><td class="lf-ln lf-ln-single">908</td><td>    )</td></tr>
+<tr class="lf-code-row" data-line="909"><td class="lf-ln lf-ln-single">909</td><td>    second = replace(second, heuristic_evaluations=(conflicting,))</td></tr>
+<tr class="lf-code-row" data-line="910"><td class="lf-ln lf-ln-single">910</td><td>    controls = (second, first) if reverse else (first, second)</td></tr>
+<tr class="lf-code-row" data-line="911"><td class="lf-ln lf-ln-single">911</td><td>    monkeypatch.setitem(</td></tr>
+<tr class="lf-code-row" data-line="912"><td class="lf-ln lf-ln-single">912</td><td>        tla_trophy_cohort.COHORTS, COMPARISON, replace(selected, medium=controls)</td></tr>
+<tr class="lf-code-row" data-line="913"><td class="lf-ln lf-ln-single">913</td><td>    )</td></tr>
+<tr class="lf-code-row" data-line="914"><td class="lf-ln lf-ln-single">914</td><td></td></tr>
+<tr class="lf-code-row" data-line="915"><td class="lf-ln lf-ln-single">915</td><td>    with pytest.raises(ValueError) as error:</td></tr>
+<tr class="lf-code-row" data-line="916"><td class="lf-ln lf-ln-single">916</td><td>        tla_control.control_report(NAME, MEDIUM, version=COMPARISON)</td></tr>
+<tr class="lf-code-row" data-line="917"><td class="lf-ln lf-ln-single">917</td><td>    assert (</td></tr>
+<tr class="lf-code-row" data-line="918"><td class="lf-ln lf-ln-single">918</td><td>        f&quot;Conflicting heuristic scoring descriptions for {archive.experiment}/{archive.tournament}&quot;</td></tr>
+<tr class="lf-code-row" data-line="919"><td class="lf-ln lf-ln-single">919</td><td>        in str(error.value)</td></tr>
+<tr class="lf-code-row" data-line="920"><td class="lf-ln lf-ln-single">920</td><td>    )</td></tr>
+</tbody></table></div></div>
 </div>
-  <div data-choice="f1" data-label="Give each archived tournament one scoring description">
+  <div data-choice="f1" data-label="Register the scoring description once per archived tournament">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
-
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Show the LARGE time comparison caveat in the report</span>
+    <span class="lf-decision-title">Qualify the active-time curve independently of roster size</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>Both report probes return <code>Score at equal active training time</code>. The guide qualifies the default solo LARGE candidate against the retained two-slot control as diagnostic. Carry that qualification into the LARGE curve title for the retained comparison. Keep the match selection and its results. I would show the known setup caveat now and leave general machine matching to the experiment report, since the report declaration has no candidate execution record.</p>
-  <div class="lf-codeblock" data-path="docs/experiments.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/experiments.md:341-347</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="341"><td class="lf-ln lf-ln-single">341</td><td>### Presets</td></tr>
-<tr class="lf-code-row" data-line="342"><td class="lf-ln lf-ln-single">342</td><td></td></tr>
-<tr class="lf-code-row" data-line="343"><td class="lf-ln lf-ln-single">343</td><td>| Preset | Updates | Checkpoint every | Seeds | Cap / run | Max attempts | Use |</td></tr>
-<tr class="lf-code-row" data-line="344"><td class="lf-ln lf-ln-single">344</td><td>| --- | ---: | ---: | --- | --- | ---: | --- |</td></tr>
-<tr class="lf-code-row" data-line="345"><td class="lf-ln lf-ln-single">345</td><td>| `SMALL` | 10 | 10 | `40902` | 1 h / $0.50 | 1 | Throughput and numerics only; no `eval_jobs`, no learning claim |</td></tr>
-<tr class="lf-code-row" data-line="346"><td class="lf-ln lf-ln-single">346</td><td>| `MEDIUM` | 400 | 50 | `40901`, `40902` | 22 h / $3.00 | 4 | Exploratory screens (add a matched arm to isolate one factor while controls are retained) |</td></tr>
-<tr class="lf-code-row" data-line="347"><td class="lf-ln lf-ln-single">347</td><td>| `LARGE` | 2,000 | 100 | `40902` | 80 h / $10.00 | 12 | Long-horizon verification (equal-time reading is diagnostic while 1 solo seed meets a packed control) |</td></tr>
+  <p>The current title handles the retained default LARGE example. Adding a second two-slot control in memory produced an unqualified title. A one-seed preset can be launched on a shared machine, and a two-seed preset can be launched on a different machine class. Use a standing chart qualification that makes comparable training conditions a condition of the objective. Keep the known default LARGE example in the guide and use recorded launch conditions for the written verdict. I would pass over a new report flag for candidate packing because a caller's guess can disagree with the actual launch or a resumed run.</p>
+  <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:351-370</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -343,39 +268,83 @@ def control_evaluations(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="351" data-line="274"><td class="lf-ln lf-ln-old">351</td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="352" data-line="275"><td class="lf-ln lf-ln-old">352</td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign"> </td><td>    selected = cohort(version)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="353" data-line="276"><td class="lf-ln lf-ln-old">353</td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign"> </td><td>    controls = selected.controls(preset)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="354"><td class="lf-ln lf-ln-old">354</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    by_experiment: dict[str, list[ControlRun]] = defaultdict(list)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="355" data-line="280"><td class="lf-ln lf-ln-old">355</td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign"> </td><td>    for run in controls:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="356"><td class="lf-ln lf-ln-old">356</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        by_experiment[run.experiment].append(run)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="357"><td class="lf-ln lf-ln-old">357</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="358"><td class="lf-ln lf-ln-old">358</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    include = tuple(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="359"><td class="lf-ln lf-ln-old">359</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        Include(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="360"><td class="lf-ln lf-ln-old">360</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            experiment=experiment,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="361"><td class="lf-ln lf-ln-old">361</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            jobs=tuple(sorted({run.run.split(&quot;@&quot;, 1)[0] for run in runs})),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="362"><td class="lf-ln lf-ln-old">362</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            tournaments=(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="363"><td class="lf-ln lf-ln-old">363</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                tuple(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="364"><td class="lf-ln lf-ln-old">364</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    sorted({name for run in runs for name in run.heuristic_tournaments})</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="365" data-line="292"><td class="lf-ln lf-ln-old">365</td><td class="lf-ln lf-ln-new">292</td><td class="lf-sign"> </td><td>                )</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="366"><td class="lf-ln lf-ln-old">366</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                if selected.heuristic_version == HEURISTIC_VERSION</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="367"><td class="lf-ln lf-ln-old">367</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                else ()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="368"><td class="lf-ln lf-ln-old">368</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            ),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="369" data-line="318"><td class="lf-ln lf-ln-old">369</td><td class="lf-ln lf-ln-new">318</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="370"><td class="lf-ln lf-ln-old">370</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        for experiment, runs in by_experiment.items()</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -383,17 +352,21 @@ def control_report(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="383" data-line="352"><td class="lf-ln lf-ln-old">383</td><td class="lf-ln lf-ln-new">352</td><td class="lf-sign"> </td><td>        tag = family_tag(version, preset, name, family)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="384" data-line="353"><td class="lf-ln lf-ln-old">384</td><td class="lf-ln lf-ln-new">353</td><td class="lf-sign"> </td><td>        return tuple(deal_name(tag, index) for index in range(ENDPOINT_DEALS))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="385" data-line="354"><td class="lf-ln lf-ln-old">385</td><td class="lf-ln lf-ln-new">354</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="355"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">355</td><td class="lf-sign">+</td><td>    time_title = &quot;Score at equal active training time&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="356"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">356</td><td class="lf-sign">+</td><td>    if preset.name == &quot;large&quot; and len(controls) == 1 and controls[0].slots == 2:</td></tr>
+<tr class="lf-add lf-code-row" data-line="357"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">357</td><td class="lf-sign">+</td><td>        time_title += &quot; (diagnostic, default solo candidate vs. two-slot control)&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="358"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">358</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="386" data-line="359"><td class="lf-ln lf-ln-old">386</td><td class="lf-ln lf-ln-new">359</td><td class="lf-sign"> </td><td>    return Report(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="387" data-line="360"><td class="lf-ln lf-ln-old">387</td><td class="lf-ln lf-ln-new">360</td><td class="lf-sign"> </td><td>        clock=&quot;updates&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="388" data-line="361"><td class="lf-ln lf-ln-old">388</td><td class="lf-ln lf-ln-new">361</td><td class="lf-sign"> </td><td>        score=Score(table=&quot;plays&quot;, value=&quot;score&quot;, reference=0.5, range=(0.0, 1.0)),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="389" data-line="362"><td class="lf-ln lf-ln-old">389</td><td class="lf-ln lf-ln-new">362</td><td class="lf-sign"> </td><td>        evals=(</td></tr>
+<tr class="lf-add lf-code-row" data-line="363"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">363</td><td class="lf-sign">+</td><td>            Curve(title=heuristic_title, matches=heuristic),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="391" data-line="364"><td class="lf-ln lf-ln-old">391</td><td class="lf-ln lf-ln-new">364</td><td class="lf-sign"> </td><td>            head_to_head(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="392" data-line="365"><td class="lf-ln lf-ln-old">392</td><td class="lf-ln lf-ln-new">365</td><td class="lf-sign"> </td><td>                &quot;Score at equal updates&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="393" data-line="366"><td class="lf-ln lf-ln-old">393</td><td class="lf-ln lf-ln-new">366</td><td class="lf-sign"> </td><td>                comparison_seatings(&quot;equal-updates&quot;),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="394" data-line="367"><td class="lf-ln lf-ln-old">394</td><td class="lf-ln lf-ln-new">367</td><td class="lf-sign"> </td><td>            ),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="395" data-line="368"><td class="lf-ln lf-ln-old">395</td><td class="lf-ln lf-ln-new">368</td><td class="lf-sign"> </td><td>            head_to_head(</td></tr>
+<tr class="lf-add lf-code-row" data-line="369"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">369</td><td class="lf-sign">+</td><td>                time_title,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="397" data-line="370"><td class="lf-ln lf-ln-old">397</td><td class="lf-ln lf-ln-new">370</td><td class="lf-sign"> </td><td>                comparison_seatings(&quot;equal-time&quot;),</td></tr>
 </tbody></table></div></div>
-  <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:346-353</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="346"><td class="lf-ln lf-ln-single">346</td><td>            head_to_head(</td></tr>
-<tr class="lf-code-row" data-line="347"><td class="lf-ln lf-ln-single">347</td><td>                &quot;Score at equal updates&quot;,</td></tr>
-<tr class="lf-code-row" data-line="348"><td class="lf-ln lf-ln-single">348</td><td>                comparison_seatings(&quot;equal-updates&quot;),</td></tr>
-<tr class="lf-code-row" data-line="349"><td class="lf-ln lf-ln-single">349</td><td>            ),</td></tr>
-<tr class="lf-code-row" data-line="350"><td class="lf-ln lf-ln-single">350</td><td>            head_to_head(</td></tr>
-<tr class="lf-code-row" data-line="351"><td class="lf-ln lf-ln-single">351</td><td>                &quot;Score at equal active training time&quot;,</td></tr>
-<tr class="lf-code-row" data-line="352"><td class="lf-ln lf-ln-single">352</td><td>                comparison_seatings(&quot;equal-time&quot;),</td></tr>
-<tr class="lf-code-row" data-line="353"><td class="lf-ln lf-ln-single">353</td><td>            ),</td></tr>
+  <div class="lf-codeblock" data-path="docs/experiments.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/experiments.md:469-476</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="469"><td class="lf-ln lf-ln-single">469</td><td>- **Objective.** Held-out head-to-head score against the frozen `tla-vN`</td></tr>
+<tr class="lf-code-row" data-line="470"><td class="lf-ln lf-ln-single">470</td><td>  controls at **equal active L4 hours**, read at each seed&#39;s overlap endpoint</td></tr>
+<tr class="lf-code-row" data-line="471"><td class="lf-ln lf-ln-single">471</td><td>  and pooled over seeds and deals. Include the equal-update score beside it in</td></tr>
+<tr class="lf-code-row" data-line="472"><td class="lf-ln lf-ln-single">472</td><td>  the written report. Name the comparison and its opponents, and state what</td></tr>
+<tr class="lf-code-row" data-line="473"><td class="lf-ln lf-ln-single">473</td><td>  the matchup measures. Candidate and controls must train on the same machine</td></tr>
+<tr class="lf-code-row" data-line="474"><td class="lf-ln lf-ln-single">474</td><td>  class (2-slot Colab L4). If the machine class differs,</td></tr>
+<tr class="lf-code-row" data-line="475"><td class="lf-ln lf-ln-single">475</td><td>  mark the equal-time result void in the experiment&#39;s written report. Etude</td></tr>
+<tr class="lf-code-row" data-line="476"><td class="lf-ln lf-ln-single">476</td><td>  still plots the scheduled comparisons.</td></tr>
 </tbody></table></div></div>
 </div>
-  <div data-choice="f2" data-label="Show the LARGE time comparison caveat in the report">
+  <div data-choice="f2" data-label="Qualify the active-time curve independently of roster size">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
-
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
@@ -1046,13 +1124,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p>The previous review's temporary-store probe assigned a stub worker a different loaded catalog and Etude stored its result under the original environment and match key. The Etude callback contract and worker dispatch are outside this diff. They need to pass the existing environment declaration to the worker before scoring, on both local and lowered paths. Manabot can then admit the source bundle, loaded catalog, corpus, and rules-build provenance against it.</p>
-  <div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:173-175</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -236,18 +171,7 @@ def control_evaluations(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="238" data-line="173"><td class="lf-ln lf-ln-old">238</td><td class="lf-ln lf-ln-new">173</td><td class="lf-sign"> </td><td>    pools = corpus_input()</td></tr>
-<tr class="lf-add lf-code-row" data-line="174"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">174</td><td class="lf-sign">+</td><td>    environment = trophy_environment(pools.sha256)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="251" data-line="175"><td class="lf-ln lf-ln-old">251</td><td class="lf-ln lf-ln-new">175</td><td class="lf-sign"> </td><td>    setup = machine_setup(&quot; --extra artifacts --extra evaluation&quot;)</td></tr>
-</tbody></table></div></div>
+  <p>An earlier review's temporary-store probe stored a mismatched worker result under the original environment and match key. The batch callback contract and worker dispatch are in Etude outside this diff. Pass the existing environment to local and lowered workers before scoring. Manabot can then admit the source bundle, loaded catalog, corpus, and rules-build provenance. Exercise a same-catalog stale-rules build and a successful retry under the same pending key. Adding an environment field to <code>Deal</code> would strand stored scores under their original keys.</p>
   <div class="lf-codeblock" data-path="manabot/eval/tla_trophy_deals.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_trophy_deals.py:86-101</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="86"><td class="lf-ln lf-ln-single">86</td><td>def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -&gt; None:</td></tr>
 <tr class="lf-code-row" data-line="87"><td class="lf-ln lf-ln-single">87</td><td>    corpus_sha256 = corpus_input().sha256</td></tr>
@@ -1071,7 +1143,6 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <tr class="lf-code-row" data-line="100"><td class="lf-ln lf-ln-single">100</td><td></td></tr>
 <tr class="lf-code-row" data-line="101"><td class="lf-ln lf-ln-single">101</td><td>    play_deals(matches, emit_result, pairing_spec)</td></tr>
 </tbody></table></div></div>
-  <p>Exercise a same-catalog stale-rules build and admit a corrected worker under the same pending key. A local rebuild can compile the same rules to different binary bytes, so keep the extension hash as execution evidence and use verified source or build provenance for admission. Putting a digest into <code>Deal</code> would change existing match keys and strand stored scores.</p>
 </div>
   <div data-choice="f3" data-label="Deliver the declared scoring environment to Etude batch workers">
     <button type="button" data-value="Fix here">Fix here</button>
@@ -1080,14 +1151,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
   </div>
 </div>
 
-
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
     <span class="lf-decision-title">Select exact archived learner lines in Etude</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p>Etude's report selectors and aggregation are outside this diff. Carry experiment, tournament, and learner line together so reports can pick exact controls and retain same-name tournaments from different archives. Current head-to-head pins already identify exact checkpoint artifacts.</p>
+  <p>Etude's selectors and aggregation are outside this diff. Qualify the selection by experiment, tournament, and learner line so the report can follow the exact archived controls and keep same-name tournaments distinct. The head-to-head scheduler already seats exact checkpoint artifacts.</p>
 </div>
   <div data-choice="f4" data-label="Select exact archived learner lines in Etude">
     <button type="button" data-value="Fix here">Fix here</button>
@@ -1095,7 +1165,6 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
-
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
@@ -1116,11 +1185,11 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <h2>Questions</h2>
 <ol>
   <li><div data-question="q1" data-label="Scoring across backends"><p>When verified sources and inference precision agree, should a strength claim pool local and rented results or pin one inference backend?</p><textarea></textarea></div></li>
-  <li><div data-question="q2" data-label="Heuristic context"><p>Once Etude can select learner lines, should the default chart show only the pinned controls with matching scoring conditions or keep whole-tournament context in a companion view?</p><textarea></textarea></div></li>
+  <li><div data-question="q2" data-label="Heuristic context"><p>Once Etude selects exact learner lines, should the default chart also retain whole-tournament context in a companion view?</p><textarea></textarea></div></li>
   <li><div data-question="q3" data-label="Next comparison"><p>Should the first <code>w384l8</code> comparison roster use the archived two-seed trial if recovered or a separately declared verification?</p><textarea></textarea></div></li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-628"},"directory":"/Users/jack/src/manabot.mtg-628-promote-w384l8-with","base":"1549f0bed","head":"b70902d54","path":"scratch/concept-review.html","build_id":"95c91b895fd0ae86","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-628"},"directory":"/Users/jack/src/manabot.mtg-628-promote-w384l8-with","base":"1549f0bed","head":"22ca19b41","path":"scratch/concept-review.html","build_id":"33873683c019526d","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
