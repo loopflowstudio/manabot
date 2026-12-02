@@ -1150,7 +1150,10 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::CastFromHandFree {
             predicate: CardPredicate {
-                not_card_types: vec![CardType::Creature, CardType::Land],
+                none_of: vec![
+                    CardPredicate::card_type(CardType::Creature),
+                    CardPredicate::card_type(CardType::Land),
+                ],
                 ..Default::default()
             },
         },
@@ -1168,7 +1171,11 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::RevealHandDiscardChosen {
             target: TargetSpec::Opponent,
             predicate: CardPredicate {
-                not_card_types: vec![CardType::Land, CardType::Instant, CardType::Sorcery],
+                none_of: vec![
+                    CardPredicate::card_type(CardType::Land),
+                    CardPredicate::card_type(CardType::Instant),
+                    CardPredicate::card_type(CardType::Sorcery),
+                ],
                 ..Default::default()
             },
         },
@@ -2696,7 +2703,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         Some(Except::Matching {
             controlled_by: Actor::You,
             predicate: Box::new(CardPredicate {
-                token: Some(true),
+                token: true,
                 ..Default::default()
             }),
         }),
@@ -6365,12 +6372,8 @@ fn delayed_lifetime_reaches_tokens_and_relation_rows_independently() {
                 until_next_turn: expiry == DelayedExpiry::UntilYourNextTurn,
                 ..Default::default()
             };
-            let rows = managym::agent::continuation::encode_rows(
-                &[frame],
-                0,
-                &Default::default(),
-            )
-            .unwrap();
+            let rows = managym::agent::continuation::encode_rows(&[frame], 0, &Default::default())
+                .unwrap();
             assert_eq!(rows[0][28], 6, "event code stays on header");
             assert_eq!(rows[1][0], 9);
             assert_eq!(rows[1][28], i64::from(code));
@@ -6617,7 +6620,7 @@ fn lunar_insight_catalog_tokens_describe_its_draw_amount() {
             "{variant}"
         );
     }
-    assert!(tokens.contains(&(TokenKind::Field, name_value("not_card_types"))));
+    assert!(tokens.contains(&(TokenKind::Field, name_value("none_of"))));
 }
 
 #[test]
@@ -6652,10 +6655,9 @@ fn drake_hatcher_catalog_tokens_bind_damage_and_price_the_drake() {
 
 #[test]
 fn self_entry_adds_to_the_learning_tokens_for_another_nontoken_cat() {
-    let another = TriggerSubject::another_you_control(CardPredicate {
-        token: Some(false),
-        ..CardPredicate::subtype("Cat")
-    });
+    let another = TriggerSubject::another_you_control(
+        CardPredicate::subtype("Cat").and_not(CardPredicate::token()),
+    );
     let encode = |subject| {
         tokens_of(&ObjectDefinition::face(PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
