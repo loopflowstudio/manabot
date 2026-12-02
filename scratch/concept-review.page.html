@@ -1,103 +1,61 @@
-<h1>MTG-589 rules concept review: Pass 11 convergence</h1>
+<h1>MTG-589 rules concept review: Pass 12 cast counts</h1>
 
-<p>I took the shared rules vocabulary that Pass 11 changed so this PR can land ahead of the VOW and FRA branches: turn history, the preceding active seat, transform and cast-target predicates, entry copies and the retained copy ability. That is where the work since the last review (<code>f85e4a4d1</code>) added or changed rules types and an observation column. The review reads <code>HEAD</code> <code>64cdc3a4b</code> against <code>origin/main</code>, and against the sibling checkouts for MTG-542 and MTG-577 that have to rebase onto it. The earlier findings on decision memory and Academy's Keep rail stay deferred in the plan and are not repeated here.</p>
+<p>I took the turn-history reading and the saved-row reader, because Pass 12 (<code>6b84334d9</code>) is the only work since the last review (<code>853fa97c1</code>) and it changed one rules type's serialized form, retired a variant and removed an archive layout. Everything else in that range is the merge of <code>main</code>, receipts and fixtures. The page reads <code>HEAD</code> <code>05db42b05</code>; the diffs below are against <code>6244f49d3</code>, the commit before the pass. Earlier deferred findings (decision memory, Academy's Keep rail) stay in the plan and are not repeated.</p>
 
-<p><strong>The biggest mismatch is "how many spells were cast".</strong> A person has one idea: a count of something, by some players, in this turn or the last. The code now has the general reading and still keeps the specific one it replaces, and the general reading carries a name that already means something else in the turn state.</p>
+<p><strong>The concepts now line up. There is nothing to change before landing.</strong> The three "fix here" findings of the last review are closed in the code, and the one remaining mismatch belongs to the branch that adds the second fact.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
   <thead><tr><th>What a person works with</th><th>What the code owns</th><th>Match</th><th>Review</th></tr></thead>
   <tbody>
-    <tr><td>"The number of spells [players] cast [this turn / last turn]"</td><td><code>EffectValue::TurnHistory { who, count, turn, aggregate }</code>, <code>EffectValue::SpellsCastThisTurn</code>, <code>TurnCasts</code></td><td>No</td><td>One idea under two names. <code>SpellsCastThisTurn</code> is exactly <code>TurnHistory { You, SpellsCast, ThisTurn, Sum }</code> and both read <code>casts.this_turn</code>. One card uses the old name.</td></tr>
-    <tr><td>A count of this turn's events per player (life gained, cards drawn, …)</td><td><code>PlayerTurnHistory</code>, read by <code>LifeGainedThisTurn(who)</code>, <code>LifeLostThisTurn(who)</code>, <code>LoyaltyActivationsThisTurn(who)</code>, …</td><td>No</td><td>One name for two ideas. <code>EffectValue::TurnHistory</code> does not read <code>PlayerTurnHistory</code>; it reads <code>TurnCasts</code>. The values that do read <code>PlayerTurnHistory</code> are not <code>TurnHistory</code>. MTG-542 resolves this by moving eight counters under <code>TurnCount</code>; here the name arrives before the thing it names.</td></tr>
-    <tr><td>The preceding turn taken: whose it was and what was cast in it</td><td><code>TurnCasts.last_turn</code> and <code>TurnCasts.last_turn_player</code>; <code>TurnData.last_turn_player_id</code>; the <code>was_active_last_turn</code> column</td><td>Yes</td><td>One record crosses the turn boundary and the tensor, text and JSON read it. No rule on this branch reads the seat yet; day and night (CR 730.2, MTG-577) is the reader and drops its own <code>previous_turn_spells</code> counter for it. The seat is a turn fact stored in a struct named for casts, which is tolerable while casts are the only last-turn record.</td></tr>
-    <tr><td>Reopen rows saved before this PR</td><td><code>archive.rs</code> <code>decode</code>: current layout, then "minus <code>was_active_last_turn</code>", then "minus all rules-example fields"</td><td>No</td><td>A concept the code has and nobody meets. The middle layout existed only between two commits of this branch (the test cites <code>f0096d010</code>, which is not on <code>main</code>). <code>main</code> has none of the appended columns, so a released reader needs one earlier layout, not two.</td></tr>
-    <tr><td>"Whenever this transforms into [a face]"</td><td><code>TriggerCondition::Transforms { subject, into: Option&lt;CardPredicate&gt;, or_enters }</code></td><td>Yes</td><td>The resulting permanent is matched by the same predicate every other event uses. MTG-577's duplicate variants fold into it.</td></tr>
-    <tr><td>"A spell that targets [only] X"</td><td><code>SpellTargetFilter::{Any, Matches { quantifier, player, permanent }}</code>, <code>SpellTargetQuantifier::{Any, Only}</code></td><td>Mostly</td><td>One filter serves Frontline Heroism and both Danithas. <code>Any</code> means "no filter" on the outer enum and "at least one target matches" on the inner one, and <code>Matches</code> with neither subject is representable and never true.</td></tr>
-    <tr><td>A permanent enters as a copy</td><td><code>ReplacementEffect::EntersAsCopy { on: EntryCopyScope, exceptions, additional_counters }</code></td><td>Yes</td><td><code>EntryCopyScope::{This, OtherYouControl}</code> mirrors <code>EntryScope</code>. Essence of the Wild now takes exceptions and counters through the same path as Clone.</td></tr>
-    <tr><td>A permanent becomes a copy and keeps the ability that did it</td><td><code>Effect::BecomeCopy { what, of, exceptions, retain_ability }</code>; <code>copiable_ability</code> on the pending activation, payment, stack object and frame</td><td>Yes</td><td>The written ability is bound at announcement, before payment can change the board, and the priced cost travels beside it (CR 707.9b). The carrier's type says <code>CopyException</code> where the fact is "an ability", and it serializes as <code>copy_ability</code>; both are cosmetic.</td></tr>
+    <tr><td>"The number of spells [players] cast [this turn / last turn]"</td><td><code>EffectValue::TurnHistory { who, count, turn, aggregate }</code> over <code>TurnCasts</code></td><td>Yes</td><td>One reading. <code>SpellsCastThisTurn</code> is gone; Volcanic Torrent and both Huntmaster faces resolve through the same arm, and the description has one template.</td></tr>
+    <tr><td>The same rules text is the same learning token</td><td><code>turn</code> and <code>aggregate</code> are omitted when <code>ThisTurn</code> and <code>Sum</code>; rename entry for the retired variant</td><td>Yes</td><td>The common wording hashes as the two-field program MTG-542 already writes, and a witness compares the two token sequences and the round trip. Omitting defaults is the convention this file already uses (78 fields), and every serializer on these types is self-describing, so a skipped field cannot shift a decoder.</td></tr>
+    <tr><td>A count of this turn's other events per player (life gained, cards drawn, …)</td><td><code>PlayerTurnHistory</code>, read by <code>LifeGainedThisTurn(who)</code>, <code>LifeLostThisTurn(who)</code>, <code>LoyaltyActivationsThisTurn(who)</code>, <code>PermanentsSacrificedThisTurn</code></td><td>No, by agreement</td><td>The value named <code>TurnHistory</code> still does not read the struct named <code>PlayerTurnHistory</code>. MTG-542 moves these counters under <code>TurnCount</code>; this branch touched none of them and now leaves that branch nothing to rename.</td></tr>
+    <tr><td>The preceding turn taken: whose it was and what was cast in it</td><td><code>TurnCasts.last_turn</code>, <code>TurnCasts.last_turn_player</code>, <code>was_active_last_turn</code></td><td>Yes</td><td>Unchanged. The seat is a turn fact in a struct named for casts; finding 2 below.</td></tr>
+    <tr><td>Reopen rows saved before this PR</td><td><code>archive.rs</code> <code>decode</code>: current layout, else the layout without this PR's columns</td><td>Yes</td><td>One earlier layout, the one <code>main</code> writes. The in-branch middle layout is gone with its test case.</td></tr>
   </tbody>
 </table>
 
-<h2>One count, one reading</h2>
+<h2>What the pass did to the one reading</h2>
 
-<p>Walk the Huntmaster example. On the opponent's turn two spells are cast; at the next upkeep the front face asks "were no spells cast last turn" and the back asks "did a player cast two or more". Both now read one record through one value, with <code>Sum</code> or <code>Max</code> over each player. That part is right. The failure case is a card author writing "the number of spells you've cast this turn": two variants answer, with two learning tokens for the same rules text, and the description code has two templates for it.</p>
+<lf-diff path="managym/state/src/ability.rs" lines="1095-1225"></lf-diff>
 
-<lf-component name="before-after">
-  <slot name="before">
-    <h3>Two readings of the same record</h3>
-    <lf-file path="managym/state/src/ability.rs" lines="1106-1118"></lf-file>
-    <lf-file path="managym/state/src/ability.rs" lines="1191-1200"></lf-file>
-    <lf-file path="managym/src/flow/resolution.rs" lines="552-571"></lf-file>
-  </slot>
-  <slot name="after">
-    <h3>Proposed: the general reading is the only one</h3>
-    <p>Delete <code>SpellsCastThisTurn</code>, convert its one card (<code>managym/cards/src/cmr.rs:66</code>) and add its rename beside the two already written for <code>SpellsCastLastTurn</code>. Serialize <code>turn</code> and <code>aggregate</code> only when they differ from <code>ThisTurn</code> and <code>Sum</code>, so the common form is the short one and matches what MTG-542 already writes.</p>
-<pre>TurnHistory {
-    who: PlayerSelector,
-    count: TurnCount,
-    #[serde(skip_serializing_if = "HistoryTurn::is_this_turn")]
-    turn: HistoryTurn,
-    #[serde(skip_serializing_if = "Aggregate::is_sum")]
-    aggregate: Aggregate,
-}
-
-// token_renames.rs
-(Variant, "EffectValue::SpellsCastThisTurn", Some("EffectValue::TurnHistory")),</pre>
-    <p>MTG-542's shape, which this must absorb without a second rename:</p>
-<pre>// manabot.mtg-542-close-fra-part, managym/state/src/ability.rs
-TurnHistory { who: PlayerSelector, count: TurnCount }
-enum TurnCount { LifeGained, LifeLost, LoyaltyActivations, CardsDiscarded,
-                 CardsFromLibraryToGraveyard, CreaturesDied, CardsDrawn,
-                 PermanentsSacrificed }</pre>
-  </slot>
-</lf-component>
+<lf-diff path="managym/src/flow/resolution.rs"></lf-diff>
 
 <h3>Normal path, failure, recovery</h3>
 
-<p><strong>Normal.</strong> Werewolf front and back, split casts and a single caster, are covered by the Huntmaster witness and unchanged by the proposal. <strong>Failure.</strong> A stored checkpoint that learned the <code>SpellsCastThisTurn</code> token must keep its row; the rename entry does that, and <code>tests/model/test_pinned_pilot.py</code> is the check. <strong>Recovery.</strong> When MTG-542 rebases, its eight counters become <code>TurnCount</code> variants and its cards keep the two-field serialized form only if the defaults are skipped; otherwise every one of its <code>TurnHistory</code> uses hashes a different structure from the one it trained and tested against. <strong>Counterexample kept.</strong> <code>TurnCount::SpellsCast</code> with <code>LastTurn</code> is the only pair that has a record today. Once other counters join, <code>(count, LastTurn)</code> for a counter with no last-turn record must not compile into a silent zero; the exhaustive <code>match (count, turn)</code> in <code>resolution.rs</code> already forces that decision per variant and should stay.</p>
+<p><strong>Normal.</strong> Volcanic Torrent on a turn with two of your casts deals 2: <code>who: You</code>, <code>this_turn</code>, <code>Sum</code> over one seat. Huntmaster's two faces read <code>last_turn</code> with <code>Sum</code> and <code>Max</code> over each player. <strong>Failure.</strong> A checkpoint that learned the <code>SpellsCastThisTurn</code> row keeps it through the rename entry, checked by the pinned pilot. A definition or a pending frame saved in the two-field form reads back with the defaults. <strong>Recovery.</strong> MTG-542 rebases its eight counters in as <code>TurnCount</code> variants; its card lines keep their serialized structure, so nothing it trained or tested against moves.</p>
+
+<p><strong>Counterexamples tried.</strong> (a) A non-self-describing codec would misread a skipped field: none of the workspace crates depends on one. (b) <code>LastTurn</code> for a counter with no last-turn record must not become a silent zero: the <code>match (count, turn)</code> in <code>resolution.rs</code> is still exhaustive over pairs, so a new <code>TurnCount</code> variant fails to compile until each turn is decided. Neither breaks the design.</p>
+
+<h2>The saved-row reader</h2>
+
+<lf-diff path="managym/src/python/observation_batch/archive.rs"></lf-diff>
+
+<p>A row saved from <code>main</code> loads with zero previous-turn casts, both active-seat flags clear and no orientation or chosen-opponent facts. A row from any other layout is refused with "incompatible packed observation layout" rather than guessed at. The report records that no archive was kept from the middle layout, which answers the last page's question 1.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="one-spell-count" title="1. Fold SpellsCastThisTurn into TurnHistory" recommendation="Fix here">
-  <p>This work. Pass 11's own rule is to take the general shape here so no later branch retires our token; the same change left the specific variant it generalizes. One card line, one rename entry, one deleted description arm and one deleted resolution arm. Passed over: leaving it for the deferred "fold legacy counts" outcome, because that outcome is about counters this PR did not touch, and this one is a duplicate this PR created.</p>
+<lf-component name="decision" id="stale-citation" title="1. The archive test cites a commit that is not on main" recommendation="Drop">
+  <p>Comment only. <code>tests/env/test_observation_batch_archive.py:104</code> says "The stacked base at f0096d010 had these exact packed prefixes". After this pass the layout under test is simply the one before the rules-example fields, which is what <code>main</code> writes; the commit named there exists only on this branch's history. The pinned fingerprint is what guards the layout, so behavior does not depend on the sentence. Worth one line if the file is opened again before landing; not worth a pass.</p>
+  <lf-file path="tests/env/test_observation_batch_archive.py" lines="101-114"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="history-defaults" title="2. Skip the default turn and aggregate when serializing" recommendation="Fix here">
-  <p>This work, and it cannot be undone cheaply after merge: the serialized structure is hashed into learning tokens. Skipping <code>ThisTurn</code> and <code>Sum</code> makes this PR's <code>TurnHistory</code> a superset of MTG-542's two-field form. Passed over: renaming the value to avoid the clash with <code>PlayerTurnHistory</code>. MTG-542 already uses this name for readings of that struct, so the name becomes true when it lands; a different name here would cost that branch a rename.</p>
+<lf-component name="decision" id="last-turn-record" title="2. The preceding turn as one record" recommendation="Drop">
+  <p>Separate outcome, carried from the last review and unchanged by this pass. <code>last_turn_player</code> lives in <code>TurnCasts</code> because that struct is what crosses the turn boundary. When a second last-turn fact appears (an MTG-542 counter read with <code>LastTurn</code>, or day and night in MTG-577), the shape is one "turn taken" record with its active player, casts and counters, and <code>this_turn</code> / <code>last_turn</code> as two values of it. It takes a state-hash version and a snapshot key change, so it belongs to the branch that adds the second fact. Direction on this PR was to file nothing; it stays a note in the plan.</p>
+  <lf-file path="managym/src/flow/turn.rs" lines="343-352"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="one-earlier-layout" title="3. Read one earlier archive layout, not two" recommendation="Fix here">
-  <p>This work. <code>origin/main</code> has neither <code>spells_cast_last_turn</code> nor <code>was_active_last_turn</code>, so the only earlier v11 layout a released reader can meet is the one before all of this PR's columns. Drop the "before-preceding-active-seat" step in <code>decode</code> and its test case; <code>remove_rules_examples_fields</code> then truncates <code>player_turn_state</code> once. Keep it only if an archive written from this branch between <code>f0096d010</code> and <code>45563971c</code> is retained evidence (question 1).</p>
-  <lf-file path="managym/src/python/observation_batch/archive.rs" lines="307-324"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="target-filter-any" title="4. Two meanings of Any in the cast-target filter" recommendation="Drop">
-  <p>Naming only. <code>SpellTargetQuantifier::Any</code> reads as "no restriction" next to <code>SpellTargetFilter::Any</code>; <code>AtLeastOne</code> would say what it checks. MTG-542 was steered to these exact names, so changing them now is churn on two branches for a hashed token nobody has trained on. Worth doing only if finding 2 already forces a coordinated rebase.</p>
-  <lf-file path="managym/state/src/ability.rs" lines="682-701"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="last-turn-record" title="5. The preceding turn as one record" recommendation="File Task">
-  <p>Separate outcome. <code>last_turn_player</code> sits in <code>TurnCasts</code> because that struct is what crosses the turn boundary. When a second last-turn fact appears (MTG-542's counters with <code>LastTurn</code>, or day and night reading it), the honest shape is one "turn taken" record holding its active player, casts and counters, with <code>this_turn</code> and <code>last_turn</code> as two values of it. It takes a state-hash version and the snapshot key change, so it belongs with the branch that adds the second fact. Direction on this PR was to file nothing; it stays a note in the plan.</p>
-  <lf-file path="managym/src/flow/turn.rs" lines="340-352"></lf-file>
+<lf-component name="decision" id="target-filter-any" title="3. Two meanings of Any in the cast-target filter" recommendation="Drop">
+  <p>Naming only, carried and still unanswered, so the recommended default stands: leave it. <code>SpellTargetQuantifier::Any</code> means "at least one target matches" beside <code>SpellTargetFilter::Any</code> meaning "no filter". MTG-542 was steered to these names; once this PR merges the token is hashed and a rename costs a <code>token_renames.rs</code> entry.</p>
+  <lf-file path="managym/state/src/ability.rs" lines="695-701"></lf-file>
 </lf-component>
 
 <h2>Questions for review</h2>
 
-<div data-question="q1" data-label="1. Intermediate archives">
-  <p>1. Was any <code>ObservationBatch</code> archive written from this branch between <code>f0096d010</code> and <code>45563971c</code> and kept as evidence? If not, finding 3 deletes the middle layout.</p>
-  <textarea></textarea>
-</div>
-
-<div data-choice="q2" data-label="2. TurnHistory serialized form">
-  <p>2. Which serialized form should the learning tokens commit to?</p>
-  <button data-value="a">a. Skip default turn and aggregate (recommended; matches MTG-542)</button>
-  <button data-value="b">b. Always write all four fields; MTG-542 rebases its cards onto that</button>
-</div>
-
-<div data-choice="q3" data-label="3. Quantifier name">
-  <p>3. Rename <code>SpellTargetQuantifier::Any</code> to <code>AtLeastOne</code> before the token ships?</p>
+<div data-choice="q1" data-label="1. Quantifier name">
+  <p>1. Rename <code>SpellTargetQuantifier::Any</code> to <code>AtLeastOne</code> before the token ships? This is the last point at which it is free.</p>
   <button data-value="a">a. Leave it (recommended)</button>
   <button data-value="b">b. Rename here and steer MTG-542</button>
 </div>
