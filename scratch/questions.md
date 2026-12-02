@@ -270,3 +270,9 @@ Reversible choices taken headless; each is marked [review] in `scratch/plan.md`.
 - Q2 receipt when only other jobs are affected → 2a: no receipt; print paths and gate jobs. Passed over 2b (empty receipt reads as a pass). Reversible. Pass 38.
 - Finding 3 (released hook) stays with LOO-1142; finding 4 (Academy resume, fails on main) stays Deferred, File Task.
 - Pass 38 records every CI job selected per unmapped path. The fallbacks run representative checks, so the full Rust and Python jobs remain gate work too. The per-path report uses the selector's job IDs.
+
+## Review 35 (ad0374026), taken headless
+- Q1 what the Rust Tests budget bounds → 1a: the median of recent runs (main 444 s). Passed over 1b (every run): main misses it today, separate Task. Reversible.
+- Q2 how to show no gate slowdown → 2a: tabulate existing main and branch runs once. Passed over 2b (three paired reruns, ~1 h runner time for a difference bounded at tens of seconds) and 2c (single-job rule, flipped seven times). Pass 39.
+- Q3 receipt CI jobs → 3a: every changed path. Passed over 3b (drop field) and 3c (rename). Pass 39.
+- Finding 3 (main over budget) and 4 (uncompiled bench examples) → Deferred, File Task. Hook → LOO-1142; Academy resume → Deferred.

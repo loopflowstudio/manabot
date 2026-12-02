@@ -1,8 +1,8 @@
 # MTG-587: Seed fresh worktrees, split the engine crate around co-change, and decide on a build machine
 
-Status 2026-12-02. Passes 1–38 are built. Ubuntu Rust Tests passed in 609 s on
-the Pass 38 PR head, 129 s over budget. The released hook check stays with
-LOO-1142.
+Status 2026-12-02. Passes 1–38 are built; Pass 39 (review 35) remains: state
+the Rust gate as distributions against main and list CI jobs for every changed
+path in the receipt. The released hook check stays with LOO-1142.
 Choices are marked **[review]**.
 
 ## Done when
@@ -20,7 +20,9 @@ Choices are marked **[review]**.
    and TLA edit with the same directed test in three alternating pairs.
 3. `[profile.test] incremental = true` evaluated in paired cohorts led by the
    state+card edit; kept only if it wins without regressing that edit, fresh
-   seeded worktrees, disk, or the 480 s Ubuntu `Rust Tests` budget. Receipts committed.
+   seeded worktrees, disk, or Ubuntu `Rust Tests` time, judged against main's
+   recent runs rather than one job against 480 s (review 35, Q1a/Q2a
+   **[review]**). Receipts committed.
 4. Split 1 step 1 (move `src/python/` + `src/policy_input/` into the top
    `managym` crate, engine keeps `feature = "python"`) measured and kept only if
    a `bindings.rs` edit gets faster without regressing state+card.
@@ -147,74 +149,44 @@ Choices are marked **[review]**.
   medians 59.75 s cold vs. 52.11 s seeded (saving 4.24 wall s, 2.32 CPU-s).
   [Report](../docs/benchmarks/worktree-seeding.md)
 
-### Passes 28–33 — Done
-- `1bdee5612` … `67729d515`: full CI suite and every planned verifier check bypass
-  nextest's profile default filter; one `BenchmarkTarget` per Cargo selector owns
-  benchmark-only inputs, shared inputs and required witness names (reviews 25–29,
-  1a/2a **[review]**). Each change checked with a broken fixture (exit 100, no
-  receipt) and a repair.
-- Ubuntu Rust Tests: 467, 630, 436 (main 444 at `4433cd324`), 461, 599/419 (two
-  attempts at `d4f9726ed`, same cache key), and **461 s** at `67729d515` (build
-  226 s, 2,703 tests 137 s, benchmark step 68 s).
-  [Pass 33 job](https://github.com/loopflowstudio/manabot/actions/runs/46864167005/job/143401335255)
+### Passes 28–38 — Done (reviews 25–34)
+- `1bdee5612` … `67729d515`, `9d5e14f55`, `39dd828bf`, `5a4566d89`, `5ef0675d1`,
+  `3434dae84`: every planned Rust check bypasses nextest's default filter;
+  Cargo metadata supplies tested examples and features; one `BenchmarkTarget`
+  per selector owns benchmark-only, curated and `benchmark_*.rs` inputs; both
+  gate invocations require a JUnit pass per selected example; the CI selector
+  (`.github/ci/select-tests.sh --by-path`) drives fallbacks for unmapped paths
+  and supplies `gate_jobs` **[review]**. Each change was checked with a broken
+  fixture (no receipt) and a repair (receipt). `python,benchmark` stays manual.
 
-### Pass 34 — Done (review 30, `47c3306d0`)
-- `9d5e14f55`: Cargo metadata supplies tested example sources and features
-  **[review]**. Rust Tests batches feature examples and allocation in one
-  nextest invocation. The ordinary suite includes `bench_search`. The shell
-  selector is checked against Cargo's tested example inventory.
-- A broken `bench_states` fixture exits 100 locally and at the CI entry point,
-  with no passing receipt. Ignoring its only test fails the feature check.
-  Repair writes a receipt. The `test = false` fixture appears in neither JUnit
-  report. Locally, the real feature command passed six tests across four
-  binaries in 5.93 wall s (9.02 CPU-s, one-minute load 17.41 → 18.66).
-- Ubuntu Rust Tests passed in **574 s** (11:05:15–11:14:49 UTC), 94 s over the
-  480 s budget. The ordinary step took 457 s (2,703 tests, 159.886 s nextest);
-  the feature step took 92 s (6 tests, 4.200 s nextest). Both JUnit reports
-  matched the planned example split. Pass 33 took 461 s with a 363 s ordinary
-  step and a 68 s feature step. The ordinary step accounts for 94 s of the
-  113 s measured job difference. Python Unit Tests passed.
-  [Pass 34 job](https://github.com/loopflowstudio/manabot/actions/runs/46867576909/job/143413230614)
+### Rust gate timing (review 35)
+Single jobs on identical managym/ code and cache key took 380 s (`39dd828bf`)
+and 609 s (`cbb8948bb`; Cargo-reported ordinary build 194 vs. 305 s). Read
+from the Actions history:
 
-### Pass 35 — Done (review 31, `c4fae15fc`)
-- `39dd828bf`: curated benchmark files select `bench_search` and `bench_layers`
-  locally and Rust Tests plus Engine Budget in CI **[review]**. Both example
-  checks exited 100 with no receipt when `curated::setup` failed. Removing the
-  failure passed six tests and wrote a receipt in 2.837 wall s. The full local
-  proof took 34.543 wall s and 145.323 CPU-s, with one-minute load 18.24 → 28.71.
-- The ordinary suite requires a passing case per Cargo-tested example in its
-  existing JUnit report **[review]**. The regression fixture's ignored search
-  test and passing unrelated rules test yielded exit 1. Restoring search yielded
-  exit 0. The focused verifier and selector checks passed.
-- Ubuntu Rust Tests passed in **380 s** (11:25:57–11:32:17 UTC, `ubuntu-latest`
-  image `ubuntu-26.04`), 100 s under budget. The ordinary step took 297 s
-  (Cargo reported 194 s, nextest 100.385 s for 2,703 passes). The feature step
-  took 59 s (Cargo 56.37 s, nextest 2.642 s for six passes). The job restored
-  the same exact cache key as Pass 34, `v0-rust-rust-Linux-x64-0c0b627b-a41e782e`.
-  The ordinary JUnit contains five `bench_search` passes. The feature JUnit
-  contains three `bench_states` passes and one each for `bench_layers`,
-  `bench_footprint` and allocation. Card test ownership and Python Unit Tests
-  passed. [Pass 35 Rust Tests](https://github.com/loopflowstudio/manabot/actions/runs/46871032354/job/143425268677)
+| Where | Rust Tests job s, sorted | Median | > 480 s |
+|---|---|---|---|
+| main, 9 runs `d81596f73`…`4433cd324` | 406, 427, 440, 444, 449, 455, 544, 613, 615 | 444 | 3/9 |
+| branch, 11 runs, passes 22–38 | 380, 419, 436, 461, 461, 467, 574, 599, 601, 609, 630 | 467 | 5/11 |
 
-### Passes 36–37 — Done (reviews 32–33)
-- `5a4566d89`, `5ef0675d1`: payment/layer helpers and every `managym/src/benchmark_*.rs`
-  select the Cargo-tested `benchmark` examples **[review]**. Broken fixtures
-  (missing Kuruk tap, renamed `Timer::new`) exited 100/101 with no receipt;
-  repairs wrote receipts (~33 wall s, ~147 CPU-s). The `python,benchmark` check
-  stays manual **[review]** (review 33 compiled it once, 14.48 s).
-- Rust Tests at `67bdf49e2` (run 46875847648) was canceled after 213 s.
-  Passes 36–37 changed only the Python planner, its tests and the guide.
+The 23 s median gap is rough (different code per run), consistent with the
+branch's uv setup, one `cargo metadata` and two more feature examples. No more
+jobs run for timing; per-step lines catch a real addition.
 
-### Pass 38 — Done (review 34, `f91fb5ce9`)
-- `3434dae84`: the CI selector drives Rust and Python fallbacks for unmapped paths and supplies per-path CI jobs in previews and receipts **[review]**. Rust-only, Python-only and mixed fixtures rejected failures without receipts and wrote receipts on success. Docs and frontend-only runs listed their CI jobs without a receipt.
-- Ubuntu Rust Tests at `cbb8948bb` passed in **609 s** (12:06:05–12:16:14 UTC),
-  129 s over budget. The ordinary step took 504 s, including 305 s reported
-  by Cargo and 195.329 s for 2,703 passes. The feature step took 90 s, including
-  84 s reported by Cargo and 4.753 s for six passes. The runner used
-  `ubuntu-26.04` and restored the same exact cache key as the 380 s Pass 35
-  job. Python Unit Tests and Release packages passed. Academy UI reproduced
-  the deferred game-history resume failure at line 98.
-  [Rust Tests](https://github.com/loopflowstudio/manabot/actions/runs/46877620065/job/143448187563)
+### Pass 39 — next (review 35, `ad0374026`)
+1. Docs: add the table above to `docs/benchmarks/engine-rebuild.md` beside the
+   profile decision, with the `gh api …/runs/<run>/jobs` jq one-liner that
+   rebuilds it; replace its "480 s budget deferred/pending" lines (≈45, 130).
+2. `scripts/verify_plan.py`: call `gate_jobs(root, changed)` once for **every**
+   changed path; fallback selection still keys on unmapped paths only
+   (Q3a **[review]**; passed over 3b removing the field — loses which job owns
+   the untouched part of a mixed diff). Update `docs/development.md`'s sentence
+   to "the preview and receipt list the CI jobs for every changed path".
+   Tests in `tests/infra/test_verify_plan.py`: a TLA card edit beside
+   `academy/ui/src/app.css` lists jobs for both paths; existing fixtures'
+   fallback selections unchanged.
+Teaches nothing new about routing; the review saw no remaining two-owner case.
+Expected to be the last implementation pass.
 
 ## Docs written ahead of implementation
 - `docs/development.md` — `### Rust worktrees and build cache` (worktree creation,
@@ -299,6 +271,15 @@ machines, or modify `mini-heart`.
   `4433cd324`; this diff touches no Academy code. Needs diagnosis of whether the
   remembered game is cleared or fails to reopen, proved at `/` and on reload.
   The aggregate CI check stays red until it is fixed upstream.
+- **Main's Rust Tests over 480 s in 3/9 runs** (review 35 finding 3, File
+  Task): runner speed moves the job ~200 s. Needs a decision whether the budget
+  bounds the median or every run; if every run, ~140 s margin, likely a second
+  shard. Not caused by this diff.
+- **Uncompiled measurement examples** (review 35 finding 4, File Task):
+  `bench_observation`, `bench_execution`, `bench_payment` need `benchmark` and
+  are not Cargo-tested, so no job compiles them (true on base). Fix: one
+  `cargo check --features benchmark --examples`, cheapest in Engine Budget.
+  Until then the selector row sends edits there to jobs that don't read them.
 - **sccache cap**: if Pass 1 hit rates show eviction, file the cap change against Loopflow.
 
 ## Open questions (headless; recommended answers taken)
