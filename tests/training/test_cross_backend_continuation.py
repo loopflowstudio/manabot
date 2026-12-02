@@ -39,6 +39,8 @@ def settings() -> loop.SelfPlay:
         update={
             "device": "cpu",
             "transitions": 4,
+            # Even four low-advantage rows must populate the saved Adam state.
+            "learning": recipe.learning.model_copy(update={"filter_scope": "actor"}),
             "model": recipe.model.model_copy(
                 update={"hidden_dim": 32, "attention_layers": 1}
             ),
@@ -127,13 +129,22 @@ def inspect_first_update(
         *,
         out: Path,
         backend: SelfPlayBackend,
+        settings_digest: str | None = None,
     ) -> dict[str, object]:
         nonlocal inspected
         if not inspected:
             inspect(learner, ema, collector, counts, rng)
             inspected = True
         return step(
-            settings, learner, ema, collector, counts, rng, out=out, backend=backend
+            settings,
+            learner,
+            ema,
+            collector,
+            counts,
+            rng,
+            out=out,
+            backend=backend,
+            settings_digest=settings_digest,
         )
 
     with patch.object(loop, "step", observed):

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 from shutil import copytree
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
@@ -24,8 +25,14 @@ from etude.storage import run_directory
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic_core import to_jsonable_python
 
+from manabot.infra.config import MatchConfig
 from manabot.infra.files import atomic_json, atomic_output
-from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
+from manabot.infra.identity import (
+    SHA256_PATTERN,
+    canonical_json,
+    canonical_sha256,
+    file_sha256,
+)
 from manabot.model.world import checkpoint_source
 from manabot.training.corpus import ParentCheckpoint
 from manabot.training.decks import UniformDecks
@@ -76,11 +83,26 @@ class SnapshotRequirements(TypedDict, total=False):
     capture_predicate: SnapshotRequirement
 
 
-class RunInputs(TypedDict):
+class TrainingInputs(TypedDict):
+    """Content-addressed inputs carried across attempts and continuations."""
+
     decks: DeckReference | None
     pretrained: PolicyReference | None
     teacher: PolicyReference | None
-    snapshot: SnapshotRequirements
+
+
+class AdmittedSettings(TypedDict):
+    model: dict[str, object]
+    observation: dict[str, object]
+    learning: dict[str, object]
+    match: MatchConfig | None
+
+
+class TrainingAdmission(TypedDict):
+    """The part of the first attempt that subsequent attempts must match."""
+
+    settings: AdmittedSettings
+    inputs: TrainingInputs
 
 
 class PolicyChecksums(TypedDict):
@@ -168,6 +190,13 @@ def retain_decks(out: Path, source: UniformDecks, digest: str) -> DeckReference:
         decklists=source.decklists,
         sampling=source.sampling,
     )
+
+
+def resume_decks(saved: DeckReference | None, source: UniformDecks | None) -> None:
+    previous = saved["digest"] if saved is not None else None
+    current = source.digest if source is not None else None
+    if previous != current:
+        raise ValueError("resumed deck population differs from the saved run")
 
 
 def policy_path(update: int, weights: Literal["raw", "ema"]) -> str:
@@ -262,6 +291,10 @@ def resume_policy(
         raise ValueError(f"resumed run requires its saved {role} checkpoint setting")
 
     digest = reference["sha256"]
+    if not re.fullmatch(SHA256_PATTERN, digest) or reference["path"] != (
+        f"inputs/policy-{digest}.safetensors"
+    ):
+        raise ValueError(f"invalid retained {role} checkpoint reference")
     try:
         retained = stage_policy(out / reference["path"], staged)
     except OSError as exc:
@@ -289,14 +322,9 @@ def admit_policies(
     backend: SelfPlayBackend,
     *,
     out: Path,
-    initial_attempt: dict[str, object] | None = None,
+    inputs: TrainingInputs | None = None,
 ) -> Iterator[AdmittedPolicies]:
     """Stage fresh policy inputs or recover those bound to an existing run."""
-    inputs = (
-        TypeAdapter(RunInputs).validate_python(initial_attempt["inputs"])
-        if initial_attempt is not None
-        else None
-    )
     if (
         settings.pretrained is None
         and settings.teacher is None
@@ -451,8 +479,8 @@ def record_directory(out: Path, declaration: RunRecord | None) -> Path:
     return out / "runs" / declaration.id / "_training"
 
 
-def first_attempt(records: Path) -> dict[str, object] | None:
-    """Recover the initial admission from the committed attempt files."""
+def first_attempt_record(records: Path) -> dict[str, object] | None:
+    """Read the earliest committed attempt, preserving its receipt fields."""
     paths = (records / "attempts").glob("*.json")
     path = min(
         (path for path in paths if path.stem.isdecimal()),
@@ -464,6 +492,15 @@ def first_attempt(records: Path) -> dict[str, object] | None:
     attempt = json.loads(path.read_bytes())
     history = attempt.pop("prior_attempts", [])
     return history[0] if history else attempt
+
+
+def first_attempt(records: Path) -> TrainingAdmission | None:
+    record = first_attempt_record(records)
+    return (
+        TypeAdapter(TrainingAdmission).validate_python(record)
+        if record is not None
+        else None
+    )
 
 
 def write_run_record(
@@ -482,14 +519,14 @@ def write_run_record(
     restored_folder: Path | None = None,
     continued: RunRecord | None = None,
     snapshot: SnapshotRequirements | None = None,
-) -> RunInputs:
+) -> TrainingInputs:
     """Record an admitted attempt and return the inputs it references."""
     decks = None
     if settings.deck_source is not None:
         assert collector.decks_digest is not None
         decks = retain_decks(run.out, settings.deck_source, collector.decks_digest)
     pretrained = retain_policy(run.out, policies.pretrained)
-    inputs = RunInputs(
+    inputs = TrainingInputs(
         decks=decks,
         pretrained=pretrained,
         teacher=(
@@ -497,7 +534,6 @@ def write_run_record(
             if policies.teacher is policies.pretrained
             else retain_policy(run.out, policies.teacher)
         ),
-        snapshot=snapshot if snapshot is not None else SnapshotRequirements(),
     )
     learning = settings.learning
     horizon = None
@@ -516,7 +552,7 @@ def write_run_record(
         "etude_run": declaration.id if declaration is not None else None,
         "learner_digest": settings_digest,
         "horizon": horizon,
-        "inputs": inputs,
+        "inputs": {**inputs, "snapshot": snapshot or {}},
         "start_update": start_update,
         "target_updates": target_updates,
         "source_commit": source["commit"],
@@ -544,7 +580,7 @@ def write_run_record(
 
     initial = None
     if not config_path.exists():
-        initial = config_from_attempt(first_attempt(records) or attempt)
+        initial = config_from_attempt(first_attempt_record(records) or attempt)
     attempt_path = records / "attempts" / f"{start_update}.json"
     if attempt_path.exists():
         previous = json.loads(attempt_path.read_bytes())

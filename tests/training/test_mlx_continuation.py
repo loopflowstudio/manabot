@@ -476,6 +476,7 @@ def safe_stop_attempt(root: Path, phase: str, stop_after: int, scenario: str) ->
         *,
         out: Path,
         backend: "SelfPlayBackend",
+        settings_digest: str | None = None,
     ) -> dict[str, object]:
         # Exercise the host RNGs even when the damped objective needs no shuffle.
         draws = [random.random(), np.random.random(), rng.permutation(8).tolist()]
@@ -501,7 +502,15 @@ def safe_stop_attempt(root: Path, phase: str, stop_after: int, scenario: str) ->
                 )
             )
         row = original_step(
-            settings, learner, ema, collector, counts, rng, out=out, backend=backend
+            settings,
+            learner,
+            ema,
+            collector,
+            counts,
+            rng,
+            out=out,
+            backend=backend,
+            settings_digest=settings_digest,
         )
         if phase == "stop" and counts.updates == stop_after:
             stop.touch()

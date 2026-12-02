@@ -49,6 +49,7 @@ from manabot.infra.config import (
     ObservationConfig,
     RewardConfig,
 )
+from manabot.infra.identity import canonical_sha256
 from manabot.infra.run_settings import RunSettings
 from manabot.model.world import (
     input_columns,
@@ -104,6 +105,8 @@ from manabot.training.state.continuation import (
     export_continuation,
     restore_continuation,
     restore_host_rng,
+    resume_observation,
+    saved_training_inputs,
 )
 from manabot.training.state.game_errors import (
     GameAttempt,
@@ -117,11 +120,13 @@ from manabot.training.state.game_errors import (
 )
 from manabot.training.state.incidents import save_incident
 from manabot.training.state.run_record import (
+    TrainingInputs,
     admit_policies,
     first_attempt,
     learner_digest,
     policy_path,
     record_directory,
+    resume_decks,
     snapshot_requirements,
     stage_state,
     write_run_record,
@@ -473,6 +478,9 @@ class Counts(BaseModel):
     learning: dict[str, object] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    inputs_sha256: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     snapshot_bank: SnapshotBankState | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -483,7 +491,14 @@ class Counts(BaseModel):
     def coordinates(self) -> dict[str, int | float]:
         """Cumulative work published in policy files and update metrics."""
         return self.model_dump(
-            exclude={"readings", "model", "learning", "snapshot_bank", "teacher_sha256"}
+            exclude={
+                "readings",
+                "model",
+                "learning",
+                "inputs_sha256",
+                "snapshot_bank",
+                "teacher_sha256",
+            }
         )
 
 
@@ -621,22 +636,27 @@ def create(
     return learner, ema
 
 
-def resume_model(saved: dict[str, Any] | None, model: ModelConfig) -> dict[str, Any]:
-    """Return the model settings to save, refusing a change to the learner."""
-    if saved is not None:
-        previous = ModelConfig.from_checkpoint(saved)
-        changed = [
-            f"{key}: {getattr(previous, key)!r} -> {getattr(model, key)!r}"
-            for key in ModelConfig.model_fields
-            if getattr(previous, key) != getattr(model, key)
-        ]
-        if changed:
-            raise ValueError(
-                f"resumed model settings differ from the saved run ({', '.join(changed)}); "
-                "resume with the run's model settings or from the revision "
-                "that started the run"
-            )
-    return model.checkpoint_payload()
+def resume_model(saved: ModelConfig, model: ModelConfig) -> None:
+    changed = [
+        f"{key}: {getattr(saved, key)!r} -> {getattr(model, key)!r}"
+        for key in ModelConfig.model_fields
+        if getattr(saved, key) != getattr(model, key)
+    ]
+    if changed:
+        raise ValueError(
+            f"resumed model settings differ from the saved run ({', '.join(changed)}); "
+            "resume with the run's model settings or from the revision "
+            "that started the run"
+        )
+
+
+def resume_learning(saved: dict[str, object], current: dict[str, object]) -> None:
+    if saved != current:
+        raise ValueError(
+            "resumed learning settings differ from the saved run; "
+            "resume with the run's learning settings or from the revision "
+            "that started the run"
+        )
 
 
 def resume_readings(
@@ -1171,6 +1191,7 @@ def resume_training(
     ema: BackendPolicy | None,
     *,
     teacher_sha256: str | None = None,
+    inputs: TrainingInputs | None = None,
     inherited_staging: Path | None = None,
     deck_belief: Any | None = None,
     hand_belief: Any | None = None,
@@ -1193,14 +1214,11 @@ def resume_training(
                 "the save predates recorded learning settings; "
                 "resume from the revision that started the run"
             )
-        resume_model(counts.model, settings.model)
+        if counts.model is not None:
+            resume_model(ModelConfig.from_checkpoint(counts.model), settings.model)
         resume_teacher(counts.teacher_sha256, teacher_sha256, updates=counts.updates)
-        if counts.learning is not None and counts.learning != learning:
-            raise ValueError(
-                "resumed learning settings differ from the saved run; "
-                "resume with the run's learning settings or from the revision "
-                "that started the run"
-            )
+        if counts.learning is not None:
+            resume_learning(counts.learning, learning)
         readings = resume_readings(
             counts, learner.agent.readings, learner.agent.observation_space
         )
@@ -1213,6 +1231,7 @@ def resume_training(
             ema=ema,
             counts=counts,
             settings=settings,
+            inputs=inputs,
         )
         if deck_belief is not None:
             backend.deck_hypothesis_fit.restore_trainer_state(deck_belief, folder)
@@ -1282,6 +1301,13 @@ def self_play(
         raise ValueError("updates must be positive")
     declaration = run.files.run_file()
     initial = first_attempt(record_directory(run.out, declaration))
+    saved_inputs = (
+        initial["inputs"] if initial is not None else saved_training_inputs(run.out)
+    )
+    if saved_inputs is not None:
+        resume_decks(saved_inputs["decks"], settings.deck_source)
+    if initial is not None and initial["settings"]["match"] != settings.match:
+        raise ValueError("resumed match differs from the saved run")
     continued = (
         declaration
         if initial is None
@@ -1297,9 +1323,7 @@ def self_play(
     with (
         state_staging as staging,
         device_settings(settings, backend=backend),
-        admit_policies(
-            settings, backend, out=run.out, initial_attempt=initial
-        ) as policies,
+        admit_policies(settings, backend, out=run.out, inputs=saved_inputs) as policies,
     ):
         checksums = policies.checksums()
         settings_digest = learner_digest(settings, policies=checksums)
@@ -1328,10 +1352,21 @@ def self_play(
             learner,
             ema,
             teacher_sha256=checksums["teacher"],
+            inputs=saved_inputs,
             inherited_staging=Path(staging) / "save" if staging is not None else None,
             deck_belief=belief_trainer,
             hand_belief=hands,
         )
+        if initial is not None and restored is None:
+            admitted = initial["settings"]
+            resume_model(ModelConfig.from_checkpoint(admitted["model"]), settings.model)
+            resume_observation(
+                ObservationConfig.from_checkpoint(admitted["observation"]),
+                settings.observation,
+            )
+            resume_learning(
+                admitted["learning"], settings.learning.model_dump(mode="json")
+            )
         if teacher is not None and not kickstart_active(settings, counts):
             teacher = None
         coordinates = {"updates": counts.updates, **clocks(counts)}
@@ -1381,6 +1416,7 @@ def self_play(
                     capture_predicate=capture_predicate,
                 ),
             )
+            counts.inputs_sha256 = canonical_sha256(inputs)
             if counts.updates == 0 or is_checkpoint(settings, counts.updates):
                 publish(
                     settings,
@@ -1416,6 +1452,7 @@ def self_play(
                     settings=settings,
                     collector=collector,
                     rng=rng,
+                    inputs=inputs,
                 )
                 if belief_trainer is not None:
                     backend.deck_hypothesis_fit.save_trainer_state(

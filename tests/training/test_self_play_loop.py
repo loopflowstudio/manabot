@@ -40,7 +40,11 @@ from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.run_settings import RunSettings
 from manabot.infra.source import source_commit, source_dirty
 from manabot.model.architecture import architecture_identity
-from manabot.policy.checkpoint import read_safetensors, write_safetensors
+from manabot.policy.checkpoint import (
+    read_safetensor_metadata,
+    read_safetensors,
+    write_safetensors,
+)
 from manabot.policy.protocol import BackendName, BackendPolicy
 from manabot.policy.readings import Reading, fresh_readings, legacy_readings
 from manabot.recipes.builders import SelfPlayRecipe, gray_ogre_self_play
@@ -363,7 +367,7 @@ def test_run_record_preserves_settings_and_records_effective_targets(
 def test_run_record_recovers_after_each_admission_write(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, boundary: str
 ) -> None:
-    base = gray_ogre_self_play(horizon=1)
+    base = _settings(DampedPolicyLearning(gradient="damped_policy"))
     settings = base.model_copy(
         update={
             "match": None,
@@ -420,6 +424,60 @@ def test_run_record_recovers_after_each_admission_write(
         json.loads(attempt_path.read_bytes()) if attempt_path.exists() else None
     )
     assert not (out / "policies").exists()
+
+    if boundary == "attempt":
+        assert settings.deck_source is not None
+        attempt_bytes = attempt_path.read_bytes()
+        for changed, refusal in (
+            (
+                {
+                    "model": settings.model.model_copy(
+                        update={"attention_qk_norm": False}
+                    )
+                },
+                "attention_qk_norm: True -> False",
+            ),
+            (
+                {
+                    "observation": settings.observation.model_copy(
+                        update={"max_stack_objects": 40}
+                    )
+                },
+                "saved observation config differs",
+            ),
+            (
+                {
+                    "learning": settings.learning.model_copy(
+                        update={"logit_z_loss": 0.0}
+                    )
+                },
+                "resumed learning settings differ",
+            ),
+            (
+                {
+                    "deck_source": settings.deck_source.model_copy(
+                        update={
+                            "decks": (Deck({"Mountain": 7, "Gray Ogre": 9}),),
+                        }
+                    )
+                },
+                "resumed deck population differs",
+            ),
+        ):
+            with pytest.raises(ValueError, match=refusal):
+                with recording(
+                    experiment="test",
+                    run="policy",
+                    clocks=CLOCKS,
+                    directory=track,
+                    seed=SEED,
+                    resume=True,
+                ) as run:
+                    self_play(settings.model_copy(update=changed), run, updates=1)
+            assert attempt_path.read_bytes() == attempt_bytes
+            assert not config_path.exists()
+            assert not (out / "policies").exists()
+            assert not (out / "state/current.json").exists()
 
     with recording(
         experiment="test",
@@ -770,6 +828,8 @@ def test_retry_repairs_the_retained_roster(tmp_path: Path, corruption: str) -> N
     records = out / "runs/test/sampled/_training"
     initial = json.loads((records / "attempts/0.json").read_bytes())
     reference = initial["inputs"]["decks"]
+    (save,) = (out / "state").glob("save-*/learner.safetensors")
+    assert json.loads(read_safetensor_metadata(save)["inputs"])["decks"] == reference
     roster = out / reference["path"]
     if corruption == "wrong roster":
         wrong = source.model_copy(update={"entry_ids": ("other",)})
@@ -823,6 +883,30 @@ def test_retry_uses_the_first_committed_warm_start(
     assert digest == file_sha256(out / reference["path"]) == file_sha256(policy)
     config = records / "config.json"
     original_config = config.read_bytes()
+    assert settings.match is not None
+    for changed, refusal in (
+        (
+            {"learning": settings.learning.model_copy(update={"logit_z_loss": 0.0})},
+            "resumed learning settings differ",
+        ),
+        (
+            {"match": settings.match.model_copy(update={"decklists": "closed"})},
+            "resumed match differs",
+        ),
+    ):
+        with pytest.raises(ValueError, match=refusal):
+            with recording(
+                experiment="test",
+                run="warm",
+                clocks=CLOCKS,
+                directory=track_dir,
+                resume=True,
+            ) as run:
+                self_play(settings.model_copy(update=changed), run, updates=1)
+        assert json.loads(starting_attempt.read_bytes()) == initial
+        assert milestone.read_bytes() == initial_policy
+        assert config.read_bytes() == original_config
+        assert not (out / "state/current.json").exists()
     config.unlink()
 
     other, _ = loop.create(base, seed=SEED + 1)
@@ -918,6 +1002,149 @@ def test_retry_uses_the_first_committed_warm_start(
     resumed = json.loads((records / "attempts/1.json").read_bytes())
     assert resumed["inputs"]["pretrained"] == reference
     assert resumed["learner_digest"] == initial["learner_digest"]
+
+
+@pytest.mark.parametrize("legacy", [False, True], ids=["saved-inputs", "legacy-save"])
+def test_continued_child_uses_inputs_bound_to_the_inherited_save(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, legacy: bool
+) -> None:
+    learning = DampedPolicyLearning(gradient="damped_policy")
+    base = _settings(learning).model_copy(
+        update={"batch_closure": "exact-quota", "transitions": 4}
+    )
+    start, teacher = tmp_path / "start.safetensors", tmp_path / "teacher.safetensors"
+    learner, _ = loop.create(base, seed=SEED)
+    loop.write_policy(learner.agent, base, Counts(), start, "raw", seed=SEED)
+    other, _ = loop.create(base, seed=SEED + 1)
+    loop.write_policy(other.agent, base, Counts(), teacher, "raw", seed=SEED + 1)
+    settings = base.model_copy(
+        update={
+            "pretrained": start,
+            "teacher": teacher,
+            "learning": learning.model_copy(
+                update={"kickstart": Kickstart(policy_weight=0.2, fade_updates=4)}
+            ),
+        }
+    )
+    track = tmp_path / "track"
+    with recording(
+        experiment="test",
+        run="parent",
+        clocks=CLOCKS,
+        directory=track,
+        seed=SEED,
+    ) as run:
+        self_play(settings, run, updates=1)
+        parent = run.files.run_file()
+        assert parent is not None
+        parent_out = run.out
+
+    (save,) = (parent_out / "state").glob("save-*")
+    arrays, header = read_safetensors(save / "learner.safetensors")
+    inputs = json.loads(header["inputs"])
+    saved = json.loads((save / "state.json").read_bytes())
+    assert saved["extra"]["inputs_sha256"] == canonical_sha256(inputs)
+    assert inputs["pretrained"]["sha256"] == file_sha256(start)
+    assert inputs["teacher"]["sha256"] == file_sha256(teacher)
+    assert inputs["decks"] is None
+
+    child_out = track / "test/child/out"
+    copytree(parent_out, child_out)
+    records = child_out / "runs/test/child/_training"
+    inherited = (child_out / "state/current.json").read_bytes()
+    lineage = Continuation(parent=parent.source_key, clock="updates", value=1)
+    child_save = child_out / "state" / save.name
+    child_weights = child_save / "learner.safetensors"
+    if legacy:
+        del saved["extra"]["inputs_sha256"]
+        (child_save / "state.json").write_text(json.dumps(saved))
+        del header["inputs"]
+        header["counts_sha256"] = canonical_sha256(saved["extra"])
+        write_safetensors(child_weights, arrays, header)
+        with recording(
+            experiment="test",
+            run="child",
+            clocks=CLOCKS,
+            directory=track,
+            seed=SEED,
+            continues=lineage,
+        ) as run:
+            final = self_play(settings, run, updates=2)
+        assert final.name == "00000002-ema.safetensors"
+        attempt = json.loads((records / "attempts/1.json").read_bytes())
+        assert attempt["inputs"] == {**inputs, "snapshot": {}}
+        return
+
+    write_safetensors(child_weights, arrays, {**header, "inputs": "{}"})
+    with pytest.raises(ValueError, match="saved inputs differ from inputs_sha256"):
+        with recording(
+            experiment="test",
+            run="child",
+            clocks=CLOCKS,
+            directory=track,
+            seed=SEED,
+            continues=lineage,
+        ) as run:
+            self_play(settings, run, updates=2)
+    assert not records.exists()
+    write_safetensors(child_weights, arrays, header)
+
+    supplied = start.read_bytes()
+    copyfile(teacher, start)
+    with pytest.raises(ValueError, match="resumed pretrained checkpoint differs"):
+        with recording(
+            experiment="test",
+            run="child",
+            clocks=CLOCKS,
+            directory=track,
+            seed=SEED,
+            resume=True,
+        ) as run:
+            self_play(settings, run, updates=2)
+    assert not records.exists()
+    assert (child_out / "state/current.json").read_bytes() == inherited
+    start.unlink()
+    teacher.unlink()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(loop, "step", Mock(side_effect=RuntimeError("interrupted child")))
+        with pytest.raises(RuntimeError, match="interrupted child"):
+            with recording(
+                experiment="test",
+                run="child",
+                clocks=CLOCKS,
+                directory=track,
+                seed=SEED,
+                resume=True,
+            ) as run:
+                self_play(settings, run, updates=2)
+    assert (child_out / "state/current.json").read_bytes() == inherited
+    attempt_path = records / "attempts/1.json"
+    first = json.loads(attempt_path.read_bytes())
+    config = (records / "config.json").read_bytes()
+    assert first["inputs"] == {**inputs, "snapshot": {}}
+    archived = child_out / first["continuation"]["save"]
+    assert (
+        read_safetensor_metadata(archived / "learner.safetensors")["inputs"]
+        == header["inputs"]
+    )
+    assert (child_out / inputs["pretrained"]["path"]).read_bytes() == supplied
+
+    with recording(
+        experiment="test",
+        run="child",
+        clocks=CLOCKS,
+        directory=track,
+        seed=SEED,
+        resume=True,
+    ) as run:
+        final = self_play(settings, run, updates=2)
+    assert final.name == "00000002-ema.safetensors"
+    assert (records / "config.json").read_bytes() == config
+    retried = json.loads(attempt_path.read_bytes())
+    assert retried["prior_attempts"] == [first]
+    assert retried["inputs"] == first["inputs"]
+    assert (child_out / "state/current.json").read_bytes() != inherited
 
 
 def test_fresh_iteration_retains_local_policy_once_for_both_roles(

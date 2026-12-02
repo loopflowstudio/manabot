@@ -12,16 +12,22 @@ import hashlib
 import json
 from pathlib import Path
 import random
+from struct import error as StructError
 from typing import TYPE_CHECKING, Any, Literal
 
+from etude.train.state import read_state
 import numpy as np
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 
 from manabot.belief.deck_hypothesis import BELIEF_CONTINUATION_FILES
 from manabot.belief.hand_training import HAND_CONTINUATION_FILES
 from manabot.infra.config import ObservationConfig
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
-from manabot.policy.checkpoint import read_safetensors, write_safetensors
+from manabot.policy.checkpoint import (
+    read_safetensor_metadata,
+    read_safetensors,
+    write_safetensors,
+)
 from manabot.training.rollout.collection import (
     Collector,
     CollectorSnapshot,
@@ -29,6 +35,7 @@ from manabot.training.rollout.collection import (
 )
 from manabot.training.rollout.snapshots import RandomState
 from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy_arrays
+from manabot.training.state.run_record import TrainingInputs
 
 if TYPE_CHECKING:
     from manabot.policy.protocol import BackendPolicy
@@ -137,6 +144,7 @@ def continuation_header(
     has_ema: bool,
     host_digest: str,
     sampling_path: Path,
+    inputs: TrainingInputs | None,
 ) -> dict[str, str]:
     header = {
         "schema": "canonical-v1",
@@ -149,6 +157,8 @@ def continuation_header(
         "continuation_sha256": host_digest,
         "sampling_sha256": file_sha256(sampling_path),
     }
+    if inputs is not None:
+        header["inputs"] = canonical_json(inputs).decode()
     if settings.hand_belief is not None:
         digests = {}
         for name in HAND_CONTINUATION_FILES:
@@ -170,6 +180,7 @@ def export_continuation(
     settings: SelfPlay,
     collector: Collector,
     rng: np.random.Generator,
+    inputs: TrainingInputs,
 ) -> None:
     host_digest = write_host(folder, capture_host(collector, rng))
     sampling = folder / SAMPLING_FILE
@@ -192,6 +203,7 @@ def export_continuation(
             has_ema=ema is not None,
             host_digest=host_digest,
             sampling_path=sampling,
+            inputs=inputs,
         )
         | {
             "param_steps": canonical_json(adam.param_steps).decode(),
@@ -223,6 +235,39 @@ def admit_save_format(folder: Path) -> None:
         )
 
 
+def continuation_inputs(
+    header: Mapping[str, str], digest: object
+) -> TrainingInputs | None:
+    """Decode the saved references after checking the digest recorded by Etude."""
+    payload = header.get("inputs")
+    if payload is None and digest is None:
+        return None
+    if (
+        not isinstance(payload, str)
+        or hashlib.sha256(payload.encode()).hexdigest() != digest
+    ):
+        raise ValueError(f"{LEARNER_FILE}: saved inputs differ from inputs_sha256")
+    return TypeAdapter(TrainingInputs).validate_json(payload)
+
+
+def saved_training_inputs(out: Path) -> TrainingInputs | None:
+    """Read the selected save's input references before constructing the learner."""
+    saved = read_state(out / "state")
+    if saved is None:
+        return None
+    admit_save_format(saved.path)
+    try:
+        header = read_safetensor_metadata(saved.path / LEARNER_FILE)
+    except (OSError, ValueError, StructError) as error:
+        raise ValueError(f"{LEARNER_FILE}: {error}") from error
+    return continuation_inputs(header, (saved.record.extra or {}).get("inputs_sha256"))
+
+
+def resume_observation(saved: ObservationConfig, current: ObservationConfig) -> None:
+    if saved != current:
+        raise ValueError(f"{LEARNER_FILE}: saved observation config differs")
+
+
 def restore_continuation(
     folder: Path,
     *,
@@ -231,6 +276,7 @@ def restore_continuation(
     ema: BackendPolicy | None,
     counts: Counts,
     settings: SelfPlay,
+    inputs: TrainingInputs | None = None,
 ) -> RestoredContinuation:
     """Validate the entire snapshot before copying into the live policies and Adam."""
     admit_save_format(folder)
@@ -252,6 +298,9 @@ def restore_continuation(
     if files != expected_files:
         raise ValueError(f"state.json: expected files {expected_files}, got {files}")
     arrays, header = read_tensors(folder / LEARNER_FILE)
+    saved_inputs = continuation_inputs(header, counts.inputs_sha256)
+    if saved_inputs is not None and inputs is not None and saved_inputs != inputs:
+        raise ValueError(f"{LEARNER_FILE}: saved inputs differ from the admitted run")
     host_bytes = read_host(folder)
     sampling_path = folder / SAMPLING_FILE
     if not sampling_path.is_file():
@@ -265,6 +314,7 @@ def restore_continuation(
         has_ema=ema is not None,
         host_digest=host_sha256(host_bytes),
         sampling_path=sampling_path,
+        inputs=saved_inputs,
     )
     if differing := header.keys() ^ (
         expected_header.keys() | {"sampling_domain", "buffers", "param_steps"}
@@ -287,9 +337,8 @@ def restore_continuation(
                 raise ValueError(
                     f"{LEARNER_FILE}: saved observation config differs"
                 ) from error
-            if previous == settings.observation:
-                continue
-            raise ValueError(f"{LEARNER_FILE}: saved observation config differs")
+            resume_observation(previous, settings.observation)
+            continue
         raise ValueError(
             f"{LEARNER_FILE}: saved {key} {header[key]!r}, this run {value!r}"
         )

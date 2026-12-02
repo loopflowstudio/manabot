@@ -233,6 +233,9 @@ the attempt with an atomic write. It then writes `config.json` from the first
 committed attempt for this run address. A refused resume or root-replay failure
 leaves previous records intact. A child whose first admission is refused has
 no records under its address.
+When a retry starts before the first save, the committed attempt still fixes
+the model, observation settings, learning objective and decks. The target and
+compatible execution settings can change.
 
 Remote fetch is eventually consistent. A fetched attempt's referenced inputs
 may arrive in a later shipment. Verify each input against its recorded checksum
@@ -1491,15 +1494,15 @@ API. Every backend writes the same four files into `out/state/save-NNNNNNNN/`:
 
 - `state.json` — Etude's clocks, seed, commit, file inventory and cumulative `Counts`
   (updates, transitions, optimizer steps, saved model settings, learning
-  settings, input readings and snapshot-bank state);
+  settings, input readings, input-reference digest and snapshot-bank state);
 - `continuation.json` — framework-free host state: global-slot stream roots and
   committed action prefixes, `learned_game_rows`, opponent RNG when
   `behavior="random"`, minibatch RNG and Python/NumPy RNGs;
 - `learner.safetensors` — canonical float32 raw weights, optional EMA weights,
   Adam `step` and moments, and a single integrity manifest (`schema="canonical-v1"`,
   `precision`, `has_ema`, per-parameter `param_steps`, observation
-  config, lookup-buffer digests, and SHA-256 digests binding `Counts`,
-  `continuation.json` and `sampling.safetensors`);
+  config, admitted input references, lookup-buffer digests, and SHA-256
+  digests binding `Counts`, `continuation.json` and `sampling.safetensors`);
 - `sampling.safetensors` — backend sampling RNG arrays keyed by `sampling_domain`
   (`mlx`, `torch:cpu`, `torch:cuda`, `torch:mps`).
 
@@ -1612,8 +1615,11 @@ uv run etude continue --run RUN --until updates=6400 --config '{"backend":"mlx",
 ```
 
 The child runs the parent's job and seed, and keeps the saved model, learning
-settings and inputs. Use a fresh run warm-started from a published policy to
-change the learning objective. The child applies compatible `--config JSON`
+settings and inputs. Its inherited save identifies the retained pretrained and
+teacher policies to load and the sampled deck population to verify. Saves
+written before these references were recorded use the recipe's input paths.
+Use a fresh run warm-started from a published policy to change the learning
+objective. The child applies compatible `--config JSON`
 overrides and `run.steps` counts to the new target. On its first update in
 the new sampling domain, the child logs `run/sampling_reseeded=1` (and
 `run/adam_steps_aligned` on Torch → MLX if any conditional parameter's step
