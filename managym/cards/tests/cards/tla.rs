@@ -36,6 +36,8 @@ use managym::{
         action::{Action, ActionSpaceKind, ActionType},
         decision_surface::{AtomicCommand, DecisionSubmission, DecisionSurfaceError},
         observation::{EventEntityKind, KeywordData, Observation},
+        observation_encoder::ObservationEncoderConfig,
+        observation_rows::InputRows,
         policy_history::HistoryReference,
         record_vocabulary::missing_program_tokens,
     },
@@ -1751,6 +1753,85 @@ fn hama_exiles_a_milled_spell_and_casts_it_by_waterbending() {
     s.assert_life(1, 17);
     assert_eq!(zone_of(&s, strike), Some(ZoneType::Graveyard));
     assert_eq!(current_object(&s, strike).owner, PlayerId(1));
+}
+
+#[test]
+fn lost_days_copies_keep_waterbend_receipts_within_512_facts() {
+    let viewer = PlayerId(0);
+    let mut s = five_color_setup(&[
+        "Hama, the Bloodbender",
+        "Lost Days",
+        "Mirrorwing Dragon",
+        "Gray Ogre",
+    ]);
+    let lost_days = library_card(&s, 1, "Lost Days");
+    put_on_top(&mut s, lost_days);
+    let dragon = s.force_permanent_on_battlefield(1, "Mirrorwing Dragon");
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    s.set_player_mana_pool(0, "UUUUU");
+    cast(&mut s, "Hama, the Bloodbender");
+    advance_targeting_opponent(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, lost_days);
+    settle(&mut s);
+
+    let hama = permanent_named(&s, "Hama, the Bloodbender");
+    let payer = card_of(&s, hama);
+    let definition = s.game().state[payer].definition_id.0;
+    s.set_player_mana_pool(0, "4");
+    cast_card(&mut s, lost_days);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    assert!(s.choose_waterbend_tap(hama));
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    spend_colorless(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "Lost Days and Mirrorwing's trigger"
+    );
+    move_card(&mut s, payer, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        5,
+        "original and four copies"
+    );
+
+    let observation = Observation::for_player(s.game(), viewer);
+    let label = |name| (TokenKind::Text as u16, name_value(name));
+    assert_eq!(observation.continuation.len(), 5);
+    for frame in &observation.continuation {
+        let tokens = &frame.effect_execution;
+        assert!(tokens.contains(&label("contribution")));
+        let paid = tokens
+            .iter()
+            .position(|&token| token == label("paid by"))
+            .unwrap();
+        let slot = tokens[paid + 1].1;
+        assert_eq!(
+            frame.effect_execution_references[slot as usize - 1].definition,
+            Some(definition)
+        );
+        assert!(!tokens.contains(&label("pre-event object")));
+        assert!(!tokens.contains(&label("last known characteristics")));
+    }
+    let mut config = ObservationEncoderConfig::default();
+    config.layout.limits.facts = 512;
+    InputRows::read(&observation, &config).expect("the five Lost Days frames fit in 512 fact rows");
+
+    let actor = s.action_space().player.unwrap();
+    let pending = s.game().decision_context(actor).unwrap().pending;
+    assert_eq!(
+        pending
+            .iter()
+            .filter(|line| line.starts_with("Paid with:") && line.contains("Hama, the Bloodbender"))
+            .count(),
+        5
+    );
+    assert!(!pending
+        .iter()
+        .any(|line| line.starts_with("Last known Hama")));
 }
 
 /// Hama's waterbend {4} for Appeal to Eirdu keeps Appeal's convoke: an

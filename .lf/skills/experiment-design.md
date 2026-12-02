@@ -15,11 +15,12 @@ Design the smallest experiment that answers the question.
    question, what is measured against what, the strongest confound and a cost
    cap—and commit it before any scored run. Name the control, the matching
    clock (learner decisions, hours or dollars), independent training seeds
-   and paired evaluation deals. Say what decision the result informs and
-   which readings favor each option without pre-committing the verdict: the
-   incumbent is the default, and a candidate justifies its cost once the data
-   is in. Write an expectation as an expectation, never as a threshold that
-   decides the verdict beforehand.
+   and paired evaluation deals. State the open decision and which results
+   would favor each option, including what would justify the candidate's
+   cost. Write your prediction separately and leave the verdict until scoring.
+   If a signal matters at rare tactical decisions, define those positions
+   before scoring and report performance there alongside the overall metric.
+   Use game outcomes for claims about win rate.
 4. Keep the experiment to its Python module at a commit: `training_jobs()`,
    `eval_jobs(state)` and `report()`, using recipes from
    `manabot.recipes.builders` launched through Etude. For joint training,
@@ -31,6 +32,10 @@ Design the smallest experiment that answers the question.
    machinery belongs in `manabot/` or Etude, tested once there.
 5. If the experiment needs software beyond its module, land that as an
    ordinary PR from this checkout first.
+
+When existing evidence has already led to a decision to promote, update the
+standing recipe now and cite the previous recipe's commit. Treat outstanding
+comparisons as follow-up measurements. [Recipe promotion](../../docs/experiments.md#promotion-top-up-and-pruning)
 
 Ask about a judgment that changes what the result would mean; otherwise
 choose and record the choice in the report as an assumption.

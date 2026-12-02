@@ -1,4 +1,4 @@
-//! Catalog-wide definition, printing and registration checks.
+//! Catalog-wide definition and printing checks.
 
 #[path = "cards/definitions.rs"]
 mod definitions;

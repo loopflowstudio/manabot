@@ -88,7 +88,7 @@ struct CanonicalAuthorityState<'a> {
 /// The authority and legal surface checked before committing a search Command.
 /// Viewer projections belong to post-apply evidence, not Command validation.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SearchStateIdentity {
+pub struct SearchStateIdentity {
     pub authority: AuthorityFingerprint,
     pub legal_surface: LegalSurfaceFingerprint,
 }

@@ -28,7 +28,7 @@ from manabot.eval.agents import (
     scalar_players,
 )
 from manabot.eval.benchmark import evaluation_tables
-from manabot.eval.card_evaluation import trace_card_tables
+from manabot.eval.card_metrics import trace_card_tables
 from manabot.eval.evaluate import validate_registration_source
 from manabot.eval.evaluation import (
     EvaluationRequest,
