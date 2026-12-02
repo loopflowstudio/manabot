@@ -333,3 +333,12 @@ Recorded during headless kickoff (2026-12-01). The defaults are in the MTG-588 p
     mana at priority before casting gives the counters-first order with
     six untapped Forests. Adds a decision to every discard-cost cast with
     mana owed (Thrill of Possibility). Reversible.
+
+27. **Concept review 11 questions 1–2 (2026-12-02, `66a6b50f6`).** Headless,
+    recommended directions taken: (1) one native mana-ability window, then a
+    choice among payable cost components — replaces #26's `PayCost` reorder
+    (alternative, another meaning on `PayCost`, keeps source activation and
+    cost commitment coupled); (2) the stack spell owns declared targets and
+    the continuation carries only remaining division work (alternative,
+    keeping `AnnouncedSpell`'s copy, leaves ward/viewers reading late).
+    Serialized field meanings and receipts preserved. Reversible before ship.

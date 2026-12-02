@@ -119,78 +119,63 @@ effect), CR 603.4 (intervening if), CR 704.4.
   `evidence-stack-announcement.json` and the `stack-announcement`
   authority/parity receipts; public API unchanged.
 
-## Concept review 10 (`scratch/concept-review.html`, reviewed a9d0d9a46..32eef0046)
+## Concept review 11 (`scratch/concept-review.html`, reviewed `66a6b50f6`)
 
-Keeps: CR 603.8 detection, waiting identity/rearm, kind-7 continuation,
-placement, `InspectedGroup`, Gran-Gran proposal, Carnelian Orb receipts.
-Questions 1–2 unanswered; recommended directions taken headless
-(questions.md #22). Review 9 findings 2–6 restate below as R3–R6.
+Keeps: 603.8 detection/rearm, `as_one_action`, waiting identity, placement,
+`InspectedGroup`, `propose_cast`/`check_proposed_cast`/`proposed_cast_targets`
+(Gran-Gran, Teval+Winnower, both Maro thresholds), Carnelian Orb receipts,
+one announced stack row. Review 10 R1–R9 are settled (passes 21–23b).
+Questions 1–2 taken headless as recommended (questions.md #27).
 
-- **R1 Grouped targets bind on the proposal (CR 601.2a–c).** Maro + Giant
-  Killer's Chop Down vs Craw Wurm, three Forests in hand: grouped offer lists
-  Maro; with `skip_trivial` on the Command destroys Craw Wurm; with it off
-  submission errors and repeats. Petty Revenge (power ≤3) at four cards: the
-  grouped offer omits Maro, native offers it. `agent/decision_surface.rs`
-  `compound_targets_for_action`, `compound_commands`, the cast arm of
-  `apply_legacy_command_inner`; audit `priority_precondition_targets`.
-  Enumerate from the proposal; a forced advance must commit the encoded
-  target, otherwise fall back to sequential prompts. Tests: both thresholds,
-  both `skip_trivial` settings, journal replay keeps the selected target.
-- **R2 A legal, payable X on the proposal.** Iroh + Teval (delve) + {R}{R},
-  only Rolling Thunder in graveyard, opponent's Void Winnower: offered today,
-  then both positional and Command paths fail "empty non-terminal action
-  space: Modal" leaving a stack spell (a crash this branch introduced).
-  Controls: + Gray Ogre in graveyard → only X=1, completes; no Winnower →
-  X=0 only. `check_cast_prohibitions` runs `legal_x_values` before
-  `propose_cast`, then `announced_mana_value` checks the default cast: prove
-  one permitted announcement with its actual cost on the proposal and drive
-  the same choices in `begin_cast` and resolution-cast offers. Keep
-  origin-zone permission/timing at selection (reverses questions.md #20).
-  Failing case asserts offer absence; rejected submission checks the whole
-  pre-cast witness.
-- **R3 Announced choices on the stack object (review 9 #2).** Burst
-  Lightning kicked reads `kicked=true` at target choice; Feed the Cycle →
-  Cackling Prowler shows the target and a waiting ward at the Food prompt
-  (Gray Ogre control: none); fork there carries both. `play.rs::finish_casting`,
-  `commit_spell_payment`, `observation.rs::stack_object_data`;
-  `SpellCast` and receipt stay at CR 601.2i.
-- **R4 Academy draws the announced spell once (review 9 #3).** Live
-  PAY_OR_NOT revision 96 renders −7, 134, 133. Mark the native entry by
-  identity in `academy/ui/src/lib/board/view.ts::stackItems` (two same-named
-  spells); synthetic row only for historical frames; update
-  `DecisionContextView.announcing`.
-- **R5 Payer chooses component order (CR 601.2g–h, review 9 #4).** Quilled
-  Greatwurm, six counters on the watching Ogre, {4}{G}{G}: counters-first 21,
-  mana-first 20; also six untapped Forests and empty pool. `Payment` holds
-  locked total, components owed, current selections; mana-ability window
-  before components; restore mid-selection. `payment.rs::cost_components`,
-  `action.rs::payment_action_space`.
-- **R6 Proposal within the engine budget, one legality reference.** First
-  drop the redundant clone in `mana/preview.rs::payment_preview`
-  (`position.to_mut()` clones the parent before overwriting with the owned
-  proposal). Then a parent-board shortcut only for a class whose
-  permission, legal X, target sets, discounts and payment witnesses are
-  invariant under the move; unknown → proposal; debug-assert equal to the
-  proposal (grouped candidates and receipts included). Maro rules out
-  "ordinary hand cast"; Teval rules out "only the printed costs". If the
-  class is too small, shared immutable storage is the fallback (its own
-  Task). Do not widen the budget now. Paired base/branch measurement on the
-  same deals (0/1/16 watchers, graveyard size, candidate count, placement
-  chain, mana activation, fork at payment) with dispersion.
-- **R7 Isolation test around a real proposal.** In
-  `tla::gran_gran_does_not_count_the_lesson_being_cast` the offers are
-  computed before the first witness; wrap an actual proposal/preview with
-  both viewers' library facts, pending triggers, revision and action
-  fingerprint. Keep one stale revision and one rejected Command.
-- **R8 Cleanup.** `Help.delve`'s spell id copy is obsolete;
-  `mana/help.rs::cost_after_delve` allocates a graveyard copy to take a
-  length. Keep serialized payment/digest identities.
-- **R9 Saved consumers (review 9 #6).** Pinned pilot decision 16 differs by
-  3.7e-5 (rank 3 both); live stack holds Badgermole Cub (card 26) — compare
-  old and new inputs first. Academy prefixes CHOOSE_TARGET, LEARN,
-  DECLARE_BLOCKER, PAY_OR_NOT fail digests; learn demo fails before Command
-  10, precision/precision-mana/convoke before Command 3. Compare first
-  meaningful divergence before rerecording conformance, fixtures or pilot.
+- **S1 Whole-payment feasibility (CR 601.2f–h).** Mechanist-animated
+  Treasure holding six counters, {4}{G} floating, Greatwurm from graveyard:
+  "Pay {4}{G}{G} first" → sacrifice Treasure → green fails "empty
+  non-terminal action space: LookAndSelect", spell stranded on the stack
+  (crash from pass 23a). Counters-first then offers the Treasure's mana
+  ability after the window should have closed. + untapped Forest: cast must
+  be offered, Forest route kept, Treasure activation filtered. Replace
+  pass 23a's `PayCost`-reorder (questions.md #26) with one native
+  mana-ability window followed by a choice among payable components; carry
+  outstanding components into the feasibility query for the cast and each
+  offered mana action (generalize Bargain's reserved-permanent check).
+  `play.rs::can_pay_priced_cast`, `payment.rs::offers_mana_first`,
+  `mana.rs::compute_announced_mana_actions`, `action.rs::payment_action_space`.
+  Convoke/waterbend taps stay cost contributions. Tests: both boards,
+  Command + positional, restore at source choice, replay Forest line, sole
+  choice still advances under `skip_trivial`.
+- **S2 State check at mana-payment completion.** Ogre with six +1/+1
+  counters, watcher "≥6 counters and no unspent mana → gain 1", {4}{G}{G},
+  Greatwurm mana-first: expect 21 (counters-first 20); today waiting 0 at the
+  first counter prompt, 20 life, also after restore. Capture in
+  `mana.rs::advance_mana_spend` before `complete_announced_payment`
+  advances. Existing Greatwurm test watches the opposite condition — replace.
+- **S3 Apply a selected sacrifice when chosen.** Feed the Cycle → Gray Ogre,
+  exactly {1}{B}, one Food, Hill Giant watching "no Food and unspent mana →
+  gain 1": sacrifice-first 21, spend-first 20; today 20 with no waiting
+  trigger. `payment.rs::pay_with_object` defers to `announced_cost_batch`;
+  move the appearance once at selection and record the contribution. Forage
+  exile of three stays one batch. Separate "pay extra instead of foraging"
+  from "spend mana now" in `payment_action_space`; derive next component from
+  locked total + owed (drops the empty-mana completion marker).
+- **S4 Targets on the stack before division (CR 601.2c–d, 702.21a).**
+  Rolling Thunder X=5 → Cackling Prowler + Gray Ogre: at the first division
+  both public stack rows show 0 targets and ward waits 0.
+  `play.rs::finish_spell_clause` divides before `finish_casting` publishes.
+  Stack spell owns completed targets; division reads it; retire the
+  duplicate in `AnnouncedSpell`. Test: fork at division, both views, one
+  waiting ward, same shares on replay. Keep serialized meanings.
+- **S5 Preview the selected component order.** `mana/preview.rs::payment_preview`
+  inspects only `owed[0]`; for "Pay {4}{G}{G} first" it returns NeedsChoice.
+  Apply the offer's order on the preview position and reuse
+  production/spend logic. Follows S1's representation.
+- **S6 Python checks that assumed hidden declared targets.**
+  `manabot/verify/text_observation.py::run_demo`,
+  `tests/verify/test_continuation_input.py::test_native_continuations_separate_policy_inputs_and_model_outputs`
+  and `::test_native_fixture_mana_outputs_and_other_viewer_safety` fail since
+  pass 22 (Deadly Precision branches now differ publicly in
+  `stack_objects[0].targets`). Use those Ogres to prove both viewers see
+  the target; use an inspected library group for the private-continuation
+  proof; keep historical captures; update the demo summary.
 
 **Scoped out (marked for ship-review):** nonmana activation stack appearance
 at announcement and activation admission over complete target sets
@@ -198,7 +183,14 @@ at announcement and activation admission over complete target sets
 
 ## Next
 
-All planned passes are built. Ready for review.
+- **Pass 24 (payment):** S1, S2, S3, S5 together — one window-then-components
+  `Payment` shape replaces the #26 reorder; feasibility over outstanding
+  components; per-component completion checks state triggers and applies
+  sacrifices. Teaches whether the joint feasibility check stays within the
+  engine budget (time `bench_steps` against `6020296e2` as in pass 20).
+- **Pass 25 (announcement + consumers):** S4, S6; rerecord any saved
+  consumer moved by S1–S4 after a first-divergence check (as pass 23b).
+- Then release check.
 
 ## Deferred findings
 
