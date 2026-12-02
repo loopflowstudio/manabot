@@ -343,7 +343,7 @@ def test_permanent_details_in_recovery_after_a_lesson_resolves(tmp_path: Path) -
         blob = json.dumps(observation, separators=(",", ":"), sort_keys=True).encode()
         assert (
             sha256(blob).hexdigest()
-            == "2dab4ef8d518adad87a1f34b276355c79177998e3325664f8bf3c9f883c034fe"
+            == "23f756669b6767e13e790bdbaef5bdbb29c1a796698b259e83e66821bb5738a8"
         )
 
         details = env.permanent_details_json(0)

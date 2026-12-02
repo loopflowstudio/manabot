@@ -571,3 +571,34 @@ fn goblin_bushwhacker_only_pumps_creatures_present_when_the_kicked_trigger_resol
     assert!(!keywords(&s, goblin).has(Keyword::Haste));
     assert!(!keywords(&s, ogre).has(Keyword::Haste));
 }
+
+#[test]
+fn cr_603_4_felidar_sovereign_checks_life_at_upkeep_and_resolution() {
+    use crate::support::{game::five_color_setup, play::resolve_top};
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    let setup = |life| {
+        let mut s = five_color_setup(&["Felidar Sovereign"]);
+        s.force_permanent_on_battlefield(0, "Felidar Sovereign");
+        s.game_mut().scenario_set_life(PlayerId(0), life);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(s.game().state.stack_objects.is_empty(), "only your upkeep");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s
+    };
+
+    let low = setup(39);
+    assert!(low.game().state.stack_objects.is_empty());
+
+    let mut high = setup(40);
+    assert_eq!(high.game().state.stack_objects.len(), 1);
+    let mut lowered = high.clone();
+    lowered.game_mut().scenario_set_life(PlayerId(0), 39);
+    resolve_top(&mut lowered);
+    assert!(lowered.game().state.stack_objects.is_empty());
+    lowered.assert_life(0, 39);
+    assert!(!lowered.game().is_game_over());
+
+    resolve_top(&mut high);
+    high.assert_winner(0);
+}

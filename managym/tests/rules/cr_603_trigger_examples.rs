@@ -1,0 +1,400 @@
+use crate::support::{
+    game::{five_color_setup, inject_ability, move_to_hand, until_end_of_turn, Scenario},
+    inspect::{card_of, permanent_of, tapped, zone_of},
+    play::{
+        activate, cast, cast_card, choose, play_land, resolve_top, settle, spend_colorless,
+        tap_for_mana,
+    },
+};
+use managym::{
+    agent::action::Action,
+    flow::turn::StepKind,
+    state::{
+        ability::{
+            Ability, DelayedEvent, Effect, ObjectSelector, PlayerSelector, Scope, TargetSpec,
+            TriggerCondition, TriggerSubject,
+        },
+        card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticScope},
+        effect::Modification,
+        game_object::{PermanentId, Target},
+        predicate::CardPredicate,
+        zone::ZoneType,
+    },
+};
+
+fn watch(s: &mut Scenario, source: PermanentId, condition: TriggerCondition) {
+    let card = card_of(s, source);
+    inject_ability(
+        s,
+        card,
+        Ability::Triggered {
+            condition,
+            intervening_if: None,
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
+}
+
+fn destroy_permanent_types(s: &mut Scenario, card_types_any: Vec<CardType>) {
+    let spell = move_to_hand(s, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
+        Scope::Battlefield,
+        CardPredicate {
+            card_types_any,
+            ..Default::default()
+        },
+    ))];
+    cast_card(s, spell);
+    spend_colorless(s);
+    resolve_top(s);
+}
+
+#[test]
+fn cr_603_2c_each_land_destroyed_in_the_batch_triggers() {
+    let mut s = five_color_setup(&["Day of Judgment", "Sol Ring"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    watch(
+        &mut s,
+        artifact,
+        TriggerCondition::Dies {
+            subject: TriggerSubject::any(CardPredicate {
+                card_type: Some(CardType::Land),
+                ..Default::default()
+            }),
+        },
+    );
+    let lands = [
+        s.force_permanent_on_battlefield(0, "Forest"),
+        s.force_permanent_on_battlefield(1, "Island"),
+        s.force_permanent_on_battlefield(1, "Swamp"),
+    ]
+    .map(|land| card_of(&s, land));
+
+    destroy_permanent_types(&mut s, vec![CardType::Land]);
+    for card in lands {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+    settle(&mut s);
+    s.assert_life(0, 23);
+}
+
+fn tap_spell(s: &mut Scenario, name: &str, source: PermanentId, tap: bool) {
+    let spell = move_to_hand(s, name);
+    let target = ObjectSelector::Target(TargetSpec::Creature);
+    s.game_mut().state[spell].spell_effects = vec![if tap {
+        Effect::tap(target)
+    } else {
+        Effect::untap(target)
+    }];
+    cast_card(s, spell);
+    assert!(s.choose_target(Target::Permanent(source)));
+    resolve_top(s);
+}
+
+#[test]
+fn cr_603_2e_entering_tapped_is_not_becoming_tapped() {
+    let mut s = five_color_setup(&["Sol Ring", "Scoured Barrens"]);
+    let watcher = s.force_permanent_on_battlefield(0, "Sol Ring");
+    watch(
+        &mut s,
+        watcher,
+        TriggerCondition::BecomesTapped {
+            subject: TriggerSubject::any(CardPredicate::default()),
+        },
+    );
+    let land = play_land(&mut s, "Scoured Barrens");
+    assert!(tapped(&s, land));
+    settle(&mut s);
+    // Scoured Barrens itself grants one life on entry.
+    s.assert_life(0, 21);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, land));
+    s.allow_priority_floats();
+    tap_for_mana(&mut s, land);
+    settle(&mut s);
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn cr_603_2g_prevented_damage_does_not_trigger() {
+    use crate::support::game::player_effect;
+    use managym::state::effect::EffectDuration;
+
+    for protected in [false, true] {
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = card_of(&s, source);
+        s.game_mut().state[card].activated_abilities = vec![ActivatedAbilityDefinition {
+            effects: vec![Effect::DealDamageToPlayer {
+                player: PlayerSelector::EachOpponent,
+                amount: 1.into(),
+            }],
+            ..Default::default()
+        }];
+        watch(&mut s, source, TriggerCondition::SourceDealsDamage);
+        if protected {
+            player_effect(
+                &mut s,
+                1,
+                Modification::ProtectionFromEverything,
+                EffectDuration::EndOfTurn,
+            );
+        }
+        activate(&mut s, source, 0);
+        settle(&mut s);
+        s.assert_life(0, if protected { 20 } else { 21 });
+        s.assert_life(1, if protected { 20 } else { 19 });
+    }
+}
+
+#[test]
+fn cr_603_6b_entry_uses_continuous_types_and_abilities() {
+    let mut animate = five_color_setup(&["Sol Ring", "Forest"]);
+    let watcher = animate.force_permanent_on_battlefield(0, "Sol Ring");
+    watch(
+        &mut animate,
+        watcher,
+        TriggerCondition::EntersTheBattlefield {
+            subject: TriggerSubject::any(CardPredicate::creature()),
+        },
+    );
+    let source = card_of(&animate, watcher);
+    animate.game_mut().state[source]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::All(CardPredicate {
+                card_type: Some(CardType::Land),
+                ..Default::default()
+            }),
+            None,
+            vec![
+                Modification::BecomeCreature,
+                Modification::SetBasePt {
+                    power: Some(2.into()),
+                    toughness: Some(2.into()),
+                },
+            ],
+        ));
+    let land = play_land(&mut animate, "Forest");
+    assert!(animate.game().characteristics(land).is_creature());
+    settle(&mut animate);
+    animate.assert_life(0, 21);
+
+    for suppress in [false, true] {
+        let mut s = five_color_setup(&["Sol Ring", "Helpful Hunter"]);
+        if suppress {
+            let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+            let source = card_of(&s, artifact);
+            s.game_mut().state[source]
+                .statics
+                .push(StaticAbility::continuous(
+                    StaticScope::All(CardPredicate::creature()),
+                    None,
+                    vec![Modification::LoseAllAbilities],
+                ));
+        }
+        let hunter = cast(&mut s, "Helpful Hunter");
+        settle(&mut s);
+        assert!(permanent_of(&s, hunter).is_some());
+        s.assert_zone_size(0, ZoneType::Hand, usize::from(!suppress));
+    }
+}
+
+fn install_delayed_activation(
+    s: &mut Scenario,
+    source: PermanentId,
+    event: DelayedEvent,
+    effects: Vec<Effect>,
+) {
+    let card = card_of(s, source);
+    s.game_mut().state[card].activated_abilities = vec![ActivatedAbilityDefinition {
+        effects: vec![Effect::when_next(event, ObjectSelector::This, effects)],
+        ..Default::default()
+    }];
+    activate(s, source, 0);
+}
+
+#[test]
+fn cr_603_7a_delayed_leave_cannot_see_departure_before_creation() {
+    let mut s = five_color_setup(&["Gray Ogre", "Unsummon"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    install_delayed_activation(
+        &mut s,
+        ogre,
+        DelayedEvent::Whenever(Box::new(TriggerCondition::LeavesTheBattlefield {
+            subject: TriggerSubject::This,
+        })),
+        vec![Effect::gain_life(1)],
+    );
+
+    let mut after_creation = s.clone();
+    for departed_before_creation in [true, false] {
+        let branch = if departed_before_creation {
+            &mut s
+        } else {
+            &mut after_creation
+        };
+        if !departed_before_creation {
+            resolve_top(branch);
+        }
+        cast(branch, "Unsummon");
+        assert!(branch.choose_target(Target::Permanent(ogre)));
+        settle(branch);
+        assert_eq!(zone_of(branch, card), Some(ZoneType::Hand));
+        branch.assert_life(0, if departed_before_creation { 20 } else { 21 });
+    }
+}
+
+#[test]
+fn cr_603_7a_delayed_untap_waits_for_a_later_untap() {
+    let mut s = five_color_setup(&["Gray Ogre", "Unsummon"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    install_delayed_activation(
+        &mut s,
+        ogre,
+        DelayedEvent::Whenever(Box::new(TriggerCondition::BecomesUntapped {
+            subject: TriggerSubject::This,
+        })),
+        vec![Effect::gain_life(1)],
+    );
+
+    tap_spell(&mut s, "Unsummon", ogre, false);
+    assert!(!tapped(&s, ogre));
+    settle(&mut s);
+    s.assert_life(0, 20);
+    tap_spell(&mut s, "Unsummon", ogre, true);
+    assert!(tapped(&s, ogre));
+    tap_spell(&mut s, "Unsummon", ogre, false);
+    settle(&mut s);
+    s.assert_life(0, 21);
+}
+
+#[test]
+fn cr_603_7c_delayed_exile_tracks_an_object_across_type_changes_only() {
+    let mut s = five_color_setup(&["Gray Ogre", "Unsummon"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    install_delayed_activation(
+        &mut s,
+        ogre,
+        DelayedEvent::EndStep { your_turn: false },
+        vec![Effect::exile(ObjectSelector::Remembered)],
+    );
+    settle(&mut s);
+
+    let mut returned = s.clone();
+    cast(&mut returned, "Unsummon");
+    assert!(returned.choose_target(Target::Permanent(ogre)));
+    settle(&mut returned);
+    cast_card(&mut returned, card);
+    settle(&mut returned);
+    assert_ne!(permanent_of(&returned, card), Some(ogre));
+    returned.advance_to_active_step(0, StepKind::End);
+    settle(&mut returned);
+    assert_eq!(zone_of(&returned, card), Some(ZoneType::Battlefield));
+
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::SetTypes {
+            types: vec![CardType::Artifact],
+            subtypes: vec![],
+        },
+    );
+    assert!(!s.game().characteristics(ogre).is_creature());
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn cr_603_10a_dying_artifact_sees_both_creatures_die() {
+    let mut s = five_color_setup(&["Day of Judgment", "Sol Ring", "Gray Ogre", "Bear Cub"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    watch(
+        &mut s,
+        artifact,
+        TriggerCondition::Dies {
+            subject: TriggerSubject::any(CardPredicate::creature()),
+        },
+    );
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let objects = [artifact, ogre, bear].map(|id| card_of(&s, id));
+    destroy_permanent_types(
+        &mut s,
+        vec![
+            CardType::Artifact,
+            CardType::Creature,
+            CardType::Enchantment,
+        ],
+    );
+    for card in objects {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+    settle(&mut s);
+    s.assert_life(0, 22);
+}
+
+#[test]
+#[ignore = "MTG-611: state triggers miss transient conditions during resolution"]
+fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
+    use crate::support::game::force_new_card_in_hand;
+    use managym::state::ability::{CompareOp, Condition, EffectValue};
+
+    let mut s = five_color_setup(&["Sol Ring", "Day of Judgment"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let source = card_of(&s, artifact);
+    inject_ability(
+        &mut s,
+        source,
+        Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::State(Condition::compare(
+                EffectValue::CardsInHand,
+                CompareOp::Eq,
+                0,
+            )),
+            effects: vec![Effect::DrawCards { count: 1.into() }],
+        },
+    );
+    let forest = move_to_hand(&mut s, "Forest");
+    let mut discard = s.clone();
+
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == forest),
+    );
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.pass_priority();
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+    assert!(s.game().state.stack_objects.is_empty());
+
+    let spell = force_new_card_in_hand(&mut discard, 0, "Day of Judgment");
+    discard.game_mut().state[spell].spell_effects = vec![
+        Effect::DiscardHand {
+            who: PlayerSelector::You,
+        },
+        Effect::DrawCards {
+            count: ObjectSelector::CardsThisWay.count(),
+        },
+    ];
+    cast_card(&mut discard, spell);
+    spend_colorless(&mut discard);
+    discard.assert_zone_size(0, ZoneType::Hand, 1);
+    assert_eq!(discard.game().state.stack_objects.len(), 1);
+    resolve_top(&mut discard);
+    assert_eq!(zone_of(&discard, forest), Some(ZoneType::Graveyard));
+    discard.assert_zone_size(0, ZoneType::Hand, 1);
+    assert_eq!(discard.game().state.stack_objects.len(), 1);
+    resolve_top(&mut discard);
+    discard.assert_zone_size(0, ZoneType::Hand, 2);
+    assert!(discard.game().state.stack_objects.is_empty());
+}

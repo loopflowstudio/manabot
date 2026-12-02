@@ -1102,6 +1102,7 @@ fn hexhaven_battalion() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 discard_source: true,
+                cycling: true,
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),
@@ -2684,6 +2685,7 @@ fn awaken_the_inferno() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 discard_source: true,
+                cycling: true,
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),

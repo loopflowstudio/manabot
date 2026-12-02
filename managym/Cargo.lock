@@ -193,6 +193,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "syn",
 ]
 
 [[package]]
@@ -337,6 +338,7 @@ dependencies = [
 name = "managym-cards-tokens"
 version = "0.3.1"
 dependencies = [
+ "managym-cards-shared",
  "managym-state",
 ]
 

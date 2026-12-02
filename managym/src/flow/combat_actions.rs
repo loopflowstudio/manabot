@@ -9,12 +9,11 @@ use crate::{
         decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution},
         game::{CombatDamagePass, Game},
         proposed_event::{EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent},
-        statics::{Asker, Characteristics},
+        statics::{Asker, Characteristics, LayerBoard},
     },
     state::{
         card::{BlockRestriction, Restriction, StaticAbility},
         game_object::{PermanentId, PlayerId},
-        predicate::CardPredicate,
     },
 };
 
@@ -50,13 +49,22 @@ impl Game {
             StaticAbility::AttacksDespiteDefender(condition) if self.check_static_condition(condition, controller)))
     }
 
-    pub(crate) fn cant_block_unconditionally(
-        &self,
+    /// Prohibitions that apply regardless of the attacker, with their
+    /// imposing permanent. The target itself represents an own restriction
+    /// or a resolved effect ("can't block this turn").
+    fn block_prohibition_sources<'a>(
+        &'a self,
+        board: &'a LayerBoard,
         id: PermanentId,
-        view: &Characteristics,
-    ) -> bool {
-        self.cant_block(id) || view.static_abilities.iter().any(|ability| matches!(ability,
-            StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate)) if *predicate == CardPredicate::default()))
+    ) -> impl Iterator<Item = PermanentId> + 'a {
+        self.cant_block(id)
+            .then_some(id)
+            .into_iter()
+            .chain(self.restriction_sources(board, id, Restriction::CantBlock))
+    }
+
+    pub(crate) fn unconditional_block_prohibitions(&self, id: PermanentId) -> Vec<PermanentId> {
+        self.with_layer_board(|board| self.block_prohibition_sources(board, id).collect())
     }
 
     pub(crate) fn cant_be_blocked_unconditionally(
@@ -168,7 +176,7 @@ impl Game {
         attacker: Option<PermanentId>,
     ) -> Result<(), AgentError> {
         if let Some(attacker_id) = attacker {
-            if !self.blocker_can_block_attacker(blocker, attacker_id) {
+            if !self.blocker_can_block_attacker(&self.layer_board(), blocker, attacker_id) {
                 return Err(AgentError(
                     "block declaration is illegal for this attacker/blocker pair".to_string(),
                 ));
@@ -465,8 +473,9 @@ impl Game {
     }
 
     pub(crate) fn eligible_blockers(&self, player: PlayerId) -> Vec<PermanentId> {
+        let board = self.layer_board();
         self.iter_battlefield_permanents(player)
-            .filter(|&permanent_id| self.can_block(permanent_id))
+            .filter(|&permanent_id| self.can_block(&board, permanent_id))
             .collect()
     }
 
@@ -474,30 +483,31 @@ impl Game {
     /// 509.1a-b): an untapped creature that no prohibition keeps from
     /// blocking every attacker. Pairwise restrictions are
     /// [`Self::blocker_can_block_attacker`]'s.
-    fn can_block(&self, id: PermanentId) -> bool {
+    fn can_block(&self, board: &LayerBoard, id: PermanentId) -> bool {
         let Some(permanent) = self.state.permanents[id].as_ref() else {
             return false;
         };
-        let view = self.characteristics(id);
+        let view = board.view(id);
         !permanent.tapped
             && view.is_creature()
-            && !self.cant_attack_or_block(id, &view, permanent.controller)
-            && !self.cant_block_unconditionally(id, &view)
+            && !self.cant_attack_or_block(id, view, permanent.controller)
+            && self.block_prohibition_sources(board, id).next().is_none()
     }
 
-    pub(crate) fn blocker_can_block_attacker(
+    pub(super) fn blocker_can_block_attacker(
         &self,
+        board: &LayerBoard,
         blocker_id: PermanentId,
         attacker_id: PermanentId,
     ) -> bool {
         let Some(attacker) = self.state.permanents[attacker_id].as_ref() else {
             return false;
         };
-        if !self.can_block(blocker_id) {
+        if !self.can_block(board, blocker_id) {
             return false;
         }
-        let blocker_view = self.characteristics(blocker_id);
-        let attacker_view = self.characteristics(attacker_id);
+        let blocker_view = board.view(blocker_id);
+        let attacker_view = board.view(attacker_id);
 
         if blocker_view.static_abilities.iter().any(|ability| {
             matches!(
@@ -526,11 +536,14 @@ impl Game {
         {
             return false;
         }
-        if self.cant_be_blocked_unconditionally(attacker_id, &attacker_view, attacker.controller) {
+        if self.cant_be_blocked_unconditionally(attacker_id, attacker_view, attacker.controller) {
             return false;
         }
         // Blockers are declared one at a time; a second blocker is refused.
-        if self.has_restriction(attacker_id, Restriction::CantBeBlockedByMoreThanOne)
+        if self
+            .restriction_sources(board, attacker_id, Restriction::CantBeBlockedByMoreThanOne)
+            .next()
+            .is_some()
             && self
                 .state
                 .combat

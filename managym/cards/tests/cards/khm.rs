@@ -315,3 +315,23 @@ fn foundations_5f_axgard_cavalry() {
         "{asked:?}"
     );
 }
+
+#[test]
+#[ignore = "MTG-612: unnamed tokens must be named for their subtypes plus Token"]
+fn cr_111_4_dwarven_reinforcements_unnamed_token_name() {
+    use crate::support::play::{cast, spend_colorless};
+
+    let mut s = five_color_setup(&["Dwarven Reinforcements"]);
+    cast(&mut s, "Dwarven Reinforcements");
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    let creatures: Vec<_> = s.game().state.permanents.iter().flatten().collect();
+    assert_eq!(creatures.len(), 2);
+    for permanent in creatures {
+        let token = &s.game().state[permanent.object];
+        assert_eq!(token.kind(), managym::state::game_object::ObjectKind::Token);
+        assert_eq!(token.subtypes, ["Dwarf", "Berserker"]);
+        assert_eq!(token.name, "Dwarf Berserker Token");
+    }
+}
