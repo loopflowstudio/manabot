@@ -42,24 +42,18 @@ Anyone launching the standing TLA trophy recipe (`manabot/recipes/tla_trophy.py`
 
 Passes: 1 `a16ff8458` (promote, retire gatekeeping trial) · 2 `fac64e62d` (pin comparison literal, teacher, ledger citations) · 3 `d1ff3452a` (helpers require a comparison) · 4 `c1b384bbd` (split ledger tables; three-control fixture under `tla-v3`).
 
-## Concept review d04c3cbbb (of `22ca19b41`) — findings and Pass 11
+## Concept review d04c3cbbb (of `22ca19b41`)
 
 Settled: Passes 5–10 (`3eb8b9049`, `209d2efee`, `b99dd6c46`, `131d216b8`, `c180b7c02`, `872795f22`). Review confirms recipe, comparison, teacher, corpus recovery and promotion trace fit.
 
 Review evidence: (a) copying the retained MEDIUM roster into a second comparison with a float32 description of the same bf16 archive gave one report titled `float32 candidate, bf16 archive` and the other unqualified — pass 10's conflict check only sees one roster; (b) adding a second two-slot control in memory dropped the LARGE equal-time caveat, and preset/roster size don't establish who shared the candidate's machine.
 
-**Pass 11 (next, one implement pass):**
-
-1. **One owner per archived tournament.** Register each archived tournament's `HeuristicEvaluation` once in `manabot/recipes/tla_trophy_cohort.py`, keyed by (experiment, tournament); `ControlRun` references registry entries (generalize `V2_MEDIUM_HEURISTIC`), and reports read version and precision from that entry. A duplicate conflicting registration raises at declaration time, before any report renders. Drop pass 10's per-report agreement check if the registry makes it unreachable. Keep distinct tournaments with different precisions valid; pins, stored scores and match keys unchanged. Tests (`tests/eval/test_tla_control.py`, `tests/training/test_tla_trophy_cohort.py`): one reference shared by two comparisons gives both reports the same title; a contradictory registration raises; distinct tournaments with different precisions still render. Docs: replace "record the scoring description on each run" in `docs/experiments.md` (~L441, ~L537) and `manabot/recipes/tla_trophy.md` (~L22) with "register the tournament once, reference it from control runs".
-2. **Standing equal-time qualification.** Delete the `preset.name == "large" and len(controls) == 1 and slots == 2` branch in `control_report()` (`manabot/eval/tla_control.py` ~L356); every equal-time title states that it compares only under matching training conditions. Keep the default solo LARGE example in the guide. Recommended direction, marked for `ship-review` — alternative passed over: a report flag declaring candidate packing (a caller's guess can disagree with the actual or resumed launch). Update the compiled-page fixtures' titles.
-3. Verify: TLA comparison/cohort tests, `etude check experiments/tla_trial_template.py`, Ruff, and that the environment probe stays `be9eb18e…` (report-only and cohort edits; if the cohort module is hashed, note the new identity).
-
-After Pass 11, remaining review items are Etude-side or need runs (see Deferred); the next realign should advance unless Pass 11 breaks promised behavior.
+Pass 11 `8ef95c2ef` registers archived scoring by `(experiment, tournament)` across comparisons and gives every equal-time chart the matching-training-conditions qualification. Remaining review items are Etude-side or need runs (see Deferred).
 
 ## Source of truth
 
 - `manabot/recipes/tla_trophy.py` — `RECIPE_VERSION` and standing settings (`DEFAULT_EPOCHS = 1`, `DEFAULT_LOGIT_Z_LOSS = 1e-4`, `w384l8` model with `attention_qk_norm=True`).
-- `manabot/recipes/tla_trophy_cohort.py` — `COHORTS`, frozen pins and per-run heuristic evidence.
+- `manabot/recipes/tla_trophy_cohort.py` — `COHORTS`, frozen pins and the `HEURISTIC_ARCHIVE` registry.
 - `manabot/eval/tla_control.py` — checkpoint scheduling and report declarations.
 - `manabot/eval/tla_trophy_deals.py` — evaluation callback, crossed deals, and scoring source digest.
 - `manabot/recipes/tla_trophy.md` — ledger row, `## Guard status (tla-v3)`, `## Notes on tla-v3` (written in `write-docs`).
@@ -155,6 +149,11 @@ Results at `872795f22`:
 
 - 43 comparison and cohort tests passed, including conflicting versions and precisions in both control orders, distinct tournament precisions, and the MEDIUM source context and exact pins. Both compiled-page fixtures passed with their final equal-time titles. Ruff, `git diff --check`, and the Etude first-launch declaration check passed.
 - The environment probe returned `be9eb18e11a803ec386b36b65358e3568b4bb2ce702a2ba62a14840a372c8d8d` before and after the edit.
+
+Results at `8ef95c2ef`:
+
+- 44 comparison and cohort tests passed. The registry rejects conflicting versions and precisions in either registration order. Two comparison versions sharing the same archive show the same precision label. The compiled MEDIUM and LARGE fixtures and a two-control LARGE declaration carry the same time qualification.
+- Etude accepted both candidate seeds. Ruff lint and format and `git diff --check` passed. The environment probe returned `be9eb18e11a803ec386b36b65358e3568b4bb2ce702a2ba62a14840a372c8d8d` before and after the edit. A revision comparison confirmed frozen checkpoint pins, archived scoring settings, anchors, and saturation ceilings.
 
 ## Done when
 
