@@ -38,7 +38,7 @@ effect), CR 603.4 (intervening if), CR 704.4.
   setups that move a card to hand after injecting a watcher now see that state
   (immediate batches are checked), so watchers are injected after setup moves.
 
-- Pass 5 (PASS5_COMMIT): state triggers match through the shared
+- Pass 5 (1bc77d61f): state triggers match through the shared
   `source_triggers` walk (granted origin, wrappers with no event,
   once-per-turn, intervening if, CR 603.2d additional times) and commit
   through `enqueue_fired`. Waiting identity is the source plus the printed
