@@ -117,6 +117,25 @@ def test_probe_labels_follow_the_first_mode_after_permutation(
             )
 
 
+def test_priority_prompt_names_the_spell_that_would_resolve() -> None:
+    env = priority_root(("Opt", "Consider"), ("Island", "Island"))
+    scene = observe(env)
+    assert scene.about is None
+    for spell in ("Opt", "Consider"):
+        cast = choose(env, f"({spell})")
+        (card,) = scene.offers[cast].focus
+        definition = scene.rows[card].definition
+        assert definition is not None
+        pay(env)
+        assert "Pass priority" in choices(env)
+        scene = observe(env)
+        assert scene.about is not None
+        assert scene.rows[scene.about].definition == definition
+        assert scene.rows[scene.about].text.role[1] == managym.catalog_token_value(
+            "Scene::Spell"
+        )
+
+
 def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
     policy: ScenePolicy,
 ) -> None:

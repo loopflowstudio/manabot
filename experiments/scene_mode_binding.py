@@ -42,11 +42,11 @@ TRAIN = (
     "Quakestrider Ceratops",
 )
 HELD_OUT = (
-    "Runeclaw Bear",
-    "Craw Wurm",
-    "Gigantosaurus",
-    "Helpful Hunter",
-    "Infestation Sage",
+    "Erudite Wizard",
+    "Goblin Boarders",
+    "Icewind Elemental",
+    "Vampire Nighthawk",
+    "Elvish Regrower",
 )
 type Decision = Literal["priority", "target"]
 
@@ -135,7 +135,9 @@ def boards(
 
 
 @torch.no_grad()
-def score(policy: ScenePolicy, pairs: list[list[Example]]) -> None:
+def score(
+    policy: ScenePolicy, pairs: list[list[Example]], seed: int, split: str
+) -> None:
     results: Counter[tuple[str, Decision, str]] = Counter()
     for pair in pairs:
         for e in pair:
@@ -153,6 +155,8 @@ def score(policy: ScenePolicy, pairs: list[list[Example]]) -> None:
     for spell in (AZULA, EPIPHANY):
         for decision in ("priority", "target"):
             print(
+                seed,
+                split,
                 spell.name,
                 decision,
                 {
@@ -163,11 +167,10 @@ def score(policy: ScenePolicy, pairs: list[list[Example]]) -> None:
             )
 
 
-def main() -> None:
-    torch.set_num_threads(1)
-    torch.manual_seed(609)
+def run_seed(seed: int) -> None:
+    torch.manual_seed(seed)
     policy = ScenePolicy(64, 4)
-    rng = Random(609)
+    rng = Random(seed)
     train = boards(policy, TRAIN, rng)
     optimizer = torch.optim.AdamW(policy.parameters(), lr=0.002)
     for step in range(600):
@@ -185,9 +188,19 @@ def main() -> None:
         loss.backward()
         optimizer.step()
         if (step + 1) % 100 == 0:
-            print(f"step {step + 1}, paired loss {loss.item():.4f}", flush=True)
+            print(
+                f"seed {seed}, step {step + 1}, paired loss {loss.item():.4f}",
+                flush=True,
+            )
     policy.eval()
-    score(policy, boards(policy, HELD_OUT, Random(610)))
+    score(policy, train, seed, "training")
+    score(policy, boards(policy, HELD_OUT, Random(610)), seed, "held-out")
+
+
+def main() -> None:
+    torch.set_num_threads(1)
+    for seed in (609, 611, 612, 613, 614):
+        run_seed(seed)
 
 
 if __name__ == "__main__":

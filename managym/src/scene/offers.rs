@@ -286,6 +286,11 @@ impl Projection<'_> {
             }
             (None, None) if kind == ActionSpaceKind::Priority => {
                 self.scene.prompt = Role::Priority.bare();
+                self.scene.about = game
+                    .state
+                    .stack_objects
+                    .last()
+                    .map(|item| self.targets[&item.as_target()]);
                 self.offers(actions, |view, a| {
                     let (role, body, focus) = match a {
                         Action::PassPriority { .. } => (Role::Pass, vec![], vec![]),
