@@ -1,6 +1,6 @@
 # MTG-588 plan: Comprehensive Rules examples as tests (ledger and core rules)
 
-**Status (2026-12-01).** Passes 1–5 are implemented; Pass 6 (post-Pass-5 concept review) is next. [The report](report.md) records the checks and follow-on mechanics.
+**Status (2026-12-01).** Passes 1–6 are implemented. [The report](report.md) records the checks and follow-on mechanics.
 
 ## User-visible outcome
 
@@ -229,16 +229,7 @@ first-run failures, and proposed follow-on Tasks.
 
 Block occurrence counts, exhaustive ability predicates, library-top visibility, cycling vocabulary retirement, and ledger corrections. The review choices are in [questions 13–14](questions.md).
 
-### Pass 6 — Post-Pass-5 concept review fixes (next)
-
-From `scratch/concept-review.html` (review of `f3455cf2f`); answers taken headless ([question 15](questions.md)):
-
-1. Replace `per` on `TriggerCondition::Blocks` / `BecomesBlocked` with `attacker` / `by: Option<CardPredicate>` (decision 5). Keep the `BlocksAssigned` whole-declaration event and once-per-subject matching from Pass 5. Update Wall of Tears (`attacker: Some(default)`), the 509.3f recoloring example (`by: Some(white)`), the description template (two arms), learning tokens/observability witnesses, and any `per`-based serialization on these two variants.
-2. Add the mirror test for `Blocks`: plain "blocks" and "blocks a creature", one blocker, asserting which permanent each binds (beside the existing 509.3 `BecomesBlocked` regression).
-3. Restore `!facts.has_no_abilities` in the departed (LKI) arm of the no-abilities predicate; drop the exhaustive `BattlefieldFacts` field list there.
-4. Remove `(Variant, "KeywordAction::Cycle", None)` from `managym/src/cards/token_renames.rs:11` — the variant never existed at the branch base. If a guard requires it, record why in the report.
-
-Checks: debug nextest for the rules combat/509 tests, Stronghold cards, cards observability and the ledger; rebuild cp313 and rerun pinned pilot + record-vocabulary + `public_api.py check`; rerun authored parity if source hashes move. Remaining full suites and Engine Budget stay with CI.
+### Pass 6 — Counterpart predicates for block triggers, mirror binding regression, departed ability check, and cycling token cleanup in `28c903194`
 
 ## Deferred findings
 

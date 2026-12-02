@@ -1,4 +1,4 @@
-at: 129d638a935232aeea41a81494342b9dd3349d5a
+at: 8904eb0aee6f47afd7971f174a7958233ee14b03
 first:
   - path: managym/README.md
     why: Ledger format and offline guard command
@@ -9,7 +9,7 @@ first:
   - path: managym/state/src/card.rs
     why: Static abilities, loyalty costs, and layer values
   - path: managym/state/src/ability.rs
-    why: Block occurrence counts and card-specific cycling
+    why: Block trigger subjects, counterpart predicates, and card-specific cycling
   - path: managym/state/src/predicate.rs
     why: Color exclusion, ability presence, and mana value
   - path: managym/src/flow/play.rs
@@ -25,7 +25,9 @@ first:
   - path: managym/src/flow/block_requirements.rs
     why: Blocker requirements scored alongside attacker requirements
   - path: managym/src/flow/triggers.rs
-    why: Block declaration matching and trigger context
+    why: Completed declaration matching and bound combatants
+  - path: managym/src/agent/ability_description.rs
+    why: Text for plain and creature-qualified block triggers
   - path: managym/cards/src/som.rs
     why: Linked imprint swaps and target-specific damage
   - path: managym/cards/src/sth.rs
@@ -33,7 +35,7 @@ first:
   - path: managym/tests/rules/cr_examples_ledger.rs
     why: Entire core scope checked for unresolved rows
   - path: managym/tests/rules/cr_509_blockers.rs
-    why: Plain and per-blocker triggers on a double block
+    why: Occurrence counts, bound combatants, and color at declaration
   - path: managym/cards/tests/cards/
     why: Directed scenarios for the registered cards
   - path: managym/tests/rules/cr_704_sba.rs

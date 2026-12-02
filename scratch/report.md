@@ -163,6 +163,38 @@ The check suppressed the existing reversed-empty-range lint in
 `Game::activation_x_bounds`. Full Rust suites and the paired Engine Budget
 stay with CI.
 
+## Pass 6 as-built review
+
+`Blocks.attacker` and `BecomesBlocked.by` describe the other creature in
+the assignment. A plain trigger binds its subject once per declaration.
+A creature-qualified trigger binds each matching counterpart. Wall of Tears
+remembers the attacker it blocked. The mirror regression checks both
+`Blocks` bindings and rejects an attacker that fails the predicate. The
+observability witnesses check when the counterpart fields reach learning
+tokens, and the description tests check the four trigger forms.
+
+The departed ability check reads the saved `has_no_abilities` flag directly.
+`KeywordAction::Cycle` appeared only on this branch, so the historical
+token list omits it.
+
+The 119 focused rules, card, description and vocabulary tests passed. The
+frozen replay smoke check initially detected the catalog digest change from
+Wall of Tears' serialized predicate. The semantic recorder reproduced all
+14 cases, 3,161 commands and 15 Phase rows with the same command counts and
+outcomes. The catalog digest also enters the state hashes. After recording
+the new hashes, the replay smoke check passed.
+
+The rebuilt CPython 3.13 extension passed all 14 pinned pilot and record
+vocabulary checks. The public API matched its snapshot. The authored authority
+reproduced the same 174 commands, offers, events and terminal projection.
+Live, headless and replay parity matched all 1,050 viewer projections.
+The checked parity receipt test passed. The receipts in `8904eb0ae` record
+the catalog-bound state hashes and the updated source and authority digests.
+
+Formatting passed on the edited Rust files. Workspace formatting still flags
+existing differences in the FDN, FRA, RNA and USG card tests. Full suites and
+the paired Engine Budget stay with CI.
+
 ## Proposed follow-on Tasks
 
 The 32 `needs` rows name 31 distinct dependencies. A row that appears under
