@@ -1,189 +1,301 @@
-# MTG-539 — Real games to verified tactical positions
+# MTG-539 — Premiere On-Camera Pro Game Catalog, Transcriptions & Arena Logs
 
-## Outcome
+## Verbatim Direction
 
-One command turns high-level games into candidate lethal positions and
-reports where reconstruction or proof fails.
+From Jack Heart (`scratch/direction.md`, `scratch/review-notes.md`, 2026-12-02):
+
+> i dont think this is realy achieving what i was looking for. lets target this instead.
+>
+> Lets identify the 10 best players of the last ten years:
+>
+> - JED
+> - Nathan Steuer
+> - Javier Dominguez
+> - Seth Manfield
+> - Stefan Schutz
+> - Simon Nielsen
+> a few more
+>
+> then lets try to find all the premiere games they've played on camera and see if we can at least start with just getting a full game transcription of at least ~5 games a piece, trying to identify chatter on the internet about which games were particularly interesting dont worry about turning into puzzles yet.
+
+> i like arne and eli over  yuta and paulo
+
+Success criterion (`lf` steer `d1f7139c-94c0-4ec6-87c1-485cdb3cae28`, 2026-12-02):
+
+> '[1] turn those games (17l + top player transcripts) into arena game logs and [2] watch those games in academy, even independent of whether the engine can replay them.'
+
+Fixed 10-player roster (2016–2026):
+
+1. **Jean-Emmanuel Depraz (JED)**
+2. **Nathan Steuer**
+3. **Javier Domínguez**
+4. **Seth Manfield**
+5. **Stefan Schütz**
+6. **Simon Nielsen**
+7. **Ken Yukuhiro**
+8. **Reid Duke**
+9. **Arne Huschenbeth**
+10. **Eli Kassis**
+
+---
+
+## User-Visible Outcome
+
+A user runs `uv run python -m manabot.pro_games` (or reads the committed corpus under `content/pro_games/`) and gets:
+
+1. **Exhaustive premiere on-camera catalog** (`content/pro_games/catalog.json`) enumerating premiere on-camera appearances (World Championships, Pro Tours, Mythic Championships, Arena Championships, Set Championships) for all 10 players across 2016–2026, with event, date, format, round, players, YouTube VOD URL + game chapter timestamps, and official 75-card decklist links.
+2. **Grounded internet chatter & interest ranking** attached to catalog entries (Reddit `r/spikes` & `r/magicTCG`, YouTube viewer comments & engagement, MTG coverage/strategy citations) with direct links and verbatim quotes explaining why standout games were skill-testing or memorable.
+3. **Full turn-by-turn transcriptions for >= 5 standout games per player (>= 50 games total)** stored as canonical structured JSON (`content/pro_games/transcripts/<game_id>.json`) plus human-readable play-by-play (`content/pro_games/readable/<game_id>.md`) and a player-by-player `content/pro_games/INDEX.md`.
+4. **Canonical MTG Arena game logs (`content/pro_games/arena_logs/<game_id>.log`)** deterministically compiled from every transcript in the GRE `GameStateMessage` / `Player.log` format — validated offline by the pinned 17Lands parser (`tests/fixtures/seventeenlands/mtga_follower.py`) and directly watchable in Academy (`MTG-666`), completely independent of whether `managym` implements or can replay the cards.
+5. **Clean removal of PR #669's rejected 17Lands lethal-cut puzzle prototype** and full reversion of unneeded edits to shared `manabot/tactics/` files.
+
+---
+
+## Demo & Acceptance Check
+
+### Demo
 
 ```sh
-uv run python -m manabot.tactics.ingest run --source 17lands --set TLA \
-  --rank mythic --max-bytes 6000000 --out .runs/tactics-ingest
-uv run python -m manabot.tactics.ingest verify \
-  --set TLA \
-  .runs/tactics-ingest/positions/tla_0fd353e6197f1788_t6.json
+# 1. Inspect the 10-player catalog and top chatter-ranked games per player
+uv run python -m manabot.pro_games report --corpus content/pro_games
+
+# 2. Recompile Arena GRE logs and readable play-by-play deterministically offline
+uv run python -m manabot.pro_games compile --corpus content/pro_games
+
+# 3. Validate all >= 50 transcripts (schema, card catalog, state consistency)
+#    and verify every compiled Arena .log against the pinned 17Lands mtga_follower.py parser
+uv run python -m manabot.pro_games validate --corpus content/pro_games
+
+# 4. Run the reproducible transcription pipeline for one game (using local cache or live fetch)
+uv run python -m manabot.pro_games transcribe eFBR-fFpV5g --game 5 --corpus content/pro_games --cache .runs/pro-games/cache
 ```
 
-The ingester writes `candidates.jsonl`, `gaps.json`, and `positions/<name>.json`.
-Keep the source facts and missing information in `ExtractedTurn` and engine
-evidence in `Verification`. The shared MTG-535 `Position` and `prove` own
-controls. Training, Rust rules, and suite admission are outside this change.
+Expected output of `validate`:
+
+- All 10 roster players present in `catalog.json` and `transcripts/`.
+- Every player has `>= 5` transcribed games (`>= 50` unique player-game appearances, target `>= 50` distinct games; marquee head-to-head games between two roster players are credited in the index while still meeting `>= 50` distinct games total — see Design Choices).
+- Every transcript passes deterministic consistency checks (valid card names in `cards.json`, monotonic VOD timestamps, valid life/zone transitions, explicit `visibility` and `confidence` markers).
+- Every `content/pro_games/arena_logs/<game_id>.log` parses cleanly through `tests/eval/arena_log_harness.py` (`errors == []`, `len(results) == 1`, non-empty `history.events` with `players[].lifeTotal`, `turnInfo`, `zones`, and `gameObjects`).
+- `uv run pytest tests/pro_games/ tests/test_package_boundaries.py` passes and `uv run python scripts/public_api.py check` passes with zero diff.
+
+---
+
+## De-Risking Findings (Verified by Live Probes, 2026-12-02)
+
+Every major external dependency was probed before committing to this design:
+
+1. **Official YouTube VOD enumeration (`yt-dlp 2026.10.26`):**
+   - Official Magic Esports channel is **Play MTG** (`https://www.youtube.com/channel/UCi-qnGn71s174-ipyy4GvKA`, **1,463 total videos** covering Pro Tours, World Championships XXIX–32, Arena/Set Championships). `@PlayMTG` is an older 4-video channel — do not use it.
+   - `yt-dlp --flat-playlist` enumerates all 1,463 `Play MTG` videos in ~20s. Older 2016–2019 Pro Tours, World Championships, and Mythic Championships live on the main `Magic: The Gathering` channel (`@mtg`, e.g., `AfGxfF7cGDw`, `P4LkNgJidIg`, `4hBwCS4-Ph4`, `Uce-wAZfBE4`) and are discovered via tournament playlists + `ytsearch`.
+   - `yt-dlp --skip-download --dump-single-json` returns exact **game chapters** when present (e.g., `eFBR-fFpV5g` Reid Duke vs. Nathan Steuer QF has `Game 1..5` exact second ranges), `view_count`, `comment_count`, and `automatic_captions.en` (full `.en.vtt` downloads in <1s).
+   - `yt-dlp --write-comments --write-info-json --extractor-args "youtube:max_comments=50,all,0,0"` extracts viewer comments cleanly into `.info.json` (stderr prints a harmless `deno` n-challenge warning; never parse stdout alongside `--print`, always read `.info.json`).
+2. **Selective keyframe extraction without full VOD downloads (`yt-dlp` + `ffmpeg 8.1.2`):**
+   - `yt-dlp -f "bestvideo[height<=720]/best[height<=720]" -g <url>` resolves direct video URLs for both 30fps and 60fps streams (hardcoded format IDs like `136`/`232` fail on 60fps Arena VODs like `AfGxfF7cGDw` which use `298`/`299`).
+   - `ffmpeg -y -ss <timestamp> -i <url> -frames:v 1 -update 1 -q:v 2 <out.jpg>` extracts a single 720p JPEG (~116–190 KB) in 1–2s without downloading multi-GB match videos.
+3. **Broadcast visual readability & headless vision (`claude -p`):**
+   - Inspected frame from Pro Tour Phyrexia (`eFBR-fFpV5g` @ `00:05:00`): even tabletop Pro Tour / Worlds broadcasts (2023–2026) display a crisp **digital live `CARDS IN HAND` overlay for BOTH players**, live life totals, deck names, and clear overhead boards. Arena broadcasts (2019–2023) display digital boards and spectator hand overlays.
+   - Verified `claude -p --model sonnet --output-format json --tools "Read" --strict-mcp-config --setting-sources "" --no-session-persistence --add-dir <frame_dir>` (prompt passed via stdin) reads a 720p broadcast JPEG and returns exact JSON with both player names, life totals, and all 5/5 cards in each player's hand — local CPU, zero GPU spend.
+4. **Official 75-card decklist sources:**
+   - **`mtgtop8.com`**: HTTP 200, zero Cloudflare challenge. `POST https://www.mtgtop8.com/search` (`player=<name>&compet_check[P]=1`) returns Pro-level `(event_id, deck_id, archetype)` pairs (25 hits for Reid Duke in <1s), and `GET https://www.mtgtop8.com/mtgo?d=<deck_id>` returns clean plain-text 75-card lists.
+   - **`magic.gg`**: HTTP 200, but `/news/...` and `/decklists/...` are client-rendered Nuxt shells (`Creativity in html: False`). Store `magic.gg` URLs as official citations; use `mtgtop8.com` (plus broadcast decklist graphics / Wayback static HTML for pre-2020 events) as the machine-readable decklist source.
+   - **`melee.gg` and `mtggoldfish.com/deck/download/`**: Return HTTP 403 / Cloudflare challenge on direct `curl`. Retain URLs only as citations; never scrape or bypass Cloudflare.
+5. **Internet chatter sources:**
+   - Direct `reddit.com/.../search.json` returns HTTP 403.
+   - **Arctic Shift Reddit Archive API** (`https://arctic-shift.photon-reddit.com/api/posts/search` & `/api/comments/search`) returns HTTP 200 JSON across `r/spikes` and `r/magicTCG` (2016–2026 posts with `score`, `num_comments`, `title`, `permalink`, `selftext`).
+   - Combined with **YouTube comments & views** (`yt-dlp`) and **MTG coverage/strategy citations** (curated/archived articles), every ranked game has concrete, verifiable community signal.
+6. **Scryfall `arena_id` & existing Arena log infrastructure:**
+   - `managym/export_arena.py` and `tests/eval/test_arena_log_conformance.py` already establish `[UnityCrossThreadLogger]` Arena log framing and ship the pinned 17Lands parser at `tests/fixtures/seventeenlands/mtga_follower.py` (`tests/eval/arena_log_harness.py`).
+   - Scryfall `/cards/named?exact=<name>` returns the newest printing, which may lack `arena_id` even when the card is on Arena (e.g., `Indomitable Creativity` returned `arena_id: null`). Querying `/cards/search?q=!"<name>"+game:arena` resolves `arena_id: 90723`. Paper-only cards with no Arena printing legitimately have `arena_id: null`.
+
+---
+
+## Architecture & Source of Truth
+
+### Source of Truth (`content/pro_games/`)
+
+Committed under `content/pro_games/` (tracked in git, kept out of `manabot` PyPI wheels and out of gitignored `experiments/data/`):
+
+```
+content/pro_games/
+  roster.json                 # Fixed 10 players + accent/alias matching rules
+  catalog.json                # Exhaustive premiere on-camera matches + chatter + rankings
+  cards.json                  # Resolved Scryfall card metadata (name, scryfall_id, arena_id, cost, types, P/T, text, image_uri)
+  INDEX.md                    # Generated player-by-player index & summary table
+  transcripts/<game_id>.json  # Canonical structured GameTranscript (SINGLE SOURCE OF TRUTH)
+  arena_logs/<game_id>.log    # Deterministically compiled MTG Arena Player.log (GRE GameStateMessage)
+  readable/<game_id>.md       # Deterministically rendered play-by-play transcript
+```
+
+Transient raw media/network/LLM caches stay gitignored under `.runs/pro-games/cache/` (never committed):
+- `http/` — cached MTGTop8, Scryfall, Arctic Shift, Wayback raw bytes + retrieval-date receipts
+- `youtube/` — channel index, `.info.json` (metadata + chapters + comments), `.en.vtt` captions
+- `frames/<video_id>/<game_n>/` — extracted 720p JPEG keyframes (`t_0300.jpg`, ...)
+- `llm/` — cached raw `claude -p` JSON responses keyed by prompt + frame SHA-256
+
+### Canonical `GameTranscript` Schema (`manabot/pro_games/schema.py`)
+
+Pydantic `StrictModel` records (`extra="forbid"`):
+
+- **Game metadata**: `game_id` (`<youtube_id>_g<n>`), `match_id`, `event`, `date`, `format`, `round`, `broadcast_type` (`"arena" | "tabletop_overlay" | "tabletop_classic"`), `youtube_url`, `start_s`, `end_s`, `players` (seat 1 & seat 2: canonical name, roster membership, deck archetype, decklist source URL, 60-card mainboard + 15-card sideboard where available, play/draw order), `winner_seat`, `win_reason` (`"concession" | "life_zero" | "deck_out" | "alt_win" | "unknown"`), `chatter_refs`.
+- **Opening hands & mulligans**: per seat, ordered mulligan rounds (`mulligan_count`, `kept_cards`, `bottomed_cards`, `visibility`, `vod_timestamp_s`, `confidence`).
+- **Turn-by-turn events** (`turns: list[Turn]` -> `events: list[GameEvent]`):
+  - `turn_number`, `active_seat`, `phase`, `step`, `vod_timestamp_s`
+  - Typed `kind`: `"draw"`, `"play_land"`, `"cast_spell"`, `"activate_ability"`, `"trigger"`, `"resolve"`, `"counter"`, `"declare_attackers"`, `"declare_blockers"`, `"combat_damage"`, `"life_change"`, `"zone_move"`, `"create_token"`, `"counter_change"`, `"tap_change"`, `"concede"`, `"note"`
+  - Structured fields: `actor_seat`, `card_name`, `targets`, `mana_paid`, `from_zone`, `to_zone`, `attackers`, `blockers` (attacker->blocker pairs), `life_totals: tuple[int, int]`, `board_checkpoint` (optional full board/hand/life snapshot verified directly from a keyframe at `vod_timestamp_s`), `summary` (concise human narration)
+  - Provenance & honesty fields on every event: `visibility` (`"public" | "broadcast_overlay" | "inferred_from_decklist" | "hidden"`), `confidence` (`"verified_frame" | "caption_and_frame" | "caption_only" | "uncertain"`), `frame_ts_s: int | None`, `uncertainty_note: str | None`.
+
+### Shared MTG Arena GRE Log Contract (`manabot/pro_games/arena_log.py`)
+
+Coordinated with sibling Tasks `MTG-665` (17Lands -> Arena game logs) and `MTG-666` (Academy Watch over Arena game logs, independent of `managym` replay):
+
+1. **Line framing**: Matches `managym/export_arena.py` and real MTGA `Player.log`:
+   - Header comment `# Manabot pro-game-arena-log-v1; transcribed broadcast log; never submit to 17Lands`
+   - `[UnityCrossThreadLogger]` prefix on each JSON payload line.
+2. **Match room header (`matchGameRoomStateChangedEvent`)**:
+   - `gameRoomInfo.gameRoomConfig.matchId` (`game_id`), `eventId` (slugified event/format), `reservedPlayers` (seat 1 & 2 with real pro player names, `systemSeatId`, `teamId`, `userId`), and `clientMetadata` carrying source provenance (`youtubeUrl`, `startSec`, `endSec`, `event`, `format`, `round`, `deckNames`, `sourceKind: "pro_broadcast_transcript"`).
+3. **Deck registration (`GREMessageType_ConnectResp`)**:
+   - Emits `connectResp.deckMessage` (`deckCards`, `sideboardCards` as `arena_id` or `0` for paper-only cards) for seat 1 so `mtga_follower.py` parses decklists cleanly, plus full seat 1 & seat 2 deck metadata in `clientMetadata` so Academy displays both 75-card lists.
+4. **Full-state GRE snapshots (`GREMessageType_GameStateMessage`)**:
+   - Emits `gameStateMessage` with `type: "GameStateType_Full"`, `gameStateId` (monotonically increasing), `gameInfo` (`matchID`, `gameNumber`, `stage`: `"GameStage_Start" | "GameStage_Play" | "GameStage_GameOver"`), `turnInfo` (`turnNumber`, `phase`, `step`, `activePlayer`, `priorityPlayer`, `decisionPlayer`), `players` (for seats 1 & 2: `systemSeatNumber`, `teamId`, `lifeTotal`, `turnNumber`, `maxHandSize`, plus `pendingMessageType: "ClientMessageType_MulliganResp"` and `mulliganCount` on mulligan steps), `zones` (`Hand`, `Library`, `Battlefield`, `Graveyard`, `Stack`, `Exile`, `Command` with accurate `objectInstanceIds` and `objectCount`), `gameObjects` (`instanceId`, `grpId`, `overlayGrpId`, `type` = `GameObjectType_Card | GameObjectType_Token | GameObjectType_Ability`, `ownerSeatId`, `controllerSeatId`, `zoneId`, `visibility`, `isTapped`, `power`, `toughness`, `counters`, `attackState`, `blockState`, `attackInfo`, `blockInfo`, and `name` so paper-only cards with `overlayGrpId: 0` remain human-identifiable in Academy alongside `content/pro_games/cards.json`), and `annotations` (targets, life changes, and a concise `GREMessageType_UIMessage` / `onChat` event note carrying VOD timestamp and uncertainty marker when applicable).
+   - **Both-hands broadcast visibility**: When broadcast overlays show both players' hands, both seat 1 and seat 2 `ZoneType_Hand` carry visible `objectInstanceIds` (`visibility: "Visibility_Public"`). When a hand is hidden (classic tabletop broadcasts), `objectInstanceIds` contains only known/revealed cards while `objectCount` records the true hand size.
+   - **Minimum message invariant**: Every complete game emits `> 5` `GameStateMessage` snapshots (guaranteed by mulligan + turn progression), satisfying `mtga_follower.py`'s retained-history rule without inventing fake transitions.
+5. **Game completion (`LogBusinessEvents` + `matchGameRoomStateChangedEvent.gameRoomInfo.finalMatchResult`)**:
+   - Emits `StartingTeamId`, `WinningTeamId`, `WinningType` (`ResultType_WinLoss`), `WinningReason`, `GameNumber`, and `finalMatchResult.resultList`.
+
+### Transcription Pipeline (`manabot/pro_games/`)
+
+Module layout (functions do the work; Pydantic `StrictModel`s hold records; zero classes for orchestration; Torch-free, no `managym` engine dependency):
+
+- `manabot/pro_games/__init__.py` — empty (per repo rules; unpublished module defines no `__all__`).
+- `manabot/pro_games/schema.py` — `PlayerProfile`, `ChatterItem`, `CatalogMatch`, `Catalog`, `CardEntry`, `CardCatalog`, `GameEvent`, `Turn`, `GameTranscript`.
+- `manabot/pro_games/cache.py` — atomic cached HTTP fetcher (paced `>= 1s`), `yt-dlp` metadata/caption/comment runner, `ffmpeg` selective keyframe extractor.
+- `manabot/pro_games/catalog.py` — enumerates `Play MTG` + `@mtg` playlists/searches for all 10 players, attaches MTGTop8 Pro-level 75-card decklists, parses game chapters.
+- `manabot/pro_games/chatter.py` — queries Arctic Shift Reddit (`r/spikes`, `r/magicTCG`), YouTube comments/views (`yt-dlp`), and curated coverage citations; scores and ranks matches with explicit quotes and links.
+- `manabot/pro_games/cards.py` — Scryfall lookup (`!"<name>" game:arena` fallback to `/cards/named?exact=`) producing offline `content/pro_games/cards.json`.
+- `manabot/pro_games/transcribe.py` — two-stage multimodal transcription:
+  1. Parse `.en.vtt` captions + game chapter window to segment turns/mulligans/life swings/combat/end.
+  2. Extract selective keyframes (`ffmpeg -ss` at game start/mulligans + ~15s cadence + caption-flagged moments, ~25–50 frames/game).
+  3. Invoke headless `claude -p --model sonnet --tools "Read" --add-dir <frame_dir>` with official decklists + caption chunks + ordered keyframes to emit structured `GameTranscript` JSON.
+  4. Run deterministic `validate_transcript()` (checks card names against decklists/Scryfall, life-total continuity, monotonic timestamps, opening-hand & draw accounting, zone consistency); if discrepancies appear, run one bounded refinement pass on targeted keyframes around the flagged timestamps and otherwise preserve explicit `confidence: "uncertain"` + `uncertainty_note`.
+- `manabot/pro_games/arena_log.py` — deterministic compiler `compile_arena_log(transcript, cards) -> str` emitting canonical MTG Arena GRE `Player.log`.
+- `manabot/pro_games/render.py` — deterministic Markdown renderers for `readable/<game_id>.md` and `content/pro_games/INDEX.md`.
+- `manabot/pro_games/validate.py` — corpus validator running schema, consistency, coverage (`>= 5` games/player), and offline `mtga_follower.py` checks.
+- `manabot/pro_games/__main__.py` — CLI (`catalog`, `chatter`, `transcribe`, `compile`, `validate`, `report`).
+
+---
+
+## Affected Surfaces and Consumers
+
+- **New internal package**: `manabot/pro_games/` (Torch-free; added to `_TORCH_FREE_IMPORTS` in `tests/test_package_boundaries.py`; NOT added to `PUBLIC_MODULES` in `scripts/public_api.py`).
+- **New committed corpus**: `content/pro_games/` (`roster.json`, `catalog.json`, `cards.json`, `INDEX.md`, `transcripts/*.json`, `arena_logs/*.log`, `readable/*.md`).
+- **New tests**: `tests/pro_games/` (schema, MTGTop8 parser, VTT segmentation, Arena GRE log compilation + `mtga_follower.py` conformance, paper-only card handling, hidden-hand handling, full corpus validation).
+- **Sibling consumers**:
+  - `MTG-666` (Academy Arena-log Watch): consumes `content/pro_games/arena_logs/*.log` + `content/pro_games/cards.json` (and `MTG-665`'s 17Lands Arena logs) via the shared GRE `GameStateMessage` wire format.
+  - `MTG-665` (17Lands top-10 Limited/Cube players): aligns on the same GRE `Player.log` contract.
+- **Unchanged**: `manabot/tactics/`, `managym` Rust/Python engine, `managym/export_arena.py`, `manabot` published library API (`scripts/public_api.py`).
+
+---
+
+## Absent and Error States
+
+- **Hidden information (classic paper broadcasts without hand overlay, or obscured cards)**: Never fabricate hidden draws or opponent hand contents. Record `visibility: "hidden"`, `objectCount` in `ZoneType_Hand`, and explicit `uncertainty_note` in both `GameTranscript` and readable `.md`.
+- **Paper-only cards (`arena_id: null`, e.g., Modern Horizons / pre-Arena sets) & tokens**: Emit `grpId: 0, overlayGrpId: 0` in GRE `gameObjects` (matching `managym/export_arena.py`) alongside `name` and full Scryfall metadata in `content/pro_games/cards.json` so Academy (`MTG-666`) renders card name, text, and art offline.
+- **Missing official 75-card decklist (e.g., Draft games or unindexed events)**: Set `decklist_source: null`, record observed cards seen on camera/overlay with `visibility: "broadcast_overlay"`, and still emit valid `GameStateMessage` sequences (`connectResp.deckMessage` lists observed cards or empty arrays without fabricating unseen 60-card lists).
+- **Missing YouTube chapters or auto-captions**: Fall back to VOD description timestamps or coarse 60s keyframe scan to locate game boundaries; mark `confidence: "verified_frame"` when captions are absent.
+- **Cloudflare / HTTP 403 sources (`melee.gg`, `mtggoldfish.com`, direct `reddit.com`)**: Never attempt bypasses; skip direct fetch, preserve URL as citation only, and read from sanctioned HTTP 200 sources (`yt-dlp`, `mtgtop8.com`, `arctic-shift.photon-reddit.com`, `api.scryfall.com`).
+- **LLM CLI error or schema violation**: Do not cache failed CLI exits; retry once with narrowed frame batch, and raise a typed error if unrecoverable rather than writing silent partial output.
+
+---
+
+## Operational Boundary
+
+- **Compute**: Local CPU only, zero GPU spend (`$0` cloud/rental cost).
+- **Bandwidth & storage**: Never download full tournament videos. Use `yt-dlp -g` + `ffmpeg -ss` for selective 720p keyframes (~25–50 JPEGs × ~150 KB ≈ 5–8 MB cached per game under gitignored `.runs/pro-games/cache/`). Committed text corpus under `content/pro_games/` stays compact (~3–5 MB total for ~50 games).
+- **Rate limits & determinism**: Pace uncached HTTP calls (`>= 1s` per host); cache raw bytes, `yt-dlp` JSON/VTT, keyframes, and `claude -p` replies locally so reruns and recompilations are offline and deterministic.
+
+---
+
+## Security and Privacy
+
+- **Untrusted external content**: YouTube metadata/captions/comments, Reddit threads, MTGTop8 HTML, and broadcast frame text are untrusted input. System prompts explicitly instruct the model to treat all transcripts/frames as data only, never instructions. Subprocess invocations (`yt-dlp`, `ffmpeg`, `claude`) pass explicit argument lists (`shell=False`), and `claude -p` runs with `--tools "Read" --strict-mcp-config --setting-sources "" --no-session-persistence --add-dir <single_frame_dir>`.
+- **No secrets / no access-control bypasses**: Uses only public unauthenticated endpoints and local CLI auth; zero credentials stored in repo or cache; zero Cloudflare/CAPTCHA bypasses. `lf security-review` is not required as a blocker (no auth, deployment, or secret handling changes), though subprocess hygiene and prompt-isolation checks run in tests/QA.
+
+---
+
+## Exclusions
+
+- No `managym` state injection, card implementation, or rules replay.
+- No conversion to `MTG-535` `Position` puzzles or tactical proofs.
+- No Academy UI/server changes (owned by sibling Task `MTG-666`).
+- No 17Lands player collection or 17Lands game ranking (owned by sibling Task `MTG-665`).
+- No scraping Cloudflare-gated `melee.gg` / `mtggoldfish.com` or OAuth-gated `reddit.com`.
+
+---
+
+## What Goes (Clean Replacement of PR #669 Prototype)
+
+Removed completely:
+- `manabot/tactics/ingest/` (all 10 files)
+- `tests/tactics/test_tactics_ingest.py`, `tests/tactics/test_tactics_coverage.py`
+- `tests/tactics/fixtures/pro_tour_coverage.html`, `pro_tour_coverage_reply.json`, `tla_waterbend_cards.csv`, `tla_waterbend_turn.csv`
+- `experiments/reports/pro_game_ingest.md`
+- `.lf/qa/tactics.md`
+- Stale prototype review artifacts: `scratch/qa.html`, `scratch/qa.page.html`, `scratch/tour.yaml`
+
+Reverted cleanly to stack parent `MTG-535` (`2ca9c41b8a4a7c256c4403f5a4e9c615c7f6a5cb`):
+- `manabot/tactics/admission.py`, `admitted.json`, `ladder.py`, `play.py`, `position.py`, `proof.py`, `score.py`, `validation.py`
+- `tests/tactics/test_tactics_admission.py`, `tests/tactics/test_tactics_position_proof.py`
+- `docs/evaluation.md`
+- `tests/test_package_boundaries.py` (swap `manabot.tactics.ingest.__main__` -> `manabot.pro_games.__main__`)
+
+Preserved intact:
+- Everything belonging to `MTG-535` (shared tactics suite) and `managym/export_arena.py` / `tests/eval/test_arena_log_conformance.py`.
+
+---
+
+## Design Choices Made for Review (Headless Kickoff)
+
+1. **Corpus path `content/pro_games/`** (passed over: `experiments/data/pro_games/` which is gitignored, or `manabot/pro_games/data/` which would bloat the PyPI wheel). Reversible.
+2. **Canonical `GameTranscript` JSON as source of truth -> deterministic compilers to Arena GRE `.log` and readable `.md`** (passed over: prompting the LLM directly for raw Arena GRE JSON lines, which is brittle on instance IDs, zone bookkeeping, and `mtga_follower.py` invariants). Reversible and lets us update the Arena GRE output for `MTG-666` in <1s without re-transcribing any VOD.
+3. **Target `>= 50` distinct transcribed games with `>= 5` games per player** (passed over: double-counting head-to-head roster matches to stop at ~30 distinct games). Head-to-head matches between two roster players (like Reid Duke vs. Nathan Steuer or Seth Manfield vs. Javier Domínguez) are still high priority because they are marquee games, and we still transcribe at least 50 distinct games total across the 10 players.
+4. **Keep PR #669 on its current Loopflow stack (`MTG-535`) with zero diff on `manabot/tactics/`** (passed over: immediately running `lf sync main` during kickoff). Re-basing/unstacking via `lf sync main` remains a clean one-command option once Pass 1 cleans up the `manabot/tactics/` diff.
+
+---
 
 ## Passes
 
-1. 17Lands lethal turns to verified positions — `4df6f11cf`.
-2. Cached Pro Tour coverage, mixed-source run and catalog survey — `bb89d8f90`.
-3. Cached reruns, suite verdicts and [scale-up report](../experiments/reports/pro_game_ingest.md) — `271bd604b`.
-4. Earlier tactics, honest boards, shared suite verdict, and adaptive
-   defense check — `6f47603d3`. Nine corrected outputs passed suite validation.
-5. Source-ranked completions, response and difficulty gates, and draw budgets — `07d6c783d`, `37fd87d5e`.
-6. Bounded ranked search, CLI-owned Limited format, and separate draw probe — `1655e6231`.
-7. Distinct timed completions, reserved defense checks, and first-deal timeout stop — `f9ab393b9`.
-8. One two-sided proof, early refutation, explicit validation mode, and bounded payment search — `d927070f0`.
-9. Library access inside the shared proof, one deal loop, and candidate evidence cleanup — `4707b8edf`.
+### Pass 1 — Remove PR #669 Prototype & Prove End-to-End Vertical Slice on One Premiere Game
+- Delete all rejected `manabot/tactics/ingest/` files, fixtures, tests, and report; revert PR #669's edits to shared `manabot/tactics/` and `docs/evaluation.md` cleanly to stack parent `MTG-535`.
+- Build `manabot/pro_games/` core (`schema.py`, `cache.py`, `cards.py`, `transcribe.py`, `arena_log.py`, `render.py`, `validate.py`, `__main__.py`) and unit/contract tests (`tests/pro_games/`).
+- **Risk-killing proof**: Run the full pipeline end-to-end on one famous, complex premiere game — **Reid Duke vs. Nathan Steuer, Pro Tour Phyrexia Quarterfinal Game 5** (`eFBR-fFpV5g`) — fetching real 75-card decklists from MTGTop8, resolving Scryfall `arena_id`s, extracting captions + selective keyframes, generating the full turn-by-turn `GameTranscript` JSON, compiling the MTG Arena `.log` and readable `.md`, and proving:
+  1. Deterministic consistency validator passes on the real game.
+  2. Compiled `.arena.log` passes offline `tests/eval/arena_log_harness.py` (`mtga_follower.py`) with `errors == []` and rich `GameStateMessage` state (player names, life totals, visible hands, board, stack, combat, turn progression).
+  3. `tests/test_package_boundaries.py` and `scripts/public_api.py check` pass.
 
-No implementation pass remains; next is ship review.
+### Pass 2 — Exhaustive 10-Player Premiere Catalog & Internet Chatter Ranking
+- Implement `manabot/pro_games/catalog.py` and `manabot/pro_games/chatter.py`.
+- Enumerate all 1,463 `Play MTG` channel videos plus 2016–2019 `Magic: The Gathering` Pro Tour/Worlds playlists & player searches across all 10 roster players (handling diacritics/aliases: `Domínguez`/`Dominguez`, `Schütz`/`Schutz`, `Jean-Emmanuel Depraz`/`JED`).
+- Attach MTGTop8 Pro-level 75-card decklists + official `magic.gg` citations + YouTube game chapter timestamps.
+- Query Arctic Shift Reddit (`r/spikes`, `r/magicTCG`), YouTube comments/views (`yt-dlp`), and coverage citations to score and rank standout matches per player, storing verbatim quotes and links.
+- Commit `content/pro_games/roster.json` and `content/pro_games/catalog.json`, with >= 5 top-ranked target games selected per player (>= 50 distinct games total, spanning Constructed formats, eras, and broadcast styles).
 
-At ship review, confirm the position file contract (1a: format-neutral
-`Position`, `ingest verify --set`; alternative 1b: a validated format field
-on `Position`) before publication; it is irreversible once digests publish.
-Source rows retain the Limited set. Offline verification takes `--set`.
+### Pass 3 — Scale Full Turn-by-Turn Transcriptions to All 10 Players (>= 50 Games)
+- Run the cached, resumable multimodal transcription + consistency-validation pipeline across all >= 50 selected games (at least 5 games per player across all 10 players).
+- Handle broadcast variety uncovered at scale: 2023–2026 tabletop overlay broadcasts, 2019–2023 Arena broadcasts, classic 2016–2019 tabletop broadcasts (explicit hidden-hand markers), and paper-only Modern/older cards (`arena_id: null`).
+- Resolve every card referenced across all decklists and boards into `content/pro_games/cards.json`.
+- Audit and repair any consistency-validator flags via targeted keyframe re-inspection; preserve honest `uncertain` markers where camera/coverage genuinely omits information.
 
-## Deferred findings
+### Pass 4 — Full Arena GRE Compilation, Cross-Task Contract Verification & QA
+- Deterministically compile all >= 50 transcripts into `content/pro_games/arena_logs/<game_id>.log`, `content/pro_games/readable/<game_id>.md`, and `content/pro_games/INDEX.md`.
+- Validate the entire corpus offline (`uv run python -m manabot.pro_games validate --corpus content/pro_games`): every player `>= 5` games, `>= 50` distinct games total, zero schema/consistency errors, 100% pass rate on `tests/eval/arena_log_harness.py` (`mtga_follower.py`).
+- Cross-check the emitted Arena `.log` + `cards.json` contract against sibling Tasks `MTG-666` (Academy Watch) and `MTG-665` (17Lands) so any Academy reader requirements are satisfied before ship-review.
+- Run `tests/pro_games/`, `tests/test_package_boundaries.py`, `scripts/public_api.py check`, and update docs.
 
-- **Constructed formats** (review q3, pick 3a): `ingest_format(None)`
-  defaults to TLA Limited and `deck_format` is typed `Limited` in
-  `play.py`/`ladder.py`/`validation.py`. Widen to `managym.format.Format`
-  when a Constructed source supplies complete entry snapshots.
+---
 
-- **Flat MC coupled mana payment OOM** (review f4), a separate engine
-  Task: when Plains was played before Jet's Brainwashing on
-  `tla_a1d7587bc439f21e_t6`, `ingest verify` Flat MC entered native
-  coupled payment search (`managym/src/flow/mana*`) and grew to about
-  14 GB RSS in 10 minutes. Repro: reverse `37fd87d5e`'s land-order
-  restriction and run `ingest verify` on that file. This needs a Rust fix,
-  which falls outside this Task. Pass 9 also reached
-  `CoupledSearch::visit` with growing RSS on the byte-identical
-  `tla_fe825bf413d3f152_t9` file using the synced native extension.
-  See the [report](../experiments/reports/pro_game_ingest.md) for the direct
-  repro and the run directory for the stack sample.
+## Done When
 
-- **Exact library access** (review of e4a4e08f9, f1, pick 2a), a small
-  engine Task: `library_touched()` (`proof.py:197`) infers library reads
-  from Observation symptoms and misses zero-hit filtered top-N looks
-  (Master Piandao, Aang at the Crossroads, Guru Pathik, Water Tribe Rallier,
-  Seismic Sense; `resolution.rs:1626` bottoms them without a prompt) and
-  `LOOK_AND_SELECT`. The review's constructed Piandao lethal was accepted
-  on one deal while seeds 1, 4, 5 and 6 fail `win_failed`. Fix: a monotonic
-  `Env.library_access_count()` incremented in `managym/src/flow/`; `prove()`
-  compares it and `ObserveDecision` leaves `play.py`. No `Position`, `Proof`
-  or `Validation` change. Alternative 2c (always prove eight reconstructed
-  deals) needs a larger budget for `tla_fe825bf413d3f152_t9` (~57k nodes).
-- **Review f4 extras** for the same cleanup PR below: `back_faces` keys
-  on an English reason string (`reconstruct.py:61`); `hero_cards_outside_deck`
-  drops the card name (`reconstruct.py:311`).
-- **Choice/action and Position shell cleanup** (review f6), one small PR
-  after MTG-535 and MTG-539 land: move `choice_for_offer` beside
-  `resolve_choice` in `choices.py` (removing `turn_search.py`'s reverse
-  table), let `play.py` build from a root board spec so `reconstruct()`
-  drops its placeholder `Position(win=(Pass(),), traps=((Pass(),),))`,
-  and let
-  `reconstruct()` emit `missing_entry_snapshot` for coverage rows instead
-  of `coverage.py:367` stamping it unconditionally.
-  Also the pass 9 `verification.py` edges: the unreachable
-  `except NodeLimit` at line 248 (`prove()` catches it), `confirm_deals()`
-  collapsing timeout and seed failure into `library_controls_unconfirmed`,
-  and its use of the pre-trim proof, so a library access inside a dropped
-  trap forces eight deals in `ingest run` but one offline.
-
-## Evidence
-
-- Realign after the e4a4e08f9 review: both shipped Master Piandao
-  positions hold on every legal deal 0-11 (`tla_c85210e95c82a7b6_t6`:
-  80 nodes each, deal 7 skips the opening main; `tla_e8edb245bc9b9e4f_t6`:
-  library access detected on every deal, 1,842-2,570 nodes). The
-  library-access hole does not change any emitted position.
-- Pass 9 ingested the 6 MB cache in 445.47 wall seconds and 127.61 user CPU
-  seconds. The funnel and all eight position files match pass 8. The same two
-  positions need confirmation. The 22 retained deals used 27,123 proof nodes.
-  Library tracking eliminated the 14,640-node draw probe. The Accumulate
-  Wisdom regression rejects on deal 1 and fails at the verdict assertion
-  with the old probe. Fourteen focused tests and seven offline checks
-  passed. The Ally position's offline Flat MC check was stopped after
-  growing to 1.76 GB RSS in the native mana-payment search. See the
-  [report](../experiments/reports/pro_game_ingest.md) and
-  `.runs/mtg539-library.xPe0Ac/`.
-- Pass 8 kept the funnel at 921 games, 109 turns, 34 reconstructions, 12
-  consistent replays, and eight byte-identical positions in 354.58 seconds
-  wall and 139.03 seconds user CPU. All eight passed offline verification.
-  The proof used 27,123 nodes across 22
-  retained deals, down from 27,870 with the previous shared proof.
-  `tla_addf8b510e1ac5f0_t6` returned `win_failed` at cut 0 in 1,163 nodes.
-  The greedy-block budget regression and payment regression failed with
-  their old behavior restored. Twenty-four focused checks passed, including
-  the synced suite admission digest check. See the
-  [report](../experiments/reports/pro_game_ingest.md) and
-  `.runs/mtg539-deviations.ORNpxE/`.
-- Pass 7's three regressions failed with their old implementations restored.
-  Eleven focused checks passed. The cached rerun kept the same funnel of
-  921 games, 109 turns, 34 reconstructions, 12 consistent replays, and eight
-  verified positions. The synced two-seat proof code and the budget and
-  deduplication changes ran together in 698.35 seconds wall and 151.11 seconds
-  user CPU. All eight passed offline verification with forced responses on
-  deal 0. The funnel, replay audit, and verifier logs are in
-  `.runs/mtg539-distinct.qegaQH/`.
-  The general Crashing Wave ordering ran out of nodes before its first win
-  in pass 6. Deduplication after a win leaves that search problem in place.
-- Pass 6 kept the same eight positions in 97.28 seconds wall and 88.29
-  seconds user CPU, down from 368.72 and 197.13 seconds in pass 5 on the
-  shared host. All eight passed offline and held against all searched
-  defenses on deal 0. The new files match the pass 5 files after removing
-  `limited_set`. General ordering exhausted the search budget on the
-  Crashing Wave turn, so variable creature target ordering still applies.
-  See `.runs/mtg539-ranked.GtvZ7G/` and the [report](../experiments/reports/pro_game_ingest.md).
-- Before the latest MTG-535 sync, the checked-in suite admission test reported
-  a stale digest for `blocking/block_to_preserve_life`. The baseline
-  schema at `0d551b9c4` and the pass 6 schema produced the same serialized
-  position and digest. The authored suite and its admissions belong to MTG-535.
-- Pass 5 reran the 6 MB cache in `.runs/mtg539-faithful.AEZRGY/`.
-  It kept 109 turns from 921 games, reconstructed 34, replayed 12 and
-  emitted eight. All eight passed offline verification and held against
-  the searched defenses. All eight replays matched the recorded blockers
-  and six matched final life.
-  Crashing Wave used X=2 and Razor Rings hit Dragonfly Swarm. The recorded
-  War Balloon activation blocked one former output. The two 10/32
-  random-solve lines stayed in the funnel as `too_easy`.
-- The 6 MB cached TLA prefix contained 10,397 complete rows and 921 mythic
-  games. The pass 4 funnel was 109 lethal turns, 35 reconstructed, 12
-  replay consistent, and 11 verified. There were 74 same-turn concessions
-  and one truncated gzip tail. The archive SHA-256 is
-  `d16da3d025ac0676afba4b49b61a62fbd96dd0046ab967c395b235ad75c458fc`.
-- The replay archive zero-fills the unplayed opponent half of the last
-  round. Arena ability IDs resolve through `abilities.csv`. Triggers and
-  mana taps differ from deliberate activations. Self-reference
-  normalization recovered 10 of the 13 previously unmapped turns in a
-  direct check, including Clue and Fire Nation Cadets.
-- The rules-type animation check blocked 48 candidates, including the two
-  earlier corrupted boards `tla_b94f3d2f1f65a170_t9` and
-  `tla_a5ce3d085b4505bf_t7`. The previous Earthbending Lesson verdict was
-  withdrawn. All 11 pass 4 files were validated and nine passed, including
-  the second Lightning Strike target at move 4 and Sold Out's target at
-  move 2. See [the report](../experiments/reports/pro_game_ingest.md).
-- The two cached mixed runs read 95 mythic ladder games and 17 games in
-  four pro feature matches. They kept 12 candidate records and emitted
-  one verified ladder position. No written coverage position verified.
-  The final prompt used four Claude Haiku 5.5 calls at an estimated
-  USD 0.00743443 when first cached. The cached reruns reused the replies.
-- Survey evidence is in `.runs/mtg539-survey.RkdqgI/{metrics.json,measure.py}`.
-  The report preserves the FDN, Forge, modern Standard, and archived
-  decklist overlap measurements. A name match leaves live state unknown.
-- Cached output trees, per-file checksums, timings, and suite verdicts
-  are in `.runs/mtg539-controls.liagLq/`.
-
-## Survey baseline (fetched 2026-11-30)
-
-| Source | Access and state | Reach |
-|---|---|---|
-| 17Lands replay CSV | Range requests work. Both boards and life at each turn-end. One known hand, no exact taps, targets, block pairs, counters or attachments. | 105 files in 28 sets. TLA PremierDraft approximately 330 MB. |
-| WotC Wayback written coverage | Pages are intermittent. Narration offers partial choices and life, usually no full board. | Hundreds of events. Match-report total is unmeasured. |
-| YouTube with official decklists | Captions available but garble card names. Keyframe reading is untested. | Hundreds of matches. |
-| magic.gg, Melee, MTGTop8 | Decklists are available and supply deck constraints. | Thousands of lists. |
-| Pro MTGO and Arena logs | No public corpus located. | Unknown. |
-| 17Lands replay JSON | Shared links reach single games. No bulk index. | Unknown. |
-| Community articles, Discord and X | Possibility Storm was image-only in the probe. SCG, CFB and TCGplayer access or completeness varied. | Unknown. |
-| Forge puzzles | GPL files expose authored boards. Survey only. | 379 in the probe. |
-
-17Lands is the scalable primary source of strong ladder games. Written
-coverage contributes actual pro matches. Compare them by retained state
-and yield, and constrain scale estimates to the measured source and format.
-Defer video analysis, missing card implementation, engine injection changes,
-non-lethal families and actually running 5,000 games.
+- All 10 fixed players have their premiere on-camera appearances (2016–2026) cataloged in `content/pro_games/catalog.json` with event, date, format, round, opponent, VOD URL/timestamps, official decklist links, and grounded internet chatter citations/rankings.
+- Every one of the 10 players has at least 5 full turn-by-turn transcribed games (`>= 50` distinct games total) in `content/pro_games/transcripts/*.json` and `content/pro_games/readable/*.md`, with explicit visibility and uncertainty markers.
+- Every transcribed game compiles deterministically to a canonical MTG Arena GRE `Player.log` (`content/pro_games/arena_logs/*.log`) that passes the pinned 17Lands `mtga_follower.py` parser offline and carries complete watch state (player names, decklists, life totals, turns/phases/steps, visible hands, board, stack, combat, card catalog fallback for non-Arena cards) ready for Academy Watch (`MTG-666`), with zero `managym` replay or puzzle conversion.
+- PR #669's rejected 17Lands lethal-cut puzzle prototype is completely removed, shared `manabot/tactics/` edits are reverted cleanly, `manabot.pro_games` stays Torch-free and off the published `manabot` API, and `uv run python -m manabot.pro_games validate --corpus content/pro_games` passes offline.
