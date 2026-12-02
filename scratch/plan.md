@@ -14,6 +14,14 @@ consolidation are deferred for consideration in PR 2. See
 `scratch/questions.md`.
 Jack Heart: "Let's get to the simplest, the most minimal model and then I'll take a look."
 
+## Verification (`813066ae3`)
+
+The reader walks consecutive facts on each commit board. A two-card hand
+reveal shares one stored board across two groups, and the following pass
+extends the second group. All 28 tests selected by
+`cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib public_facts`
+passed in the debug test profile.
+
 ## Verification (`acb2f6e59`)
 
 The rebuilt CPython 3.13 wheel passed the API snapshot check. Across

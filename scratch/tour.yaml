@@ -1,31 +1,33 @@
-at: acb2f6e59395d4e489cb05d5786565dc1fe38bd0
+at: 813066ae312f0bdb9470683adc473f847deb1c9d
 first:
   - path: docs/belief-and-memory.md
     why: Public history contract and planned hand prediction
   - path: managym/src/agent/public_facts.rs
-    why: Vector storage, commit boards and receipt-based roles
-  - path: managym/src/agent/observation.rs
-    why: Allowlisted board projection from public game state
+    why: Committed facts, shared boards and stack payment roles
   - path: managym/src/agent/public_facts/groups.rs
-    why: Cursor slices, pass folding and live board projection
+    why: How adjacent facts become viewer-relative groups
+  - path: managym/src/agent/observation.rs
+    why: Public board contents and seat order
   - path: managym/src/python/observation_batch.rs
-    why: Named group, role and pass columns alongside packed boards
-  - path: managym/src/flow/card_capture.rs
-    why: Rollback snapshots retain facts and their shared boards
+    why: Named columns and packed boards for Python readers
+  - path: managym/src/flow/decision.rs
+    why: Activated ability, scry and surveil commitments
   - path: managym/src/flow/tick.rs
-    why: Shared priority pass and combat commitment hooks
+    why: Priority passes and combat declaration hooks
+  - path: managym/src/flow/card_capture.rs
+    why: Rollback retains facts and their boards
   - path: manabot/belief/deck_gameplay.py
-    why: Dispatch-independent evidence for the current deck predictor
+    why: Dispatch-independent evidence for the deck predictor
   - path: managym/src/agent/public_facts/tests.rs
-    why: Viewer invariance, wide declarations and cursor boundaries
+    why: Viewer invariance, pass boundaries and payment attribution
   - path: tests/belief/test_public_facts.py
     why: Python columns, viewer-relative joins and ordered passes
   - path: scratch/plan.md
-    why: Paired 64-game census and verification results
+    why: Paired census and verification results
   - path: scratch/public_fact_census.py
-    why: Seeded census and capture-off comparison
+    why: Reproduces the seeded census
 hide:
   - path: scratch/concept-review.html
-    why: Generated rendering of the concept review source
+    why: Generated rendering of the concept review
   - path: scratch/qa.html
-    why: Generated rendering of the QA report source
+    why: Generated rendering of the QA report
