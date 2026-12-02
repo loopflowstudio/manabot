@@ -132,6 +132,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "damage",
     "damage source",
     "damage target",
+    "damaged",
     "damaged player",
     "discard from hand",
     "discards remaining",
