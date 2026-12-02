@@ -168,6 +168,12 @@ Rust debug suite.
 - The public API check and all 91 focused Python tests passed on the rebuilt
   extension. The new Academy regression put the Pridemate token first and
   reproduced the wrong printing before the fix. It now selects the M11 card.
+- Compress pass (`ffc9e450c`): the 1,219-row pool, catalog tokens, record
+  vocabulary, serialized definitions, token definitions and naming catalog
+  produced SHA-256 `77218de2ec4fb2af924453712285c79494f14553545e49aa25be48e658875477`
+  before and after the CPython 3.13 development rebuild. The keyed meld and
+  fixture regressions, state edits, deck readers and Scryfall naming check
+  passed. All 12 focused Python binding and fixture checks passed.
 
 ## Docs
 
