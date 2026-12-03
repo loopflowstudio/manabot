@@ -120,7 +120,7 @@ fn falkenrath_forebear_returns_by_sacrificing_two_distinct_blood_tokens() {
     assert!(tokens.contains(&chosen));
     let (instruction, line) = sacrifices_owed(&s);
     assert!(instruction.contains("2 still owed"), "{instruction}");
-    assert_eq!(line, "2 more permanents to sacrifice.");
+    assert_eq!(line, "2 still to sacrifice.");
     let two = s.game().continuation_frames(PlayerId(0));
     select_card(&mut s, chosen);
     // A restored copy of the second choice shows the same progress.
@@ -128,7 +128,7 @@ fn falkenrath_forebear_returns_by_sacrificing_two_distinct_blood_tokens() {
     for s in [&s, &restored] {
         let (instruction, line) = sacrifices_owed(s);
         assert!(instruction.contains("1 still owed"), "{instruction}");
-        assert_eq!(line, "1 more permanent to sacrifice.");
+        assert_eq!(line, "1 still to sacrifice.");
         let one = s.game().continuation_frames(PlayerId(0));
         assert_ne!(
             one.iter()

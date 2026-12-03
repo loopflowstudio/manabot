@@ -114,3 +114,17 @@ Sync onto main at `04607e84c`:
   instruction can change the face again.
 - Kept main's Academy fixture Commands and re-recorded their derived fields.
   The combined conformance receipts use the `cr-effects-fra-vow-blood` suffix.
+
+Pass 10 choices, each reversible:
+
+- M1: `ProspectiveEntry` (proposed_event.rs) is the one CR 614.12 view. A
+  discovery round builds one per entering object; it commits the entry on a
+  clone only when a filter (land-type overwrite, entry counters, enters-tapped
+  static, other-you-control copy/counter replacement) or the defender question
+  asks. Every round rebuilds it from the current entry, so an applied copy or
+  face choice is seen by the next round. Its predicate asker is the
+  replacement's source (all callers were `Asker::Source`).
+- M1 cost: no local release `bench_steps` before/after; the Engine Budget CI
+  check compares candidate and reference on one runner (timing and digest).
+- M2: Academy's prompt line no longer scrapes the sacrifice count; the Rail
+  instruction carries it. Pending line reads "N still to sacrifice."

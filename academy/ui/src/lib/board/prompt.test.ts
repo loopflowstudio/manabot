@@ -54,9 +54,6 @@ describe('promptLine', () => {
     expect(line('private_inspection')).toMatch(/^Choose from the cards you looked at/);
     expect(line('additional_cost')).toMatch(/^Choose what to pay/);
     expect(line('select_cards')).toMatch(/^Choose from the offered cards/);
-    const owing = { ...base, projection: { ...base.projection, decision_context: { ...base.projection.decision_context!,
-      stage: 'additional_cost', pending: ['2 more permanents to sacrifice.'] } } };
-    expect(promptLine(owing, boardView(owing, PLAYERS))).toMatch(/\(2 more permanents to sacrifice\)$/);
     for (const stage of ['private_inspection', 'additional_cost', 'select_cards']) expect(line(stage)).not.toMatch(/reveal/i);
   });
 

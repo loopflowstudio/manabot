@@ -1486,10 +1486,7 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
     }
     if let Some(count) = payment.sacrifices_remaining() {
         out.field("sacrifices remaining", &count);
-        out.summary(|| match count {
-            1 => "1 more permanent to sacrifice.".into(),
-            n => format!("{n} more permanents to sacrifice."),
-        });
+        out.summary(|| format!("{count} still to sacrifice."));
     }
     if let Some(cost @ CostComponent::DiscardMatching(predicate)) = required {
         out.field("discard cost", cost);

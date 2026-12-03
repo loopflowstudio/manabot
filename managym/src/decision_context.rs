@@ -639,15 +639,15 @@ impl Game {
                     ("additional_cost", "Choose another untapped creature to tap to station. The ability puts charge counters equal to that creature's power on its source as it resolves."),
                 CostComponent::Tap(..) =>
                     ("additional_cost", "Choose an untapped permanent to tap as an activation cost."),
-                CostComponent::Sacrifice(..) if payment.sacrifices_remaining().is_some() => {
-                    let count = payment.sacrifices_remaining().unwrap_or_default();
-                    sacrifice_instruction = format!(
-                        "Choose a permanent to sacrifice; {count} still owed, including this one. Each selection is reserved until the announced payment completes."
-                    );
-                    ("additional_cost", sacrifice_instruction.as_str())
-                }
-                CostComponent::Sacrifice(..) =>
-                    ("additional_cost", "Choose an additional cost. A sacrifice selection is reserved until the announced payment completes."),
+                CostComponent::Sacrifice(..) => match payment.sacrifices_remaining() {
+                    Some(count) => {
+                        sacrifice_instruction = format!(
+                            "Choose a permanent to sacrifice; {count} still owed, including this one. Each selection is reserved until the announced payment completes."
+                        );
+                        ("additional_cost", sacrifice_instruction.as_str())
+                    }
+                    None => ("additional_cost", "Choose an additional cost. A sacrifice selection is reserved until the announced payment completes."),
+                },
                 CostComponent::RevealOr { .. } =>
                     ("additional_cost", "Reveal a matching card from your hand or pay the stated additional mana."),
                 CostComponent::Forage { .. } =>

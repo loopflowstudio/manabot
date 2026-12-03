@@ -29,6 +29,7 @@ use crate::{
             AbilitySource, CardId, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId,
         },
         permanent::{CounterKind, Counters, SpellEntry},
+        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -869,6 +870,82 @@ pub(crate) enum BatchProgress {
     },
 }
 
+/// An object about to enter the battlefield, seen as it will exist there
+/// (CR 614.12): the face and controller its entry chose, its own static
+/// abilities and the continuous effects already in play. Every entry
+/// question (replacement filters, the defender of an attacking entry) reads
+/// this one view. The entry commits on a clone the first time a question
+/// needs it, so an entry nothing filters costs no clone; the view is the
+/// permanent `install_permanent` makes once the object enters.
+pub(crate) struct ProspectiveEntry<'a> {
+    game: &'a Game,
+    object: ObjectId,
+    from: Option<ZoneType>,
+    entry: &'a ZoneEntry,
+    entered: std::cell::OnceCell<Option<(Box<Game>, PermanentId)>>,
+}
+
+impl<'a> ProspectiveEntry<'a> {
+    pub(crate) fn new(
+        game: &'a Game,
+        object: ObjectId,
+        from: Option<ZoneType>,
+        entry: &'a ZoneEntry,
+    ) -> Self {
+        Self {
+            game,
+            object,
+            from,
+            entry,
+            entered: std::cell::OnceCell::new(),
+        }
+    }
+
+    /// The clone with the entry committed, or `None` for an object with no
+    /// permanent face (it cannot enter).
+    fn entered(&self) -> Option<(&Game, PermanentId)> {
+        self.entered
+            .get_or_init(|| {
+                self.game.battlefield_entry_face(self.object, self.entry)?;
+                let mut world = Box::new(self.game.clone());
+                let mut entry = self.entry.for_zone(ZoneType::Battlefield);
+                entry.attack_target = None;
+                let entered = world
+                    .commit_zone_move(
+                        self.object,
+                        self.from,
+                        ZoneType::Battlefield,
+                        entry,
+                        None,
+                        &mut Vec::new(),
+                    )
+                    .arrivals()
+                    .next()
+                    .expect("the entry commits");
+                let permanent = world
+                    .state
+                    .permanent_of(entered)
+                    .expect("entered permanent");
+                Some((world, permanent))
+            })
+            .as_ref()
+            .map(|(world, permanent)| (&**world, *permanent))
+    }
+
+    pub(crate) fn characteristics(&self) -> Option<Arc<crate::flow::statics::Characteristics>> {
+        self.entered()
+            .map(|(world, permanent)| world.characteristics(permanent))
+    }
+
+    /// Whether the entering permanent matches `predicate` as asked by an
+    /// ability of `source`, which answers source-relative questions.
+    pub(crate) fn matches(&self, predicate: &CardPredicate, source: ObjectId) -> bool {
+        self.entered().is_some_and(|(world, permanent)| {
+            world.permanent_matches_predicate(permanent, predicate, Asker::Source(source))
+        })
+    }
+}
+
 impl Game {
     pub(super) fn discard_proposal(&self, object: ObjectId, cause: DiscardCause) -> ProposedEvent {
         self.zone_move_proposal(
@@ -1521,9 +1598,9 @@ impl Game {
     fn entry_question(&self, member: usize, pending: &PendingEvent) -> Option<MemberQuestion> {
         let ProposedEvent::ZoneMove {
             object_id: object,
+            from,
             to: ZoneType::Battlefield,
             entry,
-            ..
         } = &pending.event
         else {
             return None;
@@ -1533,15 +1610,15 @@ impl Game {
             return None;
         }
         let (kind, look_at_opponent_hand) = self
-            .printed_entry_replacements(object, entry)
+            .printed_entry_replacements(&ProspectiveEntry::new(self, object, *from, entry))
             .iter()
             .find_map(|effect| match effect {
-            ReplacementEffect::AsEntersChoose {
-                kind,
-                look_at_opponent_hand,
-            } => Some((*kind, *look_at_opponent_hand)),
-            _ => None,
-        })?;
+                ReplacementEffect::AsEntersChoose {
+                    kind,
+                    look_at_opponent_hand,
+                } => Some((*kind, *look_at_opponent_hand)),
+                _ => None,
+            })?;
         Some(MemberQuestion {
             member,
             object: Some(object),
@@ -1608,10 +1685,9 @@ impl Game {
         }
         // Only a creature enters attacking (CR 506.3, 508.4); a noncreature
         // is never asked what it attacks.
-        if !self
-            .entering_characteristics(*object_id, *from, entry)
-            .types
-            .is_creature()
+        if !ProspectiveEntry::new(self, *object_id, *from, entry)
+            .characteristics()
+            .is_some_and(|view| view.types.is_creature())
         {
             return None;
         }
@@ -1629,38 +1705,6 @@ impl Game {
         }
         entry.attack_target = defenders.first().copied();
         None
-    }
-
-    /// The object as it would exist on the battlefield (CR 614.12): the
-    /// entry already chosen, its own static abilities and the continuous
-    /// effects already in play. The entry commits on a clone, so this is
-    /// the view `install_permanent` reads once the object enters.
-    fn entering_characteristics(
-        &self,
-        object: ObjectId,
-        from: Option<ZoneType>,
-        entry: &ZoneEntry,
-    ) -> std::sync::Arc<crate::flow::statics::Characteristics> {
-        let mut world = self.clone();
-        let mut entry = entry.for_zone(ZoneType::Battlefield);
-        entry.attack_target = None;
-        let entered = world
-            .commit_zone_move(
-                object,
-                from,
-                ZoneType::Battlefield,
-                entry,
-                None,
-                &mut Vec::new(),
-            )
-            .arrivals()
-            .next()
-            .expect("the entry commits");
-        let permanent = world
-            .state
-            .permanent_of(entered)
-            .expect("entered permanent");
-        world.characteristics(permanent)
     }
 
     /// CR 616.1c: copy replacements take priority over other entry terms.
@@ -1725,7 +1769,10 @@ impl Game {
         let pending = &mut batch.events[batch.cursor];
         pending.selected_copy = None;
         let ProposedEvent::ZoneMove {
-            object_id, entry, ..
+            object_id,
+            from,
+            entry,
+            ..
         } = &pending.event
         else {
             unreachable!("entry copy decision belongs to a zone move");
@@ -1742,7 +1789,9 @@ impl Game {
             exceptions,
             additional_counters,
             ..
-        } = self.printed_entry_replacements(*object_id, entry)[replacement_index].clone()
+        } = self.printed_entry_replacements(&ProspectiveEntry::new(self, *object_id, *from, entry))
+            [replacement_index]
+            .clone()
         else {
             unreachable!("entry copy decision binds its replacement");
         };
@@ -1806,12 +1855,8 @@ impl Game {
     /// Own replacements of the face that would enter (CR 614.12). Setting a
     /// land to a basic land type removes its printed abilities (CR 305.7).
     /// Other permanents can still replace the same entry.
-    fn printed_entry_replacements(
-        &self,
-        object: ObjectId,
-        entry: &ZoneEntry,
-    ) -> &[ReplacementEffect] {
-        let Some(face) = self.battlefield_entry_face(object, entry) else {
+    fn printed_entry_replacements(&self, entering: &ProspectiveEntry<'_>) -> &[ReplacementEffect] {
+        let Some(face) = self.battlefield_entry_face(entering.object, entering.entry) else {
             return &[];
         };
         if !face.replacement_effects.is_empty() && face.types.is_land() {
@@ -1819,9 +1864,7 @@ impl Game {
                 .layer_board()
                 .land_type_overwrites
                 .iter()
-                .any(|(source, predicate)| {
-                    self.entry_matches_predicate(object, entry, predicate, Asker::Source(*source))
-                })
+                .any(|(source, predicate)| entering.matches(predicate, *source))
             {
                 return &[];
             }
@@ -2214,6 +2257,8 @@ impl Game {
         to: ZoneType,
         entry: &ZoneEntry,
     ) -> Vec<ReplacementCandidate> {
+        // One prospective view per entering object per discovery round.
+        let entering = ProspectiveEntry::new(self, object, from, entry);
         let mut candidates = match (from, to) {
             (Some(ZoneType::Battlefield), ZoneType::Graveyard) => {
                 let Ok(id) = self.lookup_current_permanent(object) else {
@@ -2229,7 +2274,7 @@ impl Game {
                 })
                 .collect()
             }
-            (_, ZoneType::Battlefield) => self.battlefield_entry_replacements(object, entry),
+            (_, ZoneType::Battlefield) => self.battlefield_entry_replacements(&entering),
             _ => Vec::new(),
         };
         if to != ZoneType::Exile {
@@ -2246,12 +2291,7 @@ impl Game {
                         .counters
                         .iter()
                         .any(|(kind, count)| count > 0 && affected.is_none_or(|k| k == kind))
-                        && self.entry_matches_predicate(
-                            object,
-                            entry,
-                            predicate,
-                            Asker::Source(source),
-                        )
+                        && entering.matches(predicate, source)
                 },
             ));
         }
@@ -2351,14 +2391,14 @@ impl Game {
 
     fn battlefield_entry_replacements(
         &self,
-        object: ObjectId,
-        entry: &ZoneEntry,
+        entering: &ProspectiveEntry<'_>,
     ) -> Vec<ReplacementCandidate> {
+        let (object, entry) = (entering.object, entering.entry);
         // Entry conditions read the prospective controller, including
         // a spell or reanimation controlled by someone other than its owner.
         let entering_controller = self.entry_controller(object, entry);
         let mut entries: Vec<_> = self
-            .printed_entry_replacements(object, entry)
+            .printed_entry_replacements(entering)
             .iter()
             .enumerate()
             .filter_map(|(definition_index, effect)| {
@@ -2435,19 +2475,18 @@ impl Game {
         entries.extend(self.matching_replacements(
             Some(entering_controller),
             |source, _, effect| {
-                let asker = Asker::Source(source);
                 source != object
                     && match effect {
                         ReplacementEffect::EntersAsCopy {
                             on: EntryCopyScope::OtherYouControl(predicate),
                             ..
-                        } => self.entry_matches_predicate(object, entry, predicate, asker),
+                        } => entering.matches(predicate, source),
                         ReplacementEffect::EntersWithCounters {
                             on: EntryScope::OtherYouControl(predicate),
                             condition,
                             ..
                         } => {
-                            self.entry_matches_predicate(object, entry, predicate, asker)
+                            entering.matches(predicate, source)
                                 && self.entry_condition(
                                     condition.as_ref(),
                                     object,
@@ -2470,8 +2509,7 @@ impl Game {
                 }
                 _ => return,
             };
-            if self.entry_matches_predicate(object, entry, predicate, Asker::Source(source.object))
-            {
+            if entering.matches(predicate, source.object) {
                 entries.push(ReplacementCandidate::printed_static(
                     source.object,
                     source.index,

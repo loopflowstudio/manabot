@@ -7,7 +7,6 @@ use crate::{
         game::{Game, Revisions},
         layers::{evaluate_board, matches_view, SourceSeed, StateReads},
         mana::BoardArithmeticProfile,
-        proposed_event::{EntryFace, ZoneEntry},
         triggers::TriggerIndex,
         turn::RecordedCast,
     },
@@ -21,7 +20,7 @@ use crate::{
             StaticScope, ToughnessUse,
         },
         effect::Modification,
-        game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
         permanent::{CounterKind, EntryChoice},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource},
@@ -30,7 +29,6 @@ use crate::{
     },
 };
 use std::{
-    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     ops::Deref,
     sync::{Arc, OnceLock},
@@ -1684,63 +1682,6 @@ impl Game {
         let spell = self.recorded_spell_printing(object, profile);
         self.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printed_spell(spell, kind, source)
-        })
-    }
-
-    /// Match the face entering under its prospective controller (CR 614.12).
-    /// A resolving permanent spell copy enters as a token (CR 608.3f).
-    pub(super) fn entry_matches_predicate(
-        &self,
-        object: ObjectId,
-        entry: &ZoneEntry,
-        predicate: &CardPredicate,
-        asker: Asker<'_>,
-    ) -> bool {
-        let Some(face) = self.battlefield_entry_face(object, entry) else {
-            return false;
-        };
-        let row = self.state.entry_object(object);
-        let power = if predicate.reads_power() {
-            self.printed_power(face, entry.controller.unwrap_or(row.owner))
-        } else {
-            0
-        };
-        // A manifested permanent is a face-down 2/2 with mana value 0
-        // (CR 708.2), whatever card it hides.
-        let mana_value = match entry.face {
-            EntryFace::Manifested => 0,
-            EntryFace::Melded { partner, .. } => self.meld_mana_value(
-                self.state.card_of(object).expect("melded primary card"),
-                partner,
-            ),
-            EntryFace::Transformed if !row.retained_base().1.modal_back => row
-                .retained_base()
-                .1
-                .mana_cost
-                .as_ref()
-                .map_or(0, |cost| cost.mana_value),
-            EntryFace::Front | EntryFace::ModalBack | EntryFace::Transformed => {
-                face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value)
-            }
-        };
-        let kind = if row.kind() == ObjectKind::SpellCopy {
-            ObjectKind::Token
-        } else {
-            row.kind()
-        };
-        let mut face = Cow::Borrowed(face);
-        if let Some(grant) = entry.type_grant {
-            face.to_mut().types.types.insert(grant.card_type);
-        }
-        self.with_predicate_source(asker, predicate, |source| {
-            predicate.matches_printing_with_source(
-                &face,
-                kind,
-                mana_value,
-                power,
-                self.graveyard_arrival(object, predicate),
-                source,
-            )
         })
     }
 
