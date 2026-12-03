@@ -2259,6 +2259,13 @@ are chosen. With five Mountains and no modifiers these are {4}{R} and {R}.
 The announced spell and the spell on the stack both show whether it was
 kicked, so the responding player can distinguish four damage from two.
 
+While paying for an announced spell or ability, Scene shows the mana still
+owed. A direct payment tap points to the permanent and shows the payment
+method, the pip it can pay and the cost that would remain. If several pips
+are eligible for the same tap, as with a white creature convoking a spell
+that owes both {W} and {1}, Scene shows each possibility. The next prompt
+keeps the tapped permanent in view and offers the choice of which pip it pays.
+
 During resolution the prompt shows the remaining payment, and each offer
 carries the instructions its branch will execute. For The Fire Nation Drill,
 accepting taps the Drill and creates a reflexive trigger. The controller

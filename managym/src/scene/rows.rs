@@ -97,7 +97,8 @@ words!(PromptKind {
     LookAndSelect,
     OrderLibrary,
     OrderTriggers,
-    SelectCards
+    SelectCards,
+    ChooseTapPayment
 });
 words!(OfferRole {
     Cast,
@@ -135,7 +136,8 @@ words!(OfferRole {
     FirstPile,
     SecondPile,
     OrderCard,
-    PlaceTrigger
+    PlaceTrigger,
+    PayWithTap
 });
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]

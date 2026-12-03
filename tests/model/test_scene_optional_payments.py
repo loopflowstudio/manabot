@@ -225,3 +225,160 @@ def test_waterbend_taps_pay_down_the_remaining_cost(policy: ScenePolicy) -> None
     )
     env.step(policy.prepare(finish).actions[pay.action])
     assert not env.decision_observation().stack_objects
+
+
+def mana_value(program: list[tuple[int, int]]) -> int:
+    kind, value = program[program.index(token("field", "mana_value")) + 1]
+    assert kind == TOKEN_KINDS["integer"]
+    return value
+
+
+@torch.no_grad()
+@pytest.mark.parametrize(
+    "subject,helpers",
+    [
+        ("Invasion Submersible", ("Gray Ogre", "Prophetic Prism", "Craw Wurm")),
+        ("Lightning Strike", ("Gray Ogre", "Prophetic Prism")),
+    ],
+)
+def test_announced_waterbend_taps_pay_for_activation_and_exile_cast(
+    policy: ScenePolicy, subject: str, helpers: tuple[str, ...]
+) -> None:
+    if subject == "Invasion Submersible":
+        env = priority_root((), (subject, *helpers))
+        caster = env.decision_observation().agent.player_index
+        choose(env, "Activate ability of")
+    else:
+        hama = "Hama, the Bloodbender"
+        env = priority_root(
+            (hama, subject), ("Island",) * 5 + helpers, opponent=("Mountain",) * 2
+        )
+        caster = env.decision_observation().agent.player_index
+        env.scenario_clear_hand(caster)
+        env.scenario_force_card_in_hand(caster, hama)
+        env.scenario_clear_hand(1 - caster)
+        env.scenario_force_card_in_hand(1 - caster, subject)
+        env.scenario_refresh()
+        choose(env, hama)
+        resolve(env)
+        choose(env, "Target Opponent")
+        choose(env, "Pass priority")
+        choose(env, subject)
+        choose(env, "Target Opponent")
+        resolve(env)
+        resolve(env)
+        choose(env, subject)  # Exile the Strike from the opponent's graveyard.
+        choose(env, subject)  # Cast it for its mana value by waterbending.
+        choose(env, "Target Opponent")
+
+    names = definition_names(env)
+    for remaining, helper in zip(range(len(helpers), 0, -1), helpers, strict=True):
+        scene = observe(env)
+        assert scene.prompt_kind == word("PromptKind", "PayMana")
+        assert (
+            scene.about is not None and printing(names, scene, scene.about) == subject
+        )
+        assert mana_value(scene.rows[-1].programs[0]) == remaining
+        (tap,) = [
+            o
+            for o in scene.offers
+            if o.focus and printing(names, scene, o.focus[0]) == helper
+        ]
+        assert columns(scene, tap.focus[0])["tapped"] == 0
+        (operand,) = tap.operands
+        assert operand.role == word("OfferRole", "PayWithTap")
+        assert token("variant", "Toward::Waterbend") in operand.program
+        assert token("variant", "Color::Generic") in operand.program
+        assert mana_value(operand.program) == remaining - 1
+        position = policy.prepare(scene)
+        logits, value = policy(position)
+        assert (
+            logits.shape == (env.action_count(),)
+            and logits.isfinite().all()
+            and value.isfinite()
+        )
+        env.step(position.actions[tap.action])
+
+    (stacked,) = env.decision_observation().stack_objects
+    assert stacked.mana_spent == 0
+    resolve(env)
+    board = env.observation_for_player(caster)
+    assert {p.characteristics.name for p in board.agent_permanents if p.tapped} >= set(
+        helpers
+    )
+    if subject == "Invasion Submersible":
+        (submersible,) = [
+            p for p in board.agent_permanents if p.characteristics.name == subject
+        ]
+        assert (
+            submersible.characteristics.power,
+            submersible.characteristics.toughness,
+        ) == (3, 3)
+        assert not submersible.tapped
+    else:
+        assert board.agent.life == 17 and board.opponent.life == 17
+    assert not board.stack_objects
+
+
+@torch.no_grad()
+def test_convoke_tap_offers_each_pip_and_steps_both_payments(
+    policy: ScenePolicy,
+) -> None:
+    spell, creature = "Appeal to Eirdu", "Healer's Hawk"
+    env = priority_root((spell,), (creature, "Gray Ogre") + ("Plains",) * 4)
+    caster = env.decision_observation().agent.player_index
+    choose(env, spell)
+    choose(env, creature)
+    choose(env, "Decline / finish")
+    names = definition_names(env)
+    scene = observe(env)
+    (tap,) = [
+        o
+        for o in scene.offers
+        if o.focus and printing(names, scene, o.focus[0]) == creature
+    ]
+    assert columns(scene, tap.focus[0])["tapped"] == 0
+    assert len(tap.operands) == 2
+    assert {
+        color
+        for operand in tap.operands
+        for color in ("White", "Generic")
+        if token("variant", f"Color::{color}") in operand.program
+    } == {"White", "Generic"}
+    env.step(policy.prepare(scene).actions[tap.action])
+
+    choose_pip = observe(env)
+    assert choose_pip.prompt_kind == word("PromptKind", "ChooseTapPayment")
+    assert (
+        choose_pip.about is not None
+        and printing(names, choose_pip, choose_pip.about) == spell
+    )
+    assert choose_pip.rows[-1].programs == scene.rows[-1].programs
+    position = policy.prepare(choose_pip)
+    logits, value = policy(position)
+    assert logits.shape == (2,) and logits[0] != logits[1] and value.isfinite()
+    remainders = set()
+    for offered, choice in zip(tap.operands, choose_pip.offers, strict=True):
+        (focus,) = choice.focus
+        assert printing(names, choose_pip, focus) == creature
+        assert columns(choose_pip, focus)["tapped"] == 1
+        (selected,) = choice.operands
+        assert selected.role == offered.role == word("OfferRole", "PayWithTap")
+        assert selected.program == offered.program
+        assert token("variant", "Toward::Convoke") in selected.program
+        branch = env.clone_env()
+        branch.step(position.actions[choice.action])
+        payment = observe(branch)
+        assert payment.prompt_kind == word("PromptKind", "PayMana")
+        (remaining,) = payment.rows[-1].programs
+        assert mana_value(remaining) == 3
+        assert selected.program[-len(remaining) :] == remaining
+        remainders.add(tuple(remaining))
+        resolve(branch)
+        board = branch.observation_for_player(caster)
+        assert not board.stack_objects
+        (hawk,) = [
+            p for p in board.agent_permanents if p.characteristics.name == creature
+        ]
+        assert hawk.tapped and hawk.characteristics.power == 3
+    assert len(remainders) == 2

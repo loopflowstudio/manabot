@@ -15,7 +15,7 @@ use crate::{
         decision::{pile_members, Decision, ResolutionCastOffer, SpendCompletion},
         game::{ActivationSource, CastChoices, PendingChoice},
         opening::{OpeningChoice, Stage as OpeningStage},
-        payment::{CostComponent, Operation, Payment, PaymentProgress},
+        payment::{CostComponent, Operation, Payment, PaymentProgress, TapPayment},
         trigger::{PendingTrigger, TriggerPlacement},
     },
     state::{
@@ -65,6 +65,13 @@ fn activation_program(
         (TokenKind::ProgramKind as u16, ProgramKind::Activated as i32),
     );
     Ok(body)
+}
+
+fn tap_payment(cost: &ManaCost, paid: TapPayment) -> Result<Operand, AgentError> {
+    // Keep each pip and its resulting cost together if the tap has alternatives.
+    let mut text = program(&(paid.toward, paid.color))?;
+    text.extend(pips(&cost.less_pip(paid.color))?);
+    Ok(OfferRole::PayWithTap.text(text))
 }
 
 impl Projection<'_> {
@@ -207,6 +214,57 @@ impl Projection<'_> {
         };
         self.tapped_for_power(row, &payment.receipt);
         Ok(row)
+    }
+
+    fn announced_mana_payment(
+        &mut self,
+        player: PlayerId,
+        payment: &Payment,
+        actions: &[Action],
+    ) -> Result<(), AgentError> {
+        let (cost, _) = payment.mana();
+        self.prompt_program = pips(cost)?;
+        self.payment_subject(player, payment)?;
+        if let CostComponent::TapPays { tapped, options } = &payment.owed[0] {
+            self.scene.prompt_kind = PromptKind::ChooseTapPayment.word();
+            let focus = self.card(*tapped)?;
+            return self.offers(actions, |_, action| {
+                let Action::ChooseMode { mode, .. } = action else {
+                    return Err(unsupported(action));
+                };
+                let paid = options
+                    .iter()
+                    .find(|paid| paid.mode() == *mode)
+                    .ok_or_else(|| unsupported(action))?;
+                Ok((vec![tap_payment(cost, *paid)?], vec![focus]))
+            });
+        }
+
+        self.scene.prompt_kind = PromptKind::PayMana.word();
+        let candidates: Vec<_> = actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::WaterbendTap { permanent, .. } => Some(*permanent),
+                _ => None,
+            })
+            .collect();
+        let payments: HashMap<_, _> = self
+            .game
+            .help_tap_payments(player, payment, &candidates)
+            .into_iter()
+            .collect();
+        self.offers(actions, |view, action| match action {
+            Action::PayCost { .. } => Ok((vec![OfferRole::Pay.bare()], vec![])),
+            Action::WaterbendTap { permanent, .. } => {
+                let options = payments.get(permanent).ok_or_else(|| unsupported(action))?;
+                let operands = options
+                    .iter()
+                    .map(|paid| tap_payment(cost, *paid))
+                    .collect::<Result<_, _>>()?;
+                Ok((operands, vec![view.target(Target::Permanent(*permanent))]))
+            }
+            _ => view.permanent_ability_offer(action),
+        })
     }
 
     fn resolution_payment(
@@ -784,23 +842,17 @@ impl Projection<'_> {
                     Ok((vec![role.text(pips(&mana)?)], vec![]))
                 })
             }
-            (Some(PendingChoice::Pay { player, payment }), _) if payment.paying_mana() => {
-                self.scene.prompt_kind = PromptKind::PayMana.word();
-                self.prompt_program = pips(payment.mana().0)?;
-                self.payment_subject(*player, payment)?;
-                self.offers(actions, |view, a| match a {
-                    Action::PayCost { .. } => Ok((vec![OfferRole::Pay.bare()], vec![])),
-                    _ => view.permanent_ability_offer(a),
-                })
-            }
             (Some(PendingChoice::Pay { player, payment }), _) => {
-                let Some(CostComponent::TapPower {
-                    power,
-                    toward,
-                    selected,
-                }) = payment.owed.first()
-                else {
-                    return Err(AgentError("unsupported announced Scene cost".into()));
+                let (power, toward, selected) = match &payment.owed[0] {
+                    CostComponent::Mana { .. } | CostComponent::TapPays { .. } => {
+                        return self.announced_mana_payment(*player, payment, actions);
+                    }
+                    CostComponent::TapPower {
+                        power,
+                        toward,
+                        selected,
+                    } => (power, toward, selected),
+                    _ => return Err(AgentError("unsupported announced Scene cost".into())),
                 };
                 self.scene.prompt_kind = match toward {
                     Toward::Crew => PromptKind::Crew,
