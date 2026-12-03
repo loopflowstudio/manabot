@@ -40,12 +40,14 @@ game = ArenaGame(
             timestamp=datetime(2023, 2, 19, 12, 14, 32, tzinfo=timezone.utc),
             life={1: 20, 2: 20},
             zones=(
-                ArenaZone(zone_id=11, kind="Hand", owner_seat=1, object_ids=(1,), object_count=7),
-                ArenaZone(zone_id=21, kind="Hand", owner_seat=2, object_ids=(2,), object_count=7),
-            ),
-            objects=(
-                ArenaObject(instance_id=1, grp_id=90723, owner_seat=1, zone_id=11),
-                ArenaObject(instance_id=2, grp_id=70504, owner_seat=2, zone_id=21),
+                ArenaZone(
+                    kind="Hand", owner_seat=1, object_count=7,
+                    objects=(ArenaObject(instance_id=1, grp_id=90723, owner_seat=1),),
+                ),
+                ArenaZone(
+                    kind="Hand", owner_seat=2, object_count=7,
+                    objects=(ArenaObject(instance_id=2, grp_id=70504, owner_seat=2),),
+                ),
             ),
         ),
     ),
@@ -68,6 +70,9 @@ newline and leaves the envelope fields intact.
 
 Format conventions shared across all callers:
 
+- **Zones and turn vocabulary.** `ArenaZone.objects` holds the visible objects
+  in that zone. The writer derives GRE zone IDs from the seat and zone kind.
+  `ArenaPhase` and `ArenaStep` define the supported GRE phase and step labels.
 - **Synthetic header.** Line 1 marks the log as synthetic so it is never
   mistaken for a live client capture or submitted to 17Lands.
 - **Native timestamps.** When `ArenaState.timestamp` is set, `write_log`

@@ -1,7 +1,8 @@
 """Write full-state GRE logs from observed positions without running the engine.
 
-Callers supply their own card identities, visibility and result. Zones count
-hidden cards without assigning them object IDs. Seat numbers are one-based.
+Callers supply their own card identities, visibility and result. Zones hold
+visible objects and can count hidden cards. The writer assigns stable GRE
+zone IDs from their kind and seat. Seat numbers are one-based.
 """
 
 from __future__ import annotations
@@ -18,6 +19,31 @@ from managym.card_capture import Zone
 
 type ArenaSeat = Literal[1, 2]
 type ArenaResult = Literal["win_loss", "draw"]
+type ArenaPhase = Literal[
+    "Phase_Beginning", "Phase_Main1", "Phase_Combat", "Phase_Main2", "Phase_Ending"
+]
+type ArenaStep = Literal[
+    "Step_Untap",
+    "Step_Upkeep",
+    "Step_Draw",
+    "Step_BeginCombat",
+    "Step_DeclareAttack",
+    "Step_DeclareBlock",
+    "Step_CombatDamage",
+    "Step_EndCombat",
+    "Step_End",
+    "Step_Cleanup",
+]
+
+ARENA_ZONES: tuple[Zone, ...] = (
+    "Hand",
+    "Library",
+    "Battlefield",
+    "Graveyard",
+    "Stack",
+    "Exile",
+    "Command",
+)
 
 
 @dataclass(frozen=True)
@@ -33,7 +59,6 @@ class ArenaObject:
     instance_id: int
     grp_id: int
     owner_seat: ArenaSeat
-    zone_id: int
     controller_seat: ArenaSeat | None = None
     tapped: bool | None = None
     overlay_grp_id: int | None = None
@@ -46,10 +71,9 @@ class ArenaObject:
 
 @dataclass(frozen=True)
 class ArenaZone:
-    zone_id: int
     kind: Zone
     owner_seat: ArenaSeat
-    object_ids: tuple[int, ...]
+    objects: tuple[ArenaObject, ...]
     object_count: int | None
 
 
@@ -57,10 +81,9 @@ class ArenaZone:
 class ArenaState:
     turn: int
     zones: tuple[ArenaZone, ...]
-    objects: tuple[ArenaObject, ...]
     active_seat: ArenaSeat | None = None
-    phase: str | None = None
-    step: str | None = None
+    phase: ArenaPhase | None = None
+    step: ArenaStep | None = None
     timestamp: datetime | None = None
     life: dict[ArenaSeat, int] = field(default_factory=dict)
 
@@ -78,6 +101,33 @@ class ArenaGame:
     game_number: int = 1
 
 
+def object_row(card: ArenaObject, zone_id: int) -> dict[str, JsonValue]:
+    row: dict[str, JsonValue] = {
+        "type": "GameObjectType_Token" if card.is_token else "GameObjectType_Card",
+        "instanceId": card.instance_id,
+        "overlayGrpId": card.grp_id
+        if card.overlay_grp_id is None
+        else card.overlay_grp_id,
+        "ownerSeatId": card.owner_seat,
+        "zoneId": zone_id,
+    }
+    if card.controller_seat is not None:
+        row["controllerSeatId"] = card.controller_seat
+    if card.tapped is not None:
+        row["isTapped"] = card.tapped
+    if card.overlay_grp_id is not None:
+        row["grpId"] = card.grp_id
+    if card.card_types:
+        row["cardTypes"] = [f"CardType_{kind}" for kind in card.card_types]
+    if card.power is not None:
+        row["power"] = card.power
+    if card.toughness is not None:
+        row["toughness"] = card.toughness
+    if card.attacking:
+        row["attackState"] = "AttackState_Attacking"
+    return row
+
+
 def state_message(
     state: ArenaState, game: ArenaGame, number: int
 ) -> dict[str, JsonValue]:
@@ -89,42 +139,19 @@ def state_message(
     if state.step is not None:
         turn["step"] = state.step
     objects: list[JsonValue] = []
-    for card in state.objects:
-        row: dict[str, JsonValue] = {
-            "type": "GameObjectType_Token" if card.is_token else "GameObjectType_Card",
-            "instanceId": card.instance_id,
-            "overlayGrpId": card.grp_id
-            if card.overlay_grp_id is None
-            else card.overlay_grp_id,
-            "ownerSeatId": card.owner_seat,
-            "zoneId": card.zone_id,
-        }
-        if card.controller_seat is not None:
-            row["controllerSeatId"] = card.controller_seat
-        if card.tapped is not None:
-            row["isTapped"] = card.tapped
-        if card.overlay_grp_id is not None:
-            row["grpId"] = card.grp_id
-        if card.card_types:
-            row["cardTypes"] = [f"CardType_{kind}" for kind in card.card_types]
-        if card.power is not None:
-            row["power"] = card.power
-        if card.toughness is not None:
-            row["toughness"] = card.toughness
-        if card.attacking:
-            row["attackState"] = "AttackState_Attacking"
-        objects.append(row)
     zones: list[JsonValue] = []
     for zone in state.zones:
+        zone_id = zone.owner_seat * 10 + ARENA_ZONES.index(zone.kind) + 1
         row = {
-            "zoneId": zone.zone_id,
+            "zoneId": zone_id,
             "type": "ZoneType_" + zone.kind,
             "ownerSeatId": zone.owner_seat,
-            "objectInstanceIds": list(zone.object_ids),
+            "objectInstanceIds": [card.instance_id for card in zone.objects],
         }
         if zone.object_count is not None:
             row["objectCount"] = zone.object_count
         zones.append(row)
+        objects.extend(object_row(card, zone_id) for card in zone.objects)
     return {
         "type": "GREMessageType_GameStateMessage",
         "systemSeatIds": list(game.viewer_seats),

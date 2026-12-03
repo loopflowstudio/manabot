@@ -58,10 +58,10 @@ def http(url: str, cache: Path, *, interval: float = 0.0) -> bytes:
     return cached(cache / "http" / sha256(url.encode()).hexdigest(), fetch)
 
 
-def run_source(
-    args: list[str], *, stdin: bytes | None = None, timeout: int = 120
-) -> bytes:
-    run = subprocess.run(args, input=stdin, capture_output=True, timeout=timeout)
+def run_source(args: list[str], *, timeout: int = 120) -> bytes:
+    run = subprocess.run(
+        args, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout
+    )
     if run.returncode:
         raise ValueError(f"{args[0]} exited with status {run.returncode}")
     return run.stdout
@@ -160,3 +160,32 @@ def frames(
             ),
         )
     return results
+
+
+def look(
+    source: VideoSource,
+    cache: Path,
+    *,
+    start_s: int | None,
+    end_s: int | None,
+    every: int,
+) -> tuple[Path, tuple[Path, ...]]:
+    """Cache a view of the inclusive range and return its caption and image paths."""
+    start = source.start_s if start_s is None else start_s
+    end = source.end_s if end_s is None else end_s
+    if not source.start_s <= start <= end <= source.end_s:
+        raise ValueError(
+            f"look range must be inside {source.start_s}–{source.end_s}s and in order"
+        )
+    if every < 1:
+        raise ValueError("--every must be a positive number of seconds")
+    seconds = (*range(start, end, every), end)
+    paths = frames(source, seconds, cache)
+    caption_path = cache / "looks" / source.video / f"{start}-{end}.captions.json"
+
+    def extract_captions() -> bytes:
+        rows = [row for row in captions(source, cache) if start <= row[0] <= end]
+        return (json.dumps(rows, ensure_ascii=False, indent=2) + "\n").encode()
+
+    cached(caption_path, extract_captions)
+    return caption_path, paths

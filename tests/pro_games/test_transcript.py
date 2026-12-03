@@ -6,17 +6,25 @@ import sys
 
 import pytest
 
+from manabot.pro_games.__main__ import main
 from manabot.pro_games.cards import CardTable, deck_names, resolve_cards
-from manabot.pro_games.compile import arena_game, play_by_play
+from manabot.pro_games.compile import arena_game
 from manabot.pro_games.identity import match_objects
+from manabot.pro_games.readable import play_by_play, render_index
 from manabot.pro_games.schema import (
     Card,
     GameTranscript,
     Observation,
     ObservedCard,
     ObservedZone,
+    Play,
 )
-from manabot.pro_games.validate import load_catalog, load_corpus, validate
+from manabot.pro_games.validate import (
+    load_catalog,
+    load_corpus,
+    unexplained_changes,
+    validate,
+)
 from managym.arena_log import format_line, write_log
 
 CORPUS = Path(__file__).parents[2] / "content/pro_games"
@@ -68,8 +76,10 @@ def test_list_references_and_mtgtop8_exports_use_the_same_catalog_field(
 def test_known_non_arena_printing_keeps_its_identity(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    def card(name: str, cache: Path) -> Card:
-        return Card(name=name, scryfall_id=name, scryfall_uri="https://scryfall.com/")
+    def card(name: str, cache: Path) -> tuple[int | None, Card]:
+        return None, Card(
+            name=name, scryfall_id=name, scryfall_uri="https://scryfall.com/"
+        )
 
     monkeypatch.setattr("manabot.pro_games.cards.scryfall_card", card)
     cards: CardTable = {}
@@ -118,6 +128,184 @@ def test_unexplained_position_change_requires_a_play_or_gap() -> None:
     assert GameTranscript.model_validate_json(game.model_dump_json()) == game
 
 
+def test_narration_must_name_the_changed_card_and_affected_seat() -> None:
+    games, cards, (game,) = load_corpus(CORPUS, [PILOT])
+    land = next(play for play in game.plays if play.kind == "land")
+    damage = next(play for play in game.plays if play.kind == "damage")
+    for original, replacement, message in (
+        (land, land.model_copy(update={"card": damage.card}), "Breeding Pool"),
+        (damage, damage.model_copy(update={"target_seat": None}), r"seats \[2\]"),
+    ):
+        plays = tuple(replacement if play is original else play for play in game.plays)
+        with pytest.raises(ValueError, match=message):
+            validate(game.model_copy(update={"plays": plays}), games, cards)
+
+
+def test_hidden_draws_and_tap_only_changes() -> None:
+    card = ObservedCard[int](card=70504, tapped=True)
+    field = ObservedZone[int](seat=1, kind="Battlefield", cards=(card,))
+    hand = ObservedZone[int](seat=1, kind="Hand", count=2)
+    before = Observation[int](at_s=5, turn=1, active_seat=1, zones=(field, hand))
+    untapped = field.model_copy(
+        update={"cards": (card.model_copy(update={"tapped": False}),)}
+    )
+    untap = before.model_copy(update={"at_s": 6, "zones": (untapped, hand)})
+    assert unexplained_changes(before, untap, []) == (set(), set())
+    after = untap.model_copy(
+        update={"at_s": 7, "zones": (untapped, hand.model_copy(update={"count": 3}))}
+    )
+    assert unexplained_changes(untap, after, []) == (set(), {1})
+    draw = Play[int](
+        after_state=2, at_s=7, kind="draw", seat=1, text="Draws.", evidence="frame"
+    )
+    assert unexplained_changes(untap, after, [draw]) == (set(), set())
+
+
+def test_transcript_seat_order_survives_catalog_reordering() -> None:
+    games, cards, (game,) = load_corpus(CORPUS, [PILOT])
+    source = games[PILOT]
+    first, second = source.match.players
+    reordered = source.model_copy(
+        update={"match": source.match.model_copy(update={"players": (second, first)})}
+    )
+    validate(game, {PILOT: reordered}, cards)
+    assert arena_game(game, reordered, cards) == arena_game(game, source, cards)
+    assert play_by_play(game, source, cards) == play_by_play(game, reordered, cards)
+    with pytest.raises(ValueError, match="seat players"):
+        validate(
+            game.model_copy(update={"players": (first.slug, first.slug)}), games, cards
+        )
+
+
+def test_look_uses_cached_sources_without_writing_the_corpus(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    catalog_bytes = (CORPUS / "catalog.json").read_bytes()
+    (corpus / "catalog.json").write_bytes(catalog_bytes)
+    cache = tmp_path / "cache"
+    source = load_catalog(corpus).games()[PILOT].game.sources[0]
+    start = source.start_s
+    frames = cache / "frames" / source.video
+    frames.mkdir(parents=True)
+    for second in (start, start + 2, start + 3):
+        (frames / f"{second}.jpg").write_bytes(b"cached frame")
+    captions = cache / "captions"
+    captions.mkdir()
+    (captions / f"{source.video}.json").write_text(
+        json.dumps(
+            {
+                "events": [
+                    {
+                        "tStartMs": (start + offset) * 1000,
+                        "segs": [{"utf8": str(offset)}],
+                    }
+                    for offset in range(5)
+                ]
+            }
+        )
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "pro_games",
+            "look",
+            PILOT,
+            "--corpus",
+            str(corpus),
+            "--cache",
+            str(cache),
+            "--from",
+            str(start),
+            "--to",
+            str(start + 3),
+            "--every",
+            "2",
+        ],
+    )
+    main()
+    caption_path, *image_paths = capsys.readouterr().out.splitlines()
+    assert [Path(path).stem for path in image_paths] == [
+        str(start),
+        str(start + 2),
+        str(start + 3),
+    ]
+    assert json.loads(Path(caption_path).read_bytes()) == [
+        [start + offset, str(offset)] for offset in range(4)
+    ]
+    assert list(corpus.iterdir()) == [corpus / "catalog.json"]
+    assert (corpus / "catalog.json").read_bytes() == catalog_bytes
+
+
+def test_admit_writes_reviewed_track_and_markdown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "catalog.json").write_bytes((CORPUS / "catalog.json").read_bytes())
+    (tmp_path / "cards.json").write_bytes((CORPUS / "cards.json").read_bytes())
+
+    def no_deck(url: str, cache: Path) -> None:
+        return None
+
+    monkeypatch.setattr("manabot.pro_games.admit.deck_names", no_deck)
+    track = tmp_path / "track.json"
+    track.write_text(
+        json.dumps(
+            {
+                "players": ["steuer", "duke"],
+                "starting_seat": 1,
+                "result": "draw",
+                "states": [
+                    {
+                        "at_s": 5042,
+                        "turn": 1,
+                        "active_seat": 1,
+                        "zones": [
+                            {
+                                "seat": 1,
+                                "kind": "Hand",
+                                "cards": [{"card": "Make Disappear"}],
+                                "count": 7,
+                            }
+                        ],
+                    }
+                ],
+            }
+        )
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "pro_games",
+            "admit",
+            PILOT,
+            str(track),
+            "--corpus",
+            str(tmp_path),
+        ],
+    )
+    main()
+    games, cards, (game,) = load_corpus(tmp_path, [])
+    assert game.players == ("steuer", "duke")
+    assert game.states[0].zones[0].count == 7
+    assert game.winner_seat is None
+    assert (tmp_path / "readable" / f"{PILOT}.md").read_text() == play_by_play(
+        game, games[PILOT], cards
+    )
+    assert (tmp_path / "INDEX.md").read_text() == render_index(games, (game,))
+
+
+def test_committed_markdown_matches_transcripts() -> None:
+    games, cards, transcripts = load_corpus(CORPUS, [])
+    for game in transcripts:
+        assert (CORPUS / "readable" / f"{game.game_id}.md").read_text() == play_by_play(
+            game, games[game.game_id], cards
+        )
+    assert (CORPUS / "INDEX.md").read_text() == render_index(games, transcripts)
+
+
 def test_unity_formatter_accepts_recorded_envelopes() -> None:
     line = format_line(
         {"StartingTeamId": 2},
@@ -140,11 +328,10 @@ def test_committed_transcripts_compile_for_pinned_parser(tmp_path: Path) -> None
         path = tmp_path / "game.log"
         path.write_text(log)
         assert all(
-            obj.grp_id in cards for state in game.states for obj in state.objects
-        )
-        assert all(
-            sum(len(zone.object_ids) for zone in state.zones) == len(state.objects)
+            obj.grp_id in cards
             for state in game.states
+            for zone in state.zones
+            for obj in zone.objects
         )
         assert '"systemSeatIds":[1,2]' in log
         parsed = json.loads(
@@ -164,6 +351,17 @@ def test_committed_transcripts_compile_for_pinned_parser(tmp_path: Path) -> None
         assert result["won"] == (game.winner_seat == 1)
         assert result["turns"] == game.states[-1].turn
         assert result["maindeck_card_ids"] == list(game.players[0].deck_cards)
+        zone_ids = {}
+        for event in result["history"]["events"]:
+            state = event["gameStateMessage"]
+            objects = {obj["instanceId"]: obj for obj in state["gameObjects"]}
+            for zone in state["zones"]:
+                zone_id = zone["zoneId"]
+                key = (zone["ownerSeatId"], zone["type"])
+                assert zone_ids.setdefault(key, zone_id) == zone_id
+                for instance in zone["objectInstanceIds"]:
+                    assert objects.pop(instance)["zoneId"] == zone_id
+            assert not objects
 
 
 def test_pilot_gre_projects_the_final_combat_and_visible_hands() -> None:
@@ -171,13 +369,15 @@ def test_pilot_gre_projects_the_final_combat_and_visible_hands() -> None:
     game = arena_game(transcript, games[PILOT], cards)
     opening = [zone for zone in game.states[0].zones if zone.kind == "Hand"]
     assert [
-        (zone.owner_seat, zone.object_count, len(zone.object_ids)) for zone in opening
+        (zone.owner_seat, zone.object_count, len(zone.objects)) for zone in opening
     ] == [
         (1, 7, 7),
         (2, 5, 5),
     ]
     final = game.states[-1]
-    names = {cards[obj.grp_id].name: obj for obj in final.objects}
+    names = {
+        cards[obj.grp_id].name: obj for zone in final.zones for obj in zone.objects
+    }
     wurm = names["Worldspine Wurm"]
     shark = names["Shark"]
     stage = names["Thespian's Stage"]

@@ -1,4 +1,8 @@
 {
+  "players": [
+    "duke",
+    "steuer"
+  ],
   "starting_seat": 2,
   "winner_seat": 1,
   "result": "win_loss",
@@ -3355,13 +3359,7 @@
       "kind": "mulligan",
       "seat": 2,
       "text": "Steuer ships his first hand. The opening seven is not legible in the broadcast.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 0,
@@ -3369,13 +3367,7 @@
       "kind": "keep",
       "seat": 1,
       "text": "Duke keeps seven.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 0,
@@ -3383,13 +3375,7 @@
       "kind": "mulligan",
       "seat": 2,
       "text": "Steuer rejects a second seven after looking at Bala Ged Recovery, two Botanical Sanctums, Mastermind’s Acquisition, Otawara and Thespian’s Stage. The overlay shows six identities.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 0,
@@ -3397,13 +3383,7 @@
       "kind": "keep",
       "seat": 2,
       "text": "Steuer keeps five on the play and bottoms Bala Ged Recovery and Hidden Strings.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 1,
@@ -3412,17 +3392,7 @@
       "seat": 2,
       "card": 96825,
       "text": "Steuer plays Breeding Pool tapped and passes.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 2,
@@ -3430,13 +3400,7 @@
       "kind": "turn",
       "seat": 1,
       "text": "Duke untaps.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 2,
@@ -3445,13 +3409,7 @@
       "seat": 1,
       "card": 98589,
       "text": "Duke draws Steam Vents, identified by the next land drop.",
-      "evidence": "inferred",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        }
-      ]
+      "evidence": "inferred"
     },
     {
       "after_state": 2,
@@ -3460,17 +3418,7 @@
       "seat": 1,
       "card": 98589,
       "text": "Duke plays Steam Vents tapped and passes.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 3,
@@ -3478,13 +3426,7 @@
       "kind": "turn",
       "seat": 2,
       "text": "Steuer untaps.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 3,
@@ -3493,13 +3435,7 @@
       "seat": 2,
       "card": 73865,
       "text": "Steuer draws a second Vizier of Tumbling Sands.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 3,
@@ -3508,17 +3444,7 @@
       "seat": 2,
       "card": 79706,
       "text": "Steuer plays Boseiju, Who Endures.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 3,
@@ -3527,21 +3453,7 @@
       "seat": 2,
       "card": 61999,
       "text": "Steuer casts Sylvan Scrying.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        },
-        {
-          "seat": 2,
-          "kind": "Stack"
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 4,
@@ -3549,22 +3461,11 @@
       "kind": "resolve",
       "seat": 2,
       "card": 61999,
+      "targets": [
+        70034
+      ],
       "text": "Sylvan Scrying finds Lotus Field.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        },
-        {
-          "seat": 2,
-          "kind": "Stack"
-        },
-        {
-          "seat": 2,
-          "kind": "Graveyard"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 5,
@@ -3572,13 +3473,7 @@
       "kind": "turn",
       "seat": 1,
       "text": "Duke untaps.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 5,
@@ -3587,13 +3482,7 @@
       "seat": 1,
       "card": 71134,
       "text": "Duke draws another Shark Typhoon.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 5,
@@ -3602,17 +3491,7 @@
       "seat": 1,
       "card": 73481,
       "text": "Duke plays the blue face of Riverglide Pathway and passes.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 6,
@@ -3620,13 +3499,7 @@
       "kind": "turn",
       "seat": 2,
       "text": "Steuer untaps.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 6,
@@ -3635,13 +3508,7 @@
       "seat": 2,
       "card": 94456,
       "text": "Steuer draws Dragonlord Dromoka.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 7,
@@ -3650,17 +3517,7 @@
       "seat": 2,
       "card": 70034,
       "text": "Steuer plays Lotus Field, which enters tapped.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 7,
@@ -3673,17 +3530,7 @@
         96825
       ],
       "text": "Lotus Field’s trigger sends Boseiju and Breeding Pool to the graveyard.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        },
-        {
-          "seat": 2,
-          "kind": "Graveyard"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 8,
@@ -3692,21 +3539,7 @@
       "seat": 1,
       "card": 82107,
       "text": "Duke casts Impulse before his next untap.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        },
-        {
-          "seat": 1,
-          "kind": "Stack"
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 9,
@@ -3714,22 +3547,11 @@
       "kind": "resolve",
       "seat": 1,
       "card": 82107,
+      "targets": [
+        80200
+      ],
       "text": "Duke takes Make Disappear with Impulse.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        },
-        {
-          "seat": 1,
-          "kind": "Stack"
-        },
-        {
-          "seat": 1,
-          "kind": "Graveyard"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 10,
@@ -3737,13 +3559,7 @@
       "kind": "turn",
       "seat": 1,
       "text": "Duke untaps.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 10,
@@ -3752,13 +3568,7 @@
       "seat": 1,
       "card": 79716,
       "text": "Duke adds a second Sokenzan to his hand.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 10,
@@ -3767,17 +3577,7 @@
       "seat": 1,
       "card": 103581,
       "text": "Duke plays Mountain and passes without casting Fable of the Mirror-Breaker, which he saw with Impulse.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 11,
@@ -3785,13 +3585,7 @@
       "kind": "turn",
       "seat": 2,
       "text": "Steuer untaps.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 11,
@@ -3800,13 +3594,7 @@
       "seat": 2,
       "card": 94438,
       "text": "Steuer draws Voyaging Satyr.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 11,
@@ -3815,17 +3603,7 @@
       "seat": 2,
       "card": 97143,
       "text": "Steuer plays Thespian’s Stage.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 12,
@@ -3837,21 +3615,7 @@
         70034
       ],
       "text": "Steuer cycles a Vizier of Tumbling Sands and uses its trigger to untap Lotus Field.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        },
-        {
-          "seat": 2,
-          "kind": "Graveyard"
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 12,
@@ -3863,21 +3627,7 @@
         70034
       ],
       "text": "Steuer repeats with the second Vizier. The two cycles draw Omniscience and Sphinx of the Final Word.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        },
-        {
-          "seat": 2,
-          "kind": "Graveyard"
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 12,
@@ -3886,21 +3636,7 @@
       "seat": 2,
       "card": 94456,
       "text": "Steuer casts Dragonlord Dromoka.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        },
-        {
-          "seat": 2,
-          "kind": "Stack"
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 13,
@@ -3912,21 +3648,7 @@
         94456
       ],
       "text": "Duke casts Aether Gust targeting Dragonlord Dromoka on the stack.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        },
-        {
-          "seat": 1,
-          "kind": "Stack"
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 13,
@@ -3938,21 +3660,7 @@
         94456
       ],
       "text": "Steuer chooses to put Dromoka back on top of his library.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Stack"
-        },
-        {
-          "seat": 2,
-          "kind": "Stack"
-        },
-        {
-          "seat": 1,
-          "kind": "Graveyard"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 14,
@@ -3960,13 +3668,7 @@
       "kind": "turn",
       "seat": 1,
       "text": "Duke untaps.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 14,
@@ -3975,13 +3677,7 @@
       "seat": 1,
       "card": 73370,
       "text": "Duke draws Spikefield Hazard.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 15,
@@ -3990,17 +3686,7 @@
       "seat": 1,
       "card": 73370,
       "text": "Duke plays Spikefield Cave tapped and passes.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 16,
@@ -4008,13 +3694,7 @@
       "kind": "turn",
       "seat": 2,
       "text": "Steuer untaps.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 16,
@@ -4023,13 +3703,7 @@
       "seat": 2,
       "card": 94456,
       "text": "Steuer redraws Dragonlord Dromoka. He passes without a land drop.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 17,
@@ -4037,22 +3711,11 @@
       "kind": "activate",
       "seat": 1,
       "card": 71134,
+      "targets": [
+        -1
+      ],
       "text": "Duke cycles Shark Typhoon for X=1, making a 1/1 flying Shark and drawing a card.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        },
-        {
-          "seat": 1,
-          "kind": "Graveyard"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 18,
@@ -4060,13 +3723,7 @@
       "kind": "turn",
       "seat": 1,
       "text": "Duke untaps.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 18,
@@ -4074,13 +3731,7 @@
       "kind": "draw",
       "seat": 1,
       "text": "Duke draws for turn. His hand now includes Big Score and another Riverglide Pathway.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 18,
@@ -4089,25 +3740,17 @@
       "seat": 1,
       "card": -1,
       "text": "The 1/1 Shark attacks.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 18,
       "at_s": 5384,
       "kind": "damage",
       "seat": 1,
+      "target_seat": 2,
       "card": -1,
       "text": "The Shark hits Steuer for one.",
-      "evidence": "frame",
-      "life": [
-        2
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 19,
@@ -4116,17 +3759,7 @@
       "seat": 1,
       "card": 73481,
       "text": "Duke plays a second blue Riverglide Pathway.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 19,
@@ -4138,13 +3771,7 @@
         70034
       ],
       "text": "At Duke’s end step, Thespian’s Stage copies Lotus Field.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 20,
@@ -4152,13 +3779,7 @@
       "kind": "turn",
       "seat": 2,
       "text": "Steuer untaps.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 20,
@@ -4167,13 +3788,7 @@
       "seat": 2,
       "card": 69600,
       "text": "Steuer draws Arboreal Grazer.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 20,
@@ -4182,21 +3797,7 @@
       "seat": 2,
       "card": 94456,
       "text": "Steuer casts Dragonlord Dromoka a second time.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Hand"
-        },
-        {
-          "seat": 2,
-          "kind": "Stack"
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 21,
@@ -4204,26 +3805,11 @@
       "kind": "cast",
       "seat": 1,
       "card": 105812,
+      "targets": [
+        79716
+      ],
       "text": "Duke casts Big Score in response and discards Sokenzan.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        },
-        {
-          "seat": 1,
-          "kind": "Stack"
-        },
-        {
-          "seat": 1,
-          "kind": "Graveyard"
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 21,
@@ -4231,26 +3817,14 @@
       "kind": "resolve",
       "seat": 1,
       "card": 105812,
+      "targets": [
+        -2,
+        -2,
+        77362,
+        90723
+      ],
       "text": "Big Score makes two Treasures and draws Hall of Storm Giants and Indomitable Creativity.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        },
-        {
-          "seat": 1,
-          "kind": "Stack"
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        },
-        {
-          "seat": 1,
-          "kind": "Graveyard"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 21,
@@ -4259,17 +3833,7 @@
       "seat": 2,
       "card": 94456,
       "text": "Dromoka resolves.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 2,
-          "kind": "Stack"
-        },
-        {
-          "seat": 2,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 22,
@@ -4277,13 +3841,7 @@
       "kind": "turn",
       "seat": 1,
       "text": "Duke untaps.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 22,
@@ -4292,13 +3850,7 @@
       "seat": 1,
       "card": 100504,
       "text": "Duke draws Negate.",
-      "evidence": "frame",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        }
-      ]
+      "evidence": "frame"
     },
     {
       "after_state": 23,
@@ -4311,21 +3863,7 @@
         -2
       ],
       "text": "Duke casts Indomitable Creativity for X=2, targeting both Treasure tokens.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Hand"
-        },
-        {
-          "seat": 1,
-          "kind": "Stack"
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 24,
@@ -4333,22 +3871,14 @@
       "kind": "resolve",
       "seat": 1,
       "card": 90723,
+      "targets": [
+        -2,
+        -2,
+        94557,
+        51569
+      ],
       "text": "Both Treasures are destroyed. Creativity finds Xenagos, God of Revels and Worldspine Wurm.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Stack"
-        },
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        },
-        {
-          "seat": 1,
-          "kind": "Graveyard"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 25,
@@ -4368,14 +3898,11 @@
       "kind": "attack",
       "seat": 1,
       "card": 51569,
+      "targets": [
+        -1
+      ],
       "text": "Duke turns the Wurm and Shark sideways. With Dromoka blocking the Wurm, 23 trample and one flying damage would match Steuer’s 19 life plus five from lifelink.",
-      "evidence": "both",
-      "zones": [
-        {
-          "seat": 1,
-          "kind": "Battlefield"
-        }
-      ]
+      "evidence": "both"
     },
     {
       "after_state": 25,

@@ -21,7 +21,10 @@ SCRYFALL = "https://api.scryfall.com/cards/"
 
 
 def read_cards(path: Path) -> CardTable:
-    return CARD_TABLE.validate_json(path.read_bytes())
+    cards = CARD_TABLE.validate_json(path.read_bytes())
+    if 0 in cards:
+        raise ValueError("zero is not a corpus card id")
+    return cards
 
 
 def deck_names(url: str, cache: Path) -> DeckNames | None:
@@ -55,7 +58,7 @@ def deck_from_names(names: DeckNames, ids: dict[str, int]) -> Deck:
     )
 
 
-def scryfall_card(name: str, cache: Path) -> Card:
+def scryfall_card(name: str, cache: Path) -> tuple[int | None, Card]:
     def fetch(endpoint: str, query: dict[str, str]) -> dict[str, object]:
         url = SCRYFALL + endpoint + "?" + urlencode(query)
         return cast(dict[str, object], json.loads(http(url, cache, interval=0.25)))
@@ -96,12 +99,14 @@ def scryfall_card(name: str, cache: Path) -> Card:
         for key in ("power", "toughness")
         if isinstance(value := row.get(key), str) and value.lstrip("-").isdigit()
     }
-    return Card.model_validate(
+    arena_id = row.get("arena_id")
+    if arena_id is not None and (type(arena_id) is not int or arena_id < 1):
+        raise ValueError(f"invalid Scryfall Arena id for {canonical_name}: {arena_id}")
+    return arena_id, Card.model_validate(
         {
             "name": row["name"],
             "scryfall_id": row["id"],
             "scryfall_uri": row["scryfall_uri"],
-            "arena_id": row.get("arena_id"),
             "type_line": row.get("type_line"),
             "cost": row.get("mana_cost") or None,
             **stats,
@@ -122,10 +127,10 @@ def resolve_cards(
     for name in sorted(set(names), key=str.casefold):
         identity = by_name.get(name.casefold())
         if identity is None:
-            card = scryfall_card(name, cache)
+            arena_id, card = scryfall_card(name, cache)
             identity = by_name.get(card.name.casefold())
             if identity is None:
-                identity = card.arena_id or min(0, min(table, default=0)) - 1
+                identity = arena_id or min(0, min(table, default=0)) - 1
                 if identity in table and table[identity].name != card.name:
                     raise ValueError(f"duplicate printing identity {identity}")
                 table[identity] = card

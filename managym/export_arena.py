@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
 import managym
 from managym.arena_log import (
+    ARENA_ZONES,
     ArenaGame,
     ArenaObject,
     ArenaPlayer,
@@ -27,15 +28,6 @@ from managym.card_capture import CapturedCards, CardSnapshot, Seat, Zone
 from managym.recording import GameRecord
 from managym.replay import walk
 
-ZONES: tuple[Zone, ...] = (
-    "Hand",
-    "Library",
-    "Battlefield",
-    "Graveyard",
-    "Stack",
-    "Exile",
-    "Command",
-)
 SEATS: tuple[ArenaSeat, ArenaSeat] = (1, 2)
 PUBLIC_ZONES = {"Battlefield", "Graveyard", "Stack", "Exile", "Command"}
 
@@ -128,37 +120,37 @@ def export_capture(
     )
     cards = {c.copy_id: c for c in initial}
     instances: dict[tuple[int, int], int] = {}
-    zone_ids = {
-        (seat, zone): number
-        for seat in SEATS
-        for number, zone in enumerate(ZONES, start=(seat - 1) * 10 + 1)
-    }
 
     def state(turn: int, opening: bool = False) -> ArenaState:
-        objects: list[ArenaObject] = []
+        by_zone: dict[tuple[int, Zone | None], list[CardSnapshot]] = {}
+        for card in cards.values():
+            by_zone.setdefault((card.owner + 1, card.zone), []).append(card)
         zones: list[ArenaZone] = []
-        for (seat, zone), zone_id in zone_ids.items():
-            zone_cards = [
-                c for c in cards.values() if c.owner == seat - 1 and c.zone == zone
-            ]
-            ids = []
-            if zone in PUBLIC_ZONES or seat == viewer_seat and zone == "Hand":
-                for card in zone_cards:
-                    instance = instances.setdefault(
-                        (card.copy_id, card.incarnation), len(instances) + 1
+        for seat in SEATS:
+            for zone in ARENA_ZONES:
+                zone_cards = by_zone.get((seat, zone), [])
+                objects: dict[int, ArenaObject] = {}
+                if zone in PUBLIC_ZONES or seat == viewer_seat and zone == "Hand":
+                    for card in zone_cards:
+                        instance = instances.setdefault(
+                            (card.copy_id, card.incarnation), len(instances) + 1
+                        )
+                        objects[card.copy_id] = ArenaObject(
+                            instance, arena_id(card), seat
+                        )
+                order = (
+                    captured.capture.opening[viewer]
+                    if opening and zone == "Hand" and seat == viewer_seat
+                    else objects
+                )
+                zones.append(
+                    ArenaZone(
+                        zone, seat, tuple(objects[c] for c in order), len(zone_cards)
                     )
-                    objects.append(ArenaObject(instance, arena_id(card), seat, zone_id))
-                    ids.append(instance)
-                if opening and zone == "Hand":
-                    ids = [
-                        instances[c, cards[c].incarnation]
-                        for c in captured.capture.opening[viewer]
-                    ]
-            zones.append(ArenaZone(zone_id, zone, seat, tuple(ids), len(zone_cards)))
+                )
         return ArenaState(
             turn,
             tuple(zones),
-            tuple(objects),
             active_seat=1 if opening else None,
             phase="Phase_Beginning" if opening else None,
             step="Step_Upkeep" if opening else None,

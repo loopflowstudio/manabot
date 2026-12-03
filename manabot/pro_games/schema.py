@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
+from functools import cached_property
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from managym.arena_log import ArenaResult, ArenaSeat
+from managym.arena_log import ArenaPhase, ArenaResult, ArenaSeat, ArenaStep
 from managym.card_capture import Zone
 
 type GameId = Annotated[
@@ -15,21 +17,7 @@ type GameId = Annotated[
 ]
 type VideoId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{11}$")]
 type Seconds = Annotated[int, Field(ge=0)]
-type Phase = Literal[
-    "Phase_Beginning", "Phase_Main1", "Phase_Combat", "Phase_Main2", "Phase_Ending"
-]
-type Step = Literal[
-    "Step_Untap",
-    "Step_Upkeep",
-    "Step_Draw",
-    "Step_BeginCombat",
-    "Step_DeclareAttack",
-    "Step_DeclareBlock",
-    "Step_CombatDamage",
-    "Step_EndCombat",
-    "Step_End",
-    "Step_Cleanup",
-]
+type PlayerSlug = Annotated[str, Field(pattern=r"^[a-z0-9-]+$")]
 
 ROSTER = {
     "depraz": "Jean-Emmanuel Depraz",
@@ -66,7 +54,7 @@ class VideoSource(Record):
 
 
 class Player(Record):
-    slug: str = Field(pattern=r"^[a-z0-9-]+$")
+    slug: PlayerSlug
     name: str
     decklist: str | None = None
 
@@ -93,6 +81,15 @@ class CatalogMatch(Record):
     videos: tuple[VideoId, ...] = ()
     chatter: tuple[Chatter, ...] = ()
 
+    def players_in_seat_order(
+        self, slugs: tuple[PlayerSlug, PlayerSlug]
+    ) -> tuple[Player, Player]:
+        by_slug = {player.slug: player for player in self.players}
+        first, second = slugs
+        if first == second or by_slug.keys() != set(slugs):
+            raise ValueError("seat players must match the cataloged players")
+        return by_slug[first], by_slug[second]
+
     @model_validator(mode="after")
     def has_recording(self) -> Self:
         if not (self.games or self.videos):
@@ -105,7 +102,6 @@ class CatalogEvent(Record):
     name: str
     source: str
     matches: tuple[CatalogMatch, ...] = ()
-    searched_without_vod: bool = False
 
 
 class Selection(Record):
@@ -120,10 +116,6 @@ class Catalog(Record):
     def games(self) -> dict[str, GameSource]:
         games: dict[str, GameSource] = {}
         for event in self.events:
-            if event.searched_without_vod and event.matches:
-                raise ValueError(
-                    f"{event.slug}: searched-without-VOD event has matches"
-                )
             for match in event.matches:
                 players = "-".join(sorted(player.slug for player in match.players))
                 for game in match.games:
@@ -147,15 +139,34 @@ class GameSource(Record):
     game: CatalogGame
 
 
+@dataclass(frozen=True)
+class CardFace:
+    card_types: tuple[str, ...]
+    is_token: bool
+
+
 class Card(Record):
     name: str
     scryfall_id: str
     scryfall_uri: str
-    arena_id: Annotated[int, Field(gt=0)] | None = None
     type_line: str | None = None
     cost: str | None = None
     power: int | None = None
     toughness: int | None = None
+
+    @cached_property
+    def faces(self) -> tuple[CardFace, ...]:
+        faces = []
+        supertypes = {"Token", "Legendary", "Basic", "Snow", "World", "Ongoing"}
+        for face in (self.type_line or "").split(" // "):
+            words = face.partition(" — ")[0].split()
+            faces.append(
+                CardFace(
+                    tuple(word for word in words if word not in supertypes),
+                    "Token" in words,
+                )
+            )
+        return tuple(faces)
 
 
 class ObservedCard[CardId](Record):
@@ -187,8 +198,8 @@ class Observation[CardId](Record):
     at_s: Seconds
     turn: int = Field(ge=1)
     active_seat: ArenaSeat
-    phase: Phase | None = None
-    step: Step | None = None
+    phase: ArenaPhase | None = None
+    step: ArenaStep | None = None
     life: dict[Annotated[int, Field(ge=1, le=2)], int] = Field(default_factory=dict)
     zones: tuple[ObservedZone[CardId], ...] = ()
     gap_before: str | None = None
@@ -199,11 +210,6 @@ class Observation[CardId](Record):
         if len({(zone.seat, zone.kind) for zone in self.zones}) != len(self.zones):
             raise ValueError("duplicate observed zone")
         return self
-
-
-class ZoneChange(Record):
-    seat: ArenaSeat
-    kind: Zone
 
 
 class Play[CardId](Record):
@@ -223,20 +229,19 @@ class Play[CardId](Record):
         "block",
         "damage",
         "concede",
-        "observe",
     ]
     seat: ArenaSeat | None = None
+    target_seat: ArenaSeat | None = None
     card: CardId | None = None
     targets: tuple[CardId, ...] = ()
     text: str = Field(min_length=1)
     evidence: Literal["frame", "caption", "both", "inferred"]
-    zones: tuple[ZoneChange, ...] = ()
-    life: tuple[ArenaSeat, ...] = ()
 
 
 class GameTrack[CardId](Record):
+    players: tuple[PlayerSlug, PlayerSlug]
     starting_seat: ArenaSeat
-    winner_seat: ArenaSeat | None
+    winner_seat: ArenaSeat | None = None
     result: ArenaResult
     states: tuple[Observation[CardId], ...] = Field(min_length=1)
     plays: tuple[Play[CardId], ...] = ()

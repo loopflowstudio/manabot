@@ -41,7 +41,7 @@ def exclusive_file_lock(path: Path) -> Iterator[None]:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise RuntimeError("evaluation already has an active attempt") from exc
+            raise RuntimeError(f"an active attempt holds {path}") from exc
         try:
             yield
         finally:

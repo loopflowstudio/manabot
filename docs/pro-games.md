@@ -4,8 +4,8 @@
 premiere on-camera Magic: The Gathering games (2016–2026) played by ten top
 players, compiled into MTG Arena GRE logs through
 [`managym.arena_log`](arena-export.md) and human-readable play-by-play
-Markdown. `manabot.pro_games` (internal, Torch-free) is the CLI that builds,
-transcribes, validates, and compiles the corpus.
+Markdown. The internal, Torch-free `manabot.pro_games` CLI prepares evidence,
+admits reviewed transcripts, validates the corpus, and compiles Arena logs.
 
 This pipeline produces full game transcripts and Arena logs to inspect and
 watch. It does not inject positions into `managym` or convert games into
@@ -20,7 +20,7 @@ per-player coverage all run offline with no network or model calls:
 # Check schemas, card table, object identity, and state-to-state transitions
 uv run python -m manabot.pro_games validate
 
-# Compile Arena GRE logs under .runs/pro-games/ and refresh readable Markdown + INDEX.md
+# Compile Arena GRE logs under .runs/pro-games/
 uv run python -m manabot.pro_games compile --out .runs/pro-games
 
 # Print per-player coverage, distinct game count, and gap summary
@@ -40,35 +40,43 @@ count.
 ### Transcribe a cataloged game
 
 ```bash
-uv run python -m manabot.pro_games transcribe pt-phyrexia-2023/qf/duke-steuer/g5
+uv run python -m manabot.pro_games look pt-phyrexia-2023/qf/duke-steuer/g5 \
+  --from 5528 --to 5534 --every 6
 ```
 
-This prepares a draft using English captions and 720p keyframes. It needs
-`yt-dlp` and `ffmpeg` on `PATH` and an authenticated `claude` CLI. The draft
-uses a paid model call. Source extracts and model responses are cached under
-`.runs/pro-games/cache/`. Structural validation checks placement and the
-observed changes explained by the narration. Review the draft against the VOD
-for missed actions, incorrect identities and commentary about hypothetical
-plays. The pilot used that review to recover actions the automated draft missed.
-The cached reply under `extractions/` contains the named draft in
-`structured_output`, including when an admission check fails.
+`look` uses the game's first cataloged source. It prints the path to the
+English caption extract in JSON, followed by paths to 720p JPEGs named by
+VOD second. It caches both under `.runs/pro-games/cache/` and needs
+`yt-dlp` and `ffmpeg` on `PATH` for uncached footage. Both endpoints are
+included, with frames every 20 seconds by default. It only writes to the cache.
 
-Use `--observations <path>` to import a reviewed GameTrack JSON of card names.
-It has the transcript structure below, with `starting_seat`, `winner_seat`,
-`result`, `states`, and `plays`. The command adds the catalog source and both
-registered decklists from MTGTop8 where available, resolves card names and
-writes validated files. The 39-game selection is a review queue. Check that
-each VOD covers the opening through the finish before drafting that game.
+The 39-game selection is a review queue. Start by checking that the VOD covers
+the opening through the finish. Use the evidence to write a reviewed
+`GameTrack` JSON with card names, `players` in seat order, `starting_seat`,
+`winner_seat` for a win, `result` (`win_loss` or `draw`), `states`, and
+`plays`. Review the narration against the video before admitting it.
+
+```bash
+uv run python -m manabot.pro_games admit pt-phyrexia-2023/qf/duke-steuer/g5 track.json
+```
+
+`admit` attaches the first cataloged source and both registered decklists
+from MTGTop8 where available, resolves card names, and validates the
+transcript before writing it. It refreshes the game's readable play-by-play
+and the corpus index. Admitting a reviewed track for an existing game
+replaces that transcript and its play-by-play.
 
 ## CLI commands
 
-Every subcommand accepts `--corpus <dir>` (default `content/pro_games`) and
-`--cache <dir>` (default `.runs/pro-games/cache`).
+Every subcommand accepts `--corpus <dir>` (default `content/pro_games`).
+`look` and `admit` also accept `--cache <dir>` (default
+`.runs/pro-games/cache`).
 
 | Command | Inputs | What it does |
 |---|---|---|
-| `transcribe <game_id>... \| --selected` | VOD and model, or `--observations <file>` | Resolves named cards, pulls MTGTop8 decklists and writes `transcripts/<game_id>.json`. |
-| `compile [game_id...] [--out <dir>] [--logs-only]` | Offline | Writes `<out>/<game_id>.arena.log` and regenerates the play-by-play and index. |
+| `look <game_id> [--from s] [--to s] [--every n]` | Cataloged VOD | Caches frames and captions for the chosen range. |
+| `admit <game_id> <track.json>` | Reviewed track with card names | Resolves cards and available decklists and writes the transcript, play-by-play and index. |
+| `compile [game_id...] [--out <dir>]` | Offline | Writes `<out>/<game_id>.arena.log`. |
 | `validate [game_id...]` | Offline | Checks catalog references, card IDs, state order and transition coverage. Reports ambiguous copy joins. |
 | `report` | Offline | Counts cataloged matches, matches awaiting timestamps, games selected and transcribed per player, and gaps. |
 
@@ -102,7 +110,7 @@ content/pro_games/
     └── pt-phyrexia-2023/qf/duke-steuer/g5.md          # generated turn-by-turn play-by-play
 
 .runs/pro-games/                                       # gitignored build output & cache
-├── cache/                                             # cached HTTP, yt-dlp, keyframes, claude replies
+├── cache/                                             # cached HTTP, captions, and keyframes
 └── pt-phyrexia-2023/qf/duke-steuer/g5.arena.log       # compiled Arena GRE log
 ```
 
@@ -112,8 +120,7 @@ Games are identified from the domain rather than a YouTube video ID:
 `<event>/<round>/<player-a>-<player-b>/g<n>` (for example,
 `pt-phyrexia-2023/qf/duke-steuer/g5`). Each game carries a list of `sources`
 (`video`, `start_s`, `end_s`), so day-long tournament streams and cut-down
-match re-uploads map to one game without double-counting. Events searched that
-have no available VOD are recorded explicitly as searched without a VOD.
+match re-uploads map to one game without double-counting.
 
 The catalog uses publisher-labeled game chapters and reviewed video ranges.
 Keep the game's original number when an upload starts late in the match. Use
@@ -158,23 +165,31 @@ list.
 
 ### Transcript model (`transcripts/<game_id>.json`)
 
-Observed board states are the authoritative record, not a replayed event list:
+Observed board states are the authoritative record. Seat 1 and seat 2 follow
+the order of the player slugs in the transcript's `players` array.
 
 - **`states[]`**: one snapshot per observed moment (`at_s` VOD offset, frame
   reference within the chosen video, turn, phase/step, life totals and zones.
   Known zone totals include unseen cards. An omitted zone has unknown contents
   and count).
-- **`plays[]`**: narration between consecutive states (`after_state`, `kind`,
-  timestamp, card, targets, affected zones or life totals, text, and `evidence`: `"frame"`, `"caption"`, `"both"`, or
-  `"inferred"`).
+- **`plays[]`**: narration leading to the zero-based `after_state`, in order
+  by `at_s`. Plays can name an acting `seat`, a `target_seat`, a `card`
+  and other affected card names in `targets`. Opening mulligans and keeps
+  can lead to state 0. Each play has text and evidence (`frame`, `caption`,
+  `both`, or `inferred`).
 - **Gaps**: when a broadcast cuts away to another table or skips turns, the
   transition between neighbouring states carries an explicit gap marker and no
   invented plays.
-- **Notes**: uncertainty notes stay in the transcript keyed by state index and
-  are never written into compiled Arena logs as fake chat messages.
+- **Notes**: add commentary or uncertainty to `note` on the relevant state.
 - **Object identity**: `manabot.pro_games.identity` matches persistent objects
   across consecutive states deterministically and flags ambiguous matches during
   `validate`.
+
+Validation compares consecutive observed zones. Name cards that move or
+change in a play's `card` or `targets`, including tokens created or removed.
+A change in a known count or life total needs an action with that seat as
+actor or target. For example, an unseen draw names the drawing seat and
+leaves the card unnamed. Tapping and untapping alone need no play entry.
 
 ## Sources and boundaries
 
