@@ -9,6 +9,7 @@
 use crate::state::ability::LibraryEnd;
 use crate::{
     agent::{
+        ability_description::predicate_description,
         continuation::ContinuationFrame,
         effect_execution::{contribution_phrase, spent_mana_phrase},
         observation::spell_profile_code,
@@ -613,6 +614,7 @@ impl Game {
             },
             _ => String::new(),
         };
+        let discard_instruction;
         let (stage, instruction) = match &self.pending_choice {
             Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
                 CostComponent::Mana { help, .. } if *help != Help::default() =>
@@ -625,6 +627,13 @@ impl Game {
                     ("additional_cost", "Choose another card in hand to discard as an additional cost to cast this spell."),
                 CostComponent::Discard =>
                     ("additional_cost", "Choose a card to discard as an activation cost."),
+                CostComponent::DiscardMatching(predicate) => {
+                    discard_instruction = format!(
+                        "Choose a {} to discard as an activation cost.",
+                        predicate_description(predicate, "card"),
+                    );
+                    ("additional_cost", discard_instruction.as_str())
+                }
                 CostComponent::Tap(_, Toward::Station) =>
                     ("additional_cost", "Choose another untapped creature to tap to station. The ability puts charge counters equal to that creature's power on its source as it resolves."),
                 CostComponent::Tap(..) =>

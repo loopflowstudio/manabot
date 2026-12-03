@@ -297,3 +297,28 @@ fn cr_702_51b_siege_wurm_convokes_after_heartless_summoning() {
     let wurm = s.battlefield_permanents_named(0, "Siege Wurm")[0];
     assert_eq!(s.game().characteristics(wurm).pt(), (4, 4));
 }
+
+#[test]
+fn last_gasp_is_a_fra_reprint_and_reduces_both_power_and_toughness() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::pt_modifications,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+
+    assert!(managym_cards::cards_printed_in("fra")
+        .unwrap()
+        .contains("rav.last_gasp"));
+    let mut s = five_color_setup(&["Last Gasp", "Undulating Witness", "Gray Ogre"]);
+    let witness = s.force_permanent_on_battlefield(1, "Undulating Witness");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Last Gasp");
+    assert!(s.choose_target(Target::Permanent(witness)));
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, witness), (-3, -3));
+    cast(&mut s, "Last Gasp");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+}

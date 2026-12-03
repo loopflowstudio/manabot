@@ -416,6 +416,7 @@ fn audit_same_controller_triggers_require_an_order_choice() {
         trigger(
             bolt,
             vec![Effect::DealDamageToPlayer {
+                by: None,
                 player: PlayerSelector::You,
                 amount: EffectValue::Fixed(2),
             }],
@@ -443,6 +444,7 @@ fn simultaneous_trigger_orders_have_distinct_rules_outcomes() {
         game.state.players[0].life = 2;
         let gain = vec![Effect::gain_life(2)];
         let damage = vec![Effect::DealDamageToPlayer {
+            by: None,
             player: PlayerSelector::You,
             amount: EffectValue::Fixed(2),
         }];

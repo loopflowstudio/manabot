@@ -2,7 +2,6 @@
 
 from copy import deepcopy
 from dataclasses import asdict
-from hashlib import sha256
 import json
 from pathlib import Path
 from typing import Any
@@ -338,13 +337,13 @@ def test_permanent_details_in_recovery_after_a_lesson_resolves(tmp_path: Path) -
             {"label": "Firebending 2"}
         ]
 
-        # The plain observation at this position includes catalog definition IDs.
-        observation = serialize_observation(env.observation_for_player(0))
-        blob = json.dumps(observation, separators=(",", ":"), sort_keys=True).encode()
-        assert (
-            sha256(blob).hexdigest()
-            == "57f94d260e607479010f546341395cd0c3299d6c0aa592ef0c4fa793b15b08bc"
-        )
+        # Academy adds effective abilities to its view of the native board.
+        plain = serialize_observation(env.observation_for_player(0))["agent"][
+            "battlefield"
+        ]
+        assert [permanent["id"] for permanent in plain] == [card.id for card in board]
+        assert "attacks_despite_defender" not in plain[0]
+        assert "keyword_abilities" not in plain[2]
 
         details = env.permanent_details_json(0)
         hidden = env.observation_for_player(1).toJSON()

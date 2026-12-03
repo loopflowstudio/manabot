@@ -41,7 +41,7 @@ use crate::{
         effect::{CopyException, Modification},
         game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},
         mana::{ManaCost, SpellSnapshot, SpendingContext, SpendingObject},
-        payment::PaymentReceipt,
+        payment::{How, PaymentReceipt},
         permanent::CounterKind,
         predicate::{CardPredicate, GraveyardArrival},
         stack_object::ActivatedAbilityOnStack,
@@ -945,7 +945,12 @@ impl Game {
         } else {
             card.life_alternative().unwrap_or(0)
         };
-        if card.discard_cost() && self.discard_candidates(player, Some(object)).is_empty() {
+        if card.discard_cost()
+            && self
+                .discard_candidates(player, Some(object))
+                .next()
+                .is_none()
+        {
             return false;
         }
         if cast.route == Some(PlayRoute::PrintedGraveyard)
@@ -1824,7 +1829,7 @@ impl Game {
         spell.mode = mode;
         spell.spent = payment.receipt;
         spell.target_divisions = target_divisions;
-        let total = &mut self.state.turn.history[player.0].mana_spent_casting;
+        let total = &mut self.state.turn_history_mut(player).mana_spent_casting;
         let spend_before = *total;
         *total = total.saturating_add(paid);
         let spend_after = *total;
@@ -1984,7 +1989,9 @@ impl Game {
         ability: &ActivatedAbilityDefinition,
     ) {
         if ability.exhaust {
-            self.state.turn.history[player.0].exhaust_abilities_activated += 1;
+            self.state
+                .turn_history_mut(player)
+                .exhaust_abilities_activated += 1;
         }
     }
 
@@ -2180,6 +2187,9 @@ impl Game {
             .card_ability_in_zone(player, card, ability_index)
             .ok_or_else(|| AgentError("no ability of this card functions here".into()))?;
         self.check_activation_terms(player, ability)?;
+        if !self.can_pay_activation_discard(player, ActivationSource::Card(card), ability) {
+            return Err(AgentError("no card can pay the discard cost".into()));
+        }
         let copiable_ability = ability
             .effects
             .iter()
@@ -2207,6 +2217,9 @@ impl Game {
         source: PermanentId,
         ability: &ActivatedAbilityDefinition,
     ) -> Result<(), AgentError> {
+        if !self.can_pay_activation_discard(player, ActivationSource::Permanent(source), ability) {
+            return Err(AgentError("no card can pay the discard cost".into()));
+        }
         if ability.loyalty.is_some() && !self.can_cast_sorceries(player) {
             let instant_timing =
                 self.player_effects(player)
@@ -2680,11 +2693,15 @@ impl Game {
         card: CardId,
         ability_index: usize,
         ability: ActivatedAbilityDefinition,
+        receipt: &PaymentReceipt,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
         if !self
             .state
             .zones
             .contains(self.state.object_of(card), ability.zone.zone(), player)
+            && !receipt
+                .paid_as(How::Discarded)
+                .any(|object| object == self.state.object_of(card))
         {
             return Err(AgentError("activation source left its zone".into()));
         }

@@ -230,6 +230,7 @@ fn spitfire_lagac() -> CardDefinition {
                     ..Default::default()
                 }),
                 vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::EachOpponent,
                     amount: 1.into(),
                 }],

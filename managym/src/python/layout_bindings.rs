@@ -192,7 +192,7 @@ impl ObservationLayout {
         if policy_input_version != 11 {
             return Err(PyValueError::new_err(format!("unsupported policy input v{policy_input_version}; v0.2.7 is the last release supporting v9-v10, and ac601834d is the last revision supporting v1-v8")));
         }
-        // Compatibility graph for the flat layout keywords, removable in 0.4.0.
+        // compatibility: remove in 0.4.0 (flat layout keywords)
         let mut legacy = ObservationLimits::default();
         let overrides = [
             (&mut legacy.cards_per_player, max_cards_per_player),

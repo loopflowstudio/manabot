@@ -1,6 +1,6 @@
 //! Ravnica cards expressed in the shared proposed-event rules.
 use managym_state::{
-    ability::{Actor, Effect, ObjectSelector},
+    ability::{Actor, Effect, ObjectSelector, TargetSpec},
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, LayerCount, LayerValue, ManaAbility, PrintedCharacteristics, ReplacementEffect,
@@ -17,6 +17,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         guardian_of_vitu_ghazi(),
         svogthos_the_restless_tomb(),
         siege_wurm(),
+        last_gasp(),
     ]
 }
 
@@ -130,6 +131,25 @@ fn siege_wurm() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             additional_costs: vec![AdditionalCost::Convoke],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn last_gasp() -> CardDefinition {
+    CardDefinition {
+        key: "rav.last_gasp",
+        scryfall_id: "34e035b3-bd83-43a4-8f31-d2393d29cd94",
+        printed: PrintedCharacteristics {
+            name: "Last Gasp".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::Creature),
+                Modification::pump(-3, -3),
+            )],
+            text_box: "Target creature gets -3/-3 until end of turn.".into(),
             ..Default::default()
         },
         ..Default::default()

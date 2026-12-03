@@ -229,6 +229,54 @@ pub enum EntryChoice {
     Opponent(PlayerId),
 }
 
+/// Damage that still matters after marked damage is removed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PermanentDamageHistory(u8);
+
+impl PermanentDamageHistory {
+    const TAKEN_THIS_TURN: u8 = 1;
+    const DEALT_COMBAT: u8 = 2;
+
+    /// This permanent was dealt damage this turn, even if it is no longer marked.
+    pub fn taken_this_turn(self) -> bool {
+        self.0 & Self::TAKEN_THIS_TURN != 0
+    }
+
+    pub fn record_taken(&mut self) {
+        self.0 |= Self::TAKEN_THIS_TURN;
+    }
+
+    /// This battlefield incarnation has dealt positive combat damage (CR 120.2, 400.7).
+    pub fn dealt_combat(self) -> bool {
+        self.0 & Self::DEALT_COMBAT != 0
+    }
+
+    /// Return whether this is the first combat damage of this incarnation.
+    pub fn record_dealt_combat(&mut self) -> bool {
+        let first = !self.dealt_combat();
+        self.0 |= Self::DEALT_COMBAT;
+        first
+    }
+
+    fn clear_turn(&mut self) {
+        self.0 &= !Self::TAKEN_THIS_TURN;
+    }
+}
+
+impl serde::Serialize for PermanentDamageHistory {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        if self.taken_this_turn() {
+            map.serialize_entry("dealt_damage_this_turn", &true)?;
+        }
+        if self.dealt_combat() {
+            map.serialize_entry("dealt_combat_damage", &true)?;
+        }
+        map.end()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Permanent {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -253,10 +301,8 @@ pub struct Permanent {
     pub summoning_sick: bool,
     pub damage: i32,
     pub deathtouch_damage: bool,
-    /// Dealt damage this turn ("if it was dealt damage this turn"), whether
-    /// or not that damage is still marked; cleared during cleanup.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub dealt_damage_this_turn: bool,
+    #[serde(flatten)]
+    pub damage_history: PermanentDamageHistory,
     /// Turn of this battlefield entry. Zero denotes pregame entry.
     #[serde(default, skip_serializing_if = "crate::is_zero")]
     pub entry_turn: u32,
@@ -371,7 +417,7 @@ impl Permanent {
             summoning_sick: true,
             damage: 0,
             deathtouch_damage: false,
-            dealt_damage_this_turn: false,
+            damage_history: PermanentDamageHistory::default(),
             entry_turn: 0,
             timestamp: id,
             counters: Counters::default(),
@@ -425,14 +471,14 @@ impl Permanent {
     pub fn take_damage(&mut self, amount: i32) {
         self.damage += amount;
         if amount > 0 {
-            self.dealt_damage_this_turn = true;
+            self.damage_history.record_taken();
         }
     }
 
     /// "Once each turn" limits and "dealt damage this turn" reset in the
     /// cleanup step.
     pub fn clear_turn_history(&mut self) {
-        self.dealt_damage_this_turn = false;
+        self.damage_history.clear_turn();
         self.activated_this_turn.clear();
         self.loyalty_activated_this_turn = false;
     }

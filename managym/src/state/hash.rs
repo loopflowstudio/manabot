@@ -26,7 +26,7 @@ use crate::{
 ///
 /// Increment this before changing field inclusion, field order, ordering rules,
 /// serialization, digest algorithm, or the meaning of an encoded identity.
-pub const MATCH_STATE_HASH_VERSION: u32 = 39;
+pub const MATCH_STATE_HASH_VERSION: u32 = 40;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -149,7 +149,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             extra_turns: turn.extra_turns.clone(),
             resume_with: turn.resume_with,
             additional_combats: turn.additional_combats.clone(),
-            combat_attackers: turn.combat_attackers.clone(),
+            combat_attackers: turn.combat_attackers.as_deref().cloned(),
             current_phase: turn.current_phase,
             current_step: turn.current_step,
             step_initialized: turn.step_initialized,

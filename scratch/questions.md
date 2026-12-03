@@ -318,3 +318,11 @@ under `cr-effects-cast-counts` and refresh the checked openings. Keep the earlie
 v39 receipts at their original paths.
 
 The compress pass returns Innistrad’s two upkeep triggers in front/back order. All four card definitions use both. The archive witness uses the recorded layout fingerprint directly and builds its later-turn row as soon as every decision memory table has data.
+
+## Publication sync with FRA turn history
+
+Keep the v11 column order from main and append the rules-example columns. The
+archive reader recognizes both the FRA layout and the preceding pre-FRA layout.
+Count spells and FRA's committed events through one `TurnHistory` program.
+A shared completed-turn record carries its active player, casts and counters
+across the turn boundary.

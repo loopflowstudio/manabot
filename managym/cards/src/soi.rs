@@ -122,6 +122,7 @@ fn fevered_visions() -> CardDefinition {
                         otherwise: vec![that_player(vec![Effect::If {
                             condition: Condition::CardsInHandAtLeast { count: 4 },
                             then: vec![Effect::DealDamageToPlayer {
+                                by: None,
                                 player: PlayerSelector::You,
                                 amount: EffectValue::Fixed(2),
                             }],

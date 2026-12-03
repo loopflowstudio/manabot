@@ -139,14 +139,13 @@ def test_skip_count_includes_priority_passes_after_playing_a_land() -> None:
 
 
 def test_priority_taps_preserve_default_config_identity_and_follow_seats() -> None:
-    for config in (
-        ObservationConfig(mana_floats="off"),
-        MatchConfig(mana_floats=("off", "off")),
-    ):
-        stored = config.model_dump(mode="json")
-        assert "mana_floats" not in stored
-        assert type(config).model_validate(stored) == config
-        assert canonical_sha256(stored) == canonical_sha256(type(config)().model_dump())
+    observation = ObservationConfig(mana_floats="off")
+    assert observation.model_dump(mode="json")["mana_floats"] == "off"
+    config = MatchConfig(mana_floats=("off", "off"))
+    stored = config.model_dump(mode="json")
+    assert "mana_floats" not in stored
+    assert MatchConfig.model_validate(stored) == config
+    assert canonical_sha256(stored) == canonical_sha256(MatchConfig().model_dump())
     match = Match(MatchConfig(mana_floats=("all", "off")))
     assert match.to_rust().mana_floats == ("all", "off")
     assert match.swapped().to_rust().mana_floats == ("off", "all")

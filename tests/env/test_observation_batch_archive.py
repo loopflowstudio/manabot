@@ -104,12 +104,19 @@ def test_archive_reads_pre_rules_examples_v11_rows(
     added_fields = {
         "name_candidates": ("artifact_only",),
         "player_turn_state": (
+            "cards_discarded",
+            "cards_from_library_to_graveyard",
+            "scried",
+            "surveilled",
+            "noncombat_damage_taken",
+            "noncombat_damage_taken_last_turn",
+            "searched_library",
             "spells_cast_last_turn",
             "exhaust_abilities_activated",
             "was_active_last_turn",
         ),
-        "agent_permanents": ("double_faced_orientation",),
-        "opponent_permanents": ("double_faced_orientation",),
+        "agent_permanents": ("dealt_combat_damage", "double_faced_orientation"),
+        "opponent_permanents": ("dealt_combat_damage", "double_faced_orientation"),
     }
 
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])

@@ -203,6 +203,7 @@ fn afflicted_deserter() -> CardDefinition {
                                             0,
                                         ),
                                         then: vec![Effect::DealDamageToPlayer {
+                                            by: None,
                                             player: PlayerSelector::TargetController,
                                             amount: 3.into(),
                                         }],

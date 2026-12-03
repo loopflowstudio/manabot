@@ -232,6 +232,7 @@ fn chandra_torch_of_defiance() -> CardDefinition {
                         Effect::MayCastExiled {
                             what: ObjectSelector::Moved,
                             if_declined: vec![Effect::DealDamageToPlayer {
+                                by: None,
                                 player: managym_state::ability::PlayerSelector::EachOpponent,
                                 amount: 2.into(),
                             }],

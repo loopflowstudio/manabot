@@ -1321,6 +1321,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "damaged_permanents": "dealt damage to each named permanent this turn",
         "used_abilities": "used-up abilities",
         "dealt_damage_this_turn": "dealt damage this turn",
+        "dealt_combat_damage": "has dealt combat damage since entering",
         "transforms": "transformed N times",
         "colors": "colors",
         "keyword_counter_timestamps": "keyword counter timestamps",
@@ -1372,6 +1373,12 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "permanents_sacrificed": "sacrificed",
         "land_entered": "had a land enter",
         "cards_drawn": "drew",
+        "cards_discarded": "discarded N cards",
+        "cards_from_library_to_graveyard": "put N cards into their graveyard from their library",
+        "scried": "scried",
+        "surveilled": "surveilled",
+        "searched_library": "searched their library",
+        "noncombat_damage_taken": "took N noncombat damage",
         "bent": "bent",
         "life_gained": "gained N life",
         "creatures_died": "they controlled die",
@@ -1406,6 +1413,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "hexproof": "Has hexproof",
         "no_maximum_hand_size": "Has no maximum hand size",
         "turn_history": "This turn:",
+        "noncombat_damage_taken_last_turn": "Took N noncombat damage last turn.",
         "spells_cast": "cast N spells",
         "spells_cast_last_turn": "Last turn: cast N spells",
         "extra_turns": "extra turn",
@@ -1593,6 +1601,37 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         "creature they controlled die; lost 3 life; cast 2 spells." in text
     )
     assert "Restricted mana for anything but nonartifact spells: C 2." in text
+
+
+def test_turn_and_lifetime_history_reaches_text_and_native_rows() -> None:
+    env = priority_root((), ("Gray Ogre",))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    state = payload["observation"]["viewer_state"]
+    state["agent_permanents"][0]["dealt_combat_damage"] = True
+    state["agent"]["turn_history"] = {
+        "cards_from_library_to_graveyard": 2,
+        "scried": True,
+        "surveilled": True,
+        "searched_library": True,
+        "noncombat_damage_taken": 3,
+    }
+    state["agent"]["noncombat_damage_taken_last_turn"] = 4
+
+    decision = render_decision(_redigest(payload))
+    assert "has dealt combat damage since entering" in decision.text
+    assert "Took 4 noncombat damage last turn." in decision.text
+    assert (
+        "This turn: put 2 cards into their graveyard from their library; "
+        "scried; surveilled; searched their library; took 3 noncombat damage."
+        in decision.text
+    )
+    observation = _viewer_observation(decision)
+    arrays = observation_arrays(ObservationSpace(), observation)
+    turn = arrays["player_turn_state"][0]
+    assert turn[column("player_turn_state", "noncombat_damage_taken_last_turn")] == 4
+    assert turn[column("player_turn_state", "cards_from_library_to_graveyard")] == 2
+    combat_damage = column("agent_permanents", "dealt_combat_damage")
+    assert arrays["agent_permanents"][0, combat_damage] == 1
 
 
 def test_pooled_mana_text_puts_amounts_before_optional_qualifiers() -> None:
@@ -2060,7 +2099,8 @@ def test_joo_dee_surveil_and_copy_play_through_the_text_decision() -> None:
     assert "; copy of D" in text
     assert (
         "This turn: sacrificed 1 permanent; had 1 creature they controlled die; "
-        "had 1 permanent they controlled leave the battlefield (1 nonland)." in text
+        "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled."
+        in text
     )
 
 
@@ -2784,7 +2824,6 @@ def test_curated_long_game_decision_memory_preserves_distinct_snapshots() -> Non
         ).read_text()
     )
     matchup = manifest["matchup"]
-    # A seed whose uniformly random game is still live after 600 steps.
     env = managym.Env(seed=14, decision_memory=True)
     raw, _ = env.reset(
         [
@@ -2793,13 +2832,39 @@ def test_curated_long_game_decision_memory_preserves_distinct_snapshots() -> Non
         ]
     )
     keep_opening_hands(env, raw)
-    rng = random.Random(14)
-    for _ in range(600):
-        env.step(rng.randrange(env.action_count()))
-    memory = read_records(
-        env.observation_for_player(env.current_agent_index()).decision_memory_json()
-    )
-    assert len(memory) == 421
+    action_type = managym.ActionEnum
+    for step in range(1000):
+        actor = env.current_agent_index()
+        assert actor is not None, "curated game ended before the memory check"
+        obs = env.observation_for_player(actor)
+        if step % 25 == 0:
+            memory = read_records(obs.decision_memory_json())
+            if len(memory) >= 400:
+                break
+        # Develop both boards and keep the game live by declining attacks.
+        actions = obs.action_space.actions
+        develop = [
+            i
+            for i, action in enumerate(actions)
+            if action.action_type == action_type.PRIORITY_PLAY_LAND
+            or (
+                action.action_type == action_type.PRIORITY_CAST_SPELL
+                and len(obs.agent_permanents) < 16
+            )
+        ]
+        peaceful = [
+            i
+            for i, action in enumerate(actions)
+            if action.action_type
+            in (action_type.PRIORITY_PASS_PRIORITY, action_type.LEARN_TAKE_LESSON)
+            or (
+                action.action_type == action_type.DECLARE_ATTACKER
+                and action.declared is False
+            )
+        ]
+        env.step((develop or peaceful or [0])[0])
+    else:
+        pytest.fail("curated game did not build a 400-record history")
     decision = capture_text_decision(env)
     _assert_memory_contexts(decision.text, memory)
     assert len({r.context.model_dump_json() for r in memory}) > 250

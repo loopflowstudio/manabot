@@ -186,10 +186,18 @@ fn meaningful_mutable_facts_change_the_hash() {
     assert_ne!(baseline, definition.state.deterministic_hash());
 
     let mut previous_cast = game.clone();
-    Arc::make_mut(&mut previous_cast.state.turn.casts).last_turn[0].push(RecordedCast {
-        object,
-        profile: SpellProfile::Front,
-    });
+    Arc::make_mut(&mut previous_cast.state.turn.casts).previous =
+        Some(Arc::new(managym::flow::turn::CompletedTurn {
+            active_player: PlayerId(0),
+            casts: [
+                vec![RecordedCast {
+                    object,
+                    profile: SpellProfile::Front,
+                }],
+                Vec::new(),
+            ],
+            history: Default::default(),
+        }));
     assert_ne!(baseline, previous_cast.state.deterministic_hash());
     assert_eq!(baseline, game.state.deterministic_hash());
 
@@ -311,7 +319,9 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
     combat.state.turn.additional_combats[0].attackers =
         Some(managym::state::predicate::CardPredicate::creature());
     let restricted = combat.state.deterministic_hash();
-    combat.state.turn.combat_attackers = Some(managym::state::predicate::CardPredicate::creature());
+    combat.state.turn.combat_attackers = Some(Box::new(
+        managym::state::predicate::CardPredicate::creature(),
+    ));
     assert_ne!(combat.state.deterministic_hash(), restricted);
 
     let mut gy_from_bf = baseline.clone();

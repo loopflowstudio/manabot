@@ -12,6 +12,7 @@ from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.eval.training_corpus import UnknownCoverage, training_corpus
 from manabot.infra.config import ModelConfig, RewardConfig
+from manabot.infra.identity import file_sha256
 from manabot.model.writer_catalog import writer_catalog
 from manabot.policy.checkpoint import write_safetensors
 from manabot.recipes.builders import gray_ogre_self_play
@@ -368,6 +369,16 @@ def test_pretrained_corpus_follows_the_published_parent_checkpoint(
             run,
             updates=1,
         )
+    out = tmp_path / "child"
+    config = json.loads((out / "runs/second/child/_training/config.json").read_bytes())
+    reference = config["inputs"]["pretrained"]
+    assert reference["run"] == "parent" and reference["experiment"] is None
+    assert reference["update"] == 1
+    assert (
+        file_sha256(out / reference["path"])
+        == reference["sha256"]
+        == file_sha256(parent)
+    )
     with pytest.raises(ValueError, match="records experiment 'second', not 'first'"):
         training_corpus(child, source=track, experiment="first")
     # A file written under Etude selects its whole corpus, parent included.

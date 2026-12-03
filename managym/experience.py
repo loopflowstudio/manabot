@@ -406,6 +406,14 @@ class PlayerTurnHistoryView(ProtocolModel):
     exhaust_abilities_activated: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
+    cards_discarded: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    cards_from_library_to_graveyard: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
+    scried: bool = Field(default=False, exclude_if=lambda value: not value)
+    surveilled: bool = Field(default=False, exclude_if=lambda value: not value)
+    searched_library: bool = Field(default=False, exclude_if=lambda value: not value)
+    noncombat_damage_taken: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 
 
@@ -562,6 +570,7 @@ class LegacyPermanentView(ProtocolModel):
     first_strike_participant: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    dealt_combat_damage: bool = Field(default=False, exclude_if=lambda value: not value)
     attacking: bool = Field(default=False, exclude_if=lambda value: not value)
     attacked_permanent: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
@@ -695,6 +704,9 @@ class LegacyPlayerView(ProtocolModel):
     turn_history: PlayerTurnHistoryView = Field(
         default_factory=PlayerTurnHistoryView,
         exclude_if=lambda value: value == PlayerTurnHistoryView(),
+    )
+    noncombat_damage_taken_last_turn: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
     )
     spells_cast: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     spells_cast_last_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)

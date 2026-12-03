@@ -83,6 +83,11 @@ pub enum GameEvent {
         /// The card arrived face down: its identity is not public.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
+        /// Every player saw the card as it moved: it arrived face up in a
+        /// public zone, or was shuffled into a library. Only a seen card can
+        /// trigger its own discard ability (CR 603.2f).
+        #[serde(skip)]
+        visible: bool,
     },
     DamageDealt {
         source: Option<ObjectId>,
@@ -272,6 +277,12 @@ pub enum GameEvent {
     StepStarted {
         step: StepKind,
     },
+    /// One player's committed discards in a simultaneous event, as the
+    /// cards arrived. Trigger-only.
+    CardsDiscarded {
+        player: PlayerId,
+        cards: Vec<ObjectId>,
+    },
     /// The cycling activation is on the stack and its discard has committed.
     CardCycled {
         #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -317,6 +328,7 @@ pub enum EventKind {
     SourceDealtDamage,
     PermanentUntapped,
     LoyaltyAbilityActivated,
+    CardsDiscarded,
     BlocksAssigned,
     CardCycled,
     PermanentTransformed,
@@ -338,6 +350,7 @@ impl GameEvent {
             GameEvent::PermanentSacrificed { .. } => EventKind::PermanentSacrificed,
             GameEvent::CardRevealed { .. } => EventKind::CardRevealed,
             GameEvent::CardMoved { .. } => EventKind::CardMoved,
+            GameEvent::CardsDiscarded { .. } => EventKind::CardsDiscarded,
             GameEvent::CardsLeftGraveyard { .. } => EventKind::CardsLeftGraveyard,
             GameEvent::SourceDealtDamage { .. } => EventKind::SourceDealtDamage,
             GameEvent::DamageDealt { .. } => EventKind::DamageDealt,

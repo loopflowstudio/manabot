@@ -118,6 +118,8 @@ pub struct PlayerData {
     /// What this player has done this turn (public: every event in it was).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub turn_history: PlayerTurnHistory,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub noncombat_damage_taken_last_turn: u32,
     /// Spells this player cast this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
@@ -928,6 +930,7 @@ pub struct PermanentData {
     /// (CR 110.2), present only when it differs from `controller_id`.
     pub entry_controller_id: Option<i32>,
     pub first_strike_participant: bool,
+    pub dealt_combat_damage: bool,
     /// Exhaust abilities this object has activated at least once.
     pub exhausted_abilities: i32,
     /// "Once each turn" abilities this object has used this turn: activated
@@ -1255,8 +1258,7 @@ impl Observation {
             last_turn_player_id: game
                 .state
                 .turn
-                .casts
-                .last_turn_player
+                .last_turn_player()
                 .map(|player| game.state.players[player.0].id.0 as i32),
         }
     }
@@ -1676,8 +1678,16 @@ impl Observation {
                 .collect(),
             keeps_red_mana: game.keeps_unspent_mana(player, crate::state::mana::Color::Red),
             turn_history: game.state.turn.history[player.0],
+            noncombat_damage_taken_last_turn: game
+                .state
+                .turn
+                .noncombat_damage_taken_last_turn(player),
             spells_cast: game.state.turn.casts.this_turn[player.0].len() as u32,
-            spells_cast_last_turn: game.state.turn.casts.last_turn[player.0].len() as u32,
+            spells_cast_last_turn: game
+                .state
+                .turn
+                .casts_for(player, crate::state::ability::HistoryTurn::LastTurn)
+                .len() as u32,
             extra_turns: game
                 .state
                 .turn
@@ -1992,6 +2002,7 @@ impl Observation {
                 .combat
                 .as_ref()
                 .is_some_and(|combat| combat.first_strikers.contains(&perm_id)),
+            dealt_combat_damage: permanent.damage_history.dealt_combat(),
             attacking: permanent.attacking,
             exhausted_abilities: permanent
                 .spent_abilities
@@ -2089,7 +2100,7 @@ impl Observation {
                 .collect(),
             abilities_lost: characteristics.abilities_lost,
             face_down: object.is_face_down(),
-            dealt_damage_this_turn: permanent.dealt_damage_this_turn,
+            dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
             entered_this_turn: permanent.entered_this_turn(game.state.turn.turn_number),
             combat_damage_to_players: if game.state.turn.damage_pairs.is_empty() {
@@ -2669,6 +2680,7 @@ impl Observation {
             | GameEvent::PermanentUntapped { .. }
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::CardsLeftGraveyard { .. }
+            | GameEvent::CardsDiscarded { .. }
             | GameEvent::SourceDealtDamage { .. }
             | GameEvent::CombatDamageToPlayers { .. }
             | GameEvent::CombatDamageTotals { .. }

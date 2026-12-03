@@ -784,10 +784,6 @@ pub(crate) enum EventBinding {
         reveal: bool,
     },
     ThisWay,
-    Discard {
-        player: PlayerId,
-        remaining: usize,
-    },
     Countered {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         by: Option<ObjectId>,
@@ -1213,6 +1209,7 @@ impl Game {
         let shuffle_moved = matches!(batch.binding, EventBinding::Moved { shuffle: true, .. });
         let mut hits = Vec::new();
         let mut totals: Vec<(ObjectId, u32)> = Vec::new();
+        let mut discards: [Vec<ObjectId>; 2] = Default::default();
         // Sacrifice is committed with this batch, after all replacement
         // choices. Match its subjects while every pre-batch permanent still
         // exists: moving a Food first would erase the predicate it satisfied.
@@ -1234,7 +1231,9 @@ impl Game {
                     }
                 }
                 if let Some((object_id, controller)) = pending.sacrifice {
-                    self.state.turn.history[controller.0].permanents_sacrificed += 1;
+                    self.state
+                        .turn_history_mut(controller)
+                        .permanents_sacrificed += 1;
                     self.emit(GameEvent::PermanentSacrificed {
                         object_id,
                         controller,
@@ -1336,11 +1335,20 @@ impl Game {
                     }
                 }
             }
+            let discarding = match event {
+                ProposedEvent::ZoneMove {
+                    object_id, entry, ..
+                } if entry.discard.is_some() => Some(self.state.entry_object(*object_id).owner),
+                _ => None,
+            };
             let mut result = self.commit_proposed_event(event, departing_lki, &mut followups);
             if let Some(second_first) = pending.second_card_first {
                 self.order_meld_arrivals(&mut result, second_first, &batch.binding);
             }
             if result.committed {
+                if let Some(player) = discarding {
+                    discards[player.0].extend(result.arrivals());
+                }
                 let explicit_end = match event {
                     ProposedEvent::ZoneMove {
                         to: ZoneType::Library,
@@ -1478,6 +1486,17 @@ impl Game {
         }
         if !totals.is_empty() {
             self.emit_trigger_event(GameEvent::CombatDamageTotals { dealt: totals });
+        }
+        for (seat, cards) in discards
+            .into_iter()
+            .enumerate()
+            .filter(|(_, cards)| !cards.is_empty())
+        {
+            self.state.turn_history_mut(PlayerId(seat)).cards_discarded += cards.len() as u32;
+            self.emit_trigger_event(GameEvent::CardsDiscarded {
+                player: PlayerId(seat),
+                cards,
+            });
         }
         self.process_event_batch(&sources, &graveyard_sources);
         BatchProgress::Complete { results, followups }

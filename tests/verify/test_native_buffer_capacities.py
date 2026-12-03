@@ -520,7 +520,7 @@ def test_captured_vector_records_native_support_before_policy_step(
 
 def test_default_and_saved_observation_configs_keep_overflow_errors() -> None:
     saved = ObservationConfig().model_dump()
-    assert "action_overflow" not in saved
+    assert saved.pop("action_overflow") == "error"
     for config in (ObservationConfig(), ObservationConfig.from_checkpoint(saved)):
         assert config.action_overflow == "error"
-        assert "action_overflow" not in config.model_dump()
+        assert config.model_dump()["action_overflow"] == "error"

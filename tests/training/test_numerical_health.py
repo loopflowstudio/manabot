@@ -1208,8 +1208,8 @@ def test_packed_minibatch_rows_and_optional_max_log_ratio_guard() -> None:
     default_cfg = DampedPolicyLearning(
         gradient="damped_policy", advantage_quantile=0.0, min_advantage=0.0
     )
-    assert "minibatch_rows" not in default_cfg.model_dump()
-    assert "max_log_ratio" not in default_cfg.model_dump()
+    assert default_cfg.model_dump()["minibatch_rows"] is None
+    assert default_cfg.model_dump()["max_log_ratio"] is None
 
     packed_cfg = default_cfg.model_copy(update={"minibatch_rows": 6})
     assert packed_cfg.model_dump()["minibatch_rows"] == 6

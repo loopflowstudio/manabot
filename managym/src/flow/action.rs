@@ -344,6 +344,7 @@ impl Game {
                         Some(format!("Remove a counter from {name}"))
                     }
                     CostComponent::Discard
+                    | CostComponent::DiscardMatching(_)
                     | CostComponent::Mana { .. }
                     | CostComponent::TapPays { .. }
                     | CostComponent::Life(_)
@@ -903,12 +904,6 @@ impl Game {
                         ability,
                         ability.exhaust && self.exhaust_reuse_available(player),
                     )
-                    || (ability.discard_card
-                        && self
-                            .state
-                            .zone_cards(ZoneType::Hand, player)
-                            .next()
-                            .is_none())
                 {
                     continue;
                 }
@@ -977,6 +972,7 @@ impl Game {
                     };
                     let source = ActivationSource::Card(card);
                     if self.check_activation_terms(player, ability).is_err()
+                        || !self.can_pay_activation_discard(player, source, ability)
                         || !self.activation_targets_available(
                             player,
                             source,
@@ -1347,9 +1343,9 @@ impl Game {
                 )),
                 Vec::new(),
             ),
-            CostComponent::Discard => (
+            CostComponent::Discard | CostComponent::DiscardMatching(_) => (
                 ActionSpaceKind::Discard,
-                select(self.discard_candidates(player, payment.operation.spell())),
+                select(self.announced_discard_candidates(player, payment)),
                 Vec::new(),
             ),
             CostComponent::ExileFromHand => (

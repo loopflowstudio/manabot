@@ -340,6 +340,10 @@ effective power or its last battlefield power after departure. “Another”
 excludes both graveyard arrivals of a departed melded source until each
 changes zones again. Illegal slots remain positional, and zero optional
 targets still resolve.
+A predicate for a creature that entered this turn reads that exact
+battlefield appearance. A creature that leaves and returns can qualify as
+the new appearance. Gallia and Mabel can target a qualifying creature
+controlled by either player.
 `ObjectSelector::Targets` applies one verb to all eligible slots of that clause
 in one event batch. `ForEachTarget` instead runs a separate child program per
 slot, retaining its position across choices. Leaves from the Vine's simultaneous
@@ -368,6 +372,11 @@ A trigger that asks about a spell after it leaves the stack reads the spell
 as cast. After Charring Bite is countered, the waiting trigger still sees a
 red sorcery with mana value two. Its pending description names Charring Bite
 even though Twinmaw Stormbrood is a creature card again.
+
+An activation with a filtered discard cost is offered only when a card in
+hand satisfies the filter. Solitary Cell offers only legendary cards for
+payment. The chosen card moves through the ordinary discard event, so
+Tinybones and a discarded Titanbones trigger from that payment.
 
 Death triggers check whether each permanent was a creature as it left the
 battlefield. High-Society Hunter draws for each other nontoken creature that
@@ -1656,6 +1665,8 @@ occurrences. A creature that enters attacking can deal combat damage. Its
 first declaration in a later combat still counts as its first attack for
 Aurelia. Leaving and returning starts a new attack history for that creature.
 Extra combats preserve raid and each creature’s history until the turn ends.
+Jiang Yanggu, Alone triggers when exactly one creature attacks a particular
+player, even if another creature attacks that player's planeswalker (CR 506.6).
 
 At the combat damage step, the attacking player assigns damage among the
 remaining blockers. Each choice names the attacker, the current blocker and
@@ -1754,6 +1765,13 @@ cards remain in hand until the replacement choices are complete. Wilt-Leaf
 Liege enters from that hand and still counts as discarded. Discarding the
 Liege to pay for your own spell puts it in the graveyard.
 
+When an instruction or cleanup requires multiple discards, each selection
+remains in hand until the set is complete and the engine resolves its
+replacement choices. Tinybones, Pocket Nuisance triggers once for that
+player's entire discard. Titanbones, Towering Heart can trigger when exile
+replaces its discard destination. Jiang Yanggu counts every committed
+discard by its controller that turn, including payments and replaced moves.
+
 Banner of Kinship asks for a creature type before it enters. Choose the
 alphabetical group, then the type. Both players can inspect the chosen type
 after entry. A changeling counts toward the fellowship counters and receives
@@ -1784,3 +1802,21 @@ cost reductions.
 Loaming Shaman's trigger first targets a player, then offers cards from that
 player's graveyard. The player shuffles their library after the chosen cards
 move, including when the controller chooses zero cards.
+
+### Reading turn and combat damage history
+
+Cruel Calculations draws cards equal to the number of cards that went from
+the target player's library to their graveyard this turn. A card sent to
+exile by a replacement does not count. Scry and surveil count when the
+instruction completes, even if the library is empty or every looked-at card
+stays on top. That history lets Surveillance
+Phantasm attack despite defender, lets Proctor of Potential return from the
+graveyard, and changes Desperate Futurescribe's combat bonus to a counter if
+it holds when the ability resolves.
+
+Darklight Phoenix counts creature deaths under either player's control.
+Grim Repriser looks for positive noncombat damage to an opponent this turn.
+Command the Stage checks the immediately preceding turn at each upkeep.
+Ruric Thar, Magecrusher loses hexproof after dealing combat damage. That
+history survives turn changes and starts fresh if Ruric Thar leaves the
+battlefield and returns.

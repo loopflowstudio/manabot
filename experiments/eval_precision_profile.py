@@ -24,6 +24,7 @@ from statistics import mean
 from tempfile import NamedTemporaryFile
 from time import perf_counter
 from typing import Literal, TypedDict, cast
+from unittest.mock import patch
 
 import numpy as np
 import torch
@@ -37,8 +38,9 @@ from experiments.eval_throughput import (
     random_checkpoint,
     trophy_matches,
 )
+from manabot.backends.torch import policy as torch_policy
 from manabot.backends.torch.arrays import on_device
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import ActorCritic, AttentionReadout
 from manabot.eval.agent_loader import (
     device_available,
     load_torch_policy,
@@ -301,29 +303,27 @@ def run_call(
 
 
 @contextmanager
-def profile_modules(policy: ActorCritic) -> Iterator[None]:
+def profile_modules(policy: nn.Module) -> Iterator[None]:
     """Label attention projections and packed GRU operators in the CPU trace."""
-    with ExitStack() as hooks, ExitStack() as scopes:
+    # Object attention shares one call boundary for native MHA and functional SDPA.
+    with ExitStack() as scopes:
+        scopes.enter_context(
+            patch.object(
+                torch_policy,
+                "attend_objects",
+                record_function(ATTENTION)(torch_policy.attend_objects),
+            )
+        )
         for module in policy.modules():
-            if isinstance(module, nn.MultiheadAttention):
-                label = ATTENTION
+            if isinstance(module, AttentionReadout):
+                target, label = module.mha, ATTENTION
             elif isinstance(module, nn.GRU):
-                label = GRU
+                target, label = module, GRU
             else:
                 continue
-
-            def enter(
-                _module: nn.Module, _inputs: tuple[object, ...], label: str = label
-            ) -> None:
-                scopes.enter_context(record_function(label))
-
-            def leave(
-                _module: nn.Module, _inputs: tuple[object, ...], _output: object
-            ) -> None:
-                scopes.close()
-
-            hooks.callback(module.register_forward_pre_hook(enter).remove)
-            hooks.callback(module.register_forward_hook(leave, always_call=True).remove)
+            scopes.enter_context(
+                patch.object(target, "forward", record_function(label)(target.forward))
+            )
         yield
 
 

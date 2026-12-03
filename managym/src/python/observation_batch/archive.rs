@@ -1,9 +1,8 @@
 //! A JSON header binds the configuration and packed schema. In table-name order,
 //! offsets determine each values block's length. A final SHA-256 covers both.
 //! All indexing below follows layout-derived widths and bounds checked on borrowed bytes.
-//! Pre-rules-examples v11 rows load with unrestricted name groups, zero
-//! previous-turn casts and exhaust activations, both preceding active seat flags
-//! clear, no physical face orientation, and no chosen-opponent facts.
+//! Earlier v11 archives expand into the current layout. Appended columns
+//! default to zero and fact kinds are checked against the writer's schema.
 use super::{FrozenTable, ObservationBatch, ObservationLayout, PackedTableLayout};
 use crate::agent::{
     observation_encoder::{ActionOverflow, FactKind},
@@ -112,13 +111,17 @@ fn schema(layout: &ObservationLayout) -> String {
     format!("{:x}", digest.finalize())
 }
 
-fn pre_rules_examples_layout(layout: &ObservationLayout) -> PyResult<ObservationLayout> {
+fn prior_layout(
+    layout: &ObservationLayout,
+    turn_width: usize,
+    permanent_width: usize,
+) -> PyResult<ObservationLayout> {
     let mut saved = layout.clone();
     for (key, width) in [
         ("name_candidates", name::ARTIFACT_ONLY),
-        ("player_turn_state", turn_state::SPELLS_CAST_LAST_TURN),
-        ("agent_permanents", permanent::DOUBLE_FACED_ORIENTATION),
-        ("opponent_permanents", permanent::DOUBLE_FACED_ORIENTATION),
+        ("player_turn_state", turn_width),
+        ("agent_permanents", permanent_width),
+        ("opponent_permanents", permanent_width),
     ] {
         let array = saved.arrays.get_mut(key).unwrap();
         array.columns.truncate(width);
@@ -301,11 +304,25 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
     let saved = if header.schema == schema(&layout) {
         &layout
     } else {
-        legacy = pre_rules_examples_layout(&layout)?;
-        require(
-            header.schema == schema(&legacy),
-            "incompatible packed observation layout",
+        let fra = prior_layout(
+            &layout,
+            turn_state::SPELLS_CAST_LAST_TURN,
+            permanent::DOUBLE_FACED_ORIENTATION,
         )?;
+        legacy = if header.schema == schema(&fra) {
+            fra
+        } else {
+            let earlier = prior_layout(
+                &layout,
+                turn_state::CARDS_DISCARDED,
+                permanent::DEALT_COMBAT_DAMAGE,
+            )?;
+            require(
+                header.schema == schema(&earlier),
+                "incompatible packed observation layout",
+            )?;
+            earlier
+        };
         &legacy
     };
     let mut input = &body[boundary + 1..];

@@ -231,6 +231,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "blocked": bool(permanent.blocked) or None,
         "entry_controller_id": permanent.entry_controller_id,
         "first_strike_participant": bool(permanent.first_strike_participant) or None,
+        "dealt_combat_damage": bool(permanent.dealt_combat_damage) or None,
         "attacking": bool(permanent.attacking) or None,
         "blocking": permanent.blocking,
         "attacked_permanent": permanent.attacked_permanent,
@@ -275,6 +276,12 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "warped_this_turn": history.warped_this_turn,
         "loyalty_abilities_activated": history.loyalty_abilities_activated,
         "exhaust_abilities_activated": history.exhaust_abilities_activated,
+        "cards_discarded": history.cards_discarded,
+        "cards_from_library_to_graveyard": history.cards_from_library_to_graveyard,
+        "scried": history.scried,
+        "surveilled": history.surveilled,
+        "searched_library": history.searched_library,
+        "noncombat_damage_taken": history.noncombat_damage_taken,
         "life_lost": history.life_lost,
     }
     return {key: value for key, value in values.items() if value}
@@ -466,6 +473,11 @@ def _serialize_player(
         **(
             {"turn_history": turn_history}
             if (turn_history := _turn_history(player.turn_history))
+            else {}
+        ),
+        **(
+            {"noncombat_damage_taken_last_turn": player.noncombat_damage_taken_last_turn}
+            if player.noncombat_damage_taken_last_turn
             else {}
         ),
         **(
