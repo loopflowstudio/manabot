@@ -4179,6 +4179,11 @@ impl Effect {
         Self::zone_move(what, to, false)
     }
 
+    /// "Put [what] into your hand" from a hidden zone without revealing it.
+    pub fn put_in_hand_unrevealed(what: ObjectSelector) -> Self {
+        Self::zone_move(what, ZoneType::Hand, true)
+    }
+
     fn zone_move(what: ObjectSelector, to: ZoneType, unrevealed: bool) -> Self {
         Effect::Move {
             unrevealed,

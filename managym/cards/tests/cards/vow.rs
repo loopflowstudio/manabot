@@ -34,6 +34,7 @@ use managym::{
         card::{BlockRestriction, Keyword, Keywords, StaticAbility},
         effect::{EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
+        mana::Color,
         permanent::CounterKind,
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -6103,4 +6104,269 @@ fn cartographers_survey_lands_enter_tapped_and_the_rest_go_to_the_bottom() {
             }
         }
     }
+}
+
+/// Arm the Cathars pumps each target by its clause and gives every target
+/// vigilance; a creature chosen for one clause is not offered for the next.
+#[test]
+fn arm_the_cathars_pumps_three_distinct_creatures() {
+    for chosen in [3, 1] {
+        let mut s = five_color_setup(&["Arm the Cathars", "Gray Ogre"]);
+        let ogres = [
+            s.force_permanent_on_battlefield(0, "Gray Ogre"),
+            s.force_permanent_on_battlefield(0, "Gray Ogre"),
+            s.force_permanent_on_battlefield(1, "Gray Ogre"),
+        ];
+        cast_paid(&mut s, "Arm the Cathars");
+        for (index, ogre) in ogres.iter().enumerate() {
+            if index >= chosen {
+                choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+                break;
+            }
+            for earlier in &ogres[..index] {
+                assert!(!offered_targets(&s).contains(&Target::Permanent(*earlier)));
+            }
+            assert!(s.choose_target(Target::Permanent(*ogre)));
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let expected = [(5, 5), (4, 4), (3, 3)];
+        for (index, ogre) in ogres.iter().enumerate() {
+            let pumped = index < chosen;
+            let pt = if pumped { expected[index] } else { (2, 2) };
+            assert_eq!(
+                s.game().characteristics(*ogre).pt(),
+                pt,
+                "{chosen}: {index}"
+            );
+            assert_eq!(keywords(&s, *ogre).has(Keyword::Vigilance), pumped);
+        }
+    }
+}
+
+/// Piercing Light can target only a creature in combat, then scries 1.
+#[test]
+fn piercing_light_hits_only_an_attacking_or_blocking_creature() {
+    let mut s = five_color_setup(&["Piercing Light", "Gray Ogre"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let home = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    play::attack_with_group(&mut s, &[attacker]);
+    let library = inspect::library(&s, 0).len();
+    cast_paid(&mut s, "Piercing Light");
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(attacker)));
+    assert!(!offered.contains(&Target::Permanent(home)));
+    assert!(s.choose_target(Target::Permanent(attacker)));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
+    settle(&mut s);
+    assert!(s.game().state.permanents[attacker].is_none());
+    assert_eq!(inspect::library(&s, 0).len(), library);
+}
+
+/// Sanctify destroys an artifact and gains 3 life; Courier Bat then returns a
+/// creature card because its controller gained life this turn.
+#[test]
+fn courier_bat_returns_a_creature_only_after_life_was_gained() {
+    for gained in [false, true] {
+        let mut s = five_color_setup(&["Sanctify", "Honored Heirloom", "Courier Bat", "Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        if gained {
+            let heirloom = s.force_permanent_on_battlefield(1, "Honored Heirloom");
+            cast_paid(&mut s, "Sanctify");
+            settle(&mut s);
+            assert!(s.game().state.permanents[heirloom].is_none());
+            s.assert_life(0, 23);
+        }
+        cast_paid(&mut s, "Courier Bat");
+        resolve_top(&mut s);
+        if gained {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        }
+        settle(&mut s);
+        let returned = zone_of(&s, now(&s, ogre)) == Some(ZoneType::Hand);
+        assert_eq!(returned, gained);
+    }
+}
+
+/// Dreadlight Monstrosity's evasion is offered only while its controller
+/// owns a card in exile; an opponent's exiled card does not count.
+#[test]
+fn dreadlight_monstrosity_needs_a_card_you_own_in_exile() {
+    let mut s = five_color_setup(&["Dreadlight Monstrosity", "Gray Ogre"]);
+    let monstrosity = s.force_permanent_on_battlefield(0, "Dreadlight Monstrosity");
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert!(s
+        .game()
+        .characteristics(monstrosity)
+        .static_abilities
+        .iter()
+        .any(|ability| matches!(ability, StaticAbility::Ward(_))));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, monstrosity), "empty exile");
+
+    let card = inspect::library(&s, 1)[0];
+    move_card(&mut s, card, ZoneType::Exile);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, monstrosity), "the opponent's card");
+
+    let card = inspect::library(&s, 0)[0];
+    move_card(&mut s, card, ZoneType::Exile);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, monstrosity), "a card you own");
+    activate(&mut s, monstrosity, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    clear_summoning_sickness(&mut s, monstrosity);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    play::attack_with_group(&mut s, &[monstrosity]);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    assert!(!s.action_space().actions.iter().any(|action| matches!(
+        action,
+        Action::DeclareBlocker { blocker: b, attacker: Some(a), .. }
+            if *b == blocker && *a == monstrosity
+    )));
+}
+
+/// Scattered Thoughts puts two of the top four into the hand and the other
+/// two into the graveyard; a shorter library gives what it has.
+#[test]
+fn scattered_thoughts_keeps_two_of_four() {
+    let mut s = five_color_setup(&["Scattered Thoughts", "Gray Ogre", "Hill Giant"]);
+    let top = pin_top(&mut s, &["Gray Ogre", "Island", "Hill Giant", "Forest"]);
+    cast_paid(&mut s, "Scattered Thoughts");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(offered_cards(&s).len(), 4);
+    select_card(&mut s, top[0]);
+    select_card(&mut s, top[2]);
+    settle(&mut s);
+    let zones: Vec<_> = top.iter().map(|card| zone_of(&s, now(&s, *card))).collect();
+    use ZoneType::{Graveyard, Hand};
+    assert_eq!(
+        zones,
+        [Some(Hand), Some(Graveyard), Some(Hand), Some(Graveyard)]
+    );
+
+    let mut short = five_color_setup(&["Scattered Thoughts"]);
+    let library = inspect::library(&short, 0);
+    for card in &library[1..] {
+        move_card(&mut short, *card, ZoneType::Exile);
+    }
+    cast_paid(&mut short, "Scattered Thoughts");
+    settle(&mut short);
+    assert_eq!(zone_of(&short, now(&short, library[0])), Some(Hand));
+}
+
+/// Serpentine Ambush sets color, creature type and base P/T in their layers;
+/// a pump still applies on top of the new base (CR 613.4b, 613.4c).
+#[test]
+fn serpentine_ambush_makes_a_blue_five_five_serpent() {
+    let mut s = five_color_setup(&["Serpentine Ambush", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(&mut s, ogre, Modification::pump(1, 1));
+    cast_paid(&mut s, "Serpentine Ambush");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let view = s.game().characteristics(ogre);
+    assert_eq!(view.pt(), (6, 6));
+    assert_eq!(view.subtypes, vec!["Serpent".to_string()]);
+    assert_eq!(
+        view.colors.iter().copied().collect::<Vec<_>>(),
+        vec![Color::Blue]
+    );
+    assert!(view.types.is_creature());
+}
+
+/// Thirst for Discovery draws three, then discards a basic land or two cards.
+#[test]
+fn thirst_for_discovery_discards_a_basic_land_or_two_cards() {
+    for (top, discard_land, kept) in [
+        (["Island", "Gray Ogre", "Hill Giant"], true, 2),
+        (["Island", "Gray Ogre", "Hill Giant"], false, 1),
+        (["Gray Ogre", "Hill Giant", "Gray Ogre"], false, 1),
+    ] {
+        let mut s = five_color_setup(&["Thirst for Discovery", "Gray Ogre", "Hill Giant"]);
+        let drawn = pin_top(&mut s, &top);
+        cast_paid(&mut s, "Thirst for Discovery");
+        resolve_top(&mut s);
+        if top[0] == "Island" {
+            if discard_land {
+                choose(&mut s, |action| !matches!(action, Action::Decline { .. }));
+            } else {
+                choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+            }
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), kept, "{top:?} {discard_land}");
+        if discard_land {
+            assert_eq!(zone_of(&s, now(&s, drawn[0])), Some(ZoneType::Graveyard));
+        }
+    }
+}
+
+/// Bleed Dry's -13/-13 puts even an indestructible creature into exile
+/// instead of its owner's graveyard.
+#[test]
+fn bleed_dry_exiles_the_creature_it_kills() {
+    let mut s = five_color_setup(&["Bleed Dry", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+    );
+    cast_paid(&mut s, "Bleed Dry");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+}
+
+/// Persistent Specimen returns from the graveyard tapped.
+#[test]
+fn persistent_specimen_returns_tapped() {
+    let mut s = five_color_setup(&["Persistent Specimen"]);
+    let specimen = plant_in_graveyard(&mut s, 0, "Persistent Specimen");
+    activate_card(&mut s, specimen, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let permanent = permanent_of(&s, now(&s, specimen)).expect("on the battlefield");
+    assert!(observed(&s, permanent).tapped);
+}
+
+/// Honored Heirloom exiles a card from any graveyard; Lantern of the Lost
+/// exiles one as it enters and later empties every graveyard and draws.
+#[test]
+fn graveyard_hate_artifacts_exile_cards() {
+    let mut s = five_color_setup(&["Honored Heirloom", "Lantern of the Lost", "Gray Ogre"]);
+    let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let heirloom = s.force_permanent_on_battlefield(0, "Honored Heirloom");
+    activate(&mut s, heirloom, 1);
+    assert!(s.choose_target(Target::GraveyardCard(theirs)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, theirs)), Some(ZoneType::Exile));
+
+    let first = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let others = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let lantern = play::enter_until_target(&mut s, "Lantern of the Lost");
+    assert!(s.choose_target(Target::GraveyardCard(first)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, first)), Some(ZoneType::Exile));
+
+    let cards = hand(&s, 0).len();
+    let lantern = permanent_of(&s, now(&s, lantern)).unwrap();
+    activate(&mut s, lantern, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for card in [mine, others] {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    }
+    assert!(s.game().state.permanents[lantern].is_none());
+    assert_eq!(hand(&s, 0).len(), cards + 1);
 }

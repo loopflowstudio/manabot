@@ -982,10 +982,12 @@ vow.angelic_quartermaster	dbl vow
 vow.anje_maid_of_dishonor	dbl vow
 vow.apprentice_sharpshooter	dbl vow
 vow.archghoul_of_thraben	dbl inr vow
+vow.arm_the_cathars	dbl vow
 vow.ascendant_packleader	dbl vow
 vow.avabruck_caretaker	dbl vow
 vow.ballista_watcher	dbl vow
 vow.belligerent_guest	dbl vow
+vow.bleed_dry	dbl vow
 vow.blood_fountain	dbl vow
 vow.blood_hypnotist	dbl vow
 vow.blood_petal_celebrant	dbl inr vow
@@ -1005,11 +1007,13 @@ vow.circle_of_confinement	dbl vow
 vow.cloaked_cadet	dbl vow
 vow.cobbled_lancer	dbl inr vow
 vow.concealing_curtains	dbl vow
+vow.courier_bat	dbl vow
 vow.desperate_farmer	dbl inr vow
 vow.diregraf_scavenger	dbl vow
 vow.diver_skaab	dbl vow
 vow.dominating_vampire	dbl vow
 vow.dormant_grove	dbl vow
+vow.dreadlight_monstrosity	dbl vow
 vow.dying_to_serve	dbl vow
 vow.edgar_charmed_groom	dbl vow
 vow.falkenrath_celebrants	dbl vow
@@ -1029,6 +1033,7 @@ vow.hamlet_vanguard	dbl vow
 vow.headless_rider	dbl vow
 vow.henrika_domnathi	dbl vow
 vow.hiveheart_shaman	dbl vow
+vow.honored_heirloom	dbl vow
 vow.hookhand_mariner	dbl vow
 vow.hopeful_initiate	dbl inr vow
 vow.howling_moon	dbl vow
@@ -1042,6 +1047,7 @@ vow.kessig_wolfrider	dbl vow
 vow.lacerate_flesh	dbl vow
 vow.laid_to_rest	dbl vow
 vow.lambholt_raconteur	dbl vow
+vow.lantern_of_the_lost	dbl vow
 vow.lightning_wolf	dbl vow
 vow.magma_pummeler	dbl vow
 vow.markov_purifier	dbl vow
@@ -1061,6 +1067,8 @@ vow.packsong_pup	dbl j22 vow
 vow.panicked_bystander	dbl vow
 vow.parish_blade_trainee	dbl vow
 vow.patchwork_crawler	dbl vow
+vow.persistent_specimen	dbl vow
+vow.piercing_light	dbl vow
 vow.pointed_discussion	dbl vow
 vow.ragged_recluse	dbl vow
 vow.repository_skaab	dbl vow
@@ -1069,11 +1077,14 @@ vow.rot_tide_gargantua	dbl vow
 vow.runebound_wolf	dbl inr vow
 vow.runo_stromkirk	dbl vow
 vow.rural_recruit	dbl vow
+vow.sanctify	dbl vow
 vow.sanguine_statuette	dbl vow
 vow.savior_of_ollenbock	dbl vow
 vow.sawblade_slinger	dbl vow
+vow.scattered_thoughts	dbl vow
 vow.screaming_swarm	dbl vow
 vow.selhoff_entomber	dbl vow
+vow.serpentine_ambush	dbl vow
 vow.sigardas_summons	dbl vow
 vow.sigardian_paladin	dbl vow
 vow.skulking_killer	dbl vow
@@ -1083,6 +1094,7 @@ vow.snarling_wolf	dbl mid vow
 vow.sporeback_wolf	dbl j22 vow
 vow.stitched_assistant	dbl vow
 vow.syphon_essence	dbl vow
+vow.thirst_for_discovery	dbl vow
 vow.torens_fist_of_the_angels	dbl inr vow
 vow.ulvenwald_oddity	dbl vow
 vow.undead_butler	dbl vow

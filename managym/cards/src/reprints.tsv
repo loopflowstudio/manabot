@@ -729,10 +729,12 @@ vow.angelic_quartermaster	dbl
 vow.anje_maid_of_dishonor	dbl pvow
 vow.apprentice_sharpshooter	dbl
 vow.archghoul_of_thraben	dbl inr
+vow.arm_the_cathars	dbl
 vow.ascendant_packleader	dbl prm pvow
 vow.avabruck_caretaker	dbl prm pvow sld
 vow.ballista_watcher	dbl
 vow.belligerent_guest	dbl j25
+vow.bleed_dry	dbl j25
 vow.blood_fountain	dbl j25 plst
 vow.blood_hypnotist	dbl j25
 vow.blood_petal_celebrant	dbl inr j25
@@ -752,11 +754,13 @@ vow.circle_of_confinement	dbl
 vow.cloaked_cadet	dbl
 vow.cobbled_lancer	dbl inr
 vow.concealing_curtains	dbl prm pvow
+vow.courier_bat	dbl
 vow.desperate_farmer	dbl inr
 vow.diregraf_scavenger	dbl j25
 vow.diver_skaab	dbl
 vow.dominating_vampire	dbl pvow
 vow.dormant_grove	dbl
+vow.dreadlight_monstrosity	dbl
 vow.dying_to_serve	dbl prm pvow
 vow.edgar_charmed_groom	dbl pvow
 vow.falkenrath_celebrants	dbl j25 plst
@@ -776,6 +780,7 @@ vow.hamlet_vanguard	dbl prm pvow
 vow.headless_rider	dbl fdc prm pvow sld
 vow.henrika_domnathi	dbl pvow
 vow.hiveheart_shaman	dbl prm pvow
+vow.honored_heirloom	dbl
 vow.hookhand_mariner	dbl
 vow.hopeful_initiate	dbl inr prm pvow
 vow.howling_moon	dbl prm pvow
@@ -789,6 +794,7 @@ vow.kessig_wolfrider	dbl prm pvow
 vow.lacerate_flesh	dbl
 vow.laid_to_rest	dbl plst
 vow.lambholt_raconteur	dbl
+vow.lantern_of_the_lost	dbl
 vow.lightning_wolf	dbl
 vow.magma_pummeler	dbl
 vow.markov_purifier	dbl
@@ -808,6 +814,8 @@ vow.packsong_pup	dbl j22
 vow.panicked_bystander	dbl
 vow.parish_blade_trainee	dbl
 vow.patchwork_crawler	dbl prm pvow
+vow.persistent_specimen	dbl j25
+vow.piercing_light	dbl
 vow.pointed_discussion	dbl
 vow.ragged_recluse	dbl
 vow.repository_skaab	dbl
@@ -816,11 +824,14 @@ vow.rot_tide_gargantua	dbl
 vow.runebound_wolf	dbl inr
 vow.runo_stromkirk	dbl pvow
 vow.rural_recruit	dbl
+vow.sanctify	dbl
 vow.sanguine_statuette	dbl
 vow.savior_of_ollenbock	dbl prm pvow
 vow.sawblade_slinger	dbl
+vow.scattered_thoughts	dbl
 vow.screaming_swarm	dbl j25
 vow.selhoff_entomber	dbl
+vow.serpentine_ambush	dbl j25 plst
 vow.sigardas_summons	dbl prm pvow
 vow.sigardian_paladin	dbl
 vow.skulking_killer	dbl
@@ -830,6 +841,7 @@ vow.snarling_wolf	dbl mid
 vow.sporeback_wolf	dbl j22
 vow.stitched_assistant	dbl
 vow.syphon_essence	dbl
+vow.thirst_for_discovery	dbl
 vow.torens_fist_of_the_angels	dbl inr pvow
 vow.ulvenwald_oddity	dbl prm pvow
 vow.undead_butler	dbl fdc j25 pio

@@ -21805,5 +21805,151 @@
     "power": null,
     "toughness": null,
     "type_line": "Instant"
+  },
+  "Arm the Cathars": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}{W}",
+    "name": "Arm the Cathars",
+    "oracle_text": "Until end of turn, target creature gets +3/+3, up to one other target creature gets +2/+2, and up to one other target creature gets +1/+1. Those creatures gain vigilance until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Piercing Light": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Scry"
+    ],
+    "mana_cost": "{W}",
+    "name": "Piercing Light",
+    "oracle_text": "Piercing Light deals 2 damage to target attacking or blocking creature. Scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Sanctify": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Sanctify",
+    "oracle_text": "Destroy target artifact or enchantment. You gain 3 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Dreadlight Monstrosity": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Ward"
+    ],
+    "mana_cost": "{4}{U}{U}",
+    "name": "Dreadlight Monstrosity",
+    "oracle_text": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\n{3}{U}{U}: This creature can't be blocked this turn. Activate only if you own a card in exile.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Creature — Crab Horror"
+  },
+  "Scattered Thoughts": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{U}",
+    "name": "Scattered Thoughts",
+    "oracle_text": "Look at the top four cards of your library. Put two of those cards into your hand and the rest into your graveyard.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Serpentine Ambush": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Serpentine Ambush",
+    "oracle_text": "Until end of turn, target creature becomes a blue Serpent with base power and toughness 5/5.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Thirst for Discovery": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Thirst for Discovery",
+    "oracle_text": "Draw three cards. Then discard two cards unless you discard a basic land card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Bleed Dry": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}{B}",
+    "name": "Bleed Dry",
+    "oracle_text": "Target creature gets -13/-13 until end of turn. If that creature would die this turn, exile it instead.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Courier Bat": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Courier Bat",
+    "oracle_text": "Flying\nWhen this creature enters, if you gained life this turn, return up to one target creature card from your graveyard to your hand.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Bat"
+  },
+  "Persistent Specimen": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}",
+    "name": "Persistent Specimen",
+    "oracle_text": "{2}{B}: Return this card from your graveyard to the battlefield tapped.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Skeleton"
+  },
+  "Honored Heirloom": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{3}",
+    "name": "Honored Heirloom",
+    "oracle_text": "{T}: Add one mana of any color.\n{2}, {T}: Exile target card from a graveyard.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Lantern of the Lost": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{1}",
+    "name": "Lantern of the Lost",
+    "oracle_text": "When this artifact enters, exile target card from a graveyard.\n{1}, {T}, Exile this artifact: Exile all cards from all graveyards, then draw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
   }
 }
