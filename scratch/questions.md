@@ -115,3 +115,10 @@
   small Task.
 - **Q2 (taken: a)** MTG-622 owns the merge; MTG-543's plan already records it
   done in Pass 12a.
+
+## Sync onto MTG-543 at `46994a5e3`
+
+- Kept MTG-622's Pass 7 plan and its matching concept-review source and
+  page. The incoming changes were scratch files only. MTG-543's Pass 13
+  and FRA choice review remain at `46994a5e3:scratch/plan.md` and
+  `46994a5e3:scratch/concept-review.page.html`.
