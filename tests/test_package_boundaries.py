@@ -271,6 +271,8 @@ def test_evaluation_child_modules_import_without_array_framework() -> None:
         heavy = sorted(m for m in ("torch", "mlx", "etude.train") if m in sys.modules)
         assert not heavy, heavy
         import manabot.eval.agents
+        import manabot.eval.credit_assignment_probe
+        import manabot.eval.timing_drift
         import manabot.eval.vector
         import manabot.eval.workers
         heavy = sorted(

@@ -301,10 +301,13 @@ uv run python scripts/credit_assignment_probe.py filter-replay \
 
 `filter-replay` reports each trace's `advantage_std` and its ratio against
 `decision-0.50` (the empirical `advantage_scale` that matches gradient scale),
-empirical round size, `bootstrapped_tail_fraction`, and retention sliced by
-action type, terminal distance (`terminal`, `1-4`, `5+`, `censored`), position
-within round, and cast timing across four filter variants (global, decoupled
-`decision-0.50` selection, action-type stratified, and within-round stratified).
+observed round size (each round weighted equally and each row weighted equally),
+`bootstrapped_tail_fraction`, and retention sliced by action type, terminal
+distance (`terminal`, `1-4`, `5+`, `censored`), position within the round, and
+cast timing across four filter variants (global, decoupled
+`decision-0.50` selection, action-type stratified, and stratified by position
+within a round). Each filter keeps ties at the 75th percentile and applies
+the training floor of 0.01. Rounds at a batch boundary can be partial.
 
 ```sh
 # 2. Measure paired cast-vs-pass Q and unbiased per-clock bias/variance/MSE
@@ -329,8 +332,11 @@ library-shuffle seeds, and reports paired `Q(cast) - Q(pass)` alongside finite-K
 unbiased squared bias, variance, and MSE across `decision` (`0.50`/`0.85`),
 `own-turn` (`0.00`/`0.10`/`0.30`/`0.50`), `phase-segment` (`0.50`/`0.70`),
 `game-turn` (`0.50`/`0.70`), and `non-pass` (`0.50`). Truncated or
-capacity-failed continuations are excluded; roots with fewer than 2 valid
-replicates per branch are omitted from variance/MSE and counted as skipped.
+capacity-failed continuations remove the entire cast/pass pair. Each root
+contributes equally to a phase summary. The paired standard error uses
+differences across roots. The JSON includes results by phase and forced
+action, along with the number of complete pairs and skipped roots. Roots
+with fewer than two complete pairs do not contribute to variance or MSE.
 
 ## 3. Filter
 
