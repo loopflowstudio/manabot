@@ -638,9 +638,7 @@ F1 player Auras lead the enchanted player's support row with an "enchanting <pla
 ### Slice 11 — Ship-review fixes — DONE (`00e4abb94`, `e476885f6`)
 `AttachOnEntry` candidates are `Target`s, so an enchant-player Aura entering unattached offers legal players (CR 303.4f; test `radiant_restraints_returned_without_an_attachment_chooses_a_player`). `PermanentRestriction::CantAttackAlone` badge. Narrow cards show an arrow toward the enchanted player's plate (Playwright `card-badges.spec.ts`). Card review at `15dd1d9a2` (`scratch/concept-review.html`) confirmed ship-review items 1, 3 and 4.
 
-### Slice 12 — Protection token leaf owns its kind (F1) — NEXT, then deliver
-The card review's one Fix here: `observation_encoder.rs:1229` re-matches `SourceQuality::Subtype(_)` to choose `TokenKind::Text`, while `SourceQuality::token_name` (`managym/state/src/card.rs:1532`, added in `ee87ce576`) owns the leaf. Have the state type return the leaf with its kind (for example `token_leaf() -> QualityLeaf::{Variant(String), Text(String)}`, or the name plus a text flag), map it to `TokenKind` in one line in the encoder, and remove the encoder's match. Token values must stay byte-identical: no pinned-pilot record, no token rename.
-Checks: `cargo check -p managym-cards`; observability root (protection-subtype case, unchanged fact values); vow `katilda` directed tests; rebuild the dev extension and run `tests/model/test_pinned_pilot.py`. Per ship-review direction item 9, deliver after this pass with no second ship-review stop.
+### Slice 12 — Protection token leaf owns its kind (F1) — done `0e09690c6`: `SourceQuality::token_leaf() -> QualityLeaf::{Variant, Text}`, `From<&QualityLeaf> for TokenKind`; encoder match removed. `cargo check -p managym-cards` and `-p managym --features python`, observability root + vow katilda (102 passed, 1.2s), dev-extension `tests/model/test_pinned_pilot.py` (1 passed, 2.4s). All planned passes built; deliver next (ship-review direction item 9).
 
 ## Review targets
 
