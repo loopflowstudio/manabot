@@ -13,7 +13,7 @@ use managym_state::{
         Restriction, SourceQuality, StaticAbility, StaticKeywordGrant, StaticRestriction,
         StaticScope,
     },
-    effect::{CopyException, Modification},
+    effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, ManaCost},
     payment::How,
     permanent::CounterKind,
@@ -72,6 +72,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         katilda_dawnhart_martyr(),
         brine_comber(),
         stormchaser_drake(),
+        gutter_skulker(),
+        militia_rallier(),
+        dreamshackle_geist(),
+        fleeting_spirit(),
     ]
 }
 
@@ -2386,6 +2390,152 @@ fn soulcipher_board() -> CardDefinition {
                 "Flying\nThis creature can block only creatures with flying.\n{3}{U}: Draw two cards, then discard a card.",
             )
         })),
+        ..Default::default()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Attacking alone, untap-step freezes and graveyard-exile costs
+// ---------------------------------------------------------------------------
+
+/// "This creature can't be blocked as long as it's attacking alone"
+/// (CR 506.5): asked of the creature that has the ability.
+fn unblockable_attacking_alone() -> StaticAbility {
+    StaticAbility::CantBeBlockedIf(Condition::SourceAttackingAlone)
+}
+
+fn gutter_skulker() -> CardDefinition {
+    CardDefinition {
+        key: "vow.gutter_skulker",
+        scryfall_id: "ceb84515-7b8f-444d-b6a9-61231621f9b7",
+        printed: disturb_spirit(
+            "Gutter Skulker",
+            "{3}{U}",
+            &["Spirit"],
+            (3, 3),
+            "{3}{U}",
+            PrintedCharacteristics {
+                statics: vec![unblockable_attacking_alone()],
+                text_box: "This creature can't be blocked as long as it's attacking alone.".into(),
+                ..Default::default()
+            },
+        ),
+        back_face: Some(Box::new(disturbed_aura(
+            "Gutter Shortcut",
+            &[Color::Blue],
+            TargetSpec::Creature,
+            enchanted(vec![Modification::GrantStatic(Box::new(
+                unblockable_attacking_alone(),
+            ))]),
+            vec![],
+            "Enchanted creature can't be blocked as long as it's attacking alone.",
+        ))),
+        ..Default::default()
+    }
+}
+
+fn militia_rallier() -> CardDefinition {
+    let text_box =
+        "This creature can't attack alone.\nWhenever this creature attacks, untap target creature.";
+    CardDefinition {
+        key: "vow.militia_rallier",
+        scryfall_id: "51b3ff40-3185-4369-985e-17613bb6ad22",
+        printed: PrintedCharacteristics {
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                kind: Restriction::CantAttackAlone,
+                scope: StaticScope::This,
+                unless: None,
+            })],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::Creature),
+                    effects: vec![Effect::untap(ObjectSelector::Target(TargetSpec::Creature))],
+                }],
+            }],
+            ..creature(
+                "Militia Rallier",
+                "{2}{W}",
+                &["Human", "Soldier"],
+                3,
+                3,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn dreamshackle_geist() -> CardDefinition {
+    let text_box = "Flying\nAt the beginning of combat on your turn, choose up to one —\n• Tap target creature.\n• Target creature doesn't untap during its controller's next untap step.";
+    CardDefinition {
+        key: "vow.dreamshackle_geist",
+        scryfall_id: "1b81d90b-708a-48c9-a478-e3b0a3d7e982",
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                effects: vec![Effect::TriggerModes {
+                    min: 0,
+                    up_to: Some(1.into()),
+                    unchosen: false,
+                    modes: vec![
+                        vec![Effect::tap(ObjectSelector::Target(TargetSpec::Creature))],
+                        vec![Effect::ApplyContinuous {
+                            affected: ObjectSelector::Target(TargetSpec::Creature),
+                            modification: Modification::DoesntUntap,
+                            duration: EffectDuration::UntilControllersNextUntap,
+                        }],
+                    ],
+                }],
+            }],
+            ..creature(
+                "Dreamshackle Geist",
+                "{1}{U}{U}",
+                &["Spirit"],
+                3,
+                1,
+                text_box,
+            )
+        },
+        ..Default::default()
+    }
+}
+
+fn fleeting_spirit() -> CardDefinition {
+    let text_box = "{W}, Exile three cards from your graveyard: This creature gains first strike until end of turn.\nDiscard a card: Exile this creature. Return it to the battlefield under its owner's control at the beginning of the next end step.";
+    CardDefinition {
+        key: "vow.fleeting_spirit",
+        scryfall_id: "db9d80f7-9742-4437-a9f4-6717a678f935",
+        printed: PrintedCharacteristics {
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::ExileFromGraveyard {
+                        predicate: CardPredicate::default(),
+                        count: 3,
+                    }],
+                    ..gains_until_end_of_turn("{W}", Keyword::FirstStrike)
+                },
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::Discard],
+                    effects: vec![
+                        Effect::exile(ObjectSelector::This),
+                        Effect::at_next_end_step(
+                            ObjectSelector::Moved,
+                            vec![Effect::return_to_owner(
+                                ObjectSelector::Remembered,
+                                false,
+                                None,
+                            )],
+                        ),
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..creature("Fleeting Spirit", "{1}{W}", &["Spirit"], 3, 1, text_box)
+        },
         ..Default::default()
     }
 }

@@ -636,6 +636,10 @@ pub enum Condition {
     /// Source question: the ability's source permanent is tapped ("if Katara
     /// is tapped").
     SourceTapped,
+    /// Source question: the source creature is attacking and no other
+    /// creature is (CR 506.5), read from live combat so a partner removed
+    /// from combat leaves it attacking alone.
+    SourceAttackingAlone,
     SourceUnprepared,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
@@ -875,6 +879,7 @@ impl Condition {
             | Condition::SourceCountersAtLeast { .. }
             | Condition::SourceUnprepared
             | Condition::SourceTapped
+            | Condition::SourceAttackingAlone
             | Condition::SourceSaddled
             | Condition::SourceMatches(_)
             | Condition::AttachedMatches(_)
@@ -917,6 +922,7 @@ impl Condition {
             | Condition::SourceCountersAtLeast { .. }
             | Condition::SourceUnprepared
             | Condition::SourceTapped
+            | Condition::SourceAttackingAlone
             | Condition::SourceSaddled
             | Condition::SourceMatches(_)
             | Condition::AttachedMatches(_)

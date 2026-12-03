@@ -414,6 +414,29 @@ impl Game {
         }
     }
 
+    /// `active`'s untap step has finished untapping: "during its
+    /// controller's next untap step" records on permanents `active` now
+    /// controls end, whether or not the permanent was tapped (CR 611.2a).
+    pub(crate) fn end_next_untap_effects(&mut self, active: PlayerId) {
+        if !self
+            .state
+            .effects
+            .iter()
+            .any(|effect| effect.duration == EffectDuration::UntilControllersNextUntap)
+        {
+            return;
+        }
+        let controlled: Vec<ObjectId> = self
+            .battlefield_permanents(active)
+            .into_iter()
+            .filter_map(|id| self.permanent_object(id))
+            .collect();
+        self.end_effects(|effect| {
+            effect.duration == EffectDuration::UntilControllersNextUntap
+                && matches!(effect.affected, Affected::Object(object) if controlled.contains(&object))
+        });
+    }
+
     /// CR 514.2: "until end of turn" effects end in the cleanup step.
     pub(crate) fn end_turn_effects(&mut self) {
         if self.end_effects(|effect| effect.duration == EffectDuration::EndOfTurn) {

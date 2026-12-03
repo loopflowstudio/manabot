@@ -537,6 +537,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::WhileYouControlSource => 3.0,
         EffectDuration::UntilYourNextTurn => 4.0,
         EffectDuration::UntilSourceCastFromExile => 5.0,
+        EffectDuration::UntilControllersNextUntap => 6.0,
     }
 }
 
@@ -1745,6 +1746,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::AttachedMatches(_) => "Condition::AttachedMatches",
         Condition::SourceUnprepared => "Condition::SourceUnprepared",
         Condition::SourceTapped => "Condition::SourceTapped",
+        Condition::SourceAttackingAlone => "Condition::SourceAttackingAlone",
         Condition::SourceSaddled => "Condition::SourceSaddled",
         Condition::TargetCardExiled(_) => "Condition::TargetCardExiled",
         Condition::TriggeringHadCounters => "Condition::TriggeringHadCounters",
@@ -1833,6 +1835,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::SourceUnprepared,
         Condition::SourceTapped,
+        Condition::SourceAttackingAlone,
         Condition::SourceSaddled,
         Condition::SourceMatches(CardPredicate::subtype("Scout")),
         Condition::AttachedMatches(CardPredicate::creature()),
@@ -3003,6 +3006,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         EffectDuration::Indefinite,
         EffectDuration::UntilYourNextTurn,
         EffectDuration::UntilSourceCastFromExile,
+        EffectDuration::UntilControllersNextUntap,
     ] {
         let effect = Effect::ApplyContinuous {
             affected: ObjectSelector::This,

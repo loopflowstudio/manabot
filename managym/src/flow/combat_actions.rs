@@ -17,6 +17,14 @@ use crate::{
     },
 };
 
+/// What one creature may answer in the sequential attack declaration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AttackObligation {
+    Free,
+    MustAttack,
+    CantAttack,
+}
+
 impl Game {
     pub(crate) fn cant_attack_or_block(
         &self,
@@ -147,8 +155,14 @@ impl Game {
         view: &Characteristics,
         controller: PlayerId,
     ) -> bool {
-        self.cant_be_blocked(id) || view.static_abilities.iter().any(|ability| matches!(ability,
-            StaticAbility::CantBeBlockedIf(condition) if self.check_static_condition(condition, controller)))
+        // "As long as it's attacking alone" asks about the creature itself.
+        let source = self.permanent_object(id);
+        self.cant_be_blocked(id)
+            || view.static_abilities.iter().any(|ability| {
+                matches!(ability,
+            StaticAbility::CantBeBlockedIf(condition)
+                if self.condition_holds(condition, controller, None, source, None))
+            })
     }
 
     /// Defenders a creature can attack in a two-player game (CR 508.1b, 508.4).
@@ -198,15 +212,62 @@ impl Game {
         }
     }
 
+    /// What the declaration in progress lets `attacker` do, given the
+    /// creatures already declared this step and those still to answer
+    /// (CR 508.1c-d). Each prefix the offers allow extends to a legal
+    /// declaration that obeys every requirement it still can.
+    ///
+    /// A creature that can't attack alone needs a partner declared in this
+    /// step (CR 506.5): it can't attack when none is declared and none is
+    /// left to answer, and the last creature left to answer must join one
+    /// declared alone. A creature that attacks each combat and can't attack
+    /// alone obeys its requirement only with a partner, so the last other
+    /// creature left must attack for it (CR 508.1d).
+    pub(crate) fn attack_obligation(&self, attacker: PermanentId) -> AttackObligation {
+        let attacks_each_combat = self.must_attack(attacker);
+        let free = if attacks_each_combat {
+            AttackObligation::MustAttack
+        } else {
+            AttackObligation::Free
+        };
+        if !self.board_has_restriction(Restriction::CantAttackAlone) {
+            return free;
+        }
+        let Some(combat) = self.state.combat.as_deref() else {
+            return free;
+        };
+        let declared = &combat.attack_targets[combat.already_attacking..];
+        let remaining = &combat.attackers_to_declare;
+        let cant_attack_alone = |id| self.has_restriction(id, Restriction::CantAttackAlone);
+        if declared.is_empty() && remaining.is_empty() && cant_attack_alone(attacker) {
+            return AttackObligation::CantAttack;
+        }
+        if attacks_each_combat {
+            return free;
+        }
+        let completes_declared = remaining.is_empty()
+            && matches!(declared, [(partner, _)] if cant_attack_alone(*partner));
+        let completes_requirement = declared.is_empty()
+            && matches!(remaining.as_slice(), [partner]
+                if cant_attack_alone(*partner) && self.must_attack(*partner));
+        if completes_declared || completes_requirement {
+            AttackObligation::MustAttack
+        } else {
+            AttackObligation::Free
+        }
+    }
+
     pub(crate) fn declare_attacker(
         &mut self,
         permanent_id: PermanentId,
         attack: Option<AttackTarget>,
     ) -> Result<(), AgentError> {
+        let obligation = self.attack_obligation(permanent_id);
         let Some(target) = attack else {
-            if self.permanent_can_attack(permanent_id) && self.must_attack(permanent_id) {
+            if self.permanent_can_attack(permanent_id) && obligation == AttackObligation::MustAttack
+            {
                 return Err(AgentError(
-                    "creature attacks each combat if able".to_string(),
+                    "creature must attack to obey the attack requirements".to_string(),
                 ));
             }
             if let Some(combat) = self.state.combat.as_mut() {
@@ -221,6 +282,9 @@ impl Game {
             }
             if !self.permanent_can_attack(permanent_id) {
                 return Err(AgentError("permanent cannot attack".to_string()));
+            }
+            if obligation == AttackObligation::CantAttack {
+                return Err(AgentError("creature can't attack alone".to_string()));
             }
             self.characteristics(permanent_id)
                 .keywords
@@ -324,7 +388,7 @@ impl Game {
     /// Whether a creature recorded in combat still takes part: one that
     /// left the battlefield or phased out is removed from combat, and an
     /// attacker it blocked stays blocked (CR 506.4).
-    fn still_in_combat(&self, permanent_id: PermanentId) -> bool {
+    pub(crate) fn still_in_combat(&self, permanent_id: PermanentId) -> bool {
         self.state.permanents[permanent_id].is_some() && !self.is_phased_out(permanent_id)
     }
 

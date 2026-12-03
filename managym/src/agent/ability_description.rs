@@ -913,6 +913,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         }
         Condition::SourceUnprepared => "this is unprepared".into(),
         Condition::SourceTapped => "this is tapped".into(),
+        Condition::SourceAttackingAlone => "it's attacking alone".into(),
         Condition::SourceSaddled => "this is saddled".into(),
         Condition::TriggeringHadCounters => "it had counters on it".into(),
         Condition::TriggeringMatches(predicate) => {
@@ -2545,6 +2546,8 @@ pub(super) fn continuous_description(
     )
 }
 
+const UNTIL_NEXT_UNTAP: &str = " through its controller's next untap step";
+
 fn duration_text(duration: EffectDuration) -> &'static str {
     match duration {
         EffectDuration::EndOfTurn => " until end of turn",
@@ -2552,6 +2555,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::WhileYouControlSource => " for as long as you control this",
         EffectDuration::UntilYourNextTurn => " until your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
+        EffectDuration::UntilControllersNextUntap => UNTIL_NEXT_UNTAP,
     }
 }
 
@@ -2674,6 +2678,9 @@ fn continuous_description_in(
         Modification::CantBeBlocked => format!("{subject} can't be blocked{until}"),
         Modification::CantBlock => format!("{subject} can't block{until}"),
         Modification::Saddled => format!("{subject} becomes saddled{until}"),
+        Modification::DoesntUntap if until == UNTIL_NEXT_UNTAP => {
+            format!("{subject} doesn't untap during its controller's next untap step")
+        }
         Modification::DoesntUntap => {
             format!("{subject} doesn't untap during its controller's untap step{until}")
         }

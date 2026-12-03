@@ -5,7 +5,7 @@ use crate::support::{
     game::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, force_lands,
         force_new_card_in_hand, inject_ability, move_card, move_from_library, pin_top,
-        plant_in_graveyard, player_effect, until_end_of_turn, Scenario,
+        plant_in_graveyard, player_effect, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
         can_activate, card_of, counters, counters_of, current_object, hand, keywords, now,
@@ -2255,4 +2255,293 @@ fn stormchaser_drake_draws_for_its_controllers_spells_only() {
     assert!(s.choose_target(Target::Permanent(drake)));
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+// Attacking alone, untap-step freezes and graveyard-exile costs -------------
+
+/// The creatures declared as attackers this combat.
+fn declared_attackers(s: &Scenario) -> Vec<PermanentId> {
+    let mut attackers: Vec<_> = s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .map(|combat| {
+            combat
+                .attackers()
+                .filter(|&id| s.game().state.permanents[id].is_some())
+                .collect()
+        })
+        .unwrap_or_default();
+    attackers.sort();
+    attackers
+}
+
+/// Declare attacks wanting exactly `wanted`, then report who attacked.
+fn attack_wanting(s: &mut Scenario, wanted: &[PermanentId]) -> Vec<PermanentId> {
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    walk_attack_declaration(s, wanted);
+    declared_attackers(s)
+}
+
+/// Militia Rallier can't attack alone (CR 508.1c, 506.5): alone it is
+/// never asked, and with a partner every declaration either sends both or
+/// neither of a lone Rallier and its last possible partner.
+#[test]
+fn militia_rallier_never_attacks_alone() {
+    let mut s = five_color_setup(&["Militia Rallier", "Gray Ogre"]);
+    let rallier = s.force_permanent_on_battlefield(0, "Militia Rallier");
+    clear_summoning_sickness(&mut s, rallier);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let asked = walk_attack_declaration(&mut s, &[rallier]);
+    assert!(
+        asked.iter().all(|(_, offered)| !offered.contains(&true)),
+        "{asked:?}"
+    );
+    assert!(declared_attackers(&s).is_empty());
+
+    for partner_name in ["Gray Ogre", "Militia Rallier"] {
+        for wanted in [vec![0], vec![1], vec![0, 1], vec![]] {
+            let mut s = five_color_setup(&["Militia Rallier", "Gray Ogre"]);
+            let rallier = s.force_permanent_on_battlefield(0, "Militia Rallier");
+            let partner = s.force_permanent_on_battlefield(0, partner_name);
+            clear_summoning_sickness(&mut s, rallier);
+            clear_summoning_sickness(&mut s, partner);
+            let pair = [rallier, partner];
+            let wanted: Vec<_> = wanted.iter().map(|&i| pair[i]).collect();
+            let attacked = attack_wanting(&mut s, &wanted);
+            assert_ne!(attacked, vec![rallier], "{partner_name} {wanted:?}");
+            if partner_name == "Militia Rallier" {
+                assert!(attacked.len() != 1, "{wanted:?}");
+            }
+            if wanted.len() == 2 {
+                assert_eq!(attacked.len(), 2, "{partner_name}");
+            }
+        }
+    }
+}
+
+/// Whenever Militia Rallier attacks, it untaps a creature, which may be the
+/// partner its attack just tapped.
+#[test]
+fn militia_rallier_untaps_its_attacking_partner() {
+    let mut s = five_color_setup(&["Militia Rallier", "Gray Ogre"]);
+    let rallier = s.force_permanent_on_battlefield(0, "Militia Rallier");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, rallier);
+    clear_summoning_sickness(&mut s, ogre);
+    assert_eq!(attack_wanting(&mut s, &[rallier, ogre]).len(), 2);
+    assert!(permanent(&s, ogre).tapped);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!permanent(&s, ogre).tapped);
+    assert!(permanent(&s, rallier).tapped);
+}
+
+/// The blockers offered `attacker` in the defending player's declaration.
+fn can_be_blocked(s: &mut Scenario, attacker: PermanentId) -> bool {
+    walk_block_declaration(s)
+        .into_iter()
+        .any(|(_, attackers)| attackers.contains(&attacker))
+}
+
+/// Gutter Skulker can't be blocked while it attacks alone, can be with a
+/// partner, and is attacking alone again once that partner leaves combat
+/// before blockers (CR 506.5).
+#[test]
+fn gutter_skulker_is_unblockable_only_while_attacking_alone() {
+    for partner in [None, Some(false), Some(true)] {
+        let mut s = five_color_setup(&["Gutter Skulker", "Gray Ogre"]);
+        let skulker = s.force_permanent_on_battlefield(0, "Gutter Skulker");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, skulker);
+        clear_summoning_sickness(&mut s, ogre);
+        let attackers = if partner.is_some() {
+            vec![skulker, ogre]
+        } else {
+            vec![skulker]
+        };
+        assert_eq!(attack_wanting(&mut s, &attackers).len(), attackers.len());
+        if partner == Some(true) {
+            let object = s.game().permanent_object(ogre).unwrap();
+            move_card(&mut s, object, ZoneType::Hand);
+            pass_and_settle(&mut s);
+            assert_eq!(declared_attackers(&s), vec![skulker]);
+        }
+        assert_eq!(
+            can_be_blocked(&mut s, skulker),
+            partner == Some(false),
+            "{partner:?}"
+        );
+    }
+}
+
+/// Gutter Shortcut gives its host the same evasion.
+#[test]
+fn gutter_shortcut_makes_its_lone_attacking_host_unblockable() {
+    for alone in [true, false] {
+        let mut s = five_color_setup(&["Gutter Skulker", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        disturb_onto(&mut s, "Gutter Skulker", ogre);
+        settle(&mut s);
+        clear_summoning_sickness(&mut s, ogre);
+        clear_summoning_sickness(&mut s, giant);
+        let attackers = if alone { vec![ogre] } else { vec![ogre, giant] };
+        assert_eq!(attack_wanting(&mut s, &attackers).len(), attackers.len());
+        assert_eq!(can_be_blocked(&mut s, ogre), !alone, "{alone}");
+    }
+}
+
+/// Resolve Dreamshackle Geist's beginning-of-combat trigger choosing `mode`
+/// (`None` for no mode) targeting `target`.
+fn dreamshackle(s: &mut Scenario, mode: Option<usize>, target: PermanentId) {
+    s.advance_to_active_step(0, StepKind::Main);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::Modal,
+        "Dreamshackle Geist's trigger asks for a mode".into(),
+    );
+    match mode {
+        Some(mode) => {
+            choose_mode(s, mode);
+            assert!(s.choose_target(Target::Permanent(target)));
+        }
+        None => s.step_action(
+            s.action_space()
+                .actions
+                .iter()
+                .position(|action| !matches!(action, Action::ChooseMode { .. }))
+                .expect("choosing no mode"),
+        ),
+    }
+    settle(s);
+}
+
+fn frozen(s: &Scenario) -> usize {
+    s.game()
+        .state
+        .effects
+        .iter()
+        .filter(|effect| effect.duration == EffectDuration::UntilControllersNextUntap)
+        .count()
+}
+
+/// Dreamshackle Geist chooses up to one mode: none, tap, or keep a creature
+/// tapped through its controller's next untap step (CR 611.2a). A stun
+/// counter stays on a frozen creature, since it never tried to untap
+/// (CR 122.1d).
+#[test]
+fn dreamshackle_geist_taps_or_freezes_through_one_untap_step() {
+    for mode in [None, Some(0)] {
+        let mut s = five_color_setup(&["Dreamshackle Geist", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Dreamshackle Geist");
+        let enemy = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        dreamshackle(&mut s, mode, enemy);
+        assert_eq!(permanent(&s, enemy).tapped, mode.is_some(), "{mode:?}");
+        assert_eq!(frozen(&s), 0);
+    }
+
+    for stun in [0, 1] {
+        let mut s = five_color_setup(&["Dreamshackle Geist", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Dreamshackle Geist");
+        let enemy = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.permanents[enemy]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        set_counters(&mut s, enemy, CounterKind::Stun, stun);
+        dreamshackle(&mut s, Some(1), enemy);
+        assert_eq!(frozen(&s), 1);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(
+            permanent(&s, enemy).tapped,
+            "frozen through the first untap"
+        );
+        assert_eq!(counters_of(&s, enemy, CounterKind::Stun), stun);
+        assert_eq!(frozen(&s), 0, "ends after its controller's untap step");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(permanent(&s, enemy).tapped, stun == 1, "{stun}");
+        assert_eq!(counters_of(&s, enemy, CounterKind::Stun), 0);
+    }
+}
+
+/// An untapped creature's freeze still ends after its controller's untap
+/// step, and a freeze on your own creature waits through the opponent's
+/// untap step for yours.
+#[test]
+fn dreamshackle_freeze_ends_at_the_affected_controllers_untap_step() {
+    let mut s = five_color_setup(&["Dreamshackle Geist", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Dreamshackle Geist");
+    let enemy = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    dreamshackle(&mut s, Some(1), enemy);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(frozen(&s), 0);
+    s.game_mut().state.permanents[enemy]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!permanent(&s, enemy).tapped);
+
+    let mut s = five_color_setup(&["Dreamshackle Geist", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Dreamshackle Geist");
+    let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[own].as_mut().unwrap().tapped = true;
+    dreamshackle(&mut s, Some(1), own);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(
+        frozen(&s),
+        1,
+        "the opponent's untap step is not its controller's"
+    );
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(permanent(&s, own).tapped);
+    assert_eq!(frozen(&s), 0);
+}
+
+/// Fleeting Spirit exiles three graveyard cards for first strike, and
+/// discards a card to blink out until the next end step, returning as a new
+/// object.
+#[test]
+fn fleeting_spirit_exiles_three_for_first_strike_and_blinks_until_end_step() {
+    let mut s = five_color_setup(&["Fleeting Spirit", "Gray Ogre", "Hill Giant"]);
+    let spirit = s.force_permanent_on_battlefield(0, "Fleeting Spirit");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!offers_first_strike(&s, spirit), "two cards are not enough");
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    activate(&mut s, spirit, 0);
+    while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        let card = offered_cards(&s)[0];
+        select_card(&mut s, card);
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Exile, 3);
+    assert!(keywords(&s, spirit).has(Keyword::FirstStrike));
+
+    let card = card_of(&s, spirit);
+    force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    activate(&mut s, spirit, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    let back = permanent_of(&s, card).unwrap();
+    assert!(
+        !keywords(&s, back).has(Keyword::FirstStrike),
+        "a new object"
+    );
+}
+
+fn offers_first_strike(s: &Scenario, spirit: PermanentId) -> bool {
+    s.action_space().actions.iter().any(|action| {
+            matches!(action, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == spirit)
+        })
 }

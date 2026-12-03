@@ -514,6 +514,9 @@ pub enum Restriction {
     CantBlock,
     /// "Blocks each combat if able" (CR 509.1c).
     BlocksEachCombat,
+    /// "Can't attack alone" (CR 508.1c, 506.5): it may be declared only
+    /// alongside another creature declared in the same step.
+    CantAttackAlone,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]

@@ -1335,6 +1335,7 @@ class _Renderer:
             "WhileYouControlSource": "while its source's controller controls it: ",
             "UntilYourNextTurn": "until its controller's next turn: ",
             "UntilSourceCastFromExile": "until its source card is cast from exile: ",
+            "UntilControllersNextUntap": "through its controller's next untap step: ",
         }.get(effect.duration, "")
         source = (
             f" (from {self.definition(effect.source_registry_key)})"
