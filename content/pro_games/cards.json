@@ -1729,5 +1729,181 @@
     "scryfall_uri": "https://scryfall.com/card/dsk/78/unable-to-scream?utm_source=api",
     "type_line": "Enchantment — Aura",
     "cost": "{U}"
+  },
+  "-16": {
+    "name": "Goblin Army",
+    "scryfall_id": "0045408d-4ab9-48bf-84aa-c6d827682090",
+    "scryfall_uri": "https://scryfall.com/card/thob/4/goblin-army?utm_source=api",
+    "type_line": "Token Creature — Goblin Army",
+    "power": 0,
+    "toughness": 0
+  },
+  "-17": {
+    "name": "Anthropological Mission",
+    "scryfall_id": "93b458aa-a928-48ef-b685-1306cc65ad06",
+    "scryfall_uri": "https://scryfall.com/card/trk/46/anthropological-mission?utm_source=api",
+    "type_line": "Enchantment",
+    "cost": "{2}{U}"
+  },
+  "97547": {
+    "name": "Ba Sing Se",
+    "scryfall_id": "bdf3b2be-d0cd-4a3c-a10e-82d32c12d3bd",
+    "scryfall_uri": "https://scryfall.com/card/tla/266/ba-sing-se?utm_source=api",
+    "type_line": "Land"
+  },
+  "103465": {
+    "name": "Bothersome Noisemaker",
+    "scryfall_id": "cb25b11a-6bf5-4a9a-b60f-d4dcac3816d6",
+    "scryfall_uri": "https://scryfall.com/card/hob/89/bothersome-noisemaker?utm_source=api",
+    "type_line": "Creature — Goblin Bard",
+    "cost": "{1}{R}",
+    "power": 2,
+    "toughness": 2
+  },
+  "97452": {
+    "name": "Earthbender Ascension",
+    "scryfall_id": "590a58ab-5e98-4031-8aa6-ce396dc1429f",
+    "scryfall_uri": "https://scryfall.com/card/tla/175/earthbender-ascension?utm_source=api",
+    "type_line": "Enchantment",
+    "cost": "{2}{G}"
+  },
+  "100641": {
+    "name": "Escape Tunnel",
+    "scryfall_id": "5df90940-15ea-418c-8547-6c75d69ec6d3",
+    "scryfall_uri": "https://scryfall.com/card/tmt/184/escape-tunnel?utm_source=api",
+    "type_line": "Land"
+  },
+  "-18": {
+    "name": "Essence Burn",
+    "scryfall_id": "d2e958de-70de-4156-8f9b-b2c0c1ba704a",
+    "scryfall_uri": "https://scryfall.com/card/fra/82/essence-burn?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{R}"
+  },
+  "102716": {
+    "name": "Great Hall of the Biblioplex",
+    "scryfall_id": "42d92674-2664-411c-b9c5-b04da7c845f4",
+    "scryfall_uri": "https://scryfall.com/card/sos/257/great-hall-of-the-biblioplex?utm_source=api",
+    "type_line": "Land"
+  },
+  "91594": {
+    "name": "Long River's Pull",
+    "scryfall_id": "1c81d0fa-81a1-4f9b-a5fd-5a648fd01dea",
+    "scryfall_uri": "https://scryfall.com/card/blb/58/long-rivers-pull?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{U}{U}"
+  },
+  "96774": {
+    "name": "Mightform Harmonizer",
+    "scryfall_id": "f32302f1-b54f-4489-9d0b-9b771e59da06",
+    "scryfall_uri": "https://scryfall.com/card/eoe/200/mightform-harmonizer?utm_source=api",
+    "type_line": "Creature — Insect Druid",
+    "cost": "{2}{G}{G}",
+    "power": 4,
+    "toughness": 4
+  },
+  "98475": {
+    "name": "Sear",
+    "scryfall_id": "aeb4612c-758b-4492-ba03-eb6741b4176e",
+    "scryfall_uri": "https://scryfall.com/card/ecl/154/sear?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{1}{R}"
+  },
+  "-19": {
+    "name": "Engineered Explosives",
+    "scryfall_id": "ef2d8db7-3f86-4d87-97ca-368444dc7f16",
+    "scryfall_uri": "https://scryfall.com/card/trk/264/engineered-explosives?utm_source=api",
+    "type_line": "Artifact",
+    "cost": "{X}"
+  },
+  "96001": {
+    "name": "Fire Magic",
+    "scryfall_id": "415ff6a5-61ef-4b37-ae08-e44476300d4a",
+    "scryfall_uri": "https://scryfall.com/card/fin/136/fire-magic?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{R}"
+  },
+  "102574": {
+    "name": "Flashback",
+    "scryfall_id": "1b832fda-d7c4-4566-884c-2a8b6da15488",
+    "scryfall_uri": "https://scryfall.com/card/sos/115/flashback?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{R}"
+  },
+  "92348": {
+    "name": "Ghost Vacuum",
+    "scryfall_id": "8ac39c01-127f-4471-bc74-11a90c48e306",
+    "scryfall_uri": "https://scryfall.com/card/dsk/248/ghost-vacuum?utm_source=api",
+    "type_line": "Artifact",
+    "cost": "{1}"
+  },
+  "102578": {
+    "name": "Impractical Joke",
+    "scryfall_id": "39a816b4-39b8-421c-b828-68db901d34b7",
+    "scryfall_uri": "https://scryfall.com/card/sos/119/impractical-joke?utm_source=api",
+    "type_line": "Sorcery",
+    "cost": "{R}"
+  },
+  "102698": {
+    "name": "Traumatic Critique",
+    "scryfall_id": "2a812fa7-4599-4e25-97db-20ffc6bc0b26",
+    "scryfall_uri": "https://scryfall.com/card/sos/239/traumatic-critique?utm_source=api",
+    "type_line": "Instant",
+    "cost": "{X}{U}{R}"
+  },
+  "-20": {
+    "name": "Carnivorous Cultivator // Enroot",
+    "scryfall_id": "79dd5c54-5ea5-47b5-8f9b-50ed57a5ea45",
+    "scryfall_uri": "https://scryfall.com/card/fra/100/carnivorous-cultivator-enroot?utm_source=api",
+    "type_line": "Creature — Elf Warlock // Sorcery",
+    "cost": "{1}{G} // {G}",
+    "power": 2,
+    "toughness": 3
+  },
+  "103565": {
+    "name": "Elven Passage",
+    "scryfall_id": "dd1fd2ab-2565-4798-a832-fc849df82f74",
+    "scryfall_uri": "https://scryfall.com/card/hob/181/elven-passage?utm_source=api",
+    "type_line": "Land"
+  },
+  "96051": {
+    "name": "Esper Origins // Summon: Esper Maduin",
+    "scryfall_id": "0f503360-216a-4629-89b2-d32072850aef",
+    "scryfall_uri": "https://scryfall.com/card/fin/185/esper-origins-summon:-esper-maduin?utm_source=api",
+    "type_line": "Sorcery // Enchantment Creature — Saga Elemental"
+  },
+  "96766": {
+    "name": "Icetill Explorer",
+    "scryfall_id": "d9482aab-6ddf-48e1-84fa-b13d5ff81e69",
+    "scryfall_uri": "https://scryfall.com/card/eoe/192/icetill-explorer?utm_source=api",
+    "type_line": "Creature — Insect Scout",
+    "cost": "{2}{G}{G}",
+    "power": 2,
+    "toughness": 4
+  },
+  "93820": {
+    "name": "Mossborn Hydra",
+    "scryfall_id": "7054a0d7-396f-40b4-ab24-db591c3b08f0",
+    "scryfall_uri": "https://scryfall.com/card/fdn/107/mossborn-hydra?utm_source=api",
+    "type_line": "Creature — Elemental Hydra",
+    "cost": "{2}{G}",
+    "power": 0,
+    "toughness": 0
+  },
+  "98513": {
+    "name": "Sapling Nursery",
+    "scryfall_id": "3199bea9-fef7-45fe-8777-2103d84a9347",
+    "scryfall_uri": "https://scryfall.com/card/ecl/192/sapling-nursery?utm_source=api",
+    "type_line": "Enchantment",
+    "cost": "{6}{G}{G}"
+  },
+  "96067": {
+    "name": "Sazh's Chocobo",
+    "scryfall_id": "dda6b4d0-1b60-46b0-b321-b9ffe15afff4",
+    "scryfall_uri": "https://scryfall.com/card/fin/200/sazhs-chocobo?utm_source=api",
+    "type_line": "Creature — Bird",
+    "cost": "{G}",
+    "power": 0,
+    "toughness": 1
   }
 }

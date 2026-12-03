@@ -1210,5 +1210,249 @@
         "count": 2
       }
     ]
+  },
+  "https://www.mtgtop8.com/event?e=93781&d=912141&f=ST": {
+    "main": [
+      {
+        "card": 93905,
+        "count": 1
+      },
+      {
+        "card": 96001,
+        "count": 1
+      },
+      {
+        "card": 98475,
+        "count": 1
+      },
+      {
+        "card": 102698,
+        "count": 1
+      },
+      {
+        "card": 102578,
+        "count": 1
+      },
+      {
+        "card": -19,
+        "count": 1
+      },
+      {
+        "card": 98389,
+        "count": 2
+      },
+      {
+        "card": 86855,
+        "count": 2
+      },
+      {
+        "card": 91594,
+        "count": 2
+      },
+      {
+        "card": 96625,
+        "count": 2
+      },
+      {
+        "card": 94866,
+        "count": 2
+      },
+      {
+        "card": 91588,
+        "count": 3
+      },
+      {
+        "card": 91766,
+        "count": 3
+      },
+      {
+        "card": 93661,
+        "count": 4
+      },
+      {
+        "card": 102574,
+        "count": 4
+      },
+      {
+        "card": -17,
+        "count": 4
+      },
+      {
+        "card": 86758,
+        "count": 4
+      },
+      {
+        "card": 102722,
+        "count": 1
+      },
+      {
+        "card": 97998,
+        "count": 1
+      },
+      {
+        "card": 102716,
+        "count": 2
+      },
+      {
+        "card": 98589,
+        "count": 4
+      },
+      {
+        "card": 90617,
+        "count": 4
+      },
+      {
+        "card": 95062,
+        "count": 4
+      },
+      {
+        "card": 103579,
+        "count": 6
+      }
+    ],
+    "sideboard": [
+      {
+        "card": 102718,
+        "count": 1
+      },
+      {
+        "card": 103465,
+        "count": 3
+      },
+      {
+        "card": 96620,
+        "count": 2
+      },
+      {
+        "card": -18,
+        "count": 2
+      },
+      {
+        "card": 94869,
+        "count": 2
+      },
+      {
+        "card": 94018,
+        "count": 1
+      },
+      {
+        "card": 92348,
+        "count": 1
+      },
+      {
+        "card": 96001,
+        "count": 1
+      },
+      {
+        "card": 102578,
+        "count": 1
+      },
+      {
+        "card": 98389,
+        "count": 1
+      }
+    ]
+  },
+  "https://www.mtgtop8.com/event?e=93781&d=912161&f=ST": {
+    "main": [
+      {
+        "card": 102474,
+        "count": 2
+      },
+      {
+        "card": 96051,
+        "count": 3
+      },
+      {
+        "card": 97452,
+        "count": 4
+      },
+      {
+        "card": -20,
+        "count": 2
+      },
+      {
+        "card": 88933,
+        "count": 3
+      },
+      {
+        "card": 96774,
+        "count": 3
+      },
+      {
+        "card": 96067,
+        "count": 4
+      },
+      {
+        "card": 93820,
+        "count": 4
+      },
+      {
+        "card": 93940,
+        "count": 4
+      },
+      {
+        "card": 96766,
+        "count": 4
+      },
+      {
+        "card": 103565,
+        "count": 2
+      },
+      {
+        "card": 100641,
+        "count": 2
+      },
+      {
+        "card": 103578,
+        "count": 2
+      },
+      {
+        "card": 97547,
+        "count": 3
+      },
+      {
+        "card": 91788,
+        "count": 4
+      },
+      {
+        "card": 98590,
+        "count": 4
+      },
+      {
+        "card": 103582,
+        "count": 10
+      }
+    ],
+    "sideboard": [
+      {
+        "card": 96608,
+        "count": 1
+      },
+      {
+        "card": 92090,
+        "count": 2
+      },
+      {
+        "card": 95684,
+        "count": 3
+      },
+      {
+        "card": 98513,
+        "count": 3
+      },
+      {
+        "card": 95520,
+        "count": 4
+      },
+      {
+        "card": 102474,
+        "count": 1
+      },
+      {
+        "card": 88933,
+        "count": 1
+      }
+    ]
   }
 }

@@ -7,3 +7,4 @@
 | Pro Tour Phyrexia | Reid Duke vs. Nathan Steuer | [5](readable/pt-phyrexia-2023/qf/duke-steuer/g5.md) | 26 | 0 |
 | 2017 Magic World Championship | Javier Domínguez vs. William Jensen | [2](readable/worlds-2017/final/dominguez-jensen/g2.md) | 14 | 1 |
 | Magic World Championship 32 | Arne Huschenbeth vs. Eduardo Sajgalik | [1](readable/worlds-2026/qf/huschenbeth-sajgalik/g1.md) | 19 | 0 |
+| Magic World Championship 32 | Stefan Schütz vs. James Drake | [4](readable/worlds-2026/sf/drake-schutz/g4.md) | 17 | 0 |

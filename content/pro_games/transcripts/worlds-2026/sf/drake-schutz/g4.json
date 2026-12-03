@@ -1,0 +1,3121 @@
+{
+  "video": {
+    "video": "dudq18qZa0E",
+    "start_s": 2358,
+    "end_s": 3344
+  },
+  "players": [
+    "schutz",
+    "drake"
+  ],
+  "starting_seat": 2,
+  "winner_seat": 1,
+  "result": "win_loss",
+  "states": [
+    {
+      "at_s": 2368,
+      "turn": 1,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard"
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard"
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ],
+      "note": "Game 4 opens before the first land drop. The overhead shows Mightform Harmonizer at the front of Drake’s kept six. The graphic gives both opening sizes. Later spotlights highlight individual cards and the remaining unseen cards are counted from plays and draws."
+    },
+    {
+      "at_s": 2373,
+      "turn": 1,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "count": 0
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard"
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard"
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2384,
+      "turn": 2,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Into the Flood Maw"
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 5
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard"
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2393,
+      "turn": 2,
+      "active_seat": 1,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Into the Flood Maw"
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard"
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2407,
+      "turn": 3,
+      "active_seat": 2,
+      "life": {
+        "1": 20,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Into the Flood Maw"
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ],
+          "count": 3
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard"
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2436,
+      "turn": 3,
+      "active_seat": 1,
+      "life": {
+        "1": 19,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            }
+          ],
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Sear"
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Surrak, Elusive Hunter"
+            }
+          ]
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ],
+      "note": "The booth identifies Drake’s four cards as Mightform Harmonizer, Llanowar Elves and two lands."
+    },
+    {
+      "at_s": 2481,
+      "turn": 4,
+      "active_seat": 2,
+      "life": {
+        "1": 19,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Anthropological Mission"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Sear"
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "cards": [
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Surrak, Elusive Hunter"
+            }
+          ]
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2538,
+      "turn": 4,
+      "active_seat": 1,
+      "life": {
+        "1": 19,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Anthropological Mission"
+            }
+          ],
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 4
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Sear"
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Mightform Harmonizer"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Surrak, Elusive Hunter"
+            },
+            {
+              "card": "Fabled Passage"
+            }
+          ]
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2575,
+      "turn": 5,
+      "active_seat": 2,
+      "life": {
+        "1": 19,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Great Hall of the Biblioplex"
+            },
+            {
+              "card": "Anthropological Mission"
+            },
+            {
+              "card": "Bothersome Noisemaker"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Sear"
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Mightform Harmonizer"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 2
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Surrak, Elusive Hunter"
+            },
+            {
+              "card": "Fabled Passage"
+            }
+          ]
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2638,
+      "turn": 5,
+      "active_seat": 1,
+      "life": {
+        "1": 12,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Great Hall of the Biblioplex"
+            },
+            {
+              "card": "Anthropological Mission"
+            },
+            {
+              "card": "Bothersome Noisemaker"
+            },
+            {
+              "card": "thob/4",
+              "power": 1,
+              "toughness": 1,
+              "tapped": false,
+              "attacking": false
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 2
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Sear"
+            },
+            {
+              "card": "Long River's Pull"
+            },
+            {
+              "card": "Spirebluff Canal"
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Escape Tunnel"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Surrak, Elusive Hunter"
+            },
+            {
+              "card": "Fabled Passage"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ]
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2689,
+      "turn": 6,
+      "active_seat": 2,
+      "life": {
+        "1": 12,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Great Hall of the Biblioplex"
+            },
+            {
+              "card": "Anthropological Mission"
+            },
+            {
+              "card": "Bothersome Noisemaker"
+            },
+            {
+              "card": "thob/4",
+              "power": 2,
+              "toughness": 2,
+              "tapped": false,
+              "attacking": false
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Sear"
+            },
+            {
+              "card": "Long River's Pull"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Sleight of Hand"
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Escape Tunnel"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Surrak, Elusive Hunter"
+            },
+            {
+              "card": "Fabled Passage"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ]
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "at_s": 2891,
+      "turn": 6,
+      "active_seat": 1,
+      "life": {
+        "1": 8,
+        "2": 20
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Great Hall of the Biblioplex"
+            },
+            {
+              "card": "Anthropological Mission"
+            },
+            {
+              "card": "Bothersome Noisemaker"
+            },
+            {
+              "card": "thob/4",
+              "power": 3,
+              "toughness": 3,
+              "tapped": false,
+              "attacking": false
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 3
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Sear"
+            },
+            {
+              "card": "Long River's Pull"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Into the Flood Maw"
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Escape Tunnel"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Mightform Harmonizer"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Surrak, Elusive Hunter"
+            },
+            {
+              "card": "Fabled Passage"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Escape Tunnel"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ]
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "count": 0
+        }
+      ],
+      "note": "The booth identifies Schütz’s hand as Spell Snare, Ral, Crackling Wit and a land."
+    },
+    {
+      "at_s": 2966,
+      "turn": 7,
+      "active_seat": 2,
+      "life": {
+        "1": 8,
+        "2": 18
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Great Hall of the Biblioplex"
+            },
+            {
+              "card": "Riverpyre Verge"
+            },
+            {
+              "card": "Anthropological Mission"
+            },
+            {
+              "card": "Bothersome Noisemaker"
+            },
+            {
+              "card": "thob/4",
+              "power": 6,
+              "toughness": 6,
+              "tapped": false,
+              "attacking": false
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 5
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Sear"
+            },
+            {
+              "card": "Long River's Pull"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Opt"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Essence Burn"
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Escape Tunnel"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ],
+          "count": 7
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Surrak, Elusive Hunter"
+            },
+            {
+              "card": "Fabled Passage"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Escape Tunnel"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ]
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 2990,
+      "turn": 7,
+      "active_seat": 1,
+      "life": {
+        "1": 8,
+        "2": 18
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Great Hall of the Biblioplex"
+            },
+            {
+              "card": "Riverpyre Verge"
+            },
+            {
+              "card": "Anthropological Mission"
+            },
+            {
+              "card": "Bothersome Noisemaker"
+            },
+            {
+              "card": "thob/4",
+              "power": 7,
+              "toughness": 7,
+              "tapped": false,
+              "attacking": false
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 6
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Sear"
+            },
+            {
+              "card": "Long River's Pull"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Opt"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Essence Burn"
+            },
+            {
+              "card": "Opt"
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Escape Tunnel"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Surrak, Elusive Hunter"
+            },
+            {
+              "card": "Fabled Passage"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Escape Tunnel"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ]
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 3056,
+      "turn": 8,
+      "active_seat": 2,
+      "life": {
+        "1": 8,
+        "2": 18
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Great Hall of the Biblioplex"
+            },
+            {
+              "card": "Riverpyre Verge"
+            },
+            {
+              "card": "Island"
+            },
+            {
+              "card": "Anthropological Mission"
+            },
+            {
+              "card": "Bothersome Noisemaker"
+            },
+            {
+              "card": "thob/4",
+              "power": 9,
+              "toughness": 9,
+              "tapped": false,
+              "attacking": false
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Sear"
+            },
+            {
+              "card": "Long River's Pull"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Opt"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Essence Burn"
+            },
+            {
+              "card": "Opt"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Sleight of Hand"
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Escape Tunnel"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Surrak, Elusive Hunter"
+            },
+            {
+              "card": "Fabled Passage"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Escape Tunnel"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ]
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 3076,
+      "turn": 8,
+      "active_seat": 1,
+      "life": {
+        "1": 8,
+        "2": 18
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Great Hall of the Biblioplex"
+            },
+            {
+              "card": "Riverpyre Verge"
+            },
+            {
+              "card": "Island"
+            },
+            {
+              "card": "Anthropological Mission"
+            },
+            {
+              "card": "Bothersome Noisemaker"
+            },
+            {
+              "card": "thob/4",
+              "power": 10,
+              "toughness": 10,
+              "tapped": false,
+              "attacking": false
+            }
+          ],
+          "count": 9
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Sear"
+            },
+            {
+              "card": "Long River's Pull"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Opt"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Essence Burn"
+            },
+            {
+              "card": "Opt"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Annul"
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Escape Tunnel"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 8
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Surrak, Elusive Hunter"
+            },
+            {
+              "card": "Fabled Passage"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Escape Tunnel"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Earthbender Ascension"
+            }
+          ]
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "at_s": 3162,
+      "turn": 8,
+      "active_seat": 1,
+      "phase": "Phase_Combat",
+      "step": "Step_CombatDamage",
+      "life": {
+        "1": 8,
+        "2": 16
+      },
+      "zones": [
+        {
+          "seat": 1,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Great Hall of the Biblioplex"
+            },
+            {
+              "card": "Riverpyre Verge"
+            },
+            {
+              "card": "Island"
+            },
+            {
+              "card": "Petrified Hamlet"
+            },
+            {
+              "card": "Anthropological Mission"
+            },
+            {
+              "card": "Bothersome Noisemaker",
+              "tapped": true,
+              "attacking": true,
+              "power": 2,
+              "toughness": 2
+            },
+            {
+              "card": "Ral, Crackling Wit"
+            },
+            {
+              "card": "tblb/25"
+            },
+            {
+              "card": "thob/4",
+              "power": 13,
+              "toughness": 13,
+              "tapped": true,
+              "attacking": true
+            }
+          ],
+          "count": 12
+        },
+        {
+          "seat": 1,
+          "kind": "Hand",
+          "count": 8
+        },
+        {
+          "seat": 1,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Sear"
+            },
+            {
+              "card": "Long River's Pull"
+            },
+            {
+              "card": "Spirebluff Canal"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Into the Flood Maw"
+            },
+            {
+              "card": "Opt"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Essence Burn"
+            },
+            {
+              "card": "Opt"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Sleight of Hand"
+            },
+            {
+              "card": "Annul"
+            },
+            {
+              "card": "Essence Burn"
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "kind": "Exile",
+          "count": 0
+        },
+        {
+          "seat": 2,
+          "kind": "Battlefield",
+          "cards": [
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Plains"
+            },
+            {
+              "card": "Forest"
+            },
+            {
+              "card": "Escape Tunnel"
+            },
+            {
+              "card": "Forest"
+            }
+          ],
+          "count": 6
+        },
+        {
+          "seat": 2,
+          "kind": "Hand",
+          "count": 1
+        },
+        {
+          "seat": 2,
+          "kind": "Graveyard",
+          "cards": [
+            {
+              "card": "Surrak, Elusive Hunter"
+            },
+            {
+              "card": "Fabled Passage"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Escape Tunnel"
+            },
+            {
+              "card": "Llanowar Elves"
+            },
+            {
+              "card": "Earthbender Ascension"
+            },
+            {
+              "card": "Llanowar Elves"
+            }
+          ]
+        },
+        {
+          "seat": 2,
+          "kind": "Exile",
+          "cards": [
+            {
+              "card": "Mightform Harmonizer"
+            },
+            {
+              "card": "Mightform Harmonizer"
+            }
+          ],
+          "count": 2
+        }
+      ],
+      "note": "The overhead view shows a 13/13 Army, Bothersome Noisemaker, Ral and the new Otter. The last displayed life totals are 8–16, in seat order."
+    }
+  ],
+  "plays": [
+    {
+      "after_state": 0,
+      "at_s": 2364,
+      "seat": 2,
+      "kind": "mulligan",
+      "text": "Drake keeps six cards after a mulligan.",
+      "evidence": "both"
+    },
+    {
+      "after_state": 0,
+      "at_s": 2364,
+      "seat": 1,
+      "kind": "keep",
+      "text": "Schütz keeps seven cards.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 1,
+      "at_s": 2370,
+      "seat": 2,
+      "kind": "land",
+      "text": "Drake plays Forest.",
+      "evidence": "frame",
+      "card": "Forest"
+    },
+    {
+      "after_state": 1,
+      "at_s": 2371,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts Llanowar Elves.",
+      "evidence": "both",
+      "card": "Llanowar Elves"
+    },
+    {
+      "after_state": 2,
+      "at_s": 2374,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws a card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 2,
+      "at_s": 2374,
+      "seat": 1,
+      "kind": "land",
+      "text": "Schütz plays Spirebluff Canal.",
+      "evidence": "frame",
+      "card": "Spirebluff Canal"
+    },
+    {
+      "after_state": 2,
+      "at_s": 2377,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Into the Flood Maw without the gift and returns Llanowar Elves to Drake’s hand.",
+      "evidence": "both",
+      "card": "Into the Flood Maw",
+      "targets": [
+        "Llanowar Elves"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 3,
+      "at_s": 2385,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Drake draws a card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 3,
+      "at_s": 2388,
+      "seat": 2,
+      "kind": "land",
+      "text": "Drake plays Forest.",
+      "evidence": "frame",
+      "card": "Forest"
+    },
+    {
+      "after_state": 3,
+      "at_s": 2391,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts Llanowar Elves.",
+      "evidence": "both",
+      "card": "Llanowar Elves"
+    },
+    {
+      "after_state": 4,
+      "at_s": 2395,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws a card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 4,
+      "at_s": 2398,
+      "seat": 1,
+      "kind": "land",
+      "text": "Schütz plays Spirebluff Canal.",
+      "evidence": "frame",
+      "card": "Spirebluff Canal"
+    },
+    {
+      "after_state": 5,
+      "at_s": 2408,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Drake draws a card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 5,
+      "at_s": 2412,
+      "seat": 2,
+      "kind": "land",
+      "text": "Drake plays Plains.",
+      "evidence": "frame",
+      "card": "Plains"
+    },
+    {
+      "after_state": 5,
+      "at_s": 2417,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts Surrak, Elusive Hunter.",
+      "evidence": "both",
+      "card": "Surrak, Elusive Hunter"
+    },
+    {
+      "after_state": 5,
+      "at_s": 2419,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Drake attacks with Llanowar Elves. It gets through for 1, putting Schütz to 19.",
+      "evidence": "both",
+      "card": "Llanowar Elves",
+      "target_seat": 1
+    },
+    {
+      "after_state": 5,
+      "at_s": 2425,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Sear targeting Surrak.",
+      "evidence": "both",
+      "card": "Sear",
+      "targets": [
+        "Surrak, Elusive Hunter"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 5,
+      "at_s": 2427,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Surrak triggers on being targeted and Drake draws a card.",
+      "evidence": "both",
+      "card": "Surrak, Elusive Hunter"
+    },
+    {
+      "after_state": 5,
+      "at_s": 2429,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Sear deals 4 to Surrak and sends it to the graveyard.",
+      "evidence": "both",
+      "card": "Sear",
+      "targets": [
+        "Surrak, Elusive Hunter"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 6,
+      "at_s": 2437,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws a card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 6,
+      "at_s": 2440,
+      "seat": 1,
+      "kind": "land",
+      "text": "Schütz plays Spirebluff Canal.",
+      "evidence": "frame",
+      "card": "Spirebluff Canal"
+    },
+    {
+      "after_state": 6,
+      "at_s": 2469,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Anthropological Mission.",
+      "evidence": "both",
+      "card": "Anthropological Mission"
+    },
+    {
+      "after_state": 7,
+      "at_s": 2482,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Drake draws a card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 7,
+      "at_s": 2489,
+      "seat": 2,
+      "kind": "land",
+      "text": "Drake plays Fabled Passage.",
+      "evidence": "frame",
+      "card": "Fabled Passage"
+    },
+    {
+      "after_state": 7,
+      "at_s": 2508,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Drake sacrifices the fetch land, gets a Forest and shuffles.",
+      "evidence": "frame",
+      "card": "Fabled Passage",
+      "targets": [
+        "Forest"
+      ]
+    },
+    {
+      "after_state": 7,
+      "at_s": 2531,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts Mightform Harmonizer.",
+      "evidence": "both",
+      "card": "Mightform Harmonizer"
+    },
+    {
+      "after_state": 7,
+      "at_s": 2533,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts a second Llanowar Elves.",
+      "evidence": "both",
+      "card": "Llanowar Elves"
+    },
+    {
+      "after_state": 8,
+      "at_s": 2540,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws a card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 8,
+      "at_s": 2567,
+      "seat": 1,
+      "kind": "land",
+      "text": "Schütz plays Great Hall of the Biblioplex.",
+      "evidence": "frame",
+      "card": "Great Hall of the Biblioplex"
+    },
+    {
+      "after_state": 8,
+      "at_s": 2568,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Bothersome Noisemaker.",
+      "evidence": "both",
+      "card": "Bothersome Noisemaker"
+    },
+    {
+      "after_state": 9,
+      "at_s": 2576,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Drake draws a card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 9,
+      "at_s": 2580,
+      "seat": 2,
+      "kind": "land",
+      "text": "Drake plays Escape Tunnel.",
+      "evidence": "frame",
+      "card": "Escape Tunnel"
+    },
+    {
+      "after_state": 9,
+      "at_s": 2586,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "Mightform Harmonizer’s landfall doubles the power of one Llanowar Elves for the turn.",
+      "evidence": "both",
+      "card": "Mightform Harmonizer",
+      "targets": [
+        "Llanowar Elves"
+      ]
+    },
+    {
+      "after_state": 9,
+      "at_s": 2589,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Drake attacks with the Harmonizer and both Elves.",
+      "evidence": "both",
+      "card": "Mightform Harmonizer",
+      "targets": [
+        "Llanowar Elves"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 9,
+      "at_s": 2616,
+      "seat": 2,
+      "kind": "damage",
+      "text": "All three attackers connect for 7. Schütz goes from 19 to 12.",
+      "evidence": "both",
+      "card": "Mightform Harmonizer",
+      "targets": [
+        "Llanowar Elves"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 9,
+      "at_s": 2619,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts a third Llanowar Elves after combat.",
+      "evidence": "both",
+      "card": "Llanowar Elves"
+    },
+    {
+      "after_state": 9,
+      "at_s": 2624,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz counters Llanowar Elves with Long River’s Pull.",
+      "evidence": "both",
+      "card": "Long River's Pull",
+      "targets": [
+        "Llanowar Elves"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 9,
+      "at_s": 2628,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 1/1.",
+      "evidence": "frame",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4"
+      ]
+    },
+    {
+      "after_state": 9,
+      "at_s": 2628,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission gains a quest counter; Schütz draws and discards Spirebluff Canal.",
+      "evidence": "frame",
+      "card": "Anthropological Mission",
+      "targets": [
+        "Spirebluff Canal"
+      ]
+    },
+    {
+      "after_state": 10,
+      "at_s": 2639,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws a card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 10,
+      "at_s": 2649,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Sleight of Hand.",
+      "evidence": "both",
+      "card": "Sleight of Hand"
+    },
+    {
+      "after_state": 10,
+      "at_s": 2650,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 2/2.",
+      "evidence": "frame",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4"
+      ]
+    },
+    {
+      "after_state": 10,
+      "at_s": 2650,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission gains a quest counter; Schütz draws and discards a card.",
+      "evidence": "frame",
+      "card": "Anthropological Mission"
+    },
+    {
+      "after_state": 10,
+      "at_s": 2651,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Schütz puts one of the two cards in his hand and the other on the bottom.",
+      "evidence": "frame",
+      "card": "Sleight of Hand"
+    },
+    {
+      "after_state": 11,
+      "at_s": 2691,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Drake draws a card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 11,
+      "at_s": 2722,
+      "seat": 2,
+      "kind": "land",
+      "text": "Drake plays Escape Tunnel.",
+      "evidence": "frame",
+      "card": "Escape Tunnel"
+    },
+    {
+      "after_state": 11,
+      "at_s": 2730,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "The landfall trigger doubles the power of one Llanowar Elves.",
+      "evidence": "both",
+      "card": "Mightform Harmonizer",
+      "targets": [
+        "Llanowar Elves"
+      ]
+    },
+    {
+      "after_state": 11,
+      "at_s": 2734,
+      "seat": 2,
+      "kind": "attack",
+      "text": "Drake attacks with both Llanowar Elves and Mightform Harmonizer.",
+      "evidence": "both",
+      "card": "Mightform Harmonizer",
+      "targets": [
+        "Llanowar Elves"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 11,
+      "at_s": 2767,
+      "seat": 1,
+      "kind": "block",
+      "text": "Schütz assigns Bothersome Noisemaker and the 2/2 Army to block the two Elves.",
+      "evidence": "both",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4",
+        "Llanowar Elves"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 11,
+      "at_s": 2788,
+      "seat": 2,
+      "kind": "activate",
+      "text": "Drake cracks one Escape Tunnel for a Forest after blocks.",
+      "evidence": "both",
+      "card": "Escape Tunnel",
+      "targets": [
+        "Forest"
+      ]
+    },
+    {
+      "after_state": 11,
+      "at_s": 2803,
+      "seat": 2,
+      "kind": "trigger",
+      "text": "The Forest doubles the power of the Elf blocked by Noisemaker, threatening a trade.",
+      "evidence": "both",
+      "card": "Mightform Harmonizer",
+      "targets": [
+        "Llanowar Elves",
+        "Bothersome Noisemaker"
+      ]
+    },
+    {
+      "after_state": 11,
+      "at_s": 2849,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts a second Into the Flood Maw to return the Elf blocked by Noisemaker to Drake’s hand.",
+      "evidence": "both",
+      "card": "Into the Flood Maw",
+      "targets": [
+        "Llanowar Elves"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 11,
+      "at_s": 2852,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 3/3.",
+      "evidence": "frame",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4"
+      ]
+    },
+    {
+      "after_state": 11,
+      "at_s": 2852,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "card": "Anthropological Mission"
+    },
+    {
+      "after_state": 11,
+      "at_s": 2887,
+      "seat": 1,
+      "kind": "damage",
+      "text": "The 3/3 Army kills the other Elf in combat and survives.",
+      "evidence": "both",
+      "card": "thob/4",
+      "targets": [
+        "Llanowar Elves"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 11,
+      "at_s": 2888,
+      "seat": 2,
+      "kind": "damage",
+      "text": "The unblocked Harmonizer hits Schütz for 4. Schütz goes to 8.",
+      "evidence": "both",
+      "card": "Mightform Harmonizer",
+      "target_seat": 1
+    },
+    {
+      "after_state": 11,
+      "at_s": 2889,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake recasts the Elf bounced by Into the Flood Maw.",
+      "evidence": "frame",
+      "card": "Llanowar Elves"
+    },
+    {
+      "after_state": 12,
+      "at_s": 2893,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws Opt.",
+      "evidence": "both",
+      "card": "Opt"
+    },
+    {
+      "after_state": 12,
+      "at_s": 2909,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Opt.",
+      "evidence": "both",
+      "card": "Opt"
+    },
+    {
+      "after_state": 12,
+      "at_s": 2910,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 4/4.",
+      "evidence": "frame",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4"
+      ]
+    },
+    {
+      "after_state": 12,
+      "at_s": 2910,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "card": "Anthropological Mission"
+    },
+    {
+      "after_state": 12,
+      "at_s": 2913,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Schütz scries and draws from Opt.",
+      "evidence": "frame",
+      "card": "Opt"
+    },
+    {
+      "after_state": 12,
+      "at_s": 2923,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Sleight of Hand.",
+      "evidence": "both",
+      "card": "Sleight of Hand"
+    },
+    {
+      "after_state": 12,
+      "at_s": 2924,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 5/5.",
+      "evidence": "frame",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4"
+      ]
+    },
+    {
+      "after_state": 12,
+      "at_s": 2924,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "card": "Anthropological Mission"
+    },
+    {
+      "after_state": 12,
+      "at_s": 2925,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Schütz puts one of the two cards in his hand and the other on the bottom.",
+      "evidence": "frame",
+      "card": "Sleight of Hand"
+    },
+    {
+      "after_state": 12,
+      "at_s": 2938,
+      "seat": 1,
+      "kind": "land",
+      "text": "Schütz plays Riverpyre Verge.",
+      "evidence": "frame",
+      "card": "Riverpyre Verge"
+    },
+    {
+      "after_state": 12,
+      "at_s": 2943,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Essence Burn on Mightform Harmonizer.",
+      "evidence": "both",
+      "card": "Essence Burn",
+      "targets": [
+        "Mightform Harmonizer"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 12,
+      "at_s": 2944,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 6/6.",
+      "evidence": "frame",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4"
+      ]
+    },
+    {
+      "after_state": 12,
+      "at_s": 2944,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "card": "Anthropological Mission"
+    },
+    {
+      "after_state": 12,
+      "at_s": 2946,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Essence Burn deals 5 to the Harmonizer and exiles it.",
+      "evidence": "both",
+      "card": "Essence Burn",
+      "targets": [
+        "Mightform Harmonizer"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 12,
+      "at_s": 2962,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Schütz attacks with Bothersome Noisemaker for 2. Drake goes to 18.",
+      "evidence": "both",
+      "card": "Bothersome Noisemaker",
+      "target_seat": 2
+    },
+    {
+      "after_state": 13,
+      "at_s": 2968,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Drake draws Mightform Harmonizer.",
+      "evidence": "both",
+      "card": "Mightform Harmonizer"
+    },
+    {
+      "after_state": 13,
+      "at_s": 2976,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts a second Mightform Harmonizer.",
+      "evidence": "both",
+      "card": "Mightform Harmonizer"
+    },
+    {
+      "after_state": 13,
+      "at_s": 2982,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Opt before his next turn.",
+      "evidence": "both",
+      "card": "Opt"
+    },
+    {
+      "after_state": 13,
+      "at_s": 2983,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 7/7.",
+      "evidence": "frame",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4"
+      ]
+    },
+    {
+      "after_state": 13,
+      "at_s": 2983,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "card": "Anthropological Mission"
+    },
+    {
+      "after_state": 13,
+      "at_s": 2985,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Schütz scries and draws from Opt.",
+      "evidence": "frame",
+      "card": "Opt"
+    },
+    {
+      "after_state": 14,
+      "at_s": 2992,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws a card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 14,
+      "at_s": 3007,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Sleight of Hand.",
+      "evidence": "both",
+      "card": "Sleight of Hand"
+    },
+    {
+      "after_state": 14,
+      "at_s": 3008,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 8/8.",
+      "evidence": "frame",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4"
+      ]
+    },
+    {
+      "after_state": 14,
+      "at_s": 3008,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "card": "Anthropological Mission"
+    },
+    {
+      "after_state": 14,
+      "at_s": 3009,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Schütz puts one of the two cards in his hand and the other on the bottom.",
+      "evidence": "frame",
+      "card": "Sleight of Hand"
+    },
+    {
+      "after_state": 14,
+      "at_s": 3026,
+      "seat": 1,
+      "kind": "land",
+      "text": "Schütz plays Island.",
+      "evidence": "frame",
+      "card": "Island"
+    },
+    {
+      "after_state": 14,
+      "at_s": 3030,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Sleight of Hand.",
+      "evidence": "both",
+      "card": "Sleight of Hand"
+    },
+    {
+      "after_state": 14,
+      "at_s": 3031,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 9/9.",
+      "evidence": "frame",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4"
+      ]
+    },
+    {
+      "after_state": 14,
+      "at_s": 3031,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "card": "Anthropological Mission"
+    },
+    {
+      "after_state": 14,
+      "at_s": 3032,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Schütz puts one of the two cards in his hand and the other on the bottom.",
+      "evidence": "frame",
+      "card": "Sleight of Hand"
+    },
+    {
+      "after_state": 15,
+      "at_s": 3057,
+      "seat": 2,
+      "kind": "draw",
+      "text": "Drake draws a card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 15,
+      "at_s": 3062,
+      "seat": 2,
+      "kind": "cast",
+      "text": "Drake casts Earthbender Ascension.",
+      "evidence": "both",
+      "card": "Earthbender Ascension"
+    },
+    {
+      "after_state": 15,
+      "at_s": 3066,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz counters Earthbender Ascension with Annul.",
+      "evidence": "frame",
+      "card": "Annul",
+      "targets": [
+        "Earthbender Ascension"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 15,
+      "at_s": 3067,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 10/10.",
+      "evidence": "frame",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4"
+      ]
+    },
+    {
+      "after_state": 15,
+      "at_s": 3067,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "card": "Anthropological Mission"
+    },
+    {
+      "after_state": 16,
+      "at_s": 3077,
+      "seat": 1,
+      "kind": "draw",
+      "text": "Schütz draws a card.",
+      "evidence": "frame"
+    },
+    {
+      "after_state": 16,
+      "at_s": 3082,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts another spell and grows the Army to 11/11. The card name is obscured.",
+      "evidence": "frame",
+      "targets": [
+        "thob/4"
+      ]
+    },
+    {
+      "after_state": 16,
+      "at_s": 3082,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 11/11.",
+      "evidence": "frame",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4"
+      ]
+    },
+    {
+      "after_state": 16,
+      "at_s": 3082,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "card": "Anthropological Mission"
+    },
+    {
+      "after_state": 16,
+      "at_s": 3089,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts a second Essence Burn on Mightform Harmonizer.",
+      "evidence": "both",
+      "card": "Essence Burn",
+      "targets": [
+        "Mightform Harmonizer"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 16,
+      "at_s": 3090,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 12/12.",
+      "evidence": "frame",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4"
+      ]
+    },
+    {
+      "after_state": 16,
+      "at_s": 3090,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "card": "Anthropological Mission"
+    },
+    {
+      "after_state": 16,
+      "at_s": 3092,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Essence Burn exiles the second Harmonizer.",
+      "evidence": "both",
+      "card": "Essence Burn",
+      "targets": [
+        "Mightform Harmonizer"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 16,
+      "at_s": 3106,
+      "seat": 1,
+      "kind": "land",
+      "text": "Schütz plays Petrified Hamlet.",
+      "evidence": "frame",
+      "card": "Petrified Hamlet"
+    },
+    {
+      "after_state": 16,
+      "at_s": 3112,
+      "seat": 1,
+      "kind": "resolve",
+      "text": "Schütz places a written name beside Petrified Hamlet. The booth identifies the chosen name as Ba Sing Se.",
+      "evidence": "both",
+      "card": "Petrified Hamlet",
+      "targets": [
+        "Ba Sing Se"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 16,
+      "at_s": 3125,
+      "seat": 1,
+      "kind": "cast",
+      "text": "Schütz casts Ral, Crackling Wit.",
+      "evidence": "both",
+      "card": "Ral, Crackling Wit"
+    },
+    {
+      "after_state": 16,
+      "at_s": 3127,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Bothersome Noisemaker amasses Goblins, making the Army 13/13.",
+      "evidence": "frame",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4"
+      ]
+    },
+    {
+      "after_state": 16,
+      "at_s": 3127,
+      "seat": 1,
+      "kind": "trigger",
+      "text": "Anthropological Mission has at least three quest counters, so Schütz draws without discarding.",
+      "evidence": "frame",
+      "card": "Anthropological Mission"
+    },
+    {
+      "after_state": 16,
+      "at_s": 3132,
+      "seat": 1,
+      "kind": "activate",
+      "text": "Schütz adds a loyalty counter to Ral and creates a 1/1 Otter with prowess.",
+      "evidence": "both",
+      "card": "Ral, Crackling Wit",
+      "targets": [
+        "tblb/25"
+      ]
+    },
+    {
+      "after_state": 16,
+      "at_s": 3139,
+      "seat": 1,
+      "kind": "attack",
+      "text": "Schütz attacks with Bothersome Noisemaker and the 13/13 Goblin Army.",
+      "evidence": "both",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4"
+      ],
+      "target_seat": 2
+    },
+    {
+      "after_state": 16,
+      "at_s": 3152,
+      "seat": 2,
+      "kind": "block",
+      "text": "Drake puts his remaining Llanowar Elves in front of the Army.",
+      "evidence": "frame",
+      "card": "Llanowar Elves",
+      "targets": [
+        "thob/4"
+      ],
+      "target_seat": 1
+    },
+    {
+      "after_state": 16,
+      "at_s": 3157,
+      "seat": 1,
+      "kind": "damage",
+      "text": "The Army kills Llanowar Elves. Bothersome Noisemaker connects for 2 and Drake goes to 16.",
+      "evidence": "frame",
+      "card": "Bothersome Noisemaker",
+      "targets": [
+        "thob/4",
+        "Llanowar Elves"
+      ],
+      "target_seat": 2
+    }
+  ],
+  "ending": {
+    "at_s": 3168,
+    "how": "concession",
+    "text": "Drake shows his remaining cards and Schütz takes the game and the semifinal. The final attack is recorded at 16 life for Drake.",
+    "evidence": "both"
+  }
+}

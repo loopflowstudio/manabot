@@ -566,3 +566,29 @@ def test_tabletop_finish_uses_jaces_illusion_printing() -> None:
         assert obj.is_token and obj.card_types == ("Creature",)
         assert (obj.attacking, obj.power, obj.toughness) == (True, 12, 12)
         assert cards[obj.grp_id].power == cards[obj.grp_id].toughness == 1
+
+
+def test_spotlight_broadcast_projects_counted_hands_and_final_combat() -> None:
+    game_id = "worlds-2026/sf/drake-schutz/g4"
+    corpus = load_corpus(CORPUS, [game_id])
+    game = arena_game(game_id, corpus)
+    opening_hands = {
+        zone.owner_seat: zone for zone in game.states[0].zones if zone.kind == "Hand"
+    }
+    assert opening_hands[1].object_count == 7
+    assert not opening_hands[1].objects
+    assert opening_hands[2].object_count == 6
+    (harmonizer,) = opening_hands[2].objects
+    assert corpus.cards[harmonizer.grp_id].name == "Mightform Harmonizer"
+
+    final = game.states[-1]
+    attacking = {
+        corpus.cards[obj.grp_id].name: obj
+        for zone in final.zones
+        for obj in zone.objects
+        if obj.attacking
+    }
+    assert set(attacking) == {"Bothersome Noisemaker", "Goblin Army"}
+    army = attacking["Goblin Army"]
+    assert (army.is_token, army.power, army.toughness) == (True, 13, 13)
+    assert final.life == {1: 8, 2: 16}
