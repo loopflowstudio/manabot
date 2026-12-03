@@ -951,10 +951,7 @@ impl Game {
                         frame.waterbend = payment.waterbends();
                         frame.cost(payment.mana().0);
                     }
-                    CostComponent::Behold { cost, chosen } => {
-                        frame.decision = obligation::BEHOLD;
-                        frame.mode = Some(cost.count.saturating_sub(chosen.len()));
-                    }
+                    CostComponent::Behold(_) => frame.decision = obligation::BEHOLD,
                     // A cost of several taps shows how many are still owed.
                     CostComponent::Tap(cost, _)
                         if cost.count

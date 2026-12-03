@@ -1376,7 +1376,9 @@ pub enum PaymentCost {
     Exile {
         what: ObjectSelector,
     },
-    Behold(BeholdCost),
+    /// Behold one matching card: choose a permanent you control or reveal
+    /// a card from your hand (CR 701.64a).
+    Behold(CardPredicate),
     /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
     /// tap ({T}, CR 107.5), sacrifice, exile, return to hand or discard the
     /// source (`This`), or exile or tap the permanent that granted the
@@ -1408,30 +1410,6 @@ pub enum PaymentCost {
     /// A loyalty symbol: add or remove loyalty counters from this
     /// planeswalker (CR 606.4). Only a planeswalker's activation pays it.
     Loyalty(crate::card::LoyaltyCost),
-}
-
-/// Choose permanents you control or reveal cards from your hand (CR 701.64).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct BeholdCost {
-    pub predicate: CardPredicate,
-    pub count: usize,
-    /// If required, choose objects with different names.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub distinct: bool,
-    /// Exile the chosen objects as part of this payment.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile: bool,
-}
-
-impl BeholdCost {
-    pub fn one(predicate: CardPredicate) -> Self {
-        Self {
-            predicate,
-            count: 1,
-            distinct: false,
-            exile: false,
-        }
-    }
 }
 
 impl PaymentCost {

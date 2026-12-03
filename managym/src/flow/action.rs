@@ -313,7 +313,7 @@ impl Game {
                         "Remove {count} {} from {name}",
                         counter_description(*kind)
                     )),
-                    CostComponent::Behold { .. } => Some(self.behold_label(*object_id)),
+                    CostComponent::Behold(_) => Some(self.behold_label(*object_id)),
                     CostComponent::AnyOf(_) => None,
                     CostComponent::TapPower {
                         toward: Toward::Saddle,
@@ -366,7 +366,7 @@ impl Game {
                             counter_description(*kind)
                         )),
                         Some(CostComponent::Exile { .. }) => Some(format!("Exile {name} to pay")),
-                        Some(CostComponent::Behold { .. }) => Some(self.behold_label(*object_id)),
+                        Some(CostComponent::Behold(_)) => Some(self.behold_label(*object_id)),
                         _ => None,
                     }
                 } else if let Some(suspended) = &self.state.suspended_decision {
@@ -1377,7 +1377,7 @@ impl Game {
             ),
             component @ (CostComponent::Exile { .. }
             | CostComponent::Remove { .. }
-            | CostComponent::Behold { .. }) => (
+            | CostComponent::Behold(_)) => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.announced_cost_objects(player, payment, component)),
                 source_focus(),

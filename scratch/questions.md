@@ -94,3 +94,11 @@
   labels. The graveyard-specific label had its own learned row, while the
   retained rename from `hand choices remaining` already binds the shared
   `revealed choices remaining` row.
+
+## Sync onto MTG-543 at `450b455dd`
+
+- Kept MTG-622's plan. MTG-543's Pass 12d payment and fixture changes are
+  recorded at `450b455dd:scratch/plan.md`.
+- FRA uses the incoming single-pick Behold cost alongside the composed player
+  quantities. `revealed lands` retires independently because stored writers
+  can already have distinct learned rows for `revealed lands` and `revealed cards`.

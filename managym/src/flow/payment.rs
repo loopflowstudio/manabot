@@ -21,7 +21,7 @@ use crate::{
         turn::OnceEachTurnKey,
     },
     state::{
-        ability::{BeholdCost, Effect, ObjectSelector, PaymentCost},
+        ability::{Effect, ObjectSelector, PaymentCost},
         card::{ActivatedAbilityDefinition, CardType, SacrificeCost, TapCost},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, Mana, ManaCost},
@@ -143,12 +143,8 @@ pub enum CostComponent {
         kind: CounterKind,
         count: u16,
     },
-    Behold {
-        cost: BeholdCost,
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        #[serde(serialize_with = "crate::state::game_object::exact")]
-        chosen: Vec<ObjectId>,
-    },
+    /// Behold one matching card (CR 701.64a).
+    Behold(CardPredicate),
     /// Exile a matching card from hand rather than pay the mana cost
     /// (`AdditionalCost::ExileFromHandAlternative`).
     ExileFromHand,
@@ -201,25 +197,13 @@ pub enum CostComponent {
 }
 
 impl CostComponent {
-    pub(crate) fn clear_choice_ids(&mut self) {
-        match self {
-            Self::Behold { chosen, .. } => chosen.clear(),
-            Self::AnyOf(branches) => branches
-                .iter_mut()
-                .flatten()
-                .for_each(Self::clear_choice_ids),
-            _ => {}
-        }
-    }
-
     pub(crate) fn label(&self) -> String {
         use crate::agent::ability_description::{cost_description, predicate_description};
         match self {
             Self::Mana { cost, .. } => format!("Pay {}", cost_description(cost)),
-            Self::Behold { cost, .. } => format!(
-                "Behold {}",
-                predicate_description(&cost.predicate, "a card")
-            ),
+            Self::Behold(predicate) => {
+                format!("Behold {}", predicate_description(predicate, "a card"))
+            }
             Self::Discard => "Discard a card".into(),
             Self::Life(life) => format!("Pay {life} life"),
             Self::Sacrifice(cost, _) if cost.count == 1 => format!(
@@ -302,10 +286,7 @@ impl CostComponent {
                 kind: *kind,
                 count: *count,
             }],
-            PaymentCost::Behold(cost) => vec![Self::Behold {
-                cost: cost.clone(),
-                chosen: Vec::new(),
-            }],
+            PaymentCost::Behold(predicate) => vec![Self::Behold(predicate.clone())],
             PaymentCost::Life(life) => vec![Self::Life(*life)],
             PaymentCost::Tap(cost, toward) => vec![Self::Tap(cost.clone(), *toward)],
             PaymentCost::TapPower { power, toward } if *power > 0 => vec![Self::TapPower {
@@ -646,7 +627,7 @@ impl PaymentProgress {
     }
 
     pub(crate) fn decision(self) -> Decision {
-        if matches!(self.current(), Some(CostComponent::Behold { .. })) {
+        if matches!(self.current(), Some(CostComponent::Behold(_))) {
             Decision::Behold(self)
         } else {
             Decision::Payment(self)
@@ -687,8 +668,7 @@ impl Game {
         &self,
         player: PlayerId,
         source: Option<ObjectId>,
-        cost: &BeholdCost,
-        chosen: &[ObjectId],
+        predicate: &CardPredicate,
     ) -> Vec<ObjectId> {
         self.iter_battlefield_permanents(player)
             .filter_map(|id| self.permanent_object(id))
@@ -701,49 +681,9 @@ impl Game {
             )
             .filter(|&object| {
                 (Some(object) != source || self.state.zones.zone_of(object) != Some(ZoneType::Hand))
-                    && !chosen.contains(&object)
-                    && self.object_matches_predicate(
-                        object,
-                        &cost.predicate,
-                        Asker::if_present(source),
-                    )
-                    && (!cost.distinct
-                        || chosen.iter().all(|&other| {
-                            self.observed_object_name(other) != self.observed_object_name(object)
-                        }))
+                    && self.object_matches_predicate(object, predicate, Asker::if_present(source))
             })
             .collect()
-    }
-
-    pub(crate) fn can_behold(
-        &self,
-        player: PlayerId,
-        source: Option<ObjectId>,
-        cost: &BeholdCost,
-        chosen: &[ObjectId],
-    ) -> bool {
-        let candidates = self.behold_candidates(player, source, cost, chosen);
-        let available = if cost.distinct {
-            candidates
-                .iter()
-                .map(|&object| self.observed_object_name(object))
-                .collect::<std::collections::BTreeSet<_>>()
-                .len()
-        } else {
-            candidates.len()
-        };
-        available >= cost.count.saturating_sub(chosen.len())
-    }
-
-    pub(crate) fn commit_behold(&mut self, player: PlayerId, chosen: &[ObjectId]) {
-        let cards: Vec<_> = chosen
-            .iter()
-            .copied()
-            .filter(|&object| self.state.zones.contains(object, ZoneType::Hand, player))
-            .collect();
-        if !cards.is_empty() {
-            self.reveal_hand_cards(player, &cards);
-        }
     }
 
     /// Candidates for a nonmana component, independent of whether the rest
@@ -777,9 +717,7 @@ impl Game {
                 })
                 .collect(),
             CostComponent::Exile { what } => self.select(what, frame),
-            CostComponent::Behold { cost, chosen } => {
-                self.behold_candidates(player, source, cost, chosen)
-            }
+            CostComponent::Behold(predicate) => self.behold_candidates(player, source, predicate),
             CostComponent::Discard => self.discard_candidates(player, source),
             _ => Vec::new(),
         }
@@ -866,18 +804,11 @@ impl Game {
                 receipt.contribute(object, How::Exiled, Toward::Printed);
                 true
             }
-            CostComponent::Behold { cost, chosen } => {
-                chosen.push(object);
-                if chosen.len() < cost.count {
-                    return false;
+            CostComponent::Behold(_) => {
+                if self.state.zones.contains(object, ZoneType::Hand, player) {
+                    self.reveal_hand_cards(player, &[object]);
                 }
-                self.commit_behold(player, chosen);
-                for &beheld in chosen.iter() {
-                    receipt.contribute(beheld, How::Beheld, Toward::Printed);
-                    if cost.exile {
-                        self.move_object(beheld, ZoneType::Exile);
-                    }
-                }
+                receipt.contribute(object, How::Beheld, Toward::Printed);
                 true
             }
             _ => unreachable!("not an object payment"),
@@ -905,7 +836,9 @@ impl Game {
                     .iter()
                     .all(|cost| self.can_pay_component(player, source, frame, cost, receipt))
             }),
-            CostComponent::Behold { cost, chosen } => self.can_behold(player, source, cost, chosen),
+            CostComponent::Behold(predicate) => {
+                !self.behold_candidates(player, source, predicate).is_empty()
+            }
             CostComponent::Sacrifice(cost, _) => {
                 self.cost_objects(player, source, frame, component, receipt)
                     .len()
@@ -1646,7 +1579,7 @@ impl Game {
             component @ (CostComponent::Sacrifice(..)
             | CostComponent::Exile { .. }
             | CostComponent::Remove { .. }
-            | CostComponent::Behold { .. }) => {
+            | CostComponent::Behold(_)) => {
                 if !self
                     .announced_cost_objects(player, &payment, &component)
                     .contains(&object)

@@ -3,9 +3,9 @@ use super::enters_prepared;
 use managym_state::ability::{CastFrom, CastManaValue, CastWindow};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, AttackSize, AttackedKind, BeholdCost, CompareOp, Condition,
-        DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-        EffectValue, Except, KeywordAction, LibraryEnd, LinkedChooser, LinkedGrant, ObjectProperty,
+        Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
+        DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
+        Except, KeywordAction, LibraryEnd, LinkedChooser, LinkedGrant, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity, PlayerSelector, Scope,
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
@@ -3419,7 +3419,7 @@ fn face_yourself() -> CardDefinition {
 }
 
 fn behold_jace() -> PaymentCost {
-    PaymentCost::Behold(BeholdCost::one(CardPredicate::subtype("Jace")))
+    PaymentCost::Behold(CardPredicate::subtype("Jace"))
 }
 
 fn countersculpt() -> CardDefinition {

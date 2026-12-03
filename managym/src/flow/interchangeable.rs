@@ -1132,15 +1132,11 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
-            | CostComponent::Remove { .. } => {}
+            | CostComponent::Remove { .. }
+            | CostComponent::Behold(_) => {}
             CostComponent::AnyOf(choices) => {
                 for component in choices.iter().flatten() {
                     self.walk_cost_component(component);
-                }
-            }
-            CostComponent::Behold { chosen, .. } => {
-                for &object in chosen {
-                    self.mark_object(object);
                 }
             }
             CostComponent::Mana { cost: _, help } => {
