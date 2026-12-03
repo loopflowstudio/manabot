@@ -1,5 +1,5 @@
 //! Dark Ascension.
-use managym_cards_shared::werewolf_upkeep;
+use managym_cards_shared::werewolf_upkeeps;
 use managym_state::ability::{
     Ability, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
     TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
@@ -77,8 +77,7 @@ fn drogskol_reaver() -> CardDefinition {
 }
 
 fn huntmaster_of_the_fells() -> CardDefinition {
-    let (front_upkeep, front_text) = werewolf_upkeep(false);
-    let (back_upkeep, back_text) = werewolf_upkeep(true);
+    let [(front_upkeep, front_text), (back_upkeep, back_text)] = werewolf_upkeeps();
     CardDefinition {
         key: "dka.huntmaster_of_the_fells",
         scryfall_id: "aae6fb12-b252-453b-bca7-1ea2a0d6c8dc",
@@ -151,8 +150,7 @@ fn huntmaster_of_the_fells() -> CardDefinition {
 }
 
 fn afflicted_deserter() -> CardDefinition {
-    let (front_upkeep, front_text) = werewolf_upkeep(false);
-    let (back_upkeep, back_text) = werewolf_upkeep(true);
+    let [(front_upkeep, front_text), (back_upkeep, back_text)] = werewolf_upkeeps();
     let artifact = TargetSpec::Permanent {
         predicate: CardPredicate::card_type(CardType::Artifact),
     };

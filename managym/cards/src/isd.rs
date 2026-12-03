@@ -1,5 +1,5 @@
 //! Innistrad.
-use managym_cards_shared::werewolf_upkeep;
+use managym_cards_shared::werewolf_upkeeps;
 use managym_state::ability::{
     Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
     ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, TargetSpec, TriggerCondition,
@@ -413,8 +413,7 @@ fn delver_of_secrets() -> CardDefinition {
 }
 
 fn village_ironsmith() -> CardDefinition {
-    let (front_upkeep, front_text) = werewolf_upkeep(false);
-    let (back_upkeep, back_text) = werewolf_upkeep(true);
+    let [(front_upkeep, front_text), (back_upkeep, back_text)] = werewolf_upkeeps();
     CardDefinition {
         key: "isd.village_ironsmith",
         scryfall_id: "cd5435d0-789f-4c42-8efc-165c072404a2",
@@ -447,8 +446,7 @@ fn village_ironsmith() -> CardDefinition {
 }
 
 fn instigator_gang() -> CardDefinition {
-    let (front_upkeep, front_text) = werewolf_upkeep(false);
-    let (back_upkeep, back_text) = werewolf_upkeep(true);
+    let [(front_upkeep, front_text), (back_upkeep, back_text)] = werewolf_upkeeps();
     let boost_attackers = |power| {
         StaticAbility::continuous(
             StaticScope::YouControl(CardPredicate {

@@ -129,38 +129,30 @@ pub fn enters_prepared(spell: PrintedCharacteristics) -> PrintedCharacteristics 
     }
 }
 
-/// The Innistrad Werewolf upkeep trigger and its printed text.
-pub fn werewolf_upkeep(back: bool) -> (Ability, &'static str) {
-    let (aggregate, op, count, text) = if back {
-        (
-            Aggregate::Max,
-            CompareOp::Ge,
-            2,
-            "At the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.",
-        )
-    } else {
-        (
-            Aggregate::Sum,
-            CompareOp::Eq,
-            0,
-            "At the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
-        )
+/// Innistrad Werewolf upkeep triggers and printed text, front face then back.
+pub fn werewolf_upkeeps() -> [(Ability, &'static str); 2] {
+    let upkeep = |aggregate, op, count| Ability::Triggered {
+        condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer),
+        intervening_if: Some(Condition::compare(
+            EffectValue::TurnHistory {
+                who: PlayerSelector::EachPlayer,
+                count: TurnCount::SpellsCast,
+                turn: HistoryTurn::LastTurn,
+                aggregate,
+            },
+            op,
+            count,
+        )),
+        effects: vec![Effect::TransformSource],
     };
-    (
-        Ability::Triggered {
-            condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer),
-            intervening_if: Some(Condition::compare(
-                EffectValue::TurnHistory {
-                    who: PlayerSelector::EachPlayer,
-                    count: TurnCount::SpellsCast,
-                    turn: HistoryTurn::LastTurn,
-                    aggregate,
-                },
-                op,
-                count,
-            )),
-            effects: vec![Effect::TransformSource],
-        },
-        text,
-    )
+    [
+        (
+            upkeep(Aggregate::Sum, CompareOp::Eq, 0),
+            "At the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+        ),
+        (
+            upkeep(Aggregate::Max, CompareOp::Ge, 2),
+            "At the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.",
+        ),
+    ]
 }

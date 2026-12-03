@@ -1818,10 +1818,7 @@ impl Game {
                 if !matches!(spell, Target::StackSpell(_)) {
                     return None;
                 }
-                let resolved: Vec<_> = exceptions
-                    .iter()
-                    .map(|exception| exception.map(|value| self.effect_value(value, frame)))
-                    .collect();
+                let resolved = self.resolve_copy_exceptions(exceptions, frame);
                 let selector = match targets {
                     CopyTargets::MayChooseNew => {
                         return self.choose_copy_targets(spell, frame.controller, &resolved);
@@ -2504,7 +2501,9 @@ impl Game {
             } => {
                 let mut affected = self.select(what, frame);
                 affected.retain(|&object| self.lookup_current_permanent(object).is_ok());
-                let (&last, others) = affected.split_last()?;
+                if affected.is_empty() {
+                    return None;
+                }
                 let copied = match (of, frame.context) {
                     (ObjectSelector::Paid(how), _) => frame.spent.paid_as(*how).next(),
                     (ObjectSelector::Triggering, Some(Target::Permanent(id))) => self
@@ -2513,22 +2512,16 @@ impl Game {
                     _ => self.select(of, frame).into_iter().next(),
                 }?;
                 let values = self.copiable_values(copied)?;
-                let mut exceptions: Vec<_> = exceptions
-                    .iter()
-                    .map(|exception| exception.map(|value| self.effect_value(value, frame)))
-                    .collect();
+                let mut exceptions = self.resolve_copy_exceptions(exceptions, frame);
                 if *retain_ability {
                     exceptions.push(frame.copiable_ability.as_deref()?.clone());
                 }
                 let content = default_content_pack();
-                let apply = |game: &mut Self, object: ObjectId, values: CopiableValues| {
-                    let faces = content.transforming_faces(&game.state[object]);
-                    game.state[object].become_copy_of_values(values, faces, &exceptions);
-                };
-                for &object in others {
-                    apply(self, object, values.clone());
+                let copies = std::iter::repeat_n(values, affected.len());
+                for (object, values) in affected.into_iter().zip(copies) {
+                    let faces = content.transforming_faces(&self.state[object]);
+                    self.state[object].become_copy_of_values(values, faces, &exceptions);
                 }
-                apply(self, last, values);
                 self.refresh_control();
                 None
             }
@@ -2538,10 +2531,7 @@ impl Game {
                 exceptions,
             } => {
                 let count = self.effect_value(count, frame);
-                let exceptions: Vec<_> = exceptions
-                    .iter()
-                    .map(|exception| exception.map(|value| self.effect_value(value, frame)))
-                    .collect();
+                let exceptions = self.resolve_copy_exceptions(exceptions, frame);
                 let copied: Vec<ObjectId> = match of {
                     ObjectSelector::This => vec![frame.source()?],
                     // The target as it was chosen, even once the resolution
@@ -2567,10 +2557,15 @@ impl Game {
                 }
                 // Every copiable value is read before any token exists, so
                 // the copies are created simultaneously (CR 707.2).
+                let exceptions = std::iter::repeat_n(exceptions, copied.len());
                 let events = copied
                     .into_iter()
-                    .map(|copied| ProposedEvent::CreateTokens {
-                        definition: Box::new(self.copy_source(copied, exceptions.clone())),
+                    .zip(exceptions)
+                    .map(|(object, exceptions)| ProposedEvent::CreateTokens {
+                        definition: Box::new(TokenSource::Copy {
+                            values: self.copiable_values(object).expect("copy source"),
+                            exceptions,
+                        }),
                         controller: frame.controller,
                         count,
                         entry: ZoneEntry::default(),
@@ -3741,12 +3736,18 @@ impl Game {
         self.state.permanents[permanent_id].as_mut()
     }
 
-    /// Read the current form or the exact appearance's final values (CR 608.2h).
-    fn copy_source(&self, copied: ObjectId, exceptions: Vec<CopyException>) -> TokenSource {
-        let values = self.copiable_values(copied).expect("copy source");
-        TokenSource::Copy { values, exceptions }
+    fn resolve_copy_exceptions(
+        &self,
+        exceptions: &[CopyException<EffectValue>],
+        frame: &EffectFrame,
+    ) -> Vec<CopyException> {
+        exceptions
+            .iter()
+            .map(|exception| exception.map(|value| self.effect_value(value, frame)))
+            .collect()
     }
 
+    /// Read the current form or the exact appearance's final values (CR 608.2h).
     fn copiable_values(&self, copied: ObjectId) -> Option<CopiableValues> {
         let content = default_content_pack();
         if let Ok(object) = self.state.object(copied) {

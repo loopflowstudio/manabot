@@ -16,16 +16,16 @@ import managym
 @pytest.fixture(scope="module")
 def batch() -> managym.ObservationBatch:
     env = managym.Env(seed=111, decision_memory=True, decision_memory_include_own=True)
-    env.reset(Match().to_rust())
-    opening = env.observation_for_player(env.current_agent_index())
-    for _ in range(9):
-        env.step(0)
-    for _ in range(24):
-        if env.observation_for_player(0).turn.turn_number > opening.turn.turn_number:
+    opening, _ = env.reset(Match().to_rust())
+    for _ in range(33):
+        obs = env.step(0)[0]
+        memory = env.decision_memory_counts()[env.current_agent_index()]
+        if obs.turn.turn_number > opening.turn.turn_number and all(memory):
             break
-        env.step(0)
     else:
-        pytest.fail("Next turn did not start")
+        pytest.fail(
+            "Expected a later turn with live rows in every decision memory table"
+        )
     layout = managym.ObservationLayout(
         policy_history=True,
         limits=managym.ObservationLimits(
@@ -101,7 +101,6 @@ def test_format_one_archive_without_new_limits() -> None:
 def test_archive_reads_pre_rules_examples_v11_rows(
     batch: managym.ObservationBatch,
 ) -> None:
-    # The stacked base at f0096d010 had these exact packed prefixes.
     added_fields = {
         "name_candidates": ("artifact_only",),
         "player_turn_state": (
@@ -113,42 +112,22 @@ def test_archive_reads_pre_rules_examples_v11_rows(
         "opponent_permanents": ("double_faced_orientation",),
     }
 
-    def schema(*, legacy: bool) -> str:
-        digest = hashlib.sha256()
-        packed = batch.layout.csr_fields
-        for key, array in sorted(batch.layout.arrays.items()):
-            fields = packed.get(key, [("value", "uint8", 0)])
-            shape = array["shape"]
-            kinds = dict(array["row_kind_names"])
-            if legacy and key in added_fields:
-                count = len(added_fields[key])
-                assert (
-                    tuple(name for name, _, _ in fields[-count:]) == added_fields[key]
-                )
-                fields = fields[:-count]
-                shape = [*shape[:-1], shape[-1] - count]
-            if legacy and key == "facts":
-                assert kinds.pop("chosen_opponent") == 21
-            descriptor = (key, array["axes"], shape, fields, kinds)
-            digest.update(
-                json.dumps(descriptor, separators=(",", ":"), sort_keys=True).encode()
-            )
-        return digest.hexdigest()
-
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
-    assert header["schema"] == schema(legacy=False)
-    header["schema"] = schema(legacy=True)
-    fingerprint = "f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7"
-    assert header["schema"] == fingerprint
+    # Use the archived schema identity independently of the current encoder.
+    header["schema"] = (
+        "f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7"
+    )
     payload = bytearray()
     expected = batch.tables()
     for key, (seat_axis, offsets, values) in sorted(expected.items()):
         payload.extend(offsets)
         if key in added_fields:
             fields = batch.layout.csr_fields[key]
-            widths = [np.dtype(dtype).itemsize for _, dtype, _ in fields]
-            stride = sum(widths)
-            old_stride = stride - sum(widths[-len(added_fields[key]) :])
+            suffix = added_fields[key]
+            assert tuple(name for name, _, _ in fields[-len(suffix) :]) == suffix
+            dtype = np.dtype([(name, kind) for name, kind, _ in fields])
+            stride = dtype.itemsize
+            old_stride = dtype.fields[suffix[0]][1]
             rows = np.frombuffer(values, np.uint8).reshape(-1, stride)
             assert len(rows) > 0
             prefix = rows[:, :old_stride]

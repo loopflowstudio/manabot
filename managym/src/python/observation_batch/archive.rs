@@ -112,29 +112,23 @@ fn schema(layout: &ObservationLayout) -> String {
     format!("{:x}", digest.finalize())
 }
 
-fn truncate_columns(layout: &mut ObservationLayout, key: &str, width: usize) {
-    let array = layout.arrays.get_mut(key).unwrap();
-    array.columns.truncate(width);
-    *array.shape.last_mut().unwrap() = Some(width);
-    layout.packed.get_mut(key).unwrap().stride = array
-        .packed_fields(key)
-        .iter()
-        .map(|field| field.storage.bytes())
-        .sum();
-}
-
-fn remove_rules_examples_fields(saved: &mut ObservationLayout) {
+fn pre_rules_examples_layout(layout: &ObservationLayout) -> PyResult<ObservationLayout> {
+    let mut saved = layout.clone();
     for (key, width) in [
         ("name_candidates", name::ARTIFACT_ONLY),
         ("player_turn_state", turn_state::SPELLS_CAST_LAST_TURN),
         ("agent_permanents", permanent::DOUBLE_FACED_ORIENTATION),
         ("opponent_permanents", permanent::DOUBLE_FACED_ORIENTATION),
     ] {
-        truncate_columns(saved, key, width);
+        let array = saved.arrays.get_mut(key).unwrap();
+        array.columns.truncate(width);
+        *array.shape.last_mut().unwrap() = Some(width);
+        *saved.packed.get_mut(key).unwrap() = PackedTableLayout::new(key, array)?;
     }
     let facts = saved.arrays.get_mut("facts").unwrap();
     facts.row_kinds.remove(&(FactKind::ChosenOpponent as u8));
     facts.row_kind_names.remove("chosen_opponent");
+    Ok(saved)
 }
 
 pub(super) fn encode<'py>(
@@ -303,18 +297,17 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
         focus_objects: header.config.max_focus_objects,
         limits: header.config.limits,
     })?;
-    let legacy = if header.schema == schema(&layout) {
-        None
+    let legacy;
+    let saved = if header.schema == schema(&layout) {
+        &layout
     } else {
-        let mut legacy = layout.clone();
-        remove_rules_examples_fields(&mut legacy);
+        legacy = pre_rules_examples_layout(&layout)?;
         require(
             header.schema == schema(&legacy),
             "incompatible packed observation layout",
         )?;
-        Some(legacy)
+        &legacy
     };
-    let saved = legacy.as_ref().unwrap_or(&layout);
     let mut input = &body[boundary + 1..];
     let mut tables = BTreeMap::new();
     for (key, &spec) in &saved.packed {
