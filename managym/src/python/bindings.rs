@@ -1493,8 +1493,8 @@ impl PyObservationCharacteristics {
         self.data.name.clone()
     }
     #[getter]
-    fn text_box(&self) -> String {
-        self.data.text_box.clone()
+    fn text_box(&self) -> &str {
+        &self.data.text_box
     }
     #[getter]
     fn power(&self) -> i32 {
@@ -2597,8 +2597,15 @@ pub struct PySideboardCard {
     pub registry_key: i32,
     #[pyo3(get)]
     pub name: String,
-    #[pyo3(get)]
-    pub text_box: String,
+    text_box: Arc<str>,
+}
+
+#[pymethods]
+impl PySideboardCard {
+    #[getter]
+    fn text_box(&self) -> &str {
+        &self.text_box
+    }
 }
 
 impl From<SideboardCardData> for PySideboardCard {
@@ -4897,7 +4904,7 @@ fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
         item.set_item("supertypes", &token.supertypes)?;
         item.set_item("subtypes", &token.subtypes)?;
         item.set_item("keywords", token.keywords.names())?;
-        item.set_item("text_box", &token.text_box)?;
+        item.set_item("text_box", token.text_box.as_ref())?;
         definitions.append(item)?;
     }
     Ok(definitions)

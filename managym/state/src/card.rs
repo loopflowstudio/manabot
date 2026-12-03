@@ -1853,7 +1853,8 @@ pub struct PrintedCharacteristics {
     /// Replacement/prevention definitions consumed by the proposed-event
     /// pipeline.
     pub replacement_effects: Vec<ReplacementEffect>,
-    pub text_box: String,
+    /// Immutable printed text shared by this face and its observation rows.
+    pub text_box: Arc<str>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
 }
@@ -2025,7 +2026,7 @@ struct DefinitionWire<'a> {
     is_emblem: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     replacement_effects: &'a Vec<ReplacementEffect>,
-    text_box: &'a String,
+    text_box: &'a str,
     power: &'a Option<i32>,
     toughness: &'a Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2503,7 +2504,7 @@ pub fn basic_land(name: &str, color: Color) -> PrintedCharacteristics {
         mana_abilities: vec![ManaAbility {
             mana: Mana::single(color),
         }],
-        text_box: format!("{{T}}: Add {{{}}}.", color.symbol()),
+        text_box: format!("{{T}}: Add {{{}}}.", color.symbol()).into(),
         ..Default::default()
     }
 }

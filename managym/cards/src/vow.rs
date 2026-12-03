@@ -234,7 +234,7 @@ fn restless_bloodseeker() -> CardDefinition {
                 effects: vec![Effect::TransformSource],
                 ..Default::default()
             }],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         back_face: Some(Box::new(PrintedCharacteristics {
@@ -252,7 +252,7 @@ fn restless_bloodseeker() -> CardDefinition {
                 }],
                 ..Default::default()
             }],
-            text_box: back_text,
+            text_box: back_text.into(),
             ..Default::default()
         })),
     }
@@ -800,7 +800,7 @@ fn syphon_essence() -> CardDefinition {
                 },
                 Effect::create_tokens(BLOOD, 1),
             ],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -834,7 +834,7 @@ fn blood_fountain() -> CardDefinition {
                 }],
                 ..Default::default()
             }],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -870,7 +870,7 @@ fn bloodcrazed_socialite() -> CardDefinition {
                     ],
                 },
             ],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -920,7 +920,7 @@ fn bloodvial_purveyor() -> CardDefinition {
                     )],
                 },
             ],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -949,7 +949,7 @@ fn gluttonous_guest() -> CardDefinition {
                     effects: vec![Effect::gain_life(1)],
                 },
             ],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -973,7 +973,7 @@ fn grisly_ritual() -> CardDefinition {
                 })),
                 Effect::create_tokens(BLOOD, 2),
             ],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -998,7 +998,7 @@ fn pointed_discussion() -> CardDefinition {
                 },
                 Effect::create_tokens(BLOOD, 1),
             ],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1024,7 +1024,7 @@ fn vampires_kiss() -> CardDefinition {
                 Effect::gain_life(2),
                 Effect::create_tokens(BLOOD, 2),
             ],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1085,7 +1085,7 @@ fn voldaren_bloodcaster() -> CardDefinition {
                     effects: vec![Effect::TransformSource],
                 },
             ],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         back_face: Some(Box::new(PrintedCharacteristics {
@@ -1143,7 +1143,7 @@ fn belligerent_guest() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::create_tokens(BLOOD, 1)],
             }],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1213,7 +1213,7 @@ fn blood_petal_celebrant() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::create_tokens(BLOOD, 1)],
             }],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1245,7 +1245,7 @@ fn bloody_betrayal() -> CardDefinition {
                 ),
                 Effect::create_tokens(BLOOD, 1),
             ],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1268,7 +1268,7 @@ fn falkenrath_celebrants() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Menace]),
             abilities: vec![Ability::enters(vec![Effect::create_tokens(BLOOD, 2)])],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1291,7 +1291,7 @@ fn lacerate_flesh() -> CardDefinition {
                 // Excess is measured as the damage is dealt (CR 120.4a).
                 Effect::create_tokens(BLOOD, EffectValue::ExcessDamage),
             ],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1326,7 +1326,7 @@ fn olivias_attendants() -> CardDefinition {
                 )],
                 ..Default::default()
             }],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1364,7 +1364,7 @@ fn sanguine_statuette() -> CardDefinition {
                     }],
                 },
             ],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1392,7 +1392,7 @@ fn vampires_vengeance() -> CardDefinition {
                 ),
                 Effect::create_tokens(BLOOD, 1),
             ],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1430,7 +1430,7 @@ fn voldaren_epicure() -> CardDefinition {
                 },
                 Effect::create_tokens(BLOOD, 1),
             ])],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1485,7 +1485,7 @@ fn anje_maid_of_dishonor() -> CardDefinition {
                 ],
                 ..Default::default()
             }],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1524,7 +1524,7 @@ fn bloodtithe_harvester() -> CardDefinition {
                 )],
                 ..Default::default()
             }],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1596,7 +1596,7 @@ fn blood_servitor() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![Ability::enters(vec![Effect::create_tokens(BLOOD, 1)])],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1628,7 +1628,7 @@ fn ceremonial_knife() -> CardDefinition {
                 ],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1668,7 +1668,7 @@ fn voldaren_estate() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

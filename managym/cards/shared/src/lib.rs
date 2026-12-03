@@ -39,7 +39,7 @@ pub fn guildgate(
                 ..Default::default()
             }],
             replacement_effects: vec![ReplacementEffect::EntersTapped],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -78,7 +78,7 @@ pub fn temple(
                 ..Default::default()
             }],
             replacement_effects: vec![ReplacementEffect::EntersTapped],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

@@ -26,6 +26,7 @@ use crate::{
     },
 };
 use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -345,7 +346,7 @@ pub struct CharacteristicsData {
     pub printed_loyalty: Option<i32>,
     pub name: String,
     /// Printed rules text, not a rendering of effective abilities.
-    pub text_box: String,
+    pub text_box: Arc<str>,
     /// Effective P/T, including counters and continuous effects on the battlefield.
     pub power: i32,
     pub toughness: i32,
@@ -406,7 +407,7 @@ pub struct SideboardCardData {
     pub owner_id: i32,
     pub registry_key: i32,
     pub name: String,
-    pub text_box: String,
+    pub text_box: Arc<str>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1723,7 +1724,7 @@ impl Observation {
                     owner_id: self.agent.id,
                     registry_key: game.state.cards[*card].definition.0 as i32,
                     name: record.name.clone(),
-                    text_box: record.text_box.clone(),
+                    text_box: Arc::clone(&record.text_box),
                 });
             }
         }
@@ -2161,7 +2162,7 @@ impl Observation {
                 let object = &game.state[permanent.object];
                 CharacteristicsData {
                     name: characteristics.name.clone(),
-                    text_box: object.text_box.clone(),
+                    text_box: Arc::clone(&object.text_box),
                     power: characteristics.power,
                     toughness: characteristics.toughness,
                     printed_loyalty: object.loyalty,
@@ -2271,7 +2272,7 @@ impl Observation {
         let object = &game.state[object_id];
         CharacteristicsData {
             name: object.name.clone(),
-            text_box: object.text_box.clone(),
+            text_box: Arc::clone(&object.text_box),
             power: object.power.unwrap_or(0),
             toughness: object.toughness.unwrap_or(0),
             printed_loyalty: object.loyalty,

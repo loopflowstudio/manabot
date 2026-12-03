@@ -832,7 +832,7 @@ pub(super) struct WireCardData {
     pub id: i32,
     pub registry_key: i32,
     pub name: String,
-    pub text_box: String,
+    pub text_box: std::sync::Arc<str>,
     pub power: i32,
     pub toughness: i32,
     #[serde(default)]

@@ -25,7 +25,7 @@ pub(super) fn crossroads_of_destiny() -> CardDefinition {
                     }],
                 ],
             }],
-            text_box: "Choose one —\n• You gain 3 life.\n• Draw a card.".to_string(),
+            text_box: "Choose one —\n• You gain 3 life.\n• Draw a card.".into(),
             ..Default::default()
         },
         ..Default::default()
@@ -39,7 +39,7 @@ fn island_face(name: &str) -> PrintedCharacteristics {
         mana_abilities: vec![ManaAbility {
             mana: Mana::parse("U"),
         }],
-        text_box: "{T}: Add {U}.".to_string(),
+        text_box: "{T}: Add {U}.".into(),
         ..Default::default()
     }
 }
@@ -56,7 +56,7 @@ pub(super) fn tidal_errand() -> CardDefinition {
             spell_effects: vec![Effect::DrawCards {
                 count: EffectValue::Fixed(1),
             }],
-            text_box: "Draw a card.".to_string(),
+            text_box: "Draw a card.".into(),
             ..Default::default()
         },
         back_face: Some(Box::new(island_face("Tidal Haven"))),
@@ -77,7 +77,7 @@ pub(super) fn thornwood_arbor() -> CardDefinition {
             mana_abilities: vec![ManaAbility {
                 mana: Mana::parse("G"),
             }],
-            text_box: "{T}: Add {G}.".to_string(),
+            text_box: "{T}: Add {G}.".into(),
             ..Default::default()
         },
         ..Default::default()
@@ -98,7 +98,7 @@ pub(super) fn kelp_hollow() -> CardDefinition {
             types: CardTypes::new([CardType::Creature]),
             power: Some(2),
             toughness: Some(3),
-            text_box: String::new(),
+            text_box: Default::default(),
             ..Default::default()
         })),
         ..Default::default()

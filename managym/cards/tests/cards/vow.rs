@@ -310,6 +310,37 @@ fn restless_bloodseeker_bleeds_after_life_gain_and_transforms_for_two_blood() {
 }
 
 #[test]
+fn observations_share_the_printed_text_of_the_face_they_show() {
+    use managym::agent::observation::Observation;
+    use std::sync::Arc;
+
+    let mut s = five_color_setup(&["Restless Bloodseeker"]);
+    s.force_card_in_hand(0, "Restless Bloodseeker");
+    let hand = Observation::for_player(s.game(), PlayerId(0));
+    let front = hand
+        .agent_cards
+        .iter()
+        .find(|c| c.name == "Restless Bloodseeker")
+        .unwrap();
+    let permanent = s.force_permanent_on_battlefield(0, "Restless Bloodseeker");
+    let id = object(&s, permanent);
+    assert!(Arc::ptr_eq(&front.text_box, &s.game().state[id].text_box));
+
+    s.game_mut().transform_permanent(permanent);
+    let battlefield = Observation::for_player(s.game(), PlayerId(1));
+    let back = battlefield
+        .opponent_permanents
+        .iter()
+        .find(|p| p.characteristics.name == "Bloodsoaked Reveler")
+        .unwrap();
+    assert!(Arc::ptr_eq(&back.text_box, &s.game().state[id].text_box));
+    assert!(back.text_box.contains("Each opponent loses 2 life"));
+    assert!(front
+        .text_box
+        .contains("Sacrifice two Blood tokens: Transform"));
+}
+
+#[test]
 fn restless_bloodseeker_transforms_only_at_sorcery_speed() {
     let mut s = five_color_setup(&["Restless Bloodseeker"]);
     crate::support::play::enter_and_settle(&mut s, "Restless Bloodseeker");

@@ -965,7 +965,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
     ]);
     assert!(labels
         .iter()
-        .all(|label| !label.contains(&game.state[source].text_box)));
+        .all(|label| !label.contains(game.state[source].text_box.as_ref())));
     for id in 0..2 {
         game.choose_trigger(PlayerId(0), TriggerId(id)).unwrap();
         let space = game.flush_triggers();
