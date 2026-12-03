@@ -1,17 +1,23 @@
-at: f57b06d40decbe2ed29a5ce43b69d9e9560aafe8
+at: 01721f14154f56aa941be0d150b492d51ac517c0
 first:
   - path: docs/engine.md
-    why: What the chooser sees when tapping toward mana costs
-  - path: managym/src/flow/payment.rs
-    why: Resolves legal tap payments with the rules payment model
-  - path: managym/src/scene/rows.rs
-    why: Words for direct taps and the choice they open
+    why: Describes the Scene graph and Deadly Precision payment
+  - path: managym/src/scene/nodes.rs
+    why: Declares learned nodes, edges, and offer operands
+  - path: managym/src/scene/mod.rs
+    why: Projects standing board links and the prompt subject
   - path: managym/src/scene/offers.rs
-    why: Binds each tap and pip to the remaining cost
+    why: Prices sacrifice and mana from the native payment
+  - path: manabot/scene/input.py
+    why: Prepares nodes and edges against shared programs
+  - path: manabot/backends/torch/scene_policy.py
+    why: Exchanges instruction-conditioned messages in every trunk block
   - path: tests/model/test_scene_optional_payments.py
-    why: Plays the waterbend and convoke payments through resolution
-  - path: scratch/walk.py
-    why: Scores each native decision on four TLA deals
+    why: Plays all three Deadly Precision offers through resolution
+  - path: tests/model/test_scene_board.py
+    why: Checks the standing board links and their effect
+  - path: tests/model/test_scene_programs.py
+    why: Checks batched parity and gradients along both directions
   - path: scratch/plan.md
-    why: Records walk results and the next choices to cover
+    why: Records integration results and the next decision
 hide: []

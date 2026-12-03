@@ -141,6 +141,9 @@ at `257ae6ba7` covered 58 Scene tests, including batched and scalar parity,
 gradients in both directions, and the standing board links, plus 97 Rust
 observability tests and the public API check.
 
+The merge at `01721f141` passed 83 Scene tests, the pinned v11 replay, one
+engine Scene test and the public API check with the rebuilt debug extension.
+
 ### Families and the fork
 
 - A family owns space, native encoder, host preparation, model, checkpoint
