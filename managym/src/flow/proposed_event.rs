@@ -1742,7 +1742,7 @@ impl Game {
         if !matches!(entry.face, EntryFace::Manifested | EntryFace::Melded { .. }) {
             entry.face = EntryFace::Front;
         }
-        entry.face = self.night_entry_face(*object, entry);
+        entry.face = self.night_entry_face(*object, entry.face);
         entry.entry_copy = true;
         // CR 707.9e: a later copy supersedes the earlier copy's extra counters.
         pending.copy_counters = additional_counters.and_then(|(kind, value)| {

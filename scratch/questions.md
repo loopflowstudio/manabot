@@ -340,3 +340,9 @@ permanent count fixed for the comparison.
 Used the saved measurements at `5c0438722` as the before arm. The next
 sync at `0c6f8a2e0` changed no files under `managym/`. The candidate uses
 the same retained harness, host, fixtures and release build settings.
+
+## Compress after the main sync
+
+Kept the public transform eligibility query and the explicit transform cause.
+The engine can carry the chosen faces through a simultaneous transform because
+every member is selected from the same layer view before control is refreshed.

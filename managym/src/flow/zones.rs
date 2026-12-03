@@ -11,12 +11,12 @@ use crate::{
         proposed_event::{
             EntryFace, EventBinding, EventResult, PendingEvent, ProposedEvent, ZoneEntry,
         },
-        statics::Asker,
+        statics::{Asker, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
         ability::DayNight,
-        card::{CardDefId, Keyword, Keywords, PrintedCharacteristics, StaticAbility},
+        card::{CardDefId, Keyword, PrintedCharacteristics, StaticAbility},
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
@@ -941,7 +941,7 @@ impl Game {
     ) -> ProposedEvent {
         let mut entry = entry.for_zone(to_zone);
         if to_zone == ZoneType::Battlefield {
-            entry.face = self.night_entry_face(object_id, &entry);
+            entry.face = self.night_entry_face(object_id, entry.face);
         }
         ProposedEvent::ZoneMove {
             object_id,
@@ -1341,101 +1341,65 @@ impl Game {
         self.state[object].show_transforming_face(faces.turned_over());
     }
 
-    /// Whether `permanent` can transform for `cause`, read from the current
-    /// layer view ([`Game::transforms_for`]). Entering transformed is not
-    /// transforming (CR 712.11a) and does not ask.
+    /// Whether this cause can turn the permanent's physical faces over
+    /// under its current abilities (CR 701.27, 702.145).
     pub fn can_transform(&self, permanent: PermanentId, cause: TransformCause) -> bool {
-        self.with_layer_board(|board| {
-            self.transforms_for(permanent, board.view(permanent).keywords, cause)
-        })
+        self.with_layer_board(|board| self.transformed_faces(board, permanent, cause).is_some())
     }
 
-    /// The one transform eligibility check, given the permanent's layered
-    /// `keywords`: only a permanent with two transforming faces, never onto
-    /// an instant or sorcery face (CR 701.27d-e). Daybound and nightbound
-    /// each say the permanent can't transform except due to that ability
-    /// (CR 702.145b, e): night turns a front-up permanent by its daybound
-    /// and day a back-up one by its nightbound, each only when the other
-    /// keyword is absent, and no instruction turns either.
-    pub(crate) fn transforms_for(
+    /// The faces as they would be shown after a legal transform. A copy can
+    /// override both physical faces. Otherwise an instant or sorcery face
+    /// cannot turn up on the battlefield (CR 701.27e).
+    pub(super) fn transformed_faces(
         &self,
+        board: &LayerBoard,
         permanent: PermanentId,
-        keywords: Keywords,
         cause: TransformCause,
-    ) -> bool {
-        let Some(faces) = self
-            .permanent_object(permanent)
-            .and_then(|object| self.turnable_faces(object))
-        else {
-            return false;
-        };
-        match cause {
-            TransformCause::DayNight => match (self.state.turn.day_night, faces.back_up) {
-                (Some(DayNight::Night), false) => {
-                    keywords.has(Keyword::Daybound) && !keywords.has(Keyword::Nightbound)
-                }
-                (Some(DayNight::Day), true) => {
-                    keywords.has(Keyword::Nightbound) && !keywords.has(Keyword::Daybound)
-                }
-                _ => false,
-            },
-            TransformCause::Instruction => {
-                !keywords.has(Keyword::Daybound) && !keywords.has(Keyword::Nightbound)
-            }
+    ) -> Option<TransformingFaces> {
+        let object = &self.state[self.permanent_object(permanent)?];
+        let mut faces = default_content_pack().transforming_faces(object)?;
+        faces.back_up = !faces.back_up;
+        if !object.copy_overrides_faces() && faces.shown().1.types.is_instant_or_sorcery() {
+            return None;
         }
+        let keywords = board.view(permanent).keywords;
+        let daybound = keywords.has(Keyword::Daybound);
+        let nightbound = keywords.has(Keyword::Nightbound);
+        // Each bound keyword forbids transforms caused by any other ability.
+        let allowed = match cause {
+            TransformCause::Instruction => !daybound && !nightbound,
+            TransformCause::DayNight => match self.state.turn.day_night {
+                Some(DayNight::Night) => faces.back_up && daybound && !nightbound,
+                Some(DayNight::Day) => !faces.back_up && nightbound && !daybound,
+                None => false,
+            },
+        };
+        allowed.then_some(faces)
     }
 
-    /// Transform a double-faced permanent (CR 701.27a): it turns over and
-    /// stays the same object, keeping its counters, damage, attachments and
-    /// combat status. Anything [`Game::can_transform`] refuses stays as it is
-    /// (CR 701.27d-e). The transformation is matched against triggers at once,
-    /// while the face it turned to still has its abilities, so a later
-    /// instruction of the same resolution cannot take back "when this
-    /// transforms" (CR 603.2, 701.27f).
+    /// Transform in place and match triggers before the next instruction
+    /// can change the permanent's abilities (CR 603.2, 701.27f).
     pub fn transform_permanent(&mut self, permanent: PermanentId, cause: TransformCause) {
-        if self.can_transform(permanent, cause) {
-            self.commit_transforms(&[permanent]);
+        let faces = self.with_layer_board(|board| self.transformed_faces(board, permanent, cause));
+        if let Some(faces) = faces {
+            self.commit_transforms(&[(permanent, faces)]);
             self.process_game_events();
         }
     }
 
-    /// Turn over the permanents found eligible together. Determine control
-    /// from the completed board before emitting their events in the original
-    /// order. The caller matches triggers at the event boundary (CR 603.2).
-    pub(super) fn commit_transforms(&mut self, permanents: &[PermanentId]) {
-        for &permanent in permanents {
-            let permanent_state = self.state.permanents[permanent].as_mut().unwrap();
-            permanent_state.transforms += 1;
-            let object = permanent_state.object;
-            let turned = self.turn_over(object);
-            debug_assert!(turned, "transform of a permanent that cannot turn over");
+    /// Install the faces chosen from one layer view. Determine control from
+    /// the completed board before emitting events in their original order.
+    pub(super) fn commit_transforms(&mut self, transforms: &[(PermanentId, TransformingFaces)]) {
+        for (id, faces) in transforms {
+            let permanent = self.state.permanents[*id].as_mut().unwrap();
+            permanent.transforms += 1;
+            let object = permanent.object;
+            self.state[object].show_transforming_face(faces.clone());
         }
         self.refresh_control();
-        for &permanent in permanents {
+        for &(permanent, _) in transforms {
             self.emit(GameEvent::PermanentTransformed { permanent });
         }
-    }
-
-    /// `object`'s raw transforming faces when it can turn over to the
-    /// other: transformability comes from its physical backing (CR 712.9,
-    /// 712.10), and an instant or sorcery face is never turned up on the
-    /// battlefield (CR 701.27e).
-    fn turnable_faces(&self, object: ObjectId) -> Option<TransformingFaces> {
-        let faces = default_content_pack().transforming_faces(&self.state[object])?;
-        (self.state[object].copy_overrides_faces()
-            || !faces.turned_over().shown().1.types.is_instant_or_sorcery())
-        .then_some(faces)
-    }
-
-    /// Change the face a battlefield object shows without making a new
-    /// object; false when it cannot ([`Game::turnable_faces`]). Copy
-    /// exceptions apply once to the raw face shown (CR 707.9b).
-    fn turn_over(&mut self, object: ObjectId) -> bool {
-        let Some(faces) = self.turnable_faces(object) else {
-            return false;
-        };
-        self.state[object].show_transforming_face(faces.turned_over());
-        true
     }
 
     /// Give `controller` control of a battlefield permanent (CR 108.4): it

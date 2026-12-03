@@ -657,18 +657,6 @@ fn into_the_night() -> CardDefinition {
 fn howlpack_piper() -> CardDefinition {
     let piper = "This spell can't be countered.\n{1}{G}, {T}: You may put a creature card from your hand onto the battlefield. If it's a Wolf or Werewolf, untap this creature. Activate only as a sorcery.";
     let howler = "Whenever this creature enters or transforms into Wildsong Howler, look at the top six cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.";
-    let look = || {
-        vec![Effect::LookAndSelect {
-            random_order: true,
-            reveal: true,
-            to_battlefield: false,
-            look: EffectValue::Fixed(6),
-            min_select: 0,
-            max_select: 1,
-            predicate: CardPredicate::creature(),
-            max_mana_value: None,
-        }]
-    };
     let put_wolf = Effect::SelectCards {
         from: ObjectSelector::Zone(ZoneType::Hand),
         predicate: CardPredicate::creature(),
@@ -724,7 +712,16 @@ fn howlpack_piper() -> CardDefinition {
                     or_enters: true,
                 },
                 intervening_if: None,
-                effects: look(),
+                effects: vec![Effect::LookAndSelect {
+                    random_order: true,
+                    reveal: true,
+                    to_battlefield: false,
+                    look: EffectValue::Fixed(6),
+                    min_select: 0,
+                    max_select: 1,
+                    predicate: CardPredicate::creature(),
+                    max_mana_value: None,
+                }],
             }],
             ..night_face(
                 "Wildsong Howler",

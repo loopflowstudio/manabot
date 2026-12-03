@@ -287,16 +287,10 @@ fn wildsong_howler_triggers_on_entering_or_transforming_into_it() {
     cast(&mut s, "Confiscate");
     assert!(s.choose_target(Target::Permanent(piper)));
     settle(&mut s);
-    let start = s.game().state.events.len();
+    s.game_mut().drain_events();
     s.game_mut().scenario_set_day_night(DayNight::Night);
     assert_eq!(
-        s.game()
-            .state
-            .events
-            .iter()
-            .skip(start)
-            .cloned()
-            .collect::<Vec<_>>(),
+        s.game_mut().drain_events(),
         [
             GameEvent::DayNightChanged {
                 from: Some(DayNight::Day),
@@ -566,6 +560,17 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
     assert!(!can_activate(&s, wolfrider), "two cards are not enough");
 
     let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    // An unrestricted trigger distinguishes one batch from three separate exiles.
+    let object = s.game().permanent_object(wolfrider).unwrap();
+    inject_ability(
+        &mut s,
+        object,
+        Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::CardsLeaveYourGraveyard,
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate(&s, wolfrider));
     activate(&mut s, wolfrider, 0);
@@ -586,6 +591,7 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
     s.assert_zone_size(0, ZoneType::Graveyard, 0);
     s.assert_zone_size(0, ZoneType::Exile, 3);
     settle(&mut s);
+    s.assert_life(0, 21);
     let wolf = only(&s, 0, "Wolf Token");
     let wolf = s.game().characteristics(wolf);
     assert_eq!((wolf.power, wolf.toughness), (3, 2));
@@ -595,42 +601,6 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
             .unwrap()
             .tapped
     );
-}
-
-/// The three cards Kessig Wolfrider's cost exiles leave the graveyard in
-/// one event, so "whenever one or more cards leave your graveyard" triggers
-/// once.
-#[test]
-fn kessig_wolfrider_exiles_its_three_cards_at_once() {
-    let mut s = five_color_setup(&["Kessig Wolfrider", "Gray Ogre"]);
-    let wolfrider = s.force_permanent_on_battlefield(0, "Kessig Wolfrider");
-    clear_summoning_sickness(&mut s, wolfrider);
-    let wolfrider_object = s.game().state.permanents[wolfrider]
-        .as_ref()
-        .unwrap()
-        .object;
-    inject_ability(
-        &mut s,
-        wolfrider_object,
-        Ability::Triggered {
-            intervening_if: None,
-            condition: TriggerCondition::CardsLeaveYourGraveyard,
-            effects: vec![Effect::gain_life(1)],
-        },
-    );
-    for _ in 0..3 {
-        plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    }
-    s.game_mut().scenario_refresh_priority().unwrap();
-    activate(&mut s, wolfrider, 0);
-    while s.action_space().kind == ActionSpaceKind::LookAndSelect {
-        let card = offered_cards(&s)[0];
-        select_card(&mut s, card);
-    }
-    spend_colorless(&mut s);
-    settle(&mut s);
-    s.assert_life(0, 21);
-    assert_eq!(s.battlefield_permanents_named(0, "Wolf Token").len(), 1);
 }
 
 /// Resolve Voltaic Visionary's ability with `top` on top of the library and

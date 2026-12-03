@@ -663,7 +663,7 @@ impl Game {
 
     /// What `player` may choose to forage with for `payment`: a Food to
     /// sacrifice, or a graveyard card to exile while three can be. Once a
-    /// card is exiled only cards are offered. A Food whose mana the rest of
+    /// card is chosen only cards are offered. A Food whose mana the rest of
     /// the cost needs is left out.
     pub(crate) fn forage_objects(&self, player: PlayerId, payment: &Payment) -> Vec<ObjectId> {
         let CostComponent::Forage { exiled, .. } = payment.owed[0] else {
@@ -682,38 +682,54 @@ impl Game {
         let Operation::Spell(AnnouncedSpell { object: spell, .. }) = payment.operation else {
             unreachable!("forage pays for a spell")
         };
-        let mut graveyard = self.graveyard_payers(player, spell);
-        graveyard.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
-        if graveyard.len() >= usize::from(FORAGE_CARDS - exiled)
-            && self.can_pay_with_mana_abilities(player, mana, None)
-        {
-            objects.extend(graveyard);
-        }
+        objects.extend(self.payable_graveyard_choices(
+            player,
+            mana,
+            self.graveyard_payers(player, spell),
+            FORAGE_CARDS - exiled,
+        ));
         objects
     }
 
-    /// The cards in `player`'s graveyard a graveyard-exile activation cost
-    /// may exile, in graveyard order: those matching `predicate`, less the
-    /// source card when its own cost moves it (`moves_source`) and the cards
-    /// already chosen. A card is exiled once, for one cost (CR 601.2h, 602.2b).
-    pub(super) fn graveyard_exile_matches<'a>(
+    /// Forage and printed costs offer graveyard cards in definition order
+    /// so interchangeable copies sit together.
+    fn payable_graveyard_choices(
+        &self,
+        player: PlayerId,
+        mana: &ManaCost,
+        mut cards: Vec<ObjectId>,
+        remaining: u8,
+    ) -> Vec<ObjectId> {
+        if cards.len() < usize::from(remaining)
+            || !self.can_pay_with_mana_abilities(player, mana, None)
+        {
+            return Vec::new();
+        }
+        cards.sort_unstable_by_key(|&id| (self.state[id].definition_id, id));
+        cards
+    }
+
+    /// A card source committed to moving for its own cost cannot also pay
+    /// the graveyard-exile cost (CR 601.2h, 602.2b).
+    fn graveyard_exile_matches<'a>(
         &'a self,
         player: PlayerId,
-        predicate: &'a CardPredicate,
         source: ActivationSource,
-        moves_source: bool,
-        reserved: &'a [ObjectId],
+        ability: &ActivatedAbilityDefinition,
+        predicate: &'a CardPredicate,
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        let source_object = self.activation_source_object(source);
-        let own =
-            source_object.filter(|_| matches!(source, ActivationSource::Card(_)) && moves_source);
-        let asker = Asker::if_present(source_object);
+        let object = self.activation_source_object(source);
+        let excluded = object.filter(|_| {
+            matches!(source, ActivationSource::Card(_))
+                && (ability.source_leaves() || ability.discard_source)
+        });
+        let asker = Asker::if_present(object);
         self.state
             .zones
             .zone_objects(ZoneType::Graveyard, player)
             .iter()
             .copied()
-            .filter(move |object| Some(*object) != own && !reserved.contains(object))
+            .filter(move |object| Some(*object) != excluded)
             .filter(move |object| self.object_matches_predicate(*object, predicate, asker))
     }
 
@@ -724,15 +740,11 @@ impl Game {
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
         ability.graveyard_exile().is_none_or(|cost| {
-            self.graveyard_exile_matches(
-                player,
-                &cost.predicate,
-                source,
-                ability.source_leaves() || ability.discard_source,
-                &[],
-            )
-            .count()
-                >= usize::from(cost.count)
+            let count = usize::from(cost.count);
+            self.graveyard_exile_matches(player, source, ability, &cost.predicate)
+                .take(count)
+                .count()
+                == count
         })
     }
 
@@ -757,24 +769,12 @@ impl Game {
         else {
             return Vec::new();
         };
-        let ability: &ActivatedAbilityDefinition = ability.borrow();
         let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
-        let mut matches: Vec<ObjectId> = self
-            .graveyard_exile_matches(
-                player,
-                predicate,
-                *source,
-                ability.source_leaves() || ability.discard_source,
-                &reserved,
-            )
+        let matches = self
+            .graveyard_exile_matches(player, *source, ability, predicate)
+            .filter(|card| !reserved.contains(card))
             .collect();
-        if matches.len() < usize::from(*remaining)
-            || !self.can_pay_with_mana_abilities(player, payment.mana().0, None)
-        {
-            return Vec::new();
-        }
-        matches.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
-        matches
+        self.payable_graveyard_choices(player, payment.mana().0, matches, *remaining)
     }
 
     /// The cards in `player`'s graveyard that may still be exiled to pay for
@@ -2155,9 +2155,7 @@ pub(crate) const FORAGE_CARDS: u8 = 3;
 
 /// The graveyard cards a pending graveyard-exile cost or forage has chosen;
 /// they stay in the graveyard until the payment completes.
-pub(super) fn reserved_graveyard_exiles(
-    receipt: &PaymentReceipt,
-) -> impl Iterator<Item = ObjectId> + '_ {
+fn reserved_graveyard_exiles(receipt: &PaymentReceipt) -> impl Iterator<Item = ObjectId> + '_ {
     receipt
         .contributions()
         .iter()

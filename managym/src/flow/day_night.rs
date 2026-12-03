@@ -17,17 +17,8 @@
 
 use crate::{
     cards::content_pack::default_content_pack,
-    flow::{
-        event::GameEvent,
-        game::Game,
-        proposed_event::{EntryFace, ZoneEntry},
-        zones::TransformCause,
-    },
-    state::{
-        ability::DayNight,
-        card::Keyword,
-        game_object::{ObjectId, ObjectKind},
-    },
+    flow::{event::GameEvent, game::Game, proposed_event::EntryFace, zones::TransformCause},
+    state::{ability::DayNight, card::Keyword, game_object::ObjectId},
 };
 
 impl Game {
@@ -66,19 +57,10 @@ impl Game {
         self.emit(GameEvent::DayNightChanged { from, to });
     }
 
-    /// The static parts of daybound and nightbound (CR 702.145), applied
-    /// as soon as the board can need them: after each event batch, before
-    /// each instruction of a resolution and before it suspends on a
-    /// choice, and at every stabilization. While it is neither, a
-    /// permanent with daybound makes it day, else one with nightbound
-    /// makes it night. While it is day or night, every front-face-up
-    /// permanent with daybound transforms at night and every back-face-up
-    /// permanent with nightbound by day, as one simultaneous turning over
-    /// decided from one layer view. A permanent that gains the ability
-    /// (turned face up, phased in, an ability-loss effect ending) is
-    /// reconciled the same way. Repeats until nothing changes: turning
-    /// over can show another bound face. Whether anything changed; the
-    /// caller matches the transformations as one batch (CR 603.2).
+    /// Establish the initial designation (daybound takes precedence), then
+    /// turn eligible permanents over simultaneously. A new face can change
+    /// other permanents' abilities, so repeat until the board settles.
+    /// Returns whether the designation or any face changed.
     pub(crate) fn sync_day_night(&mut self) -> bool {
         let mut changed = false;
         if self.state.turn.day_night.is_none() {
@@ -105,9 +87,9 @@ impl Game {
                 board
                     .day_night_bound
                     .iter()
-                    .copied()
-                    .filter(|&id| {
-                        self.transforms_for(id, board.view(id).keywords, TransformCause::DayNight)
+                    .filter_map(|&id| {
+                        let faces = self.transformed_faces(board, id, TransformCause::DayNight)?;
+                        Some((id, faces))
                     })
                     .collect()
             });
@@ -128,23 +110,23 @@ impl Game {
         }
     }
 
-    /// The face a battlefield `entry` shows: at night a transforming
+    /// The face a battlefield entrant shows: at night a transforming
     /// double-faced card proposed front face up with daybound enters
     /// transformed (CR 702.145b, 712.11a), so replacements see that face.
     /// A token copy is no card, so it enters front face up and then
     /// transforms like any other permanent; a face-down entry shows no face
     /// to choose.
-    pub(crate) fn night_entry_face(&self, object: ObjectId, entry: &ZoneEntry) -> EntryFace {
+    pub(crate) fn night_entry_face(&self, object: ObjectId, face: EntryFace) -> EntryFace {
         let card = self.state.entry_object(object);
-        if entry.face == EntryFace::Front
+        if face == EntryFace::Front
             && self.state.turn.day_night == Some(DayNight::Night)
-            && card.kind() == ObjectKind::Card
+            && card.is_card()
             && card.keywords.has(Keyword::Daybound)
             && default_content_pack().transforming_faces(card).is_some()
         {
             EntryFace::Transformed
         } else {
-            entry.face
+            face
         }
     }
 }

@@ -487,6 +487,16 @@ examinations at 16 permanents and 352 at 32). This superlinear dispatch
 cost remains the trade-off accepted in ship-review cut #7. The measured
 gain applies to control refresh during a simultaneous transform.
 
+#### Compress after the performance review
+
+Transform eligibility now returns the destination faces for the batch to
+install. Control refresh and event order still follow the whole batch.
+The 47 VOW scenarios passed, including the stolen Piper's trigger and
+the combined Wolfrider test for reserved choices and one graveyard-leave
+trigger. Feed the Cycle's directed forage scenario passed for the shared
+graveyard choice check. Section 5's performance numbers are from the
+preceding measured commits.
+
 ## Publication verification · 2026-12-02
 
 Synced `6d59deef5` onto `main` with no conflicts. All 32 requested card
