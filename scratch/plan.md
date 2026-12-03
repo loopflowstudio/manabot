@@ -509,6 +509,21 @@ check and 292 Python tests passed, including the pinned pilot, saved
 decision-memory inputs, Academy experience protocol and retained navigation
 positions. Academy type checking and all ten history text tests passed.
 
+At the final sync to `664509d7c`, Rust formatting and the diff whitespace
+check passed, along with 47 VOW scenarios, 98 observability tests, three
+catalog conformance tests, seven Experience protocol tests and 20 semantic
+conformance tests. Academy type checking and 16 history and protocol tests
+passed. The performance comparison above still identifies the commits it
+measured.
+
+The previous published head failed CI on earlier v11 observation archives
+and the training drift fixture. The archive reader now restores the
+historical player widths with zero day/night flags. The drift fixture
+changes relative legal logits directly. Rebuilt the CPython 3.13 extension.
+Focused replay parity, pinned pilot and protocol checks passed (69 passed,
+one skipped), as did the archive and numerical-health suites after the
+fixes (67 passed, five skipped).
+
 ---
 
 ## Ship-review steer · 2026-12-02

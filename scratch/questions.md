@@ -346,3 +346,12 @@ the same retained harness, host, fixtures and release build settings.
 Kept the public transform eligibility query and the explicit transform cause.
 The engine can carry the chosen faces through a simultaneous transform because
 every member is selected from the same layer view before control is refreshed.
+
+## Publication checks
+
+- Earlier v11 archives have no day/night columns. Read their original player
+  row width and use zero for both fields, following the existing archive
+  behavior for appended columns.
+- The drift test reduces the least likely legal logit by one. This makes the
+  diagnostic exercise a change in action probabilities without relying on
+  how the seeded model responds to a uniform weight perturbation.

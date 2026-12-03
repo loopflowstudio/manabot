@@ -4,6 +4,7 @@ import hashlib
 import json
 import pickle
 import struct
+from typing import Literal
 
 import numpy as np
 import pytest
@@ -99,15 +100,18 @@ def test_format_one_archive_without_new_limits() -> None:
 
 
 @pytest.mark.parametrize(
-    ("schema", "has_fra_history"),
+    ("schema", "generation"),
     [
-        ("f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7", False),
-        ("3861acf3b93fba8c636de929181cb0274297711e532fe0fc002419846e0eae28", True),
+        ("f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7", "pre-fra"),
+        ("3861acf3b93fba8c636de929181cb0274297711e532fe0fc002419846e0eae28", "fra"),
+        ("af9b62781fe2a9588ed776bc070ed2c2225bb8d46c62b4e8fc369024e6b3ed60", "pre-vow"),
     ],
-    ids=["pre-fra", "fra"],
+    ids=["pre-fra", "fra", "pre-vow"],
 )
-def test_archive_reads_pre_rules_examples_v11_rows(
-    batch: managym.ObservationBatch, schema: str, has_fra_history: bool
+def test_archive_reads_earlier_v11_rows(
+    batch: managym.ObservationBatch,
+    schema: str,
+    generation: Literal["pre-fra", "fra", "pre-vow"],
 ) -> None:
     turn_suffix = (
         "spells_cast_last_turn",
@@ -115,7 +119,7 @@ def test_archive_reads_pre_rules_examples_v11_rows(
         "was_active_last_turn",
     )
     permanent_suffix: tuple[str, ...] = ("double_faced_orientation",)
-    if not has_fra_history:
+    if generation == "pre-fra":
         turn_suffix = (
             "cards_discarded",
             "cards_from_library_to_graveyard",
@@ -127,12 +131,17 @@ def test_archive_reads_pre_rules_examples_v11_rows(
             *turn_suffix,
         )
         permanent_suffix = ("dealt_combat_damage", *permanent_suffix)
-    added_fields = {
-        "name_candidates": ("artifact_only",),
-        "player_turn_state": turn_suffix,
-        "agent_permanents": permanent_suffix,
-        "opponent_permanents": permanent_suffix,
+    added_fields: dict[str, tuple[str, ...]] = {
+        "agent_player": ("is_day", "is_night"),
+        "opponent_player": ("is_day", "is_night"),
     }
+    if generation != "pre-vow":
+        added_fields.update(
+            name_candidates=("artifact_only",),
+            player_turn_state=turn_suffix,
+            agent_permanents=permanent_suffix,
+            opponent_permanents=permanent_suffix,
+        )
 
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
     # Use the historical shape identity independently of the current encoder.
