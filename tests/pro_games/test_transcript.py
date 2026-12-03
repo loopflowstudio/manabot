@@ -6,8 +6,8 @@ import sys
 
 import pytest
 
-from manabot.pro_games.cards import CardTable, resolve_cards
-from manabot.pro_games.compile import arena_game
+from manabot.pro_games.cards import CardTable, deck_names, resolve_cards
+from manabot.pro_games.compile import arena_game, play_by_play
 from manabot.pro_games.identity import match_objects
 from manabot.pro_games.schema import (
     Card,
@@ -16,11 +16,53 @@ from manabot.pro_games.schema import (
     ObservedCard,
     ObservedZone,
 )
-from manabot.pro_games.validate import load_corpus, validate
+from manabot.pro_games.validate import load_catalog, load_corpus, validate
 from managym.arena_log import format_line, write_log
 
 CORPUS = Path(__file__).parents[2] / "content/pro_games"
 PILOT = "pt-phyrexia-2023/qf/duke-steuer/g5"
+
+
+def test_match_recording_can_be_cataloged_before_its_games() -> None:
+    catalog = load_catalog(CORPUS)
+    event = next(row for row in catalog.events if row.slug == "worlds-2018")
+    final = next(match for match in event.matches if match.round == "final")
+    assert final.videos == ("QV1Kix9dNqE",)
+    assert not final.games
+    assert not any(
+        game_id.startswith("worlds-2018/final/") for game_id in catalog.games()
+    )
+    with pytest.raises(ValueError, match="must link a recording"):
+        type(final).model_validate({**final.model_dump(), "videos": ()})
+
+
+def test_list_references_and_mtgtop8_exports_use_the_same_catalog_field(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def fetch(url: str, cache: Path) -> bytes:
+        assert url == "https://www.mtgtop8.com/mtgo?d=507835"
+        assert cache == tmp_path
+        return b"1 Mountain\n\nSideboard\n1 Swamp\n"
+
+    monkeypatch.setattr("manabot.pro_games.cards.http", fetch)
+    games, cards, (game,) = load_corpus(CORPUS, [PILOT])
+    source = games[PILOT]
+    duke, steuer = source.match.players
+    assert duke.decklist
+    assert deck_names(duke.decklist, tmp_path) == ({"Mountain": 1}, {"Swamp": 1})
+    reference = "https://mtg-jp.com/coverage/mtgwc16/decklist/0017449/"
+    assert deck_names(reference, tmp_path) is None
+    match = source.match.model_copy(
+        update={"players": (duke.model_copy(update={"decklist": reference}), steuer)}
+    )
+    readable = play_by_play(
+        game.model_copy(update={"decks": (None, game.decks[1])}),
+        source.model_copy(update={"match": match}),
+        cards,
+    )
+    assert f"[Decklist source]({reference})" in readable
+    with pytest.raises(ValueError, match="numeric deck id"):
+        deck_names("https://www.mtgtop8.com/event?e=41446", tmp_path)
 
 
 def test_known_non_arena_printing_keeps_its_identity(

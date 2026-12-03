@@ -13,6 +13,7 @@ from managym.card_capture import Zone
 type GameId = Annotated[
     str, Field(pattern=r"^[a-z0-9-]+/[a-z0-9-]+/[a-z0-9-]+/g[1-9][0-9]*$")
 ]
+type VideoId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{11}$")]
 type Seconds = Annotated[int, Field(ge=0)]
 type Phase = Literal[
     "Phase_Beginning", "Phase_Main1", "Phase_Combat", "Phase_Main2", "Phase_Ending"
@@ -49,7 +50,7 @@ class Record(BaseModel):
 
 
 class VideoSource(Record):
-    video: str = Field(pattern=r"^[A-Za-z0-9_-]{11}$")
+    video: VideoId
     start_s: Seconds
     end_s: Seconds
 
@@ -73,6 +74,7 @@ class Player(Record):
 class CatalogGame(Record):
     number: int = Field(ge=1)
     sources: tuple[VideoSource, ...] = Field(min_length=1)
+    note: str | None = None
 
 
 class Chatter(Record):
@@ -88,7 +90,14 @@ class CatalogMatch(Record):
     format: str
     players: tuple[Player, Player]
     games: tuple[CatalogGame, ...]
+    videos: tuple[VideoId, ...] = ()
     chatter: tuple[Chatter, ...] = ()
+
+    @model_validator(mode="after")
+    def has_recording(self) -> Self:
+        if not (self.games or self.videos):
+            raise ValueError("a cataloged match must link a recording")
+        return self
 
 
 class CatalogEvent(Record):

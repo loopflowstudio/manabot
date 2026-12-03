@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from pathlib import Path
 
 from manabot.pro_games.compile import compile_game, write_index
@@ -65,8 +66,18 @@ def main() -> None:
             matches = [match for event in catalog.events for match in event.matches]
             chatter = sum(len(match.chatter) for match in matches)
             count = len(transcripts)
+            pending = sum(not match.games for match in matches)
+            no_vod = sum(event.searched_without_vod for event in catalog.events)
+            selected_by_player = Counter(
+                player.slug
+                for row in catalog.selected
+                for player in games[row.game_id].match.players
+            )
             print(
                 f"Cataloged: {len(catalog.events)} events, {len(matches)} matches, {len(games)} games ({chatter} chatter items)"
+            )
+            print(
+                f"Awaiting game timestamps: {pending} matches | Searched without a VOD: {no_vod} events"
             )
             print(
                 f"Selected: {len(catalog.selected)} | Transcribed: {count} distinct games"
@@ -83,7 +94,9 @@ def main() -> None:
                     any(player.slug == slug for player in match.players)
                     for match in matches
                 )
-                print(f"  {name}: {n} transcribed, {m} cataloged matches")
+                print(
+                    f"  {name}: {n} transcribed, {selected_by_player[slug]} selected, {m} cataloged matches"
+                )
             gaps = sum(
                 state.gap_before is not None
                 for game in transcripts

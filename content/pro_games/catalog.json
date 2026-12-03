@@ -1,6 +1,479 @@
 {
   "events": [
     {
+      "slug": "worlds-2016",
+      "name": "2016 Magic World Championship",
+      "source": "https://mtg-jp.com/coverage/mtgwc16/",
+      "matches": [
+        {
+          "round": "r5",
+          "date": "2016-09-01",
+          "format": "Standard",
+          "players": [
+            {"slug": "braun-duin", "name": "Brian Braun-Duin", "decklist": "https://www.mtgtop8.com/event?e=13406&d=278667&f=ST"},
+            {"slug": "duke", "name": "Reid Duke", "decklist": "https://mtg-jp.com/coverage/mtgwc16/decklist/0017449/"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "39oovVH43Yw", "start_s": 0, "end_s": 1080}]}
+          ],
+          "videos": [
+            "39oovVH43Yw"
+          ]
+        },
+        {
+          "round": "r6",
+          "date": "2016-09-01",
+          "format": "Standard",
+          "players": [
+            {"slug": "sigrist", "name": "Mike Sigrist", "decklist": "https://mtg-jp.com/coverage/mtgwc16/decklist/0017449/"},
+            {"slug": "manfield", "name": "Seth Manfield", "decklist": "https://mtg-jp.com/coverage/mtgwc16/decklist/0017449/"}
+          ],
+          "games": [],
+          "videos": [
+            "G6Nxa9nPuBU"
+          ]
+        },
+        {
+          "round": "r13",
+          "date": "2016-09-03",
+          "format": "Modern",
+          "players": [
+            {"slug": "manfield", "name": "Seth Manfield", "decklist": "https://mtg-jp.com/coverage/mtgwc16/decklist/0017502/"},
+            {"slug": "tiu", "name": "Oliver Tiu", "decklist": "https://mtg-jp.com/coverage/mtgwc16/decklist/0017502/"}
+          ],
+          "games": [],
+          "videos": [
+            "33nNCB1eM0s"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "pt-amonkhet-2017",
+      "name": "Pro Tour Amonkhet",
+      "source": "https://www.youtube.com/playlist?list=PL3rP64NRtmbjXW7g5qAvgmr2XomSlVV6f",
+      "matches": [
+        {
+          "round": "sf",
+          "date": "2017-05-14",
+          "format": "Standard",
+          "players": [
+            {"slug": "yukuhiro", "name": "Ken Yukuhiro", "decklist": "https://www.mtgtop8.com/event?e=15522&d=294653&f=ST"},
+            {"slug": "thompson", "name": "Gerry Thompson", "decklist": "https://www.mtgtop8.com/event?e=15522&d=294657&f=ST"}
+          ],
+          "games": [],
+          "videos": [
+            "KYe4ikyCdJg"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "worlds-2017",
+      "name": "2017 Magic World Championship",
+      "source": "https://mtg-jp.com/coverage/mtgwc17/",
+      "matches": [
+        {
+          "round": "r3",
+          "date": "2017-10-06",
+          "format": "Draft",
+          "players": [
+            {"slug": "jensen", "name": "William Jensen"},
+            {"slug": "dominguez", "name": "Javier Domínguez"}
+          ],
+          "games": [],
+          "videos": [
+            "SpUtEX1dOqg"
+          ]
+        },
+        {
+          "round": "r5",
+          "date": "2017-10-06",
+          "format": "Standard",
+          "players": [
+            {"slug": "jensen", "name": "William Jensen", "decklist": "https://www.mtgtop8.com/event?e=17119&d=305889&f=ST"},
+            {"slug": "duke", "name": "Reid Duke", "decklist": "https://www.mtgtop8.com/event?e=17119&d=305950&f=ST"}
+          ],
+          "games": [],
+          "videos": [
+            "A7YdX2oXte4"
+          ]
+        },
+        {
+          "round": "sf",
+          "date": "2017-10-08",
+          "format": "Standard",
+          "players": [
+            {"slug": "utter-leyton", "name": "Josh Utter-Leyton", "decklist": "https://www.mtgtop8.com/event?e=17119&d=305892&f=ST"},
+            {"slug": "dominguez", "name": "Javier Domínguez", "decklist": "https://www.mtgtop8.com/event?e=17119&d=305890&f=ST"}
+          ],
+          "games": [],
+          "videos": [
+            "kkH6ojoKM4E"
+          ]
+        },
+        {
+          "round": "final",
+          "date": "2017-10-08",
+          "format": "Standard",
+          "players": [
+            {"slug": "jensen", "name": "William Jensen", "decklist": "https://www.mtgtop8.com/event?e=17119&d=305889&f=ST"},
+            {"slug": "dominguez", "name": "Javier Domínguez", "decklist": "https://www.mtgtop8.com/event?e=17119&d=305890&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "P4LkNgJidIg", "start_s": 0, "end_s": 1000}]},
+            {"number": 2, "sources": [{"video": "y-qJV5NtaUc", "start_s": 0, "end_s": 275}]},
+            {"number": 3, "sources": [{"video": "y-qJV5NtaUc", "start_s": 430, "end_s": 1660}]},
+            {"number": 4, "sources": [{"video": "iik9dTvJKqg", "start_s": 125, "end_s": 815}]}
+          ],
+          "chatter": [
+            {"url": "https://mtg-jp.com/coverage/mtgwc17/article/0019773/", "topic": "The official Japanese match report describes the tactical race between Domínguez's Ramunap Red and Jensen's Temur Energy."}
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "pt-ixalan-2017",
+      "name": "Pro Tour Ixalan",
+      "source": "https://www.youtube.com/playlist?list=PL3rP64NRtmbjThEZxFjKb_0KsUtjtl9gL",
+      "matches": [
+        {
+          "round": "r11",
+          "date": "2017-11-04",
+          "format": "Draft",
+          "players": [
+            {"slug": "kassis", "name": "Eli Kassis"},
+            {"slug": "turtenwald", "name": "Owen Turtenwald"}
+          ],
+          "games": [],
+          "videos": [
+            "4hBwCS4-Ph4"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "worlds-2018",
+      "name": "2018 Magic World Championship",
+      "source": "https://mtg-jp.com/coverage/mtgwc18/",
+      "matches": [
+        {
+          "round": "r4",
+          "date": "2018-09-21",
+          "format": "Standard",
+          "players": [
+            {"slug": "braun-duin", "name": "Brian Braun-Duin", "decklist": "https://mtg-jp.com/coverage/mtgwc18/decklist/0031112/"},
+            {"slug": "yukuhiro", "name": "Ken Yukuhiro", "decklist": "https://mtg-jp.com/coverage/mtgwc18/decklist/0031112/"}
+          ],
+          "games": [],
+          "videos": [
+            "u-hj2rVr_tc"
+          ]
+        },
+        {
+          "round": "r7",
+          "date": "2018-09-21",
+          "format": "Standard",
+          "players": [
+            {"slug": "kowalski", "name": "Grzegorz Kowalski", "decklist": "https://mtg-jp.com/coverage/mtgwc18/decklist/0031112/"},
+            {"slug": "dominguez", "name": "Javier Domínguez", "decklist": "https://mtg-jp.com/coverage/mtgwc18/decklist/0031112/"}
+          ],
+          "games": [],
+          "videos": [
+            "rrrsyV_7kfI"
+          ]
+        },
+        {
+          "round": "r8",
+          "date": "2018-09-22",
+          "format": "Draft",
+          "players": [
+            {"slug": "kowalski", "name": "Grzegorz Kowalski"},
+            {"slug": "dominguez", "name": "Javier Domínguez"}
+          ],
+          "games": [],
+          "videos": [
+            "nT8FX5MWIQk"
+          ]
+        },
+        {
+          "round": "r11",
+          "date": "2018-09-22",
+          "format": "Standard",
+          "players": [
+            {"slug": "dominguez", "name": "Javier Domínguez", "decklist": "https://mtg-jp.com/coverage/mtgwc18/decklist/0031112/"},
+            {"slug": "wu", "name": "Allen Wu", "decklist": "https://mtg-jp.com/coverage/mtgwc18/decklist/0031112/"}
+          ],
+          "games": [],
+          "videos": [
+            "PFoN6HudgJ8"
+          ]
+        },
+        {
+          "round": "final",
+          "date": "2018-09-23",
+          "format": "Standard",
+          "players": [
+            {"slug": "dominguez", "name": "Javier Domínguez", "decklist": "https://mtg-jp.com/coverage/mtgwc18/decklist/0031112/"},
+            {"slug": "kowalski", "name": "Grzegorz Kowalski", "decklist": "https://mtg-jp.com/coverage/mtgwc18/decklist/0031112/"}
+          ],
+          "games": [],
+          "videos": [
+            "QV1Kix9dNqE"
+          ],
+          "chatter": [
+            {"url": "https://mtg-jp.com/coverage/mtgwc18/article/0031161/", "topic": "The publisher's Japanese-language recap gives a game-by-game account of the title match."}
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "mc-v-2019",
+      "name": "Mythic Championship V",
+      "source": "https://magic.gg/events/mythic-championship-v",
+      "matches": [
+        {
+          "round": "final",
+          "date": "2019-10-20",
+          "format": "Standard",
+          "players": [
+            {"slug": "dominguez", "name": "Javier Domínguez", "decklist": "https://www.mtgtop8.com/event?e=23371&d=361236&f=ST"},
+            {"slug": "depraz", "name": "Jean-Emmanuel Depraz", "decklist": "https://www.mtgtop8.com/event?e=23371&d=361234&f=ST"}
+          ],
+          "games": [],
+          "videos": [
+            "AfGxfF7cGDw"
+          ]
+        },
+        {
+          "round": "upper-final",
+          "date": "2019-10-20",
+          "format": "Standard",
+          "players": [
+            {"slug": "dominguez", "name": "Javier Domínguez", "decklist": "https://www.mtgtop8.com/event?e=23371&d=361236&f=ST"},
+            {"slug": "depraz", "name": "Jean-Emmanuel Depraz", "decklist": "https://www.mtgtop8.com/event?e=23371&d=361234&f=ST"}
+          ],
+          "games": [],
+          "videos": [
+            "E0eb02YwCio"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "mc-vi-2019",
+      "name": "Mythic Championship VI",
+      "source": "https://magic.gg/events/mythic-championship-vi",
+      "matches": [
+        {
+          "round": "r8",
+          "date": "2019-11-09",
+          "format": "Standard",
+          "players": [
+            {"slug": "kassis", "name": "Eli Kassis", "decklist": "https://www.mtgtop8.com/event?e=23628&d=363792&f=ST"},
+            {"slug": "bursavich", "name": "Austin Bursavich", "decklist": "https://www.mtgtop8.com/event?e=23628&d=363796&f=ST"}
+          ],
+          "games": [],
+          "videos": [
+            "j8DgtK-yPik"
+          ]
+        },
+        {
+          "round": "r9",
+          "date": "2019-11-09",
+          "format": "Draft",
+          "players": [
+            {"slug": "nelson", "name": "Brad Nelson"},
+            {"slug": "kassis", "name": "Eli Kassis"}
+          ],
+          "games": [],
+          "videos": [
+            "DPtmmTfonhs"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "mythic-invitational-2020",
+      "name": "2020 Mythic Invitational",
+      "source": "https://magic.gg/events/mythic-invitational-august-2020",
+      "matches": [
+        {
+          "round": "lower-r1",
+          "date": "2020-09-13",
+          "format": "Historic",
+          "players": [
+            {"slug": "manfield", "name": "Seth Manfield", "decklist": "https://www.mtgtop8.com/event?e=27294&d=416069&f=HI"},
+            {"slug": "yukuhiro", "name": "Ken Yukuhiro", "decklist": "https://www.mtgtop8.com/event?e=27294&d=416162&f=HI"}
+          ],
+          "games": [],
+          "videos": [
+            "AU3miLrAgj4"
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/2020-mythic-invitational-lower-bracket-highlights", "topic": "The lower-bracket recap covers Manfield's run including the match against Yukuhiro."}
+          ]
+        },
+        {
+          "round": "title",
+          "date": "2020-09-13",
+          "format": "Historic",
+          "players": [
+            {"slug": "nassif", "name": "Gabriel Nassif", "decklist": "https://www.mtgtop8.com/event?e=27294&d=416086&f=HI"},
+            {"slug": "manfield", "name": "Seth Manfield", "decklist": "https://www.mtgtop8.com/event?e=27294&d=416069&f=HI"}
+          ],
+          "games": [],
+          "videos": [
+            "AJhQ7AgeMkI"
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/2020-mythic-invitational-championship-match", "topic": "The title-match recap covers Manfield recovering through the lower bracket to meet Nassif."}
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "kaldheim-2021",
+      "name": "Kaldheim Championship",
+      "source": "https://magic.gg/events/kaldheim-championship",
+      "matches": [
+        {
+          "round": "upper-final",
+          "date": "2021-03-28",
+          "format": "Standard",
+          "players": [
+            {"slug": "dominguez", "name": "Javier Domínguez", "decklist": "https://www.mtgtop8.com/event?e=29843&d=433697&f=ST"},
+            {"slug": "huschenbeth", "name": "Arne Huschenbeth", "decklist": "https://www.mtgtop8.com/event?e=29843&d=433691&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "MqZT1s-tyuQ", "start_s": 0, "end_s": 420}]},
+            {"number": 2, "sources": [{"video": "MqZT1s-tyuQ", "start_s": 440, "end_s": 1544}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/kaldheim-championship-top-8-highlights", "topic": "The Top 8 report singles out Huschenbeth's second-game response to Domínguez."},
+            {"url": "https://www.youtube.com/watch?v=MqZT1s-tyuQ&lc=UgwRija-4AJ_Qsu3blN4AaABAg", "topic": "A viewer credits the two Drown in the Loch spells with getting them into competitive Magic coverage.", "quote": "This double drown play got me hooked into binging competitive magic", "engagement": {"likes": 2}}
+          ]
+        },
+        {
+          "round": "upper-sf",
+          "date": "2021-03-28",
+          "format": "Standard",
+          "players": [
+            {"slug": "huschenbeth", "name": "Arne Huschenbeth", "decklist": "https://www.mtgtop8.com/event?e=29843&d=433691&f=ST"},
+            {"slug": "kowalski", "name": "Grzegorz Kowalski", "decklist": "https://www.mtgtop8.com/event?e=29843&d=433715&f=ST"}
+          ],
+          "games": [],
+          "videos": [
+            "h_pmAlLzNAo"
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/kaldheim-championship-top-8-highlights", "topic": "The recap describes the long third game and Huschenbeth protecting Soaring Thought-Thief for the last damage."}
+          ]
+        },
+        {
+          "round": "final",
+          "date": "2021-03-28",
+          "format": "Standard",
+          "players": [
+            {"slug": "kowalski", "name": "Grzegorz Kowalski", "decklist": "https://www.mtgtop8.com/event?e=29843&d=433715&f=ST"},
+            {"slug": "huschenbeth", "name": "Arne Huschenbeth", "decklist": "https://www.mtgtop8.com/event?e=29843&d=433691&f=ST"}
+          ],
+          "games": [],
+          "videos": [
+            "7yX1gTvfHTE"
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/kaldheim-championship-top-8-highlights", "topic": "The report follows how Huschenbeth and Kowalski reached the title match and how Rogues won it."}
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "neon-dynasty-2022",
+      "name": "Neon Dynasty Championship",
+      "source": "https://magic.gg/events/neon-dynasty-championship",
+      "matches": [
+        {
+          "round": "title",
+          "date": "2022-03-13",
+          "format": "Alchemy",
+          "players": [
+            {"slug": "kassis", "name": "Eli Kassis", "decklist": "https://www.mtgtop8.com/event?e=35132&d=465592&f=ALCH"},
+            {"slug": "dunn", "name": "Zach Dunn", "decklist": "https://www.mtgtop8.com/event?e=35132&d=465590&f=ALCH"}
+          ],
+          "games": [],
+          "videos": [
+            "vJbrIiDpO7c"
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/title-match-of-the-neon-dynasty-championship", "topic": "The title-match report traces Kassis's venture lines through the Dungeon of the Mad Mage."},
+            {"url": "https://www.youtube.com/watch?v=vJbrIiDpO7c&lc=UgzYgwEv55YUwt9KlNx4AaABAg", "topic": "A viewer singled out choosing the Dungeon of the Mad Mage on the draw.", "quote": "you can consider going through the Dungeon of the Mad Mage", "engagement": {"likes": 0}}
+          ]
+        },
+        {
+          "round": "upper-qf",
+          "date": "2022-03-13",
+          "format": "Alchemy",
+          "players": [
+            {"slug": "jim-davis", "name": "Jim Davis", "decklist": "https://www.mtgtop8.com/event?e=35132&d=465585&f=ALCH"},
+            {"slug": "kassis", "name": "Eli Kassis", "decklist": "https://www.mtgtop8.com/event?e=35132&d=465592&f=ALCH"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "IYd1YUPVONk", "start_s": 0, "end_s": 1188}]}
+          ],
+          "videos": [
+            "IYd1YUPVONk"
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/neon-dynasty-championship-top-8-highlights", "topic": "The recap points out the two Triumphant Adventurers and a Duress that arrived a turn late against Davis."}
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "worlds-2022",
+      "name": "Magic World Championship XXVIII",
+      "source": "https://magic.gg/events/magic-world-championship-xxviii",
+      "matches": [
+        {
+          "round": "title-1",
+          "date": "2022-10-30",
+          "format": "Standard",
+          "players": [
+            {"slug": "kassis", "name": "Eli Kassis", "decklist": "https://www.mtgtop8.com/event?e=39128&d=491651&f=ST"},
+            {"slug": "steuer", "name": "Nathan Steuer", "decklist": "https://www.mtgtop8.com/event?e=39128&d=491664&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "ZLXUWLrg4Gw", "start_s": 0, "end_s": 375}]},
+            {"number": 2, "sources": [{"video": "ZLXUWLrg4Gw", "start_s": 415, "end_s": 718}]}
+          ],
+          "videos": [
+            "ZLXUWLrg4Gw"
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/title-match-of-magic-world-championship-xxviii", "topic": "The full recap describes Steuer recovering from a loss in the first set to win the two remaining sets."},
+            {"url": "https://www.reddit.com/r/magicTCG/comments/yhv1iz/", "topic": "Viewers debated the nine-game title match and what Kassis's earlier wins should count for under the double-elimination format."}
+          ]
+        },
+        {
+          "round": "upper-sf",
+          "date": "2022-10-30",
+          "format": "Standard",
+          "players": [
+            {"slug": "kassis", "name": "Eli Kassis", "decklist": "https://www.mtgtop8.com/event?e=39128&d=491651&f=ST"},
+            {"slug": "steuer", "name": "Nathan Steuer", "decklist": "https://www.mtgtop8.com/event?e=39128&d=491664&f=ST"}
+          ],
+          "games": [],
+          "videos": [
+            "WTXQr9mVCxo"
+          ],
+          "chatter": [
+            {"url": "https://www.reddit.com/r/magicTCG/comments/yhnbbq/", "topic": "Separate post-match discussion of the opening Top 4 match between Kassis and Steuer."}
+          ]
+        }
+      ]
+    },
+    {
       "slug": "pt-phyrexia-2023",
       "name": "Pro Tour Phyrexia",
       "source": "https://magic.gg/events/pro-tour-phyrexia",
@@ -23,11 +496,682 @@
           "chatter": [
             {"url": "https://magic.gg/news/pro-tour-phyrexia-top-8-highlights", "topic": "The official recap singles out Duke's mid-match sideboard pivot and reverse sweep."}
           ]
+        },
+        {
+          "round": "sf",
+          "date": "2023-02-19",
+          "format": "Pioneer",
+          "players": [
+            {"slug": "duke", "name": "Reid Duke", "decklist": "https://www.mtgtop8.com/event?e=41446&d=507835&f=PI"},
+            {"slug": "derrick-davis", "name": "Derrick Davis", "decklist": "https://www.mtgtop8.com/event?e=41446&d=507825&f=PI"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "Yfa-HtGRzi4", "start_s": 50, "end_s": 523}]},
+            {"number": 2, "sources": [{"video": "Yfa-HtGRzi4", "start_s": 523, "end_s": 2445}]},
+            {"number": 3, "sources": [{"video": "Yfa-HtGRzi4", "start_s": 2445, "end_s": 3099}]},
+            {"number": 4, "sources": [{"video": "Yfa-HtGRzi4", "start_s": 3099, "end_s": 3682}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/pro-tour-phyrexia-top-8-highlights", "topic": "The official recap follows Duke's semifinal after the reverse sweep against Steuer."}
+          ]
+        },
+        {
+          "round": "final",
+          "date": "2023-02-19",
+          "format": "Pioneer",
+          "players": [
+            {"slug": "duke", "name": "Reid Duke", "decklist": "https://www.mtgtop8.com/event?e=41446&d=507835&f=PI"},
+            {"slug": "madsen", "name": "Benton Madsen", "decklist": "https://www.mtgtop8.com/event?e=41446&d=507910&f=PI"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "vIjHPv1yiYI", "start_s": 571, "end_s": 1710}]},
+            {"number": 2, "sources": [{"video": "vIjHPv1yiYI", "start_s": 1710, "end_s": 2625}]},
+            {"number": 3, "sources": [{"video": "vIjHPv1yiYI", "start_s": 2625, "end_s": 3522}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/pro-tour-phyrexia-top-8-highlights", "topic": "The recap covers Duke's first Pro Tour title against Madsen's aura deck."},
+            {"url": "https://www.reddit.com/r/magicTCG/comments/116m8lo/", "topic": "Viewers discussed Madsen's repeated mulligans and the consecutive Fables Duke needed in the opener."}
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "worlds-2023",
+      "name": "Magic World Championship XXIX",
+      "source": "https://magic.gg/events/magic-world-championship-xxix",
+      "matches": [
+        {
+          "round": "qf",
+          "date": "2023-09-24",
+          "format": "Standard",
+          "players": [
+            {"slug": "duke", "name": "Reid Duke", "decklist": "https://www.mtgtop8.com/event?e=48012&d=553532&f=ST"},
+            {"slug": "lee", "name": "Anthony Lee", "decklist": "https://www.mtgtop8.com/event?e=48012&d=553529&f=ST"}
+          ],
+          "games": [
+            {"number": 3, "sources": [{"video": "6pZUZmzUcZU", "start_s": 107, "end_s": 1000}]},
+            {"number": 4, "sources": [{"video": "6pZUZmzUcZU", "start_s": 1000, "end_s": 1473}]},
+            {"number": 5, "sources": [{"video": "6pZUZmzUcZU", "start_s": 1473, "end_s": 2768}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/magic-world-championship-xxix-top-8-highlights", "topic": "The report covers Lee's five-game victory over Duke with Golgari Midrange against Domain Ramp."}
+          ]
+        },
+        {
+          "round": "qf",
+          "date": "2023-09-24",
+          "format": "Standard",
+          "players": [
+            {"slug": "depraz", "name": "Jean-Emmanuel Depraz", "decklist": "https://www.mtgtop8.com/event?e=48012&d=553559&f=ST"},
+            {"slug": "orange", "name": "Greg Orange", "decklist": "https://www.mtgtop8.com/event?e=48012&d=553534&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "pyazNt0hkB8", "start_s": 55, "end_s": 651}]},
+            {"number": 2, "sources": [{"video": "pyazNt0hkB8", "start_s": 651, "end_s": 1212}]},
+            {"number": 3, "sources": [{"video": "pyazNt0hkB8", "start_s": 1212, "end_s": 1646}]},
+            {"number": 4, "sources": [{"video": "pyazNt0hkB8", "start_s": 1646, "end_s": 2209}]},
+            {"number": 5, "sources": [{"video": "pyazNt0hkB8", "start_s": 2209, "end_s": 3024}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/magic-world-championship-xxix-top-8-highlights", "topic": "The recap covers Depraz advancing from the five-game quarterfinal against Orange."}
+          ]
+        },
+        {
+          "round": "sf",
+          "date": "2023-09-24",
+          "format": "Standard",
+          "players": [
+            {"slug": "depraz", "name": "Jean-Emmanuel Depraz", "decklist": "https://www.mtgtop8.com/event?e=48012&d=553559&f=ST"},
+            {"slug": "lee", "name": "Anthony Lee", "decklist": "https://www.mtgtop8.com/event?e=48012&d=553529&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "bOwj9gAdwLc", "start_s": 51, "end_s": 757}]},
+            {"number": 2, "sources": [{"video": "bOwj9gAdwLc", "start_s": 757, "end_s": 1641}]},
+            {"number": 3, "sources": [{"video": "bOwj9gAdwLc", "start_s": 1641, "end_s": 2446}]}
+          ]
+        },
+        {
+          "round": "final",
+          "date": "2023-09-24",
+          "format": "Standard",
+          "players": [
+            {"slug": "depraz", "name": "Jean-Emmanuel Depraz", "decklist": "https://www.mtgtop8.com/event?e=48012&d=553559&f=ST"},
+            {"slug": "kosaka", "name": "Kazune Kosaka", "decklist": "https://www.mtgtop8.com/event?e=48012&d=553547&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "XlgUO8ET618", "start_s": 110, "end_s": 1388}]},
+            {"number": 2, "sources": [{"video": "XlgUO8ET618", "start_s": 1388, "end_s": 2199}]},
+            {"number": 3, "sources": [{"video": "XlgUO8ET618", "start_s": 2199, "end_s": 2976}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/magic-world-championship-xxix-top-8-highlights", "topic": "The event recap covers Depraz's Esper Legends sweep against Kosaka's Esper Midrange in the title match."}
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "pt-karlov-2024",
+      "name": "Pro Tour Murders at Karlov Manor",
+      "source": "https://magic.gg/events/pro-tour-murders-at-karlov-manor",
+      "matches": [
+        {
+          "round": "qf",
+          "date": "2024-02-25",
+          "format": "Pioneer",
+          "players": [
+            {"slug": "depraz", "name": "Jean-Emmanuel Depraz", "decklist": "https://www.mtgtop8.com/event?e=52606&d=590474&f=PI"},
+            {"slug": "manfield", "name": "Seth Manfield", "decklist": "https://www.mtgtop8.com/event?e=52606&d=590475&f=PI"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "EC3crsMZR-g", "start_s": 107, "end_s": 1322}]},
+            {"number": 2, "sources": [{"video": "EC3crsMZR-g", "start_s": 1322, "end_s": 2314}]},
+            {"number": 3, "sources": [{"video": "EC3crsMZR-g", "start_s": 2314, "end_s": 2756}]},
+            {"number": 4, "sources": [{"video": "EC3crsMZR-g", "start_s": 2756, "end_s": 3889}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/pro-tour-murders-at-karlov-manor-top-8-highlights", "topic": "The Top 8 recap follows Manfield piloting breakout Rakdos Vampires against the reigning world champion."}
+          ]
+        },
+        {
+          "round": "final",
+          "date": "2024-02-25",
+          "format": "Pioneer",
+          "players": [
+            {"slug": "manfield", "name": "Seth Manfield", "decklist": "https://www.mtgtop8.com/event?e=52606&d=590475&f=PI"},
+            {"slug": "nielsen", "name": "Simon Nielsen", "decklist": "https://www.mtgtop8.com/event?e=52606&d=590476&f=PI"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "qa8i8qujJS8", "start_s": 219, "end_s": 1570}]},
+            {"number": 2, "sources": [{"video": "qa8i8qujJS8", "start_s": 1570, "end_s": 2666}]},
+            {"number": 3, "sources": [{"video": "qa8i8qujJS8", "start_s": 2666, "end_s": 4226}]},
+            {"number": 4, "sources": [{"video": "qa8i8qujJS8", "start_s": 4226, "end_s": 5606}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/the-finals-of-pro-tour-murders-at-karlov-manor", "topic": "The official finals report explains the flying threat that Nielsen could not overcome."}
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "pt-mh3-2024",
+      "name": "Pro Tour Modern Horizons 3",
+      "source": "https://magic.gg/events/pro-tour-modern-horizons-3",
+      "matches": [
+        {
+          "round": "r5",
+          "date": "2024-06-28",
+          "format": "Modern",
+          "players": [
+            {"slug": "dominguez", "name": "Javier Domínguez", "decklist": "https://www.mtgtop8.com/event?e=56944&d=624673&f=MO"},
+            {"slug": "depraz", "name": "Jean-Emmanuel Depraz", "decklist": "https://www.mtgtop8.com/event?e=56944&d=624671&f=MO"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "OVT1I38W9h0", "start_s": 66, "end_s": 1020}]},
+            {"number": 2, "sources": [{"video": "OVT1I38W9h0", "start_s": 1020, "end_s": 1375}]},
+            {"number": 3, "sources": [{"video": "OVT1I38W9h0", "start_s": 1375, "end_s": 2829}]}
+          ]
+        },
+        {
+          "round": "r14",
+          "date": "2024-06-29",
+          "format": "Modern",
+          "players": [
+            {"slug": "yukuhiro", "name": "Ken Yukuhiro", "decklist": "https://magic.gg/news/pro-tour-modern-horizons-3-modern-decklists"},
+            {"slug": "kassis", "name": "Eli Kassis", "decklist": "https://www.mtgtop8.com/event?e=56944&d=624670&f=MO"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "3LuEKLHXwTw", "start_s": 50, "end_s": 860}]},
+            {"number": 2, "sources": [{"video": "3LuEKLHXwTw", "start_s": 860, "end_s": 1931}]},
+            {"number": 3, "sources": [{"video": "3LuEKLHXwTw", "start_s": 1931, "end_s": 3057}]}
+          ]
+        },
+        {
+          "round": "qf",
+          "date": "2024-06-30",
+          "format": "Modern",
+          "players": [
+            {"slug": "dominguez", "name": "Javier Domínguez", "decklist": "https://www.mtgtop8.com/event?e=56944&d=624673&f=MO"},
+            {"slug": "nielsen", "name": "Simon Nielsen", "decklist": "https://www.mtgtop8.com/event?e=56944&d=624674&f=MO"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "nphgP5DCdPg", "start_s": 131, "end_s": 582}]},
+            {"number": 2, "sources": [{"video": "nphgP5DCdPg", "start_s": 582, "end_s": 1511}]},
+            {"number": 3, "sources": [{"video": "nphgP5DCdPg", "start_s": 1511, "end_s": 2056}]},
+            {"number": 4, "sources": [{"video": "nphgP5DCdPg", "start_s": 2056, "end_s": 2498}]},
+            {"number": 5, "sources": [{"video": "nphgP5DCdPg", "start_s": 2498, "end_s": 3706}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/pro-tour-modern-horizons-3-top-8-highlights", "topic": "The event report traces Nielsen's reverse sweep to finding Suncleanser against Jeskai."},
+            {"url": "https://www.reddit.com/r/magicTCG/comments/1dql4ay/", "topic": "The live thread questions the targeting sequence with Suncleanser and The One Ring in Game 3."}
+          ]
+        },
+        {
+          "round": "qf",
+          "date": "2024-06-30",
+          "format": "Modern",
+          "players": [
+            {"slug": "manfield", "name": "Seth Manfield", "decklist": "https://www.mtgtop8.com/event?e=56944&d=624676&f=MO"},
+            {"slug": "kassis", "name": "Eli Kassis", "decklist": "https://www.mtgtop8.com/event?e=56944&d=624670&f=MO"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "kLe2BG_PLUI", "start_s": 53, "end_s": 640}]},
+            {"number": 2, "sources": [{"video": "kLe2BG_PLUI", "start_s": 640, "end_s": 1169}]},
+            {"number": 3, "sources": [{"video": "kLe2BG_PLUI", "start_s": 1169, "end_s": 1727}]},
+            {"number": 4, "sources": [{"video": "kLe2BG_PLUI", "start_s": 1727, "end_s": 2334}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/pro-tour-modern-horizons-3-top-8-highlights", "topic": "The recap contrasts one game for the breakout Mono-Black Necrodominance deck with Kassis's Nadu win overall."}
+          ]
+        },
+        {
+          "round": "sf",
+          "date": "2024-06-30",
+          "format": "Modern",
+          "players": [
+            {"slug": "kassis", "name": "Eli Kassis", "decklist": "https://www.mtgtop8.com/event?e=56944&d=624670&f=MO"},
+            {"slug": "pardee", "name": "Sam Pardee", "decklist": "https://www.mtgtop8.com/event?e=56944&d=624691&f=MO"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "tK-xZbuLMNE", "start_s": 73, "end_s": 752}]},
+            {"number": 2, "sources": [{"video": "tK-xZbuLMNE", "start_s": 752, "end_s": 1687}]},
+            {"number": 3, "sources": [{"video": "tK-xZbuLMNE", "start_s": 1687, "end_s": 2142}]},
+            {"number": 4, "sources": [{"video": "tK-xZbuLMNE", "start_s": 2142, "end_s": 2778}]},
+            {"number": 5, "sources": [{"video": "tK-xZbuLMNE", "start_s": 2778, "end_s": 3377}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/pro-tour-modern-horizons-3-top-8-highlights", "topic": "The recap calls out how often Pardee was down to one creature to trigger Nadu in the opener."},
+            {"url": "https://www.reddit.com/r/spikes/comments/1dqjkhx/", "topic": "A discussion in the event megathread asks about the Teferi and Haywire Mite sequence in Game 2."}
+          ]
+        },
+        {
+          "round": "sf",
+          "date": "2024-06-30",
+          "format": "Modern",
+          "players": [
+            {"slug": "nielsen", "name": "Simon Nielsen", "decklist": "https://www.mtgtop8.com/event?e=56944&d=624674&f=MO"},
+            {"slug": "goetschel", "name": "Daniel Goetschel", "decklist": "https://www.mtgtop8.com/event?e=56944&d=624684&f=MO"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "8OkWy8-PIiw", "start_s": 52, "end_s": 259}]},
+            {"number": 2, "sources": [{"video": "8OkWy8-PIiw", "start_s": 259, "end_s": 476}]},
+            {"number": 3, "sources": [{"video": "8OkWy8-PIiw", "start_s": 476, "end_s": 926}]},
+            {"number": 4, "sources": [{"video": "8OkWy8-PIiw", "start_s": 926, "end_s": 1316}]},
+            {"number": 5, "sources": [{"video": "8OkWy8-PIiw", "start_s": 1316, "end_s": 1716}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/pro-tour-modern-horizons-3-top-8-highlights", "topic": "The Top 8 report contrasts Nielsen's Bant list with Goetschel's black splash."}
+          ]
+        },
+        {
+          "round": "final",
+          "date": "2024-06-30",
+          "format": "Modern",
+          "players": [
+            {"slug": "nielsen", "name": "Simon Nielsen", "decklist": "https://www.mtgtop8.com/event?e=56944&d=624674&f=MO"},
+            {"slug": "pardee", "name": "Sam Pardee", "decklist": "https://www.mtgtop8.com/event?e=56944&d=624691&f=MO"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "tCJ5-wDrHK4", "start_s": 131, "end_s": 927}]},
+            {"number": 2, "sources": [{"video": "tCJ5-wDrHK4", "start_s": 927, "end_s": 1816}]},
+            {"number": 3, "sources": [{"video": "tCJ5-wDrHK4", "start_s": 1816, "end_s": 2648}]},
+            {"number": 4, "sources": [{"video": "tCJ5-wDrHK4", "start_s": 2648, "end_s": 3848}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/the-finals-of-pro-tour-modern-horizons-3", "topic": "The article covers the Nadu mirror for the title."},
+            {"url": "https://www.reddit.com/r/magicTCG/comments/1ds21z8/", "topic": "Some viewers described skipping to the final game after the field became Nadu mirrors."}
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "worlds-2024",
+      "name": "Magic World Championship 30",
+      "source": "https://magic.gg/events/magic-world-championship-30",
+      "matches": [
+        {
+          "round": "r5",
+          "date": "2024-10-25",
+          "format": "Standard",
+          "players": [
+            {"slug": "depraz", "name": "Jean-Emmanuel Depraz", "decklist": "https://www.mtgtop8.com/event?e=60938&d=658054&f=ST"},
+            {"slug": "nielsen", "name": "Simon Nielsen", "decklist": "https://magic.gg/news/magic-world-championship-30-standard-decklists"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "SVYe2A_Peys", "start_s": 216, "end_s": 380}]},
+            {"number": 2, "sources": [{"video": "SVYe2A_Peys", "start_s": 380, "end_s": 1269}]}
+          ]
+        },
+        {
+          "round": "r7",
+          "date": "2024-10-25",
+          "format": "Standard",
+          "players": [
+            {"slug": "depraz", "name": "Jean-Emmanuel Depraz", "decklist": "https://www.mtgtop8.com/event?e=60938&d=658054&f=ST"},
+            {"slug": "kassis", "name": "Eli Kassis", "decklist": "https://www.mtgtop8.com/event?e=60938&d=658063&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "lh571qysjX4", "start_s": 264, "end_s": 835}]},
+            {"number": 2, "sources": [{"video": "lh571qysjX4", "start_s": 835, "end_s": 1785}]}
+          ]
+        },
+        {
+          "round": "sf",
+          "date": "2024-10-27",
+          "format": "Standard",
+          "players": [
+            {"slug": "manfield", "name": "Seth Manfield", "decklist": "https://www.mtgtop8.com/event?e=60938&d=658059&f=ST"},
+            {"slug": "dominguez", "name": "Javier Domínguez", "decklist": "https://www.mtgtop8.com/event?e=60938&d=658078&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "GLt-XS_f374", "start_s": 317, "end_s": 816}]},
+            {"number": 2, "sources": [{"video": "GLt-XS_f374", "start_s": 816, "end_s": 2268}]},
+            {"number": 3, "sources": [{"video": "GLt-XS_f374", "start_s": 2268, "end_s": 2662}]},
+            {"number": 4, "sources": [{"video": "GLt-XS_f374", "start_s": 2662, "end_s": 3342}]},
+            {"number": 5, "sources": [{"video": "GLt-XS_f374", "start_s": 3342, "end_s": 4574}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/magic-world-championship-30-top-8-highlights", "topic": "The recap covers how the Player of the Year race converged with the five-game semifinal."},
+            {"url": "https://www.reddit.com/r/magicTCG/comments/1gdnedw/", "topic": "Viewers singled out Domínguez using two copies of Jace to mill Manfield in the semifinal."}
+          ]
+        },
+        {
+          "round": "final",
+          "date": "2024-10-27",
+          "format": "Standard",
+          "players": [
+            {"slug": "dominguez", "name": "Javier Domínguez", "decklist": "https://www.mtgtop8.com/event?e=60938&d=658078&f=ST"},
+            {"slug": "carvalho", "name": "Márcio Carvalho", "decklist": "https://www.mtgtop8.com/event?e=60938&d=658057&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "ExJhb9OIT8M", "start_s": 502, "end_s": 1066}]},
+            {"number": 2, "sources": [{"video": "ExJhb9OIT8M", "start_s": 1066, "end_s": 1902}]},
+            {"number": 3, "sources": [{"video": "ExJhb9OIT8M", "start_s": 1902, "end_s": 3619}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/magic-world-championship-30-top-8-highlights", "topic": "The Top 8 report follows Domínguez and Carvalho through the World Championship final."}
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "pt-final-fantasy-2025",
+      "name": "Pro Tour Final Fantasy",
+      "source": "https://magic.gg/events/pro-tour-final-fantasy",
+      "matches": [
+        {
+          "round": "qf",
+          "date": "2025-06-22",
+          "format": "Standard",
+          "players": [
+            {"slug": "yukuhiro", "name": "Ken Yukuhiro", "decklist": "https://www.mtgtop8.com/event?e=70252&d=732020&f=ST"},
+            {"slug": "garcia-romo", "name": "Andy Garcia-Romo", "decklist": "https://www.mtgtop8.com/event?e=70252&d=732044&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "UPeiNJHFnM0", "start_s": 74, "end_s": 188}]},
+            {"number": 2, "sources": [{"video": "UPeiNJHFnM0", "start_s": 188, "end_s": 1142}]},
+            {"number": 3, "sources": [{"video": "UPeiNJHFnM0", "start_s": 1142, "end_s": 1661}]},
+            {"number": 4, "sources": [{"video": "UPeiNJHFnM0", "start_s": 1661, "end_s": 2140}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/the-top-8-of-pro-tour-magic-the-gathering-final-fantasy", "topic": "The Top 8 report covers Yukuhiro's path from the quarterfinal to the title."}
+          ]
+        },
+        {
+          "round": "sf",
+          "date": "2025-06-22",
+          "format": "Standard",
+          "players": [
+            {"slug": "yukuhiro", "name": "Ken Yukuhiro", "decklist": "https://www.mtgtop8.com/event?e=70252&d=732020&f=ST"},
+            {"slug": "liu", "name": "Yuchen Liu", "decklist": "https://www.mtgtop8.com/event?e=70252&d=732060&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "qwI4A25Qrt0", "start_s": 63, "end_s": 555}]},
+            {"number": 2, "sources": [{"video": "qwI4A25Qrt0", "start_s": 555, "end_s": 1856}]},
+            {"number": 3, "sources": [{"video": "qwI4A25Qrt0", "start_s": 1856, "end_s": 2378}]},
+            {"number": 4, "sources": [{"video": "qwI4A25Qrt0", "start_s": 2378, "end_s": 2774}]},
+            {"number": 5, "sources": [{"video": "qwI4A25Qrt0", "start_s": 2774, "end_s": 3182}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/the-top-8-of-pro-tour-magic-the-gathering-final-fantasy", "topic": "The report follows Yukuhiro and Liu through their five-game semifinal."}
+          ]
+        },
+        {
+          "round": "final",
+          "date": "2025-06-22",
+          "format": "Standard",
+          "players": [
+            {"slug": "yukuhiro", "name": "Ken Yukuhiro", "decklist": "https://www.mtgtop8.com/event?e=70252&d=732020&f=ST"},
+            {"slug": "robb", "name": "Ian Robb", "decklist": "https://www.mtgtop8.com/event?e=70252&d=732014&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "c2SVAF3fNRs", "start_s": 179, "end_s": 616}]},
+            {"number": 2, "sources": [{"video": "c2SVAF3fNRs", "start_s": 616, "end_s": 1244}]},
+            {"number": 3, "sources": [{"video": "c2SVAF3fNRs", "start_s": 1244, "end_s": 2048}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/the-top-8-of-pro-tour-magic-the-gathering-final-fantasy", "topic": "The official report follows Yukuhiro's Rakdos Aggro title run."}
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "worlds-2025",
+      "name": "Magic World Championship 31",
+      "source": "https://magic.gg/events/magic-world-championship-31",
+      "matches": [
+        {
+          "round": "qf",
+          "date": "2025-12-07",
+          "format": "Standard",
+          "players": [
+            {"slug": "manfield", "name": "Seth Manfield", "decklist": "https://www.mtgtop8.com/event?e=77460&d=788100&f=ST"},
+            {"slug": "yukuhiro", "name": "Ken Yukuhiro", "decklist": "https://www.mtgtop8.com/event?e=77460&d=788103&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "3gPpcvMplR8", "start_s": 75, "end_s": 683}]},
+            {"number": 2, "sources": [{"video": "3gPpcvMplR8", "start_s": 683, "end_s": 1935}]},
+            {"number": 3, "sources": [{"video": "3gPpcvMplR8", "start_s": 1935, "end_s": 4216}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/magic-world-championship-31-top-8-highlights", "topic": "The report covers the quarterfinal that opened Manfield's title run."}
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "pt-strixhaven-2026",
+      "name": "Pro Tour Secrets of Strixhaven",
+      "source": "https://magic.gg/events/pro-tour-secrets-of-strixhaven",
+      "matches": [
+        {
+          "round": "r13",
+          "date": "2026-05-02",
+          "format": "Standard",
+          "players": [
+            {"slug": "zhang", "name": "Rui Zhang", "decklist": "https://www.mtgtop8.com/event?e=84341&d=840608&f=ST"},
+            {"slug": "schutz", "name": "Stefan Schütz", "decklist": "https://www.mtgtop8.com/event?e=84341&d=840612&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "miZftQL1nm0", "start_s": 46, "end_s": 1324}]},
+            {"number": 2, "sources": [{"video": "miZftQL1nm0", "start_s": 1324, "end_s": 2221}]},
+            {"number": 3, "sources": [{"video": "miZftQL1nm0", "start_s": 2221, "end_s": 2659}]}
+          ]
+        },
+        {
+          "round": "qf",
+          "date": "2026-05-03",
+          "format": "Standard",
+          "players": [
+            {"slug": "schutz", "name": "Stefan Schütz", "decklist": "https://www.mtgtop8.com/event?e=84341&d=840612&f=ST"},
+            {"slug": "steuer", "name": "Nathan Steuer", "decklist": "https://www.mtgtop8.com/event?e=84341&d=840610&f=ST"}
+          ],
+          "games": [
+            {"number": 3, "sources": [{"video": "r2MavnCrodA", "start_s": 291, "end_s": 1240}], "note": "Coverage joins Game 3 in progress."}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/pro-tour-secrets-of-strixhaven-top-8", "topic": "The report contrasts Schütz's Mono-Green Landfall with Steuer's white splash."}
+          ]
+        },
+        {
+          "round": "sf",
+          "date": "2026-05-03",
+          "format": "Standard",
+          "players": [
+            {"slug": "matt-nass", "name": "Matt Nass", "decklist": "https://www.mtgtop8.com/event?e=84341&d=840611&f=ST"},
+            {"slug": "steuer", "name": "Nathan Steuer", "decklist": "https://www.mtgtop8.com/event?e=84341&d=840610&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "LfW0Qn3SXk0", "start_s": 63, "end_s": 343}]},
+            {"number": 2, "sources": [{"video": "LfW0Qn3SXk0", "start_s": 343, "end_s": 1819}]},
+            {"number": 3, "sources": [{"video": "LfW0Qn3SXk0", "start_s": 1819, "end_s": 2502}]},
+            {"number": 4, "sources": [{"video": "LfW0Qn3SXk0", "start_s": 2502, "end_s": 4044}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/pro-tour-secrets-of-strixhaven-top-8", "topic": "The recap follows the Selesnya Landfall mirror in the semifinal."}
+          ]
+        },
+        {
+          "round": "final",
+          "date": "2026-05-03",
+          "format": "Standard",
+          "players": [
+            {"slug": "larsen", "name": "Christoffer Larsen", "decklist": "https://www.mtgtop8.com/event?e=84341&d=840623&f=ST"},
+            {"slug": "steuer", "name": "Nathan Steuer", "decklist": "https://www.mtgtop8.com/event?e=84341&d=840610&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "jRiSRDwaEE4", "start_s": 100, "end_s": 1623}]},
+            {"number": 2, "sources": [{"video": "jRiSRDwaEE4", "start_s": 1623, "end_s": 3603}]},
+            {"number": 3, "sources": [{"video": "jRiSRDwaEE4", "start_s": 3603, "end_s": 4546}]},
+            {"number": 4, "sources": [{"video": "jRiSRDwaEE4", "start_s": 4546, "end_s": 5494}]},
+            {"number": 5, "sources": [{"video": "jRiSRDwaEE4", "start_s": 5494, "end_s": 6884}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/pro-tour-secrets-of-strixhaven-top-8", "topic": "The Top 8 report follows the Landfall mirror between two recent World Championship competitors."}
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "pt-marvel-2026",
+      "name": "Pro Tour Magic: The Gathering | Marvel Super Heroes",
+      "source": "https://magic.gg/events/pro-tour-magic-the-gathering-marvel-super-heroes",
+      "matches": [
+        {
+          "round": "qf",
+          "date": "2026-07-19",
+          "format": "Draft",
+          "players": [
+            {"slug": "yukuhiro", "name": "Ken Yukuhiro", "decklist": "https://magic.gg/decklists/pro-tour-marvel-super-heroes-top-8-draft-decks"},
+            {"slug": "bertram", "name": "Timo Bertram", "decklist": "https://magic.gg/decklists/pro-tour-marvel-super-heroes-top-8-draft-decks"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "guAnNBa9RIA", "start_s": 193, "end_s": 1905}]},
+            {"number": 2, "sources": [{"video": "guAnNBa9RIA", "start_s": 1905, "end_s": 2994}]},
+            {"number": 3, "sources": [{"video": "guAnNBa9RIA", "start_s": 2994, "end_s": 3994}]},
+            {"number": 4, "sources": [{"video": "guAnNBa9RIA", "start_s": 3994, "end_s": 6287}]},
+            {"number": 5, "sources": [{"video": "guAnNBa9RIA", "start_s": 6287, "end_s": 7706}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/pro-tour-marvel-super-heroes-top-8", "topic": "The recap singles out the marathon match and Yukuhiro's Coming of Galactus line in Game 5."},
+            {"url": "https://www.youtube.com/watch?v=guAnNBa9RIA&lc=UgzWIw8lec8EujwbBpJ4AaABAg", "topic": "A viewer points to the swing at 1:56:18 between both players' late draws.", "quote": "only to get crushed right back with an even better topdeck", "engagement": {"likes": 4}}
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "worlds-2026",
+      "name": "Magic World Championship 32",
+      "source": "https://magic.gg/events/magic-world-championship-32",
+      "matches": [
+        {
+          "round": "r12",
+          "date": "2026-11-14",
+          "format": "Standard",
+          "players": [
+            {"slug": "huschenbeth", "name": "Arne Huschenbeth", "decklist": "https://www.mtgtop8.com/event?e=93781&d=912122&f=ST"},
+            {"slug": "kikidis", "name": "Charis Kikidis", "decklist": "https://www.mtgtop8.com/event?e=93781&d=912123&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "_s5jg6QE688", "start_s": 60, "end_s": 796}]},
+            {"number": 2, "sources": [{"video": "_s5jg6QE688", "start_s": 796, "end_s": 1664}]},
+            {"number": 3, "sources": [{"video": "_s5jg6QE688", "start_s": 1664, "end_s": 3510}]}
+          ]
+        },
+        {
+          "round": "qf",
+          "date": "2026-11-15",
+          "format": "Standard",
+          "players": [
+            {"slug": "huschenbeth", "name": "Arne Huschenbeth", "decklist": "https://www.mtgtop8.com/event?e=93781&d=912122&f=ST"},
+            {"slug": "sajgalik", "name": "Eduardo Sajgalik", "decklist": "https://www.mtgtop8.com/event?e=93781&d=912137&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "EbJLZGhmmNQ", "start_s": 72, "end_s": 516}]},
+            {"number": 2, "sources": [{"video": "EbJLZGhmmNQ", "start_s": 516, "end_s": 1108}]},
+            {"number": 3, "sources": [{"video": "EbJLZGhmmNQ", "start_s": 1108, "end_s": 1626}]},
+            {"number": 4, "sources": [{"video": "EbJLZGhmmNQ", "start_s": 1626, "end_s": 2475}]},
+            {"number": 5, "sources": [{"video": "EbJLZGhmmNQ", "start_s": 2475, "end_s": 4097}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/magic-world-championship-32-top-8-highlights", "topic": "The recap describes the fifth game's reversal after Practiced Offense turned Huschenbeth's apparent lock into a lethal race."},
+            {"url": "https://www.youtube.com/watch?v=EbJLZGhmmNQ&lc=UgwyVkGsKbrQXuk4bUh4AaABAg", "topic": "A viewer debates the timing of Huschenbeth's Captain Marvel attacks in Game 5.", "quote": "he was in a rush to attack either on game 5", "engagement": {"likes": 0}}
+          ]
+        },
+        {
+          "round": "qf",
+          "date": "2026-11-15",
+          "format": "Standard",
+          "players": [
+            {"slug": "schutz", "name": "Stefan Schütz", "decklist": "https://www.mtgtop8.com/event?e=93781&d=912141&f=ST"},
+            {"slug": "nakamura", "name": "Shuhei Nakamura", "decklist": "https://www.mtgtop8.com/event?e=93781&d=912138&f=ST"}
+          ],
+          "games": [
+            {"number": 3, "sources": [{"video": "AnAZiRXnJwY", "start_s": 42, "end_s": 601}], "note": "Coverage joins Game 3 in progress."},
+            {"number": 4, "sources": [{"video": "AnAZiRXnJwY", "start_s": 601, "end_s": 1134}]},
+            {"number": 5, "sources": [{"video": "AnAZiRXnJwY", "start_s": 1134, "end_s": 2098}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/magic-world-championship-32-top-8-highlights", "topic": "The broadcast joined Nakamura down two games, before Bothersome Noisemaker decided the set."}
+          ]
+        },
+        {
+          "round": "sf",
+          "date": "2026-11-15",
+          "format": "Standard",
+          "players": [
+            {"slug": "schutz", "name": "Stefan Schütz", "decklist": "https://www.mtgtop8.com/event?e=93781&d=912141&f=ST"},
+            {"slug": "drake", "name": "James Drake", "decklist": "https://www.mtgtop8.com/event?e=93781&d=912161&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "dudq18qZa0E", "start_s": 35, "end_s": 786}]},
+            {"number": 2, "sources": [{"video": "dudq18qZa0E", "start_s": 786, "end_s": 1345}]},
+            {"number": 3, "sources": [{"video": "dudq18qZa0E", "start_s": 1345, "end_s": 2358}]},
+            {"number": 4, "sources": [{"video": "dudq18qZa0E", "start_s": 2358, "end_s": 3344}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/magic-world-championship-32-top-8-highlights", "topic": "The report describes how Drake's Chocobos pressured Izzet Mission early in the semifinal."}
+          ]
+        },
+        {
+          "round": "final",
+          "date": "2026-11-15",
+          "format": "Standard",
+          "players": [
+            {"slug": "schutz", "name": "Stefan Schütz", "decklist": "https://www.mtgtop8.com/event?e=93781&d=912141&f=ST"},
+            {"slug": "sajgalik", "name": "Eduardo Sajgalik", "decklist": "https://www.mtgtop8.com/event?e=93781&d=912137&f=ST"}
+          ],
+          "games": [
+            {"number": 1, "sources": [{"video": "vPb6y8xAQHI", "start_s": 92, "end_s": 930}]},
+            {"number": 2, "sources": [{"video": "vPb6y8xAQHI", "start_s": 930, "end_s": 2590}]},
+            {"number": 3, "sources": [{"video": "vPb6y8xAQHI", "start_s": 2590, "end_s": 4687}]}
+          ],
+          "chatter": [
+            {"url": "https://magic.gg/news/the-finals-of-magic-world-championship-32", "topic": "The finals report covers how Izzet Mission paced its big spell turns against Sajgalik."},
+            {"url": "https://www.youtube.com/watch?v=vPb6y8xAQHI&lc=UgzXRh3NfrOZPlPUx5R4AaABAg", "topic": "A viewer asks about the visible life total when Sajgalik conceded the opener.", "quote": "please explain how Eduardo lost the first game", "engagement": {"likes": 0}}
+          ]
         }
       ]
     }
   ],
   "selected": [
-    {"game_id": "pt-phyrexia-2023/qf/duke-steuer/g5", "reason": "The deciding game tests Duke's sideboard pivot and the race between Creativity and Dragonlord Dromoka."}
+    {"game_id": "pt-phyrexia-2023/qf/duke-steuer/g5", "reason": "The deciding game tests Duke's sideboard pivot and the race between Creativity and Dragonlord Dromoka."},
+    {"game_id": "worlds-2016/r5/braun-duin-duke/g1", "reason": "Use the Bant Humans versus Turbo Emrakul opener to test how classic tabletop coverage records hidden hands and side-camera cuts."},
+    {"game_id": "worlds-2017/final/dominguez-jensen/g1", "reason": "Set a classic tabletop baseline with the opening Hazoret race from Jensen and Domínguez's title match."},
+    {"game_id": "kaldheim-2021/upper-final/dominguez-huschenbeth/g1", "reason": "Capture the pre-sideboard Temur Adventures and Dimir Rogues matchup on Arena for comparison with Game 2."},
+    {"game_id": "kaldheim-2021/upper-final/dominguez-huschenbeth/g2", "reason": "Record Huschenbeth's double Drown in the Loch sequence, highlighted by both the official recap and viewers."},
+    {"game_id": "neon-dynasty-2022/upper-qf/jim-davis-kassis/g1", "reason": "Include an Arena opening with Grixis Midrange facing Kassis’s Alchemy venture deck."},
+    {"game_id": "worlds-2022/title-1/kassis-steuer/g1", "reason": "Give the later Arena comeback a baseline by recording the opening game from Kassis’s first set."},
+    {"game_id": "pt-phyrexia-2023/final/duke-madsen/g3", "reason": "Watch Creativity close out the Pro Tour against a very different threat profile from the quarterfinal."},
+    {"game_id": "pt-phyrexia-2023/qf/duke-steuer/g2", "reason": "Collect the second pre-sideboard game as a baseline for the switch to Tireless Tracker and the final Creativity line."},
+    {"game_id": "worlds-2023/qf/duke-lee/g5", "reason": "Read the deciding game of the Golgari Midrange versus Domain Ramp matchup alongside Duke's combo games from Phyrexia."},
+    {"game_id": "worlds-2023/qf/depraz-orange/g5", "reason": "Record Depraz's Ertai and Sheoldred decisions against Greg Orange’s Bant Control."},
+    {"game_id": "worlds-2023/final/depraz-kosaka/g3", "reason": "Capture the Worlds title decider between Esper lists with different curves and threats."},
+    {"game_id": "pt-karlov-2024/qf/depraz-manfield/g1", "reason": "Record the opener’s strategic baseline before sideboarding against Manfield's breakout Vampires deck."},
+    {"game_id": "pt-karlov-2024/qf/depraz-manfield/g4", "reason": "Capture the deciding post-board game in the same Vampires matchup."},
+    {"game_id": "pt-karlov-2024/final/manfield-nielsen/g4", "reason": "Record the final game in which Manfield's flying threat closed out against Boros Heroic."},
+    {"game_id": "pt-mh3-2024/qf/dominguez-nielsen/g3", "reason": "Review the Suncleanser sequence viewers discussed in the first game of the reverse sweep."},
+    {"game_id": "pt-mh3-2024/qf/dominguez-nielsen/g5", "reason": "Follow how Nielsen's post-board search for Suncleanser affected the deciding game."},
+    {"game_id": "pt-mh3-2024/qf/kassis-manfield/g3", "reason": "Capture post-board interaction between Nadu and Mono-Black Necrodominance."},
+    {"game_id": "pt-mh3-2024/sf/kassis-pardee/g2", "reason": "Capture the Teferi and Haywire Mite exchange that prompted a rules question."},
+    {"game_id": "pt-mh3-2024/sf/kassis-pardee/g5", "reason": "Compare the mirror's deciding game with the first post-board game."},
+    {"game_id": "pt-mh3-2024/final/nielsen-pardee/g4", "reason": "The last game shows the matchup that prompted much of the event discussion about Nadu."},
+    {"game_id": "worlds-2024/r5/depraz-nielsen/g2", "reason": "Add a Swiss-round Standard game between two roster players alongside their Pioneer and Modern Top 8s."},
+    {"game_id": "worlds-2024/r7/depraz-kassis/g2", "reason": "Add Kassis's tabletop Swiss game against Depraz to balance the three Nadu games."},
+    {"game_id": "worlds-2024/sf/dominguez-manfield/g5", "reason": "Capture the deciding game of the Worlds semifinal with Player of the Year at stake."},
+    {"game_id": "pt-final-fantasy-2025/final/robb-yukuhiro/g1", "reason": "Capture an opening Rakdos Aggro game from Yukuhiro's title run."},
+    {"game_id": "pt-final-fantasy-2025/final/robb-yukuhiro/g3", "reason": "Compare the last game of the final with the pre-sideboard opener."},
+    {"game_id": "worlds-2025/qf/manfield-yukuhiro/g3", "reason": "Capture Yukuhiro against eventual winner Manfield in the deciding quarterfinal game."},
+    {"game_id": "pt-strixhaven-2026/r13/schutz-zhang/g2", "reason": "Compare Schütz’s Mono-Green Landfall against Izzet Lessons in a Swiss game before the elimination rounds."},
+    {"game_id": "pt-strixhaven-2026/sf/matt-nass-steuer/g4", "reason": "Follow Steuer's first Landfall mirror before the championship match with Larsen."},
+    {"game_id": "pt-strixhaven-2026/final/larsen-steuer/g5", "reason": "Capture the final turns of the Landfall mirror with the Pro Tour title at stake."},
+    {"game_id": "pt-marvel-2026/qf/bertram-yukuhiro/g3", "reason": "Include a game from the first Pro Tour Top 8 draft in fifteen years."},
+    {"game_id": "pt-marvel-2026/qf/bertram-yukuhiro/g5", "reason": "Follow the late draws and the Coming of Galactus clock in the climactic draft game."},
+    {"game_id": "worlds-2026/qf/huschenbeth-sajgalik/g1", "reason": "Record the early five-card keep and Huschenbeth's Jace board against the deck that later reverses the match."},
+    {"game_id": "worlds-2026/qf/huschenbeth-sajgalik/g3", "reason": "Capture the post-board game in which Huschenbeth stabilized at six and won with one token."},
+    {"game_id": "worlds-2026/qf/huschenbeth-sajgalik/g5", "reason": "Track the Captain Marvel race and Sajgalik's exact lethal through Practiced Offense."},
+    {"game_id": "worlds-2026/sf/drake-schutz/g2", "reason": "Observe how Schütz adjusted after Drake's early Landfall pressure in Game 1."},
+    {"game_id": "worlds-2026/sf/drake-schutz/g4", "reason": "Capture Izzet Mission closing the semifinal against Landfall."},
+    {"game_id": "worlds-2026/final/sajgalik-schutz/g1", "reason": "Follow the position behind the viewer's question about a concession at 16 life."},
+    {"game_id": "worlds-2026/final/sajgalik-schutz/g3", "reason": "Capture the final Izzet Mission game with the world title at stake."}
   ]
 }

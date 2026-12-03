@@ -157,11 +157,13 @@ def play_by_play(
         + (f"{winner} wins." if winner else "Draw."),
     ]
     for player, deck in zip(players, transcript.decks, strict=True):
-        if deck is None:
+        if deck is None and player.decklist is None:
             continue
         lines += ["", f"## {player.name}'s registered list", ""]
         if player.decklist:
             lines += [f"[Decklist source]({player.decklist})", ""]
+        if deck is None:
+            continue
         for entries, label in ((deck.main, "Main deck"), (deck.sideboard, "Sideboard")):
             contents = ", ".join(f"{e.count} × {cards[e.card].name}" for e in entries)
             lines += [f"**{label}.** {contents}", ""]

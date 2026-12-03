@@ -24,14 +24,13 @@ def read_cards(path: Path) -> CardTable:
     return CARD_TABLE.validate_json(path.read_bytes())
 
 
-def deck_names(url: str, cache: Path) -> DeckNames:
+def deck_names(url: str, cache: Path) -> DeckNames | None:
+    """Read an MTGTop8 export. Other decklist links are references for review."""
     source = urlsplit(url)
+    if source.hostname not in {"mtgtop8.com", "www.mtgtop8.com"}:
+        return None
     ids = parse_qs(source.query).get("d", ())
-    if (
-        source.hostname not in {"mtgtop8.com", "www.mtgtop8.com"}
-        or not ids
-        or not ids[0].isdigit()
-    ):
+    if not ids or not ids[0].isdigit():
         raise ValueError(f"expected a MTGTop8 deck URL with a numeric deck id: {url}")
     exported = http(f"https://www.mtgtop8.com/mtgo?d={ids[0]}", cache).decode()
     main: dict[str, int] = {}

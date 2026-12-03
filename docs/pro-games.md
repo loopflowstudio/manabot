@@ -29,6 +29,11 @@ uv run python -m manabot.pro_games report
 
 The [corpus index](../content/pro_games/INDEX.md) links to the reviewed pilot,
 Reid Duke vs. Nathan Steuer in Game 5 of the Pro Tour Phyrexia quarterfinal.
+The [catalog](../content/pro_games/catalog.json) contains 61 matches across
+21 events, with 136 game ranges and 39 selections covering five or six games
+for each roster player. The catalog comes from a targeted search of official
+uploads and playlists. Older and day-long broadcasts still need more indexing.
+
 Head-to-head games count toward both players' totals and once in the distinct
 count.
 
@@ -51,8 +56,9 @@ The cached reply under `extractions/` contains the named draft in
 Use `--observations <path>` to import a reviewed GameTrack JSON of card names.
 It has the transcript structure below, with `starting_seat`, `winner_seat`,
 `result`, `states`, and `plays`. The command adds the catalog source and both
-registered decklists, resolves card names and writes validated files. To draft
-each selection in `catalog.json`, use `transcribe --selected`.
+registered decklists from MTGTop8 where available, resolves card names and
+writes validated files. The 39-game selection is a review queue. Check that
+each VOD covers the opening through the finish before drafting that game.
 
 ## CLI commands
 
@@ -64,7 +70,7 @@ Every subcommand accepts `--corpus <dir>` (default `content/pro_games`) and
 | `transcribe <game_id>... \| --selected` | VOD and model, or `--observations <file>` | Resolves named cards, pulls MTGTop8 decklists and writes `transcripts/<game_id>.json`. |
 | `compile [game_id...] [--out <dir>] [--logs-only]` | Offline | Writes `<out>/<game_id>.arena.log` and regenerates the play-by-play and index. |
 | `validate [game_id...]` | Offline | Checks catalog references, card IDs, state order and transition coverage. Reports ambiguous copy joins. |
-| `report` | Offline | Counts catalog coverage, transcripts per player, distinct games and gaps. |
+| `report` | Offline | Counts cataloged matches, matches awaiting timestamps, games selected and transcribed per player, and gaps. |
 
 ## Roster (2016–2026)
 
@@ -109,10 +115,27 @@ Games are identified from the domain rather than a YouTube video ID:
 match re-uploads map to one game without double-counting. Events searched that
 have no available VOD are recorded explicitly as searched without a VOD.
 
+The catalog uses publisher-labeled game chapters and reviewed video ranges.
+Keep the game's original number when an upload starts late in the match. Use
+a game `note` to mark known cuts, and keep match-level YouTube IDs in
+`videos` when individual ranges still need review. A match with only
+`videos` has no transcript IDs yet.
+
 Community discussion is stored as `chatter` items on matches with permalink,
-short quote, topic summary, and engagement counts; commenter usernames are not
-stored. `selected` is an explicit list of game IDs with a one-line editorial
-reason each rather than a computed score.
+topic summary and a short quote or engagement counts when available.
+`selected` gives an editorial reason for each game. Viewer comments identify
+moments to inspect. Use the broadcast as evidence for what happened in play.
+
+The discovery pass searched 1,463 Play MTG uploads and 15 Magic: The Gathering
+event playlists for the roster. Titles on day feeds often omit player names.
+Roster appearances still need confirmation in the Arena Championship 10
+Top 16 and Arena Championship 13 day feeds. [Play MTG uploads](https://www.youtube.com/channel/UCi-qnGn71s174-ipyy4GvKA/videos), [Magic event playlists](https://www.youtube.com/@mtg/playlists), [Arena Championship 10 Top 16](https://www.youtube.com/watch?v=7IzeKGFzbD8), [Arena Championship 13 Day 1](https://www.youtube.com/watch?v=ZQo9RnTNOhI).
+
+Use `yt-dlp --flat-playlist --dump-json` on a channel or playlist to inspect
+titles. Look for accented and unaccented versions of roster names. For each
+candidate, compare the publisher's video description with the round results.
+YouTube's automatic chapters can label a mid-game camera cut as a new game.
+Check the footage when the publisher omitted the timestamps.
 
 ### Card table (`cards.json`)
 
@@ -155,12 +178,12 @@ Observed board states are the authoritative record, not a replayed event list:
 
 ## Sources and boundaries
 
-- **VODs and comments**: official Play MTG and `@mtg` YouTube channels via
-  `yt-dlp`.
-- **Decklists**: fetched from MTGTop8. `magic.gg`, `melee.gg`, and
-  `mtggoldfish.com` URLs are cited as references only and never scraped.
-- **Reddit chatter**: queried through Arctic Shift (`r/spikes`, `r/magicTCG`)
-  without committing commenter usernames.
+- **VODs and comments** come from official YouTube channels via `yt-dlp`.
+- **Decklists** come from MTGTop8 exports. Other decklist links, including
+  official Draft lists, serve as references. Those decks remain absent in
+  the compiled transcript until their contents are available for import.
+- **Reddit chatter** comes from public `r/spikes` and `r/magicTCG` threads.
+  The catalog records permalinks and omits commenter usernames.
 - **Arena logs**: compiled `.arena.log` files are build output under
   `.runs/pro-games/`, not committed to git. They are synthetic offline
   reconstructions; never submit them to 17Lands or any live service. See
