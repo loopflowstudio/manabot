@@ -25,4 +25,6 @@ This branch builds the rename either way; if #708 merges first, Pass 1 does (c).
 13. Advantage scale is the mean-|A| ratio on the decision-0.50 kept rows, keyed by trace name (second review Q2 (a)). Passed over: whole-batch std ratio with trace keys (b). Reversible until Waves 2–3 launch.
 14. Filter replay reports a null scale when the decision filter keeps no rows or the trace has zero magnitude on those rows. The four keyed estimates retain their provisional values until the launching commit.
 
-PR #708 was still open on 2026-12-03 at the second review; the rename question above stands for ship-review.
+15. Run read-back of the scale: log `actor_advantage_abs_mean` and chart it in ML (third review Q2 (a)). Passed over: re-running filter-replay on each fork checkpoint.
+
+PR #708 was still open on 2026-12-03 at the third review; the rename question above stands for ship-review.

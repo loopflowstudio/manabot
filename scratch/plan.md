@@ -70,11 +70,11 @@ Source: `scratch/concept-review.html` (commit 409c53b33). Its verdict: the exper
 
 ## Review targets
 
-The second concept review (`scratch/concept-review.html`, commit 8b885c1d8) found all seven earlier targets met. The next review passes when:
+The third concept review (`scratch/concept-review.html`, commit 66dfd30de) found the three scale targets met and every researcher concept with one owner. Its one `Fix here` finding: a fork run never logs the quantity the scale exists to equalize, so the report cannot show the confound stayed removed. The next review passes when:
 
-1. **The probe measures the scale the arm trains with.** `filter-replay` reports, per trace, `advantage_scale = mean|A_decision-0.50[kept]| / mean|A_trace[kept]|` over the decision-0.50 top-quarter rows (the `decoupled` mask in `manabot/eval/credit_assignment_probe.py`), under the learner field's name in the Markdown table and `summary.json`; whole-batch `advantage_std` stays as a description. A test builds a batch where the whole-batch std ratio and the kept-row ratio differ and asserts the reported scale is the kept-row one.
-2. **Scales are keyed by trace.** `experiments/credit_assignment_forks.py` holds one `ADVANTAGE_SCALES` dict keyed by the probe's trace names (`own-turn-0.50`, `own-turn-0.00`, `own-turn-0.10`, `phase-segment-0.70`); `scaled_trace(clock, lam)` looks up its own key, so an arm for an unmeasured trace fails at import. `ROUND_SCALE`/`LOW_ROUND_SCALE`/`SEGMENT_SCALE` are gone. `etude check` still accepts all nine arms.
-3. **Docs say the same.** `docs/learning.md`'s filter-replay table header and the "empirical `advantage_scale`" sentence describe the kept-row ratio.
+1. **A run reports the scaled advantage magnitude on the actor's rows.** `update_damped_iteration` (`manabot/training/updates/damped_policy.py`, beside `advantage_abs_mean` and `actor_rows`) logs `actor_advantage_abs_mean = advantage_scale * mean|A[actor_rows]|`, omitted when no row is retained (the cast-timing rule). Every arm logs it, scaled or not. A test with `advantage_scale != 1` and a known mask asserts the value, and that it differs from `advantage_abs_mean`.
+2. **The ML overview charts it.** One `Series` in `manabot/training/panels.py` `ML` near "Retained rows", so scaled arms read against `fork-control-a` in the fork report without downloading checkpoints.
+3. **Docs say the same.** `docs/experiment-metrics.md` defines the key, its omission rule and what flat-across-arms means.
 
 ## Source of truth & technical design
 
@@ -201,6 +201,7 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 3. **Done in `7adde23ac`.** Paired snapshot and filter probes, plus the fixed parent timing callback `manabot.eval.timing_drift.play`. Target 6.
 4. **Done in `e27782bf2`.** Nine warm-start arms, balanced training and held-out filter replay, matched-update evaluation and timing KL. The sampler came from `3c10b45b0` and Torch warm-start admission from `81987a823`.
 5. **Done in `09ef8a01a`.** Filter replay reports the scale on retained decision-0.50 rows, and each scaled arm looks up its own trace name. Review targets 1–3.
+6. **Next.** Read the scale back from the run: log `actor_advantage_abs_mean`, chart it in `ML`, document it (review targets above). Teaches nothing new about the design; it closes the hand-off so Wave 2's result can rule out the magnitude confound. Probe and experiment unchanged.
 
 ### Pass 1 verification
 
@@ -241,4 +242,7 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 
 - **Group engine counters in one struct** (review note) — Drop until a third counter is wanted.
 - **Per-stratum selection record** (`threshold=None` under stratification) — Drop until a stratified arm wins.
+- **Probe filter constants duplicate the arm's** (third review note F) — Drop: `FILTER_FRACTION`/`FILTER_FLOOR` equal every arm's `1 - advantage_quantile`/`min_advantage`; pass the arm's learning settings to `filter_replay` only if an arm changes them.
+- **Provisional scales could launch unreplaced** (note G) — Drop: comment and report require replacement at the launching commit; measured kept-row values above 1 are expected, not errors. No guard for one researcher.
+- **`trace_name` rounds lambda to two decimals** (note H) — Drop: no compared traces collide.
 - **`fable-credit-assignment-plan.md` absent from this checkout** — the 4-segments-per-round and scale figures come from this plan as written; no action.
