@@ -385,3 +385,11 @@ I reused the zone-move subject projection and let each order offer point to
 its own pending entrant. The offer carries the kind when it selects an entry
 value question. The two identical Voice copies share a score, and the native
 steps preserve which copy gets each color.
+
+## Card naming
+
+I used group bounds as ordered by the native naming scope. Each installed name
+uses the shared definition embedding where it has one and a Scene text word
+for a name-only inset such as Soul Tether. Fixture-only names remain
+unembedded, as in v11. A retained entry answer lives on the specific entrant;
+the prompt points to answered entrants while the simultaneous move is pending.

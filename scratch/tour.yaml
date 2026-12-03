@@ -1,17 +1,19 @@
-at: 16e605ce40c3daf75154852b72ed39ae48bed64d
+at: 150716a65947b6cdec1c7b6f25c19f3dad7cff01
 first:
   - path: docs/engine.md
-    why: Describes choosing colors before simultaneous entry
+    why: Describes the naming search and simultaneous entry
   - path: managym/src/scene/nodes.rs
-    why: Names the entry order prompt and offer
-  - path: managym/src/flow/proposed_event.rs
-    why: Looks up the exact proposal each question belongs to
-  - path: managym/src/scene/offers.rs
-    why: Routes the native entry order decision
+    why: Names the new prompts, operands and opponent edge
+  - path: managym/src/cards/names.rs
+    why: Looks up names in the native vocabulary
   - path: managym/src/scene/replacements.rs
-    why: Projects each pending entrant and its question
+    why: Projects naming offers and remembers each entrant's answer
+  - path: managym/src/scene/offers.rs
+    why: Projects the search after choosing a name
+  - path: managym/src/scene/mod.rs
+    why: Admits inset names and marks completed entry choices
+  - path: tests/model/test_scene_naming.py
+    why: Scores and executes both entry orders and Dispossess
   - path: tests/model/test_scene_permanent_choices.py
-    why: Executes both orders and verifies when they commit
-  - path: scratch/plan.md
-    why: Records verification and the next naming fixture
+    why: Checks retained colors on the exact pending copies
 hide: []
