@@ -439,7 +439,7 @@ impl Projection<'_> {
                 )?
             }
             StackObject::TriggeredAbility(t) => self.node(
-                NodeData::Ability(Ability { x: 0, ..ability }),
+                NodeData::Ability(ability),
                 Some(t.source_definition_id),
                 program(&stacked_trigger_rule(t).shown(Some(&t.chosen_modes)))?,
             ),

@@ -1151,6 +1151,19 @@ impl<'game> Projection<'game> {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     return self.resolution_payment(payment, actions);
                 }
+                Decision::ChoosePaymentX { if_paid, .. } => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.scene.prompt_kind = PromptKind::ChoosePaymentX.word();
+                    let paid = OfferRole::Pay.text(effect_program(if_paid)?);
+                    return self.offers(actions, |_, action| match action {
+                        Action::ChooseMode { mode, .. } => Ok((
+                            vec![OfferRole::X.text(program(mode)?), paid.clone()],
+                            vec![],
+                        )),
+                        Action::Decline { .. } => Ok((vec![OfferRole::Decline.bare()], vec![])),
+                        _ => Err(unsupported(action)),
+                    });
+                }
                 Decision::AssignCombatDamage { pass, assigned, .. } => {
                     return self.combat_damage(*pass, assigned, actions);
                 }

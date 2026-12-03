@@ -242,6 +242,73 @@ def mana_value(program: list[tuple[int, int]]) -> int:
 
 
 @torch.no_grad()
+def test_wildborn_preserver_offers_payable_x_and_decline(policy: ScenePolicy) -> None:
+    preserver = "Wildborn Preserver"
+    env = priority_root(
+        ("Gray Ogre",), (preserver, "Mountain", "Forest", "Forest", "Forest", "Forest")
+    )
+    actor = env.decision_observation().agent.player_index
+    choose(env, "Gray Ogre")
+    resolve(env)  # Cast the Ogre using the Mountain and two Forests.
+    resolve(env)  # The Preserver's trigger now asks for X.
+
+    names = definition_names(env)
+    scene = observe(env)
+    assert scene.prompt_kind == word("PromptKind", "ChoosePaymentX")
+    assert printing(names, scene, source_permanent(scene)) == preserver
+    position = policy.prepare(scene)
+    logits, value = policy(position)
+    assert logits.shape == (4,) and logits.isfinite().all() and value.isfinite()
+    assert logits.unique().numel() == 4
+
+    seen: set[int | None] = set()
+    for offer in scene.offers:
+        branch = env.clone_env()
+        branch.step(position.actions[offer.action])
+        first = offer.operands[0]
+        if first.role == word("OfferRole", "Decline"):
+            assert len(offer.operands) == 1 and not first.program
+            x = None
+        else:
+            amount, paid = offer.operands
+            assert amount.role == word("OfferRole", "X")
+            ((kind, x),) = amount.program
+            assert kind == TOKEN_KINDS["integer"]
+            assert paid.role == word("OfferRole", "Pay")
+            assert token("variant", "Effect::WhenYouDo") in paid.program
+            assert token("variant", "EffectValue::X") in paid.program
+            payment = observe(branch)
+            assert payment.prompt_kind == word("PromptKind", "ResolutionPayment")
+            assert printing(names, payment, source_permanent(payment)) == preserver
+            (price,) = payment.nodes[-1].programs
+            assert mana_value(price) == x
+            (pay,) = [
+                option
+                for option in payment.offers
+                if option.operands[0].role == paid.role
+            ]
+            assert pay.operands[0].program == paid.program
+            branch.step(policy.prepare(payment).actions[pay.action])
+            stacked = observe(branch)
+            assert printing(names, stacked, source_permanent(stacked)) == preserver
+            assert columns(stacked, about(stacked))["x"] == x
+            resolve(branch)
+        seen.add(x)
+
+        board = branch.observation_for_player(actor)
+        assert not board.stack_objects
+        (creature,) = [
+            p for p in board.agent_permanents if p.characteristics.name == preserver
+        ]
+        assert creature.plus1_counters == (x or 0)
+        assert sum(
+            p.characteristics.name == "Forest" and p.tapped
+            for p in board.agent_permanents
+        ) == 2 + (x or 0)
+    assert seen == {None, 0, 1, 2}
+
+
+@torch.no_grad()
 def test_deadly_precision_prices_sacrifice_or_mana_and_keeps_the_reserved_card(
     policy: ScenePolicy,
 ) -> None:

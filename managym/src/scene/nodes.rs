@@ -118,7 +118,8 @@ words!(PromptKind {
     Learn,
     ChooseObject,
     AddMana,
-    TapCost
+    TapCost,
+    ChoosePaymentX
 });
 words!(OfferRole {
     Cast,

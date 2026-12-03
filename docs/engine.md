@@ -2360,6 +2360,12 @@ then chooses a creature with power 4 or less, and either player can respond
 to that trigger. Declining leaves the Drill untapped. For a ward payment,
 the decline offer points to the spell or ability that will be countered.
 
+When Wildborn Preserver's trigger resolves, Scene links the resolving ability
+to the Preserver. Each payable value of X carries the instructions for the
+reflexive trigger. Choosing a value opens the payment prompt for that amount.
+After payment, the reflexive trigger on the stack shows the chosen X.
+Declining skips the payment and the reflexive trigger.
+
 Crew and saddle prompts show the power still owed, and the resulting ability
 points to each creature tapped to pay it. A triggered ability on the stack
 points to its source permanent, like an activated one.
