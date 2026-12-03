@@ -26,7 +26,7 @@ Siblings: **MTG-665** (17Lands games from known Limited/Cube players → Arena l
 
 Each was the review's recommendation; the alternative is named so ship-review can reverse it.
 
-1. **Observed states are the transcript's record.** `GameTranscript.states[]` (one per look: `at_s`, frame ref, turn, step, life, zones → objects; unseen cards counted, never invented) with `plays[]` between states (`after_state`, kind, card, targets, text, `evidence: frame | caption | both | inferred`). A camera cut is two states with a marked gap and no plays. The validator checks that every difference between neighbouring states is explained by a play or a gap — no card rules. Object identity across states is the one derived fact, in one named function that flags ambiguous matches. *Passed over:* events authoritative with required per-turn board checkpoints (keeps two representations and an unnamed rules replay). Most expensive to reverse after Pass 3, so settled before any transcription.
+1. **[Reversed by concept review 4, below.]** **Observed states are the transcript's record.** `GameTranscript.states[]` (one per look: `at_s`, frame ref, turn, step, life, zones → objects; unseen cards counted, never invented) with `plays[]` between states (`after_state`, kind, card, targets, text, `evidence: frame | caption | both | inferred`). A camera cut is two states with a marked gap and no plays. The validator checks that every difference between neighbouring states is explained by a play or a gap — no card rules. Object identity across states is the one derived fact, in one named function that flags ambiguous matches. *Passed over:* events authoritative with required per-turn board checkpoints (keeps two representations and an unnamed rules replay). Most expensive to reverse after Pass 3, so settled before any transcription.
 2. **Evidence replaces `visibility × confidence`.** A play has `evidence`; an unseen card is an unknown object counted in its zone. Uncertainty notes stay in the transcript, keyed by state number, never in fake chat messages.
 3. **Card identity: one corpus card table keyed by the id in the log.** Arena printings use their Arena id (Scryfall `game:arena` search fallback, see probes); known cards without an Arena printing get a stable corpus-local negative id recorded in `cards.json`; an absent object is the only meaning of "unknown". *Passed over:* `grpId: 0` plus a `name` field (two identity paths, a third meaning of zero). Hard to change once siblings read logs — tell MTG-665/666 with the first log.
 4. **Game id from the domain:** `<event>/<round>/<player-a>-<player-b>/g<n>` (e.g. `pt-phyrexia-2023/qf/duke-steuer/g5`), with `sources: [video, start_s, end_s]`. Day streams and re-uploads map to one game.
@@ -66,37 +66,49 @@ The re-admitted Duke–Steuer G5 has 26 states and 58 plays. Six intervals neede
 
 ### Pass 6 — Complete in `4fbf964c8`: Academy Watch (MTG-666 at `b673b27ee`) verified all three new logs with the sidecar. [Browser results](broadcast-review.md#verification)
 
-### Concept review 3 (`faa6dac97`, `scratch/concept-review.html`) — adopted headless, marked for ship-review
-
-Q1 (a), Q2 (a), Q3 (a), the review's recommendations:
-
-1. **The committed transcript is the game the reviewer wrote.** Card names as written, not ids; the `[CardId]` type parameter, the id-rewriting half of `transcript_from_track` (`admit.py:51-87`), `GameTranscript.game_id` (the path is the id) and the per-transcript deck copies go. Each registered list is stored once under the corpus, keyed by its link. `admit <game> [file]` validates, extends `cards.json`, writes the transcript (when given a file), the Markdown and the index; with no file it re-checks the committed game in place. `compile` maps names → ids through `cards.json`. *Passed over:* committing tracks beside transcripts (two records, an equality test) and an export back to tracks (a round trip).
-2. **A card reference may be a name or a Scryfall `set/number`** (e.g. `tfra/4`). `cards.json` allows two entries sharing a name; a bare name matching two entries is an admission error listing both (`cards.py:117-140` today maps a name to its first identity forever). *Passed over:* per-game alias maps.
-3. **Delete the `turn` play kind and its check** (`validate.py:166-167`); `Observation.turn`/`active_seat` are the record (45 of 282 plays are restatements). An extra turn shows as the same `active_seat` twice.
-4. **The ending is its own record** beside `result`/`winner_seat`: `at_s`, how, text, evidence. The compiler passes the reason to the writer (all four logs say `"WinningReason": null` today); the classic game's repeated terminal state goes. Lethal on camera stays an ordinary damage play that the ending names.
+### Concept review 3 (`faa6dac97`) — built in Pass 7: names committed, lists stored once, `turn` play deleted, ending its own record.
 
 ### Pass 7 — Complete in `ed689b175`: four named transcripts, linked decklists and explicit endings. [Log comparison and checks](broadcast-review.md#named-transcripts)
 
 ### Pass 8 — Complete through `0a3aeb247`: five more reviewed games bring coverage to all ten players. [Verification and source anchors](broadcast-review.md#pass-8)
 
-## Ship-review scope
+### Concept review 4 (`e46b7d80b`, `scratch/concept-review.html`) — adopted headless, marked for ship-review
 
-The pipeline has delivered nine games across all ten roster players, with
-one or two each. Thirty of the 39 selected games remain in the review queue.
-Decide the scope of the remaining transcription and appearance indexing at
-ship-review. The broader coverage goals below are still open.
+Q1 (a), Q2 (a), Q3 (a), the review's recommendations:
+
+1. **The record is one timeline of plays and looks; positions are derived.** Reverses concept decision 1 above. Five of nine games (Pass 8) were written as card-move builders under ignored `.runs/pro-games/pass8/games/*.py` over `build.py`, so their committed "observed" positions are computed and the transition check compares one script with itself. New shape: `timeline[]`, each entry a **play** (text, evidence, card moves: card, from zone, to zone; an unnamed card moves a count) or a **look** (`at_s`, turn, active seat, and only what the frame showed: life, a hand overlay, a board, a count; after a camera cut a look is a full position). `validate` applies the moves and requires every look to agree with the derived position (failure names the look's time); `compile` writes the derived position at each look. Goes: `Play.after_state`, full-zone restatement, `unexplained_changes` and its seat/target bookkeeping, most ambiguous-copy reports. Stays: card names, evidence, hidden counts, gaps, notes, ending, `cards.json`, `decks.json`, writer, Markdown. Headings read the turn of the preceding look (`Turn 5 · Nielsen`). The four hand-written games convert each position to a look with moves read from the existing plays. *Passed over:* (b) keep full positions and mark each seen/computed (edits stay hand edits across many positions); (c) leave as built. Nothing downstream reads transcripts (MTG-665/666 read logs and `cards.json`), so the reversal is local.
+2. **`turn` is the game turn** (Arena `turnNumber`). Pass 8's five games used each player's own count (Neon Dynasty QF G1 is 28 turns, logged as 14). Rule in `validate`: an active-seat change raises the turn; within one turn the active seat cannot change (`validate.py:166-168` checks only monotonicity). Correct `broadcast-review.md`'s "matched the transcript turns" claim.
+3. **A card without Scryfall data records its provenance**: printing (`afr/237`), the id it rebalances (77342) and a source link; `read_cards` rejects a positive id with neither a Scryfall id nor that record. Rows 81189, 81195, 81196; evidence now only in `scratch/broadcast-review.md#pass-8`. `printing_key` (`cards.py:32-36`) uses the recorded printing.
+4. **The catalog owns the video range; the transcript names the video id only** (`validate.py:128-130` demands a byte-equal copy). `report` prints each reviewed game's first look and ending beside its cataloged range (PT Final Fantasy G1: cataloged 179–616 s, ends 443 s). *Passed over:* transcript owns the range (127 unreviewed games need one).
+5. **`ArenaGame.reason` is a small named set the shared writer spells as Arena does**; `compile.py:100` and `export_arena.py` map onto it (logs today say `"concession"`/`"lethal_damage"` beside the engine's own words). Spellings are unverified: read them from the pinned 17Lands parser fixture or an MTG-665 real log, and say so in the commit if neither has them.
+
+## Remaining passes
+
+### Pass 9 — Record fixes on the nine games (findings 2–5, then 1)
+
+Do finding 2 first and recompile (turn rule + renumber the five Pass 8 games), then 3–5, then the timeline record: schema, `validate`, `identity`, `compile`, `readable`, `admit`; convert the five Pass 8 games from their builders (still on this machine under `.runs/pro-games/pass8/games/`; commit nothing from `.runs/`) and the four hand-written ones. Test that matters: the nine logs are byte-identical to today apart from turn numbers and the result reason; a draw narrated as the wrong card fails at the next hand look with its time; editing one play and `admit <game>` re-checks. Update `docs/` or the package README if they describe states/`after_state`. Teaches: whether a timeline game is shorter to write and review than the builder (the 314-line builder vs. 6,568-line transcript is the baseline).
+
+### Pass 10 — Release check
+
+Academy Watch on the nine recompiled logs (MTG-666 checkout), public API check, Torch-free import, `tests/` for `pro_games` and `arena_log`; then advance to ship-review.
+
+## Scope (Q3 (a))
+
+Land this Task at nine games covering all ten players with the record fixed; the 30 queued selections become their own Task (direction: "prove out the pipeline … before we try to craft it into a full eval actually"). *Passed over:* transcribing the queue here.
 
 ## Done when
 
-- Catalog covers all 10 players with sources, decklists, chatter and a reasoned selection.
-- ~5 transcribed games per player with readable Markdown; each compiles through the managym writer to a log the pinned parser accepts and Academy (MTG-666) plays.
+- Catalog covers all 10 players with sources, decklists, chatter and a reasoned selection. (Done, `077d58afb`.)
+- Nine reviewed games in the timeline record with readable Markdown; each compiles through the managym writer to a log the pinned parser accepts and Academy (MTG-666) plays.
 - Prototype removed, `manabot/tactics/` matches MTG-535, `manabot.pro_games` Torch-free and off `PUBLIC_MODULES`; `uv run python scripts/public_api.py check` clean.
 
 ## Deferred findings
 
-- **Academy shows a pro game's plays between positions and opens it from one choice** (concept-review 3 finding 5; Q2 (a)): Watch shows one position per ~3.7 plays (Kaldheim G1: 17 positions, 90 plays); narration, gaps and VOD links live only in the Markdown, and opening takes two file choices (log + `cards.json`). Would take `compile` writing the game's own cards and its plays keyed by state number beside each log, and the MTG-666 reader showing that file. File under MTG-666 at ship-review. *Passed over:* reviewers recording a position after every play (3–4× review time).
+- **Transcribe the remaining 30 selected games toward ~5 per player** (CR4 Q3 (a)): a separate Task after Pass 9, in the timeline record; queue and per-game cost (~5–13 min each) in `broadcast-review.md`. File at ship-review.
 
-- **Exhaustive appearance index for the ten players** (concept-review finding 6): a per-player, per-event record of which day feeds were searched (Arena Championship 10/13 day feeds and older unindexed day streams are unconfirmed). Needed for "all the premiere games they've played on camera"; a separate Task once the review cost is known.
+- **Academy shows a pro game's plays between positions and opens it from one choice** (CR4 finding 6: the timeline is the file Academy would show beside a log) (concept-review 3 finding 5; Q2 (a)): Watch shows one position per ~3.7 plays (Kaldheim G1: 17 positions, 90 plays); narration, gaps and VOD links live only in the Markdown, and opening takes two file choices (log + `cards.json`). Would take `compile` writing the game's own cards and its plays keyed by state number beside each log, and the MTG-666 reader showing that file. File under MTG-666 at ship-review. *Passed over:* reviewers recording a position after every play (3–4× review time).
+
+- **Exhaustive appearance index for the ten players** (concept-review finding 6; carried by CR4 finding 6): a per-player, per-event record of which day feeds were searched (Arena Championship 10/13 day feeds and older unindexed day streams are unconfirmed). Needed for "all the premiere games they've played on camera"; a separate Task once the review cost is known.
 
 - **Academy reader for real Arena logs** (state diffs, one viewer, hidden opponent hand): MTG-666's work. Build it against a real 17Lands log first so the reader is not shaped by this corpus's full-state, both-hands dialect.
 - **Transcription accuracy across broadcast styles**: a hand-checked set beyond Pass 1's one game. A Task once the corpus is used for evaluation.
@@ -105,7 +117,7 @@ ship-review. The broader coverage goals below are still open.
 
 Concept-review 2 (`095a34009`) questions taken headless: Q1 (a) three-style measurement before scaling; Q2 (a) every visible change narrated; Q3 (a) delete the one-shot model draft — *passed over* keeping it as a cache-only `draft` command, since its only measured output was rejected and a reviewer can use any model on `look` output.
 
-Decisions 1, 3, 5 above are the ones that are expensive to reverse once siblings consume logs; all were taken as the review recommended. Spend: transcription via `claude -p` is this Task's real cost — Pass 1 states the per-game figure; it is not "$0".
+Concept review 4 reversed decision 1 (Q1 (a)); decisions 3 and 5 above are the ones that are expensive to reverse once siblings consume logs; all were taken as the review recommended. Spend: the Pass 1 Sonnet probes cost $0.41; reviewed games since Pass 5 used no separate model calls (reviewer session time only).
 
 ## Pass 1 evidence
 

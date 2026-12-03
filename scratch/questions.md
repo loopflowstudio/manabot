@@ -75,3 +75,9 @@ The card table leaves Scryfall metadata absent for those records. The Karlov
 final counts two lands whose names the overhead leaves unclear. The readable
 headings label the destination position in each interval, allowing snapshots
 from both before and after a turn's plays.
+
+Concept review 4 (`e46b7d80b`), answered headless with the recommended option:
+
+13. The record is one timeline of plays (card moves) and looks (what was seen); positions derived. Reverses answer 1. *Passed over:* full positions marked seen/computed; leave as built.
+14. Fix findings 2–5 (game-turn numbering, provenance for Scryfall-less cards, catalog owns the range, named Arena result reasons) on the nine games now.
+15. Land at nine games; the 30 queued selections become their own Task.
