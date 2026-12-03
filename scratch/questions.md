@@ -1076,8 +1076,12 @@ one CUDA skip. The package boundaries and pinned v11 pilot passed 52 checks
 in 13.02 s with one MLX skip. The public API check, Ruff, and the Etude
 declaration check passed. CUDA BF16 parity and timing still need the L4.
 
-Once `etude limits` reports R11 settled, record that total in the R11
-report. The shared launcher uses Etude 0.5.3. The recipe's training runtime
+The R12c launch was initially held for billing settlement. On 2026-12-03
+Jack Heart directed the pass to proceed once all four R11 rentals were gone.
+The approved calculation was USD 18.55 of the USD 50 Task cap, before the
+approximately USD 0.07 for the small runs.
+Record the R11 total in its report when `etude limits` shows it settled.
+The shared launcher uses Etude 0.5.3. The recipe's training runtime
 still uses the repository lock. RunPod quoted the same L4 at USD 0.69/hour.
 Set the USD 12 ceiling and select only the smoke in the first submission:
 
@@ -1090,7 +1094,31 @@ doppler run -p etude -c prd -- doppler run -p manabot -c prd -- \
 ```
 
 Check the smoke setup log for both CUDA parity measurements, the u10 raw
-checkpoint and terminal outcome, and verify the rental ended. Then submit
-`--job scene-medium` at the same revision. Score the delivered endpoints
-using `etude eval` on the local CPU. Confirm both rentals are gone and
-record the launcher spend once.
+checkpoint and terminal outcome, and verify the rental ended. Submit
+`--job scene-medium` only after that gate passes. Score the delivered
+endpoints using `etude eval` on the local CPU. Confirm both rentals are gone
+and record the launcher spend once.
+
+### R12c L4 parity failure
+
+Started at `ea3153f36b4703903a18dbb8874b189bd1a84885`. Etude admitted the smoke
+as `4d59771be6cb` at the frozen revision. The R2 setup log for attempt
+`cbb3313c8ff6` has both parity measurements. The BF16 assertion failed before
+self-play on all 16 values. The FP32 CPU leg on the same machine passed.
+RunPod returned no active pod named `etude-1944ad98d06e` after the failed
+attempt. R11's second Scene seed still lacks a paired u400 score, and R12c
+has no update-10 checkpoint or training timing. Etude still marked R11
+spend estimated at this check.
+
+Locally, a single float32 parameter changed under both Adam paths. Its
+version advanced from 0 to 1 under ordinary Adam and stayed at 0 under
+fused Adam. Forcing `Learner` to choose fused Adam in the existing CPU
+parity fixture gave post-update max errors of 5.13e-6 for legal log-probs
+and 0.02762 for values. Invalidating `ScenePolicy._bank_signature` with a
+temporary optimizer post-step hook restored errors of zero and 2.98e-7.
+The hook was only used to isolate the cache. The implementation should
+review which existing scope can own the cache's lifetime across updates.
+
+The verification runner scoped to `ea3153f36` passed 218 checks in 11.816 s.
+The earlier public API, package boundary and pinned pilot checks stand.
+The full Rust debug suite and Engine Budget remain with CI.

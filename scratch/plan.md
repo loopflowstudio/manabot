@@ -28,7 +28,7 @@ Detail for every finished slice is in its commit and in `scratch/questions.md` u
 - **R8** `89834795f`, `08fe66db3`, `14f591702`: Scene replaced one unreadable game and completed an update, stopped with the token key over the bound, and replayed its receipt. The seeded v11 game encoded hybrid payment through game over. All-Scene receipts carry decision settings.
 - **R9** `3bd6423f9`: All 320 CPU legs replayed. Scene u400 beat its own u50 28/32 on both seeds, scored 16/32 and 13/32 against fixed v11 u50, and scored 2/32 and 0/32 against `native-v4`. The self-comparison meets the rerun gate. [Report](../experiments/reports/tla-scene-v11-medium.md#retained-scene-endpoints-on-local-cpu).
 - **R10** `256cd61df`: Froze the matched MEDIUM rerun and both fixed anchors, tested the four training declarations, and replayed 12 smoke legs across the matched and anchor routes. [Report](../experiments/reports/tla-scene-v11-medium-rerun.md).
-- **R12a** `0eb1967bf`, `92e9f4464`: Scene now uses printed programs, train-mode forwards agree before and after Adam, and the v11-style heads and projections pass the stacking and span checks. CPU GRU learner forward/backward rose 3% at the same width and depth. [Evidence](questions.md#r12a-model-parity).
+- **R12a** `0eb1967bf`, `92e9f4464`: Scene now uses printed programs, CPU train-mode forwards agree before and after ordinary Adam, and the v11-style heads and projections pass the stacking and span checks. CPU GRU learner forward/backward rose 3% at the same width and depth. [Evidence](questions.md#r12a-model-parity). R12c found that the same check fails with fused Adam.
 - **R12b** `f281d5af9`: Scene reads effective board facts, drops the Turn rulebook programs, and reopens a CPU-trained checkpoint for nine scalar, mixed-vector and evaluation-child replays. [Evidence](questions.md#r12b-board-facts-and-cpu-replay).
 
 Spend so far: USD 2.76 settled for MEDIUM and about USD 0.07 for SMALL, of the USD 50 cap.
@@ -429,14 +429,18 @@ Intended R12 docs written in place: [docs/engine.md](../docs/engine.md#experimen
   (`.runs/mtg-609-r11/seed-40904-readout.json`). Scene seed 40903 also delivered
   u400. RunPod confirms all four rentals are absent. See the
   [R11 report](../experiments/reports/tla-scene-v11-medium-rerun.md#launch-record).
-- **R12c — paid comparison (`83be8c72f`, frozen).** The [recipe](../experiments/tla_scene_parity.py),
-  [prediction and USD 12 cap](../experiments/reports/tla_scene_parity.md), and
-  CUDA parity gate are committed. CPU smoke and artifact admission passed.
-  **Blocked:** Etude still marks R11 spend estimated. Record the settled
-  launcher total in the R11 report before starting the ten-update L4 smoke.
-  After the smoke passes BF16 parity, train Scene seeds 50903 and 50904 to
-  u400 and score the frozen schedule. The recipe reuses the two pinned R11
-  v11 u400 checkpoints. [Evidence and commands](questions.md#r12c-frozen-comparison).
+- **R12c — L4 parity fails at frozen `83be8c72f`.** Fused Adam leaves Scene's
+  card-bank version counters unchanged. CUDA BF16 value error reached 0.03125
+  after one step (tolerance 0.002). CPU fused Adam reproduced it and explicit
+  cache invalidation restored parity. The smoke ended in setup, the rental
+  was deleted, and the two u400 seeds were never submitted.
+  [Report](../experiments/reports/tla_scene_parity.md#launch-record).
+  Review cache lifetime across optimizer updates in `scene_policy.py`,
+  `collection.py` and `learner.py`. Use a CPU fused-Adam regression through
+  real collection and learning, then rerun the BF16 gate and ten-update smoke
+  at the repaired revision within the same USD 12 cap. Only then train Scene
+  seeds 50903 and 50904 and score against the retained v11 u400 checkpoints.
+  R11 billing settlement can be recorded independently.
 - **R13 — report and ship.** If Scene still trails, name the next one-factor
   screen (encoder, depth, LR, printed-frame columns) on a development seed
   confirmed on fresh seeds, as a follow-up rather than more passes here.

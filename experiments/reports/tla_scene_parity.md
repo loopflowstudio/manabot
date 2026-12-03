@@ -38,3 +38,25 @@ Count a draw as half a point and resample whole deals for 95% intervals.
 Report attempted, valid and replayed games, checkpoint digests, and active
 time and per-row profiler readings. Record game-error and first-64 cutoff
 counts alongside the results. The deals sample the training population.
+
+## Launch record
+
+2026-12-03 20:04 UTC. Etude admitted the ten-update L4 smoke as
+`tla_scene_parity/scene-smoke@50901` in submission `4d59771be6cb`, at frozen
+revision `83be8c72f0b0a0ec1a80c6f2c383bf9c8598bc56`. The launcher holds the
+USD 12 experiment ceiling.
+
+2026-12-03 20:08 UTC. The L4 failed the train-mode CUDA BF16 parity gate
+after one Adam step. The largest legal log-probability difference was
+0.00004065. The value difference reached 0.03125 against a tolerance of
+0.002, with all 16 rows outside tolerance. Both differences were zero
+before the step. Setup stopped before training began, so update-10
+timings, a checkpoint digest, and comparison scores are unavailable.
+RunPod confirmed rental `mtg344-l4-1944ad98d06e` was absent. Etude reported
+USD 0.03 in estimated committed spend for the experiment.
+
+Scene's collection cache keys its encoded printings on PyTorch parameter
+version counters. Forcing fused Adam on CPU reproduced the mismatch.
+Fused Adam changed their weights without incrementing those counters.
+Invalidating the cache after the step restored CPU parity to a maximum
+value difference of 2.98e-7. The update-400 prediction remains untested.
