@@ -525,23 +525,42 @@ def test_program_keeps_each_retired_discard_and_offset_vector() -> None:
     assert binding.retired_keys == 3
 
 
-def test_champion_checkpoint_vocabulary_is_live_or_classified() -> None:
+def test_champion_checkpoint_token_vocabulary_binds() -> None:
     fixture = (
         Path(__file__).parents[1]
         / "fixtures"
         / "checkpoint-vocabulary-tla-fdn-champion-u800.json"
     )
     writer = json.loads(fixture.read_text())
-    running = catalog_tables(
+    catalog = catalog_tables(
         managym.WORLD_SETUP, records=True, decision_memory=writer["decision_memory"]
-    ).buffers
-    for family, ledger in successors().items():
-        keys = f"{family}_keys"
-        missing = {
-            key
-            for key in writer[keys]
-            if family != "record_token" or key >> 32 != TOKEN_KINDS["definition_ref"]
-        }.difference(running[keys], ledger)
-        assert not missing, (
-            f"{writer['writer_revision']}: unclassified {family} {sorted(missing)}"
-        )
+    )
+    token_keys = np.array(writer["record_token_keys"], dtype=np.int64)
+    saved = {
+        "record_token_keys": token_keys,
+        "record_token_rows": np.arange(1, len(token_keys) + 1, dtype=np.int64),
+        "tokens": np.empty((0, 0), dtype=np.int64),
+        "lengths": np.empty(0, dtype=np.int64),
+    }
+    running = {
+        key: catalog.buffers[key]
+        for key in ("record_token_keys", "record_token_rows", "tokens", "lengths")
+    }
+    _, binding = rebind_program_tokens(
+        np.zeros((len(token_keys) + 1, 1), dtype=np.float32),
+        saved,
+        running,
+        catalog.embedding_rows,
+        [],
+        lambda value: value,
+    )
+    assert binding.retired_keys == 109
+    assert binding.renamed_keys == 9
+
+    # Record names can share token rows. The fixture only records their keys.
+    missing = set(writer["record_name_keys"]).difference(
+        catalog.buffers["record_name_keys"], successors()["record_name"]
+    )
+    assert not missing, (
+        f"{writer['writer_revision']}: unclassified record_name {sorted(missing)}"
+    )
