@@ -575,6 +575,30 @@ The matched games reproduced 114,052 steps and digest `13008220047611024992`. Re
 
 Directed debug checks passed for 26 coupled-board tests, three Feed tests, two Wolfrider tests, ten night-entry and related VOW tests, and four benchmark self-tests. Full debug, CI Engine Budget and Academy end-to-end checks remain deferred to CI.
 
+#### Wolfrider source preparation, Slice 13
+
+Pass base `fd64b4f93`. The coupled search prepares reserved sources when a counted tap needs candidates or when it must search for a way to pay. Output choices, replacement orders and successful payments from the pool can finish first. If spending the pool would strand a later cost, the search still tries another source for the fee.
+
+| Wolfrider shortfall, millions of retired instructions | 8 Clones, base / slice | 16 Clones, base / slice | 32 Clones, base / slice |
+|---|---:|---:|---:|
+| Enumerate priority | 2.17 / 1.84 | 5.61 / 4.33 | 17.13 / 12.41 |
+| Open payment | 3.14 / 2.41 | 7.62 / 5.17 | 23.94 / 14.37 |
+| Tap the first Swamp | 2.88 / 2.26 | 7.59 / 5.20 | 23.62 / 14.38 |
+
+The same temporary `bench_states` driver read process instructions immediately around each native operation with allocation counting enabled. At 32 Clones, opening allocated 5.94 MB (base 8.32 MB) and rebuilt the layer board 34 times in both arms. Tapping the Swamp allocated 5.80 MB (base 8.11 MB) and rebuilt it 33 times. The opening and tap witness digests were `3770223806587116205` and `9610718741830491797` in both arms. Opening still grew 2.78× from 16 to 32.
+
+At each size, separate forks took both published payment actions and all seven immediate replies, including the five mana colors. Ordered next offers, state digests, acting-player observations and captures matched on every branch. The nine checkpoint observations, continuations and captures matched byte-for-byte (SHA-256 `ba687ce436be85988eaae50f11a7ec72b3d2e82f81ac2b600da417939e8e0bdb`). All 15 Wolfrider rows and all 68 original payment and entry rows matched on outputs, witness counts, ordered witness digests and combined digests.
+
+| Default-feature release workload | Base / slice, billion retired instructions | Base / slice wall, s |
+|---|---:|---:|
+| Four matched search decisions | 30.865 / 30.862 | 2.31 / 2.29 |
+| All 512 games | 36.155 / 36.180 | 2.65 / 2.78 |
+| All 120 search decisions | 683.439 / 683.502 | 40.79 / 45.22 |
+
+The four-decision prefix retained 768 simulations, zero cap hits and score digest `1444c945…`. Full steps and search reproduced their pass-base counts and digests. The previous stack-parent reading was 29.890B instructions for the prefix. This pass measured its own base and candidate on the same M4 Max. The source of the branch's matched search excess remains open.
+
+At `1dee2f0c6`, 41 directed payment and layer checks passed in 60.23 s including compilation. The new test pays a generic activation fee from a Forest and preserves floating red for the enclosing payment. Both Wolfrider tests passed in 46.20 s, including the redirected-sacrifice negative, five colors and snapshot replay through the paid receipt. Four debug `bench_states` self-tests passed in 66.18 s. The pass verifier against `fd64b4f93` passed in 192.777 s (2,386 Rust and 218 Python tests). Full debug, CI Engine Budget and Academy end-to-end checks remain with CI.
+
 ---
 
 ## Build Slices (Mechanism-Ordered, Riskiest First)
@@ -608,6 +632,7 @@ Directed debug checks passed for 26 coupled-board tests, three Feed tests, two W
 
 ### Slice 12 — done (`c23e62239`). Prove the colored remainder of each delve payment on its reserved fixed sources. See five-size Food and curated results above.
 
+### Slice 13 — done (`1dee2f0c6`). Defer reserved sources until a coupled payment needs them. Performance review owns the remaining Wolfrider scaling and matched search attribution.
 
 ---
 
