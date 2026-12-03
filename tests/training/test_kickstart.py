@@ -11,8 +11,10 @@ import torch
 
 from manabot.backends.torch import rl
 from manabot.backends.torch.checkpoint import load_checkpoint
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import file_sha256
+from manabot.policy.protocol import BackendPolicy
 from manabot.recipes.builders import gray_ogre_match
 from manabot.training.learning import DampedPolicyLearning, Kickstart, Learning
 from manabot.training.loops import self_play as loop
@@ -20,9 +22,10 @@ from manabot.training.loops.self_play import (
     CLOCKS,
     Counts,
     SelfPlay,
-    learner_digest,
     self_play,
 )
+from manabot.training.state.backend import SelfPlayBackend
+from manabot.training.state.policy_sources import learner_digest
 from manabot.training.updates.objective import damped_policy_loss, minibatch_objective
 from tests.fixtures.training_records import recording
 
@@ -81,12 +84,12 @@ def _publish_teacher(
 # Configuration, serialization and schedules
 
 
-def test_disabled_kickstart_omits_serialized_fields_and_preserves_digest() -> None:
+def test_disabled_kickstart_serializes_explicit_nulls_and_preserves_digest() -> None:
     default_learning = DampedPolicyLearning(gradient="damped_policy")
-    assert "kickstart" not in default_learning.model_dump()
+    assert default_learning.model_dump()["kickstart"] is None
 
     default_settings = _damped_settings()
-    assert "teacher" not in default_settings.model_dump()
+    assert default_settings.model_dump()["teacher"] is None
     assert "teacher_sha256" not in Counts().model_dump()
     assert "teacher_sha256" not in Counts(teacher_sha256="a" * 64).coordinates()
 
@@ -367,7 +370,11 @@ def test_cross_architecture_kickstart_fades_to_zero_and_skips_teacher_forwards(
     current_update = [0]
     original_teacher_policy = loop.teacher_policy
 
-    def instrumented_teacher_policy(settings, space, backend):
+    def instrumented_teacher_policy(
+        settings: SelfPlay,
+        space: ObservationSpace,
+        backend: SelfPlayBackend,
+    ) -> BackendPolicy:
         teacher = original_teacher_policy(settings, space, backend)
         original_forward = teacher.forward_distribution
 
@@ -630,7 +637,8 @@ def test_kickstart_resume_is_deterministic_and_refuses_teacher_changes(
         with pytest.raises(ValueError, match="requires its saved teacher checkpoint"):
             self_play(without_teacher, run, updates=3)
 
-    # Resuming with the same teacher matches uninterrupted run bit for bit.
+    # The retained teacher is enough to reproduce the uninterrupted run.
+    teacher_a.unlink()
     with recording(
         experiment="test",
         run="resumed",

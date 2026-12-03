@@ -76,7 +76,7 @@ use managym::{
             DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, Except,
             KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector, PaymentCost,
             Per, PlayWindow, PlayerSelector, Scope, SpellTargetFilter, TargetRelation,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
         },
         card::{
             ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardType, Keyword,
@@ -142,7 +142,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
     })
 }
 
-fn permanent_fields(permanent: &Permanent) -> [(&'static str, Seen); 22] {
+fn permanent_fields(permanent: &Permanent) -> [(&'static str, Seen); 23] {
     let Permanent {
         chosen: _,
         manifested: _,
@@ -157,7 +157,7 @@ fn permanent_fields(permanent: &Permanent) -> [(&'static str, Seen); 22] {
         damage: _,
         deathtouch_damage: _,
         entry_turn: _,
-        dealt_damage_this_turn: _,
+        damage_history: _,
         timestamp: _,
         counters: _,
         attacking: _,
@@ -199,6 +199,10 @@ fn permanent_fields(permanent: &Permanent) -> [(&'static str, Seen); 22] {
         (
             "dealt_damage_this_turn",
             Seen::Permanent(permanent::DEALT_DAMAGE_THIS_TURN),
+        ),
+        (
+            "dealt_combat_damage",
+            Seen::Permanent(permanent::DEALT_COMBAT_DAMAGE),
         ),
         ("timestamp", Seen::Permanent(permanent::TIMESTAMP)),
         ("counters", Seen::Fact(FactKind::Counter)),
@@ -611,6 +615,7 @@ fn scope_token(scope: Scope) -> &'static str {
 fn except_token(except: &Except) -> &'static str {
     match except {
         Except::This => "Except::This",
+        Except::Triggering => "Except::Triggering",
         Except::Moved => "Except::Moved",
         Except::Target => "Except::Target",
         Except::CreatedThisWay => "Except::CreatedThisWay",
@@ -649,7 +654,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 9] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 35] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 42] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -658,6 +663,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 35] {
         lands_played: _,
         spells_cast: _,
         history,
+        previous_history: _,
         graveyard_arrivals: _,
         ability_triggers_this_turn: _,
         used_trigger_grants: _,
@@ -688,7 +694,12 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 35] {
         nonland_permanents_left: _,
         warped_this_turn: _,
         loyalty_abilities_activated: _,
-
+        cards_discarded: _,
+        cards_from_library_to_graveyard: _,
+        scried: _,
+        surveilled: _,
+        searched_library: _,
+        noncombat_damage_taken: _,
         life_lost: _,
     } = history[0];
     [
@@ -748,6 +759,27 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 35] {
         ),
         (
             "history.loyalty_abilities_activated", Seen::Via("player turn state"),
+        ),
+        (
+            "history.cards_discarded", Seen::Via("player turn state"),
+        ),
+        (
+            "history.cards_from_library_to_graveyard", Seen::Via("player turn state"),
+        ),
+        (
+            "history.scried", Seen::Via("player turn state"),
+        ),
+        (
+            "history.surveilled", Seen::Via("player turn state"),
+        ),
+        (
+            "history.searched_library", Seen::Via("player turn state"),
+        ),
+        (
+            "history.noncombat_damage_taken", Seen::Via("player turn state"),
+        ),
+        (
+            "previous_history", Seen::Via("preceding turn's noncombat damage in player turn state"),
         ),
         (
             "history.mana_spent_casting",
@@ -980,6 +1012,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::DealDamageToPlayer {
             player: PlayerSelector::You,
             amount: EffectValue::Fixed(1),
+            by: Some(ObjectSelector::Triggering),
         },
         Effect::MillCards {
             count: EffectValue::Fixed(2),
@@ -1298,6 +1331,7 @@ fn effect_witnesses() -> Vec<Effect> {
 /// The token every triggered-ability condition contributes.
 fn trigger_token(condition: &TriggerCondition) -> &'static str {
     match condition {
+        TriggerCondition::AnyOf(_) => "TriggerCondition::AnyOf",
         TriggerCondition::WasCast { .. } => "TriggerCondition::WasCast",
         TriggerCondition::Sacrificed { .. } => "TriggerCondition::Sacrificed",
         TriggerCondition::OnceEachTurn { .. } => "TriggerCondition::OnceEachTurn",
@@ -1337,6 +1371,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::PutsCountersOn { .. } => "TriggerCondition::PutsCountersOn",
         TriggerCondition::BeginningOf { .. } => "TriggerCondition::BeginningOf",
         TriggerCondition::Performs { .. } => "TriggerCondition::Performs",
+        TriggerCondition::Discards { .. } => "TriggerCondition::Discards",
         TriggerCondition::PutIntoGraveyard { .. } => "TriggerCondition::PutIntoGraveyard",
         TriggerCondition::CardsLeaveYourGraveyard => "TriggerCondition::CardsLeaveYourGraveyard",
         TriggerCondition::SourceDealsDamage => "TriggerCondition::SourceDealsDamage",
@@ -1351,6 +1386,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
     let this = || TriggerSubject::This;
     let enters = || Box::new(TriggerCondition::EntersTheBattlefield { subject: this() });
     vec![
+        TriggerCondition::AnyOf(vec![
+            TriggerCondition::EntersTheBattlefield { subject: this() },
+            TriggerCondition::Dies { subject: this() },
+        ]),
         TriggerCondition::YouCycleThis,
         TriggerCondition::Blocks {
             subject: this(),
@@ -1411,6 +1450,16 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::Opponent,
             any_of: vec![KeywordAction::Search],
         },
+        TriggerCondition::Discards {
+            who: Actor::AnyPlayer,
+            per: Per::Batch,
+            card: TriggerSubject::any(CardPredicate::default()),
+        },
+        TriggerCondition::Discards {
+            who: Actor::You,
+            per: Per::Object,
+            card: TriggerSubject::This,
+        },
         TriggerCondition::PutIntoGraveyard {
             whose: Actor::Opponent,
             predicate: CardPredicate::default(),
@@ -1443,6 +1492,17 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::EntersTheBattlefield { subject: this() },
         TriggerCondition::Dies { subject: this() },
         TriggerCondition::attacks(this(), Per::Object),
+        TriggerCondition::Blocks {
+            subject: TriggerSubject::matching(
+                Actor::Opponent,
+                CardPredicate {
+                    max_toughness: Some(1),
+                    ..CardPredicate::creature()
+                },
+                false,
+            ),
+            attacker: None,
+        },
         TriggerCondition::BecomesTapped { subject: this() },
         TriggerCondition::BecomesUntapped {
             subject: TriggerSubject::Attached,
@@ -1515,7 +1575,6 @@ fn condition_token(condition: &Condition) -> &'static str {
     match condition {
         Condition::YourTurn => "Condition::YourTurn",
         Condition::Always => "Condition::Always",
-        Condition::CardsDrawnAtLeast { .. } => "Condition::CardsDrawnAtLeast",
         Condition::GraveyardAtLeast { .. } => "Condition::GraveyardAtLeast",
         Condition::AnyGraveyardAtLeast { .. } => "Condition::AnyGraveyardAtLeast",
         Condition::ControlsAtLeast { .. } => "Condition::ControlsAtLeast",
@@ -1530,13 +1589,11 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
         Condition::WarpedThisTurn { .. } => "Condition::WarpedThisTurn",
         Condition::CastThisTurn(_) => "Condition::CastThisTurn",
-        Condition::SacrificedThisTurnAtLeast { .. } => "Condition::SacrificedThisTurnAtLeast",
-        Condition::OpponentLostLifeThisTurnAtLeast { .. } => {
-            "Condition::OpponentLostLifeThisTurnAtLeast"
-        }
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
-        Condition::CreatureDiedThisTurn => "Condition::CreatureDiedThisTurn",
+        Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
+        Condition::DealtNoncombatDamage { .. } => "Condition::DealtNoncombatDamage",
+        Condition::SourceDealtCombatDamage => "Condition::SourceDealtCombatDamage",
         Condition::AnyOf(_) => "Condition::AnyOf",
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
@@ -1569,7 +1626,6 @@ fn condition_witnesses() -> Vec<Condition> {
     vec![
         Condition::YourTurn,
         Condition::Always,
-        Condition::CardsDrawnAtLeast { count: 2 },
         Condition::GraveyardAtLeast {
             count: 1,
             predicate: CardPredicate::creature(),
@@ -1602,15 +1658,21 @@ fn condition_witnesses() -> Vec<Condition> {
             ..Default::default()
         }),
         Condition::BentAllFourThisTurn,
-        Condition::SacrificedThisTurnAtLeast { count: 2 },
-        Condition::OpponentLostLifeThisTurnAtLeast { amount: 2 },
         Condition::AllOf(vec![Condition::YourTurn]),
         Condition::Compare {
             left: Box::new(EffectValue::LifeTotal(PlayerSelector::You)),
             op: managym::state::ability::CompareOp::Ge,
             right: Box::new(1.into()),
         },
-        Condition::CreatureDiedThisTurn,
+        Condition::PerformedThisTurn {
+            who: Actor::You,
+            any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],
+        },
+        Condition::DealtNoncombatDamage {
+            who: Actor::Opponent,
+            turn: managym::state::ability::HistoryTurn::LastTurn,
+        },
+        Condition::SourceDealtCombatDamage,
         Condition::AnyOf(vec![Condition::YourTurn]),
         Condition::CastFrom {
             zone: Some(ZoneType::Hand),
@@ -2194,7 +2256,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::CostsLess {
             amount: EffectValue::Fixed(3),
             condition: Some(Condition::compare(
-                EffectValue::LifeGainedThisTurn(PlayerSelector::You),
+                EffectValue::TurnHistory {
+                    who: PlayerSelector::You,
+                    count: TurnCount::LifeGained,
+                },
                 managym::state::ability::CompareOp::Ge,
                 3,
             )),
@@ -2564,6 +2629,22 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         });
         expected.push(format!("Per::{per:?}"));
     }
+    conditions.push(TriggerCondition::Casts {
+        who: Actor::You,
+        predicate: CardPredicate::default(),
+        nth: None,
+        targets: SpellTargetFilter::TargetsMatching {
+            player: Some(Actor::Opponent),
+            permanent: Some((
+                Actor::Opponent,
+                Box::new(CardPredicate {
+                    max_toughness: Some(1),
+                    ..CardPredicate::creature()
+                }),
+            )),
+        },
+    });
+    expected.push("SpellTargetFilter::TargetsMatching".into());
     for attackers in [AttackSize::Any, AttackSize::Alone, AttackSize::AtLeast(2)] {
         conditions.push(TriggerCondition::Attacks {
             subject: TriggerSubject::you_control(CardPredicate::creature()),
@@ -2593,6 +2674,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         ..Default::default()
     });
     let tokens = tokens_of(&definition);
+    assert!(tokens.contains(&(TokenKind::Field, name_value("max_toughness"))));
     for name in expected {
         assert!(
             tokens.contains(&(TokenKind::Variant, name_value(&name))),
@@ -2757,6 +2839,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
     let excepts = [
         None,
         Some(Except::This),
+        Some(Except::Triggering),
         Some(Except::Target),
         Some(Except::Moved),
         Some(Except::CreatedThisWay),
@@ -2769,7 +2852,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
             }),
         }),
     ];
-    for (scope, except) in scopes.into_iter().zip(excepts.into_iter().cycle()) {
+    for (scope, except) in scopes.into_iter().cycle().zip(excepts) {
         let affected = ObjectSelector::Each {
             of: scope,
             predicate: CardPredicate::creature(),
@@ -2965,7 +3048,10 @@ fn each_permanent_status_moves_its_named_column() {
         "summoning_sick" => permanent.summoning_sick = !permanent.summoning_sick,
         "damage" => permanent.damage = 1,
         "entered_this_turn" => permanent.entry_turn = base_game.state.turn.turn_number,
-        "dealt_damage_this_turn" => permanent.dealt_damage_this_turn = true,
+        "dealt_damage_this_turn" => permanent.damage_history.record_taken(),
+        "dealt_combat_damage" => {
+            permanent.damage_history.record_dealt_combat();
+        }
         "attacking" => permanent.attacking = true,
         other => panic!("no directed mutation for {other}"),
     };
@@ -3675,6 +3761,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         no_maximum_hand_size => [column(Player, player::NO_MAXIMUM_HAND_SIZE)],
         effects => [Rows("shared-effect rows, ContinuousEffectData below")],
         turn_history => [Rows("turn history below")],
+        noncombat_damage_taken_last_turn => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN)],
         spells_cast => [column(PlayerTurnState, turn_state::SPELLS_CAST)],
         extra_turns => [column(Player, player::EXTRA_TURNS)],
         additional_combats => [column(Player, player::ADDITIONAL_COMBATS)],
@@ -3693,6 +3780,12 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         nonland_permanents_left => [column(PlayerTurnState, turn_state::NONLAND_PERMANENTS_LEFT)],
         warped_this_turn => [column(PlayerTurnState, turn_state::WARPED_THIS_TURN)],
         loyalty_abilities_activated => [column(PlayerTurnState, turn_state::LOYALTY_ABILITIES_ACTIVATED)],
+        cards_discarded => [column(PlayerTurnState, turn_state::CARDS_DISCARDED)],
+        cards_from_library_to_graveyard => [column(PlayerTurnState, turn_state::CARDS_FROM_LIBRARY_TO_GRAVEYARD)],
+        scried => [column(PlayerTurnState, turn_state::SCRIED)],
+        surveilled => [column(PlayerTurnState, turn_state::SURVEILLED)],
+        searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],
+        noncombat_damage_taken => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN)],
 
         life_lost => [column(PlayerTurnState, turn_state::LIFE_LOST)],
     }));
@@ -3851,6 +3944,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         blocked => [column(Permanent, permanent::BLOCKED)],
         entry_controller_id => [column(Permanent, permanent::CONTROL_DIFFERS_FROM_ENTRY)],
         first_strike_participant => [column(Permanent, permanent::FIRST_STRIKE_PARTICIPANT)],
+        dealt_combat_damage => [column(Permanent, permanent::DEALT_COMBAT_DAMAGE)],
         attacking => [column(Permanent, permanent::ATTACKING)],
         exhausted_abilities => [column(Permanent, permanent::EXHAUSTED_ABILITIES)],
         loyalty_activated_this_turn => [column(Permanent, permanent::LOYALTY_ACTIVATED_THIS_TURN)],

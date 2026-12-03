@@ -1,7 +1,7 @@
 """Portable self-play recovery at a completed update.
 
-Etude stages the files together. The learner header binds the counts, lookup
-buffers, live native games and private sampling state to one optimizer update.
+Etude stages the files together. The learner header binds the counts, admitted
+setup, live native games and private sampling state to one optimizer update.
 """
 
 from __future__ import annotations
@@ -12,15 +12,22 @@ import hashlib
 import json
 from pathlib import Path
 import random
+from struct import error as StructError
 from typing import TYPE_CHECKING, Any, Literal
 
+from etude.train.state import RestoredState
 import numpy as np
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 
 from manabot.belief.deck_hypothesis import BELIEF_CONTINUATION_FILES
 from manabot.belief.hand_training import HAND_CONTINUATION_FILES
+from manabot.infra.config import ObservationConfig
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
-from manabot.policy.checkpoint import read_safetensors, write_safetensors
+from manabot.policy.checkpoint import (
+    read_safetensor_metadata,
+    read_safetensors,
+    write_safetensors,
+)
 from manabot.training.rollout.collection import (
     Collector,
     CollectorSnapshot,
@@ -28,6 +35,16 @@ from manabot.training.rollout.collection import (
 )
 from manabot.training.rollout.snapshots import RandomState
 from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy_arrays
+from manabot.training.state.training_setup import (
+    AdmittedSetup,
+    TrainingInputs,
+    admitted_setup,
+    decode_inputs,
+    resume_buffers,
+    resume_readings,
+    resume_setup,
+    setup_payload,
+)
 
 if TYPE_CHECKING:
     from manabot.policy.protocol import BackendPolicy
@@ -111,21 +128,11 @@ def restore_host_rng(host: HostContinuation, rng: np.random.Generator) -> None:
 
 @dataclass(frozen=True)
 class RestoredContinuation:
+    folder: Path
     host: HostContinuation
     sampling: dict[str, np.ndarray] | None = None
     sampling_reseeded: bool = False
     adam_steps_aligned: int = 0
-
-
-def buffer_digests(buffers: Mapping[str, np.ndarray]) -> dict[str, list[object]]:
-    return {
-        name: [
-            str(value.dtype),
-            list(value.shape),
-            hashlib.sha256(value.tobytes()).hexdigest(),
-        ]
-        for name, value in buffers.items()
-    }
 
 
 def continuation_header(
@@ -135,6 +142,7 @@ def continuation_header(
     has_ema: bool,
     host_digest: str,
     sampling_path: Path,
+    setup: AdmittedSetup | TrainingInputs | None,
 ) -> dict[str, str]:
     header = {
         "schema": "canonical-v1",
@@ -147,6 +155,8 @@ def continuation_header(
         "continuation_sha256": host_digest,
         "sampling_sha256": file_sha256(sampling_path),
     }
+    if setup is not None:
+        header["inputs"] = canonical_json(setup_payload(setup)).decode()
     if settings.hand_belief is not None:
         digests = {}
         for name in HAND_CONTINUATION_FILES:
@@ -168,6 +178,7 @@ def export_continuation(
     settings: SelfPlay,
     collector: Collector,
     rng: np.random.Generator,
+    setup: AdmittedSetup,
 ) -> None:
     host_digest = write_host(folder, capture_host(collector, rng))
     sampling = folder / SAMPLING_FILE
@@ -190,12 +201,10 @@ def export_continuation(
             has_ema=ema is not None,
             host_digest=host_digest,
             sampling_path=sampling,
+            setup=setup,
         )
         | {
             "param_steps": canonical_json(adam.param_steps).decode(),
-            "buffers": canonical_json(
-                buffer_digests(state.policy_buffers(learner.agent))
-            ).decode(),
             "sampling_domain": state.sampling_domain(collector.numerics.device_name),
         },
     )
@@ -208,12 +217,11 @@ def read_tensors(path: Path) -> tuple[dict[str, np.ndarray], dict[str, str]]:
         raise ValueError(f"{path.name}: {error}") from error
 
 
-def admit_save_format(folder: Path) -> None:
+def admit_save_format(saved: RestoredState) -> None:
     """Refuse pre-portable saves before model or reading admission."""
-    if (folder / "training.safetensors").exists():
+    if (saved.path / "training.safetensors").exists():
         raise ValueError("training.safetensors: unsupported pre-portable MLX save")
-    record = json.loads((folder / "state.json").read_bytes())
-    if "learner" in record["files"] or (folder / "learner.pt").exists():
+    if "learner" in saved.record.files or (saved.path / "learner.pt").exists():
         raise ValueError(
             "state.json: this save holds learner.pt, written before portable saves; "
             "resume it with manabot 0.2.5, or start a new run warm-started from "
@@ -221,25 +229,65 @@ def admit_save_format(folder: Path) -> None:
         )
 
 
+def continuation_inputs(
+    header: Mapping[str, str], digest: object
+) -> AdmittedSetup | TrainingInputs | None:
+    """Decode the setup after checking the digest recorded by Etude."""
+    payload = header.get("inputs")
+    # compatibility: remove in 0.4.0 (implicit training saves)
+    if payload is None and digest is None:
+        return None
+    if (
+        not isinstance(payload, str)
+        or hashlib.sha256(payload.encode()).hexdigest() != digest
+    ):
+        raise ValueError(f"{LEARNER_FILE}: saved inputs differ from inputs_sha256")
+    return decode_inputs(TypeAdapter(dict[str, object]).validate_json(payload))
+
+
+def saved_training_inputs(
+    saved: RestoredState,
+) -> AdmittedSetup | TrainingInputs | None:
+    """Read the selected save's input references before constructing the learner."""
+    admit_save_format(saved)
+    try:
+        header = read_safetensor_metadata(saved.path / LEARNER_FILE)
+    except (OSError, ValueError, StructError) as error:
+        raise ValueError(f"{LEARNER_FILE}: {error}") from error
+    return continuation_inputs(header, (saved.record.extra or {}).get("inputs_sha256"))
+
+
+def resume_observation(saved: ObservationConfig, current: ObservationConfig) -> None:
+    if saved != current:
+        raise ValueError(f"{LEARNER_FILE}: saved observation config differs")
+
+
 def restore_continuation(
-    folder: Path,
+    saved: RestoredState,
     *,
     state: Continuation,
     learner: SelfPlayLearner,
     ema: BackendPolicy | None,
     counts: Counts,
     settings: SelfPlay,
+    setup: AdmittedSetup | None = None,
 ) -> RestoredContinuation:
     """Validate the entire snapshot before copying into the live policies and Adam."""
-    admit_save_format(folder)
-    record = json.loads((folder / "state.json").read_bytes())
-    if record["at"].get("updates") != counts.updates:
+    folder, record = saved.path, saved.record
+    if record.at.get("updates") != counts.updates:
         raise ValueError("state.json: updates differs from the saved counts")
-    files = record["files"]
+    files = record.files
     # Etude decodes extra into Counts before the callback. Check the recorded
     # payload as well, so defaults or ignored fields cannot mask a damaged file.
-    counts_digest = canonical_sha256(record["extra"])
-    if counts_digest != canonical_sha256(counts.model_dump(mode="json")):
+    if record.extra is None:
+        raise ValueError("state.json: missing saved counts")
+    counts_digest = canonical_sha256(record.extra)
+    decoded_counts = counts.model_dump(mode="json")
+    # compatibility: remove in 0.4.0 (implicit training saves)
+    if "readings" in record.extra and counts.readings is None:
+        # The older encoder wrote an explicit null for missing readings.
+        decoded_counts["readings"] = None
+    if counts_digest != canonical_sha256(decoded_counts):
         raise ValueError("state.json: counts_sha256 differs from the decoded counts")
     expected_files = {name: name for name in (LEARNER_FILE, SAMPLING_FILE, HOST_FILE)}
     if settings.deck_belief is not None:
@@ -250,6 +298,11 @@ def restore_continuation(
     if files != expected_files:
         raise ValueError(f"state.json: expected files {expected_files}, got {files}")
     arrays, header = read_tensors(folder / LEARNER_FILE)
+    saved_inputs = continuation_inputs(header, counts.inputs_sha256)
+    if setup is None:
+        setup = admitted_setup(settings, learner.agent, state, saved_inputs)
+    if saved_inputs is not None:
+        resume_setup(saved_inputs, setup, learner.agent.observation_space)
     host_bytes = read_host(folder)
     sampling_path = folder / SAMPLING_FILE
     if not sampling_path.is_file():
@@ -263,10 +316,14 @@ def restore_continuation(
         has_ema=ema is not None,
         host_digest=host_sha256(host_bytes),
         sampling_path=sampling_path,
+        setup=saved_inputs,
     )
-    if differing := header.keys() ^ (
-        expected_header.keys() | {"sampling_domain", "buffers", "param_steps"}
-    ):
+    expected_keys = expected_header.keys() | {"sampling_domain", "param_steps"}
+    # compatibility: remove in 0.4.0 (implicit training saves)
+    legacy_input = saved_inputs is None or "collection" not in saved_inputs
+    if legacy_input:
+        expected_keys.add("buffers")
+    if differing := header.keys() ^ expected_keys:
         raise ValueError(
             f"{LEARNER_FILE}: incompatible header keys {sorted(differing)}"
         )
@@ -278,22 +335,25 @@ def restore_continuation(
                 f"{DIGESTED_FILES[key]} differs from the {key} that "
                 f"{LEARNER_FILE} recorded; the save is damaged or mixed"
             )
+        # compatibility: remove in 0.4.0 (implicit training saves)
         if key == "observation":
-            raise ValueError(f"{LEARNER_FILE}: saved observation config differs")
+            try:
+                previous = ObservationConfig.from_checkpoint(json.loads(header[key]))
+            except (TypeError, ValueError) as error:
+                raise ValueError(
+                    f"{LEARNER_FILE}: saved observation config differs"
+                ) from error
+            resume_observation(previous, settings.observation)
+            continue
         raise ValueError(
             f"{LEARNER_FILE}: saved {key} {header[key]!r}, this run {value!r}"
         )
     try:
-        if counts.model is None or counts.readings is None:
-            raise ValueError("state.json: missing saved model or readings")
-        buffers = json.loads(header["buffers"])
+        if counts.model is None:
+            raise ValueError("state.json: missing saved model")
         steps = json.loads(header["param_steps"])
-        if not isinstance(buffers, dict) or not isinstance(steps, dict):
-            raise ValueError("buffers and param_steps must be maps")
-        expected_buffers = buffer_digests(state.policy_buffers(learner.agent))
-        for key in sorted(buffers.keys() | expected_buffers.keys()):
-            if key not in expected_buffers or buffers.get(key) != expected_buffers[key]:
-                raise ValueError(f"incompatible buffer {key}")
+        if not isinstance(steps, dict):
+            raise ValueError("param_steps must be a map")
         step = arrays.pop("adam/step")
         if step.shape != () or step.dtype != np.int64:
             raise ValueError("adam/step: incompatible shape or dtype")
@@ -319,6 +379,17 @@ def restore_continuation(
         admit_adam(adam, shapes, step=counts.optimizer_updates)
     except (KeyError, ValueError) as error:
         raise ValueError(f"{LEARNER_FILE}: {error}") from error
+    # compatibility: remove in 0.4.0 (implicit training saves)
+    if legacy_input:
+        policy_input = setup["policy_input"]
+        resume_readings(
+            counts.readings,
+            policy_input["readings"],
+            learner.agent.observation_space,
+            updates=counts.updates,
+        )
+        buffers = TypeAdapter(dict[str, object]).validate_json(header["buffers"])
+        resume_buffers(buffers, policy_input["buffers"])
     try:
         host = HostContinuation.model_validate_json(host_bytes)
     except (KeyError, TypeError, ValueError) as error:
@@ -332,4 +403,4 @@ def restore_continuation(
     if ema is not None:
         state.load_policy_arrays(ema, averaged)
     aligned = state.load_adam(learner, adam)
-    return RestoredContinuation(host, sampling, reseeded, aligned)
+    return RestoredContinuation(folder, host, sampling, reseeded, aligned)

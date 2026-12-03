@@ -306,7 +306,7 @@ impl<'a> ReferenceCensus<'a> {
                     summoning_sick: _,
                     damage: _,
                     deathtouch_damage: _,
-                    dealt_damage_this_turn: _,
+                    damage_history: _,
                     entry_turn: _,
                     counters: _,
                     keyword_counter_timestamps: _,
@@ -447,6 +447,7 @@ impl<'a> ReferenceCensus<'a> {
             lands_played: _,
             spells_cast,
             history: _,
+            previous_history: _,
             graveyard_arrivals: _, // per-object arrival flags compared in `same_object_pair_cheap`
             damage_pairs,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
@@ -838,6 +839,11 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::BlockersDeclared { .. }
             | GameEvent::CombatDamageDealt { .. }
             | GameEvent::PermanentsDied { .. } => {}
+            GameEvent::CardsDiscarded { cards, .. } => {
+                for &card in cards {
+                    self.mark_object(card);
+                }
+            }
             GameEvent::CardCycled { object, .. } => self.mark_object(*object),
             GameEvent::BlocksAssigned { assignments } => {
                 for (attacker, blockers) in assignments {
@@ -855,6 +861,7 @@ impl<'a> ReferenceCensus<'a> {
                 controller: _,
                 discarded: _,
                 face_down: _,
+                visible: _,
             } => {
                 self.mark_object(*object_id);
                 self.mark_opt_object(*departed);
@@ -1110,6 +1117,7 @@ impl<'a> ReferenceCensus<'a> {
             CostComponent::TapPower { .. }
             | CostComponent::Tap(..)
             | CostComponent::Discard
+            | CostComponent::DiscardMatching(_)
             | CostComponent::ExileFromHand
             | CostComponent::Sacrifice(..)
             | CostComponent::Forage { .. }
@@ -1373,7 +1381,6 @@ impl<'a> ReferenceCensus<'a> {
             EventBinding::None
             | EventBinding::ThisWay
             | EventBinding::Milled
-            | EventBinding::Discard { .. }
             | EventBinding::Destroyed
             | EventBinding::OwnSacrifices
             | EventBinding::LifeLost
@@ -1538,8 +1545,12 @@ impl<'a> ReferenceCensus<'a> {
             | Decision::DistributeCounters { .. }
             | Decision::DiscardFromRevealedHand { .. }
             | Decision::Modal { .. }
-            | Decision::Learn { .. }
-            | Decision::Discard { .. } => {}
+            | Decision::Learn { .. } => {}
+            Decision::Discard { selected, .. } => {
+                for &object in selected {
+                    self.mark_object(object);
+                }
+            }
             Decision::Payment(progress) => self.walk_payment_progress(progress),
             Decision::ManaSpend {
                 player: _,
@@ -1846,7 +1857,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         summoning_sick: _, // checked with layered characteristics
         damage,
         deathtouch_damage,
-        dealt_damage_this_turn,
+        damage_history,
         entry_turn: _, // checked with layered characteristics (power_up)
         counters,
         keyword_counter_timestamps,
@@ -1870,7 +1881,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         summoning_sick: _,
         damage: r_damage,
         deathtouch_damage: r_deathtouch,
-        dealt_damage_this_turn: r_dealt,
+        damage_history: r_damage_history,
         entry_turn: _,
         counters: r_counters,
         keyword_counter_timestamps: r_kw_ts,
@@ -1896,7 +1907,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && tapped == r_tapped
         && damage == r_damage
         && deathtouch_damage == r_deathtouch
-        && dealt_damage_this_turn == r_dealt
+        && damage_history == r_damage_history
         && counters == r_counters
         && attacking == r_attacking
         && settled_spell_entry_key(spell_entry.as_deref())

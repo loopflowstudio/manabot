@@ -274,3 +274,17 @@ fn tempest_djinn_counts_only_its_controllers_basic_islands() {
     s.force_permanent_on_battlefield(0, "Island");
     assert_eq!(s.game().characteristics(djinn).pt(), (1, 4));
 }
+
+#[test]
+fn yargle_glutton_of_urborg_is_a_legendary_nine_three_printed_in_fra() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Yargle, Glutton of Urborg"]);
+    let yargle = s.force_permanent_on_battlefield(0, "Yargle, Glutton of Urborg");
+    let stats = s.game().characteristics(yargle);
+    assert_eq!((stats.power, stats.toughness), (9, 3));
+    assert!(stats.is_legendary);
+    assert!(managym_cards::cards_printed_in("fra")
+        .unwrap()
+        .contains("dom.yargle_glutton_of_urborg"));
+}

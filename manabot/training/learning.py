@@ -32,12 +32,10 @@ class Learning(Strict):
     """PPO settings. Schedules read `update / horizon`, clamped at 1.
 
     Live self-play requires the horizon, so extending a run's target leaves
-    earlier rates unchanged. Retained regime records omit it and keep their bytes.
+    earlier rates unchanged. Historical settings may omit the horizon.
     """
 
-    horizon: int | None = Field(
-        default=None, ge=1, strict=True, exclude_if=lambda value: value is None
-    )
+    horizon: int | None = Field(default=None, ge=1, strict=True)
     gradient: Literal["ppo"] = "ppo"
     gamma: float = Field(default=1, ge=0, le=1)
     policy_lambda: float = Field(default=0.95, ge=0, le=1)
@@ -45,9 +43,7 @@ class Learning(Strict):
     filter_kind: Literal["top_count", "quantile"] = "top_count"
     filter_scope: Literal["actor_critic", "actor"] = "actor_critic"
     retained_fraction: float = Field(default=0.5, gt=0, le=1)
-    root_actor_weight: float = Field(
-        default=1.0, ge=0, exclude_if=lambda value: value == 1.0
-    )
+    root_actor_weight: float = Field(default=1.0, ge=0)
     min_advantage: float = Field(default=0, ge=0)
     reference: Literal["uniform", "action_type_uniform"] = "uniform"
     learning_rate: Schedule = Schedule(initial=2.5e-4, decay=9)
@@ -113,12 +109,8 @@ class Kickstart(Strict):
     policy_weight: float = Field(default=0.0, ge=0)
     value_weight: float = Field(default=0.0, ge=0)
     schedule: Literal["linear", "cosine"] = "linear"
-    fade_updates: int | None = Field(
-        default=None, ge=1, strict=True, exclude_if=lambda value: value is None
-    )
-    fade_transitions: int | None = Field(
-        default=None, ge=1, strict=True, exclude_if=lambda value: value is None
-    )
+    fade_updates: int | None = Field(default=None, ge=1, strict=True)
+    fade_transitions: int | None = Field(default=None, ge=1, strict=True)
 
     @model_validator(mode="after")
     def valid_fade_horizon(self) -> "Kickstart":
@@ -170,23 +162,15 @@ class DampedPolicyLearning(Strict):
     filter_kind: Literal["quantile", "top_count"] = "quantile"
     filter_scope: Literal["actor_critic", "actor"] = "actor_critic"
     advantage_quantile: float = Field(default=0.75, ge=0, le=1)
-    root_actor_weight: float = Field(
-        default=1.0, ge=0, exclude_if=lambda value: value == 1.0
-    )
+    root_actor_weight: float = Field(default=1.0, ge=0)
     min_advantage: float = Field(default=0.01, ge=0)
     reference: Literal["uniform", "action_type_uniform"] = "action_type_uniform"
     clip: float = Field(default=0.2, gt=0, lt=1)
     collection_kl: float = Field(default=0.1, ge=0)
-    reference_forward_kl: float = Field(
-        default=0, ge=0, exclude_if=lambda value: value == 0
-    )
+    reference_forward_kl: float = Field(default=0, ge=0)
     # Optional penalty on the legal policy log-partition. WDL logits are excluded.
-    logit_z_loss: float = Field(
-        default=0, ge=0, allow_inf_nan=False, exclude_if=lambda value: value == 0
-    )
-    kickstart: Kickstart | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    logit_z_loss: float = Field(default=1e-4, ge=0, allow_inf_nan=False)
+    kickstart: Kickstart | None = None
     learning_rate_scale: float = Field(default=0.5, gt=0)
     learning_rate_power: float = Field(default=1.1, ge=0)
     learning_rate_min: float = Field(default=5e-6, gt=0)
@@ -194,20 +178,12 @@ class DampedPolicyLearning(Strict):
     tau_scale: float = Field(default=0.05, ge=0)
     tau_power: float = Field(default=0.3, ge=0)
     max_grad_norm: float = Field(default=0.267, gt=0)
-    max_log_ratio: float | None = Field(
-        default=None, gt=0, exclude_if=lambda value: value is None
-    )
-    minibatch_rows: int | None = Field(
-        default=None, ge=1, strict=True, exclude_if=lambda value: value is None
-    )
-    epochs: int = Field(default=1, ge=1, exclude_if=lambda value: value == 1)
+    max_log_ratio: float | None = Field(default=None, gt=0)
+    minibatch_rows: int | None = Field(default=None, ge=1, strict=True)
+    epochs: int = Field(default=1, ge=1)
     ema: float | None = Field(default=0.999, ge=0, lt=1)
-    iteration_schedule: IterationSchedule | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    decision_schedule: LearnerDecisionSchedule | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    iteration_schedule: IterationSchedule | None = None
+    decision_schedule: LearnerDecisionSchedule | None = None
 
     @model_validator(mode="after")
     def valid_learning_rate_bounds(self) -> "DampedPolicyLearning":

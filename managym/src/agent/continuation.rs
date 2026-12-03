@@ -1137,6 +1137,13 @@ impl Game {
                 frame.can_decline = selected.len() >= *min;
                 frame.mode = Some(max.saturating_sub(selected.len()));
             }
+            Decision::Discard {
+                remaining,
+                selected,
+                ..
+            } if *remaining > 1 || !selected.is_empty() => {
+                frame.mode = Some(*remaining);
+            }
             Decision::ChooseObject { optional, .. } => {
                 frame.can_decline = *optional;
             }
@@ -1724,6 +1731,7 @@ mod tests {
             Decision::Discard {
                 player,
                 remaining: 1,
+                selected: vec![],
             },
             Decision::KeepPermanents {
                 player,

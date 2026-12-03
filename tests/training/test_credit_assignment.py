@@ -226,6 +226,7 @@ def learning(**changes: object) -> DampedPolicyLearning:
         min_advantage=0,
         collection_kl=0,
         tau_scale=0,
+        logit_z_loss=0,
     ).model_copy(update=changes)
 
 
