@@ -1,7 +1,9 @@
-at: edea109c1326fc551ba5641f20232ab4ddce21e7
+at: 4b8751ae8fc0a68e58ac2d70d02c87e697d28306
 first:
   - path: docs/engine.md
     why: State trigger capture and priority timing
+  - path: conformance/README.md
+    why: Current replay evidence and retained receipts
   - path: managym/cards/src/uds.rs
     why: Emperor Crocodile's printed state trigger
   - path: managym/src/flow/game.rs
@@ -26,4 +28,16 @@ first:
     why: Transient empty hand triggers once
   - path: managym/tests/rules/cr_704_sba.rs
     why: Maro survives while the empty-hand trigger fires
-hide: []
+  - path: managym/tests/semantic_conformance_tests.rs
+    why: Checks the current catalog's seeded replay evidence
+  - path: managym/cards/src/boosters.tsv
+    why: Emperor Crocodile's booster sets
+  - path: managym/cards/src/reprints.tsv
+    why: Emperor Crocodile's reprint sets
+hide:
+  - path: conformance/authored-match-parity-w17-v2/
+    why: Generated live, headless and replay parity receipt
+  - path: conformance/authored-match-w17-v2/
+    why: Generated authored-match receipt
+  - path: managym/academy/fixtures/
+    why: Frames and digests regenerated from recorded offers

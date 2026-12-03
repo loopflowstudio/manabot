@@ -12,7 +12,7 @@ State-triggered abilities (CR 603.8) trigger as soon as the game state matches t
 - Blinking the only other creature beside **Emperor Crocodile** inside one resolution captures Crocodile's printed state trigger while it is alone; it goes on the stack at priority although the other creature has returned.
 - Emptying a hand and redrawing within one spell captures an empty-hand state trigger while state-based actions still wait for priority (CR 704.4: Maro survives a discard-then-draw spell).
 - Captured occurrences wait in `GameState::pending_triggers` without changing priority timing, survive mid-resolution choices, exact `GameSnapshot::restore`, and grant or ability loss before priority (CR 113.7a), and never double-trigger while waiting or on the stack.
-- Games with no state trigger in play keep identical behavior and digests.
+- With a fixed catalog, games with no state trigger in play keep identical behavior and digests.
 
 The untap step is no longer a promised capture site (concept review finding 1): no card makes a condition true by expiry/phase-in and false by untapping. Add it back only with a witness test.
 
@@ -139,11 +139,9 @@ The next concept review checks these first:
 
 `edea109c1` adds Emperor Crocodile and six card tests covering blinks, exact restore, simultaneous destruction, transient type loss, distinct appearances and grants, and ability loss before priority.
 
-### Pass 3: Catalog evidence and budget
+### Pass 3 complete
 
-- Refresh conformance records and Academy fixtures shifted by the new card (`semantic_conformance -- record`, authored-match receipt/parity, `scripts/refresh_academy_fixtures.py`).
-- Refresh printing and booster membership for Emperor Crocodile with `scripts/cards/refresh_printings.py`.
-- Run `conformance_tests`, `semantic_conformance_tests`, `rules`, the uds card root, `observability`, `public_api.py check`, `test_current_content.py`, `test_experience_protocol.py`; Engine Budget.
+`4b8751ae8` refreshes current conformance and Academy fixtures and adds Emperor Crocodile's Scryfall printing and booster rows.
 
 ## Pass 1 verification
 
@@ -173,8 +171,31 @@ The pass started at `8dd6f6853`, synced with PR #718 at `ed6fabff3`.
 - `uv run --no-sync python scripts/verify_plan.py run --base 15b918a9c`
   passed in 254.450 s. It ran 3 catalog conformance, 293 rules, 133 card,
   and 38 vector environment tests.
-- Pass 3 still owns the semantic conformance, authored-match, Academy and
-  engine budget evidence for the updated catalog.
+
+## Pass 3 verification
+
+- The pass started at `a87aa10e5`. Semantic recording regenerated 14 cases
+  with 2,810 Commands and 15 Phase rows in 57.69 s. Cases kept their command
+  counts and outcomes. Catalog-dependent trace and state hashes changed.
+- The authored match kept the same 174 chosen offers and verified 1,050
+  viewer projections across live, headless and replay surfaces. The parity
+  recorder ran in 57.01 s. The Academy refresh replayed four demos and five
+  navigation positions in 38.77 s, preserving offer IDs and labels.
+- `refresh_printings.py` ran in 14.51 s against the cached Scryfall Default
+  Cards snapshot. Crocodile is available through both set and booster
+  lookups for `uds`, `8ed`, `9ed` and `ema` in the rebuilt extension.
+- `verify_plan.py run --base a87aa10e5` passed in 359.095 s with 3 catalog
+  conformance, 293 rules, 20 semantic conformance, 21 card catalog, 38 vector
+  and 218 Python tests. Directed Urza's Destiny and observability checks
+  passed all 103 tests in 13.40 s including build. The 64 focused content,
+  experience, authored-match and Academy tests passed in 152.21 s.
+  `public_api.py check` matched the snapshot in 7.24 s.
+- The instrumented release step workload matched the baseline digest
+  `14376018159429316568` over 512 games and 117,146 steps, with 191,146
+  trigger index builds in 8.90 s wall time. Search seed 1 matched digest
+  `10922039126271956452` over 40 decisions, with 2,641,672 index builds in
+  56.73 s wall time. CI owns search seeds 2–3 and the same-runner timing
+  comparison. The baseline needs no digest update.
 
 ## Deferred findings
 
