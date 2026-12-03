@@ -1720,15 +1720,17 @@ class RecordedVectorEnv(_Capture):
         sampling: Literal[
             "uniform-distinct-v1", "uniform-independent-v1"
         ] = "uniform-distinct-v1",
+        group_sizes: tuple[int, ...] = (),
     ) -> None:
         """Replace decks for later roots; evidence keeps each game's actual setup."""
         self.native.set_training_decks(
-            decks, distinct=sampling == "uniform-distinct-v1"
+            decks, distinct=sampling == "uniform-distinct-v1", group_sizes=group_sizes
         )
         self._sampled_roots = True
         self.identities["deck_source"] = {
             "digest": digest,
             "sampling_policy": sampling,
+            **({"group_sizes": list(group_sizes)} if group_sizes else {}),
             "deck_ids": [player.name for player in decks],
         }
 

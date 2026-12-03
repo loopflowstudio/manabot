@@ -8,7 +8,8 @@ every deck natively, so a source is never a permission.
 
 `UniformDecks` samples two population entries in a native draw seeded by the
 game's reset seed. `uniform-independent-v1` draws each seat independently,
-including mirrors; historical `uniform-distinct-v1` excludes mirrors. Exact
+including mirrors. With group sizes each seat draws a group uniformly, then an
+entry uniformly within that group. Historical `uniform-distinct-v1` excludes mirrors. Exact
 resume reproduces the same decks for the same games, and the run also records
 each game's actual decks.
 Sampling settings belong to the run.
@@ -57,8 +58,18 @@ class UniformDecks(StrictModel):
         exclude_if=lambda value: value is None,
     )
 
+    group_sizes: tuple[int, ...] = Field(default=(), exclude_if=lambda sizes: not sizes)
+
     @model_validator(mode="after")
     def valid_population(self) -> UniformDecks:
+        if self.group_sizes and (
+            self.sampling != "uniform-independent-v1"
+            or min(self.group_sizes) <= 0
+            or sum(self.group_sizes) != len(self.decks)
+        ):
+            raise ValueError(
+                "deck groups must partition the independent roster into nonempty groups"
+            )
         if self.sampling == "uniform-distinct-v1" and (
             len(self.decks) < 2
             or len({deck.identity for deck in self.decks}) != len(self.decks)

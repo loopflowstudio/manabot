@@ -756,7 +756,11 @@ class VectorEnv:
     def current_action_summaries(self) -> list[tuple[int, str]]: ...
     def set_uniform_roster(self, roster: Sequence[PlayerConfig]) -> None: ...
     def set_training_decks(
-        self, decks: Sequence[PlayerConfig], distinct: bool = True
+        self,
+        decks: Sequence[PlayerConfig],
+        distinct: bool = True,
+        *,
+        group_sizes: Sequence[int] | None = None,
     ) -> None: ...
     def current_player_configs(self) -> list[GameSetup]:
         """Current games with resolved open/closed disclosure, never mixed."""

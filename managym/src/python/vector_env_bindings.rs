@@ -685,12 +685,18 @@ impl PyVectorEnv {
             .map_err(map_agent_err)
     }
 
-    #[pyo3(signature = (decks, distinct=true))]
-    fn set_training_decks(&mut self, decks: Vec<PyPlayerConfig>, distinct: bool) -> PyResult<()> {
+    #[pyo3(signature = (decks, distinct=true, *, group_sizes=None))]
+    fn set_training_decks(
+        &mut self,
+        decks: Vec<PyPlayerConfig>,
+        distinct: bool,
+        group_sizes: Option<Vec<usize>>,
+    ) -> PyResult<()> {
         self.inner
-            .set_training_decks(
+            .set_training_decks_with_groups(
                 decks.into_iter().map(PlayerConfig::from).collect(),
                 distinct,
+                group_sizes.as_deref().unwrap_or_default(),
             )
             .map_err(map_agent_err)
     }
