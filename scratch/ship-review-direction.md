@@ -10,3 +10,4 @@ Decisions as given on the ship-review page:
 6. Engine performance follow-ups (layers.rs pairwise checks, event allocations): Drop
 7. lf "has no turn" failures: Drop
 8. Overall, verbatim: "make sure the academy task handles the must attack case both -- just have it generally level up the group decisions API + academy presentation to handle these more compelx cases"
+9. After the Slice 11 pass: "just deliver after this" — no second ship-review stop; auto on.

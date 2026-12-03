@@ -635,11 +635,8 @@ at 32 and 64 remain unverified for the fixture limits recorded above.
 ### Slice 7 — Concept-review fixes — DONE (`107a227c7`, `EntersTapped` fold in the next commit)
 F1 player Auras lead the enchanted player's support row with an "enchanting <player>" mark (view.ts/BoardCard; docs in Rust, types.ts, 5 schemas); F3 heuristic reads observed subtypes via `SubtypeSet`; F4 cut the unreachable 508.1d branch; F2 folded into `StaticAbility::EntersTapped { under: EntersUnder, predicate }` with pinned pilot unchanged (only `OpponentsEnterTapped` retired). Finding: none changes later passes.
 
-### Slice 11 — Ship-review fixes (direction in `scratch/ship-review-direction.md`)
-- **CR 303.4f enchant-player entry:** `Decision::AttachOnEntry` offers legal players (with the enchant restriction, protection and hexproof-irrelevant rules of 303.4f) as well as permanents when an Aura with enchant player is put onto the battlefield without being cast. Encode player candidates through the existing action/focus path without widening observation columns; Academy shows the choice; directed test with a catalog card (e.g. Sinner's Judgment returned or put onto the battlefield by an effect), both seats, cold-restore of a recorded Command.
-- **Can't-attack-alone badge:** add `CantAttackAlone` to Academy's `PermanentRestriction` projection (permanent_details.rs, protocol schemas patched by hand, types.ts, badge UI) with schema and view tests.
-- **'enchanting' mark in a browser:** open Academy on a real board with Sinner's Judgment enchanting the opponent; screenshot and confirm the mark, and fix layout if wrong.
-- Out of scope here: grouped attack drafting (filed as a separate Academy Task covering can't-attack-alone and must-attack).
+### Slice 11 — Ship-review fixes: built (`00e4abb94`, `e476885f6`)
+`AttachOnEntry` candidates are `Target`s, so an enchant-player Aura entering unattached offers legal players (CR 303.4f; test `radiant_restraints_returned_without_an_attachment_chooses_a_player`, both seats, protection, exact restore). `PermanentRestriction::CantAttackAlone` badge (schemas, `experience.py`, types, badges; Rallier details test). Browser check (`e2e/card-badges.spec.ts`, Curse enchanting the opponent): the mark truncated to "ench…" on the 61 px opponent row; narrow cards now show an arrow toward the plate, sentence in title/accessible name. Grouped attack drafting stays a separate Task.
 
 ## Review targets
 
@@ -648,10 +645,10 @@ All met. The concept review at `6d79e0b14` (`scratch/concept-review.html`) confi
 ## Deferred findings
 
 - **N1 measured:** The curated runs matched on behavior and added less than 1% retired instructions. Katilda's target and block checks scaled approximately linearly in card-perf. The profile supports Slice 8 on Hallowed Haunting; there is no measured case here for changing subtype protection.
-- **N2 Drop (File Task later):** `Decision::AttachOnEntry` offers only permanents; an enchant-player Aura entering without a stated attachment is prevented instead of choosing a player (CR 303.4f). No catalog card reaches it.
+- **N2 Fixed in Slice 11:** `AttachOnEntry` offers players (CR 303.4f).
 - **N3 File Task:** Academy's grouped attack draft falls back to one-at-a-time prompts while a can't-attack-alone creature is undeclared (same as must-attack); fixing needs whole-declaration validation in the grouped Select — a separate outcome.
-- **N4 Drop:** Academy restriction badges omit `CantAttackAlone`; the card text box shows it. Needs schema + UI edits.
-- **N5 ship-review:** the "enchanting" mark on a player Aura has unit coverage only; look at it on a real board (Sinner's Judgment on the opponent) before shipping.
+- **N4 Fixed in Slice 11:** `CantAttackAlone` badge.
+- **N5 Fixed in Slice 11:** browser-checked; narrow cards show an arrow instead of a truncated sentence.
 - **N6 Drop (until a card needs it), reversible choice marked for review:** `EntersUnder::{AnyPlayer, Opponent, EnchantedPlayer}` duplicates two `Actor` values. Kept local because only Radiant Restraints needs an enchanted-player relation; the alternative, `Actor::EnchantedPlayer`, makes every `Actor` read resolve against a source. Fold it into `Actor` with the first Curse whose trigger names the enchanted player.
 
 ---
@@ -727,3 +724,7 @@ corrected engine.
 The board view passed 330 tests and Svelte reported zero errors or warnings.
 Against the dev extension from the compress handoff, 25 tests passed for
 authored-match authority, replay parity, pinned-pilot and public API contracts.
+
+### Slice 11 handoff
+
+Tested at `e476885f6`. `scripts/verify_plan.py run --base 164cf70e7` ran every check green in 835 s (conformance 3/3, rules 293/293 with 2 skipped, cards 2083/2083, engine lib 57/57 and 38/38, Python 279 passed, dev extension installed 11:55); the receipt was refused only because `scratch/plan.md` was edited during the run. Handoff checks after it: `catalog scryfall::` 11/11, `managym-engine --lib state_edit` 23/23, `test_text_observation -k "label or every_observed_field"` 14/14 (0.4 s), `test_input_scales` + `test_pinned_pilot` 15/15 (100 s). Directed: vow `radiant_`/`sinners_`/`militia_` 7/7; protocol schema tests 4/4; `test_experience_protocol.py` 15/15; board vitest 614/614; `svelte-check` 0 errors; Playwright `card-badges.spec.ts -g "Curse enchanting"` passed. Academy fixtures not refreshed: no recorded offer changed.
