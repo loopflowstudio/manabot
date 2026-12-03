@@ -1010,3 +1010,40 @@ one-update GRU mode fixture finished in 0.73 s. The public API check, Ruff,
 and formatting on the changed Rust files passed. Workspace Rust formatting
 reported existing differences outside the changed files. The full Rust
 and card checks selected for the native commit are left to CI.
+
+## R12b board facts and CPU replay
+
+The pass started at `019dd2e5fa996c0ce4829f57ff7d5649debbb586`.
+Scene puts the full effective type and keyword sets into one tagged program
+from the showing object's layered characteristics. That keeps keyword
+membership in the existing vocabulary and makes losing a printed keyword
+visible in the live set. Land allowance, readiness, token status and spent
+exhaust are columns. The engine shares the same spent-exhaust calculation
+with v11. The fixed Turn programs are gone.
+
+Directed priorities compared an ordinary land play with Shared Roots putting
+in a tapped land, fresh and ready Gray Ogres, a hasty earthbent Island, spent
+and unspent Bitter Work even on the other player's priority, and a Sublime
+Epiphany token with its original. The uninformed viewer's complete Scene
+matched for manifested Forest and Youthful Knight. An R12a checkpoint now
+reports its revision when refused for its prior column layout.
+
+One TLA SMALL raw CPU update at seed 50902 exported SHA256
+`b5a54b476c4c63dd18147ae0fcfd9adc0f02110003d8c17b3fdd8e6a03b5dbca`.
+The scalar and mixed-vector paths replayed four crossed legs each (161, 98,
+185, 444 decisions in each path), and the evaluation child replayed one leg
+(537 decisions). Word-row rebinding reproduced scores exactly. The training
+resume check refused a digest with changed printed content.
+
+The verification runner rebuilt the dev extension and passed 2,426 selected
+Rust checks and 297 Python checks in 173.658 s. The first run found a stale
+`space` argument in two existing registered-code test doubles. Updating
+them to the current evaluator signature restored the failure-and-replay test.
+The concealed-manifest Rust test passed separately in 37.44 s including its
+build. Directed Scene parity and training passed 34 in 5.53 s. Package
+boundaries and the pinned v11 pilot passed 52 in 12.44 s with one MLX skip,
+and the public API check passed.
+
+CUDA agreement and timing remain for R12c. It still needs the R11 lease
+deletion and settled spend before a new launch. MLX Scene and the full Rust
+debug suite and Engine Budget remain deferred.

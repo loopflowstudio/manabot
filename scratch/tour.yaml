@@ -1,15 +1,17 @@
-at: 92e9f44641beb8ef76e2adbe9e6587752eee2daa
+at: f281d5af902ff95dc4191ae4aabfdfd971297408
 first:
   - path: docs/engine.md
-    why: Describes what Scene reads and how it scores
-  - path: manabot/scene/input.py
-    why: Expands printed references and preserves native spans
-  - path: managym/src/scene/replacements.rs
-    why: Keeps public names distinct from their printed programs
-  - path: manabot/backends/torch/scene_policy.py
-    why: Projects node streams and scores choices and value
+    why: Describes the board facts available to Scene
+  - path: managym/src/scene/nodes.rs
+    why: Defines player and object columns
+  - path: managym/src/scene/mod.rs
+    why: Projects effective characteristics and removes constant Turn programs
   - path: manabot/scene/checkpoint.py
-    why: Binds the architecture, columns and learned words
-  - path: tests/training/test_scene_self_play.py
-    why: Compares collection and learner before and after Adam
+    why: Reports the writing revision for older layouts
+  - path: tests/model/test_scene_board_facts.py
+    why: Compares paired live priorities
+  - path: managym/src/scene/tests.rs
+    why: Guards the complete Scene against concealed printing leaks
+  - path: tests/eval/test_vector_eval.py
+    why: Trains, reopens and replays a fresh checkpoint
 hide: []

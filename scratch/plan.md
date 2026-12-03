@@ -29,6 +29,7 @@ Detail for every finished slice is in its commit and in `scratch/questions.md` u
 - **R9** `3bd6423f9`: All 320 CPU legs replayed. Scene u400 beat its own u50 28/32 on both seeds, scored 16/32 and 13/32 against fixed v11 u50, and scored 2/32 and 0/32 against `native-v4`. The self-comparison meets the rerun gate. [Report](../experiments/reports/tla-scene-v11-medium.md#retained-scene-endpoints-on-local-cpu).
 - **R10** `256cd61df`: Froze the matched MEDIUM rerun and both fixed anchors, tested the four training declarations, and replayed 12 smoke legs across the matched and anchor routes. [Report](../experiments/reports/tla-scene-v11-medium-rerun.md).
 - **R12a** `0eb1967bf`, `92e9f4464`: Scene now uses printed programs, train-mode forwards agree before and after Adam, and the v11-style heads and projections pass the stacking and span checks. CPU GRU learner forward/backward rose 3% at the same width and depth. [Evidence](questions.md#r12a-model-parity).
+- **R12b** `f281d5af9`: Scene reads effective board facts, drops the Turn rulebook programs, and reopens a CPU-trained checkpoint for nine scalar, mixed-vector and evaluation-child replays. [Evidence](questions.md#r12b-board-facts-and-cpu-replay).
 
 Spend so far: USD 2.76 settled for MEDIUM and about USD 0.07 for SMALL, of the USD 50 cap.
 
@@ -430,17 +431,13 @@ Intended R12 docs written in place: [docs/engine.md](../docs/engine.md#experimen
   u300); this realign could not reach RunPod (no DNS from the sandbox). R12c
   must confirm its deletion and record R11's settled spend once before any
   new launch.
-- **R12b — board facts and smoke (Rust + Python, one pass).** M5 deletion, M6
-  facts through the shared characteristics/readiness authorities with their
-  paired fixtures and observability guard rows; rebuild the extension; CPU
-  self-play update and reopen in scalar/mixed/eval-child. Delivers targets 4–5.
 - **R12c — paid comparison.** Reconcile the R11 lease and spend. Freeze recipe,
   prediction and cap in `experiments/reports/` (w64, 4 heads, 2 blocks, same
   LR schedule, first-64, 16-row chunks, BF16, raw checkpoints). One L4 smoke,
   then two fresh Scene seeds to u400 scored against the retained R11 v11 u400
   checkpoints and anchors. **For review:** reusing the R11 v11 arm instead of
-  retraining it; v11 code is unchanged since `256cd61df`, which saves about
-  USD 9; alternative is retraining v11 beside Scene for same-window timing.
+  retraining it; v11's pinned policy still agrees after the shared exhaust
+  refactor, and reuse saves about USD 9.
   Budget: R11 cap was USD 20 (settled unknown), so assume ≤USD 27 remains;
   cap R12c at USD 12 (USD 10 training, USD 2 smoke/eval).
 - **R13 — report and ship.** If Scene still trails, name the next one-factor
