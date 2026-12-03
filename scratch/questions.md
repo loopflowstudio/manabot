@@ -27,4 +27,6 @@ This branch builds the rename either way; if #708 merges first, Pass 1 does (c).
 
 15. Run read-back of the scale: log `actor_advantage_abs_mean` and chart it in ML (third review Q2 (a)). Passed over: re-running filter-replay on each fork checkpoint.
 
+16. The fork shares the standing trophy recipe’s stabilized w384l8 model definition. Its serialized model settings matched the fork on every field before extraction. The fork still declares its own training settings.
+
 PR #708 was still open on 2026-12-03 at the third review; the rename question above stands for ship-review.

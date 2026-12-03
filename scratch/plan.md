@@ -234,6 +234,15 @@ No cloud launches (`etude launch`/`queue`/`eval`), no `managym/__init__.pyi` cha
 - `uv run --no-sync python scripts/verify_plan.py run --base 02957adcb` passed in 53.985 seconds with 316 passing tests and three skips. The known selection mask produces a scaled magnitude of `0.55`. The critic-only update omits the metric, and the local CPU self-play run saves it at both updates on Etude's `updates` clock.
 - The public API check (0.74 seconds), offline Etude declaration check for all nine arms (0.49 seconds), and scoped Ruff lint and format checks passed.
 
+### Compress verification
+
+On a seeded Elemental CPU checkpoint, both probe commands produced the same
+JSON values and Markdown as `7767fc5a1`. The branch comparison used three
+roots and two paired rollouts per action. Filter replay used two streams and
+eight transitions per stream. The focused credit-assignment, timing callback,
+framework-free import, trophy recipe and fork declaration tests passed.
+Offline Etude validation accepted all nine arms.
+
 ## Deferred findings
 
 - **Drift seating reads as a fork-vs-parent match** (second review note A) — Drop: Etude attaches rows to a seat; docstring and report explain it.

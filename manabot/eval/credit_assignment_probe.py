@@ -7,25 +7,25 @@ replay uses the same host returns and magnitude quantile as damped updates.
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import Literal, TypedDict
 
 import numpy as np
 
-from manabot.env.observation import ACTION_TYPE_DIM, ObservationSpace
-from manabot.eval.agents import Sampler
+from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.eval.policy_games import (
     DecisionWave,
-    Evaluate,
     PolicyGame,
-    Prepare,
     play_policy_games,
 )
 from manabot.policy.cast_timing import (
     CAST_TIMING_BUCKETS,
+    CastOpportunity,
     CastTimingBucket,
-    cast_timing_rows,
+    cast_opportunities,
 )
 from manabot.policy.credit_clock import Clock, clock_counter, trace_name
+from manabot.policy.protocol import BackendPolicy
 from manabot.policy.returns import selection_mask, terminal_distances, transition_gae
 import managym
 from managym.enums import ActionEnum
@@ -63,10 +63,6 @@ class CreditRows:
     bootstrap_indexes: np.ndarray | None = None
 
     def advantages(self) -> dict[str, np.ndarray]:
-        counters = {
-            clock: clock_counter(clock, self.clock_readings, self.action_types)
-            for clock, _ in TRACE_SETTINGS
-        }
         return {
             trace_name(clock, lam): transition_gae(
                 self.rewards,
@@ -76,7 +72,7 @@ class CreditRows:
                 gamma=1.0,
                 lam=lam,
                 bootstrap_indexes=self.bootstrap_indexes,
-                counter=counters[clock],
+                counter=clock_counter(clock, self.clock_readings, self.action_types),
             )[0]
             for clock, lam in TRACE_SETTINGS
         }
@@ -99,35 +95,19 @@ class TimingRoot:
         return seat
 
 
-@dataclass(frozen=True)
-class PolicyEvaluation:
-    """One framework's shared host preparation and logits/value forward."""
-
-    space: ObservationSpace
-    prepare: Prepare
-    forward: Evaluate
-
-    def sampler(self) -> Sampler:
-        return Sampler(
-            checkpoint_key="probe", forward=lambda inputs: self.forward(inputs)[0]
-        )
-
-
 def sample_roots(
-    policy: PolicyEvaluation,
+    policy: BackendPolicy,
     games: Iterable[Sequence[PolicyGame]],
     *,
     count: int,
     rng: np.random.Generator,
 ) -> tuple[list[TimingRoot], Counter[str]]:
     """Reservoir-sample one root per timing per game, filling balanced quotas."""
-    quotas = dict(
-        zip(
-            CAST_TIMING_BUCKETS,
-            (count // 3 + (i < count % 3) for i in range(3)),
-            strict=True,
-        )
-    )
+    per_bucket, remainder = divmod(count, len(CAST_TIMING_BUCKETS))
+    quotas = {
+        bucket: per_bucket + (i < remainder)
+        for i, bucket in enumerate(CAST_TIMING_BUCKETS)
+    }
     chosen: dict[CastTimingBucket, list[TimingRoot]] = {
         bucket: [] for bucket in CAST_TIMING_BUCKETS
     }
@@ -137,32 +117,30 @@ def sample_roots(
         seen: Counter[tuple[int, CastTimingBucket]] = Counter()
 
         def visit(vector: managym.VectorEnv, wave: DecisionWave) -> None:
-            buckets = cast_timing_rows(wave.rows, np.arange(len(wave.slots)))
-            replacements: dict[int, tuple[int, CastTimingBucket]] = {}
-            for row, (slot, bucket) in enumerate(
-                zip(wave.slots.tolist(), buckets, strict=True)
-            ):
-                if bucket is None or len(chosen[bucket]) >= quotas[bucket]:
+            replacements: dict[int, CastOpportunity] = {}
+            for choice in cast_opportunities(wave.rows):
+                bucket = choice.bucket
+                if len(chosen[bucket]) >= quotas[bucket]:
                     continue
+                slot = int(wave.slots[choice.row])
                 key = (slot, bucket)
                 seen[key] += 1
                 if rng.integers(seen[key]) == 0:
-                    replacements[slot] = row, bucket
+                    replacements[slot] = choice
             if replacements:
                 snapshots = vector.snapshot_slots(
                     [i in replacements for i in range(len(batch))]
                 )
                 readings = vector._acting_player_clocks(list(replacements))
-                casts = wave.offers(ActionEnum.PRIORITY_CAST_SPELL)
-                passes = wave.offers(ActionEnum.PRIORITY_PASS_PRIORITY)
                 assert wave.values is not None
-                for (slot, (row, bucket)), clocks in zip(
+                for (slot, choice), clocks in zip(
                     replacements.items(), readings, strict=True
                 ):
+                    row, bucket = choice.row, choice.bucket
                     snapshot = snapshots[slot]
                     assert snapshot is not None
-                    legal_casts = np.flatnonzero(casts[row])
-                    (passing,) = np.flatnonzero(passes[row])
+                    legal_casts = np.flatnonzero(choice.casts)
+                    (passing,) = np.flatnonzero(choice.passes)
                     cast = legal_casts[np.argmax(wave.logits[row, legal_casts])]
                     reservoirs[slot][bucket] = TimingRoot(
                         bucket,
@@ -175,14 +153,13 @@ def sample_roots(
                     )
 
         outcomes = play_policy_games(
-            policy.space,
+            policy.observation_space,
             batch,
             rng.bit_generator.random_raw(len(batch)).tolist(),
-            policy.sampler(),
-            policy.prepare,
+            partial(policy.prepare, inference=True),
+            policy.evaluate,
             visit,
             max_steps=MAX_GAME_STEPS,
-            evaluate=policy.forward,
         )
         for reservoir, outcome in zip(reservoirs, outcomes, strict=True):
             if outcome.failure:
@@ -210,7 +187,7 @@ type Reading = tuple[float, tuple[int, ...], int]
 
 
 def branch_credit(
-    policy: PolicyEvaluation,
+    policy: BackendPolicy,
     root: TimingRoot,
     seeds: list[int],
     sampling_seeds: list[int],
@@ -252,14 +229,13 @@ def branch_credit(
                 traces[slot].append((float(value), tuple(clocks), int(kind)))
 
     settled = play_policy_games(
-        policy.space,
+        policy.observation_space,
         [root.game] * len(starts),
         [seed for seed in sampling_seeds for _ in actions],
-        policy.sampler(),
-        policy.prepare,
+        partial(policy.prepare, inference=True),
+        policy.evaluate,
         visit,
         max_steps=max_steps - 1,
-        evaluate=policy.forward,
         branches=starts,
     )
     failures: Counter[str] = Counter(
@@ -498,7 +474,7 @@ def retention(advantages: np.ndarray, selected: np.ndarray) -> Retention:
 
 
 def filter_replay(
-    credit: CreditRows, timing: Sequence[CastTimingBucket | None]
+    credit: CreditRows, timing: Sequence[CastTimingBucket | None] | np.ndarray
 ) -> FilterReplay:
     """Compare inclusive 75th-percentile actor filters on a packed collector batch."""
     ends = credit.dones
@@ -528,19 +504,19 @@ def filter_replay(
     }
     timing_masks = {key: timing_rows == key for key in CAST_TIMING_BUCKETS}
 
-    def select(values: np.ndarray, strata: Iterable[np.ndarray]) -> np.ndarray:
+    def select(values: np.ndarray) -> np.ndarray:
+        return selection_mask(values, "quantile", FILTER_FRACTION, FILTER_FLOOR)
+
+    def stratified(values: np.ndarray, strata: Iterable[np.ndarray]) -> np.ndarray:
         kept = np.zeros(values.shape, bool)
         for mask in strata:
             if mask.any():
-                kept[mask] = selection_mask(
-                    values[mask], "quantile", FILTER_FRACTION, FILTER_FLOOR
-                )
+                kept[mask] = select(values[mask])
         return kept
 
     traces = credit.advantages()
-    all_rows = np.ones(len(action_types), bool)
     baseline = traces[BASELINE_TRACE].ravel()
-    decoupled = select(baseline, [all_rows])
+    decoupled = select(baseline)
     # Both means use the same retained rows, so their row counts cancel.
     baseline_magnitude = float(np.abs(baseline[decoupled]).sum(dtype=np.float64))
     readouts: dict[str, FilterTrace] = {}
@@ -549,10 +525,10 @@ def filter_replay(
         magnitude = float(np.abs(advantages[decoupled]).sum(dtype=np.float64))
         filters: dict[str, FilterResult] = {}
         for kind, retained in (
-            ("global", select(advantages, [all_rows])),
+            ("global", select(advantages)),
             ("decoupled", decoupled),
-            ("action_type", select(advantages, action_masks.values())),
-            ("within_round", select(advantages, position_masks.values())),
+            ("action_type", stratified(advantages, action_masks.values())),
+            ("within_round", stratified(advantages, position_masks.values())),
         ):
 
             def slices(masks: dict[str, np.ndarray]) -> dict[str, Retention]:

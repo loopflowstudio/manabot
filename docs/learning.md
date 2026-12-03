@@ -327,14 +327,6 @@ uv run python scripts/credit_assignment_probe.py branch-probe \
   --roots 12 --rollouts 4 --out-dir /tmp/probe-demo/branch-probe
 ```
 
-```text
-| trace             |    bias |  bias^2 |     var |     mse | sign_agree |
-| ---               |    ---: |    ---: |    ---: |    ---: |       ---: |
-| decision-0.50     |  -0.042 |   0.002 |   0.011 |   0.013 |      0.667 |
-| own-turn-0.10     |  -0.018 |   0.000 |   0.029 |   0.029 |      0.750 |
-| phase-segment-0.70|  -0.021 |   0.001 |   0.024 |   0.025 |      0.750 |
-```
-
 `branch-probe` samples priority positions offering both a spell cast and a pass
 across `main1`, `main2`, and `opponent_turn`, pairs the pass slot against the
 policy's modal cast slot across `--rollouts` continuations with paired
@@ -403,20 +395,12 @@ learning = DampedPolicyLearning(
     advantage_scale=0.45,
     filter_stratify="action_type",
 )
-dumped = learning.model_dump()
-(
-    dumped["policy_lambda_clock"],
-    dumped["selection_lambda_clock"],
-    dumped["advantage_scale"],
-    dumped["filter_stratify"],
-)
-# ('own-turn', 'decision', 0.45, 'action_type')
 ```
 
 - **Decoupled selection trace** (`selection_lambda_clock` and
   `selection_lambda`, both `None` by default): when set, the filter ranks rows
-  using a separate GAE pass on that clock and λ while the policy update still
-  uses the policy trace's advantages. Set both fields together; supplying only
+  using that clock and λ while the policy update uses the policy trace's
+  advantages. Set both fields together; supplying only
   one raises `ValidationError`. Leaving both `None` reuses the policy advantages
   with no extra GAE pass.
 - **Action-type stratification** (`filter_stratify="action_type"`, default

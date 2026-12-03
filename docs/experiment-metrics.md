@@ -398,11 +398,6 @@ for update, row in list(updates.items())[:2]:
     )
 ```
 
-```text
-1 142 0.2817 -0.0142
-2 138 0.2681 -0.0119
-```
-
 Rows are classified into three buckets by the same `cast_timing` rule
 `manabot.eval.behaviour.Play` uses in evaluation: `main1` (active seat in
 Precombat Main), `main2` (active seat in Postcombat Main), and `opponent_turn`
@@ -421,11 +416,9 @@ Each bucket logs:
 - `cast_timing/<bucket>/retained_advantage_mean` — mean signed policy advantage
   over the retained qualifying pass rows in the bucket.
 
-Missing values stay absent (never zero or `NaN`): an empty bucket (`rows == 0`)
-records only `rows` and `retained`, omitting `retention_rate`, `advantage_mean`,
-and `retained_advantage_mean`; a bucket with `rows > 0` and `retained == 0`
-records `retention_rate = 0.0` and `advantage_mean` and omits
-`retained_advantage_mean`.
+An empty bucket records only the two counts. When the bucket contains passes
+and the actor filter retains none, the retention rate is zero and the update
+omits the retained advantage mean.
 
 The `ML` overview panels (`manabot.training.panels`) plot **Main-1 pass with
 castable spell** (`cast_timing/main1/advantage_mean` and

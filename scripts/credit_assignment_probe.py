@@ -4,10 +4,9 @@
 import argparse
 from collections import Counter
 from collections.abc import Iterator, Sequence
-from functools import partial
+from contextlib import AbstractContextManager, nullcontext
 from itertools import batched
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -21,7 +20,6 @@ from manabot.eval.credit_assignment_probe import (
     CreditRows,
     FilterReplay,
     PairedCredit,
-    PolicyEvaluation,
     branch_credit,
     branch_summary,
     filter_replay,
@@ -32,8 +30,7 @@ from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
 from manabot.model.world import validate_agent_decks
-from manabot.policy.cast_timing import CastTimingBucket, cast_timing_rows
-from manabot.policy.prepare import Prepared
+from manabot.policy.cast_timing import sampled_pass_timing
 from manabot.policy.protocol import BackendPolicy
 from manabot.recipes.tla_trophy_pools import (
     POOLS as TLA_POOLS,
@@ -44,11 +41,6 @@ from manabot.training.decks import UniformDecks
 from manabot.training.rollout.collection import close_collector, collect, open_collector
 from manabot.training.rollout.numerics import CollectionSession
 import managym
-from managym.enums import ActionEnum
-
-if TYPE_CHECKING:
-    import torch
-
 
 FDN_POOLS = "experiments/data/mtg540/pools-v1/corpus.json"
 
@@ -125,11 +117,11 @@ def deck_populations(population: str) -> list[tuple[managym.Deck, ...]]:
 
 def probe_games(
     groups: list[tuple[managym.PlayerConfig, ...]],
-    policy: PolicyEvaluation,
+    policy: BackendPolicy,
     rng: np.random.Generator,
     count: int,
 ) -> Iterator[PolicyGame]:
-    config = policy.space.config
+    config = policy.observation_space.config
     for index in range(count):
         group = groups[index % len(groups)]
         a, b = rng.choice(len(group), size=2, replace=False)
@@ -147,7 +139,7 @@ def replay_batch(
     agent: BackendPolicy,
     source: UniformDecks,
     numerics: CollectionSession,
-    evaluate: PolicyEvaluation,
+    precision_scope: AbstractContextManager[None],
     *,
     streams: int,
     transitions: int,
@@ -175,18 +167,14 @@ def replay_batch(
     if batch.clock_readings is None:
         raise ValueError("filter replay requires collected credit clocks")
     bootstrap = np.empty(len(batch.next_done), dtype=np.float32)
-    for start in range(0, len(bootstrap), streams):
-        stop = min(start + streams, len(bootstrap))
-        _, bootstrap[start:stop] = evaluate.forward(
-            evaluate.prepare(batch.next_obs.select(slice(start, stop)))
-        )
+    with precision_scope:
+        for start in range(0, len(bootstrap), streams):
+            stop = min(start + streams, len(bootstrap))
+            inputs = agent.prepare(
+                batch.next_obs.select(slice(start, stop)), inference=True
+            )
+            _, bootstrap[start:stop] = agent.evaluate(inputs)
     action_types = batch.selected_action_types(ACTION_TYPE_DIM)
-    passes = np.flatnonzero(action_types == ActionEnum.PRIORITY_PASS_PRIORITY)
-    timing: list[CastTimingBucket | None] = [None] * batch.actions.size
-    for row, bucket in zip(
-        passes, cast_timing_rows(batch.observation_selection, passes), strict=True
-    ):
-        timing[row] = bucket
     return filter_replay(
         CreditRows(
             batch.rewards,
@@ -197,12 +185,12 @@ def replay_batch(
             action_types,
             batch.bootstrap_indexes(),
         ),
-        timing,
+        sampled_pass_timing(batch.observation_selection, action_types),
     )
 
 
 def measure_branches(
-    policy: PolicyEvaluation,
+    policy: BackendPolicy,
     groups: list[tuple[managym.PlayerConfig, ...]],
     args: argparse.Namespace,
 ) -> tuple[dict[str, BranchSummary], dict[str, object]]:
@@ -268,26 +256,23 @@ def main(argv: Sequence[str] | None = None) -> None:
         backend = resolve(
             "mlx", precision="bfloat16" if args.precision == "bf16" else "float32"
         )
+        precision_scope: AbstractContextManager[None] = nullcontext()
         if args.device == "mps":
             validate_eval_precision("mlx", args.precision)
     else:
+        import torch
+
         backend = resolve("torch")
         backend.configure_cpu_inference()
         validate_eval_precision(args.device, args.precision)
-    agent, space = backend.load_policy(args.checkpoint)
+        precision_scope = torch_forward_context(
+            args.precision, torch.device(args.device)
+        )
+    agent, _ = backend.load_policy(args.checkpoint)
     if agent.value_semantic == "win_logit":
         raise ValueError("credit assignment requires a signed-outcome critic")
     agent.to(args.device).eval()
 
-    def forward(inputs: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-        if args.backend == "torch":
-            import torch
-
-            with torch_forward_context(args.precision, torch.device(args.device)):
-                return agent.evaluate(inputs)
-        return agent.evaluate(inputs)
-
-    policy = PolicyEvaluation(space, partial(agent.prepare, inference=True), forward)
     groups = deck_populations(args.population)
     source = UniformDecks(
         decks=tuple(deck for group in groups for deck in group),
@@ -313,7 +298,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             backend.collection.CollectionSession(
                 device=args.device, seed=args.seed, precision=args.precision
             ),
-            policy,
+            precision_scope,
             streams=args.streams,
             transitions=args.transitions,
             seed=args.seed,
@@ -346,15 +331,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             **replay,
         }
     else:
-        with (
-            torch_forward_context(args.precision, _torch_device(args.device))
-            if args.backend == "torch"
-            else agent.inference_scope()
-        ):
-            if args.backend == "torch":
-                agent.cache_programs()
+        with precision_scope, agent.inference_scope():
             results, counts = measure_branches(
-                policy,
+                agent,
                 [tuple(deck.player() for deck in group) for group in groups],
                 args,
             )
@@ -398,12 +377,6 @@ def main(argv: Sequence[str] | None = None) -> None:
         )
         summary = {**metadata, **counts, "results": results}
     atomic_json(args.out_dir / "summary.json", summary)
-
-
-def _torch_device(device: str) -> "torch.device":
-    import torch
-
-    return torch.device(device)
 
 
 if __name__ == "__main__":

@@ -23,16 +23,13 @@ from pydantic import Field
 
 from experiments import fdn_vs_fdn_tla as joint
 from experiments.mana_taps import OBSERVATION
-from experiments.tla_frontier import model
 from experiments.tla_turn_lambda import trained_checkpoints
 from manabot.backends import resolve
 from manabot.eval import timing_drift
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.eval.tla_trophy_deals import scoring_sources, trophy_heuristic
 from manabot.experiment.setup import machine_setup
-from manabot.infra.config import validate_training_model
 from manabot.infra.provenance import source_bundle_sha256
-from manabot.policy.cast_timing import CAST_TIMING_BUCKETS
 from manabot.policy.credit_clock import Clock, trace_name
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import REFERENCE_UPDATES, move_learning
@@ -157,24 +154,11 @@ def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
         sampling="uniform-independent-v1",
         decklists="closed",
     )
-    student = validate_training_model(
-        model("w64").model_copy(
-            update={
-                "hidden_dim": 384,
-                "attention_layers": 8,
-                "num_attention_heads": 6,
-                "attention_feedforward_dim": 1536,
-                "attention_qk_norm": True,
-                "focus_film": True,
-                "stream_norm": True,
-            }
-        )
-    )
     local = config.device == "cpu"
     return SelfPlay(
         deck_source=source,
         observation=OBSERVATION.model_copy(update={"max_facts": 2048}),
-        model=student,
+        model=tla_trophy.stabilized_w384l8(),
         learning=config.learning,
         pretrained=pretrained,
         device=config.device,
@@ -415,9 +399,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 def report() -> Report:
     curves = []
-    phases = dict(
-        zip(CAST_TIMING_BUCKETS, ("Main 1", "Main 2", "Opponent turn"), strict=True)
-    )
+    phases = {"main1": "Main 1", "main2": "Main 2", "opponent_turn": "Opponent turn"}
     for pop in joint.POPULATIONS:
         heuristic = Matches(tag=f"{pop}-{HEURISTIC}")
         control = tuple(

@@ -18,13 +18,12 @@ from numpy.typing import ArrayLike
 from manabot.policy.cast_timing import (
     CAST_TIMING_BUCKETS,
     CastTimingBucket,
-    cast_timing_rows,
+    sampled_pass_timing,
 )
 from manabot.policy.returns import magnitude_quantile, quantile, terminal_distances
 from manabot.training.rollout.adaptive import AdaptiveDiagnostics
 from manabot.training.updates.backend import Array, Device, UpdateBackend
 from manabot.training.updates.health import NumericalHealth
-from managym.enums import ActionEnum
 
 if TYPE_CHECKING:
     from manabot.training.rollout.collection import RolloutBatch
@@ -206,22 +205,17 @@ def cast_timing_diagnostics(
     action_types: np.ndarray,
 ) -> dict[CastTimingBucket, CastTimingDiagnostics]:
     """Summarize raw signed policy credit and actor retention for sampled passes."""
-    passes = np.flatnonzero(action_types == ActionEnum.PRIORITY_PASS_PRIORITY)
-    # The native action prefix places every spell before PassPriority, so
-    # sampling pass guarantees that first-legal kept all cast offers.
-    buckets = np.asarray(cast_timing_rows(batch.observation_selection, passes), object)
-    pass_advantages = advantages.ravel()[passes]
-    pass_selected = selected.ravel()[passes]
+    buckets = sampled_pass_timing(batch.observation_selection, action_types)
     result: dict[CastTimingBucket, CastTimingDiagnostics] = {}
     for bucket in CAST_TIMING_BUCKETS:
         mask = buckets == bucket
-        retained = mask & pass_selected
+        retained = mask & selected.ravel()
         row = CastTimingDiagnostics(rows=int(mask.sum()), retained=int(retained.sum()))
         if row["rows"]:
             row["retention_rate"] = row["retained"] / row["rows"]
-            row["advantage_mean"] = float(pass_advantages[mask].mean())
+            row["advantage_mean"] = float(advantages.ravel()[mask].mean())
         if row["retained"]:
-            row["retained_advantage_mean"] = float(pass_advantages[retained].mean())
+            row["retained_advantage_mean"] = float(advantages.ravel()[retained].mean())
         result[bucket] = row
     return result
 

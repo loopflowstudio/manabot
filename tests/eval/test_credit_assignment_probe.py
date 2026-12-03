@@ -15,10 +15,9 @@ from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
-from manabot.eval.agents import PolicyCache, Sampler
+from manabot.eval.agents import PolicyCache
 from manabot.eval.credit_assignment_probe import (
     CreditRows,
-    PolicyEvaluation,
     TimingRoot,
     branch_credit,
     credit_error,
@@ -55,22 +54,15 @@ def test_branch_credit_drops_both_members_of_a_failed_pair(
         "main1", engine.snapshot(), PolicyGame(setup, 5), 0.25, (0, 0, 0), 2, 4
     )
 
-    def unused(_input: object) -> Prepared[np.ndarray]:
-        raise AssertionError("all branches in this fixture settle at the opening")
-
-    def evaluate(_input: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-        raise AssertionError("all branches in this fixture settle at the opening")
-
     def play_branches(
         _space: ObservationSpace,
         games: Sequence[PolicyGame],
         seeds: Sequence[int],
-        _sampler: Sampler,
         _prepare: Prepare,
+        _forward: Evaluate,
         _visit: Visit,
         *,
         max_steps: int,
-        evaluate: Evaluate | None,
         branches: Sequence[managym.SlotLoad],
     ) -> list[GameOutcome]:
         assert list(seeds) == [3, 3, 5, 5, 8, 8]
@@ -94,7 +86,9 @@ def test_branch_credit_drops_both_members_of_a_failed_pair(
         "manabot.eval.credit_assignment_probe.play_policy_games", play_branches
     )
     paired, failures = branch_credit(
-        PolicyEvaluation(ObservationSpace(), unused, evaluate),
+        ActorCritic(
+            ObservationSpace(), ModelConfig(hidden_dim=8, num_attention_heads=2)
+        ),
         root,
         [18, 21, 52],
         [3, 5, 8],

@@ -17,6 +17,7 @@ from manabot.env.match import Match as EnvMatch
 from manabot.eval.agent_loader import select_device
 from manabot.eval.agents import (
     PolicyCache,
+    blank_decision_memory,
     checked_logits,
     checkpoint_sampler,
     prepare_batch,
@@ -25,26 +26,21 @@ from manabot.eval.agents import (
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.policy_games import DecisionWave, PolicyGame, play_policy_games
 from manabot.eval.tla_trophy_deals import Deal, filtered_pool_pairing
-from manabot.infra.identity import StrictModel
 from manabot.infra.provenance import process_fingerprints
-from manabot.policy.cast_timing import CAST_TIMING_BUCKETS, cast_timing_rows
+from manabot.policy.cast_timing import CAST_TIMING_BUCKETS, cast_opportunities
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
 from manabot.recipes.tla_trophy_pools import read_playable_pools
 from manabot.sim.registration import EvalPrecision
 import managym
-from managym.enums import ActionEnum
 
 
-class TimingDeal(StrictModel):
+class TimingDeal(Deal):
     """Positions in a digest-verified playable held-out corpus."""
 
     corpus: str
     corpus_sha256: str
     input_name: str
-    first: int
-    second: int
-    seed: int
     precision: EvalPrecision
 
 
@@ -55,12 +51,7 @@ def timing_pairing(deal: TimingDeal) -> PairingSpec:
     if not (0 <= deal.first < len(pools) and 0 <= deal.second < len(pools)):
         raise ValueError(f"timing deal positions outside {len(pools)} playable pools")
     return filtered_pool_pairing(
-        Deal(
-            first=deal.first,
-            second=deal.second,
-            seed=deal.seed,
-            precision=deal.precision,
-        ),
+        deal,
         pools,
         deal.corpus_sha256,
         arena="credit-assignment-timing",
@@ -116,7 +107,7 @@ def timing_drift(
         active={(parent_inputs.sha256, spec.precision)},
     )
     parent_sampler = checkpoint_sampler(parent, parent_forward)
-    fork_sampler = checkpoint_sampler(fork, fork_forward)
+    blank_fork_memory = blank_decision_memory(fork)
     space = parent_inputs.space
 
     def prepare_parent(rows: ObservationSelection) -> Prepared[np.ndarray]:
@@ -130,30 +121,28 @@ def timing_drift(
     totals = np.zeros((len(CAST_TIMING_BUCKETS), 4), dtype=np.float64)
 
     def visit(_vector: managym.VectorEnv, wave: DecisionWave) -> None:
-        buckets = np.asarray(
-            cast_timing_rows(wave.rows, np.arange(len(wave.slots))), dtype=object
-        )
-        selected = np.flatnonzero(np.isin(buckets, CAST_TIMING_BUCKETS))
-        if not len(selected):
+        choices = list(cast_opportunities(wave.rows))
+        if not choices:
             return
+        selected = np.array([choice.row for choice in choices])
+        buckets = np.array([choice.bucket for choice in choices])
         rows = wave.rows.select(selected)
-        observations = (
-            rows.batch.blank_decision_memory()
-            if fork_sampler.blank_decision_memory
-            else rows
-        )
+        observations = rows.batch.blank_decision_memory() if blank_fork_memory else rows
         prepared = prepare_batch(observations, fork_inputs.spec)
         legal = wave.legal[selected]
         if not np.array_equal(legal, prepared.legal):
             raise ValueError("fork and parent must score the same legal action prefix")
+        casts = np.zeros_like(legal)
+        for mask, choice in zip(casts, choices, strict=True):
+            mask[: len(choice.casts)] = choice.casts
         drift = timing_divergences(
             wave.logits[selected],
             checked_logits(fork_forward(prepared), prepared),
             legal,
-            wave.offers(ActionEnum.PRIORITY_CAST_SPELL)[selected],
+            casts,
         )
         for i, bucket in enumerate(CAST_TIMING_BUCKETS):
-            mask = buckets[selected] == bucket
+            mask = buckets == bucket
             totals[i] += (
                 mask.sum(),
                 drift.fork_parent[mask].sum(),
@@ -180,10 +169,11 @@ def timing_drift(
         space,
         starts,
         seeds,
-        parent_sampler,
         prepare_parent,
+        lambda inputs: (parent_forward(inputs), None),
         visit,
         max_steps=spec.max_commands,
+        sample=parent_sampler.sample,
     )
     failures = [outcome.failure for outcome in results if outcome.failure]
     if failures:

@@ -6,20 +6,20 @@ branches can follow the same sampling path with a forced root action.
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from functools import cached_property
 from typing import Literal
 
 import numpy as np
 
-from manabot.env.observation import ACTION_TYPE_DIM, ObservationSpace, step_buffers
-from manabot.eval.agents import Sampler, checked_logits
+from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.eval.agents import checked_logits, sample_action
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
 import managym
 
 type Failure = Literal["capacity", "truncated", "step_limit"]
 type Prepare = Callable[[ObservationSelection], Prepared[np.ndarray]]
-type Evaluate = Callable[[Prepared[np.ndarray]], tuple[np.ndarray, np.ndarray]]
+type Sample = Callable[[np.ndarray, np.ndarray, int], int]
+type Evaluate = Callable[[Prepared[np.ndarray]], tuple[np.ndarray, np.ndarray | None]]
 
 
 @dataclass(frozen=True)
@@ -38,13 +38,6 @@ class DecisionWave:
     actions: np.ndarray
     values: np.ndarray | None
 
-    @cached_property
-    def action_types(self) -> np.ndarray:
-        return self.rows.project("actions")[..., :ACTION_TYPE_DIM].argmax(-1)
-
-    def offers(self, column: int) -> np.ndarray:
-        return (self.action_types == column) & self.legal
-
 
 type Visit = Callable[[managym.VectorEnv, DecisionWave], None]
 
@@ -59,12 +52,12 @@ def play_policy_games(
     space: ObservationSpace,
     games: Sequence[PolicyGame],
     seeds: Sequence[int],
-    sampler: Sampler,
     prepare: Prepare,
+    forward: Evaluate,
     visit: Visit,
     *,
     max_steps: int,
-    evaluate: Evaluate | None = None,
+    sample: Sample = sample_action,
     branches: Sequence[managym.SlotLoad] = (),
 ) -> list[GameOutcome]:
     """Return outcomes in slot order after visiting every playable decision wave."""
@@ -136,11 +129,7 @@ def play_policy_games(
         rows = ObservationSelection(space, tuple(coordinates[slot] for slot in slots))
         prepared = prepare(rows)
         legal = prepared.legal
-        raw, values = (
-            (sampler.forward(prepared), None)
-            if evaluate is None
-            else evaluate(prepared)
-        )
+        raw, values = forward(prepared)
         logits = checked_logits(raw, prepared)
         if values is not None and (
             values.shape != (len(slots),) or not np.isfinite(values).all()
@@ -149,7 +138,7 @@ def play_policy_games(
         del prepared
         actions = np.asarray(
             [
-                sampler.sample(
+                sample(
                     logits[row], legal[row], int(rngs[slot].bit_generator.random_raw())
                 )
                 for row, slot in enumerate(slots)

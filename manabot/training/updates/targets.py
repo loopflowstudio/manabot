@@ -173,19 +173,19 @@ def compute_batch_targets(
     rl, device = backend.rl, learner.device
     to_device, to_host = backend.arrays.from_numpy, backend.arrays.to_numpy
     batch = admitted.batch
+    policy_counter = value_counter = selection_counter = None
+    strata = None
+    selection_lambda = None
     if isinstance(learning, Learning):
         gamma, fraction = learning.gamma, learning.retained_fraction
     else:
         gamma, fraction = 1.0, 1 - learning.advantage_quantile
-    policy_counter = value_counter = selection_counter = None
-    action_types = strata = None
-    selection_lambda = None
-    if isinstance(learning, DampedPolicyLearning):
-        clocks = (
+        clocks = {
             learning.policy_lambda_clock,
             learning.value_lambda_clock,
             learning.selection_lambda_clock,
-        )
+        }
+        action_types = None
         if learning.filter_stratify == "action_type" or "non-pass" in clocks:
             action_types = batch.selected_action_types(ACTION_TYPE_DIM)
         if learning.filter_stratify == "action_type":
@@ -197,7 +197,10 @@ def compute_batch_targets(
         }
         policy_counter = counters[learning.policy_lambda_clock]
         value_counter = counters[learning.value_lambda_clock]
-        if learning.selection_lambda_clock is not None:
+        if learning.selection_lambda_clock is not None and (
+            learning.selection_lambda_clock != learning.policy_lambda_clock
+            or learning.selection_lambda != learning.policy_lambda
+        ):
             selection_counter = counters[learning.selection_lambda_clock]
             selection_lambda = learning.selection_lambda
     cuts = batch.bootstrap_indexes()
@@ -217,6 +220,12 @@ def compute_batch_targets(
         )
         if raw.shape[-1] != (3 if categorical else 1):
             raise ValueError("bootstrap critic width differs from the learning rule")
+
+        def gae(lam: float, counter: np.ndarray | None) -> tuple[Array, Array]:
+            return rl.transition_gae(
+                rewards, values, ends, next_value, gamma, lam, cuts, counter
+            )
+
         if categorical:
             outcomes = batch.outcome_probabilities
             if outcomes is None:
@@ -230,6 +239,7 @@ def compute_batch_targets(
                     "saved value differs from collection outcome probabilities"
                 )
             bootstrap = rl.outcome_probabilities(raw)
+            next_value = rl.expected_outcome(bootstrap)
             value_targets = rl.categorical_lambda_returns(
                 to_device(outcomes, device),
                 rewards,
@@ -239,41 +249,13 @@ def compute_batch_targets(
                 cuts,
                 counter=value_counter,
             )
-            next_value = rl.expected_outcome(bootstrap)
         else:
             bootstrap = next_value = raw.squeeze(-1)
-            _, value_targets = rl.transition_gae(
-                rewards,
-                values,
-                ends,
-                next_value,
-                gamma,
-                learning.value_lambda,
-                cuts,
-                counter=value_counter,
-            )
-        advantages, _ = rl.transition_gae(
-            rewards,
-            values,
-            ends,
-            next_value,
-            gamma,
-            learning.policy_lambda,
-            cuts,
-            counter=policy_counter,
-        )
+            _, value_targets = gae(learning.value_lambda, counter=value_counter)
+        advantages, _ = gae(learning.policy_lambda, counter=policy_counter)
         selection_advantages = None
         if selection_lambda is not None:
-            selection_advantages, _ = rl.transition_gae(
-                rewards,
-                values,
-                ends,
-                next_value,
-                gamma,
-                selection_lambda,
-                cuts,
-                counter=selection_counter,
-            )
+            selection_advantages, _ = gae(selection_lambda, counter=selection_counter)
         groups = grouped_roots(batch)
         if groups:
             host_advantages = to_host(advantages).copy()
