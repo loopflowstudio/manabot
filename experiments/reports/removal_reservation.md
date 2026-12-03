@@ -6,7 +6,7 @@ Does preserving a payment for one held instant recover enough wins to choose pla
 
 **Prediction.** Reservation gains at least 1 percentage point over plain hold, restores at least one documented intended-window cast, and remains below immediate on game score. An upper paired 95% bound below +1 point refutes the predicted gain. A nonnegative point estimate against immediate refutes the predicted ordering.
 
-**Short answer.** Reserving mana repairs plain hold's self-inflicted stranding—cutting confirmed mana-caused misses by 82.5% and recovering **+2.19 percentage points** over plain hold (paired 95% CI 0.00 to +4.38)—and reaches parity with immediate removal (**+0.31 points**, −2.34 to +2.97, refuting the predicted ordering on the point estimate). It does not justify replacing immediate removal.
+**Short answer.** Reserving mana cut confirmed mana-caused misses by 82.5% and gained **+2.19 percentage points** over plain hold (paired 95% CI 0.00 to +4.38). It scored **+0.31 points** over immediate removal (−2.34 to +2.97). The point estimate refutes the predicted ordering, and the interval includes both a gain and a loss. Retain immediate removal under the frozen decision rule.
 
 ## Method
 
@@ -18,7 +18,7 @@ All three arms use the same frozen `managym` build (`fa10a14087731f95c33461eb52d
 - **Plain hold** (MTG-672): delays eligible instant-speed removal until opposing attackers, blockers, first-strike damage, or end step, without checking whether subsequent spells or activations spend its mana.
 - **Hold with reservation** (candidate): wraps plain hold on empty-stack priority when no mana is floating, no visible attackers threaten lethal, it is not the opponent's end or cleanup step, and at least one worthy held removal has a closed window and a legal cast in the first 64 offers. For any competing spell or activation with an exact native payment preview (excluding lethal face spells and damage activations), it taps the quoted sources on a detached position and refuses the spend if the top pending removal loses its legal cast, then reranks the remaining offers with plain hold.
 
-Whole-deal paired differences use 10,000 shared bootstrap resamples of the 160 whole deals (seed 529), keeping any missing or invalid games in the denominator. Tactical evidence pairs reservation's first refused spend per deal and leg to plain hold on its identical action prefix and follows that exact hand copy through the next own untap or game end. A confirmed mana-caused miss requires an open opposing window with a worthy target, the same unspent copy in hand with no legal cast, and restoration of that legal cast when untapping only the still-tapped permanents actually tapped by an intervening payment.
+Whole-deal paired differences use 10,000 shared bootstrap resamples of the 160 whole deals (seed 529). The reducer requires a complete schedule with matched checkpoint seeds. Tactical evidence pairs reservation's first refused spend per deal and leg to plain hold on its identical action prefix and follows that exact hand copy through the next own untap or game end. A confirmed mana-caused miss requires an open opposing window with a worthy target, the same unspent copy in hand with no legal cast, and restoration of that legal cast when untapping only the still-tapped permanents actually tapped by an intervening payment.
 
 **Frozen decision rule.** Prefer reservation only if both lower paired 95% bounds exceed zero, reservation gains at least +1 point over plain hold, at least one restored cast passes replay verification, and end-to-end throughput stays at least 90% of plain hold. Favor plain hold if it clears a positive lower bound against immediate while reservation fails. Otherwise retain immediate.
 
@@ -26,7 +26,7 @@ Whole-deal paired differences use 10,000 shared bootstrap resamples of the 160 w
 
 ### Overall score and compute cost
 
-**Reservation recovers plain hold's deficit and finishes essentially tied with immediate removal, at negligible end-to-end arena cost but 3.4× higher per-decision selector latency.** All 1,920 games completed with zero missing, failed, truncated, or replay-mismatched games. Reservation gained **+2.19 points** over plain hold (paired 95% CI 0.00 to +4.38) and finished **+0.31 points** above immediate removal (−2.34 to +2.97), refuting the predicted ordering on the point estimate while staying well inside the ±2.6-point noise floor. Plain hold scored **−1.88 points** below immediate (−4.53 to +0.78). End-to-end throughput for reservation was 2,662 games/hour (100.5% of plain hold's 2,648 games/hour and 97.0% of immediate's 2,744 games/hour), because MLX checkpoint inference dominates wall time; per-decision selector time rose from 9.7 µs to 33.4 µs mean (39 to 149 µs p99, 0.23 to 10.27 ms max thread CPU).
+All 1,920 games completed with zero missing, failed, truncated, or replay-mismatched games. Reservation gained **+2.19 points** over plain hold (paired 95% CI 0.00 to +4.38) and finished **+0.31 points** above immediate removal (−2.34 to +2.97). Plain hold was **−1.88 points** below immediate (−4.53 to +0.78). Reservation ran at 2,662 games/hour (100.5% of plain hold's throughput and 97.0% of immediate's). Its mean selector latency was 3.4× plain hold's.
 
 | Removal policy | W–D–L (missing) | Game score (95% CI) | vs Immediate (95% CI) | vs Plain hold (95% CI) | Arena throughput | Selector mean / p99 / max CPU¹ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -89,10 +89,9 @@ By seat order across all 160 deals, reservation gained **+2.81 points** over pla
 
 ## What the results support
 
-- **Plain hold's weakness is real and mostly caused by spending its own mana, not by holding removal per se.** When plain hold never hits a spending conflict (418 legs), it matches reservation identically and sits +1.20 points above immediate. When a spending conflict arises (222 legs), plain hold drops −7.66 points behind immediate; preventing those spends restores 142 casts and recovers +6.31 points (+8.45 points on the restored-cast legs).
-- **The mechanism is causal on this matchup, isolated from decks, rules, and search.** Crossing seats and decks on every deal cancels deck strength and play/draw imbalance; fixing the `managym` build, closed-deck rules, and per-leg checkpoint seeds isolates heuristic action selection; and both seats use zero forward search (detached previews check only immediate payment legality).
-- **Reserving mana is not enough to make holding removal beat immediate removal.** Even after cutting confirmed misses by 82.5%, reservation only climbs back to statistical parity with immediate (+0.31 points, 95% CI −2.34 to +2.97). The noise floor on 160 deals is roughly ±2.6 points, so these data cannot settle whether reservation is slightly better or slightly worse than immediate—only that any true difference is small.
-- **In this TLA pool, total-mana stranding dwarfs pure colored-mana stranding (383 vs 6 misses), while passing board development remains the limiting cost.** Over half of refused spends were creatures (369/676 decisions), and even on the 142 legs where reservation successfully restored a cast, immediate removal still won 58/142 vs reservation's 53/142—because immediate got to both kill the threat *and* spend its remaining mana on curve when appropriate, or avoided carrying dead mana into an expired target.
+- The matched replays show a specific failure of plain hold. An intervening payment can strand a removal copy at a later eligible window. The 142 restored casts link a refusal to that mechanism. Their win counts describe a subset defined by what happened after the refusal, so the whole-panel comparison supplies the estimate of the policy's effect on wins.
+- The matchup gives no clear win-rate ordering between reservation and immediate removal. The paired interval of −2.34 to +2.97 points includes a gain or loss large enough to matter for choosing the default.
+- Total-mana stranding was much more common than pure colored-mana stranding in this pool (383 vs 6 misses). Creature casts made up 369 of 676 primary refused spends. The replays show both beneficial substitutions and games where the reservation gave up development and the later cast failed to recover the lost ground.
 
 ## Recommendation
 
@@ -101,7 +100,7 @@ By seat order across all 160 deals, reservation gained **+2.81 points** over pla
 Both the pre-registered decision rule and a direct cost-benefit reading reach the same conclusion:
 
 1. **No clear strength edge over the incumbent.** Reservation ends at +0.31 points over immediate (95% CI −2.34 to +2.97; 218 vs 216 wins) and fails both pre-registered positivity bounds (lower bound 0.00 against plain hold, −2.34 against immediate). Plain hold trails immediate by −1.88 points (−4.53 to +0.78).
-2. **Higher compute and code cost for parity.** Reservation adds 3.4× mean selector wall time (33.4 vs 9.7 µs), 3.8× p99 wall time (149 vs 39 µs), 50× worst-case thread CPU (10.27 vs 0.20 ms), 3.0% slower arena throughput than immediate (2,662 vs 2,744 games/hour), and non-trivial detached-clone payment logic. That overhead is hidden here by MLX neural inference but would directly slow fast heuristic-only or rollout workloads.
+2. **Higher selector cost.** Reservation adds 3.4× mean selector wall time (33.4 vs 9.7 µs), 3.8× p99 wall time (149 vs 39 µs), and about 50× the maximum observed thread CPU time (10.27 vs 0.20 ms), with 3.0% lower arena throughput than immediate (2,662 vs 2,744 games/hour). The trial measured those costs in an arena with MLX checkpoint inference.
 
 **What would change this recommendation:** A native Rust implementation (eliminating Python JSON round-trips and full environment clones) that narrows refusals to low-tempo sinks (such as Clue and mana-sink activations rather than curve creatures) *and* demonstrates a positive lower bound over the shipped production heuristic across multiple independent training seeds and stronger checkpoints.
 
@@ -129,7 +128,7 @@ Both the pre-registered decision rule and a direct cost-benefit reading reach th
 - **Coverage and integrity:** All 480 scheduled matches finished (160 deals × 3 arms × 4 crossed legs = 1,920 games). Native arena receipts and Etude rows matched on checkpoint sampling seed, score, and canonical replay digest for all 1,920 games. Zero failed, missing, truncated, or replay-mismatched games; zero dropped actions; finite legal logits checked on all 200,769 checkpoint decisions; 239,498 heuristic decisions recorded (75,304 immediate, 81,967 plain hold, 82,227 reservation).
 - **Opponent checkpoint:** `tla_trophies_colab_500k_v2/w160l8@40902/out/policies/00002000-raw.safetensors` (`sha256`: `26ff27b76cffd9a1076d5224b81886560262ee48a575c9cde5b9026520951f37`, 27,688,498 bytes).
 - **Playable TLA corpus:** `experiments/data/mtg409/pools-v2/corpus.json` (`sha256`: `fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb`).
-- **Experiment module:** `experiments/removal_reservation.py` (`sha256`: `514fd0ce0d853b50315405ef53db726e5682f05a2d6869a1dd8aeeb08cf005ba`).
+- **Experiment module:** `experiments/removal_reservation.py` (file `sha256`: `f7e11d33fabb14feaea90def282b648580941e964c85247075084489dce85a5b`, Etude environment files identity: `514fd0ce0d853b50315405ef53db726e5682f05a2d6869a1dd8aeeb08cf005ba`).
 - **Frozen `managym` selector build:** commit `fa10a14087731f95c33461eb52d008405a8385ff` (retained Apple silicon binary `sha256`: `1290110cdb6c2797ff17614660df9090e5f057c92d97ceba984dc182fab53164`; MTG-672 reference in [PR 717](https://github.com/loopflowstudio/manabot/pull/717)).
 - **Published evidence archive:** `experiments/data/mtg674/confirmation.tar.gz` (`sha256`: `18bf42d61c46ae2aa3dfd636b8411693036f8bd74de722ac09f4d9978387b94d`, 618,122,122 bytes), containing both the Etude store (`confirmation/`) and native arena receipts (`evidence/`).
 
@@ -149,9 +148,12 @@ mkdir -p .runs/mtg674
 tar -xzf experiments/data/mtg674/confirmation.tar.gz -C .runs/mtg674
 ```
 
-Reproduce the confirmation run from the frozen engine revision on an Apple silicon Mac:
+The Etude `games` table gives each leg's compressed replay blob digest and canonical replay digest. The `tactics` table links the spend, observed payment taps, and any later restored offer by deal, leg and action boundary. The native receipts under `evidence/arena/` carry the same canonical digest.
+
+On an Apple silicon Mac, switch a fresh checkout to the confirmation's Python source before building the older engine. Use an empty run directory for a new trial.
 
 ```sh
+git switch --detach d3c5d576fe9c3dfe38b275e655161457a372f6a8
 uv sync --locked --python 3.13 --extra play --extra artifacts --extra reports --extra evaluation --extra mlx
 frozen=$(mktemp -d)
 git archive fa10a14087731f95c33461eb52d008405a8385ff | tar -x -C "$frozen"
@@ -160,10 +162,14 @@ uv run --no-sync maturin build --release --locked --features python \
 unzip -jo "$frozen"/wheels/*.whl 'managym/_managym*.so' -d managym
 
 doppler run -p manabot -c prd -- uv run --no-sync python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
-export ETUDE_TRACK_DIR="$PWD/.runs/mtg674/confirmation"
-export ETUDE_OUTPUT_DIR="$PWD/.runs/mtg674/evidence"
+export ETUDE_TRACK_DIR="$PWD/.runs/mtg674-reproduction/confirmation"
+export ETUDE_OUTPUT_DIR="$PWD/.runs/mtg674-reproduction/evidence"
 mkdir -p "$ETUDE_OUTPUT_DIR" "$ETUDE_TRACK_DIR"
 doppler run -p manabot -c prd -- uv run --no-sync etude eval experiments/removal_reservation.py
 ```
 
-Recompute the whole-deal paired bootstrap intervals directly from the restored store with `paired_outcomes(Path(os.environ["ETUDE_TRACK_DIR"]))` in `experiments/removal_reservation.py`.
+With the same pinned source and engine, recompute the whole-deal paired bootstrap intervals from the restored store.
+
+```sh
+uv run --no-sync python -c 'from pathlib import Path; from experiments.removal_reservation import paired_outcomes; print(paired_outcomes(Path(".runs/mtg674/confirmation")))'
+```
