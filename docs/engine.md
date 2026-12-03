@@ -1409,8 +1409,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     (`X`, `TargetShare`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
     `LifeLostThisWay`, `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`,
     `ColorsSpentToCast`, `SpellsCastBeforeTriggering(predicate)`) remain flat
-    variants. Morbid compares `CreaturesDiedThisTurn` summed over `EachPlayer`
-    with 1.
+    variants. Morbid checks whether `TurnCount::CreaturesDied` summed over
+    `EachPlayer` this turn is at least 1.
   - **Arithmetic and clamping.** `EffectValue::Arithmetic { op, left, right }`
     (`ArithmeticOp::{Add, Sub, Mul, DivDown, DivUp, Min, Max}`) builds through
     `.plus`, `.minus`, `.times`, `.negated()`, `.div_down`, `.div_up`,

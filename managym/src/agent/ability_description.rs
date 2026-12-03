@@ -2887,7 +2887,7 @@ mod tests {
             ),
             (
                 Condition::compare(drawn, CompareOp::Gt, 1),
-                "the number of cards you drew this turn is greater than 1",
+                "you drew 2 or more cards this turn",
             ),
         ];
         for (condition, text) in cases {

@@ -413,43 +413,22 @@ All implementation passes are done; details are in git.
 **Next: ship-review.** CI runs what remains: the full debug Rust suite and
 Engine Budget timing on one runner.
 
-### Pass 14 performance gate (2026-12-02)
+## Publication sync
 
-**Route `optimize`.** Both curated workloads exceeded the 2% retired-instruction threshold with matching behavior. Scope `engine-measure` to the branch's added work in default `bench_steps` and `bench_search`. The 12 FRA stress shapes showed no consistent superlinear growth at the measured sizes. Pre-existing global hotspots belong to `engine-performance`.
+MTG-543 advanced to `6110ce2ed`. The combined evaluator uses its existing
+serialized `TurnHistory` for committed turn counts and reads the exact Station
+contribution from the payment receipt. It also keeps the linked entry choice
+scope, which is empty outside the battlefield for Lost Order of Jarkeld.
+MTG-543's Pass 14 measurements remain at `6110ce2ed:scratch/plan.md`.
 
-Measured candidate `d2af7dfac` against `c3205c05c`, its merge base with `origin/main`, on the same Apple M4 Max with rustc 1.98.1. Both locked release builds used default features and arguments. Each binary ran separately under `/usr/bin/time -l`. The four measured binaries and raw receipts are in `/private/tmp/mtg543-gate.1IME4A/` on this host.
-
-| Curated workload | Base instructions | Candidate instructions | Change |
-| --- | ---: | ---: | ---: |
-| `bench_steps` | 35,780,941,218 | 36,889,411,360 | +3.10% |
-| `bench_search` | 615,831,165,364 | 638,190,343,325 | +3.63% |
-
-Both step runs completed 117,146 steps in 512 uncapped games with digest `14376018159429316568`. Both search runs matched the legal-action counts at each of 40 decisions per seed, with zero cap hits and the following identical score receipts.
-
-| Seed | Simulations | Digest | Full BLAKE3 score digest |
-| ---: | ---: | --- | --- |
-| 1 | 8,640 | `10922039126271956452` | `e4955bc8b7e09297bcc86f3a6f9f391cfd81fe7333f1e1d431b4110d4c88fe8a` |
-| 2 | 7,360 | `8584956419611041454` | `ae1e20eb60e423777d2105a57cc675bf4449fb3c791e428a69d4a62b38c8e087` |
-| 3 | 6,784 | `2451713630975542384` | `70c447c18e3c0622f63a2b85a784b155b01e49eab6472a7e98e6d3478300cc64` |
-
-Candidate `bench_states` used `--features benchmark --layers actions,step,characteristics`. Each cell is millions of retired instructions in one process, including startup, fixture construction and digesting.
-
-| FRA shape | Size 4 | Size 8 | Size 16 |
-| --- | ---: | ---: | ---: |
-| `behold-hand-board` | 82.82 | 83.31 | 85.10 |
-| `extrapolate-sideboard` | 112.22 | 111.83 | 112.83 |
-| `hall-of-echoes` | 115.90 | 116.17 | 118.57 |
-| `karn-batch-entry` | 112.90 | 114.24 | 117.34 |
-| `karn-twobrid` | 82.08 | 82.43 | 83.23 |
-| `loot-variable-mana` | 78.57 | 79.12 | 79.71 |
-| `molten-mountains` | 109.89 | 110.72 | 111.70 |
-| `return-auras` | 111.35 | 113.09 | 116.62 |
-| `tam-proliferate` | 110.78 | 111.64 | 113.52 |
-| `thalia-omnipresence` | 78.86 | 79.30 | 80.43 |
-| `uldaros-graveyard` | 109.50 | 109.35 | 110.22 |
-| `warrior-equip-counters` | 108.62 | 109.42 | 110.87 |
-
-Across 195 checkpoint/layer rows, only Loot entered payment search, with maxima of five calls and three expanded states at every size. Karn's batch resolution examined 4, 8 and 16 trigger sources. The first size-four Behold process retired 113.87M instructions. The table uses its single repeat, which matched every work counter and the digest. Hall with only `step:resolve` selected measured 106.97M, 107.30M and 108.19M. The 36 full-shape receipts have SHA-256 `8c6223efc9eba11e5e37529f0a70bcbe4b1892e98f86b8e60285acd131060284` over newline-terminated `shape size digest` rows ordered by shape and numeric size.
+The focused Rust checks passed after rerunning the chosen-player and wording
+regressions. The debug Python wheel passed pinned-pilot and public API checks,
+nine focused Python tests and 19 Academy tests. The five Academy fixture files
+replayed their existing Commands to the same decision kinds. The new
+semantic-kernel receipt has the same 14 cases, 2,810 Commands and outcomes
+as MTG-543's current receipt. The wider
+text-observation run hit its five-minute timeout in a long-game
+decision-memory test. Engine Budget timing remains with CI.
 
 ## Deferred findings
 
