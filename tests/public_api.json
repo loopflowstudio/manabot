@@ -3508,6 +3508,9 @@
           "permanents_sacrificed": {
             "kind": "attribute"
           },
+          "plus_one_counters_put_on_creatures": {
+            "kind": "attribute"
+          },
           "proliferated": {
             "kind": "attribute"
           },

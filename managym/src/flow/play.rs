@@ -29,7 +29,10 @@ use crate::{
         },
         knowledge::Announcement,
         modes::ModeSelection,
-        payment::{bargain_cost, AnnouncedSpell, CostComponent, Help, Operation, Payment},
+        payment::{
+            bargain_cost, creature_counters_cost, AnnouncedSpell, CostComponent, Help, Operation,
+            Payment,
+        },
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         statics::{Asker, CastProhibition},
         turn::{PhaseKind, StepKind},
@@ -1131,9 +1134,9 @@ impl Game {
             })
             .sum();
         if cast.route == Some(PlayRoute::PrintedGraveyard)
-            && card
-                .graveyard_counter_cast()
-                .is_some_and(|count| self.removable_counters(player) < u32::from(count))
+            && card.graveyard_counter_cast().is_some_and(|count| {
+                !self.nonmana_parts_payable(player, object, [creature_counters_cost(count)], None)
+            })
         {
             return None;
         }
@@ -1170,7 +1173,13 @@ impl Game {
         if let Some(additional) = sacrifice {
             let candidates =
                 self.sacrifice_candidates(player, &additional.predicate, Asker::Source(object));
-            return self.can_pay_mana_with_sacrifices(player, cost, candidates, additional.count, life);
+            return self.can_pay_mana_with_sacrifices(
+                player,
+                cost,
+                candidates,
+                additional.count,
+                life,
+            );
         }
         if cast.kicked && card.bargain() {
             return self

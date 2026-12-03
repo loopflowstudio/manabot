@@ -73,7 +73,7 @@ fn an_offer_you_cant_refuse() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::CounterSpell {
+                Effect::Counter {
                     what: ObjectSelector::Target(TargetSpec::SpellMatching {
                         predicate: CardPredicate::noncreature(),
                     }),

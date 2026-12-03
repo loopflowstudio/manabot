@@ -4,6 +4,9 @@
 //! JSON lines retain deterministic work beside the median of three timings.
 //! `--allocations` instead counts one operation per row, without timing it;
 //! setup and forks remain outside the counted region.
+#[path = "bench_states/vow.rs"]
+mod vow;
+
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
@@ -30,6 +33,12 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, hint::black_box, sync::Mutex, time::Instant};
 
 const STATES: &[(&str, &str)] = &[
+    ("exploit-watchers", "Rot-Tide Gargantua exploits among N Zombies beside Skull Skaab, two Headless Riders and Necroduality"),
+    ("training-attack", "Torens, Savior, Cloaked Cadet, a 5/5 and N training Soldiers attack together"),
+    ("initiate-payment", "Hopeful Initiate removes two counters from among N creatures"),
+    ("crawler-exile", "Patchwork Crawler has the activated abilities of N linked creature cards, distinct through N=16"),
+    ("necroduality-copies", "Two Necrodualities copy each of N Wretched Throngs beside Archghoul and Headless Rider"),
+    ("pummeler-blockers", "N Gray Ogres under two Gratuitous Violences block a six-counter Magma Pummeler"),
     ("blood-payment", "Restless Bloodseeker, N Blood, N cards in hand and one graveyard Falkenrath Forebear; reserve two Blood"),
     ("forebear-graveyard", "Same Blood payment with N graveyard Falkenrath Forebears"),
     ("blood-listeners", "Sacrifice a Blood among N Gluttonous Guests beside Blood Hypnotist, Sanguine Statuette, Welcoming Vampire and Voldaren Bloodcaster"),
@@ -240,6 +249,12 @@ struct Recipe {
 fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
+        "exploit-watchers"
+        | "training-attack"
+        | "initiate-payment"
+        | "crawler-exile"
+        | "necroduality-copies"
+        | "pummeler-blockers" => vow::seats(name, size, &mut seats),
         "blood-payment" | "forebear-graveyard" => {
             seats[0].add("Restless Bloodseeker", 1);
             seats[0].add("Swamp", 1);
@@ -1451,6 +1466,7 @@ fn build(recipe: &Recipe) -> Env {
     if recipe.state.starts_with("kuruk-waterbend") {
         benchmark_payments::prepare_kuruk(env.fixture_game_mut());
     }
+    vow::prepare(recipe, &mut env);
     env.scenario_refresh().unwrap();
     env
 }
@@ -1720,6 +1736,15 @@ fn before_resolution(mut env: Env, after_first: bool) -> Env {
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let mut result = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
+        "exploit-watchers"
+        | "training-attack"
+        | "initiate-payment"
+        | "crawler-exile"
+        | "necroduality-copies"
+        | "pummeler-blockers" => {
+            result.extend(vow::checkpoints(recipe, root));
+            return result;
+        }
         "karn-twobrid" => {
             let hybrid = follow(root, &[("cast", 0)]);
             assert_eq!(hybrid.action_space_kind(), Some(ActionSpaceKind::Modal));
@@ -2436,7 +2461,11 @@ fn run(
 ) {
     let actor = root.current_agent_index().unwrap();
     let obs = root.observation_for_player(actor).unwrap();
-    let config = config(&obs);
+    let mut config = config(&obs);
+    if recipe.state == "necroduality-copies" {
+        // The vector step can put the last copy or the land in hand onto the board.
+        config.layout.limits.permanents_per_player += 1;
+    }
     let arrays = configured_arrays(&config.layout).unwrap();
     for &layer in LAYERS {
         if !layers.is_empty()

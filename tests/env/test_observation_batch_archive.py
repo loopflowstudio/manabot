@@ -4,7 +4,6 @@ import hashlib
 import json
 import pickle
 import struct
-from typing import Literal
 
 import numpy as np
 import pytest
@@ -46,7 +45,7 @@ def test_archive_roundtrip_preserves_live_rows_and_layout(
     batch: managym.ObservationBatch,
 ) -> None:
     fields = batch.layout.csr_fields["player_turn_state"]
-    assert fields[-1][:2] == ("proliferated", "uint8")
+    assert fields[-1][:2] == ("plus_one_counters_put_on_creatures", "int32")
     dtype = np.dtype([(name, kind) for name, kind, _ in fields])
     values = batch.tables()["player_turn_state"][2]
     rows = np.frombuffer(values, dtype).reshape(-1, 2)
@@ -99,75 +98,85 @@ def test_format_one_archive_without_new_limits() -> None:
     assert loaded.tables() == batch.tables()
 
 
+# Each writer stored a prefix of today's packed row. Keep the suffixes in
+# wire order so the fixture also detects a reordered or renamed column.
+TURN_BEFORE_COUNTERS = ("plus_one_counters_put_on_creatures",)
+TURN_BEFORE_PROLIFERATE = ("proliferated", *TURN_BEFORE_COUNTERS)
+TURN_BEFORE_LAST_TURN_FIELDS = (
+    "spells_cast_last_turn",
+    "exhaust_abilities_activated",
+    "was_active_last_turn",
+    *TURN_BEFORE_PROLIFERATE,
+)
+DAY_NIGHT = {
+    "agent_player": ("is_day", "is_night"),
+    "opponent_player": ("is_day", "is_night"),
+}
+FRA_TABLE_SUFFIXES = {
+    **DAY_NIGHT,
+    "name_candidates": ("artifact_only",),
+    "agent_permanents": ("double_faced_orientation",),
+    "opponent_permanents": ("double_faced_orientation",),
+}
+
+
 @pytest.mark.parametrize(
-    ("schema", "history"),
+    ("schema", "added_fields"),
     [
-        (
+        pytest.param(
             "f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7",
-            "pre-fra",
+            {
+                **FRA_TABLE_SUFFIXES,
+                "player_turn_state": (
+                    "cards_discarded",
+                    "cards_from_library_to_graveyard",
+                    "scried",
+                    "surveilled",
+                    "noncombat_damage_taken",
+                    "noncombat_damage_taken_last_turn",
+                    "searched_library",
+                    *TURN_BEFORE_LAST_TURN_FIELDS,
+                ),
+                "agent_permanents": ("dealt_combat_damage", "double_faced_orientation"),
+                "opponent_permanents": (
+                    "dealt_combat_damage",
+                    "double_faced_orientation",
+                ),
+            },
+            id="pre-fra",
         ),
-        (
+        pytest.param(
             "3861acf3b93fba8c636de929181cb0274297711e532fe0fc002419846e0eae28",
-            "fra",
+            {**FRA_TABLE_SUFFIXES, "player_turn_state": TURN_BEFORE_LAST_TURN_FIELDS},
+            id="fra",
         ),
-        (
+        pytest.param(
             "af9b62781fe2a9588ed776bc070ed2c2225bb8d46c62b4e8fc369024e6b3ed60",
-            "pre-vow-and-proliferate",
+            {**DAY_NIGHT, "player_turn_state": TURN_BEFORE_PROLIFERATE},
+            id="pre-vow-and-proliferate",
         ),
-        (
+        pytest.param(
             "df9ded6e1356188c0b90f4cbde667b44f9cb1854accdccc5664796f5668364df",
-            "pre-proliferate",
+            {"player_turn_state": TURN_BEFORE_PROLIFERATE},
+            id="pre-proliferate",
         ),
-        (
+        pytest.param(
             "90bfdfa6122573b6cbaef97a382586207f4a3242170ff9c0fd46e03a3fae6e13",
-            "pre-vow",
+            {**DAY_NIGHT, "player_turn_state": TURN_BEFORE_COUNTERS},
+            id="pre-vow",
+        ),
+        pytest.param(
+            "e126e507e9dc554e4f121a8563c6fb0394a29e7b03b979fe135a2bfb6a15bf73",
+            {"player_turn_state": TURN_BEFORE_COUNTERS},
+            id="pre-counters",
         ),
     ],
-    ids=["pre-fra", "fra", "pre-vow-and-proliferate", "pre-proliferate", "pre-vow"],
 )
 def test_archive_reads_historical_v11_rows(
     batch: managym.ObservationBatch,
     schema: str,
-    history: Literal[
-        "pre-fra", "fra", "pre-vow-and-proliferate", "pre-proliferate", "pre-vow"
-    ],
+    added_fields: dict[str, tuple[str, ...]],
 ) -> None:
-    turn_suffix: tuple[str, ...] = ("proliferated",)
-    added_fields: dict[str, tuple[str, ...]] = {}
-    if history != "pre-proliferate":
-        added_fields.update(
-            agent_player=("is_day", "is_night"),
-            opponent_player=("is_day", "is_night"),
-        )
-    if history in ("pre-fra", "fra"):
-        turn_suffix = (
-            "spells_cast_last_turn",
-            "exhaust_abilities_activated",
-            "was_active_last_turn",
-            *turn_suffix,
-        )
-        permanent_suffix: tuple[str, ...] = ("double_faced_orientation",)
-        if history == "pre-fra":
-            permanent_suffix = ("dealt_combat_damage", *permanent_suffix)
-        added_fields.update(
-            name_candidates=("artifact_only",),
-            agent_permanents=permanent_suffix,
-            opponent_permanents=permanent_suffix,
-        )
-    if history == "pre-fra":
-        turn_suffix = (
-            "cards_discarded",
-            "cards_from_library_to_graveyard",
-            "scried",
-            "surveilled",
-            "noncombat_damage_taken",
-            "noncombat_damage_taken_last_turn",
-            "searched_library",
-            *turn_suffix,
-        )
-    if history != "pre-vow":
-        added_fields["player_turn_state"] = turn_suffix
-
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
     # Use the historical shape identity independently of the current encoder.
     header["schema"] = schema

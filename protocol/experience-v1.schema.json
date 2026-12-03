@@ -2350,6 +2350,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "plus_one_counters_put_on_creatures": {
+          "description": "+1/+1 counters this player put on creatures (CR 122.6), including\nthose a creature entered the battlefield with.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "proliferated": {
           "type": "boolean"
         },

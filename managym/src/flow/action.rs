@@ -317,10 +317,6 @@ impl Game {
                     CostComponent::ExileFromHand | CostComponent::Exile { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
-                    CostComponent::Remove { kind, count, .. } => Some(format!(
-                        "Remove {count} {} from {name}",
-                        counter_description(*kind)
-                    )),
                     CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
                     CostComponent::Behold(_) => Some(self.behold_label(*object_id)),
                     CostComponent::AnyOf(_) => None,
@@ -352,9 +348,15 @@ impl Game {
                     {
                         Some(format!("Exile {name} to pay {{1}} (delve)"))
                     }
-                    CostComponent::RemoveCounters { .. } => {
+                    CostComponent::RemoveCounters { kind: None, .. } => {
                         Some(format!("Remove a counter from {name}"))
                     }
+                    CostComponent::RemoveCounters {
+                        kind: Some(kind), ..
+                    } => Some(format!(
+                        "Remove a {} counter from {name}",
+                        counter_description(*kind)
+                    )),
                     CostComponent::Discard
                     | CostComponent::DiscardMatching(_)
                     | CostComponent::Mana { .. }
@@ -374,8 +376,10 @@ impl Game {
                 {
                     match progress.current() {
                         Some(CostComponent::Sacrifice(..)) => Some(format!("Sacrifice {name}")),
-                        Some(CostComponent::Remove { kind, count, .. }) => Some(format!(
-                            "Remove {count} {} from {name}",
+                        Some(CostComponent::RemoveCounters {
+                            kind: Some(kind), ..
+                        }) => Some(format!(
+                            "Remove a {} counter from {name}",
                             counter_description(*kind)
                         )),
                         Some(CostComponent::Exile { .. }) => Some(format!("Exile {name} to pay")),
@@ -696,6 +700,7 @@ impl Game {
                     count: EffectValue::Fixed(1),
                     tapped,
                     tapped_and_attacking,
+                    base_pt: None,
                 }] => Some(token_creation_description(
                     "a",
                     false,
@@ -731,12 +736,15 @@ impl Game {
                     _,
                     _,
                     CostComponent::RemoveCounters {
+                        kind,
                         choosing_from: Some(object),
                         ..
                     },
                 )) = self.paying()
                 {
-                    let kind = self.removable_kind(*object, mode)?;
+                    let kind = self
+                        .removable_kinds(*object, *kind)
+                        .find(|kind| *kind as usize == mode)?;
                     return Some(format!(
                         "Remove a {} counter from {}",
                         counter_description(kind),
@@ -1447,7 +1455,10 @@ impl Game {
                 Vec::new(),
             ),
             component @ (CostComponent::Exile { .. }
-            | CostComponent::Remove { .. }
+            | CostComponent::RemoveCounters {
+                choosing_from: None,
+                ..
+            }
             | CostComponent::Behold(_)
             | CostComponent::Reveal(_)) => (
                 ActionSpaceKind::LookAndSelect,
@@ -1506,23 +1517,15 @@ impl Game {
                     (ActionSpaceKind::PayOrNot, actions, Vec::new())
                 }
             }
-            CostComponent::RemoveCounters {
-                choosing_from: None,
-                ..
-            } => (
-                ActionSpaceKind::LookAndSelect,
-                select(self.counter_removal_candidates(player)),
-                Vec::new(),
-            ),
             // Each mode is a kind of counter on the creature chosen
             // (its `CounterKind` index), so the creature is the focus.
             CostComponent::RemoveCounters {
+                kind,
                 choosing_from: Some(object),
                 ..
             } => (
                 ActionSpaceKind::Modal,
-                self.removable_kinds(*object)
-                    .into_iter()
+                self.removable_kinds(*object, *kind)
                     .map(|kind| Action::ChooseMode {
                         player,
                         mode: kind as usize,
@@ -2278,12 +2281,14 @@ mod identity_tests {
                         count: EffectValue::Fixed(1),
                         tapped_and_attacking: false,
                         tapped: true,
+                        base_pt: None,
                     }],
                     vec![Effect::CreateToken {
                         token: "token.goblin_1_1_r".into(),
                         count: EffectValue::Fixed(1),
                         tapped_and_attacking: true,
                         tapped: false,
+                        base_pt: None,
                     }],
                     vec![Effect::create_tokens("token.food", 1)],
                 ],

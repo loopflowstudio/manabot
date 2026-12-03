@@ -1375,6 +1375,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "scried": "scried",
         "surveilled": "surveilled",
         "proliferated": "proliferated",
+        "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "searched_library": "searched their library",
         "noncombat_damage_taken": "took N noncombat damage",
         "bent": "bent",

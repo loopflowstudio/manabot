@@ -7,6 +7,7 @@ afr.power_word_kill	afr
 afr.vampire_spawn	afr
 akh.anointed_procession	akh akr
 akh.dispossess	akh akr
+akh.doomed_dissenter	akh akr bbd dbl j22 m19 vow
 akh.enigma_drake	akh akr m19
 akh.regal_caracal	akh j22
 akh.vizier_of_the_menagerie	akh akr
@@ -975,8 +976,12 @@ usg.telepathy	10e 7ed 8ed 9ed m10 usg
 vis.emerald_charm	dmr vis
 vis.man_o_war	a25 dmr ema j21 mh1 vis vma
 vis.prosperity	6ed tla vis
+vow.aim_for_the_head	dbl vow
 vow.alluring_suitor	dbl vow
+vow.angelic_quartermaster	dbl vow
 vow.anje_maid_of_dishonor	dbl vow
+vow.apprentice_sharpshooter	dbl vow
+vow.archghoul_of_thraben	dbl inr vow
 vow.ascendant_packleader	dbl vow
 vow.avabruck_caretaker	dbl vow
 vow.ballista_watcher	dbl vow
@@ -990,23 +995,40 @@ vow.bloodsworn_squire	dbl vow
 vow.bloodtithe_harvester	dbl inr vow
 vow.bloodvial_purveyor	dbl vow
 vow.bloody_betrayal	dbl vow
+vow.catapult_fodder	dbl vow
 vow.ceremonial_knife	dbl vow
 vow.child_of_the_pack	dbl vow
+vow.chill_of_the_grave	dbl vow
 vow.circle_of_confinement	dbl vow
+vow.cloaked_cadet	dbl vow
+vow.cobbled_lancer	dbl inr vow
 vow.concealing_curtains	dbl vow
 vow.desperate_farmer	dbl inr vow
+vow.diregraf_scavenger	dbl vow
+vow.diver_skaab	dbl vow
 vow.dominating_vampire	dbl vow
+vow.dormant_grove	dbl vow
+vow.dying_to_serve	dbl vow
 vow.edgar_charmed_groom	dbl vow
 vow.falkenrath_celebrants	dbl vow
 vow.falkenrath_forebear	dbl vow
 vow.fearful_villager	dbl vow
+vow.fell_stinger	dbl vow
 vow.flourishing_hunter	dbl j22 vow
+vow.geralf_visionary_stitcher	dbl vow
 vow.gift_of_fangs	dbl vow
 vow.gluttonous_guest	dbl inr vow
+vow.graf_reaver	dbl vow
 vow.grisly_ritual	dbl vow
+vow.gryff_rider	dbl vow
+vow.gryffwing_cavalry	dbl vow
 vow.halana_and_alena_partners	dbl vow
+vow.hamlet_vanguard	dbl vow
+vow.headless_rider	dbl vow
 vow.henrika_domnathi	dbl vow
+vow.hiveheart_shaman	dbl vow
 vow.hookhand_mariner	dbl vow
+vow.hopeful_initiate	dbl inr vow
 vow.howling_moon	dbl vow
 vow.howlpack_piper	dbl vow
 vow.hungry_ridgewolf	dbl inr vow
@@ -1016,30 +1038,54 @@ vow.innocent_traveler	dbl vow
 vow.into_the_night	dbl vow
 vow.kessig_wolfrider	dbl vow
 vow.lacerate_flesh	dbl vow
+vow.laid_to_rest	dbl vow
 vow.lambholt_raconteur	dbl vow
 vow.lightning_wolf	dbl vow
+vow.magma_pummeler	dbl vow
 vow.markov_purifier	dbl vow
 vow.markov_retribution	dbl vow
 vow.markov_waltzer	dbl inr vow
+vow.mindleech_ghoul	dbl vow
+vow.moldgraf_millipede	dbl inr j22 vow
+vow.necroduality	dbl inr vow
 vow.oakshade_stalker	dbl vow
 vow.odric_blood_cursed	dbl vow
 vow.old_rutstein	dbl vow
 vow.olivia_crimson_bride	dbl vow
 vow.olivias_attendants	dbl vow
+vow.ollenbock_escort	dbl vow
+vow.overcharged_amalgam	dbl inr vow
 vow.packsong_pup	dbl j22 vow
 vow.panicked_bystander	dbl vow
+vow.parish_blade_trainee	dbl vow
+vow.patchwork_crawler	dbl vow
 vow.pointed_discussion	dbl vow
 vow.ragged_recluse	dbl vow
+vow.repository_skaab	dbl vow
 vow.restless_bloodseeker	dbl inr vow
+vow.rot_tide_gargantua	dbl vow
 vow.runebound_wolf	dbl inr vow
 vow.runo_stromkirk	dbl vow
+vow.rural_recruit	dbl vow
 vow.sanguine_statuette	dbl vow
+vow.savior_of_ollenbock	dbl vow
+vow.sawblade_slinger	dbl vow
+vow.selhoff_entomber	dbl vow
+vow.sigardas_summons	dbl vow
+vow.sigardian_paladin	dbl vow
 vow.skulking_killer	dbl vow
+vow.skull_skaab	dbl vow
+vow.skywarp_skaab	dbl vow
 vow.snarling_wolf	dbl mid vow
 vow.sporeback_wolf	dbl j22 vow
+vow.stitched_assistant	dbl vow
 vow.syphon_essence	dbl vow
+vow.torens_fist_of_the_angels	dbl inr vow
 vow.ulvenwald_oddity	dbl vow
+vow.undead_butler	dbl vow
 vow.undying_malice	dbl vow
+vow.unhallowed_phalanx	dbl vow
+vow.unholy_officiant	dbl vow
 vow.vampire_slayer	dbl vow
 vow.vampires_kiss	dbl vow
 vow.vampires_vengeance	dbl vow
@@ -1051,9 +1097,11 @@ vow.voltaic_visionary	dbl vow
 vow.weary_prisoner	dbl vow
 vow.weaver_of_blossoms	dbl vow
 vow.wedding_invitation	dbl vow
+vow.wedding_security	dbl vow
 vow.welcoming_vampire	dbl vow
 vow.wolf_strike	dbl vow
 vow.wolfkin_outcast	dbl vow
+vow.wretched_throng	dbl inr vow
 war.bolt_bend	war
 war.finale_of_revelation	war
 war.liliana_dreadhorde_general	fdn rvr war

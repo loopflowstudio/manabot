@@ -475,11 +475,14 @@ impl<'game> Projection<'game> {
         // RemoveCounters can carry the chosen object. A public join retains
         // the choice without putting an object ID into the token stream.
         if let CostComponent::RemoveCounters {
+            from,
+            kind,
             remaining,
             choosing_from,
         } = component
         {
             self.ask_term = Some(AskTerm::Counters);
+            self.ask_text = program(&(from, kind))?;
             self.remaining = Some(i32::from(*remaining));
             if let Some(&target) = choosing_from.as_ref().and_then(|id| self.cards.get(id)) {
                 self.context.push((answer(AnswerLabel::Selected), target));
@@ -493,12 +496,14 @@ impl<'game> Projection<'game> {
                 let text = match component {
                     CostComponent::AnyOf(costs) => program(&costs[*mode])?,
                     CostComponent::RemoveCounters {
+                        kind,
                         choosing_from: Some(id),
                         ..
                     } => {
                         let candidate = view
                             .game
-                            .removable_kind(*id, *mode)
+                            .removable_kinds(*id, *kind)
+                            .find(|kind| *kind as usize == *mode)
                             .ok_or_else(|| unsupported(action))?;
                         program(&candidate)?
                     }
@@ -522,7 +527,7 @@ impl<'game> Projection<'game> {
         if let Some(
             component @ (CostComponent::AnyOf(_)
             | CostComponent::Exile { .. }
-            | CostComponent::Remove { .. }
+            | CostComponent::RemoveCounters { .. }
             | CostComponent::Behold(_)
             | CostComponent::Sacrifice(..)),
         ) = payment.current()
@@ -1860,7 +1865,6 @@ impl<'game> Projection<'game> {
                     } => (power, toward, selected),
                     component @ (CostComponent::AnyOf(_)
                     | CostComponent::Exile { .. }
-                    | CostComponent::Remove { .. }
                     | CostComponent::Reveal(_)
                     | CostComponent::ExileFromHand
                     | CostComponent::Forage { .. }

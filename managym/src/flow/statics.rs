@@ -15,8 +15,8 @@ use crate::{
     },
     state::{
         ability::{
-            AbilityOrigin, Aggregate, Condition, EffectValue, EffectiveTrigger, HistoryTurn, LinkedAbilitySource, ObjectProperty,
-            ObjectSelector, PaymentCost, PropertyValue, Scope,
+            AbilityOrigin, Aggregate, Condition, EffectValue, EffectiveTrigger, HistoryTurn,
+            LinkedAbilitySource, ObjectProperty, ObjectSelector, PaymentCost, PropertyValue, Scope,
         },
         card::{
             ActivatedAbilityDefinition, CardTypes, CombatRule, Keyword, Keywords,
@@ -3236,7 +3236,10 @@ mod cache_tests {
             .unwrap();
         let attacker_obj = game.permanent_object(attacker).unwrap();
         let walker_obj = game.permanent_object(walker).unwrap();
-        assert!(game.commit_counter_change(walker_obj, CounterKind::Loyalty, 4, None));
+        assert!(game
+            .state
+            .change_counters(walker, CounterKind::Loyalty, 4)
+            .is_some());
         let starting_loyalty = 4;
 
         // Damaging a player records life_lost in turn history without evicting
@@ -3306,11 +3309,17 @@ mod cache_tests {
         assert!(Arc::ptr_eq(&board, &game.layer_board()));
 
         // +1/+1, -1/-1, and keyword counters always evict characteristics.
-        assert!(game.commit_counter_change(attacker_obj, CounterKind::PlusOnePlusOne, 1, None));
+        assert!(game
+            .state
+            .change_counters(attacker, CounterKind::PlusOnePlusOne, 1)
+            .is_some());
         assert!(!Arc::ptr_eq(&board, &game.layer_board()));
         assert_eq!(game.characteristics(attacker).pt(), (3, 3));
         let board = game.layer_board();
-        assert!(game.commit_counter_change(attacker_obj, CounterKind::Trample, 1, None));
+        assert!(game
+            .state
+            .change_counters(attacker, CounterKind::Trample, 1)
+            .is_some());
         assert!(!Arc::ptr_eq(&board, &game.layer_board()));
         assert!(game
             .characteristics(attacker)
@@ -3331,7 +3340,10 @@ mod cache_tests {
             2,
         );
         assert_eq!(quest_branch.characteristics(attacker).pt(), (3, 3));
-        assert!(quest_branch.commit_counter_change(attacker_obj, CounterKind::Quest, 1, None));
+        assert!(quest_branch
+            .state
+            .change_counters(attacker, CounterKind::Quest, 1)
+            .is_some());
         assert_eq!(quest_branch.characteristics(attacker).pt(), (5, 5));
 
         let mut loyalty_branch = game.clone();
@@ -3350,7 +3362,10 @@ mod cache_tests {
             1,
         );
         assert_eq!(loyalty_branch.characteristics(attacker).pt(), (4, 4));
-        assert!(loyalty_branch.commit_counter_change(walker_obj, CounterKind::Loyalty, -1, None));
+        assert!(loyalty_branch
+            .state
+            .change_counters(walker, CounterKind::Loyalty, -1)
+            .is_some());
         assert_eq!(loyalty_branch.characteristics(attacker).pt(), (3, 3));
     }
 

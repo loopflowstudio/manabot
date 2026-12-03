@@ -49,6 +49,52 @@ def source_permanent(scene: _Scene) -> int:
     return source
 
 
+def test_greatwurm_projects_counter_removal_objects_and_kinds() -> None:
+    wurm, ogre, giant = "Quilled Greatwurm", "Gray Ogre", "Hill Giant"
+    env = priority_root((), (wurm, ogre, giant) + ("Forest",) * 6)
+    position = env.decision_observation()
+    ids = {
+        permanent.characteristics.name: permanent.id
+        for permanent in position.agent_permanents
+    }
+    env.edit_game_state(
+        [
+            managym.GameStateEdit.move_permanent(ids[wurm]),
+            managym.GameStateEdit.set_counters(ids[ogre], "plus_one_plus_one", 4),
+            managym.GameStateEdit.set_counters(ids[ogre], "stun", 1),
+            managym.GameStateEdit.set_counters(ids[giant], "plus_one_plus_one", 1),
+        ]
+    )
+    names = definition_names(env)
+    choose(env, wurm)
+    objects = observe(env)
+    assert objects.ask.remaining == 6
+    assert {printing(names, objects, edge.target) for edge in offer_edges(objects)} == {
+        ogre,
+        giant,
+    }
+
+    choose(env, ogre)
+    kinds = observe(env)
+    assert kinds.ask.remaining == 6
+    (selected,) = [edge for edge in kinds.edges if answer(edge, "selected")]
+    assert printing(names, kinds, selected.target) == ogre
+    assert {tuple(edge.literal) for edge in offer_edges(kinds)} == {
+        (word("variant", "CounterKind::plus_one_plus_one"),),
+        (word("variant", "CounterKind::stun"),),
+    }
+
+    choose(env, "Remove a stun counter")
+    assert observe(env).ask.remaining == 5
+    for name in (ogre, ogre, ogre, ogre, giant):
+        choose(env, name)
+    resolve(env)
+    assert any(
+        card.characteristics.name == wurm
+        for card in env.decision_observation().agent_permanents
+    )
+
+
 @torch.no_grad()
 def test_burst_prices_both_casts_and_keeps_kicker_through_resolution(
     policy: ScenePolicy,

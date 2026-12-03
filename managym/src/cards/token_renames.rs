@@ -13,6 +13,15 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "Scene::PlayerFact::KnownLibrary", None),
     // Cleanup is already represented by the Scene Turn step.
     (Variant, "Rule::CleanupDiscard", None),
+    // Spells and abilities use the same countering verb. It inherits the
+    // counterspell vector because each learned row has one successor.
+    (Variant, "Effect::CounterAbility", None),
+    (Structure, "/Effect::CounterAbility", None),
+    (Variant, "Effect::CounterSpell", Some("Effect::Counter")),
+    (Structure, "/Effect::CounterSpell", Some("/Effect::Counter")),
+    // Counter removal costs use the existing RemoveCounters token.
+    (Variant, "CostComponent::Remove", None),
+    (Structure, "/CostComponent::Remove", None),
     // "Each player chooses" is one `EachPlayerChooses` walk over
     // `SelectCards`; the verb that follows reads `Selected`/`Unselected`.
     (Variant, "Effect::EachPlayerChoosesToExile", None),

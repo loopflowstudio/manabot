@@ -129,6 +129,7 @@ fn cityscape_leveler() -> CardDefinition {
                         count: EffectValue::Fixed(1),
                         tapped_and_attacking: false,
                         tapped: true,
+                        base_pt: None,
                     }],
                 },
             ],

@@ -38,15 +38,16 @@ fn sublime_epiphany() -> CardDefinition {
     let clauses = [
         clause(
             TargetSpec::Spell,
-            Effect::CounterSpell {
+            Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::Spell),
                 exile: false,
             },
         ),
         clause(
             TargetSpec::Ability,
-            Effect::CounterAbility {
+            Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::Ability),
+                exile: false,
             },
         ),
         clause(

@@ -28,7 +28,7 @@ fn cancel() -> CardDefinition {
             name: "Cancel".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::CounterSpell {
+            spell_effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::Spell),
                 exile: false,
             }],

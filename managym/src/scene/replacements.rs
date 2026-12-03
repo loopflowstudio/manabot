@@ -20,6 +20,7 @@ use crate::{
     state::{
         ability::Effect,
         card::{EntryChoiceKind, GraveyardMover, Redirect, ReplacementEffect},
+        effect::Modification,
         game_object::{ObjectId, Target},
         mana::Color,
         permanent::EntryChoice,
@@ -51,11 +52,15 @@ fn token_program(source: &TokenSource) -> Result<Program, SceneReadError> {
     let pack = default_content_pack();
     let word = |d: crate::state::card::CardDefId| (TokenKind::DefinitionRef as u16, d.0 as i32);
     match source {
-        TokenSource::Registered(key) => {
+        TokenSource::Registered { key, base_pt } => {
             let definition = pack
                 .token_id(key)
                 .ok_or_else(|| SceneReadError::projection(format!("unknown token {key}")))?;
-            Ok(vec![word(definition)])
+            let mut text = vec![word(definition)];
+            if let Some((power, toughness)) = *base_pt {
+                text.extend(program(&Modification::base_pt(Some(power), Some(toughness)))?);
+            }
+            Ok(text)
         }
         TokenSource::Copy { values, exceptions } => {
             let mut text = vec![EventWord::TokenCopy.word()];

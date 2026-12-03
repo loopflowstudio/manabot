@@ -316,6 +316,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "sacrificed object",
     "sacrifices remaining",
     "sacrificing player",
+    "exploiter",
     "saved decision",
     "selected",
     "selected for discard",
@@ -1289,7 +1290,7 @@ impl<'a> Projection<'a> {
                         self.game
                             .tokens_enter_attacking(&batch.binding, *controller, entry);
                     match definition.as_ref() {
-                        TokenSource::Registered(key) => {
+                        TokenSource::Registered { key, .. } => {
                             let content = default_content_pack();
                             self.reference(
                                 "token definition",
@@ -1397,6 +1398,9 @@ impl<'a> Projection<'a> {
                 if let Some(source) = source {
                     self.object("linked source", *source);
                 }
+            }
+            EventBinding::Exploit { exploiter } => {
+                self.object("exploiter", *exploiter);
             }
             // These variants contain only rules values and player identities.
             binding => self.field("bind result", binding),
@@ -2863,6 +2867,7 @@ mod tests {
                     who: crate::state::ability::PlayerSelector::You,
                     what,
                     optional: false,
+                    exploit: false,
                 },
                 ChosenObjectAction::Other,
             ),

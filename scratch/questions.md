@@ -1131,3 +1131,13 @@ The full Rust debug suite and Engine Budget remain with CI.
 - Q2 (release of paired runs): took 2a — fused-CPU regression plus repaired
   ten-update L4 smoke (BF16 parity, timing, checkpoint replay) before the two
   u400 seeds. 2b (stop at failed smoke) passed over.
+
+## Sync with the VOW training and exploit batch
+
+The five Academy fixture inputs matched on both parents. Replayed main's
+Commands and recorded `scene-vow-training-exploit` evidence for the combined
+catalog, superseding the branch's `scene-state-triggers` receipts. The VOW
+cards use the shared modes type. Sublime Epiphany keeps its printed spell and
+ability bullets with the shared counter effect. Scene reads the engine's
+eligible counter kinds and carries the captured base power and toughness of
+pending token creations.

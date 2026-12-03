@@ -594,6 +594,8 @@ fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM
     row[turn_state::SCRIED] = flag(history.scried);
     row[turn_state::SURVEILLED] = flag(history.surveilled);
     row[turn_state::PROLIFERATED] = flag(history.proliferated);
+    row[turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES] =
+        Integer(i64::from(history.plus_one_counters_put_on_creatures));
     row[turn_state::SEARCHED_LIBRARY] = flag(history.searched_library);
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN] = Integer(i64::from(history.noncombat_damage_taken));
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN] =
