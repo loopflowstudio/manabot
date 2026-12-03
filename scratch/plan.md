@@ -64,7 +64,7 @@ cards.
   - Test helpers read "cast finished" from `turn.casts.this_turn`, not stack
     growth (`support::play::pay_rest`, several card tests).
 
-- **Slice 2 (M3) — built** (commit below): `Decision::ManaUpfront.paid`
+- **Slice 2 (M3) — done** in `d0e88b59d`: `Decision::ManaUpfront.paid`
   records the chosen taps; `pending_receipt` returns the innermost mana
   ability's receipt (its taps plus mana spent through
   `SpendCompletion::Upfront`) instead of falling through to the enclosing
@@ -210,18 +210,7 @@ cards.
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
 
-### Slice 2 — Active mana-frame decision context (F5) & unified graveyard-pick reservation (F6) (~35–45 min)
-- **Mechanism:** M3 + F6 part of M2.
-- **Work:**
-  1. Add `paid: PaymentReceipt` (and unified in-flight `selected: Vec<ObjectId>` where applicable) on `Decision::ManaUpfront` (`flow/decision.rs`), updating `pay_mana_tap_cost` / `apply_mana_cost_tap` to record chosen taps on `ManaUpfront`.
-  2. Update `decision_context.rs::decision_context_from_frames` and `payment.rs::pending_receipt` so an active mana obligation frame (`kind == 6`, `MANA_UPFRONT` / `MANA_SPEND` / `MANA_CHOICE`) supplies `view.source`, `view.mana_cost`, and `view.paid`, while keeping the enclosing spell (`kind == 4`) as its parent caller in `continuation` — for both viewers (preserving opponent privacy) and across native snapshot/restore.
-  3. Unify in-flight multi-pick graveyard/sacrifice selection representation (`selected: Vec<ObjectId>` on `CostComponent::Forage` / `Sacrifice` / `ExileFromGraveyard` + one `Game::reserved_graveyard_picks` helper) so `PaymentReceipt` holds only committed payments and `decision_context` projects in-flight picks from one place.
-  4. Add directed test `active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_across_snapshot` (`manual_payment.rs`) covering acting viewer, opponent viewer, enclosing spell caller, and snapshot/restore parity.
-- **Obsolete symbols deleted:** `reserved_graveyard_exiles` helper in `payment.rs` (once MTG-577 is synced) and fall-through of `pending_receipt()` from `ManaUpfront` to the enclosing spell's receipt.
-- **Changed surfaces:** Native (`decision_context.rs`, `agent/continuation.rs`, `flow/decision.rs`, `flow/payment.rs`, `flow/mana.rs`); verify `tests/semantic/test_text_observation.py` renders unchanged labels.
-- **Tests:**
-  - Card roots: `cargo test -p managym-cards --test a_c blb:: --test tdm`
-  - Engine/rules: `cargo test -p managym-engine --lib active_mana_upfront` and `cargo test -p managym-engine --lib flow::mana::tests::manual_payment`
+### Slice 2 — done (`d0e88b59d`); see Build progress. F6 (`selected` picks, `reserved_graveyard_picks`, delete `reserved_graveyard_exiles`) moves into Slice 3.
 
 ### Slice 3 — CR 601.2g mana window before CR 601.2h real-transition cost payment, shared by search & live play (~45–50 min)
 - **Mechanism:** M2 (riskiest core engine slice) + F2 (replace `can_pay_priced_spell`'s early-return chain; sync MTG-676 first and leave the bargain arm to it) + F3 (`PaymentStep`).
@@ -239,7 +228,9 @@ cards.
      - `Kessig Wolfrider + ready Clone copying Sculpture Treasure + 2 GY cards` (`vow.rs`, once MTG-577 is synced) -> offered & activates!
      - Tap-then-sacrifice waterbend/convoke + sacrifice witness (`coupled_boards.rs`) + verify `iko.rs::fiend_artisan_can_tap_a_creature_for_mana_before_sacrificing_it` and `fiend_artisan_cannot_spend_its_only_sacrifice_for_mana`.
      - Reconcile pre-601.2g tests in `coupled_boards.rs` (`coupled_help_tap_enables_the_mana_for_a_colored_pip`, `coupled_convoke_keeps_delve_for_a_later_sacrifice`) which previously activated a mana ability *after* a 601.2h help tap in violation of CR 601.2g.
+- **Also F6 (from Slice 2):** in-flight graveyard/sacrifice picks live as `selected: Vec<ObjectId>` on `Forage` / `ExileFromGraveyard` / `Sacrifice`, read through one `Game::reserved_graveyard_picks`; the final pick commits the batch via `CostStep`, so `PaymentReceipt` holds only committed payments.
 - **Obsolete symbols deleted:**
+  - `reserved_graveyard_exiles` (receipt-held reservations, F6)
   - `FrameCompletion::DiscardPayment` (replaced by `FrameCompletion::CostStep`)
   - `Game::can_forage` ad-hoc mana-only check in `payment.rs`
   - `Game::can_pay_activation_graveyard_exile` pre-mana count check in `payment.rs` (once MTG-577 is synced)
