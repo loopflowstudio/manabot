@@ -80,9 +80,10 @@ VAST_GATE = "offline_hand_belief/offline_hand_belief@0"
 VAST_JOURNALS = tuple(
     Input(
         name=f"{split}.jsonl",
-        out=key,
-        key=key,
+        out=f"{split}/games.jsonl",
+        key=f"out/{split}/games.jsonl",
         run=VAST_GATE,
+        uri=f"r2://manabot/jobs/{VAST_GATE}/out/{split}/games.jsonl",
         sha256=digest,
         size_bytes=size,
     )
@@ -98,7 +99,6 @@ VAST_JOURNALS = tuple(
             "d60583427348d8bbe0c27f325ebab15ea69d7590845427673a20b34f21d5d5ae",
         ),
     )
-    for key in (f"{split}/games.jsonl",)
 )
 SLICES = (
     "open_mana_response",
@@ -901,7 +901,11 @@ def training_jobs(
         hours, cap = Decimal("4"), Decimal("8")
     return [
         TrainingJob(
-            name="offline_hand_belief" if comparison == "gate" else comparison,
+            name={
+                "gate": "offline_hand_belief",
+                "w160l8-diagnostics": "w160l8-journal-diagnostics",
+                "w384l8-qk": "w384l8-qk",
+            }[comparison],
             train=train,
             config=config,
             smoke=Config(
