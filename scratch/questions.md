@@ -344,3 +344,9 @@ I gave the amount selection its own `ChoosePaymentX` prompt and reused the
 existing numeric `X` operand. The test exercises paid X=0 because it creates
 a reflexive trigger and decline skips it. The first run found that the stack
 row dropped the native X even though the waiting trigger retained it.
+
+## Revealed-hand discard
+
+I reused the discard prompt with the count, hand zone and live filter. The
+existing reveal projection supplies all printing counts and the exact card
+rows for candidates. The offer path reads the engine's published actions.

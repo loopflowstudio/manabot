@@ -1,15 +1,11 @@
-at: 104c3d06e0cddf784e06dc37629be095aa2d3e47
+at: babfcd0fb5822998b8b9be802b311d69e358b085
 first:
   - path: docs/engine.md
-    why: Describes the amount choice, payment and reflexive trigger
+    why: Describes the reveal and discard choice
   - path: managym/src/scene/offers.rs
-    why: Binds each native X to the paid instruction
-  - path: managym/src/scene/nodes.rs
-    why: Names the optional amount prompt
-  - path: managym/src/scene/mod.rs
-    why: Keeps the paid X on the stack
-  - path: tests/model/test_scene_optional_payments.py
-    why: Executes each amount and decline through native play
+    why: Links the discard prompt to its owner and offers
+  - path: tests/model/test_scene_card_selection.py
+    why: Checks reveal timing and executes both discard offers
   - path: scratch/plan.md
     why: Records verification and the next uncovered decision
 hide: []
