@@ -850,6 +850,12 @@ def test_damped_forward_floor_records_two_updates(
     assert np.isfinite(measured.y).all() and np.any(np.asarray(measured.y) > 0)
     assert list(data.points("logit_z_loss_coefficient", "updates").y) == [1e-4, 1e-4]
     assert np.all(np.asarray(data.points("logit_z_loss", "updates").y) > 0)
+    for bucket in ("main1", "main2", "opponent_turn"):
+        assert list(data.points(f"cast_timing/{bucket}/rows", "updates").x) == [1, 2]
+    assert list(data.points("cast_timing/opponent_turn/rows", "updates").y) == [0, 0]
+    assert (
+        list(data.points("cast_timing/opponent_turn/advantage_mean", "updates").x) == []
+    )
 
 
 @pytest.mark.parametrize("backend_name", ["torch", "mlx"])

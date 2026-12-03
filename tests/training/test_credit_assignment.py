@@ -6,6 +6,7 @@ Each marker is a distinct acting-viewer observation, never a hidden-state input.
 """
 
 from collections.abc import Iterator
+import json
 from typing import Literal
 
 import numpy as np
@@ -21,12 +22,13 @@ from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
+from manabot.env.observation import ObservationSpace, encode_policy_batch
+from manabot.eval.behaviour import CastTiming, Play
 from manabot.infra.config import ModelConfig, RewardConfig
 from manabot.policy.prepare import Prepared
-from manabot.policy.spans import BatchRow
+from manabot.policy.spans import BatchRow, ObservationSelection
 from manabot.training.learning import BatchClosure, DampedPolicyLearning
-from manabot.training.rollout.actions import ActionRows
+from manabot.training.rollout.actions import ActionRows, PackedActions
 from manabot.training.rollout.collection import (
     Collector,
     RolloutBatch,
@@ -35,10 +37,18 @@ from manabot.training.rollout.collection import (
     collect_pair,
     open_collector,
 )
+from manabot.training.update_metrics import metric_row
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.selection import select_sources
 from manabot.training.updates.targets import compute_batch_targets
+import managym
 from managym import SlotLoad
+from managym.enums import (
+    ActionEnum as Action,
+    ActionSpaceEnum as Space,
+    PhaseEnum as Phase,
+)
+from managym.replay import RecordedDecision
 from tests.fixtures.rollout_arrays import trajectory_field, trajectory_rows
 from tests.fixtures.scripted_decisions import marked_rows
 
@@ -462,6 +472,106 @@ def test_filter_retains_negative_credit_and_critic_coverage(
         assert bool((old_values[marker] != agent.predictions[marker]).any()) == (
             selected or scope == "actor"
         )
+
+
+def test_cast_timing_metrics_agree_with_replay_offers() -> None:
+    agent = TableAgent("scalar")
+    space = agent.observation_space
+    env = managym.Env(seed=3)
+    env.reset(Match().to_rust())
+    opening = env.observation_for_player(0)
+    cast, passing = Action.PRIORITY_CAST_SPELL, Action.PRIORITY_PASS_PRIORITY
+    cases = [
+        (True, Phase.PRECOMBAT_MAIN, (cast, passing), 1, -0.75),
+        (True, Phase.PRECOMBAT_MAIN, (cast, passing), 1, 0.25),
+        (True, Phase.PRECOMBAT_MAIN, (cast, passing), 0, 0.875),
+        (True, Phase.POSTCOMBAT_MAIN, (cast, passing), 1, -0.125),
+        (False, Phase.COMBAT, (cast, passing), 1, 0.5),
+        (True, Phase.COMBAT, (cast, passing), 1, -1.0),
+        (True, Phase.PRECOMBAT_MAIN, (Action.PRIORITY_PLAY_LAND, passing), 1, 1.0),
+        (True, Phase.POSTCOMBAT_MAIN, (cast, Action.PRIORITY_ACTIVATE_ABILITY), 0, 1.0),
+    ]
+    play = Play()
+    play.start([])
+    observations = []
+    for is_active, phase, offers, chosen, _ in cases:
+        view = json.loads(opening.toJSON())
+        view["agent"]["is_active"] = is_active
+        view["agent"]["life"] = 20
+        view["opponent"]["is_active"] = not is_active
+        view["turn"]["active_player_id"] = int(not is_active)
+        view["turn"]["phase"] = int(phase)
+        view["action_space"] = {
+            "type": Space.PRIORITY,
+            "actions": [
+                {
+                    "type": offer,
+                    "mode_index": None,
+                    "continuation_index": None,
+                    "ability_index": None,
+                    "declared": None,
+                    "focus": [],
+                }
+                for offer in offers
+            ],
+        }
+        obs = managym.Observation.from_json(json.dumps(view))
+        play.decision(RecordedDecision(0, obs, chosen, None))
+        observations.append(obs)
+    assert play.seats[0].cast_timing == CastTiming(
+        main1_offers=3, main1_casts=1, main2_offers=1, opponent_turn_offers=1
+    )
+
+    # The rollout interleaves observations from different native source batches.
+    sources = [
+        encode_policy_batch(space, observations[offset::2]) for offset in range(2)
+    ]
+    selection = ObservationSelection(
+        space, tuple((sources[row % 2], row // 2) for row in range(len(cases)))
+    )
+    actions = np.array([chosen for _, _, _, chosen, _ in cases]).reshape(-1, 1)
+    logs = np.full((len(cases), space.config.max_actions), -np.inf, dtype=np.float32)
+    logs[:, :2] = -np.log(2.0)
+    batch = RolloutBatch(
+        observation_selection=selection,
+        actions=actions,
+        logprobs=logs[:, :1].copy(),
+        rewards=np.array([reward for *_, reward in cases], np.float32).reshape(-1, 1),
+        values=np.zeros_like(actions, dtype=np.float32),
+        dones=np.ones_like(actions, dtype=bool),
+        next_obs=selection.select(slice(-1, None)),
+        next_done=np.ones(1, dtype=bool),
+        action_data=PackedActions.pack(
+            selection, logs, validator=torch_backend.rollout
+        ),
+    )
+    diagnostics = update_damped_iteration(
+        torch_backend,
+        Learner(agent, "cpu", minibatch_rows=4),
+        batch,
+        learning(min_advantage=0.4, advantage_scale=0.5),
+        1,
+    )
+    assert {
+        key: value
+        for key, value in metric_row(diagnostics).items()
+        if key.startswith("cast_timing/")
+    } == {
+        "cast_timing/main1/rows": 2,
+        "cast_timing/main1/retained": 1,
+        "cast_timing/main1/retention_rate": 0.5,
+        "cast_timing/main1/advantage_mean": -0.25,
+        "cast_timing/main1/retained_advantage_mean": -0.75,
+        "cast_timing/main2/rows": 1,
+        "cast_timing/main2/retained": 0,
+        "cast_timing/main2/retention_rate": 0.0,
+        "cast_timing/main2/advantage_mean": -0.125,
+        "cast_timing/opponent_turn/rows": 1,
+        "cast_timing/opponent_turn/retained": 1,
+        "cast_timing/opponent_turn/retention_rate": 1.0,
+        "cast_timing/opponent_turn/advantage_mean": 0.5,
+        "cast_timing/opponent_turn/retained_advantage_mean": 0.5,
+    }
 
 
 @pytest.mark.parametrize("mode", ["random", "frozen"])

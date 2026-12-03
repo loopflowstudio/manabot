@@ -147,6 +147,10 @@ ML: tuple[MetricPanel, ...] = (
     ),
     # Rows the update kept of those collected (Ataraxos-style filtering).
     Series(title="Retained rows", keys=("retained", "rows"), unit="rows"),
+    Series(
+        title="Main-1 pass with castable spell",
+        keys=("cast_timing/main1/advantage_mean", "cast_timing/main1/retention_rate"),
+    ),
     Series(title="Clipped steps", keys=("numerical/clip_fraction",), unit="fraction"),
     Series(
         title="Behavior log-ratio",
